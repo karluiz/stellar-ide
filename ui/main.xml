@@ -579,11 +579,12 @@
                         <Canvas Slot.Fill="1" Clip="true">
                             <Custom Name="tesseract.canvas" Slot.Anchors="0,0,1,1" AccessibleName="Tesseract UI canvas" AccessibleDescription="Agent-generated editable interface frames. Click selects an element, double-click goes inside or edits text, Control-click (Command-click on macOS) selects the deepest element. Drag to move or reorder, drag any side or corner to resize (Shift keeps proportions, Alt resizes from the center). Arrows nudge, Control+D (Command+D) duplicates, Delete removes, Control+Z (Command+Z) undoes. Space-drag pans, scroll zooms, and zero fits. Reduced motion shows the empty composition without animation."/>
                             <TextInput Name="tesseract.inline.editor" Slot.Anchors="0,0" Slot.Position="0,0" Slot.Size="160,34" Visibility="Collapsed" AccessibleName="Edit selected canvas text" Tooltip="Enter to save · Escape to cancel"/>
-                            <HBox Slot.Anchors="1,0" Slot.Alignment="1,0" Slot.Position="-16,14" Slot.Size="184,34" Spacing="4">
+                            <HBox Slot.Anchors="1,0" Slot.Alignment="1,0" Slot.Position="-16,14" Slot.Size="268,34" Spacing="4">
                                 <Button Text="−" Style="Flat" OnClicked="tesseract.zoom.out" Tooltip="Zoom out" AccessibleName="Zoom out"/>
                                 <Label Name="tesseract.zoom" Text="85%" Class="data" MinWidth="42" TextAlign="Center" Slot.VAlign="Center"/>
                                 <Button Text="+" Style="Flat" OnClicked="tesseract.zoom.in" Tooltip="Zoom in" AccessibleName="Zoom in"/>
                                 <Button Text="Fit" Style="Flat" OnClicked="tesseract.fit" Tooltip="Frame every interface (0)"/>
+                                <Button Name="tesseract.export" Text="Export" Style="Flat" OnClicked="tesseract.export" Tooltip="Export to React + Tailwind · the selected frame, or every frame" AccessibleName="Export to React and Tailwind"/>
                             </HBox>
                             <Border Name="tesseract.composer.shell" Class="composer" Padding="14" Slot.Anchors="1,1" Slot.Alignment="1,0" Slot.Position="-16,-136" Slot.Size="380,120">
                                 <VBox Spacing="10">

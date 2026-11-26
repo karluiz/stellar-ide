@@ -2,6 +2,7 @@
 #include "app_icon.hpp"
 #include "platform.hpp"
 #include "shortcut_text.hpp"
+#include "tesseract_export.hpp"
 #include "watchdog.hpp"
 
 #include <nlohmann/json.hpp>
@@ -363,6 +364,7 @@ const std::vector<PaletteCommand>& palette_commands() {
         {"Worktrees", "Create, review, and apply isolated Git tasks", "mission.open"},
         {"Memory Universe", "Inspect reviewed episodic memory", "memory.open"},
         {"Tesseract UI", "Create and refine interfaces with the agent", "tesseract.open"},
+        {"Export Tesseract to React", "React + Tailwind code for the selected frame, or every frame", "tesseract.export"},
         {"Workflows · Endurance", "Orchestrate recurring multi-agent workflows", "endurance.open"},
         {"Knowledge", "Inspect notes, entities, relations, and memory", "knowledge.open_tab"},
         {"Activity", "Inspect live agent work and run details", "activity.open"},
@@ -430,7 +432,7 @@ bool App::create() {
         "theme.edmunds", "theme.edmunds.dark", "theme.edmunds.glass", "theme.gargantua", "theme.gargantua.light", "theme.gargantua.glass",
         "theme.browser", "theme.gallery.close", "theme.gallery.previous", "theme.gallery.next",
         "theme.gallery.dark", "theme.gallery.light", "theme.gallery.glass", "memory.open", "memory.fit", "memory.forget", "splash.skip", "splash.sound",
-        "tesseract.open", "tesseract.fit", "tesseract.zoom.in", "tesseract.zoom.out", "tesseract.selection.clear",
+        "tesseract.open", "tesseract.export", "tesseract.fit", "tesseract.zoom.in", "tesseract.zoom.out", "tesseract.selection.clear",
         "endurance.open", "endurance.workflow", "endurance.new", "endurance.duplicate", "endurance.validate", "endurance.run", "endurance.view",
         "endurance.recurrence.toggle", "endurance.schedule.enabled", "endurance.schedule.frequency", "endurance.schedule.save",
         "endurance.graph.fit", "endurance.graph.layout", "endurance.step.add", "endurance.step.duplicate", "endurance.step.delete", "endurance.step.changed",
@@ -4814,6 +4816,38 @@ void App::open_tesseract() {
     set_status("Tesseract · describe an interface and watch it take shape");
 }
 
+void App::export_tesseract_react() {
+    if (active_view(id("center.tabs")) != 5) open_tesseract();
+    if (!tesseract_.error().empty()) {
+        set_status("Fix the Tesseract document before exporting · " + tesseract_.error());
+        return;
+    }
+    if (tesseract_.empty()) {
+        set_status("Nothing to export yet · describe an interface first");
+        return;
+    }
+    std::vector<const TesseractNode*> roots;
+    if (const auto* selected = tesseract_.selected_root()) {
+        roots.push_back(selected);
+    } else {
+        for (const auto& root : tesseract_.roots()) roots.push_back(&root);
+    }
+    const auto exported = tesseract_to_react(roots, tesseract_.variables());
+    const auto file_name = (exported.components.size() == 1 ? exported.components.front() : std::string("Tesseract")) + ".tsx";
+    const auto path = workspace_.root() / ".stellar" / "exports" / file_name;
+    try {
+        write_file(path, exported.code);
+    } catch (const std::exception& error) {
+        set_status(std::string("Could not write the export · ") + error.what());
+        return;
+    }
+    Rclipboard_set_text(exported.code.c_str());
+    open_code_file(path);
+    const auto count = exported.components.size();
+    set_status("Exported " + (count == 1 ? exported.components.front() : std::to_string(count) + " frames") +
+               " to .stellar/exports/" + file_name + " · copied to the clipboard");
+}
+
 void App::start_tesseract_with_prompt(const std::string& prompt) {
     open_tesseract();
     Rtext_editor_set_text(id("tesseract.composer"), prompt.c_str());
@@ -5423,6 +5457,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     }
     else if (name == "memory.forget") app.forget_memory();
     else if (name == "tesseract.open") app.open_tesseract();
+    else if (name == "tesseract.export") app.export_tesseract_react();
     else if (name == "tesseract.fit") {
         app.tesseract_.fit();
         Rwidget_invalidate(app.id("tesseract.canvas"));
