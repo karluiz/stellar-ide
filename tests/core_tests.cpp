@@ -14,6 +14,7 @@
 #include "splash.hpp"
 #include "theme_gallery.hpp"
 #include "tesseract.hpp"
+#include "tesseract_export.hpp"
 #include "threads.hpp"
 #include "verification.hpp"
 #include "workspace.hpp"
@@ -1281,6 +1282,51 @@ void shortcut_text_tests() {
     expect(native_shortcut_text("Add Ctrl, Alt, or Super", true) == "Add Ctrl, Alt, or Super", "prose without a key changed");
 }
 
+void tesseract_export_tests() {
+    const auto root = std::filesystem::temp_directory_path() / "raven-ide-tesseract-export-tests";
+    std::filesystem::remove_all(root);
+    const auto file = root / ".stellar" / "tesseract.json";
+    raven::write_file(file, R"({
+      "version":"stellar-tesseract/1",
+      "variables":{"accent":"#65C18C","ink":"#131714"},
+      "children":[
+        {"type":"frame","id":"login","name":"login form","width":420,"layout":"vertical","padding":[8,24],"gap":12,"fill":"#FFFFFF","children":[
+           {"type":"text","id":"title","content":"Say \"hi\"\n</p>{x}","fontSize":28,"fontWeight":"bold"},
+           {"type":"frame","id":"row","width":"fill_container","height":44,"layout":"horizontal","justifyContent":"space_between","children":[
+             {"type":"rect","id":"primary","width":"fill_container","height":44,"fill":"$accent","opacity":0.5,"stroke":"$missing","strokeWidth":2}
+           ]},
+           {"type":"rect","id":"badge","x":10,"y":4,"width":20,"height":20,"fill":"$accent"}
+         ]},
+        {"type":"frame","id":"free","name":"9 lives","width":200,"height":100,"layout":"none","children":[
+           {"type":"rect","id":"dot","x":5,"y":6,"width":10,"height":10}
+        ]},
+        {"type":"frame","id":"dup","name":"Login form","width":100,"children":[]}
+      ]
+    })");
+    raven::TesseractCanvas canvas;
+    canvas.open(file);
+    expect(canvas.error().empty(), "export test document did not load");
+    std::vector<const raven::TesseractNode*> roots;
+    for (const auto& node : canvas.roots()) roots.push_back(&node);
+    const auto exported = raven::tesseract_to_react(roots, canvas.variables());
+    const auto& code = exported.code;
+    const auto has = [&](const char* text) { return code.find(text) != std::string::npos; };
+    expect(exported.components == std::vector<std::string>{"LoginForm", "Frame9Lives", "LoginForm2"},
+           "export component names are not unique PascalCase identifiers");
+    expect(has("export function LoginForm() {") && has("export function LoginForm2() {"), "export does not declare each component");
+    expect(has("relative flex flex-col items-start gap-[12px] w-[420px] py-[8px] px-[24px] bg-[#FFFFFF]"),
+           "vertical root frame classes are wrong");
+    expect(has("{\"Say \\\"hi\\\"\\n</p>{x}\"}"), "text content is not escaped as a JavaScript string");
+    expect(has("text-[28px]") && has("font-bold") && has("text-[#131714]") && has("whitespace-pre\""),
+           "text style classes are wrong");
+    expect(has("flex flex-row justify-between items-start self-stretch h-[44px]"), "fill_container across a column did not stretch");
+    expect(has("flex-1 min-w-0 h-[44px] bg-[#65C18C]/[0.5] ring-inset ring-[2px] ring-[#1F2421]/[0.5]"),
+           "fill along a row, opacity, or the stroke fallback colour is wrong");
+    expect(has("absolute left-[34px] top-[12px] w-[20px] h-[20px]"), "positioned child is not offset by the parent padding");
+    expect(has("relative w-[200px] h-[100px]") && has("absolute left-[5px] top-[6px]"), "free layout frame is wrong");
+    std::filesystem::remove_all(root);
+}
+
 int main() {
     try {
         workspace_tests();
@@ -1299,6 +1345,7 @@ int main() {
         profile_tests();
         opening_audio_tests();
         tesseract_tests();
+        tesseract_export_tests();
         splash_tests();
         thread_tests();
         parser_tests();

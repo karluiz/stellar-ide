@@ -45,6 +45,9 @@ public:
     void open_endurance();
     void open_memory();
     void open_tesseract();
+    // Writes the selected root frame (or every frame) as React + Tailwind to .stellar/exports,
+    // copies it to the clipboard, and opens it in the code editor.
+    void export_tesseract_react();
     void start_tesseract_with_prompt(const std::string& prompt);
     void start_endurance_with_task(const std::string& task);
     void open_code_file(const std::filesystem::path& path, int line = 0);

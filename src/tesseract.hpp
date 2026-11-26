@@ -82,6 +82,9 @@ public:
     const std::vector<TesseractNode>& roots() const;
     const TesseractNode* find(const std::string& id) const;
     const std::string& selected_id() const;
+    // The root frame holding the selection, or null when nothing is selected.
+    const TesseractNode* selected_root() const { return root(selected_id_); }
+    const std::map<std::string, std::string>& variables() const { return variables_; }
     const std::string& error() const;
     std::string selection_context() const;
     std::string agent_guide(const std::optional<std::string>& frozen_selection = std::nullopt) const;

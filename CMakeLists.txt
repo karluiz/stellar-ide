@@ -50,6 +50,7 @@ add_library(raven_ide_core
     src/splash.cpp
     src/theme_gallery.cpp
     src/tesseract.cpp
+    src/tesseract_export.cpp
     src/threads.cpp
     src/verification.cpp
     src/workspace.cpp
