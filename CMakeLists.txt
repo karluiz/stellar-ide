@@ -54,6 +54,7 @@ add_library(raven_ide_core
     src/verification.cpp
     src/workspace.cpp
     src/platform.cpp
+    src/watchdog.cpp
 )
 add_dependencies(raven_ide_core raven_ide_planet_shader)
 target_compile_definitions(raven_ide_core PRIVATE RAVEN_IDE_BUILD_PLANET_SHADER="${RAVEN_IDE_PLANET_SHADER}")
@@ -68,6 +69,8 @@ endif()
 
 add_executable(raven-ide src/main.cpp src/app.cpp src/app_endurance.cpp)
 target_link_libraries(raven-ide PRIVATE raven_ide_core)
+# Exported symbols let the watchdog's backtraces name the functions they pass through.
+set_target_properties(raven-ide PROPERTIES ENABLE_EXPORTS ON)
 target_compile_definitions(raven-ide PRIVATE
     RAVEN_IDE_UI_DIR="${CMAKE_CURRENT_SOURCE_DIR}/ui"
     RAVEN_IDE_KNOWLEDGE_BIN="${CMAKE_BINARY_DIR}/raven-ide-knowledge"

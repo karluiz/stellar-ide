@@ -1,9 +1,11 @@
 #include "app.hpp"
 #include "platform.hpp"
+#include "watchdog.hpp"
 
 #include <Raven.h>
 
 #include <atomic>
+#include <chrono>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
@@ -35,6 +37,7 @@ void capture(Rid window, const char* path) {
 }
 
 std::atomic<bool> quit_requested{false};
+std::atomic<bool> main_loop_finished{false};
 
 // SIGINT and SIGTERM are blocked process-wide and received by one thread, which asks the main loop
 // to quit. A default-action kill would skip the App destructor, leaving agent process groups
@@ -53,6 +56,15 @@ void handle_termination_signals() {
             // never return to the main loop's check below.
             Rquit(0);
             Rwake_up();
+            // A UI thread stuck inside one frame never returns to the loop, so a single kill used to
+            // do nothing. If the loop has not ended five seconds later, stop the process anyway.
+            std::thread([received] {
+                std::this_thread::sleep_for(std::chrono::seconds(5));
+                if (!main_loop_finished.load()) {
+                    std::fprintf(stderr, "Stellar did not quit within 5 s of signal %d; exiting now\n", received);
+                    std::_Exit(128 + received);
+                }
+            }).detach();
         }
     }).detach();
 }
@@ -194,6 +206,7 @@ int main(int argc, char** argv) {
             result = 1;
         } else {
             raven::platform::fit_main_window_to_display();
+            raven::watchdog::start();
             if (harness) app.select_harness(*harness);
             if (mode) app.select_run_mode(*mode);
             if (watch) app.select_watch_checks(true);
@@ -208,6 +221,8 @@ int main(int argc, char** argv) {
                 else app.start_with_prompt(prompt);
             }
             else if (workflow_task.empty() && !memory && !tesseract) app.play_opening_score();
+            // After the first view has set its own status, so the notice is the one left showing.
+            app.announce_watchdog_reports();
             const char* frames = std::getenv("RAVEN_IDE_FRAMES");
             if (frames) {
                 const int count = std::atoi(frames);
@@ -221,8 +236,12 @@ int main(int argc, char** argv) {
                     if (quit_requested.load()) Rquit(0);
                 }
             }
+            main_loop_finished.store(true);
+            raven::watchdog::stop();
         }
     }
+    main_loop_finished.store(true);
+    raven::watchdog::stop();
     Rshutdown();
     return result;
 }

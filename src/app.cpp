@@ -2,6 +2,7 @@
 #include "app_icon.hpp"
 #include "platform.hpp"
 #include "shortcut_text.hpp"
+#include "watchdog.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -527,6 +528,10 @@ bool App::create() {
         if (event->type == R_EVENT_MOUSE_DOWN && Rwidget_get_visibility(app.id("tesseract.inline.editor")) == R_VISIBLE) {
             app.finish_tesseract_text_edit(true);
         }
+        if (event->type == R_EVENT_MOUSE_DOWN) watchdog::note("tesseract mouse down");
+        else if (event->type == R_EVENT_MOUSE_UP) watchdog::note("tesseract mouse up");
+        else if (event->type == R_EVENT_MOUSE_WHEEL) watchdog::note("tesseract wheel");
+        else if (event->type == R_EVENT_KEY_DOWN) watchdog::note("tesseract key " + std::to_string(static_cast<int>(event->key)));
         const int handled = app.tesseract_.event(widget, event);
         if (app.tesseract_.consume_text_edit_request()) app.begin_tesseract_text_edit();
         if (event->type == R_EVENT_MOUSE_UP || event->type == R_EVENT_KEY_DOWN) app.refresh_tesseract_chrome();
@@ -685,6 +690,26 @@ bool App::create() {
 }
 
 void App::set_status(const std::string& text) { Rlabel_set_text(id("status"), text.c_str()); }
+
+void App::announce_watchdog_reports() {
+    const auto marker = watchdog::report_folder() / "last-announced";
+    std::error_code error;
+    auto since = std::filesystem::file_time_type::min();
+    if (std::filesystem::exists(marker, error)) since = std::filesystem::last_write_time(marker, error);
+    const auto report = watchdog::newest_report_since(since);
+    if (report.empty()) return;
+    try {
+        write_file(marker, report.string() + "\n");
+    } catch (const std::exception&) {
+        // Announcing the same report again next launch is harmless.
+    }
+    const bool memory = report.filename().string().find("-memory") != std::string::npos;
+    notify_event(memory ? "Stellar · Memory ran away last session" : "Stellar · Froze last session",
+                 "The watchdog saved the UI thread's backtrace and the last actions to " + report.string() +
+                 ". Open this alert to read it.", true, "watchdog", "watchdog", report.string());
+    set_status(std::string(memory ? "Last session used too much memory" : "Last session froze") +
+               " · report saved in Alerts");
+}
 
 // The header and the Activity card show the same lead state; this is their only writer.
 void App::set_run_state(const char* state) {
@@ -2705,6 +2730,7 @@ void App::open_notification() {
     }
     else if (entry->action == "mission" && !entry->target.empty()) review_mission(entry->target);
     else if (entry->action == "editor") set_active_view(id("center.tabs"), 1);
+    else if (entry->action == "watchdog" && !entry->target.empty()) open_code_file(entry->target);
     else set_active_view(id("center.tabs"), 0);
     set_status("Opened notification · " + entry->title);
 }
@@ -2779,6 +2805,7 @@ void App::start_with_prompt(const std::string& prompt) {
 }
 
 void App::start_run() {
+    watchdog::note("start run");
     struct ContextOverrideGuard {
         std::optional<std::string>& value;
         ~ContextOverrideGuard() { value.reset(); }
@@ -5230,6 +5257,7 @@ int App::window_event(Rid window, const REvent* event, void* user) {
 void App::action(Rid sender, const char* action_name, void* user) {
     auto& app = *static_cast<App*>(user);
     const std::string name = action_name;
+    watchdog::note("action " + name);
     if (name == "run.send") app.start_run();
     else if (name == "run.setup.toggle") {
         const bool open = Rwidget_get_visibility(app.id("run.setup")) != R_VISIBLE;
