@@ -12,6 +12,7 @@
 #include "profile.hpp"
 #include "recall.hpp"
 #include "recovery.hpp"
+#include "compare.hpp"
 #include "splash.hpp"
 #include "theme_gallery.hpp"
 #include "tesseract.hpp"
@@ -45,6 +46,7 @@ public:
     void open_endurance();
     void open_memory();
     void open_tesseract();
+    void open_compare();
     // Writes the selected root frame (or every frame) as React + Tailwind to .stellar/exports,
     // copies it to the clipboard, and opens it in the code editor.
     void export_tesseract_react();
@@ -97,6 +99,22 @@ private:
     bool loading_missions_ = false;
     EnduranceController endurance_;
     EnduranceStore endurance_store_;
+    // Compare runs (app_compare.cpp): one task through two configurations in separate worktrees.
+    CompareController compare_;
+    std::vector<CompareConfig> compare_configs_;
+    std::vector<std::string> compare_history_rows_;
+    std::vector<std::string> compare_repository_rows_;
+    std::array<std::string, 2> compare_output_shown_;
+    std::array<std::string, 2> compare_diff_shown_;
+    std::string compare_shown_id_;
+    bool loading_compare_ = false;
+    void refresh_compare();
+    void refresh_compare_history();
+    void start_compare();
+    void pump_compare();
+    void keep_compare(int side);
+    void review_compare(int side);
+    void discard_compare();
     std::vector<EnduranceWorkflow> endurance_workflows_;
     std::map<std::string, int> endurance_nodes_;
     std::map<std::string, int> endurance_inputs_;

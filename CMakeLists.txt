@@ -31,6 +31,7 @@ add_custom_target(raven_ide_planet_shader DEPENDS "${RAVEN_IDE_PLANET_SHADER}")
 
 add_library(raven_ide_core
     src/checkpoints.cpp
+    src/compare.cpp
     src/claude.cpp
     src/composer.cpp
     src/diff.cpp
@@ -68,7 +69,7 @@ if(APPLE)
     target_link_libraries(raven_ide_core PUBLIC "-framework AppKit" "-framework Carbon" "-framework CoreGraphics")
 endif()
 
-add_executable(raven-ide src/main.cpp src/app.cpp src/app_endurance.cpp)
+add_executable(raven-ide src/main.cpp src/app.cpp src/app_endurance.cpp src/app_compare.cpp)
 target_link_libraries(raven-ide PRIVATE raven_ide_core)
 # Exported symbols let the watchdog's backtraces name the functions they pass through.
 set_target_properties(raven-ide PROPERTIES ENABLE_EXPORTS ON)
@@ -101,4 +102,7 @@ if(BUILD_TESTING)
     add_executable(raven-ide-endurance-runtime-tests tests/endurance_runtime_tests.cpp)
     target_link_libraries(raven-ide-endurance-runtime-tests PRIVATE raven_ide_core)
     add_test(NAME raven-ide-endurance-runtime-tests COMMAND raven-ide-endurance-runtime-tests)
+    add_executable(raven-ide-compare-runtime-tests tests/compare_runtime_tests.cpp)
+    target_link_libraries(raven-ide-compare-runtime-tests PRIVATE raven_ide_core)
+    add_test(NAME raven-ide-compare-runtime-tests COMMAND raven-ide-compare-runtime-tests)
 endif()

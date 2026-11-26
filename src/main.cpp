@@ -83,6 +83,7 @@ int main(int argc, char** argv) {
     bool endurance = false;
     bool memory = false;
     bool tesseract = false;
+    bool compare = false;
     bool demo = false;
     for (int i = 1; i < argc; ++i) {
         const std::string argument = argv[i];
@@ -138,9 +139,10 @@ int main(int argc, char** argv) {
         else if (argument == "--endurance") endurance = true;
         else if (argument == "--memory") memory = true;
         else if (argument == "--tesseract") tesseract = true;
+        else if (argument == "--compare") compare = true;
         else if (argument == "--demo") demo = true;
         else if (argument == "--help") {
-            std::cout << "raven-ide [--workspace PATH] [--harness claude|kimi] [--mode build|ask|review] [--watch] [--endurance] [--memory] [--tesseract] [--theme earth|earth-light|earth-glass|miller|miller-light|miller-glass|mann|mann-dark|mann-glass|edmunds|edmunds-dark|edmunds-glass|gargantua|gargantua-light|gargantua-glass|wormhole|wormhole-light|wormhole-glass] [--prompt TEXT] [--workflow-task TEXT] [--open-file PATH] [--demo]\n";
+            std::cout << "raven-ide [--workspace PATH] [--harness claude|kimi] [--mode build|ask|review] [--watch] [--endurance] [--memory] [--tesseract] [--compare] [--theme earth|earth-light|earth-glass|miller|miller-light|miller-glass|mann|mann-dark|mann-glass|edmunds|edmunds-dark|edmunds-glass|gargantua|gargantua-light|gargantua-glass|wormhole|wormhole-light|wormhole-glass] [--prompt TEXT] [--workflow-task TEXT] [--open-file PATH] [--demo]\n";
             return 0;
         } else if (!argument.empty() && argument[0] != '-') {
             workspace = argument;
@@ -216,11 +218,12 @@ int main(int argc, char** argv) {
             else if (endurance && prompt.empty()) app.open_endurance();
             else if (memory && prompt.empty()) app.open_memory();
             else if (tesseract && prompt.empty()) app.open_tesseract();
+            else if (compare && prompt.empty()) app.open_compare();
             if (!prompt.empty()) {
                 if (tesseract) app.start_tesseract_with_prompt(prompt);
                 else app.start_with_prompt(prompt);
             }
-            else if (workflow_task.empty() && !memory && !tesseract) app.play_opening_score();
+            else if (workflow_task.empty() && !memory && !tesseract && !compare) app.play_opening_score();
             // After the first view has set its own status, so the notice is the one left showing.
             app.announce_watchdog_reports();
             const char* frames = std::getenv("RAVEN_IDE_FRAMES");

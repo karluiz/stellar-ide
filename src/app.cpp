@@ -364,6 +364,7 @@ const std::vector<PaletteCommand>& palette_commands() {
         {"Worktrees", "Create, review, and apply isolated Git tasks", "mission.open"},
         {"Memory Universe", "Inspect reviewed episodic memory", "memory.open"},
         {"Tesseract UI", "Create and refine interfaces with the agent", "tesseract.open"},
+        {"Compare runs", "Run one task through two agents and keep the better result", "nav.compare"},
         {"Export Tesseract to React", "React + Tailwind code for the selected frame, or every frame", "tesseract.export"},
         {"Workflows · Endurance", "Orchestrate recurring multi-agent workflows", "endurance.open"},
         {"Knowledge", "Inspect notes, entities, relations, and memory", "knowledge.open_tab"},
@@ -385,7 +386,7 @@ App::App(std::filesystem::path workspace, bool demo)
     : workspace_(std::move(workspace)), thread_store_(workspace_.root()), recall_store_(workspace_.root()), checkpoint_store_(workspace_.root()), mission_store_(workspace_.root()),
       endurance_(workspace_, checkpoint_store_, mission_store_,
                  std::filesystem::exists(RAVEN_IDE_INSTALLED_KNOWLEDGE_BIN) ? RAVEN_IDE_INSTALLED_KNOWLEDGE_BIN : RAVEN_IDE_KNOWLEDGE_BIN, {}),
-      endurance_store_(workspace_.root()), recovery_store_(workspace_.root()), demo_(demo) {}
+      endurance_store_(workspace_.root()), compare_(workspace_, mission_store_), recovery_store_(workspace_.root()), demo_(demo) {}
 
 App::~App() {
     try {
@@ -421,7 +422,8 @@ bool App::create() {
         "palette.commands", "palette.files", "palette.search", "palette.changed", "palette.open", "palette.close",
         "recall.open", "recall.close", "recall.changed", "recall.use", "recall.pin", "recall.erase",
         "knowledge.search", "knowledge.open", "knowledge.open_tab", "navigation.search", "code.save", "sidebar.left", "sidebar.right",
-        "files.column.toggle", "agents.column.toggle", "nav.chat", "nav.canvas", "nav.workflows", "nav.files", "nav.agents", "nav.review", "nav.knowledge", "nav.worktrees", "nav.settings", "activity.open", "alerts.view", "context.close",
+        "files.column.toggle", "agents.column.toggle", "nav.chat", "nav.canvas", "nav.workflows", "nav.compare", "nav.files", "nav.agents", "nav.review", "nav.knowledge", "nav.worktrees", "nav.settings", "activity.open", "alerts.view", "context.close",
+        "compare.start", "compare.stop", "compare.discard", "compare.history", "compare.a.keep", "compare.b.keep", "compare.a.review", "compare.b.review",
         "mission.create", "mission.review", "mission.apply", "mission.apply_hunk", "mission.discard", "mission.return", "mission.open",
         "settings.toggle", "settings.close", "settings.harness.changed", "settings.vector", "appearance.toggle",
         "settings.interface.decrease", "settings.interface.reset", "settings.interface.increase",
@@ -2201,6 +2203,7 @@ void App::refresh_navigation() {
     const bool knowledge_context = right_sidebar_visible_ && (context == 1 || context == 2);
     std::string selected = "chat";
     if (center == 5) selected = "canvas";
+    else if (center == 6) selected = "compare";
     else if (center == 2) selected = "workflows";
     else if (center == 4) selected = "review";
     else if (center == 1) selected = "files";
@@ -2219,7 +2222,7 @@ void App::refresh_navigation() {
     Rwidget_get_color(content, R_COLOR_ROW_HOVERED, &hovered[0], &hovered[1], &hovered[2], &hovered[3]);
     Rwidget_get_color(content, R_COLOR_CONTROL_PRESSED, &pressed[0], &pressed[1], &pressed[2], &pressed[3]);
     Rwidget_get_color(content, R_COLOR_TEXT, &text[0], &text[1], &text[2], &text[3]);
-    static const char* names[] = {"chat", "canvas", "workflows", "files", "agents", "review", "knowledge", "worktrees", "settings"};
+    static const char* names[] = {"chat", "canvas", "workflows", "compare", "files", "agents", "review", "knowledge", "worktrees", "settings"};
     for (const auto* name : names) {
         const auto button = id((std::string("nav.") + name).c_str());
         const bool active = selected == name;
@@ -2662,7 +2665,7 @@ void App::update_run_timer() {
 }
 
 bool App::has_run_timers() const {
-    return active_view(id("center.tabs")) == 5 || lead_process_.running() || wiki_process_.running() || endurance_.busy() || endurance_yaml_pending_ || endurance_graph_sync_pending_ ||
+    return active_view(id("center.tabs")) == 5 || lead_process_.running() || wiki_process_.running() || endurance_.busy() || compare_.busy() || endurance_yaml_pending_ || endurance_graph_sync_pending_ ||
         code_autosave_pending_ || agent_autosave_pending_ || note_autosave_pending_ || palette_search_pending_ ||
         verification_rerun_running_ || watch_due_pending_ || recovery_save_pending_ ||
         std::any_of(endurance_workflows_.begin(), endurance_workflows_.end(), [](const auto& workflow) { return workflow.recurrence.enabled; });
@@ -2733,6 +2736,7 @@ void App::open_notification() {
     else if (entry->action == "mission" && !entry->target.empty()) review_mission(entry->target);
     else if (entry->action == "editor") set_active_view(id("center.tabs"), 1);
     else if (entry->action == "watchdog" && !entry->target.empty()) open_code_file(entry->target);
+    else if (entry->action == "compare") open_compare();
     else set_active_view(id("center.tabs"), 0);
     set_status("Opened notification · " + entry->title);
 }
@@ -3468,6 +3472,7 @@ void App::pump() {
     auto wiki_events = wiki_process_.drain();
     for (const auto& event : wiki_events) handle_wiki_event(event);
     pump_endurance();
+    pump_compare();
     maybe_start_queued();
     // A harness process reports its last event before it exits, so the chat row can still read
     // "running" when the final state is set. Refresh once more when the processes have stopped.
@@ -4252,6 +4257,10 @@ void App::open_workspace() {
 }
 
 void App::open_workspace_path(const std::filesystem::path& path) {
+    if (compare_.busy()) {
+        set_status("A comparison is running · stop it or wait before switching workspace");
+        return;
+    }
     if (!can_discard_code() || !flush_autosave()) return;
     try {
         pump_recovery();
@@ -5410,6 +5419,21 @@ void App::action(Rid sender, const char* action_name, void* user) {
     }
     else if (name == "nav.canvas") app.open_tesseract();
     else if (name == "nav.workflows") app.open_endurance();
+    else if (name == "nav.compare") app.open_compare();
+    else if (name == "compare.start") app.start_compare();
+    else if (name == "compare.stop") {
+        app.compare_.stop();
+        app.refresh_compare();
+        app.set_status("Comparison stopped · both worktrees are kept until you discard them");
+    }
+    else if (name == "compare.discard") app.discard_compare();
+    else if (name == "compare.a.keep" || name == "compare.b.keep") app.keep_compare(name == "compare.a.keep" ? 0 : 1);
+    else if (name == "compare.a.review" || name == "compare.b.review") app.review_compare(name == "compare.a.review" ? 0 : 1);
+    else if (name == "compare.history") {
+        const auto index = Rcombo_box_get_selected(app.id("compare.history"));
+        if (!app.loading_compare_ && index >= 0 && index < static_cast<int>(app.compare_history_rows_.size()) &&
+            app.compare_.open(app.compare_history_rows_[index])) app.refresh_compare();
+    }
     else if (name == "nav.files") {
         app.set_active_view(app.id("center.tabs"), 1);
         app.rebuild_file_tree();
