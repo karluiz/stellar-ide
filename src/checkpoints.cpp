@@ -14,7 +14,7 @@
 
 namespace fs = std::filesystem;
 
-namespace raven {
+namespace stellar {
 
 bool ignored_directory(const fs::path& path) {
     const auto name = path.filename().string();
@@ -552,4 +552,4 @@ void CheckpointStore::restore(const std::string& id) {
     *existing = std::move(restored);
 }
 
-} // namespace raven
+} // namespace stellar

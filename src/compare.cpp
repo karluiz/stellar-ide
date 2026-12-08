@@ -6,7 +6,7 @@
 #include <chrono>
 #include <stdexcept>
 
-namespace raven {
+namespace stellar {
 namespace {
 
 namespace fs = std::filesystem;
@@ -392,4 +392,4 @@ void CompareController::persist() {
     else history_.insert(history_.begin(), *current_);
 }
 
-} // namespace raven
+} // namespace stellar

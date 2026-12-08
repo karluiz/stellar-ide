@@ -2,7 +2,7 @@
 
 #include <regex>
 
-namespace raven {
+namespace stellar {
 
 std::string native_shortcut_text(const std::string& text, bool mac) {
     if (!mac) return text;
@@ -46,4 +46,4 @@ std::string native_shortcut_text(const std::string& text) {
 #endif
 }
 
-} // namespace raven
+} // namespace stellar

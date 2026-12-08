@@ -7,12 +7,15 @@
 #include <string>
 #include <vector>
 
-namespace raven {
+namespace stellar {
 
 struct ThreadMessage {
     std::string role;
     std::string text;
     bool user = false;
+    // Absolute paths of the images sent with a user message, in the order of their [Image #N] numbers.
+    std::vector<std::string> images;
+    std::vector<int> image_numbers;
 };
 
 struct ConversationThread {
@@ -43,4 +46,4 @@ private:
     std::vector<ConversationThread> threads_;
 };
 
-} // namespace raven
+} // namespace stellar

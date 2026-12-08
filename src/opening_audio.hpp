@@ -6,7 +6,7 @@
 #include <cstddef>
 #include <filesystem>
 
-namespace raven {
+namespace stellar {
 
 class OpeningAudio {
 public:
@@ -37,4 +37,4 @@ private:
     std::atomic<bool> playing_{false};
 };
 
-} // namespace raven
+} // namespace stellar

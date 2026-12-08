@@ -11,7 +11,7 @@
 #include <string>
 #include <vector>
 
-namespace raven {
+namespace stellar {
 
 enum class TesseractNodeKind { Frame, Text, Rect };
 enum class TesseractSizeKind { Fit, Fixed, Fill };
@@ -192,4 +192,4 @@ private:
     void zoom_at(float x, float y, float factor);
 };
 
-} // namespace raven
+} // namespace stellar

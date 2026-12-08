@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-namespace raven {
+namespace stellar {
 
 struct EditorRecovery {
     std::string kind;
@@ -33,4 +33,4 @@ private:
     std::vector<EditorRecovery> editors_;
 };
 
-} // namespace raven
+} // namespace stellar

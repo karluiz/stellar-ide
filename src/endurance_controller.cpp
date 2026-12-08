@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <sstream>
 
-namespace raven {
+namespace stellar {
 namespace {
 
 std::string quoted(const std::filesystem::path& path) {
@@ -53,6 +53,15 @@ void EnduranceController::load() {
         }
     }
     schedule_ = store_.load_schedule();
+}
+
+void EnduranceController::rebind() {
+    store_ = EnduranceStore(workspace_.root());
+    active_run_.reset();
+    runs_.clear();
+    saw_delta_.clear();
+    schedule_.clear();
+    load();
 }
 
 const EnduranceRun* EnduranceController::find_run(const std::string& id) const {
@@ -511,4 +520,4 @@ void EnduranceController::replace_history(const EnduranceRun& run) {
     if (runs_.size() > 100) runs_.resize(100);
 }
 
-} // namespace raven
+} // namespace stellar

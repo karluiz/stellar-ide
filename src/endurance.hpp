@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace raven {
+namespace stellar {
 
 struct EnduranceRecurrence {
     bool enabled = false;
@@ -100,6 +100,7 @@ class EnduranceStore {
 public:
     explicit EnduranceStore(std::filesystem::path workspace_root);
 
+    const std::filesystem::path& root() const { return root_; }
     const std::filesystem::path& workflows_root() const { return workflows_root_; }
     const std::filesystem::path& runs_root() const { return runs_root_; }
     std::vector<EnduranceWorkflow> load_workflows() const;
@@ -123,4 +124,4 @@ private:
     std::filesystem::path run_directory(const std::string& id) const;
 };
 
-} // namespace raven
+} // namespace stellar

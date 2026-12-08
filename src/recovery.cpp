@@ -6,7 +6,7 @@
 
 #include <algorithm>
 
-namespace raven {
+namespace stellar {
 
 RecoveryStore::RecoveryStore(std::filesystem::path workspace)
     : path_(std::move(workspace) / ".stellar" / "recovery.json") {
@@ -76,4 +76,4 @@ void RecoveryStore::clear_editor(const std::string& kind, const std::filesystem:
 
 const std::vector<EditorRecovery>& RecoveryStore::editors() const { return editors_; }
 
-} // namespace raven
+} // namespace stellar

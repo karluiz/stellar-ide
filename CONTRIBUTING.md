@@ -50,7 +50,7 @@ git submodule update --init --recursive
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
 ctest --test-dir build --output-on-failure
-./build/raven-ide --workspace /path/to/a/workspace
+./build/stellar-ide --workspace /path/to/a/workspace
 ```
 
 Requirements: CMake 3.20+, a C++20 compiler, SDL2, `glslangValidator`, and a Vulkan driver.

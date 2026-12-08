@@ -14,7 +14,7 @@
 #include <stdexcept>
 #include <unordered_set>
 
-namespace raven {
+namespace stellar {
 namespace {
 
 using json = nlohmann::json;
@@ -409,4 +409,4 @@ std::string KnowledgeGraph::context(const std::string& query, size_t limit, bool
     return output;
 }
 
-} // namespace raven
+} // namespace stellar

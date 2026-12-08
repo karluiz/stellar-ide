@@ -7,7 +7,7 @@
 #include <fstream>
 #include <stdexcept>
 
-namespace raven {
+namespace stellar {
 namespace {
 
 using json = nlohmann::json;
@@ -118,4 +118,4 @@ void NotificationStore::save() const {
     write_text(path_, json{{"version", 1}, {"notifications", notifications}}.dump(2) + "\n");
 }
 
-} // namespace raven
+} // namespace stellar

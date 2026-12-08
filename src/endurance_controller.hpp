@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-namespace raven {
+namespace stellar {
 
 struct EndurancePreferences {
     std::string kimi_model;
@@ -34,6 +34,9 @@ public:
 
     void set_callbacks(ChangeCallback changed, NotifyCallback notify, SuccessCallback succeeded);
     void load();
+    // Follows the workspace to its new root: history and schedules are read again from there.
+    // Only valid while no run is active.
+    void rebind();
     void tick(const std::vector<EnduranceWorkflow>& workflows);
     bool start(const EnduranceWorkflow& workflow, const std::string& input, bool scheduled, std::string& error);
     void stop();
@@ -80,4 +83,4 @@ private:
     std::string transcript() const;
 };
 
-} // namespace raven
+} // namespace stellar

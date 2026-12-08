@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace raven {
+namespace stellar {
 
 struct GitMission {
     std::string id;
@@ -49,4 +49,4 @@ private:
     void save(const GitMission& mission) const;
 };
 
-} // namespace raven
+} // namespace stellar

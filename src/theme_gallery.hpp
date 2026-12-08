@@ -9,7 +9,7 @@
 #include <map>
 #include <string>
 
-namespace raven {
+namespace stellar {
 
 using ThemePreviewPalette = std::map<std::string, std::uint32_t>;
 
@@ -45,4 +45,4 @@ private:
     int hit_direction(float x, float y) const;
 };
 
-} // namespace raven
+} // namespace stellar

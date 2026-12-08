@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cstdint>
 
-namespace raven {
+namespace stellar {
 
 OpeningAudio::~OpeningAudio() {
     if (device_ != 0) SDL_CloseAudioDevice(device_);
@@ -94,4 +94,4 @@ void OpeningAudio::mix(Uint8* stream, int length) {
     }
 }
 
-} // namespace raven
+} // namespace stellar

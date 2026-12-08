@@ -4,8 +4,8 @@
 
 #include <array>
 
-namespace raven {
+namespace stellar {
 
 std::array<Rid, 5> create_planet_textures();
 
-} // namespace raven
+} // namespace stellar

@@ -5,7 +5,7 @@
 #include <cstdio>
 #include <ctime>
 
-namespace raven {
+namespace stellar {
 namespace {
 
 constexpr int kCompareView = 6;
@@ -218,8 +218,8 @@ void App::start_compare() {
     }
     const char* text = Rtext_editor_get_text(id("compare.prompt"));
     const std::string prompt = text ? text : "";
-    const std::string knowledge_binary = std::filesystem::exists(RAVEN_IDE_INSTALLED_KNOWLEDGE_BIN)
-        ? RAVEN_IDE_INSTALLED_KNOWLEDGE_BIN : RAVEN_IDE_KNOWLEDGE_BIN;
+    const std::string knowledge_binary = std::filesystem::exists(STELLAR_IDE_INSTALLED_KNOWLEDGE_BIN)
+        ? STELLAR_IDE_INSTALLED_KNOWLEDGE_BIN : STELLAR_IDE_KNOWLEDGE_BIN;
     mission_store_.load();
     set_status("Creating two worktrees…");
     std::string error;
@@ -292,4 +292,4 @@ void App::discard_compare() {
     refresh_compare();
 }
 
-} // namespace raven
+} // namespace stellar

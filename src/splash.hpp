@@ -4,7 +4,7 @@
 
 #include <filesystem>
 
-namespace raven {
+namespace stellar {
 
 class SplashScreen {
 public:
@@ -28,4 +28,4 @@ private:
     Rid font_italic_ = R_INVALID_ID;
 };
 
-} // namespace raven
+} // namespace stellar

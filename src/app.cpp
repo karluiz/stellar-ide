@@ -20,7 +20,7 @@
 #include <sstream>
 #include <stdexcept>
 
-namespace raven {
+namespace stellar {
 namespace {
 
 std::string lowercase(std::string value) {
@@ -135,7 +135,9 @@ const std::vector<ShortcutDefinition>& shortcut_definitions() {
         {"wiki.preview", "Ctrl+P"}, {"palette.commands", "Ctrl+Shift+P"}, {"palette.files", "Ctrl+Shift+O"},
         {"palette.search", "Ctrl+Shift+F"}, {"composer.focus", "Ctrl+L"}, {"recall.open", "Ctrl+R"}, {"run.setup.toggle", "Ctrl+Shift+E"}, {"knowledge.open_tab", "Ctrl+K"},
         {"memory.open", "Ctrl+M"}, {"theme.browser", "Ctrl+Shift+T"}, {"sidebar.left", "Ctrl+B"},
-        {"sidebar.right", "Ctrl+Shift+B"}, {"settings.toggle", "Ctrl+,"}
+        {"sidebar.right", "Ctrl+Shift+B"}, {"settings.toggle", "Ctrl+,"},
+        {"workspace.open", "Ctrl+T"}, {"workspace.close", "Ctrl+Shift+W"},
+        {"workspace.next", "Ctrl+Tab"}, {"workspace.previous", "Ctrl+Shift+Tab"}
     };
     return definitions;
 }
@@ -233,6 +235,21 @@ std::string tool_action(const ClaudeEvent& event) {
     return event.name.empty() ? "Use tool" : event.name;
 }
 
+// The noun a step is counted under in the panel's title.
+std::string activity_noun(const ClaudeEvent& event) {
+    if (event.kind == EventKind::SubagentStarted) return "delegation";
+    const auto name = lowercase(event.name);
+    if (name == "read") return "read";
+    if (name == "edit" || name == "multiedit") return "edit";
+    if (name == "write") return "write";
+    if (name == "bash") return "command";
+    if (name == "grep" || name == "glob") return "search";
+    if (name == "websearch") return "web search";
+    if (name == "fetchurl" || name == "webfetch") return "fetch";
+    if (name == "todolist") return "plan update";
+    return "tool call";
+}
+
 std::filesystem::path tool_icon(const ClaudeEvent& event) {
     const auto name = lowercase(event.name);
     std::string icon = "tool";
@@ -242,9 +259,9 @@ std::filesystem::path tool_icon(const ClaudeEvent& event) {
     else if (name == "edit" || name == "multiedit") icon = "edit";
     else if (name == "bash") icon = "run";
     else if (name == "grep" || name == "glob" || name == "websearch") icon = "search";
-    const auto source = std::filesystem::path(RAVEN_IDE_UI_DIR) / "icons" / (icon + ".png");
+    const auto source = std::filesystem::path(STELLAR_IDE_UI_DIR) / "icons" / (icon + ".png");
     return std::filesystem::exists(source) ? source
-        : std::filesystem::path(RAVEN_IDE_INSTALLED_UI_DIR) / "icons" / (icon + ".png");
+        : std::filesystem::path(STELLAR_IDE_INSTALLED_UI_DIR) / "icons" / (icon + ".png");
 }
 
 std::string url_encode(const std::string& value) {
@@ -351,7 +368,10 @@ const std::vector<PaletteCommand>& palette_commands() {
         {"Archive chat", "Move the selected conversation to Archived", "thread.archive"},
         {"Show archived chats", "Switch active and archived conversation views", "thread.view"},
         {"Restore archived chat", "Return the selected archived conversation to active chats", "thread.archive"},
-        {"Open workspace", "Choose another workspace root", "workspace.open"},
+        {"Open workspace", "Open another workspace root in a new tab", "workspace.open"},
+        {"Close workspace tab", "Close the current workspace and show its neighbour", "workspace.close"},
+        {"Next workspace tab", "Switch to the workspace on the right", "workspace.next"},
+        {"Previous workspace tab", "Switch to the workspace on the left", "workspace.previous"},
         {"Build mode", "Implement, verify, and review changes", "mode.build"},
         {"Ask mode", "Read-only answers without side effects", "mode.ask"},
         {"Review mode", "Read-only findings without side effects", "mode.review"},
@@ -385,8 +405,9 @@ const std::vector<PaletteCommand>& palette_commands() {
 App::App(std::filesystem::path workspace, bool demo)
     : workspace_(std::move(workspace)), thread_store_(workspace_.root()), recall_store_(workspace_.root()), checkpoint_store_(workspace_.root()), mission_store_(workspace_.root()),
       endurance_(workspace_, checkpoint_store_, mission_store_,
-                 std::filesystem::exists(RAVEN_IDE_INSTALLED_KNOWLEDGE_BIN) ? RAVEN_IDE_INSTALLED_KNOWLEDGE_BIN : RAVEN_IDE_KNOWLEDGE_BIN, {}),
-      endurance_store_(workspace_.root()), compare_(workspace_, mission_store_), recovery_store_(workspace_.root()), demo_(demo) {}
+                 std::filesystem::exists(STELLAR_IDE_INSTALLED_KNOWLEDGE_BIN) ? STELLAR_IDE_INSTALLED_KNOWLEDGE_BIN : STELLAR_IDE_KNOWLEDGE_BIN, {}),
+      endurance_store_(workspace_.root()), compare_(workspace_, mission_store_), recovery_store_(workspace_.root()),
+      session_(demo ? std::filesystem::path() : SessionStore::default_file()), demo_(demo) {}
 
 App::~App() {
     try {
@@ -397,10 +418,12 @@ App::~App() {
     } catch (const std::exception&) {
     }
     Rset_frame_callback(nullptr, nullptr);
-    lead_process_.stop();
-    wiki_process_.stop();
-    if (Rtexture_is_valid(composer_texture_)) Rtexture_destroy(composer_texture_);
-    if (Rtexture_is_valid(tesseract_texture_)) Rtexture_destroy(tesseract_texture_);
+    lead_process_->stop();
+    wiki_process_->stop();
+    for (auto& run : detached_runs_) finalize_detached_run(*run);
+    detached_runs_.clear();
+    for (auto& textures : image_strip_textures_) for (const auto texture : textures) if (Rtexture_is_valid(texture)) Rtexture_destroy(texture);
+    for (const auto texture : transcript_textures_) if (Rtexture_is_valid(texture)) Rtexture_destroy(texture);
     if (Rtexture_is_valid(folder_icon_)) Rtexture_destroy(folder_icon_);
     if (Rtexture_is_valid(copy_icon_)) Rtexture_destroy(copy_icon_);
     if (Rtexture_is_valid(copied_icon_)) Rtexture_destroy(copied_icon_);
@@ -412,13 +435,14 @@ Rid App::id(const char* name) const { return Rwidget_find(window_, name); }
 Rid App::window() const { return window_; }
 
 bool App::create() {
+    session_.load();
     load_profile();
     static const char* actions[] = {
-        "run.send", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "thread.new", "thread.open", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
+        "run.send", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.open", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
         "wiki.new", "wiki.open", "wiki.save", "proposal.open", "proposal.accept",
         "proposal.discard", "checkpoint.review", "checkpoint.history_changed", "checkpoint.file_changed", "checkpoint.open", "checkpoint.restore", "checkpoint.restore_hunk",
         "verification.open", "verification.open_diagnostic", "verification.rerun", "verification.watch",
-        "graph.fit", "graph.toggle", "file.save", "wiki.view", "wiki.preview", "harness.changed", "run.mode.changed", "model.changed", "effort.changed", "context.clear", "context.remove", "context.compact", "composer.focus", "composer.image.remove", "tesseract.image.remove",
+        "graph.fit", "graph.toggle", "file.save", "wiki.view", "wiki.preview", "harness.changed", "run.mode.changed", "model.changed", "effort.changed", "context.clear", "context.remove", "context.compact", "composer.focus", "composer.image.paste",
         "palette.commands", "palette.files", "palette.search", "palette.changed", "palette.open", "palette.close",
         "recall.open", "recall.close", "recall.changed", "recall.use", "recall.pin", "recall.erase",
         "knowledge.search", "knowledge.open", "knowledge.open_tab", "navigation.search", "code.save", "sidebar.left", "sidebar.right",
@@ -443,8 +467,8 @@ bool App::create() {
     for (const auto* name : actions) Raction_bind(name, action, this);
 
     Rset_ui_scale(interface_zoom_);
-    const char* main_ui = std::filesystem::exists(RAVEN_IDE_UI_DIR "/main.xml")
-        ? RAVEN_IDE_UI_DIR "/main.xml" : RAVEN_IDE_INSTALLED_UI_DIR "/main.xml";
+    const char* main_ui = std::filesystem::exists(STELLAR_IDE_UI_DIR "/main.xml")
+        ? STELLAR_IDE_UI_DIR "/main.xml" : STELLAR_IDE_INSTALLED_UI_DIR "/main.xml";
     window_ = Rwindow_create_from_xml_file(main_ui);
     if (window_ == R_INVALID_ID) return false;
     theme_gallery_.load_palettes(std::filesystem::path(main_ui).parent_path() / "themes");
@@ -594,6 +618,20 @@ bool App::create() {
     Rtext_editor_set_changed_callback(id("composer"), [](Rid, void* user) {
         static_cast<App*>(user)->composer_changed();
     }, this);
+    {
+        // Prompts are plain text except for bracketed tokens such as [Image #1], which take the
+        // editor's annotation colour so a pasted image reads as one unit in the sentence.
+        RLanguageDesc prompt{};
+        prompt.name = "Stellar prompt";
+        prompt.annotation = "[";
+        Rlanguage_register(&prompt);
+        // A language switches an editor to the fixed-width font; prompts stay in the interface font.
+        const auto font = Rfont_is_valid(Rtheme_get_font()) ? Rtheme_get_font() : Rfont_get_default();
+        for (const char* name : {"composer", "tesseract.composer"}) {
+            Rtext_editor_set_language(id(name), "Stellar prompt");
+            Rtext_editor_set_font(id(name), font, 0.0f);
+        }
+    }
     Rtext_editor_set_completion_callback(id("composer"), [](Rid, const char* prefix, void* user) {
         static_cast<App*>(user)->complete_composer(prefix);
     }, this);
@@ -666,6 +704,13 @@ bool App::create() {
         tesseract_.open(workspace_.root() / ".stellar" / "tesseract.json");
         refresh_tesseract_chrome();
         apply_profile();
+        // Tabs from the last session come back beside the workspace this launch asked for.
+        if (session_.open(workspace_.root()) < 0) {
+            session_.close(0);
+            session_.open(workspace_.root());
+        }
+        save_session();
+        refresh_workspace_tabs();
         reset_session();
         if (demo_) load_demo();
         else {
@@ -773,8 +818,7 @@ void App::refresh_workspace() {
     repositories_ = workspace_.repositories();
     agents_ = workspace_.agents();
     notes_ = workspace_.wiki_notes();
-    Rbutton_set_text(id("workspace.name"), shortened(workspace_.name(), 18).c_str());
-    Rwidget_set_tooltip(id("workspace.name"), workspace_.root().c_str());
+    workspace_tabs_dirty_ = true;
     file_tree_expanded_.clear();
     rebuild_file_tree();
     thread_store_ = ThreadStore(workspace_.root());
@@ -907,30 +951,79 @@ void App::update_context_summary() {
 }
 
 // Image bytes stay outside text editors and recovery JSON.
-std::optional<App::ImageAttachment>& App::image_for(bool tesseract) {
-    return tesseract ? tesseract_image_ : composer_image_;
+std::vector<App::ImageAttachment>& App::images_for(bool tesseract) {
+    return tesseract ? tesseract_images_ : composer_images_;
 }
 
-Rid& App::texture_for(bool tesseract) {
-    return tesseract ? tesseract_texture_ : composer_texture_;
+// The pasted images whose token is in the prompt, in the order the prompt mentions them.
+std::vector<App::ImageAttachment> App::sent_images(bool tesseract, const std::string& prompt) {
+    std::vector<ImageAttachment> result;
+    const auto& pasted = images_for(tesseract);
+    if (pasted.empty()) return result;
+    for (const int number : image_tokens(prompt)) {
+        const auto found = std::find_if(pasted.begin(), pasted.end(), [&](const auto& image) { return image.number == number; });
+        if (found != pasted.end()) result.push_back(*found);
+    }
+    return result;
 }
 
+void App::clear_transcript() {
+    Rwidget_clear_children(id("transcript"));
+    for (const auto texture : transcript_textures_) if (Rtexture_is_valid(texture)) Rtexture_destroy(texture);
+    transcript_textures_.clear();
+}
+
+// The strip above a composer: one small preview per image the prompt mentions. Called every frame
+// (see pump) and rebuilt only when that set changes, never from inside one of its own buttons.
 void App::refresh_image_attachment(bool tesseract) {
-    const std::string prefix = tesseract ? "tesseract.image" : "composer.image";
-    auto& attachment = image_for(tesseract);
-    auto& texture = texture_for(tesseract);
-    if (Rtexture_is_valid(texture)) Rtexture_destroy(texture);
-    texture = R_INVALID_ID;
-    Rwidget_set_visibility(id((prefix + ".bar").c_str()), attachment ? R_VISIBLE : R_COLLAPSED);
-    if (attachment) {
-        texture = Rtexture_create_from_file_async(attachment->path.string().c_str());
-        Rimage_set_texture(id((prefix + ".preview").c_str()), texture);
-        const auto kilobytes = std::max<std::uintmax_t>(1, (attachment->bytes + 1023) / 1024);
-        Rlabel_set_text(id((prefix + ".details").c_str()),
-            (std::to_string(attachment->width) + " × " + std::to_string(attachment->height) + " · " +
-             std::to_string(kilobytes) + " KB").c_str());
-    } else {
-        Rimage_set_texture(id((prefix + ".preview").c_str()), R_INVALID_ID);
+    auto& key = image_strip_key_[tesseract ? 1 : 0];
+    if (images_for(tesseract).empty() && key.empty()) return;
+    const char* text = Rtext_editor_get_text(id(tesseract ? "tesseract.composer" : "composer"));
+    const auto shown = sent_images(tesseract, text ? text : "");
+    std::string wanted;
+    for (const auto& image : shown) wanted += std::to_string(image.number) + "=" + image.path.string() + "|";
+    if (wanted == key) return;
+    key = wanted;
+    const auto bar = id(tesseract ? "tesseract.image.bar" : "composer.image.bar");
+    Rwidget_clear_children(bar);
+    auto& textures = image_strip_textures_[tesseract ? 1 : 0];
+    for (const auto texture : textures) if (Rtexture_is_valid(texture)) Rtexture_destroy(texture);
+    textures.clear();
+    Rwidget_set_visibility(bar, shown.empty() ? R_COLLAPSED : R_VISIBLE);
+    for (const auto& image : shown) {
+        const auto item = Rwidget_add_child(bar, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(item, 7);
+        const auto preview = Rwidget_add_child(item, Rwidget_create(R_WIDGET_IMAGE));
+        Rwidget_set_size(preview, 44.0f, 34.0f);
+        Rimage_set_stretch(preview, R_STRETCH_COVER);
+        Rimage_set_corner_radius(preview, 7.0f);
+        Rslot_set_valign(preview, R_VALIGN_CENTER);
+        const auto token = image_token(image.number);
+        Rwidget_set_accessible_name(preview, (token + " preview").c_str());
+        const auto texture = Rtexture_create_from_file_async(image.path.string().c_str());
+        textures.push_back(texture);
+        Rimage_set_texture(preview, texture);
+        const auto kilobytes = std::max<std::uintmax_t>(1, (image.bytes + 1023) / 1024);
+        const auto details = std::to_string(image.width) + " × " + std::to_string(image.height) + " · " + std::to_string(kilobytes) + " KB";
+        Rwidget_set_tooltip(preview, details.c_str());
+        const auto name = Rwidget_add_child(item, Rlabel_create(("Image #" + std::to_string(image.number)).c_str()));
+        Rlabel_set_text_size(name, 11);
+        Rwidget_set_class(name, "muted");
+        Rslot_set_valign(name, R_VALIGN_CENTER);
+        const auto remove = Rwidget_add_child(item, Rbutton_create("×"));
+        Rbutton_set_style(remove, R_BUTTON_FLAT);
+        Rwidget_set_size(remove, 22.0f, 22.0f);
+        Rwidget_set_metric(remove, R_METRIC_PADDING_X, 0.0f);
+        Rwidget_set_metric(remove, R_METRIC_PADDING_Y, 0.0f);
+        Rslot_set_valign(remove, R_VALIGN_CENTER);
+        Rwidget_set_tooltip(remove, ("Remove " + token + " from the prompt").c_str());
+        Rwidget_set_accessible_name(remove, ("Remove " + token).c_str());
+        Rwidget_set_user_handle(remove, reinterpret_cast<void*>(static_cast<std::uintptr_t>(image.number * 2 + (tesseract ? 1 : 0))));
+        Rbutton_set_clicked_callback(remove, [](Rid button, void* user) {
+            const auto packed = static_cast<int>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button)));
+            auto& app = *static_cast<App*>(user);
+            app.pending_image_removal_ = packed;
+        }, this);
     }
     if (tesseract) refresh_tesseract_chrome();
 }
@@ -981,26 +1074,41 @@ bool App::paste_image(bool tesseract) {
         return true;
     }
     Rmemory_free(data);
-    image_for(tesseract) = ImageAttachment{path, mime_type, width, height, size};
-    refresh_image_attachment(tesseract);
-    set_status("Image attached · add a prompt or send it as is");
+    const auto editor = id(tesseract ? "tesseract.composer" : "composer");
+    auto& images = images_for(tesseract);
+    const char* text = Rtext_editor_get_text(editor);
+    // Numbering starts again once the prompt mentions no image.
+    if (sent_images(tesseract, text ? text : "").empty()) images.clear();
+    if (images.size() >= 12) {
+        set_status("This prompt already holds 12 images · remove one before pasting another");
+        return true;
+    }
+    int number = 1;
+    for (const auto& image : images) number = std::max(number, image.number + 1);
+    images.push_back(ImageAttachment{number, path, mime_type, width, height, size});
+    // The token goes where the caret is, so the sentence can point at the image.
+    Rtext_editor_insert_text(editor, (image_token(number) + " ").c_str());
+    Rwidget_focus(editor);
+    set_status(image_token(number) + " attached · delete its token to remove it");
     return true;
 }
 
-void App::remove_image(bool tesseract) {
-    image_for(tesseract).reset();
-    refresh_image_attachment(tesseract);
-    Rwidget_focus(id(tesseract ? "tesseract.composer" : "composer"));
-    set_status("Image attachment removed");
+void App::remove_image(bool tesseract, int number) {
+    const auto editor = id(tesseract ? "tesseract.composer" : "composer");
+    const char* text = Rtext_editor_get_text(editor);
+    Rtext_editor_set_text(editor, strip_image_token(text ? text : "", number).c_str());
+    auto& images = images_for(tesseract);
+    images.erase(std::remove_if(images.begin(), images.end(), [&](const auto& image) { return image.number == number; }), images.end());
+    if (!tesseract) composer_changed();
+    Rwidget_focus(editor);
+    set_status(image_token(number) + " removed");
 }
 
 void App::clear_images() {
-    composer_image_.reset();
-    tesseract_image_.reset();
-    queued_image_.reset();
-    last_image_.reset();
-    refresh_image_attachment(false);
-    refresh_image_attachment(true);
+    composer_images_.clear();
+    tesseract_images_.clear();
+    queued_images_.clear();
+    last_images_.clear();
 }
 
 void App::clear_context() {
@@ -1286,7 +1394,7 @@ void App::refresh_threads() {
         // Rows carry a short title plus the conversation's state or age, so a running or failed chat
         // can be told apart without opening it. The sidebar clips without an ellipsis.
         std::string suffix;
-        if (thread.id == current_thread_id_ && (lead_process_.running() || wiki_process_.running())) suffix = "running";
+        if (thread.id == current_thread_id_ && (lead_process_->running() || wiki_process_->running())) suffix = "running";
         else if (thread.id == current_thread_id_ && last_run_failed_) suffix = "failed";
         else suffix = relative_age(thread.updated_at);
         const size_t width = suffix.empty() ? 30 : 30 - std::min<size_t>(suffix.size() + 3, 12);
@@ -1309,7 +1417,7 @@ void App::toggle_archived_threads() {
 }
 
 void App::archive_selected_thread() {
-    if (lead_process_.running() || wiki_process_.running()) {
+    if (lead_process_->running() || wiki_process_->running()) {
         set_status("Finish the current run before archiving or restoring conversations");
         return;
     }
@@ -1399,7 +1507,7 @@ void App::save_thread() {
 }
 
 void App::new_thread() {
-    if (lead_process_.running() || wiki_process_.running()) {
+    if (lead_process_->running() || wiki_process_->running()) {
         set_status("Finish the current run before starting a new chat");
         return;
     }
@@ -1416,7 +1524,7 @@ void App::new_thread() {
 }
 
 void App::open_thread(const std::string& thread_id) {
-    if (lead_process_.running() || wiki_process_.running()) {
+    if (lead_process_->running() || wiki_process_->running()) {
         set_status("Finish the current run before switching threads");
         return;
     }
@@ -1438,8 +1546,8 @@ void App::open_thread(const std::string& thread_id) {
     thread_messages_ = thread.messages;
     Rcombo_box_set_selected(id("harness"), static_cast<int>(harness_));
     Rcombo_box_set_selected(id("settings.harness"), static_cast<int>(harness_));
-    Rwidget_clear_children(id("transcript"));
-    for (const auto& message : thread_messages_) add_message(message.role, message.text, message.user);
+    clear_transcript();
+    for (const auto& message : thread_messages_) add_message(message.role, message.text, message.user, message.images, message.image_numbers);
     // Message heights are only final after the next layout, so scroll to the end again then.
     transcript_follow_frames_ = 3;
     update_context_summary();
@@ -1469,8 +1577,8 @@ void App::open_thread(const std::string& thread_id) {
 }
 
 void App::reset_session() {
-    lead_process_.stop();
-    wiki_process_.stop();
+    lead_process_->stop();
+    wiki_process_->stop();
     clear_images();
     queued_prompt_.clear();
     queued_tesseract_ = false;
@@ -1484,6 +1592,8 @@ void App::reset_session() {
     displayed_elapsed_seconds_ = -1;
     current_action_ = "Waiting for a task";
     Rwidget_set_visibility(id("run.retry"), R_COLLAPSED);
+    // Nothing is running after a reset; a run left working in another tab took its Stop with it.
+    Rwidget_set_visibility(id("run.stop"), R_COLLAPSED);
     Rwidget_set_visibility(id("run.timing"), R_COLLAPSED);
     update_queue();
     update_run_timer();
@@ -1498,6 +1608,8 @@ void App::reset_session() {
     activity_rows_ = R_INVALID_ID;
     current_text_.clear();
     tool_activity_status_.clear();
+    tool_started_.clear();
+    activity_kinds_.clear();
     active_checks_.clear();
     activity_count_ = 0;
     activity_failed_ = 0;
@@ -1506,7 +1618,7 @@ void App::reset_session() {
     // switching chats keeps it, including its unreviewed wiki edits (only graph writes are stored
     // on disk, so resetting it here silently dropped the Markdown changes).
     Rwidget_set_visibility(id("proposal.bar"), proposal_ ? R_VISIBLE : R_COLLAPSED);
-    Rwidget_clear_children(id("transcript"));
+    clear_transcript();
     add_message("READY",
         "Describe a change or ask about this workspace. Stellar will inspect the code, implement what is needed, run relevant checks, and report the result.");
     Rlabel_set_text(id("run.title"), "New chat");
@@ -1721,7 +1833,7 @@ void App::update_composer_focus() {
 
 void App::select_theme(int index) {
     static const char* names[] = {
-        "RavenIDE", "LedgerLight", "LedgerHighContrast", "MillerPlanet", "MannPlanet", "EdmundsPlanet",
+        "StellarIDE", "LedgerLight", "LedgerHighContrast", "MillerPlanet", "MannPlanet", "EdmundsPlanet",
         "Gargantua", "LedgerHighContrastLight", "MillerPlanetLight", "MannPlanetDark", "EdmundsPlanetDark", "GargantuaLight",
         "EarthPlanet", "EarthPlanetLight", "EarthPlanetGlass", "MillerPlanetGlass", "MannPlanetGlass", "EdmundsPlanetGlass", "GargantuaGlass",
         "Wormhole", "WormholeLight", "WormholeGlass"
@@ -1804,6 +1916,7 @@ void App::select_theme(int index) {
     Rwidget_invalidate(id("tesseract.canvas"));
     refresh_navigation();
     save_profile();
+    workspace_tabs_dirty_ = true;  // tab status colours come from the theme
 }
 
 void App::toggle_appearance() {
@@ -1868,7 +1981,7 @@ void App::refresh_model_controls() {
 }
 
 void App::change_model(int index) {
-    if (lead_process_.running() || wiki_process_.running()) {
+    if (lead_process_->running() || wiki_process_->running()) {
         refresh_model_controls();
         set_status("Finish the active run before changing model");
         return;
@@ -1884,7 +1997,7 @@ void App::change_model(int index) {
 }
 
 void App::change_effort(int index) {
-    if (lead_process_.running() || wiki_process_.running()) {
+    if (lead_process_->running() || wiki_process_->running()) {
         refresh_model_controls();
         set_status("Finish the active run before changing effort");
         return;
@@ -1903,7 +2016,7 @@ void App::change_harness(int index) {
     const auto selected = index == 1 ? Harness::KimiCode : Harness::ClaudeCode;
     if (selected == harness_) return;
     // A pending knowledge proposal belongs to the workspace and survives a harness change.
-    if (lead_process_.running() || wiki_process_.running()) {
+    if (lead_process_->running() || wiki_process_->running()) {
         Rcombo_box_set_selected(id("harness"), static_cast<int>(harness_));
         Rcombo_box_set_selected(id("settings.harness"), static_cast<int>(harness_));
         set_status("Finish the current run before switching harness");
@@ -1926,7 +2039,7 @@ void App::change_harness(int index) {
 
 void App::change_run_mode(int index) {
     index = std::clamp(index, 0, 2);
-    if (lead_process_.running() || wiki_process_.running()) {
+    if (lead_process_->running() || wiki_process_->running()) {
         Rcombo_box_set_selected(id("run.mode"), static_cast<int>(run_mode_));
         set_status("Finish the active run before changing mode");
         return;
@@ -1952,7 +2065,7 @@ void App::open_settings() {
     settings_return_more_tab_ = current_more;
     set_sidebar_visibility(false, false);
     Rcombo_box_set_selected(id("settings.harness"), static_cast<int>(harness_));
-    Rwidget_set_enabled(id("settings.harness"), !lead_process_.running() && !wiki_process_.running());
+    Rwidget_set_enabled(id("settings.harness"), !lead_process_->running() && !wiki_process_->running());
     Rlabel_set_text(id("settings.interface.zoom"),
         ("Interface zoom · " + std::to_string(static_cast<int>(interface_zoom_ * 100 + 0.5f)) + "%").c_str());
     Rlabel_set_text(id("settings.editor.zoom"),
@@ -2001,8 +2114,11 @@ void App::load_profile() {
     profile_store_ = WorkspaceProfileStore(workspace_.root());
     profile_store_.load();
     const auto& profile = profile_store_.data;
-    interface_zoom_ = profile.interface_zoom;
-    editor_zoom_ = profile.editor_zoom;
+    // Zoom is shared by every workspace (see SessionStore); the profile's copy seeds the first session.
+    interface_zoom_ = session_.interface_zoom.value_or(profile.interface_zoom);
+    editor_zoom_ = session_.editor_zoom.value_or(profile.editor_zoom);
+    session_.interface_zoom = interface_zoom_;
+    session_.editor_zoom = editor_zoom_;
     theme_index_ = profile.theme;
     harness_ = profile.harness == 1 ? Harness::KimiCode : Harness::ClaudeCode;
     run_mode_ = static_cast<RunMode>(profile.run_mode);
@@ -2049,6 +2165,11 @@ void App::save_profile() {
     auto& profile = profile_store_.data;
     profile.interface_zoom = interface_zoom_;
     profile.editor_zoom = editor_zoom_;
+    if (session_.interface_zoom != interface_zoom_ || session_.editor_zoom != editor_zoom_) {
+        session_.interface_zoom = interface_zoom_;
+        session_.editor_zoom = editor_zoom_;
+        save_session();
+    }
     profile.theme = theme_index_;
     profile.harness = static_cast<int>(harness_);
     profile.run_mode = static_cast<int>(run_mode_);
@@ -2251,7 +2372,7 @@ void App::refresh_navigation() {
     if (selected != status_destination_) {
         const bool first = status_destination_.empty();
         status_destination_ = selected;
-        if (!first && !lead_process_.running() && !wiki_process_.running()) {
+        if (!first && !lead_process_->running() && !wiki_process_->running()) {
             static const std::pair<const char*, const char*> defaults[] = {
                 {"workflows", "Workflows · build, run, and review multi-agent missions"},
                 {"files", "Files · open a file from the workspace tree"},
@@ -2343,9 +2464,8 @@ void App::update_interface_density() {
         compact_interface_ = compact;
     }
     const auto context_visibility = compact ? R_COLLAPSED : R_VISIBLE;
-    Rwidget_set_visibility(id("workspace.name"), context_visibility);
-    Rwidget_set_visibility(id("workspace.separator"), context_visibility);
     Rwidget_set_visibility(id("run.title"), context_visibility);
+    workspace_tabs_dirty_ = true;
     Rwidget_set_min_size(id("theme.carousel"), -1, compact ? 150 : 240);
     Rborder_set_padding(id("theme.gallery"), compact ? 18 : 34, compact ? 14 : 26,
                         compact ? 18 : 34, compact ? 14 : 26);
@@ -2355,7 +2475,8 @@ void App::update_interface_density() {
     Rwidget_set_size(id("recall.results"), -1, compact ? 170 : 300);
 }
 
-Rid App::add_message(const std::string& role, const std::string& text, bool user) {
+Rid App::add_message(const std::string& role, const std::string& text, bool user,
+                     const std::vector<std::string>& images, const std::vector<int>& image_numbers) {
     auto card = Rwidget_create(R_WIDGET_BORDER);
     Rwidget_set_user_handle(card, reinterpret_cast<void*>(user ? 1 : 0));
     Rborder_set_padding(card, user ? 14 : 4, user ? 11 : 0, user ? 14 : 4, user ? 11 : 0);
@@ -2422,6 +2543,35 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
             app.copied_until_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(1500);
         }, this);
     }
+    // Pasted images are shown in the message itself; the [Image #N] tokens in the text refer to them.
+    for (size_t index = 0; index < images.size(); ++index) {
+        const auto token = image_token(index < image_numbers.size() ? image_numbers[index] : static_cast<int>(index) + 1);
+        const auto texture = Rtexture_create_from_file(images[index].c_str());
+        int width = 0, height = 0;
+        if (Rtexture_is_valid(texture)) Rtexture_get_size(texture, &width, &height);
+        if (width <= 0 || height <= 0) {
+            if (Rtexture_is_valid(texture)) Rtexture_destroy(texture);
+            const auto missing = Rwidget_add_child(box, Rlabel_create((token + " · the image file is no longer available").c_str()));
+            Rlabel_set_text_size(missing, 11);
+            Rwidget_set_class(missing, "muted");
+            continue;
+        }
+        transcript_textures_.push_back(texture);
+        const float scale = std::min({1.0f, 420.0f / static_cast<float>(width), 300.0f / static_cast<float>(height)});
+        const auto picture = Rwidget_add_child(box, Rwidget_create(R_WIDGET_IMAGE));
+        Rwidget_set_size(picture, std::max(24.0f, width * scale), std::max(24.0f, height * scale));
+        Rimage_set_stretch(picture, R_STRETCH_FIT);
+        Rimage_set_corner_radius(picture, 8.0f);
+        Rimage_set_texture(picture, texture);
+        Rslot_set_halign(picture, R_HALIGN_LEFT);
+        Rwidget_set_accessible_name(picture, token.c_str());
+        Rwidget_set_tooltip(picture, (token + " · " + std::filesystem::path(images[index]).filename().string()).c_str());
+        if (images.size() > 1) {
+            const auto caption = Rwidget_add_child(box, Rlabel_create(token.c_str()));
+            Rlabel_set_text_size(caption, 11);
+            Rwidget_set_class(caption, "muted");
+        }
+    }
     Rwidget_set_transition(card, R_TRANSITION_FADE, 0.0f);
     Rwidget_add_child(id("transcript"), card);
     Rscroll_box_scroll_to_end(id("transcript.scroll"));
@@ -2475,10 +2625,22 @@ void App::add_tool_activity(const ClaudeEvent& event) {
         Rwidget_set_accessible_name(activity_expander_, "Work activity");
         Rwidget_set_accessible_description(activity_expander_, "Collapsed tool activity for this run. Expand to inspect individual steps.");
         Rwidget_set_tooltip(activity_expander_, "Expand to inspect the tools used in this run");
-        activity_rows_ = Rwidget_add_child(activity_expander_, Rwidget_create(R_WIDGET_VBOX));
-        Rexpander_set_expanded(activity_expander_, R_FALSE);
-        Rpanel_set_spacing(activity_rows_, 7);
-        Rslot_set_padding(activity_rows_, 36, 2, 4, 10);
+        // A thin rail under the chevron ties the steps into one timeline.
+        const auto body = Rwidget_add_child(activity_expander_, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(body, 15);
+        Rslot_set_padding(body, 29, 6, 6, 12);
+        const auto rail = Rwidget_add_child(body, Rwidget_create(R_WIDGET_BORDER));
+        Rwidget_set_size(rail, 1.0f, -1.0f);
+        Rslot_set_valign(rail, R_VALIGN_FILL);
+        Rwidget_set_accessible_hidden(rail, R_TRUE);
+        float line[4];
+        Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_BORDER, &line[0], &line[1], &line[2], &line[3]);
+        Rborder_set_background(rail, line[0], line[1], line[2], line[3]);
+        activity_rows_ = Rwidget_add_child(body, Rwidget_create(R_WIDGET_VBOX));
+        Rslot_set_fill(activity_rows_, 1);
+        // Screenshots of the steps need the panel open (STELLAR_IDE_EXPAND_ACTIVITY, see PRODUCT.md).
+        Rexpander_set_expanded(activity_expander_, std::getenv("STELLAR_IDE_EXPAND_ACTIVITY") ? R_TRUE : R_FALSE);
+        Rpanel_set_spacing(activity_rows_, 2);
         Rscroll_box_scroll_to_end(id("transcript.scroll"));
     }
     auto detail = event.detail;
@@ -2500,9 +2662,8 @@ void App::add_tool_activity(const ClaudeEvent& event) {
     if (!event.tool_id.empty() && existing != tool_activity_status_.end()) {
         if (detail.empty() || !Rwidget_is_valid(existing->second)) return;
         const auto row = Rwidget_get_parent(existing->second);
-        const auto text = Rwidget_get_child(row, 1);
-        const auto action = Rlabel_get_text(Rwidget_get_child(text, 0));
-        const auto target = Rwidget_get_child(text, 1);
+        const auto action = Rlabel_get_text(Rwidget_get_child(row, 1));
+        const auto target = Rwidget_get_child(row, 2);
         const auto display = shortened(detail, 180);
         const bool linked = editor_reference(workspace_.root(), display).has_value();
         Rlabel_set_markdown(target, linked ? R_TRUE : R_FALSE);
@@ -2514,35 +2675,45 @@ void App::add_tool_activity(const ClaudeEvent& event) {
         return;
     }
 
+    // One line per step: what was done, on what, and how long it took. Finished steps show only
+    // their duration, so the eye lands on what is still running or failed.
     const auto action = tool_action(event);
     auto row = Rwidget_add_child(activity_rows_, Rwidget_create(R_WIDGET_HBOX));
     Rpanel_set_spacing(row, 10);
-    Rslot_set_padding(row, 0, 2, 0, 2);
+    Rslot_set_padding(row, 0, 4, 0, 4);
     auto icon = Rwidget_add_child(row, Rwidget_create(R_WIDGET_IMAGE));
-    Rwidget_set_size(icon, 16, 16);
+    Rwidget_set_size(icon, 15, 15);
     Rslot_set_valign(icon, R_VALIGN_CENTER);
     Rwidget_set_accessible_hidden(icon, R_TRUE);
     Rimage_set_texture(icon, Rtexture_create_from_file(tool_icon(event).c_str()));
     Rimage_set_tint_text(icon, R_TRUE);
-    auto text = Rwidget_add_child(row, Rwidget_create(R_WIDGET_VBOX));
-    Rslot_set_fill(text, 1);
-    Rpanel_set_spacing(text, 3);
-    auto label = Rwidget_add_child(text, Rlabel_create(action.c_str()));
+    Rwidget_set_opacity(icon, 0.7f);
+    auto label = Rwidget_add_child(row, Rlabel_create(action.c_str()));
     Rlabel_set_text_size(label, 12);
+    Rwidget_set_class(label, "muted");
+    Rwidget_set_min_size(label, action.size() > 12 ? -1.0f : 84.0f, 0);
+    Rslot_set_valign(label, R_VALIGN_CENTER);
     const auto display = detail.empty() ? "Preparing tool input…" : shortened(detail, 180);
     const bool linked = !detail.empty() && editor_reference(workspace_.root(), display).has_value();
-    auto target = Rwidget_add_child(text, Rlabel_create(activity_detail(workspace_.root(), display).c_str()));
-    Rlabel_set_text_size(target, 11);
+    auto target = Rwidget_add_child(row, Rlabel_create(activity_detail(workspace_.root(), display).c_str()));
+    Rslot_set_fill(target, 1);
+    Rlabel_set_text_size(target, 12);
     Rlabel_set_wrap(target, R_TRUE);
     Rlabel_set_markdown(target, linked ? R_TRUE : R_FALSE);
     Rlabel_set_link_callback(target, wiki_link, this);
     if (linked) Rwidget_set_tooltip(target, "Open in Editor");
     auto status = Rwidget_add_child(row, Rlabel_create("running"));
-    Rlabel_set_text_size(status, 10);
-    Rwidget_set_min_size(status, 42, 0);
+    Rlabel_set_text_size(status, 11);
+    Rwidget_set_min_size(status, 52, 0);
     Rlabel_set_text_align(status, R_TEXT_ALIGN_RIGHT);
     Rslot_set_valign(status, R_VALIGN_CENTER);
-    if (!event.tool_id.empty()) tool_activity_status_[event.tool_id] = status;
+    Rslot_set_valign(target, R_VALIGN_CENTER);
+    set_activity_status(status, "running", R_COLOR_ACCENT);
+    if (!event.tool_id.empty()) {
+        tool_activity_status_[event.tool_id] = status;
+        tool_started_[event.tool_id] = std::chrono::steady_clock::now();
+    }
+    ++activity_kinds_[activity_noun(event)];
     ++activity_count_;
     update_activity_summary(action + (detail.empty() ? "" : " · " + shortened(detail, 56)));
 }
@@ -2554,22 +2725,52 @@ void App::update_activity_summary(const std::string& current) {
     Rexpander_set_title(activity_expander_, title.c_str());
 }
 
+void App::set_activity_status(Rid label, const std::string& text, int color) {
+    float value[4];
+    Rwidget_get_color(Rwindow_get_content(window_), static_cast<RColorRole>(color), &value[0], &value[1], &value[2], &value[3]);
+    Rlabel_set_color(label, value[0], value[1], value[2], value[3]);
+    Rlabel_set_text(label, text.c_str());
+}
+
+// How long a finished step took. Empty when it is not known, as for a run replayed from its events.
+std::string App::activity_duration(const std::string& tool_id) const {
+    const auto started = tool_started_.find(tool_id);
+    if (started == tool_started_.end()) return {};
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started->second).count();
+    if (ms < 100) return {};
+    char text[32];
+    if (ms < 10'000) std::snprintf(text, sizeof text, "%.1fs", ms / 1000.0);
+    else if (ms < 60'000) std::snprintf(text, sizeof text, "%llds", static_cast<long long>(ms / 1000));
+    else std::snprintf(text, sizeof text, "%lldm %02llds", static_cast<long long>(ms / 60'000), static_cast<long long>(ms / 1000 % 60));
+    return text;
+}
+
 void App::finish_activity(bool error) {
     if (!Rwidget_is_valid(activity_expander_)) return;
     for (auto& [tool, status] : tool_activity_status_) {
         if (Rwidget_is_valid(status) && std::string(Rlabel_get_text(status)) == "running") {
-            Rlabel_set_text(status, error ? "failed" : "done");
+            if (error) set_activity_status(status, "failed", R_COLOR_DANGER);
+            else set_activity_status(status, activity_duration(tool), R_COLOR_TEXT_PLACEHOLDER);
         }
     }
+    // "Work activity · 5 steps · 4 commands · 1 read": the most frequent kinds first.
+    std::vector<std::pair<std::string, int>> kinds(activity_kinds_.begin(), activity_kinds_.end());
+    std::stable_sort(kinds.begin(), kinds.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
+    std::string breakdown;
+    for (size_t index = 0; index < kinds.size() && index < 3 && kinds.size() > 1; ++index) {
+        const auto& noun = kinds[index].first;
+        const bool sibilant = noun.size() > 1 && noun.compare(noun.size() - 2, 2, "ch") == 0;
+        breakdown += " · " + std::to_string(kinds[index].second) + " " + noun + (kinds[index].second == 1 ? "" : sibilant ? "es" : "s");
+    }
     const auto steps = std::to_string(activity_count_) + (activity_count_ == 1 ? " step" : " steps");
-    const auto title = (error ? "Run failed · " : "Work activity · ") + steps +
+    const auto title = (error ? "Run failed · " : "Work activity · ") + steps + breakdown +
         (activity_failed_ > 0 ? " · " + std::to_string(activity_failed_) + " failed" : "");
     Rexpander_set_title(activity_expander_, title.c_str());
 }
 
 void App::update_queue() {
-    const bool lead_running = lead_process_.running();
-    const bool wiki_running = wiki_process_.running();
+    const bool lead_running = lead_process_->running();
+    const bool wiki_running = wiki_process_->running();
     const bool busy = lead_running || wiki_running;
     Rwidget_set_visibility(id("queue.bar"), queued_prompt_.empty() ? R_COLLAPSED : R_VISIBLE);
     Rwidget_set_visibility(id("queue.review"), R_COLLAPSED);
@@ -2598,7 +2799,7 @@ void App::update_queue() {
 void App::cancel_queued() {
     if (queued_prompt_.empty()) return;
     queued_prompt_.clear();
-    queued_image_.reset();
+    queued_images_.clear();
     queued_tesseract_context_.clear();
     update_queue();
     set_active_view(id("center.tabs"), queued_tesseract_ ? 5 : 0);
@@ -2607,7 +2808,7 @@ void App::cancel_queued() {
 }
 
 void App::maybe_start_queued() {
-    if (queued_prompt_.empty() || lead_process_.running() || wiki_process_.running() || last_run_failed_) return;
+    if (queued_prompt_.empty() || lead_process_->running() || wiki_process_->running() || last_run_failed_) return;
     const auto prompt = queued_prompt_;
     tesseract_context_override_ = queued_tesseract_context_;
     queued_prompt_.clear();
@@ -2615,14 +2816,13 @@ void App::maybe_start_queued() {
     update_queue();
     set_active_view(id("center.tabs"), queued_tesseract_ ? 5 : 0);
     Rtext_editor_set_text(id(queued_tesseract_ ? "tesseract.composer" : "composer"), prompt.c_str());
-    image_for(queued_tesseract_) = queued_image_;
-    queued_image_.reset();
-    refresh_image_attachment(queued_tesseract_);
+    images_for(queued_tesseract_) = queued_images_;
+    queued_images_.clear();
     start_run();
 }
 
 void App::retry_run() {
-    if (lead_process_.running() || wiki_process_.running()) {
+    if (lead_process_->running() || wiki_process_->running()) {
         set_status("Finish the active run before retrying");
         return;
     }
@@ -2633,8 +2833,7 @@ void App::retry_run() {
     tesseract_context_override_ = run_tesseract_context_;
     set_active_view(id("center.tabs"), run_tesseract_ ? 5 : 0);
     Rtext_editor_set_text(id(run_tesseract_ ? "tesseract.composer" : "composer"), last_prompt_.c_str());
-    image_for(run_tesseract_) = last_image_;
-    refresh_image_attachment(run_tesseract_);
+    images_for(run_tesseract_) = last_images_;
     start_run();
 }
 
@@ -2644,19 +2843,26 @@ void App::set_current_action(const std::string& action) {
     update_run_timer();
 }
 
+namespace {
+
+std::string clock_text(int seconds) {
+    const auto two = [](int value) { return (value < 10 ? "0" : "") + std::to_string(value); };
+    const auto minutes = seconds / 60;
+    return minutes >= 60 ? std::to_string(minutes / 60) + ":" + two((minutes % 60)) + ":" + two(seconds % 60)
+                         : two(minutes) + ":" + two(seconds % 60);
+}
+
+} // namespace
+
 void App::update_run_timer() {
-    const bool running = lead_process_.running() || wiki_process_.running();
+    const bool running = lead_process_->running() || wiki_process_->running();
     if (running) {
         run_elapsed_seconds_ = std::chrono::duration<double>(std::chrono::steady_clock::now() - run_started_).count();
     }
     const auto seconds = static_cast<int>(run_elapsed_seconds_);
     if (seconds == displayed_elapsed_seconds_) return;
     displayed_elapsed_seconds_ = seconds;
-    const auto two = [](int value) { return (value < 10 ? "0" : "") + std::to_string(value); };
-    const auto minutes = seconds / 60;
-    const auto duration = minutes >= 60
-        ? std::to_string(minutes / 60) + ":" + two((minutes % 60)) + ":" + two(seconds % 60)
-        : two(minutes) + ":" + two(seconds % 60);
+    const auto duration = clock_text(seconds);
     Rlabel_set_text(id("run.timing"), duration.c_str());
     Rlabel_set_text(id("tesseract.activity.time"), duration.c_str());
     Rwidget_set_visibility(id("run.timing"), seconds > 0 || running ? R_VISIBLE : R_COLLAPSED);
@@ -2665,7 +2871,8 @@ void App::update_run_timer() {
 }
 
 bool App::has_run_timers() const {
-    return active_view(id("center.tabs")) == 5 || lead_process_.running() || wiki_process_.running() || endurance_.busy() || compare_.busy() || endurance_yaml_pending_ || endurance_graph_sync_pending_ ||
+    const bool background = std::any_of(detached_runs_.begin(), detached_runs_.end(), [](const auto& run) { return !run->finished; });
+    return background || active_view(id("center.tabs")) == 5 || lead_process_->running() || wiki_process_->running() || endurance_.busy() || compare_.busy() || endurance_yaml_pending_ || endurance_graph_sync_pending_ ||
         code_autosave_pending_ || agent_autosave_pending_ || note_autosave_pending_ || palette_search_pending_ ||
         verification_rerun_running_ || watch_due_pending_ || recovery_save_pending_ ||
         std::any_of(endurance_workflows_.begin(), endurance_workflows_.end(), [](const auto& workflow) { return workflow.recurrence.enabled; });
@@ -2810,6 +3017,16 @@ void App::start_with_prompt(const std::string& prompt) {
     start_run();
 }
 
+void App::draft_prompt(const std::string& prompt) {
+    dismiss_splash();
+    set_active_view(id("center.tabs"), 0);
+    const auto composer = id("composer");
+    Rtext_editor_set_text(composer, prompt.c_str());
+    Rtext_editor_set_cursor(composer, std::max(0, Rtext_editor_get_line_count(composer) - 1), 1 << 20);
+    composer_changed();
+    Rwidget_focus(composer);
+}
+
 void App::start_run() {
     watchdog::note("start run");
     struct ContextOverrideGuard {
@@ -2819,15 +3036,20 @@ void App::start_run() {
     const bool tesseract = active_view(id("center.tabs")) == 5;
     if (tesseract) finish_tesseract_text_edit(true);
     const Rid active_composer = id(tesseract ? "tesseract.composer" : "composer");
-    auto& attachment = image_for(tesseract);
+    auto& pasted = images_for(tesseract);
     std::string prompt = Rtext_editor_get_text(active_composer);
     if (prompt.find_first_not_of(" \t\r\n") == std::string::npos) {
-        if (attachment) {
-            prompt = tesseract ? "Create an interface using the attached reference image." : "Inspect the attached image and describe what you see.";
-        } else {
-            set_status(tesseract ? "Describe the interface you want the agent to create" : "Write a task or attach an image first");
-            Rwidget_focus(active_composer);
-            return;
+        set_status(tesseract ? "Describe the interface you want the agent to create" : "Write a task or attach an image first");
+        Rwidget_focus(active_composer);
+        return;
+    }
+    const auto attached = sent_images(tesseract, prompt);
+    if (!attached.empty()) {
+        // A prompt that is nothing but images still needs a request.
+        auto words = prompt;
+        for (const auto& image : attached) words = strip_image_token(words, image.number);
+        if (words.find_first_not_of(" \t\r\n") == std::string::npos) {
+            prompt = std::string(tesseract ? "Create an interface using the attached reference: " : "Inspect the attached image and describe what you see: ") + prompt;
         }
     }
     Rwidget_set_visibility(id("run.setup"), R_COLLAPSED);
@@ -2843,22 +3065,21 @@ void App::start_run() {
         set_status("Slash commands require Build mode");
         return;
     }
-    if (lead_process_.running() || wiki_process_.running()) {
+    if (lead_process_->running() || wiki_process_->running()) {
         if (!queued_prompt_.empty()) {
             set_status("A follow-up is already queued · cancel it before queueing another");
             return;
         }
         queued_prompt_ = prompt;
-        queued_image_ = attachment;
+        queued_images_ = attached;
         queued_tesseract_ = tesseract;
         queued_tesseract_context_ = tesseract ? tesseract_.selection_context() : "";
         Rtext_editor_set_text(active_composer, "");
-        attachment.reset();
-        refresh_image_attachment(tesseract);
+        pasted.clear();
         update_context_summary();
         Rwindow_close_popups(window_);
         update_queue();
-        set_status(wiki_process_.running()
+        set_status(wiki_process_->running()
             ? "Follow-up saved · knowledge review is still in progress"
             : "Follow-up queued · waiting for the current run");
         return;
@@ -2878,7 +3099,7 @@ void App::start_run() {
         run_tesseract_context_ = tesseract ? tesseract_.selection_context() : "";
     }
     last_prompt_ = prompt;
-    last_image_ = attachment;
+    last_images_ = attached;
     last_run_failed_ = false;
     Rwidget_set_visibility(id("run.retry"), R_COLLAPSED);
     run_started_ = std::chrono::steady_clock::now();
@@ -2897,24 +3118,28 @@ void App::start_run() {
             checkpoint_error = error.what();
         }
     }
-    auto displayed_prompt = prompt;
-    if (attachment) {
-        displayed_prompt += "\n\nImage attached · " + attachment->path.filename().string() + " · " +
-            std::to_string(attachment->width) + " × " + std::to_string(attachment->height);
+    const auto& displayed_prompt = prompt;
+    std::vector<std::string> image_paths;
+    std::vector<int> image_numbers;
+    for (const auto& image : attached) {
+        image_paths.push_back(image.path.string());
+        image_numbers.push_back(image.number);
     }
     // The READY introduction belongs to an empty chat; it is not part of the conversation, and a
     // restored chat never shows it, so it goes when the first prompt is sent.
-    if (thread_messages_.empty()) Rwidget_clear_children(id("transcript"));
-    add_message("YOU", displayed_prompt, true);
+    if (thread_messages_.empty()) clear_transcript();
+    add_message("YOU", displayed_prompt, true, image_paths, image_numbers);
     Rwindow_close_popups(window_);
     transcript_text_ += "\n\nUSER:\n" + prompt;
-    if (attachment) transcript_text_ += "\nAttached image: " + attachment->path.string();
-    thread_messages_.push_back({"YOU", displayed_prompt, true});
+    for (const auto& image : attached) transcript_text_ += "\n" + image_token(image.number) + ": " + image.path.string();
+    thread_messages_.push_back({"YOU", displayed_prompt, true, image_paths, image_numbers});
     save_thread();
+    run_events_.clear();
+    run_message_base_ = thread_messages_.size();
+    run_transcript_base_ = transcript_text_.size();
     recovery_store_.clear_draft();
     Rtext_editor_set_text(active_composer, "");
-    attachment.reset();
-    refresh_image_attachment(tesseract);
+    pasted.clear();
     update_context_summary();
     current_message_ = R_INVALID_ID;
     pending_message_ = R_INVALID_ID;
@@ -2922,6 +3147,8 @@ void App::start_run() {
     activity_rows_ = R_INVALID_ID;
     current_text_.clear();
     tool_activity_status_.clear();
+    tool_started_.clear();
+    activity_kinds_.clear();
     active_checks_.clear();
     activity_count_ = 0;
     activity_failed_ = 0;
@@ -2950,8 +3177,8 @@ void App::start_run() {
 
     RunOptions options;
     options.working_directory = workspace_.root();
-    const std::string knowledge_binary = std::filesystem::exists(RAVEN_IDE_INSTALLED_KNOWLEDGE_BIN)
-        ? RAVEN_IDE_INSTALLED_KNOWLEDGE_BIN : RAVEN_IDE_KNOWLEDGE_BIN;
+    const std::string knowledge_binary = std::filesystem::exists(STELLAR_IDE_INSTALLED_KNOWLEDGE_BIN)
+        ? STELLAR_IDE_INSTALLED_KNOWLEDGE_BIN : STELLAR_IDE_KNOWLEDGE_BIN;
     const auto tool = shell_quote(knowledge_binary) + " --workspace " + shell_quote(workspace_.root().string());
     options.read_only = run_mode_ != RunMode::Build;
     if (run_tesseract_) {
@@ -2984,10 +3211,10 @@ void App::start_run() {
         options.prompt += "\nUSER TASK:\n" + prompt;
     }
     options.resource_links = composer_index_.mentions(prompt);
-    if (last_image_) options.image_links.push_back(last_image_->path);
-    for (const auto& path : options.image_links) {
-        options.prompt += "\nAttached image: " + path.string() +
-            "\nInspect this image as visual context for the user request. Use the image content already supplied by the client, or Read this file if needed.";
+    for (const auto& image : last_images_) {
+        options.image_links.push_back(image.path);
+        options.prompt += "\n" + image_token(image.number) + " in the user task is the image file " + image.path.string() +
+            "\nInspect it as visual context for the request. Use the image content already supplied by the client, or Read this file if needed.";
     }
     if (harness_ == Harness::ClaudeCode) {
         for (const auto& path : options.resource_links) {
@@ -3004,7 +3231,7 @@ void App::start_run() {
     options.agent = "orchestrator";
     options.agent_file = workspace_.agents_root() / "orchestrator.md";
     std::string error;
-    if (!lead_process_.start(options, error)) {
+    if (!lead_process_->start(options, error)) {
         Rwidget_set_visibility(id("run.stop"), R_COLLAPSED);
         Rwidget_set_visibility(id("run.retry"), R_VISIBLE);
         update_queue();
@@ -3029,8 +3256,8 @@ void App::start_run() {
 }
 
 void App::stop_run() {
-    if (!lead_process_.running()) return;
-    lead_process_.stop();
+    if (!lead_process_->running()) return;
+    lead_process_->stop();
     finish_checkpoint("stopped");
     dismiss_pending();
     Rnode_graph_set_node_active(id("graph"), lead_node_, R_FALSE);
@@ -3038,7 +3265,7 @@ void App::stop_run() {
     Rnode_graph_set_flow_visible(id("graph"), R_FALSE);
     Rwidget_set_visibility(id("run.stop"), R_COLLAPSED);
     queued_prompt_.clear();
-    queued_image_.reset();
+    queued_images_.clear();
     last_run_failed_ = false;
     update_queue();
     Rwidget_set_enabled(id("harness"), R_TRUE);
@@ -3049,7 +3276,7 @@ void App::stop_run() {
         if (Rwidget_is_valid(label) && std::string(Rlabel_get_text(label)) == "running") Rlabel_set_text(label, "stopped");
     }
     for (const auto& [tool, label] : tool_activity_status_) {
-        if (Rwidget_is_valid(label) && std::string(Rlabel_get_text(label)) == "running") Rlabel_set_text(label, "stopped");
+        if (Rwidget_is_valid(label) && std::string(Rlabel_get_text(label)) == "running") set_activity_status(label, "stopped", R_COLOR_WARNING);
     }
     if (Rwidget_is_valid(activity_expander_)) {
         Rexpander_set_title(activity_expander_, ("Work stopped · " + counted(static_cast<size_t>(activity_count_), "step")).c_str());
@@ -3123,7 +3350,8 @@ void App::finish_tool(const ClaudeEvent& event) {
     const auto tool = tool_activity_status_.find(event.tool_id);
     if (tool != tool_activity_status_.end() && Rwidget_is_valid(tool->second)) {
         if (std::string(Rlabel_get_text(tool->second)) == "running") {
-            Rlabel_set_text(tool->second, event.is_error ? "failed" : "done");
+            if (event.is_error) set_activity_status(tool->second, "failed", R_COLOR_DANGER);
+            else set_activity_status(tool->second, activity_duration(event.tool_id), R_COLOR_TEXT_PLACEHOLDER);
             if (event.is_error) ++activity_failed_;
         }
         update_activity_summary();
@@ -3177,7 +3405,7 @@ void App::update_graph_summary() {
     Rlabel_set_text(id("graph.summary"), text.c_str());
     Rwidget_set_visibility(id("graph.summary"), count > 0 ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("graph.toggle"), count > 0 ? R_VISIBLE : R_COLLAPSED);
-    const bool active = lead_process_.running() || running > 0;
+    const bool active = lead_process_->running() || running > 0;
     Rlabel_set_text(id("graph.state"), active ? "LIVE" : count > 0 ? "COMPLETE" : "STANDBY");
     Rlabel_set_text(id("graph.caption"), !active && count == 0 ? "Lead standing by · no delegated missions"
         : running > 0 ? (std::to_string(running) + " active · execution flow is live").c_str()
@@ -3250,10 +3478,12 @@ void App::handle_lead_event(const ClaudeEvent& event) {
         finish_tool(event);
         if (event.is_error) {
             if (Rwidget_is_valid(activity_rows_) && !event.text.empty()) {
+                // The failure's output sits under its step, in the detail column.
                 auto detail = Rwidget_add_child(activity_rows_, Rlabel_create(shortened(event.text, 600).c_str()));
                 Rlabel_set_text_size(detail, 11);
                 Rlabel_set_wrap(detail, R_TRUE);
-                Rslot_set_padding(detail, 0, 0, 0, 4);
+                Rwidget_set_class(detail, "muted");
+                Rslot_set_padding(detail, 119, 0, 62, 6);
             }
             set_status("A tool failed · expand Work activity for details");
         }
@@ -3373,7 +3603,7 @@ void App::start_wiki_curator() {
     options.effort = current_effort();
     options.agent_file = workspace_.agents_root() / "wiki-curator.md";
     std::string error;
-    if (!wiki_process_.start(options, error)) {
+    if (!wiki_process_->start(options, error)) {
         Rwidget_set_enabled(id("harness"), R_TRUE);
         Rwidget_set_enabled(id("run.mode"), R_TRUE); Rwidget_set_enabled(id("model.select"), R_TRUE); Rwidget_set_enabled(id("effort.select"), R_TRUE);
         set_run_state("COMPLETE");
@@ -3467,16 +3697,28 @@ void App::handle_wiki_event(const ClaudeEvent& event) {
 
 void App::pump() {
     platform::run_deferred_accessibility_actions();
-    auto lead_events = lead_process_.drain();
-    for (const auto& event : lead_events) handle_lead_event(event);
-    auto wiki_events = wiki_process_.drain();
+    // Resizing the window can fold or unfold the tab strip.
+    if (workspace_tabs_dirty_ || workspace_tab_layout() != workspace_tab_layout_) refresh_workspace_tabs();
+    if (pending_image_removal_ >= 0) {
+        const int packed = std::exchange(pending_image_removal_, -1);
+        remove_image(packed % 2 == 1, packed / 2);
+    }
+    refresh_image_attachment(false);
+    refresh_image_attachment(true);
+    auto lead_events = lead_process_->drain();
+    for (const auto& event : lead_events) {
+        run_events_.push_back(event);
+        handle_lead_event(event);
+    }
+    pump_detached_runs();
+    auto wiki_events = wiki_process_->drain();
     for (const auto& event : wiki_events) handle_wiki_event(event);
     pump_endurance();
     pump_compare();
     maybe_start_queued();
     // A harness process reports its last event before it exits, so the chat row can still read
     // "running" when the final state is set. Refresh once more when the processes have stopped.
-    const bool busy = lead_process_.running() || wiki_process_.running();
+    const bool busy = lead_process_->running() || wiki_process_->running();
     if (busy != threads_busy_) {
         threads_busy_ = busy;
         refresh_threads();
@@ -3857,7 +4099,7 @@ void App::update_reading_column() {
         Rslot_set_padding(id("composer.row"), tool_side, 6.0f, tool_side, 22.0f);
         // Re-wrapping changes every message height. Keep following the newest entry while a reply
         // streams or a restore is still settling; otherwise leave the reader's position alone.
-        if (transcript_follow_frames_ > 0 || lead_process_.running()) transcript_follow_frames_ = 3;
+        if (transcript_follow_frames_ > 0 || lead_process_->running()) transcript_follow_frames_ = 3;
     }
     // The opening screen covers the workspace; settle the scroll position once it is visible.
     if (transcript_follow_frames_ > 0 && width > 0.0f && !splash_.active()) {
@@ -4166,7 +4408,7 @@ void App::pump_verification() {
 }
 
 void App::restore_checkpoint() {
-    if (lead_process_.running() || wiki_process_.running()) {
+    if (lead_process_->running() || wiki_process_->running()) {
         set_status("Finish the active run before restoring a checkpoint");
         return;
     }
@@ -4214,7 +4456,7 @@ void App::restore_checkpoint() {
 }
 
 void App::restore_checkpoint_hunk() {
-    if (lead_process_.running() || wiki_process_.running()) {
+    if (lead_process_->running() || wiki_process_->running()) {
         set_status("Finish the active run before restoring a hunk");
         return;
     }
@@ -4251,9 +4493,531 @@ void App::open_workspace() {
     desc.flags = 0;
     const char* selected = Rfile_dialog_select_folder(&desc);
     if (!selected) return;
+    open_workspace_tab(selected);
+}
+
+namespace {
+
+std::string workspace_tab_label(const std::filesystem::path& root, size_t limit) {
+    return shortened(root.filename().empty() ? root.string() : root.filename().string(), limit);
+}
+
+} // namespace
+
+// What fits in the header at the current window width: bit 0 folds the tabs into one button, bit 1
+// hides the chat title. The header does not shrink its children, so the strip is measured here.
+int App::workspace_tab_layout() const {
+    const int count = static_cast<int>(session_.tabs().size());
+    if (compact_interface_) return 3;
+    int framebuffer_width = 0, framebuffer_height = 0;
+    Rwindow_get_framebuffer_size(window_, &framebuffer_width, &framebuffer_height);
+    const float scale = Rwindow_get_scale(window_);
+    if (scale <= 0.0f || framebuffer_width <= 0) return 0;
+    // Everything else in the header: navigation, brand and + on the left; run state, New chat,
+    // Activity, appearance and the window buttons on the right; the timer, Stop and Retry while shown.
+    float available = framebuffer_width / scale - 545.0f;
+    if (Rwidget_get_visibility(id("run.timing")) == R_VISIBLE) available -= 50.0f;
+    if (Rwidget_get_visibility(id("run.stop")) == R_VISIBLE) available -= 55.0f;
+    if (Rwidget_get_visibility(id("run.retry")) == R_VISIBLE) available -= 55.0f;
+    float tabs = 0.0f;
+    for (const auto& root : session_.tabs()) {
+        tabs += 6.8f * static_cast<float>(workspace_tab_label(root, count > 4 ? 12 : 18).size()) + 26.0f + (count > 1 ? 30.0f : 0.0f);
+        // Status dot and elapsed time of a run working in the background.
+        if (std::any_of(detached_runs_.begin(), detached_runs_.end(), [&](const auto& run) { return run->root == root; })) tabs += 62.0f;
+    }
+    if (count > 1 && tabs > available) return 3;
+    return available - tabs < 260.0f ? 2 : 0;
+}
+
+bool App::workspace_tabs_collapsed() const {
+    return (workspace_tab_layout() & 1) != 0;
+}
+
+// The strip is rebuilt from the frame callback (see pump), never from inside a tab's own click.
+void App::refresh_workspace_tabs() {
+    workspace_tabs_dirty_ = false;
+    const auto strip = id("workspace.tabs");
+    if (!Rwidget_is_valid(strip)) return;
+    Rwidget_clear_children(strip);
+    for (auto& run : detached_runs_) run->timer_label = R_INVALID_ID;
+    const auto& tabs = session_.tabs();
+    const int count = static_cast<int>(tabs.size());
+    workspace_tab_layout_ = workspace_tab_layout();
+    const bool collapsed = (workspace_tab_layout_ & 1) != 0;
+    const auto label = workspace_tab_label;
+    for (int index = 0; index < count; ++index) {
+        const bool active = index == session_.active();
+        if (collapsed && !active) continue;
+        const auto& root = tabs[static_cast<size_t>(index)];
+        const auto handle = reinterpret_cast<void*>(static_cast<std::uintptr_t>(index));
+        // The active tab is a filled button and the others are flat, so every theme styles them.
+        auto text = label(root, count > 4 ? 12 : 18);
+        if (collapsed && count > 1) {
+            text += " · " + std::to_string(count) + " open";
+            const auto working = std::count_if(detached_runs_.begin(), detached_runs_.end(), [](const auto& run) { return !run->finished; });
+            const auto waiting = static_cast<long>(detached_runs_.size()) - working;
+            if (working > 0) text += " · " + std::to_string(working) + " working";
+            if (waiting > 0) text += " · " + std::to_string(waiting) + " to review";
+        }
+        auto* background = active || collapsed ? nullptr : detached_run(root);
+        auto tooltip = collapsed && count > 1 ? std::string("Switch workspace") : root.string();
+        auto accessible = "Workspace " + label(root, 64);
+        Rid tab = R_INVALID_ID;
+        if (!background) {
+            tab = Rwidget_add_child(strip, Rbutton_create(text.c_str()));
+        } else {
+            // Status reads by shape as well as colour: a dot with a running clock while working,
+            // a dot alone when the result waits for review, an exclamation mark after a failure.
+            tab = Rwidget_add_child(strip, Rwidget_create(R_WIDGET_BUTTON));
+            const auto row = Rwidget_add_child(tab, Rwidget_create(R_WIDGET_HBOX));
+            Rpanel_set_spacing(row, 7);
+            Rwidget_set_hit_testable(row, R_FALSE);
+            Rslot_set_valign(row, R_VALIGN_CENTER);
+            float r = 0.0f, g = 0.0f, b = 0.0f, a = 1.0f;
+            Rtheme_get_color(background->failed ? R_COLOR_DANGER : background->finished ? R_COLOR_WARNING : R_COLOR_ACCENT, &r, &g, &b, &a);
+            if (background->failed) {
+                const auto mark = Rwidget_add_child(row, Rlabel_create("!"));
+                Rwidget_set_color(mark, R_COLOR_TEXT, r, g, b, a);
+                Rwidget_set_hit_testable(mark, R_FALSE);
+                Rslot_set_valign(mark, R_VALIGN_CENTER);
+            } else {
+                const auto dot = Rwidget_add_child(row, Rwidget_create(R_WIDGET_BORDER));
+                Rwidget_set_size(dot, 8.0f, 8.0f);
+                Rborder_set_background(dot, r, g, b, a);
+                Rborder_set_corner_radius(dot, 4.0f, 4.0f, 4.0f, 4.0f);
+                Rwidget_set_hit_testable(dot, R_FALSE);
+                Rslot_set_valign(dot, R_VALIGN_CENTER);
+            }
+            const auto name = Rwidget_add_child(row, Rlabel_create(text.c_str()));
+            Rwidget_set_hit_testable(name, R_FALSE);
+            Rslot_set_valign(name, R_VALIGN_CENTER);
+            if (!background->finished) {
+                background->shown_seconds = static_cast<int>(std::chrono::duration<double>(std::chrono::steady_clock::now() - background->started).count());
+                background->timer_label = Rwidget_add_child(row, Rlabel_create(clock_text(background->shown_seconds).c_str()));
+                Rwidget_set_class(background->timer_label, "muted");
+                Rlabel_set_text_size(background->timer_label, 11);
+                Rwidget_set_hit_testable(background->timer_label, R_FALSE);
+                Rslot_set_valign(background->timer_label, R_VALIGN_CENTER);
+            }
+            const char* state = background->failed ? "run failed" : background->finished
+                ? (background->curating ? "knowledge review finished" : "run finished · open to review") : (background->curating ? "reviewing knowledge" : "working");
+            tooltip += std::string(" · ") + state;
+            accessible += std::string(", ") + state;
+        }
+        Rbutton_set_style(tab, active ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
+        if (!active) Rwidget_set_class(tab, "header-action");
+        Rwidget_set_size(tab, -1.0f, 28.0f);
+        Rslot_set_valign(tab, R_VALIGN_CENTER);
+        Rwidget_set_tooltip(tab, tooltip.c_str());
+        Rwidget_set_accessible_name(tab, accessible.c_str());
+        Rwidget_set_user_handle(tab, handle);
+        Rbutton_set_clicked_callback(tab, [](Rid button, void* user) {
+            auto& app = *static_cast<App*>(user);
+            if (app.workspace_tabs_collapsed()) app.open_workspace_menu();
+            else app.activate_workspace_tab(static_cast<int>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button))));
+        }, this);
+        if (count < 2 || collapsed) continue;
+        const auto close = Rwidget_add_child(strip, Rbutton_create("×"));
+        Rbutton_set_style(close, R_BUTTON_FLAT);
+        Rwidget_set_class(close, "header-action");
+        Rwidget_set_size(close, 22.0f, 22.0f);
+        Rwidget_set_metric(close, R_METRIC_PADDING_X, 0.0f);
+        Rwidget_set_metric(close, R_METRIC_PADDING_Y, 0.0f);
+        Rwidget_set_opacity(close, active ? 1.0f : 0.62f);
+        Rslot_set_valign(close, R_VALIGN_CENTER);
+        Rslot_set_padding(close, 0, 0, 6, 0);
+        Rwidget_set_tooltip(close, active ? "Close this workspace tab (Ctrl+Shift+W)" : "Close this workspace tab");
+        Rwidget_set_accessible_name(close, ("Close " + label(root, 64)).c_str());
+        Rwidget_set_user_handle(close, handle);
+        Rbutton_set_clicked_callback(close, [](Rid button, void* user) {
+            static_cast<App*>(user)->close_workspace_tab(static_cast<int>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button))));
+        }, this);
+    }
+    Rwidget_set_visibility(id("run.title"), (workspace_tab_layout_ & 2) != 0 ? R_COLLAPSED : R_VISIBLE);
+    Rwidget_set_tooltip(id("workspace.add"), collapsed && count > 1 ? "Switch or open a workspace (Ctrl+T opens a folder)" : "Open another workspace (Ctrl+T)");
+    Rwindow_request_redraw(window_);
+}
+
+void App::save_session() {
+    try {
+        session_.save();
+    } catch (const std::exception& error) {
+        set_status(std::string("Open workspaces could not be saved · ") + error.what());
+    }
+}
+
+// Makes a root the live workspace. Only one workspace runs at a time, so leaving one that is
+// working stops its run; the user confirms that first.
+bool App::show_workspace(const std::filesystem::path& root) {
+    if (workspace_.root() == root) return true;
+    // Everything that can refuse the switch is settled before a run is moved to the background.
+    if (compare_.busy()) {
+        set_status("A comparison is running · stop it or wait before switching workspace");
+        return false;
+    }
+    if (endurance_.busy() && endurance_store_.root() != root) {
+        set_status("A workflow is running · stop it or wait before switching workspace");
+        return false;
+    }
+    if (!can_discard_code() || !flush_autosave()) return false;
+    std::string left;
+    if (lead_process_->running() || wiki_process_->running()) {
+        if (active_mission_id_.empty()) {
+            left = workspace_.name();
+            detach_run();
+        } else {
+            // A run inside a mission worktree is tied to that worktree's view and cannot follow a tab.
+            const auto message = workspace_.name() + " is working in an isolated worktree. Switching workspace stops this run; the conversation and its checkpoint are kept.";
+            if (!confirm("Stop the current run?", message, "Stop and switch", true)) return false;
+        }
+    }
     active_mission_id_.clear();
     selected_mission_id_.clear();
-    open_workspace_path(selected);
+    switching_workspace_tab_ = true;
+    open_workspace_path(root);
+    switching_workspace_tab_ = false;
+    if (workspace_.root() != root) return false;
+    const auto waiting = std::find_if(detached_runs_.begin(), detached_runs_.end(), [&](const auto& run) { return run->root == root; });
+    if (waiting != detached_runs_.end()) {
+        const auto run = std::move(*waiting);
+        detached_runs_.erase(waiting);
+        attach_run(*run);
+    }
+    if (!left.empty()) set_status(left + " keeps working in the background · its tab shows the progress");
+    workspace_tabs_dirty_ = true;
+    return true;
+}
+
+App::DetachedRun* App::detached_run(const std::filesystem::path& root) {
+    const auto found = std::find_if(detached_runs_.begin(), detached_runs_.end(), [&](const auto& run) { return run->root == root; });
+    return found == detached_runs_.end() ? nullptr : found->get();
+}
+
+// Moves the run of the workspace on screen to the background. The caller switches workspace next.
+void App::detach_run() {
+    auto run = std::make_unique<DetachedRun>();
+    run->root = workspace_.root();
+    run->curating = !lead_process_->running();
+    run->started = run_started_;
+    run->thread_id = current_thread_id_;
+    run->session_id = session_id_;
+    run->title = run_title_;
+    run->harness = harness_;
+    run->run_harness = run_harness_;
+    run->run_mode = run_mode_;
+    run->last_prompt = last_prompt_;
+    run->last_images = last_images_;
+    run->queued_prompt = queued_prompt_;
+    run->queued_images = queued_images_;
+    run->queued_tesseract = queued_tesseract_;
+    run->queued_tesseract_context = queued_tesseract_context_;
+    run->run_tesseract = run_tesseract_;
+    run->run_tesseract_context = run_tesseract_context_;
+    run->cost_usd = run_cost_usd_;
+    run->input_tokens = run_input_tokens_;
+    run->output_tokens = run_output_tokens_;
+    run->usage_reported = run_usage_reported_;
+    run->notification_id = active_run_notification_id_;
+    if (run->curating) {
+        run->wiki = std::move(wiki_process_);
+        wiki_process_ = std::make_unique<ClaudeProcess>();
+        run->wiki_output = wiki_output_;
+    } else {
+        // The conversation as it was when the prompt was sent: the replay adds the rest again.
+        run->events = std::move(run_events_);
+        run->messages.assign(thread_messages_.begin(), thread_messages_.begin() + static_cast<std::ptrdiff_t>(std::min(run_message_base_, thread_messages_.size())));
+        run->transcript = transcript_text_.substr(0, std::min(run_transcript_base_, transcript_text_.size()));
+        run->lead = std::move(lead_process_);
+        lead_process_ = std::make_unique<ClaudeProcess>();
+        // The checkpoint stays open; it is finished when the run is opened again or its tab closes.
+        run->checkpoint_id = active_checkpoint_id_;
+        active_checkpoint_id_.clear();
+        active_checks_.clear();
+    }
+    run_events_.clear();
+    detached_runs_.push_back(std::move(run));
+}
+
+// Brings a background run back on screen in the workspace that was just opened.
+void App::attach_run(DetachedRun& run) {
+    harness_ = run.harness;
+    run_harness_ = run.run_harness;
+    run_mode_ = run.run_mode;
+    Rcombo_box_set_selected(id("harness"), static_cast<int>(harness_));
+    Rcombo_box_set_selected(id("settings.harness"), static_cast<int>(harness_));
+    Rcombo_box_set_selected(id("run.mode"), static_cast<int>(run_mode_));
+    last_prompt_ = run.last_prompt;
+    last_images_ = run.last_images;
+    queued_prompt_ = run.queued_prompt;
+    queued_images_ = run.queued_images;
+    queued_tesseract_ = run.queued_tesseract;
+    queued_tesseract_context_ = run.queued_tesseract_context;
+    run_tesseract_ = run.run_tesseract;
+    run_tesseract_context_ = run.run_tesseract_context;
+    // Time spent finished and unopened is not run time.
+    run_started_ = run.started;
+    if (run.finished) run_started_ += std::chrono::steady_clock::now() - run.finished_at;
+    const auto lock_setup = [this] {
+        for (const char* control : {"harness", "run.mode", "model.select", "effort.select"}) Rwidget_set_enabled(id(control), R_FALSE);
+    };
+    if (run.curating) {
+        if (current_thread_id_ != run.thread_id) open_thread(run.thread_id);
+        run_cost_usd_ = run.cost_usd;
+        run_input_tokens_ = run.input_tokens;
+        run_output_tokens_ = run.output_tokens;
+        run_usage_reported_ = run.usage_reported;
+        active_run_notification_id_ = run.notification_id;
+        Rlabel_set_text(id("run.usage"), run_usage_summary().c_str());
+        wiki_output_ = run.wiki_output;
+        wiki_process_ = std::move(run.wiki);
+        lock_setup();
+        set_run_state("KNOWLEDGE REVIEW");
+        set_current_action("Reviewing knowledge");
+        update_queue();
+        if (run.finished && std::none_of(run.wiki_events.begin(), run.wiki_events.end(), [](const auto& event) { return event.kind == EventKind::RunFinished; })) {
+            ClaudeEvent ended;
+            ended.kind = EventKind::RunFinished;
+            ended.is_error = true;
+            ended.text = "the curator ended without reporting a result";
+            run.wiki_events.push_back(ended);
+        }
+        for (const auto& event : run.wiki_events) handle_wiki_event(event);
+        return;
+    }
+
+    current_thread_id_ = run.thread_id;
+    session_id_ = run.session_id;
+    transcript_text_ = run.transcript;
+    run_title_ = run.title;
+    thread_messages_ = run.messages;
+    clear_transcript();
+    for (const auto& message : thread_messages_) add_message(message.role, message.text, message.user, message.images, message.image_numbers);
+    transcript_follow_frames_ = 3;
+    Rlabel_set_text(id("run.title"), shortened(run_title_, 36).c_str());
+    Rwidget_set_tooltip(id("run.title"), run_title_.c_str());
+    update_context_summary();
+    active_checkpoint_id_ = run.checkpoint_id;
+    current_message_ = R_INVALID_ID;
+    pending_message_ = R_INVALID_ID;
+    activity_expander_ = R_INVALID_ID;
+    activity_rows_ = R_INVALID_ID;
+    current_text_.clear();
+    tool_activity_status_.clear();
+    tool_started_.clear();
+    activity_kinds_.clear();
+    active_checks_.clear();
+    activity_count_ = 0;
+    activity_failed_ = 0;
+    saw_delta_ = false;
+    last_run_failed_ = false;
+    reset_graph();
+    Rnode_graph_set_node_active(id("graph"), lead_node_, R_TRUE);
+    Rnode_graph_set_node_badge(id("graph"), lead_node_, "run");
+    Rlabel_set_text(Rwidget_get_child(Rnode_graph_get_node_content(id("graph"), lead_node_), 0), "LEAD · RUNNING");
+    Rnode_graph_set_flow_visible(id("graph"), R_TRUE);
+    Rwidget_set_visibility(id("run.retry"), R_COLLAPSED);
+    Rwidget_set_visibility(id("run.stop"), R_VISIBLE);
+    lock_setup();
+    set_run_state("RUNNING");
+    run_cost_usd_ = -1.0;
+    run_input_tokens_ = 0;
+    run_output_tokens_ = 0;
+    run_usage_reported_ = false;
+    Rlabel_set_text(id("run.usage"), "Run cost · pending");
+    set_current_action("Starting the agent");
+    show_pending("STARTING", std::string(harness_name()) + " process launched · waiting for the session…");
+    lead_process_ = std::move(run.lead);
+    update_queue();
+    run_message_base_ = thread_messages_.size();
+    run_transcript_base_ = transcript_text_.size();
+    auto events = std::move(run.events);
+    if (run.finished && std::none_of(events.begin(), events.end(), [](const auto& event) { return event.kind == EventKind::RunFinished; })) {
+        ClaudeEvent ended;
+        ended.kind = EventKind::RunFinished;
+        ended.is_error = true;
+        ended.text = "The agent process ended without reporting a result.";
+        ended.detail = "no result reported";
+        events.push_back(ended);
+    }
+    run_events_.clear();
+    for (const auto& event : events) {
+        run_events_.push_back(event);
+        handle_lead_event(event);
+    }
+    displayed_elapsed_seconds_ = -1;
+    refresh_threads();
+}
+
+void App::pump_detached_runs() {
+    const auto now = std::chrono::steady_clock::now();
+    for (auto& run : detached_runs_) {
+        if (run->finished) continue;
+        auto& process = run->curating ? run->wiki : run->lead;
+        auto& events = run->curating ? run->wiki_events : run->events;
+        // Read the state before draining: a process reports its last event before it exits.
+        const bool exited = !process->running();
+        for (auto& event : process->drain()) {
+            if (event.kind == EventKind::RunFinished) {
+                run->finished = true;
+                run->failed = event.is_error;
+            }
+            events.push_back(std::move(event));
+        }
+        if (!run->finished && exited) run->finished = run->failed = true;
+        if (run->finished) {
+            run->finished_at = now;
+            workspace_tabs_dirty_ = true;
+            const auto name = run->root.filename().string();
+            set_status(run->failed ? name + " failed in the background · open its tab for details"
+                : run->curating ? name + " finished its knowledge review in the background"
+                : name + " finished in the background · open its tab to review");
+            continue;
+        }
+        const int seconds = static_cast<int>(std::chrono::duration<double>(now - run->started).count());
+        if (seconds != run->shown_seconds && Rwidget_is_valid(run->timer_label)) {
+            run->shown_seconds = seconds;
+            Rlabel_set_text(run->timer_label, clock_text(seconds).c_str());
+        }
+    }
+}
+
+void App::finalize_detached_run(DetachedRun& run) {
+    if (run.wiki) run.wiki->stop();
+    if (!run.lead) return;  // a knowledge review leaves nothing behind when it is dropped
+    for (auto& event : run.lead->drain()) run.events.push_back(std::move(event));
+    run.lead->stop();
+    const auto digest = digest_run(run.events);
+    try {
+        ThreadStore threads(run.root);
+        threads.load();
+        ConversationThread thread;
+        if (const auto* saved = threads.find(run.thread_id)) thread = *saved;
+        thread.id = run.thread_id;
+        thread.title = run.title.empty() ? "New conversation" : run.title;
+        thread.session_id = digest.session_id.empty() ? run.session_id : digest.session_id;
+        thread.harness = run.harness;
+        thread.messages = run.messages;
+        thread.messages.insert(thread.messages.end(), digest.messages.begin(), digest.messages.end());
+        thread.transcript = run.transcript + digest.transcript;
+        thread.updated_at = std::time(nullptr);
+        if (!thread.id.empty() && !thread.messages.empty()) {
+            threads.upsert(std::move(thread));
+            threads.save();
+        }
+        if (!run.checkpoint_id.empty()) {
+            CheckpointStore(run.root).finish(run.checkpoint_id, !digest.finished ? "stopped" : digest.failed ? "error" : "complete", {});
+        }
+    } catch (const std::exception&) {
+        // The workspace may be gone; there is nowhere left to record the run.
+    }
+}
+
+void App::open_workspace_tab(const std::filesystem::path& path) {
+    const auto root = SessionStore::normalize(path);
+    if (session_.find(root) < 0 && session_.tabs().size() >= SessionStore::max_tabs) {
+        set_status("Close a workspace tab before opening another");
+        return;
+    }
+    if (!show_workspace(root)) return;
+    session_.open(root);
+    save_session();
+    workspace_tabs_dirty_ = true;
+}
+
+void App::activate_workspace_tab(int index) {
+    if (index < 0 || index >= static_cast<int>(session_.tabs().size()) || index == session_.active()) return;
+    const auto root = session_.tabs()[static_cast<size_t>(index)];
+    std::error_code error;
+    if (!std::filesystem::is_directory(root, error)) {
+        set_status(root.string() + " no longer exists · close its tab");
+        return;
+    }
+    if (!show_workspace(root)) return;
+    session_.activate(index);
+    save_session();
+    workspace_tabs_dirty_ = true;
+}
+
+void App::close_workspace_tab(int index) {
+    const int count = static_cast<int>(session_.tabs().size());
+    if (index < 0 || index >= count) return;
+    if (count < 2) {
+        set_status("Open another workspace before closing this one");
+        return;
+    }
+    const auto closed = session_.tabs()[static_cast<size_t>(index)];
+    if (auto* background = detached_run(closed)) {
+        if (!background->finished) {
+            const auto message = closed.filename().string() + " is still working in the background. Closing its tab stops the run; the answers so far and its checkpoint are kept.";
+            if (!confirm("Stop the background run?", message, "Stop and close", true)) return;
+        }
+        finalize_detached_run(*background);
+        detached_runs_.erase(std::find_if(detached_runs_.begin(), detached_runs_.end(), [&](const auto& run) { return run.get() == background; }));
+    }
+    if (index == session_.active()) {
+        if ((lead_process_->running() || wiki_process_->running()) && active_mission_id_.empty()) {
+            const auto message = closed.filename().string() + " is still working. Closing its tab stops the run; the answers so far and its checkpoint are kept.";
+            if (!confirm("Stop the current run?", message, "Stop and close", true)) return;
+        }
+        // The neighbour on the left takes over, as SessionStore::close selects it.
+        if (!show_workspace(session_.tabs()[static_cast<size_t>(index > 0 ? index - 1 : 1)])) return;
+        // Switching moved the run to the background; with its tab gone it ends here.
+        if (auto* left = detached_run(closed)) {
+            finalize_detached_run(*left);
+            detached_runs_.erase(std::find_if(detached_runs_.begin(), detached_runs_.end(), [&](const auto& run) { return run.get() == left; }));
+        }
+    }
+    session_.close(index);
+    save_session();
+    workspace_tabs_dirty_ = true;
+    set_status("Closed " + closed.filename().string() + " · reopen it from the + menu");
+}
+
+void App::cycle_workspace_tab(int delta) {
+    const int count = static_cast<int>(session_.tabs().size());
+    if (count < 2) return;
+    activate_workspace_tab((session_.active() + delta + count) % count);
+}
+
+// The + menu: recent workspace roots, the folder picker, and the open tabs while they are folded
+// into one button.
+void App::open_workspace_menu() {
+    const auto recent = session_.recent();
+    const bool collapsed = workspace_tabs_collapsed() && session_.tabs().size() > 1;
+    if (recent.empty() && !collapsed) {
+        open_workspace();
+        return;
+    }
+    if (Rwidget_is_valid(workspace_menu_)) Rwidget_destroy(workspace_menu_);
+    workspace_menu_ = Rwidget_create(R_WIDGET_MENU);
+    workspace_menu_paths_.clear();
+    const auto add = [this](const std::filesystem::path& root, bool checked) {
+        auto folder = root.parent_path().string();
+        if (const char* home = std::getenv("HOME"); home && *home && folder.rfind(home, 0) == 0) folder = "~" + folder.substr(std::string(home).size());
+        const auto item = Rmenu_add_item(workspace_menu_, (root.filename().string() + "   " + shortened(folder, 40)).c_str());
+        if (checked) {
+            Rmenu_item_set_checkable(item, R_TRUE);
+            Rmenu_item_set_checked(item, R_TRUE);
+        }
+        Rwidget_set_user_handle(item, reinterpret_cast<void*>(static_cast<std::uintptr_t>(workspace_menu_paths_.size())));
+        workspace_menu_paths_.push_back(root);
+        Rmenu_item_set_clicked_callback(item, [](Rid clicked, void* user) {
+            auto& app = *static_cast<App*>(user);
+            const auto row = static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(clicked)));
+            if (row < app.workspace_menu_paths_.size()) app.open_workspace_tab(std::filesystem::path(app.workspace_menu_paths_[row]));
+        }, this);
+    };
+    if (collapsed) {
+        for (int index = 0; index < static_cast<int>(session_.tabs().size()); ++index) add(session_.tabs()[static_cast<size_t>(index)], index == session_.active());
+        Rmenu_add_separator(workspace_menu_);
+    }
+    for (const auto& root : recent) add(root, false);
+    if (!recent.empty()) Rmenu_add_separator(workspace_menu_);
+    const auto folder = Rmenu_add_item(workspace_menu_, "Open a folder…");
+    Rmenu_item_set_clicked_callback(folder, [](Rid, void* user) { static_cast<App*>(user)->open_workspace(); }, this);
+    float x = 0.0f, y = 0.0f, width = 0.0f, height = 0.0f;
+    Rwidget_get_rect(id("workspace.add"), &x, &y, &width, &height);
+    Rmenu_open(workspace_menu_, window_, x, y + height + 4.0f);
 }
 
 void App::open_workspace_path(const std::filesystem::path& path) {
@@ -4261,13 +5025,20 @@ void App::open_workspace_path(const std::filesystem::path& path) {
         set_status("A comparison is running · stop it or wait before switching workspace");
         return;
     }
+    // Workflows and comparisons belong to the workspace, not to a mission worktree inside it, so
+    // they follow a tab change and stay put when a mission moves into or out of its worktree.
+    const bool rebind = switching_workspace_tab_ && endurance_store_.root() != std::filesystem::absolute(path).lexically_normal();
+    if (rebind && endurance_.busy()) {
+        set_status("A workflow is running · stop it or wait before switching workspace");
+        return;
+    }
     if (!can_discard_code() || !flush_autosave()) return;
     try {
         pump_recovery();
         save_thread();
-        lead_process_.stop();
+        lead_process_->stop();
         finish_checkpoint("stopped");
-        wiki_process_.stop();
+        wiki_process_->stop();
         save_profile();
         // A proposal targets the old workspace's wiki; the new one reloads its own staged writes.
         proposal_.reset();
@@ -4291,6 +5062,19 @@ void App::open_workspace_path(const std::filesystem::path& path) {
         refresh_tesseract_chrome();
         load_profile();
         apply_profile();
+        if (rebind) {
+            endurance_store_ = EnduranceStore(workspace_.root());
+            endurance_.refresh_preferences({profile_store_.data.kimi_model, profile_store_.data.kimi_effort,
+                                            profile_store_.data.claude_model, profile_store_.data.claude_effort, vector_recall_});
+            endurance_.rebind();
+            endurance_workflow_index_ = endurance_step_index_ = endurance_run_index_ = -1;
+            reload_endurance_workflows();
+            compare_.load();
+            if (!compare_configs_.empty()) {
+                refresh_compare_history();
+                refresh_compare();
+            }
+        }
         reset_session();
         if (const auto* latest = thread_store_.latest()) open_thread(latest->id);
         open_agent(0);
@@ -4334,7 +5118,7 @@ void App::refresh_missions() {
         Rlist_view_add_item(id("mission.list"), (mission.status + " · " + mission.title).c_str());
     }
     Rlist_view_set_selected(id("mission.list"), selected);
-    const bool running = lead_process_.running() || wiki_process_.running();
+    const bool running = lead_process_->running() || wiki_process_->running();
     const auto* mission = mission_store_.find(selected_mission_id_);
     Rlabel_set_text(id("mission.empty"), repositories_.empty()
         ? "No Git repository found. Missions require the workspace root or a direct child Git repository."
@@ -4365,7 +5149,7 @@ void App::create_mission() {
         set_status("Finish or return from the current mission first");
         return;
     }
-    if (lead_process_.running() || wiki_process_.running()) {
+    if (lead_process_->running() || wiki_process_->running()) {
         set_status("Finish the current run before creating a mission");
         return;
     }
@@ -4397,7 +5181,7 @@ void App::create_mission() {
 }
 
 void App::review_mission(const std::string& mission_id) {
-    if (lead_process_.running() || wiki_process_.running()) {
+    if (lead_process_->running() || wiki_process_->running()) {
         set_status("Finish active work before reviewing a mission diff");
         return;
     }
@@ -4426,7 +5210,7 @@ void App::review_mission(const std::string& mission_id) {
 }
 
 void App::apply_mission() {
-    if (lead_process_.running() || wiki_process_.running()) {
+    if (lead_process_->running() || wiki_process_->running()) {
         set_status("Finish active work before applying a mission");
         return;
     }
@@ -4458,7 +5242,7 @@ void App::apply_mission() {
 }
 
 void App::apply_mission_hunk() {
-    if (lead_process_.running() || wiki_process_.running()) {
+    if (lead_process_->running() || wiki_process_->running()) {
         set_status("Finish active work before applying a mission hunk");
         return;
     }
@@ -4480,7 +5264,7 @@ void App::apply_mission_hunk() {
 }
 
 void App::discard_mission() {
-    if (lead_process_.running() || wiki_process_.running()) {
+    if (lead_process_->running() || wiki_process_->running()) {
         set_status("Finish active work before discarding a mission");
         return;
     }
@@ -4509,7 +5293,7 @@ void App::discard_mission() {
 }
 
 void App::return_from_mission() {
-    if (lead_process_.running() || wiki_process_.running()) {
+    if (lead_process_->running() || wiki_process_->running()) {
         set_status("Finish active work before returning to the original workspace");
         return;
     }
@@ -4799,7 +5583,7 @@ void App::refresh_knowledge() {
     Rlabel_set_text(id("knowledge.stats"), (counts + (stats.staged > 0 ? " · " + std::to_string(stats.staged) + " staged" : "")).c_str());
     Rlabel_set_text(id("memory.stats"), counts.c_str());
     Rlabel_set_text(id("knowledge.detail"), knowledge_records_.empty()
-        ? "No matching graph records. Queue a fact with `raven-ide-knowledge propose`."
+        ? "No matching graph records. Queue a fact with `stellar-ide-knowledge propose`."
         : "Select an entity or relation to inspect its provenance and symbolic context.");
 }
 
@@ -4921,7 +5705,7 @@ void App::refresh_tesseract_chrome() {
     Rlabel_set_text(id("tesseract.zoom"), (std::to_string(static_cast<int>(tesseract_.zoom_percent() + 0.5f)) + "%").c_str());
     const auto* selected = tesseract_.find(tesseract_.selected_id());
     const bool queued = queued_tesseract_ && !queued_prompt_.empty();
-    const bool busy = lead_process_.running() || wiki_process_.running();
+    const bool busy = lead_process_->running() || wiki_process_->running();
     const bool activity = run_tesseract_ && !last_prompt_.empty();
     Rwidget_set_accessible_name(id("tesseract.send"), busy ? "Queue a UI refinement" : selected ? "Refine selected element with agent" : "Create with agent");
     Rwidget_set_tooltip(id("tesseract.send"), busy ? "Queue a UI refinement (Enter)" : selected ? "Refine selected element with agent (Enter)" : "Create with agent (Enter)");
@@ -4938,8 +5722,8 @@ void App::refresh_tesseract_chrome() {
         std::string state = "Run complete";
         if (last_run_failed_) state = "Creation failed";
         else if (current_action_ == "Stopped") state = "Creation stopped";
-        else if (wiki_process_.running()) state = "Reviewing the result";
-        else if (lead_process_.running()) state = "Creating your interface";
+        else if (wiki_process_->running()) state = "Reviewing the result";
+        else if (lead_process_->running()) state = "Creating your interface";
         else if (!tesseract_.empty()) state = "Interface ready";
         std::string action = current_action_;
         if (!busy && !last_run_failed_ && current_action_ != "Stopped" && !tesseract_.empty()) {
@@ -5139,23 +5923,76 @@ void App::render_proposal() {
         Rlabel_set_text(id("proposal.title"), "No pending proposal");
         Rlabel_set_text(id("proposal.files"), "");
         Rtext_editor_set_text(id("proposal.diff"), "");
+        Rwidget_set_class(id("proposal.preview"), "muted");
+        Rlabel_set_markdown(id("proposal.preview"), R_FALSE);
+        Rlabel_set_text(id("proposal.preview"), "A completed run can produce a knowledge proposal to review here");
         return;
     }
     Rlabel_set_text(id("proposal.title"), proposal_->summary.c_str());
+    // Two views of the same proposal. Preview is what will be remembered, written to be read;
+    // Code is exactly what will be written: file diffs and graph operations as JSON.
+    const auto title_case = [](std::string text) {
+        std::replace(text.begin(), text.end(), '_', ' ');
+        if (!text.empty()) text[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(text[0])));
+        return text;
+    };
+    // Long bodies are cut in Preview only; a cut never splits a UTF-8 character.
+    const auto capped = [](std::string text, size_t limit) {
+        if (text.size() <= limit) return text;
+        while (limit > 0 && (static_cast<unsigned char>(text[limit]) & 0xC0) == 0x80) --limit;
+        return text.substr(0, limit) + "…\n\n*Cut here for reading. The Code tab holds the full text.*";
+    };
     std::string files;
     std::string differences;
+    std::string preview;
+    // The line under the title says what accepting will do, in words: identifiers stay in Code.
+    std::map<std::string, int> memory_kinds;
+    const auto memory_kind = [](const GraphOperation& operation) -> std::string {
+        if (operation.kind == GraphOpKind::Relate) return "link";
+        if (operation.entity_type.empty()) return "fact";
+        return operation.entity_type == "episode" ? "run" : operation.entity_type;
+    };
     for (const auto& edit : proposal_->edits) {
-        if (!files.empty()) files += " · ";
+        if (!files.empty()) files += ", ";
         files += edit.path;
         differences += "FILE: " + edit.path + "\n" + Workspace::diff(edit.before, edit.after) + "\n";
+        preview += "## " + edit.path + "\n\n*" +
+            (edit.before.empty() ? "New note" : edit.after.empty() ? "Note removed" : "Note after this change") + "*\n\n" +
+            capped(edit.after, 6000) + "\n\n---\n\n";
     }
     for (const auto& operation : proposal_->graph) {
-        if (!files.empty()) files += " · ";
-        files += "graph:" + operation.id;
+        ++memory_kinds[memory_kind(operation)];
         differences += "GRAPH OPERATION:\n" + KnowledgeGraph::to_json(operation, 2) + "\n";
+        const bool relation = operation.kind == GraphOpKind::Relate;
+        preview += "## " + (operation.name.empty() ? operation.id : operation.name) + "\n\n";
+        preview += relation
+            ? "*Relation · " + operation.source_id + " → " + operation.target_id + "*"
+            : "*" + title_case(memory_kind(operation)) + " memory*";
+        preview += " · confidence " + std::to_string(static_cast<int>(operation.confidence * 100 + 0.5)) + "%\n\n";
+        // Short facts first as a list, then the long texts (a transcript, a summary) as prose.
+        std::string prose;
+        for (const auto& [key, value] : operation.properties) {
+            // Identifiers only matter to the graph; they stay in the Code tab.
+            if (value.empty() || key == "session_id" || key == "id") continue;
+            if (value.size() > 120 || value.find('\n') != std::string::npos) {
+                prose += "### " + title_case(key) + "\n\n" + capped(value, 6000) + "\n\n";
+            } else {
+                preview += "- **" + title_case(key) + ":** " + value + "\n";
+            }
+        }
+        preview += "\n" + prose + "---\n\n";
+    }
+    if (!files.empty()) files = counted(proposal_->edits.size(), "note") + " to write · " + files;
+    if (!proposal_->graph.empty()) {
+        std::string kinds;
+        for (const auto& [kind, count] : memory_kinds) kinds += (kinds.empty() ? "" : ", ") + std::to_string(count) + " " + kind;
+        files += (files.empty() ? "" : "  ·  ") + std::string(proposal_->graph.size() == 1 ? "1 memory" : std::to_string(proposal_->graph.size()) + " memories") + " to save · " + kinds;
     }
     Rlabel_set_text(id("proposal.files"), files.c_str());
     Rtext_editor_set_text(id("proposal.diff"), differences.c_str());
+    Rwidget_set_class(id("proposal.preview"), "");
+    Rlabel_set_markdown(id("proposal.preview"), R_TRUE);
+    Rlabel_set_text(id("proposal.preview"), preview.c_str());
 }
 
 void App::accept_proposal() {
@@ -5287,6 +6124,11 @@ int App::window_event(Rid window, const REvent* event, void* user) {
         app.accept_proposal();
         return R_TRUE;
     }
+    if (event->key >= R_KEY_1 && event->key <= R_KEY_9 && !(event->modifiers & (R_MOD_SHIFT | R_MOD_ALT | R_MOD_SUPER))) {
+        if (event->key - R_KEY_1 >= static_cast<int>(app.session_.tabs().size())) return R_FALSE;
+        app.activate_workspace_tab(event->key - R_KEY_1);
+        return R_TRUE;
+    }
     const bool increase = event->key == R_KEY_EQUAL || event->key == R_KEY_KP_ADD ||
         ((event->modifiers & R_MOD_SHIFT) && event->key == R_KEY_0);
     const bool decrease = event->key == R_KEY_MINUS || event->key == R_KEY_KP_SUBTRACT;
@@ -5325,12 +6167,18 @@ void App::action(Rid sender, const char* action_name, void* user) {
         app.set_active_view(app.id("center.tabs"), 0);
         Rwidget_focus(app.id("composer"));
     }
-    else if (name == "composer.image.remove") app.remove_image(false);
-    else if (name == "tesseract.image.remove") app.remove_image(true);
+    else if (name == "composer.image.paste") {
+        const bool tesseract = app.active_view(app.id("center.tabs")) == 5;
+        if (!app.paste_image(tesseract)) app.set_status("The clipboard does not hold an image");
+    }
     else if (name == "run.stop") app.stop_run();
     else if (name == "run.retry") app.retry_run();
     else if (name == "queue.cancel") app.cancel_queued();
     else if (name == "workspace.open") app.open_workspace();
+    else if (name == "workspace.menu") app.open_workspace_menu();
+    else if (name == "workspace.close") app.close_workspace_tab(app.session_.active());
+    else if (name == "workspace.next") app.cycle_workspace_tab(1);
+    else if (name == "workspace.previous") app.cycle_workspace_tab(-1);
     else if (name == "thread.new") app.new_thread();
     else if (name == "thread.open") {
         const auto row = Rlist_view_get_selected(sender);
@@ -5742,4 +6590,4 @@ void App::frame(double delta, void* user) {
     if (redraw) Rwindow_request_redraw(app.window_);
 }
 
-} // namespace raven
+} // namespace stellar

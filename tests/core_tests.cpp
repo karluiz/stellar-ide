@@ -11,6 +11,8 @@
 #include "profile.hpp"
 #include "recall.hpp"
 #include "recovery.hpp"
+#include "run_digest.hpp"
+#include "session.hpp"
 #include "splash.hpp"
 #include "theme_gallery.hpp"
 #include "tesseract.hpp"
@@ -35,9 +37,9 @@ void expect(bool condition, const char* message) {
 }
 
 void workspace_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "raven-ide-core-tests";
+    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-core-tests";
     std::filesystem::remove_all(root);
-    raven::Workspace workspace(root);
+    stellar::Workspace workspace(root);
     std::filesystem::create_directories(root);
     workspace.initialize();
 
@@ -47,8 +49,8 @@ void workspace_tests() {
     expect(agent.name == "security-reviewer", "agent name was not normalized");
     const auto note = workspace.create_note("Architecture");
     expect(std::filesystem::exists(note.path), "wiki note was not created");
-    raven::write_file(note.path, "# Architecture\n\nSee [[Home]] and [[Decisions|ADR index]].\n");
-    raven::write_file(root / "wiki" / "Home.md", "# Home\n\n[[Architecture]]\n");
+    stellar::write_file(note.path, "# Architecture\n\nSee [[Home]] and [[Decisions|ADR index]].\n");
+    stellar::write_file(root / "wiki" / "Home.md", "# Home\n\n[[Architecture]]\n");
 
     const auto notes = workspace.wiki_notes();
     const auto architecture = std::find_if(notes.begin(), notes.end(), [](const auto& item) {
@@ -57,16 +59,16 @@ void workspace_tests() {
     expect(architecture != notes.end(), "wiki note was not indexed");
     expect(architecture->links.size() == 2, "wiki links were not extracted");
     expect(architecture->backlinks.size() == 1 && architecture->backlinks[0] == "Home", "backlinks were not indexed");
-    expect(raven::Workspace::expand_wiki_links("See [[Home|start]].") == "See [start](wiki:Home).", "wiki link expansion failed");
-    expect(raven::Workspace::expand_wiki_links("[[Session Expiry]]") == "[Session Expiry](wiki:Session%20Expiry)",
+    expect(stellar::Workspace::expand_wiki_links("See [[Home|start]].") == "See [start](wiki:Home).", "wiki link expansion failed");
+    expect(stellar::Workspace::expand_wiki_links("[[Session Expiry]]") == "[Session Expiry](wiki:Session%20Expiry)",
            "wiki link targets were not URL encoded");
 
     const auto proposal = workspace.validate_proposal("Test", {{"Architecture.md", "# New\n"}});
     expect(proposal.edits.size() == 1, "wiki proposal was not validated");
-    expect(raven::Workspace::diff(proposal.edits[0].before, proposal.edits[0].after).find("+ # New") != std::string::npos,
+    expect(stellar::Workspace::diff(proposal.edits[0].before, proposal.edits[0].after).find("+ # New") != std::string::npos,
            "wiki diff did not contain the addition");
     workspace.apply_proposal(proposal);
-    expect(raven::read_file(note.path) == "# New\n", "wiki proposal was not applied");
+    expect(stellar::read_file(note.path) == "# New\n", "wiki proposal was not applied");
 
     bool rejected = false;
     try {
@@ -76,7 +78,7 @@ void workspace_tests() {
     }
     expect(rejected, "wiki path traversal was accepted");
 
-    raven::write_file(note.path, "changed after review");
+    stellar::write_file(note.path, "changed after review");
     rejected = false;
     try {
         workspace.apply_proposal(proposal);
@@ -88,22 +90,22 @@ void workspace_tests() {
 }
 
 void agent_definition_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "raven-ide-agent-tests";
+    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-agent-tests";
     std::filesystem::remove_all(root);
-    raven::Workspace workspace(root);
-    raven::write_file(root / ".claude" / "agents" / "orchestrator.md",
+    stellar::Workspace workspace(root);
+    stellar::write_file(root / ".claude" / "agents" / "orchestrator.md",
         "---\nname: orchestrator\ndescription: Custom lead\n---\nCustom orchestrator\n");
     workspace.initialize();
 
     const auto shared_orchestrator = workspace.agents_root() / "orchestrator.md";
     expect(std::filesystem::exists(shared_orchestrator), "legacy orchestrator was not migrated");
     expect(!std::filesystem::exists(root / ".claude" / "agents" / "orchestrator.md"), "migrated agent still has a legacy source");
-    expect(raven::read_file(shared_orchestrator).find("Custom orchestrator") != std::string::npos,
+    expect(stellar::read_file(shared_orchestrator).find("Custom orchestrator") != std::string::npos,
            "migration replaced the existing agent prompt");
 
-    raven::write_file(workspace.agents_root() / "reviewer.md",
+    stellar::write_file(workspace.agents_root() / "reviewer.md",
         "---\nname: reviewer\ndescription: Reviews code\ntools:\n  - Read\n  - Grep\ndisallowedTools: [Write, Edit]\n---\nReport findings.\n");
-    const auto definitions = nlohmann::json::parse(raven::claude_agents_json(workspace.agents()));
+    const auto definitions = nlohmann::json::parse(stellar::claude_agents_json(workspace.agents()));
     expect(definitions["orchestrator"]["description"] == "Custom lead", "Claude description conversion failed");
     expect(definitions["orchestrator"]["prompt"] == "Custom orchestrator\n", "Claude prompt conversion failed");
     expect(definitions["wiki-curator"]["tools"].size() == 3 && definitions["wiki-curator"]["tools"][0] == "Read",
@@ -116,7 +118,7 @@ void agent_definition_tests() {
     workspace.delete_agent(workspace.agents_root() / "reviewer.md");
     expect(!std::filesystem::exists(workspace.agents_root() / "reviewer.md"), "custom agent was not deleted");
 
-    raven::write_file(root / ".agents" / "outside.md", "do not delete");
+    stellar::write_file(root / ".agents" / "outside.md", "do not delete");
     bool rejected = false;
     try {
         workspace.delete_agent(workspace.agents_root() / "../outside.md");
@@ -135,21 +137,21 @@ void agent_definition_tests() {
         expect(rejected && std::filesystem::exists(workspace.agents_root() / name), "built-in agent was not protected");
     }
 
-    raven::write_file(root / ".claude" / "agents" / "orchestrator.md", "conflicting legacy copy");
+    stellar::write_file(root / ".claude" / "agents" / "orchestrator.md", "conflicting legacy copy");
     workspace.initialize();
-    expect(raven::read_file(shared_orchestrator).find("Custom orchestrator") != std::string::npos,
+    expect(stellar::read_file(shared_orchestrator).find("Custom orchestrator") != std::string::npos,
            "conflicting legacy agent overwrote the shared source");
     std::filesystem::remove_all(root);
 }
 
 void knowledge_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "raven-ide-knowledge-tests";
+    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-knowledge-tests";
     std::filesystem::remove_all(root);
-    raven::KnowledgeGraph graph(root / "wiki");
-    const raven::GraphOperation alpha{raven::GraphOpKind::UpsertEntity, "repo-alpha", "repository", "repo-alpha", "", "", "wiki/Architecture.md", 1.0, {{"role", "ingestion"}}};
-    const raven::GraphOperation beta{raven::GraphOpKind::Relate, "repo-alpha|depends_on|repo-beta", "depends_on", "", "repo-alpha", "repo-beta", "wiki/Architecture.md", 0.9, {}};
+    stellar::KnowledgeGraph graph(root / "wiki");
+    const stellar::GraphOperation alpha{stellar::GraphOpKind::UpsertEntity, "repo-alpha", "repository", "repo-alpha", "", "", "wiki/Architecture.md", 1.0, {{"role", "ingestion"}}};
+    const stellar::GraphOperation beta{stellar::GraphOpKind::Relate, "repo-alpha|depends_on|repo-beta", "depends_on", "", "repo-alpha", "repo-beta", "wiki/Architecture.md", 0.9, {}};
     graph.stage(alpha);
-    graph.stage({raven::GraphOpKind::UpsertEntity, "repo-beta", "repository", "repo-beta", "", "", "wiki/Architecture.md", 1.0, {{"role", "queries"}}});
+    graph.stage({stellar::GraphOpKind::UpsertEntity, "repo-beta", "repository", "repo-beta", "", "", "wiki/Architecture.md", 1.0, {{"role", "queries"}}});
     graph.apply(graph.staged(), graph.revision());
     graph.stage(beta);
     graph.apply(graph.staged(), graph.revision());
@@ -171,7 +173,7 @@ void knowledge_tests() {
     expect(rejected, "stale graph revision was accepted");
     rejected = false;
     try {
-        graph.apply(std::vector<raven::GraphOperation>{{raven::GraphOpKind::Relate, "bad|depends_on|missing", "depends_on", "", "bad", "missing", "test", 1.0, {}}}, graph.revision());
+        graph.apply(std::vector<stellar::GraphOperation>{{stellar::GraphOpKind::Relate, "bad|depends_on|missing", "depends_on", "", "bad", "missing", "test", 1.0, {}}}, graph.revision());
     } catch (const std::exception&) {
         rejected = true;
     }
@@ -180,13 +182,13 @@ void knowledge_tests() {
     expect(graph.forget("repo-alpha"), "accepted entity could not be forgotten");
     expect(graph.stats().entities == 1 && graph.stats().relations == 0, "forget did not clean touching relations");
     expect(!graph.forget("missing"), "forgetting an unknown record reported success");
-    raven::KnowledgeGraph reloaded(root / "wiki");
+    stellar::KnowledgeGraph reloaded(root / "wiki");
     expect(reloaded.stats().entities == 1 && reloaded.stats().relations == 0, "forget did not persist atomically");
 
-    raven::KnowledgeGraph vectors(root / "vectors");
-    vectors.stage({raven::GraphOpKind::UpsertEntity, "run:renewal", "episode", "Token renewal", "", "", "run:renewal", 1.0,
+    stellar::KnowledgeGraph vectors(root / "vectors");
+    vectors.stage({stellar::GraphOpKind::UpsertEntity, "run:renewal", "episode", "Token renewal", "", "", "run:renewal", 1.0,
         {{"transcript", "Renewal extends authentication credentials."}}});
-    vectors.stage({raven::GraphOpKind::UpsertEntity, "run:deploy", "episode", "Deployment", "", "", "run:deploy", 1.0,
+    vectors.stage({stellar::GraphOpKind::UpsertEntity, "run:deploy", "episode", "Deployment", "", "", "run:deploy", 1.0,
         {{"transcript", "Packaging a release for production."}}});
     vectors.apply(vectors.staged(), vectors.revision());
     expect(vectors.context("renewing login").find("run:renewal") != std::string::npos,
@@ -196,10 +198,10 @@ void knowledge_tests() {
 }
 
 void memory_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "raven-ide-memory-tests";
+    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-memory-tests";
     std::filesystem::remove_all(root);
     std::filesystem::create_directories(root);
-    raven::Workspace workspace(root);
+    stellar::Workspace workspace(root);
     workspace.initialize();
 
     workspace.stage_run_episode("session-1", "Fix authentication timeout", "Kimi Code",
@@ -227,7 +229,7 @@ void memory_tests() {
     expect(workspace.knowledge_context("refresh expiry").find("Adjusted refresh expiry") != std::string::npos,
            "resumed session did not update remembered content");
 
-    raven::KnowledgeGraph reloaded(root / "wiki");
+    stellar::KnowledgeGraph reloaded(root / "wiki");
     expect(reloaded.stats().episodes == 1, "episode did not survive graph reload");
     expect(reloaded.context("authentication").find("run:session-1") != std::string::npos,
            "reloaded episode could not be retrieved");
@@ -240,11 +242,11 @@ void memory_tests() {
 }
 
 void memory_universe_tests() {
-    const raven::GraphOperation episode{raven::GraphOpKind::UpsertEntity, "run:one", "episode", "First run", "", "", "run:one", 1.0,
+    const stellar::GraphOperation episode{stellar::GraphOpKind::UpsertEntity, "run:one", "episode", "First run", "", "", "run:one", 1.0,
         {{"transcript", "remembered"}}};
-    const raven::GraphOperation entity{raven::GraphOpKind::UpsertEntity, "repo:stellar", "repository", "Stellar", "", "", "wiki/Home.md", 1.0, {}};
-    const raven::GraphOperation relation{raven::GraphOpKind::Relate, "run:one|mentions|repo:stellar", "mentions", "", "run:one", "repo:stellar", "wiki/Home.md", 1.0, {}};
-    raven::MemoryUniverse universe;
+    const stellar::GraphOperation entity{stellar::GraphOpKind::UpsertEntity, "repo:stellar", "repository", "Stellar", "", "", "wiki/Home.md", 1.0, {}};
+    const stellar::GraphOperation relation{stellar::GraphOpKind::Relate, "run:one|mentions|repo:stellar", "mentions", "", "run:one", "repo:stellar", "wiki/Home.md", 1.0, {}};
+    stellar::MemoryUniverse universe;
     universe.set_data({episode, entity}, {relation});
     const auto stats = universe.stats();
     expect(stats.entities == 2 && stats.episodes == 1 && stats.relations == 1, "Memory Universe counts are incorrect");
@@ -256,7 +258,7 @@ void memory_universe_tests() {
     expect(!universe.advance(0.1, true), "Memory Universe animated with reduced motion enabled");
     expect(universe.advance(0.04, false), "Memory Universe did not reach its animation frame");
     expect(!universe.advance(0.01, false), "Memory Universe exceeded its animation frame rate");
-    raven::ThemeGallery gallery;
+    stellar::ThemeGallery gallery;
     expect(!gallery.advance(0.1, true), "Theme gallery animated with reduced motion enabled");
     expect(gallery.advance(0.04, false), "Theme gallery did not reach its animation frame");
     expect(!gallery.advance(0.01, false), "Theme gallery exceeded its animation frame rate");
@@ -283,18 +285,18 @@ void memory_universe_tests() {
 }
 
 void composer_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "raven-ide-composer-tests";
+    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-composer-tests";
     std::filesystem::remove_all(root);
-    raven::write_file(root / ".agents" / "skills" / "test-skill" / "SKILL.md",
+    stellar::write_file(root / ".agents" / "skills" / "test-skill" / "SKILL.md",
         "---\nname: test-skill\ndescription: Test workflow\n---\nFollow the test workflow.\n");
-    raven::write_file(root / "src" / "main.cpp", "int main() {}\n");
-    raven::write_file(root / "docs" / "with space.md", "# Test\n");
-    raven::write_file(root / "build" / "ignored.cpp", "ignored\n");
-    raven::write_file(root / ".stellar" / "threads.json", "sentinel\n");
-    raven::write_file(root / "src" / "main", std::string("\xCF\xFA\xED\xFE\x07\0\0\x01", 8));
-    raven::write_file(root / "target" / "debug.txt", "cargo output\n");
+    stellar::write_file(root / "src" / "main.cpp", "int main() {}\n");
+    stellar::write_file(root / "docs" / "with space.md", "# Test\n");
+    stellar::write_file(root / "build" / "ignored.cpp", "ignored\n");
+    stellar::write_file(root / ".stellar" / "threads.json", "sentinel\n");
+    stellar::write_file(root / "src" / "main", std::string("\xCF\xFA\xED\xFE\x07\0\0\x01", 8));
+    stellar::write_file(root / "target" / "debug.txt", "cargo output\n");
 
-    raven::ComposerIndex index;
+    stellar::ComposerIndex index;
     index.set_workspace(root);
     index.refresh();
     const auto skills = index.skills("test", false);
@@ -328,16 +330,16 @@ void composer_tests() {
 }
 
 void verification_tests() {
-    expect(raven::verification_command_kind("ctest --output-on-failure") == "test", "ctest was not recognized");
-    expect(raven::verification_command_kind("cmake --build build") == "build", "CMake build was not recognized");
-    expect(raven::verification_command_kind("cc -Wall -Wextra -o main main.c") == "build", "a plain C compiler call was not recognized");
-    expect(raven::verification_command_kind("clang -o tool tool.c && ./tool") == "build", "a clang compile was not recognized");
-    expect(raven::verification_command_kind("ls src/cc") != "build", "a path containing cc was taken for a compiler");
-    expect(raven::verification_command_kind("cmake --build build && ctest") == "test", "combined build and test was not recognized");
-    expect(raven::verification_command_kind("npm run test") == "test", "npm test was not recognized");
-    expect(raven::verification_command_kind("cat docs/testing.md").empty(), "unrelated command became a verification check");
+    expect(stellar::verification_command_kind("ctest --output-on-failure") == "test", "ctest was not recognized");
+    expect(stellar::verification_command_kind("cmake --build build") == "build", "CMake build was not recognized");
+    expect(stellar::verification_command_kind("cc -Wall -Wextra -o main main.c") == "build", "a plain C compiler call was not recognized");
+    expect(stellar::verification_command_kind("clang -o tool tool.c && ./tool") == "build", "a clang compile was not recognized");
+    expect(stellar::verification_command_kind("ls src/cc") != "build", "a path containing cc was taken for a compiler");
+    expect(stellar::verification_command_kind("cmake --build build && ctest") == "test", "combined build and test was not recognized");
+    expect(stellar::verification_command_kind("npm run test") == "test", "npm test was not recognized");
+    expect(stellar::verification_command_kind("cat docs/testing.md").empty(), "unrelated command became a verification check");
 
-    const auto diagnostics = raven::parse_diagnostics(
+    const auto diagnostics = stellar::parse_diagnostics(
         "src/main.cpp:4:9: error: expected semicolon\n"
         "src/main.cpp:8: warning: unused value\n"
         "  File \"tests/test_app.py\", line 17, in test_answer\n"
@@ -351,13 +353,13 @@ void verification_tests() {
     expect(diagnostics[3].path == "src/lib.rs" && diagnostics[3].column == 5,
            "Rust diagnostic location is incorrect");
 
-    const auto root = std::filesystem::temp_directory_path() / "raven-ide-verification-tests";
+    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-verification-tests";
     std::filesystem::remove_all(root);
     std::filesystem::create_directories(root);
-    raven::CheckpointStore store(root);
+    stellar::CheckpointStore store(root);
     const auto id = store.begin("Run regression checks");
-    const std::vector<raven::VerificationCheck> checks = {
-        {"tool-1", "ctest --output-on-failure", "test", raven::VerificationStatus::Failed,
+    const std::vector<stellar::VerificationCheck> checks = {
+        {"tool-1", "ctest --output-on-failure", "test", stellar::VerificationStatus::Failed,
          "src/main.cpp:4:9: error: expected semicolon\n"}
     };
     const auto checkpoint = store.finish(id, "complete", checks);
@@ -365,37 +367,37 @@ void verification_tests() {
            "verification-only checkpoint has incorrect contents");
     expect(std::filesystem::exists(root / ".stellar" / "checkpoints" / id / "checkpoint.json"),
            "verification-only checkpoint was not retained");
-    raven::CheckpointStore loaded(root);
+    stellar::CheckpointStore loaded(root);
     loaded.load();
-    expect(loaded.checkpoints().size() == 1 && loaded.find(id)->checks[0].status == raven::VerificationStatus::Failed &&
+    expect(loaded.checkpoints().size() == 1 && loaded.find(id)->checks[0].status == stellar::VerificationStatus::Failed &&
            loaded.find(id)->checks[0].output == checks[0].output,
            "verification results did not survive reload");
-    const auto passed = raven::run_verification_command("tool-1", "printf 'RERUN_OK\\n'", root);
-    expect(passed.status == raven::VerificationStatus::Passed && passed.output.find("RERUN_OK") != std::string::npos,
+    const auto passed = stellar::run_verification_command("tool-1", "printf 'RERUN_OK\\n'", root);
+    expect(passed.status == stellar::VerificationStatus::Passed && passed.output.find("RERUN_OK") != std::string::npos,
            "passing rerun returned the wrong result");
-    const auto failed = raven::run_verification_command("tool-1", "exit 3", root);
-    expect(failed.status == raven::VerificationStatus::Failed, "failing rerun returned the wrong result");
+    const auto failed = stellar::run_verification_command("tool-1", "exit 3", root);
+    expect(failed.status == stellar::VerificationStatus::Failed, "failing rerun returned the wrong result");
     store.update_check(id, passed);
-    raven::CheckpointStore updated(root);
+    stellar::CheckpointStore updated(root);
     updated.load();
-    expect(updated.find(id)->checks[0].status == raven::VerificationStatus::Passed &&
+    expect(updated.find(id)->checks[0].status == stellar::VerificationStatus::Passed &&
            updated.find(id)->checks[0].output == passed.output, "rerun result did not persist");
     std::filesystem::remove_all(root);
 }
 
 void checkpoint_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "raven-ide-checkpoint-tests";
+    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-checkpoint-tests";
     std::filesystem::remove_all(root);
-    raven::write_file(root / "src" / "main.cpp", "int main() { return 0; }\n");
-    raven::write_file(root / "src" / "obsolete.txt", "remove me\n");
-    raven::CheckpointStore store(root);
+    stellar::write_file(root / "src" / "main.cpp", "int main() { return 0; }\n");
+    stellar::write_file(root / "src" / "obsolete.txt", "remove me\n");
+    stellar::CheckpointStore store(root);
     const auto id = store.begin("Update source files");
-    raven::write_file(root / "src" / "main.cpp", "int main() { return 1; }\n");
-    raven::write_file(root / "src" / "created.txt", "new file\n");
-    raven::write_file(root / "build" / "ignored.txt", "build output\n");
+    stellar::write_file(root / "src" / "main.cpp", "int main() { return 1; }\n");
+    stellar::write_file(root / "src" / "created.txt", "new file\n");
+    stellar::write_file(root / "build" / "ignored.txt", "build output\n");
     std::filesystem::remove(root / "src" / "obsolete.txt");
-    raven::write_file(root / "src" / "program", std::string("\x7f" "ELF\x02\x01\x01\0", 8));
-    raven::write_file(root / "src" / "unit.o", "object code\n");
+    stellar::write_file(root / "src" / "program", std::string("\x7f" "ELF\x02\x01\x01\0", 8));
+    stellar::write_file(root / "src" / "unit.o", "object code\n");
 
     const auto checkpoint = store.finish(id, "complete");
     expect(checkpoint.changes.size() == 3, "checkpoint did not detect added, modified, and deleted files");
@@ -410,26 +412,26 @@ void checkpoint_tests() {
         return change.path == "src/program" || change.path == "src/unit.o";
     }), "a compiled executable or object file appeared as a checkpoint change");
 
-    raven::CheckpointStore loaded(root);
+    stellar::CheckpointStore loaded(root);
     loaded.load();
     expect(loaded.checkpoints().size() == 1 && loaded.find(id) != nullptr,
            "checkpoint did not survive reload");
-    raven::write_file(root / "src" / "main.cpp", "user work after the run\n");
+    stellar::write_file(root / "src" / "main.cpp", "user work after the run\n");
     bool rejected = false;
     try {
         loaded.restore(id);
     } catch (const std::exception&) {
         rejected = true;
     }
-    expect(rejected && raven::read_file(root / "src" / "main.cpp") == "user work after the run\n" &&
+    expect(rejected && stellar::read_file(root / "src" / "main.cpp") == "user work after the run\n" &&
            std::filesystem::exists(root / "src" / "created.txt"),
            "stale checkpoint restore overwrote later work or partially applied");
 
-    raven::write_file(root / "src" / "main.cpp", "int main() { return 1; }\n");
+    stellar::write_file(root / "src" / "main.cpp", "int main() { return 1; }\n");
     loaded.restore(id);
-    expect(raven::read_file(root / "src" / "main.cpp") == "int main() { return 0; }\n" &&
+    expect(stellar::read_file(root / "src" / "main.cpp") == "int main() { return 0; }\n" &&
            !std::filesystem::exists(root / "src" / "created.txt") &&
-           raven::read_file(root / "src" / "obsolete.txt") == "remove me\n",
+           stellar::read_file(root / "src" / "obsolete.txt") == "remove me\n",
            "checkpoint did not restore all change types");
     rejected = false;
     try {
@@ -460,23 +462,23 @@ void hunk_review_tests() {
         "@@ -1 +1 @@\n"
         "-before\n"
         "+after\n";
-    const auto files = raven::parse_unified_diff(patch);
+    const auto files = stellar::parse_unified_diff(patch);
     expect(files.size() == 2 && files[0].hunks.size() == 1 && files[1].hunks.size() == 1,
            "unified diff files or hunks were not parsed");
-    const auto selected = raven::build_patch(files, {"src/a.cpp#0"});
+    const auto selected = stellar::build_patch(files, {"src/a.cpp#0"});
     expect(selected.find("+new") != std::string::npos && selected.find("+after") == std::string::npos,
            "hunk selection included the wrong patch");
 
-    const auto root = std::filesystem::temp_directory_path() / "raven-ide-hunk-tests";
+    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-hunk-tests";
     std::filesystem::remove_all(root);
-    raven::write_file(root / "src" / "main.cpp", "one\ntwo\n");
-    raven::CheckpointStore store(root);
+    stellar::write_file(root / "src" / "main.cpp", "one\ntwo\n");
+    stellar::CheckpointStore store(root);
     const auto id = store.begin("Partial restore");
-    raven::write_file(root / "src" / "main.cpp", "one\nchanged\n");
-    raven::write_file(root / "created.txt", "new file\n");
+    stellar::write_file(root / "src" / "main.cpp", "one\nchanged\n");
+    stellar::write_file(root / "created.txt", "new file\n");
     store.finish(id, "complete");
     store.restore_hunks(id, {"src/main.cpp#0"});
-    expect(raven::read_file(root / "src" / "main.cpp") == "one\ntwo\n" && std::filesystem::exists(root / "created.txt"),
+    expect(stellar::read_file(root / "src" / "main.cpp") == "one\ntwo\n" && std::filesystem::exists(root / "created.txt"),
            "partial restore changed the wrong files");
     expect(store.find(id)->applied_hunks.size() == 1, "restored hunk was not persisted");
     store.restore(id);
@@ -486,9 +488,9 @@ void hunk_review_tests() {
 }
 
 void mission_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "raven-ide-mission-tests";
+    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-mission-tests";
     std::filesystem::remove_all(root);
-    raven::write_file(root / "src" / "main.cpp", "int main() { return 0; }\n");
+    stellar::write_file(root / "src" / "main.cpp", "int main() { return 0; }\n");
     const auto git = [&](const std::string& arguments) {
         const auto command = "git -C \"" + root.string() + "\" " + arguments + " >/dev/null 2>&1";
         expect(std::system(command.c_str()) == 0, "Git test setup failed");
@@ -498,15 +500,15 @@ void mission_tests() {
     git("config user.name Stellar");
     git("add src/main.cpp");
     git("commit -m initial");
-    raven::write_file(root / ".agents" / "agents" / "orchestrator.md", "shared agent\n");
-    raven::write_file(root / "wiki" / "Home.md", "shared knowledge\n");
+    stellar::write_file(root / ".agents" / "agents" / "orchestrator.md", "shared agent\n");
+    stellar::write_file(root / "wiki" / "Home.md", "shared knowledge\n");
 
-    raven::GitMissionStore store(root);
+    stellar::GitMissionStore store(root);
     const auto mission = store.create(root, "Verify isolated change");
     expect(std::filesystem::is_directory(mission.worktree) && !mission.base_head.empty(), "mission worktree was not created");
-    raven::write_file(mission.worktree / "src" / "main.cpp", "int main() { return 2; }\n");
-    raven::write_file(mission.worktree / "docs" / "new.md", "untracked change\n");
-    raven::write_file(mission.worktree / "tool-binary", std::string("ELF\0\1\2", 6));
+    stellar::write_file(mission.worktree / "src" / "main.cpp", "int main() { return 2; }\n");
+    stellar::write_file(mission.worktree / "docs" / "new.md", "untracked change\n");
+    stellar::write_file(mission.worktree / "tool-binary", std::string("ELF\0\1\2", 6));
     const auto difference = store.diff(mission.id);
     expect(difference.find("return 2") != std::string::npos && difference.find("docs/new.md") != std::string::npos,
            "mission diff missed tracked or untracked changes");
@@ -514,13 +516,13 @@ void mission_tests() {
            "shared agent or wiki context leaked into the mission patch");
     expect(difference.find("tool-binary") == std::string::npos, "untracked binary artifact leaked into the mission patch");
     store.apply_hunks(mission.id, {"src/main.cpp#0"});
-    expect(raven::read_file(root / "src" / "main.cpp") == "int main() { return 2; }\n" &&
+    expect(stellar::read_file(root / "src" / "main.cpp") == "int main() { return 2; }\n" &&
            !std::filesystem::exists(root / "docs" / "new.md"), "mission hunk applied the wrong files");
     expect(store.find(mission.id)->status == "partially-applied" && store.find(mission.id)->applied_hunks.size() == 1,
            "partial mission apply was not persisted");
     store.apply(mission.id);
-    expect(raven::read_file(root / "src" / "main.cpp") == "int main() { return 2; }\n" &&
-           raven::read_file(root / "docs" / "new.md") == "untracked change\n" &&
+    expect(stellar::read_file(root / "src" / "main.cpp") == "int main() { return 2; }\n" &&
+           stellar::read_file(root / "docs" / "new.md") == "untracked change\n" &&
            !std::filesystem::exists(root / "tool-binary"), "mission did not complete the remaining hunks");
     store.load();
     expect(store.find(mission.id)->status == "applied", "applied mission state did not persist");
@@ -533,15 +535,15 @@ void mission_tests() {
     expect(rejected, "mission applied twice");
 
     const auto conflict = store.create(root, "Conflicting change");
-    raven::write_file(conflict.worktree / "src" / "main.cpp", "int main() { return 3; }\n");
-    raven::write_file(root / "src" / "main.cpp", "int main() { return 99; }\n");
+    stellar::write_file(conflict.worktree / "src" / "main.cpp", "int main() { return 3; }\n");
+    stellar::write_file(root / "src" / "main.cpp", "int main() { return 99; }\n");
     rejected = false;
     try {
         store.apply(conflict.id);
     } catch (const std::exception&) {
         rejected = true;
     }
-    expect(rejected && raven::read_file(root / "src" / "main.cpp") == "int main() { return 99; }\n",
+    expect(rejected && stellar::read_file(root / "src" / "main.cpp") == "int main() { return 99; }\n",
            "conflicting mission overwrote user work");
     store.discard(conflict.id);
     expect(!std::filesystem::exists(conflict.worktree) && store.missions().size() == 1, "mission discard did not clean up");
@@ -549,61 +551,61 @@ void mission_tests() {
 }
 
 void recovery_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "raven-ide-recovery-tests";
+    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-recovery-tests";
     std::filesystem::remove_all(root);
-    raven::RecoveryStore store(root);
+    stellar::RecoveryStore store(root);
     const std::string png("\x89PNG\r\n\x1a\n", 8);
-    expect(!raven::is_valid_utf8(png) && raven::is_valid_utf8("Stellar · draft") &&
-           !raven::is_valid_utf8(std::string("\xC0\xAF", 2)), "UTF-8 validation accepted binary or rejected text");
+    expect(!stellar::is_valid_utf8(png) && stellar::is_valid_utf8("Stellar · draft") &&
+           !stellar::is_valid_utf8(std::string("\xC0\xAF", 2)), "UTF-8 validation accepted binary or rejected text");
     store.set_draft(png);
-    raven::RecoveryStore sanitized(root);
-    expect(!sanitized.draft().empty() && raven::is_valid_utf8(sanitized.draft()),
+    stellar::RecoveryStore sanitized(root);
+    expect(!sanitized.draft().empty() && stellar::is_valid_utf8(sanitized.draft()),
            "recovery did not sanitize a binary clipboard draft");
     store.set_draft("unfinished prompt");
     store.set_editor("code", root / "src" / "main.cpp", "recovered edit", "saved version");
-    raven::RecoveryStore loaded(root);
+    stellar::RecoveryStore loaded(root);
     expect(loaded.draft() == "unfinished prompt" && loaded.editors().size() == 1 &&
            loaded.editors()[0].content == "recovered edit" && loaded.editors()[0].saved_content == "saved version",
            "recovery data did not survive reload");
     loaded.set_draft(" \r\n\t ");
-    raven::RecoveryStore blank(root);
+    stellar::RecoveryStore blank(root);
     expect(blank.draft().empty(), "a whitespace-only draft was restored into the composer");
     loaded.clear_editor("code", root / "src" / "main.cpp");
     loaded.clear_draft();
-    raven::RecoveryStore cleared(root);
+    stellar::RecoveryStore cleared(root);
     expect(cleared.draft().empty() && cleared.editors().empty(), "saved recovery data was not cleared");
     std::filesystem::remove_all(root);
 }
 
 void thread_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "raven-ide-thread-tests";
+    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-thread-tests";
     std::filesystem::remove_all(root);
-    raven::ThreadStore store(root);
+    stellar::ThreadStore store(root);
     store.load();
-    raven::ConversationThread alpha;
+    stellar::ConversationThread alpha;
     alpha.id = "alpha";
     alpha.title = "First conversation";
     alpha.session_id = "session-alpha";
     alpha.transcript = "USER:\nFirst";
-    alpha.harness = raven::Harness::KimiCode;
+    alpha.harness = stellar::Harness::KimiCode;
     alpha.updated_at = 10;
     alpha.messages = {{"YOU", "First", true}, {"ORCHESTRATOR", "Answer", false}};
     store.upsert(alpha);
-    raven::ConversationThread beta;
+    stellar::ConversationThread beta;
     beta.id = "beta";
     beta.title = "Second conversation";
-    beta.harness = raven::Harness::ClaudeCode;
+    beta.harness = stellar::Harness::ClaudeCode;
     beta.updated_at = 20;
     beta.messages = {{"YOU", "Second", true}};
     store.upsert(beta);
     store.save();
 
-    raven::ThreadStore loaded(root);
+    stellar::ThreadStore loaded(root);
     loaded.load();
     expect(loaded.threads().size() == 2 && loaded.latest()->id == "beta", "thread recency ordering failed");
     const auto* restored = loaded.find("alpha");
     expect(restored && restored->session_id == "session-alpha" && restored->messages.size() == 2 &&
-           restored->messages[1].text == "Answer" && restored->harness == raven::Harness::KimiCode,
+           restored->messages[1].text == "Answer" && restored->harness == stellar::Harness::KimiCode,
            "thread messages or session did not survive reload");
     alpha.updated_at = 30;
     loaded.upsert(alpha);
@@ -612,7 +614,7 @@ void thread_tests() {
     loaded.save();
     expect(loaded.latest()->id == "beta", "archived thread remained in active recency");
 
-    raven::ThreadStore archived(root);
+    stellar::ThreadStore archived(root);
     archived.load();
     const auto* archived_alpha = archived.find("alpha");
     expect(archived_alpha && archived_alpha->archived && archived_alpha->messages.size() == 2 &&
@@ -621,7 +623,7 @@ void thread_tests() {
     archived.find("alpha")->archived = false;
     archived.save();
 
-    raven::ThreadStore restored_active(root);
+    stellar::ThreadStore restored_active(root);
     restored_active.load();
     expect(restored_active.latest()->id == "alpha" && !restored_active.find("alpha")->archived,
            "restored thread did not return to active recency");
@@ -630,27 +632,27 @@ void thread_tests() {
 }
 
 void parser_tests() {
-    const auto schema = nlohmann::json::parse(raven::wiki_schema());
+    const auto schema = nlohmann::json::parse(stellar::wiki_schema());
     expect(schema["required"].size() == 3 && schema["properties"]["graph"]["items"]["properties"]["op"]["enum"].size() == 2,
            "wiki graph schema is invalid");
 
-    raven::ClaudeEventParser parser;
+    stellar::ClaudeEventParser parser;
     const auto init = parser.parse(R"({"type":"system","subtype":"init","session_id":"abc","model":"sonnet"})");
-    expect(init.size() == 1 && init[0].kind == raven::EventKind::SessionStarted && init[0].session_id == "abc",
+    expect(init.size() == 1 && init[0].kind == stellar::EventKind::SessionStarted && init[0].session_id == "abc",
            "session event was not parsed");
 
     const auto delta = parser.parse(R"({"type":"stream_event","session_id":"abc","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"hello"}}})");
     expect(delta.size() == 1 && delta[0].text == "hello", "assistant delta was not parsed");
 
     const auto task = parser.parse(R"({"type":"assistant","parent_tool_use_id":null,"message":{"id":"m1","content":[{"type":"tool_use","id":"t1","name":"Task","input":{"subagent_type":"Explore","description":"Inspect auth"}}]}})");
-    expect(task.size() == 1 && task[0].kind == raven::EventKind::SubagentStarted && task[0].tool_id == "t1" &&
+    expect(task.size() == 1 && task[0].kind == stellar::EventKind::SubagentStarted && task[0].tool_id == "t1" &&
            task[0].name == "Explore" && task[0].detail == "Inspect auth", "subagent event was not parsed");
 
     const auto child = parser.parse(R"({"type":"stream_event","parent_tool_use_id":"t1","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"child"}}})");
     expect(child.size() == 1 && child[0].parent_tool_id == "t1", "subagent parent was not preserved");
 
     const auto result = parser.parse(R"({"type":"result","subtype":"success","result":"done","is_error":false})");
-    expect(result.size() == 1 && result[0].kind == raven::EventKind::RunFinished && result[0].text == "done",
+    expect(result.size() == 1 && result[0].kind == stellar::EventKind::RunFinished && result[0].text == "done",
            "result event was not parsed");
 
     const auto structured = parser.parse(R"({"type":"result","result":"Returning the requested output.","structured_output":{"summary":"OK","edits":[]},"is_error":false})");
@@ -662,77 +664,77 @@ void parser_tests() {
            usage[0].input_tokens == 150 && usage[0].output_tokens == 45,
            "run cost or token usage was not parsed");
 
-    raven::KimiEventParser kimi;
+    stellar::KimiEventParser kimi;
     const auto kimi_task = kimi.parse(R"({"role":"assistant","tool_calls":[{"type":"function","id":"tool_1","function":{"name":"Agent","arguments":"{\"description\":\"Inspect workspace\",\"subagent_type\":\"explore\",\"prompt\":\"Read only\"}"}}]})");
-    expect(kimi_task.size() == 1 && kimi_task[0].kind == raven::EventKind::SubagentStarted &&
+    expect(kimi_task.size() == 1 && kimi_task[0].kind == stellar::EventKind::SubagentStarted &&
            kimi_task[0].tool_id == "tool_1" && kimi_task[0].name == "explore" && kimi_task[0].detail == "Inspect workspace",
            "Kimi subagent event was not parsed");
     const auto kimi_tool_result = kimi.parse(R"({"role":"tool","tool_call_id":"tool_1","content":"status: completed"})");
-    expect(kimi_tool_result.size() == 1 && kimi_tool_result[0].kind == raven::EventKind::ToolFinished,
+    expect(kimi_tool_result.size() == 1 && kimi_tool_result[0].kind == stellar::EventKind::ToolFinished,
            "Kimi tool result was not parsed");
     const auto kimi_session = kimi.parse(R"({"role":"meta","type":"session.resume_hint","session_id":"session_abc","command":"kimi -r session_abc"})");
-    expect(kimi_session.size() == 2 && kimi_session[0].kind == raven::EventKind::SessionStarted &&
-           kimi_session[0].session_id == "session_abc" && kimi_session[1].kind == raven::EventKind::RunFinished,
+    expect(kimi_session.size() == 2 && kimi_session[0].kind == stellar::EventKind::SessionStarted &&
+           kimi_session[0].session_id == "session_abc" && kimi_session[1].kind == stellar::EventKind::RunFinished,
            "Kimi session completion was not parsed");
 
-    raven::KimiAcpEventParser acp;
+    stellar::KimiAcpEventParser acp;
     const auto thought = acp.parse(R"({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"I need"}}}})");
-    expect(thought.size() == 1 && thought[0].kind == raven::EventKind::ThoughtDelta && thought[0].text == "I need" &&
+    expect(thought.size() == 1 && thought[0].kind == stellar::EventKind::ThoughtDelta && thought[0].text == "I need" &&
            thought[0].session_id == "s1", "ACP thought chunk was not parsed");
     const auto message = acp.parse(R"({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"OK"}}}})");
-    expect(message.size() == 1 && message[0].kind == raven::EventKind::AssistantDelta && message[0].text == "OK",
+    expect(message.size() == 1 && message[0].kind == stellar::EventKind::AssistantDelta && message[0].text == "OK",
            "ACP message chunk was not parsed");
     const auto acp_tool = acp.parse(R"({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call","toolCallId":"t1","title":"Bash","status":"in_progress","rawInput":{"command":"pwd"}}}})");
-    expect(acp_tool.size() == 1 && acp_tool[0].kind == raven::EventKind::ToolStarted && acp_tool[0].tool_id == "t1" &&
+    expect(acp_tool.size() == 1 && acp_tool[0].kind == stellar::EventKind::ToolStarted && acp_tool[0].tool_id == "t1" &&
            acp_tool[0].detail == "pwd", "ACP tool start was not parsed");
     const auto acp_write = acp.parse(R"({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call","toolCallId":"t2","title":"Write","status":"in_progress","rawInput":{"path":"main.cpp","content":"int main() {}"}}}})");
     expect(acp_write.size() == 1 && acp_write[0].detail == "main.cpp", "ACP file path was not parsed");
     const auto acp_progress = acp.parse(R"({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call_update","toolCallId":"t2","title":"Write","status":"in_progress","rawInput":{"path":"src/main.cpp"}}}})");
-    expect(acp_progress.size() == 1 && acp_progress[0].kind == raven::EventKind::ToolStarted &&
+    expect(acp_progress.size() == 1 && acp_progress[0].kind == stellar::EventKind::ToolStarted &&
            acp_progress[0].tool_id == "t2" && acp_progress[0].detail == "src/main.cpp",
            "ACP progress did not preserve late tool input");
     const auto acp_result = acp.parse(R"({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call_update","toolCallId":"t1","status":"completed","content":[{"type":"text","text":"/workspace"}]}}})");
-    expect(acp_result.size() == 1 && acp_result[0].kind == raven::EventKind::ToolFinished && !acp_result[0].is_error &&
+    expect(acp_result.size() == 1 && acp_result[0].kind == stellar::EventKind::ToolFinished && !acp_result[0].is_error &&
            acp_result[0].text == "/workspace", "ACP tool completion was not parsed");
     const auto acp_raw = acp.parse(R"({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call_update","toolCallId":"t3","status":"failed","rawOutput":"src/main.cpp:4:5: error: expected ';'\nnext line\n"}}})");
     expect(acp_raw.size() == 1 && acp_raw[0].text == "src/main.cpp:4:5: error: expected ';'\nnext line\n",
            "ACP raw output stayed JSON escaped");
-    expect(raven::parse_diagnostics(acp_raw[0].text).size() == 1, "real ACP output did not produce a diagnostic");
+    expect(stellar::parse_diagnostics(acp_raw[0].text).size() == 1, "real ACP output did not produce a diagnostic");
 }
 
 void image_attachment_tests() {
-    expect(raven::base64_encode("") == "", "empty image encoding failed");
-    expect(raven::base64_encode("f") == "Zg==", "one-byte image encoding failed");
-    expect(raven::base64_encode("fo") == "Zm8=", "two-byte image encoding failed");
-    expect(raven::base64_encode("foo") == "Zm9v", "three-byte image encoding failed");
-    expect(raven::base64_encode(std::string("\x89PNG\r\n\x1a\n", 8)) == "iVBORw0KGgo=", "PNG signature encoding failed");
+    expect(stellar::base64_encode("") == "", "empty image encoding failed");
+    expect(stellar::base64_encode("f") == "Zg==", "one-byte image encoding failed");
+    expect(stellar::base64_encode("fo") == "Zm8=", "two-byte image encoding failed");
+    expect(stellar::base64_encode("foo") == "Zm9v", "three-byte image encoding failed");
+    expect(stellar::base64_encode(std::string("\x89PNG\r\n\x1a\n", 8)) == "iVBORw0KGgo=", "PNG signature encoding failed");
 }
 
 void notification_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "raven-ide-notification-tests";
+    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-notification-tests";
     std::filesystem::remove_all(root);
-    raven::NotificationStore store(root);
+    stellar::NotificationStore store(root);
     for (int i = 0; i < 55; ++i) {
         store.add({"", "Run " + std::to_string(i), "Body", "run", "agent", "", 1000 + i, false});
     }
     expect(store.entries().size() == 50 && store.entries().front().title == "Run 5" && store.entries().back().title == "Run 54",
            "notification history did not retain the newest 50 entries");
-    raven::NotificationStore reloaded(root);
+    stellar::NotificationStore reloaded(root);
     expect(reloaded.entries().size() == 50 && reloaded.find(store.entries().back().id).has_value(),
            "notification history or action metadata did not survive reload");
     const auto latest_id = reloaded.entries().back().id;
     reloaded.update_body(latest_id, "Run cost · $0.25");
-    expect(raven::NotificationStore(root).find(latest_id)->body == "Run cost · $0.25",
+    expect(stellar::NotificationStore(root).find(latest_id)->body == "Run cost · $0.25",
            "run receipt update was not persisted");
     reloaded.clear();
-    expect(reloaded.entries().empty() && raven::NotificationStore(root).entries().empty(), "clearing notifications was not persisted");
+    expect(reloaded.entries().empty() && stellar::NotificationStore(root).entries().empty(), "clearing notifications was not persisted");
     std::filesystem::remove_all(root);
 }
 
 void recall_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "raven-ide-recall-tests";
+    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-recall-tests";
     std::filesystem::remove_all(root);
-    raven::RecallStore store(root);
+    stellar::RecallStore store(root);
     expect(!store.storage_exists() && store.entries().empty(), "new Recall library was not empty");
     store.remember("  Fix the auth boundary  ", 10);
     store.remember("Fix the auth boundary", 20);
@@ -744,18 +746,18 @@ void recall_tests() {
     const auto docs = store.recommend("release");
     expect(docs.size() == 1 && store.toggle_pin(docs[0]->id), "Recall search or pin failed");
     expect(store.recommend()[0]->text == "Write the release notes", "pinned prompt did not move to the top");
-    raven::RecallStore reloaded(root);
+    stellar::RecallStore reloaded(root);
     expect(reloaded.entries().size() == 2 && reloaded.recommend()[0]->pinned &&
            reloaded.recommend("auth")[0]->uses == 2, "Recall ranking did not survive reload");
     reloaded.erase(reloaded.recommend("auth")[0]->id);
-    expect(raven::RecallStore(root).entries().size() == 1, "forgetting a Recall prompt was not persisted");
+    expect(stellar::RecallStore(root).entries().size() == 1, "forgetting a Recall prompt was not persisted");
     std::filesystem::remove_all(root);
 }
 
 void profile_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "raven-ide-profile-tests";
+    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-profile-tests";
     std::filesystem::remove_all(root);
-    raven::WorkspaceProfileStore store(root);
+    stellar::WorkspaceProfileStore store(root);
     store.data.interface_zoom = 1.35f;
     store.data.editor_zoom = 1.2f;
     store.data.theme = 16;
@@ -772,7 +774,7 @@ void profile_tests() {
     store.data.opening_sound = false;
     store.data.shortcuts["memory.open"] = "Ctrl+Alt+M";
     store.save();
-    raven::WorkspaceProfileStore reloaded(root);
+    stellar::WorkspaceProfileStore reloaded(root);
     expect(reloaded.data.interface_zoom == 1.35f && reloaded.data.editor_zoom == 1.2f && reloaded.data.theme == 16,
            "appearance profile did not survive reload");
     expect(reloaded.data.harness == 1 && reloaded.data.run_mode == 2 && !reloaded.data.left_sidebar &&
@@ -786,28 +788,28 @@ void profile_tests() {
         std::ofstream legacy(root / ".stellar" / "profile.json", std::ios::trunc);
         legacy << "{\"version\":1,\"right_sidebar\":true}\n";
     }
-    raven::WorkspaceProfileStore migrated(root);
+    stellar::WorkspaceProfileStore migrated(root);
     expect(!migrated.data.right_sidebar, "legacy profile did not migrate to a folded context panel");
     migrated.save();
-    expect(raven::WorkspaceProfileStore(root).data.right_sidebar == false,
+    expect(stellar::WorkspaceProfileStore(root).data.right_sidebar == false,
            "migrated context preference did not survive reload");
     for (const int theme : {19, 20, 21}) {
-        raven::WorkspaceProfileStore graphite(root);
+        stellar::WorkspaceProfileStore graphite(root);
         graphite.data.theme = theme;
         graphite.save();
-        expect(raven::WorkspaceProfileStore(root).data.theme == theme, "Wormhole theme did not survive reload");
+        expect(stellar::WorkspaceProfileStore(root).data.theme == theme, "Wormhole theme did not survive reload");
     }
     {
-        raven::WorkspaceProfileStore unknown(root);
+        stellar::WorkspaceProfileStore unknown(root);
         unknown.data.theme = 22;
         unknown.save();
-        expect(raven::WorkspaceProfileStore(root).data.theme == 12, "unknown theme did not fall back to Earth Dark");
+        expect(stellar::WorkspaceProfileStore(root).data.theme == 12, "unknown theme did not fall back to Earth Dark");
     }
     std::filesystem::remove_all(root);
 }
 
 void opening_audio_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "raven-ide-opening-audio-tests";
+    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-opening-audio-tests";
     std::filesystem::remove_all(root);
     std::filesystem::create_directories(root);
     const auto path = root / "opening.wav";
@@ -837,7 +839,7 @@ void opening_audio_tests() {
 
     SDL_SetHint(SDL_HINT_AUDIODRIVER, "dummy");
     {
-        raven::OpeningAudio audio;
+        stellar::OpeningAudio audio;
         expect(audio.load(path) && audio.available(), "opening audio could not load a PCM WAV");
         audio.play();
         expect(audio.playing(), "opening audio did not start");
@@ -852,7 +854,7 @@ void opening_audio_tests() {
 }
 
 // Dragging helpers for the canvas, in screen pixels at the default zoom (0.85, pan 40).
-void canvas_drag(raven::TesseractCanvas& canvas, float x0, float y0, float x1, float y1, unsigned move_modifiers = 0) {
+void canvas_drag(stellar::TesseractCanvas& canvas, float x0, float y0, float x1, float y1, unsigned move_modifiers = 0) {
     REvent event{};
     event.button = R_MOUSE_LEFT;
     event.clicks = 1;
@@ -870,18 +872,18 @@ void canvas_drag(raven::TesseractCanvas& canvas, float x0, float y0, float x1, f
 }
 
 void tesseract_editing_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "raven-ide-tesseract-editing";
+    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-tesseract-editing";
     std::filesystem::remove_all(root);
     const auto file = root / "tesseract.json";
-    raven::write_file(file, R"({"version":"stellar-tesseract/1","children":[
+    stellar::write_file(file, R"({"version":"stellar-tesseract/1","children":[
       {"type":"frame","id":"a","name":"A","x":0,"y":0,"width":200,"height":100,"layout":"vertical","children":[
         {"type":"text","id":"label","content":"Hello world","width":80}
       ]},
       {"type":"frame","id":"b","name":"B","x":400,"y":0,"width":100,"height":100,"children":[]}
     ]})");
-    raven::TesseractCanvas canvas;
+    stellar::TesseractCanvas canvas;
     canvas.open(file);
-    const auto json = [&] { return nlohmann::json::parse(raven::read_file(file)); };
+    const auto json = [&] { return nlohmann::json::parse(stellar::read_file(file)); };
     // Screen = 40 + world * 0.85. Frame A spans x 40..210, y 40..125.
 
     canvas.select("a");
@@ -983,9 +985,9 @@ void tesseract_editing_tests() {
     // A click selects the root's direct child under the pointer; a click on a sibling moves the
     // selection there; a double-click goes one level in; empty space in the root selects the root.
     {
-        raven::TesseractCanvas scoped;
+        stellar::TesseractCanvas scoped;
         const auto scoped_file = root / "scoped.json";
-        raven::write_file(scoped_file, R"({"version":"stellar-tesseract/1","children":[
+        stellar::write_file(scoped_file, R"({"version":"stellar-tesseract/1","children":[
           {"type":"frame","id":"card","x":0,"y":0,"width":300,"height":300,"layout":"vertical","padding":20,"gap":20,"children":[
             {"type":"frame","id":"group","width":"fill_container","height":100,"layout":"vertical","children":[
               {"type":"frame","id":"field","width":"fill_container","height":60,"children":[]}
@@ -1040,10 +1042,10 @@ void tesseract_editing_tests() {
 }
 
 void tesseract_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "raven-ide-tesseract-tests";
+    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-tesseract-tests";
     std::filesystem::remove_all(root);
     const auto file = root / ".stellar" / "tesseract.json";
-    raven::write_file(file, R"({
+    stellar::write_file(file, R"({
       "version":"stellar-tesseract/1",
       "variables":{"accent":"#65C18C","ink":"#131714"},
       "children":[
@@ -1058,7 +1060,7 @@ void tesseract_tests() {
         {"type":"frame","id":"next","name":"Next","width":300,"height":200,"children":[]}
       ]
     })");
-    raven::TesseractCanvas canvas;
+    stellar::TesseractCanvas canvas;
     canvas.open(file);
     expect(canvas.roots().size() == 2 && canvas.error().empty(), "valid Tesseract document did not load");
     const auto* login = canvas.find("login");
@@ -1121,23 +1123,23 @@ void tesseract_tests() {
     expect(canvas.consume_text_edit_request(), "double-click did not request inline text editing");
     expect(!canvas.consume_text_edit_request(), "text edit request was consumed more than once");
     expect(canvas.update_selected_text("Welcome, Commander"), "inline text edit did not save");
-    auto document = nlohmann::json::parse(raven::read_file(file));
+    auto document = nlohmann::json::parse(stellar::read_file(file));
     expect(document["children"][0]["children"][0]["content"] == "Welcome, Commander" &&
            document["children"][0]["children"][0]["fill"] == "$ink",
            "inline text edit damaged unrelated node properties");
     {
-        const auto edited = raven::read_file(file);
+        const auto edited = stellar::read_file(file);
         expect(canvas.can_undo() && canvas.undo(), "a canvas edit could not be undone");
-        auto undone = nlohmann::json::parse(raven::read_file(file));
+        auto undone = nlohmann::json::parse(stellar::read_file(file));
         expect(undone["children"][0]["children"][0]["content"] != "Welcome, Commander", "undo did not restore the previous text");
-        expect(canvas.redo() && raven::read_file(file) == edited, "redo did not reapply the edit");
+        expect(canvas.redo() && stellar::read_file(file) == edited, "redo did not reapply the edit");
     }
     {
-        const auto before = raven::read_file(file);
+        const auto before = stellar::read_file(file);
         const auto selected = canvas.selected_id();
         expect(!selected.empty() && canvas.delete_selected(), "the selected element could not be deleted");
         expect(canvas.find(selected) == nullptr && canvas.selected_id().empty(), "a deleted element stayed in the document");
-        expect(canvas.undo() && raven::read_file(file) == before && canvas.find(selected) != nullptr,
+        expect(canvas.undo() && stellar::read_file(file) == before && canvas.find(selected) != nullptr,
                "undo did not restore a deleted element");
     }
 
@@ -1155,7 +1157,7 @@ void tesseract_tests() {
     canvas.event(R_INVALID_ID, &click);
     click.type = R_EVENT_MOUSE_UP;
     canvas.event(R_INVALID_ID, &click);
-    document = nlohmann::json::parse(raven::read_file(file));
+    document = nlohmann::json::parse(stellar::read_file(file));
     expect(document["children"][0]["width"] == 467 && document["children"][0]["height"] == 327,
            "bottom-right resize did not persist fixed frame dimensions");
 
@@ -1173,7 +1175,7 @@ void tesseract_tests() {
     click.modifiers = 0;
     click.type = R_EVENT_MOUSE_UP;
     canvas.event(R_INVALID_ID, &click);
-    document = nlohmann::json::parse(raven::read_file(file));
+    document = nlohmann::json::parse(stellar::read_file(file));
     expect(document["children"][0]["x"] == 24 && document["children"][0]["y"] == 35,
            "frame drag did not persist pixel-snapped coordinates");
 
@@ -1194,7 +1196,7 @@ void tesseract_tests() {
     canvas.event(R_INVALID_ID, &click);
     click.type = R_EVENT_MOUSE_UP;
     canvas.event(R_INVALID_ID, &click);
-    document = nlohmann::json::parse(raven::read_file(file));
+    document = nlohmann::json::parse(stellar::read_file(file));
     expect(canvas.selected_id() == "title" && document["children"][0]["children"][1]["id"] == "title" &&
            !document["children"][0]["children"][1].contains("x"),
            "dragging a child in an automatic layout did not reorder it");
@@ -1202,17 +1204,17 @@ void tesseract_tests() {
     up.type = R_EVENT_KEY_DOWN;
     up.key = R_KEY_UP;
     canvas.event(R_INVALID_ID, &up);
-    document = nlohmann::json::parse(raven::read_file(file));
+    document = nlohmann::json::parse(stellar::read_file(file));
     expect(document["children"][0]["children"][0]["id"] == "title", "the up arrow did not move the child back in the flow");
 
     tesseract_editing_tests();
 
-    raven::write_file(file, "{\"children\":[");
+    stellar::write_file(file, "{\"children\":[");
     expect(canvas.reload_if_changed(), "modified Tesseract document was not observed");
     expect(canvas.roots().size() == 2 && !canvas.error().empty(), "invalid JSON destroyed the last valid design");
 
     std::this_thread::sleep_for(std::chrono::milliseconds(400));
-    raven::write_file(file, R"({"version":"stellar-tesseract/1","children":[
+    stellar::write_file(file, R"({"version":"stellar-tesseract/1","children":[
       {"type":"frame","id":"replacement","name":"Replacement","width":320,"height":180,"children":[]}
     ]})");
     expect(canvas.reload_if_changed(), "corrected Tesseract document was not reloaded");
@@ -1220,7 +1222,7 @@ void tesseract_tests() {
            "valid correction did not replace the document");
     expect(canvas.selected_id().empty(), "selection survived deletion of its frame");
 
-    raven::TesseractCanvas empty_canvas;
+    stellar::TesseractCanvas empty_canvas;
     empty_canvas.open(root / "empty.json");
     expect(empty_canvas.empty(), "new Tesseract document is not empty");
     expect(empty_canvas.advance(1.0, false), "empty-state animation did not advance");
@@ -1230,7 +1232,7 @@ void tesseract_tests() {
 }
 
 void splash_tests() {
-    raven::SplashScreen splash;
+    stellar::SplashScreen splash;
     splash.begin();
     expect(splash.active(), "splash did not begin");
     splash.advance(1.0, false);
@@ -1255,15 +1257,15 @@ void file_tree_tests() {
     std::filesystem::create_directories(root / "src");
     std::filesystem::create_directories(root / "Docs");
     std::filesystem::create_directories(root / ".git");
-    raven::write_file(root / "b.txt", "b");
-    raven::write_file(root / "A.md", "a");
-    raven::write_file(root / ".env", "secret");
-    const auto entries = raven::list_file_tree(root);
+    stellar::write_file(root / "b.txt", "b");
+    stellar::write_file(root / "A.md", "a");
+    stellar::write_file(root / ".env", "secret");
+    const auto entries = stellar::list_file_tree(root);
     std::vector<std::string> names;
     for (const auto& entry : entries) names.push_back(entry.path.filename().string() + (entry.directory ? "/" : ""));
     expect(names == std::vector<std::string>{"Docs/", "src/", "A.md", "b.txt"}, "file tree lists folders first, sorted, without hidden entries");
-    expect(raven::list_file_tree(root / "missing").empty(), "a missing folder lists nothing");
-    const auto icon = raven::file_tree_icon(raven::FileTreeIcon::Folder, 40, 1.0f, 0.5f, 0.0f, 1.0f);
+    expect(stellar::list_file_tree(root / "missing").empty(), "a missing folder lists nothing");
+    const auto icon = stellar::file_tree_icon(stellar::FileTreeIcon::Folder, 40, 1.0f, 0.5f, 0.0f, 1.0f);
     expect(icon.size() == 40u * 40u * 4u, "icon has size x size RGBA pixels");
     expect(icon[(20 * 40 + 20) * 4 + 3] == 255 && icon[3] == 0, "folder icon is opaque inside and clear in the margin");
     expect(icon[(20 * 40 + 20) * 4 + 1] == 128, "icon pixels carry the requested colour");
@@ -1271,7 +1273,7 @@ void file_tree_tests() {
 }
 
 void shortcut_text_tests() {
-    using raven::native_shortcut_text;
+    using stellar::native_shortcut_text;
     expect(native_shortcut_text("Start a new conversation (Ctrl+N)", false) == "Start a new conversation (Ctrl+N)",
            "shortcut text changed outside macOS");
     expect(native_shortcut_text("Start a new conversation (Ctrl+N)", true) == "Start a new conversation (⌘N)",
@@ -1283,10 +1285,10 @@ void shortcut_text_tests() {
 }
 
 void tesseract_export_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "raven-ide-tesseract-export-tests";
+    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-tesseract-export-tests";
     std::filesystem::remove_all(root);
     const auto file = root / ".stellar" / "tesseract.json";
-    raven::write_file(file, R"({
+    stellar::write_file(file, R"({
       "version":"stellar-tesseract/1",
       "variables":{"accent":"#65C18C","ink":"#131714"},
       "children":[
@@ -1303,12 +1305,12 @@ void tesseract_export_tests() {
         {"type":"frame","id":"dup","name":"Login form","width":100,"children":[]}
       ]
     })");
-    raven::TesseractCanvas canvas;
+    stellar::TesseractCanvas canvas;
     canvas.open(file);
     expect(canvas.error().empty(), "export test document did not load");
-    std::vector<const raven::TesseractNode*> roots;
+    std::vector<const stellar::TesseractNode*> roots;
     for (const auto& node : canvas.roots()) roots.push_back(&node);
-    const auto exported = raven::tesseract_to_react(roots, canvas.variables());
+    const auto exported = stellar::tesseract_to_react(roots, canvas.variables());
     const auto& code = exported.code;
     const auto has = [&](const char* text) { return code.find(text) != std::string::npos; };
     expect(exported.components == std::vector<std::string>{"LoginForm", "Frame9Lives", "LoginForm2"},
@@ -1324,6 +1326,122 @@ void tesseract_export_tests() {
            "fill along a row, opacity, or the stroke fallback colour is wrong");
     expect(has("absolute left-[34px] top-[12px] w-[20px] h-[20px]"), "positioned child is not offset by the parent padding");
     expect(has("relative w-[200px] h-[100px]") && has("absolute left-[5px] top-[6px]"), "free layout frame is wrong");
+    std::filesystem::remove_all(root);
+}
+
+void run_digest_tests() {
+    using stellar::EventKind;
+    const auto event = [](EventKind kind, const std::string& text, const std::string& parent = {}) {
+        stellar::ClaudeEvent item;
+        item.kind = kind;
+        item.text = text;
+        item.parent_tool_id = parent;
+        return item;
+    };
+    std::vector<stellar::ClaudeEvent> events;
+    expect(!stellar::digest_run(events).finished && stellar::digest_run(events).messages.empty(), "empty run was not empty");
+    auto started = event(EventKind::SessionStarted, "");
+    started.session_id = "session-1";
+    events = {started, event(EventKind::AssistantDelta, "Look"), event(EventKind::AssistantDelta, "ing"),
+              event(EventKind::AssistantDelta, "subagent text", "tool-1"), event(EventKind::AssistantMessage, "subagent answer", "tool-1"),
+              event(EventKind::AssistantMessage, "Looking at the code."), event(EventKind::AssistantDelta, "Done")};
+    auto digest = stellar::digest_run(events);
+    expect(digest.session_id == "session-1" && !digest.finished, "running digest lost the session or finished early");
+    expect(digest.messages.size() == 2 && digest.messages[0].text == "Looking at the code." && digest.messages[1].text == "Done",
+           "streamed and complete answers were not folded");
+    expect(digest.transcript == "\n\nASSISTANT:\nLooking at the code.\n\nASSISTANT:\nDone", "digest transcript is wrong");
+    events.push_back(event(EventKind::RunFinished, ""));
+    digest = stellar::digest_run(events);
+    expect(digest.finished && !digest.failed && digest.messages.size() == 2, "finished run duplicated or lost its last answer");
+    auto failure = event(EventKind::RunFinished, "rate limited");
+    failure.is_error = true;
+    digest = stellar::digest_run({failure});
+    expect(digest.finished && digest.failed && digest.error == "rate limited" && digest.messages.empty(), "failed run was not reported");
+}
+
+void session_zoom_tests() {
+    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-session-zoom-tests";
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(root / "a");
+    stellar::SessionStore store(root / "session.json");
+    store.load();
+    expect(!store.interface_zoom && !store.editor_zoom, "a new session invented a zoom");
+    store.open(root / "a");
+    store.interface_zoom = 1.3f;
+    store.editor_zoom = 9.0f;
+    store.save();
+    stellar::SessionStore loaded(root / "session.json");
+    loaded.load();
+    expect(loaded.interface_zoom && *loaded.interface_zoom == 1.3f, "interface zoom did not survive a save");
+    expect(loaded.editor_zoom && *loaded.editor_zoom == 2.5f, "editor zoom was not clamped on load");
+    std::filesystem::remove_all(root);
+}
+
+void image_token_tests() {
+    expect(stellar::image_token(3) == "[Image #3]", "image token text is wrong");
+    const auto numbers = stellar::image_tokens("fix [Image #2] like [Image #1], not [Image #2] or [Image #x] [Image #] [Image #0] [Image #7");
+    expect(numbers.size() == 2 && numbers[0] == 2 && numbers[1] == 1, "image tokens were not read in order, once each");
+    expect(stellar::image_tokens("no images [here]").empty(), "plain brackets were read as an image");
+    expect(stellar::strip_image_token("fix [Image #1] and [Image #12] now [Image #1]", 1) == "fix and [Image #12] now ", "image token was not stripped");
+
+    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-image-thread-tests";
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(root);
+    stellar::ThreadStore store(root);
+    stellar::ConversationThread thread;
+    thread.id = "t1";
+    thread.title = "Images";
+    stellar::ThreadMessage message{"YOU", "fix [Image #2]", true, {"/tmp/a.png"}, {2}};
+    thread.messages = {message, {"ORCHESTRATOR", "done", false, {}, {}}};
+    store.upsert(thread);
+    store.save();
+    stellar::ThreadStore loaded(root);
+    loaded.load();
+    const auto* saved = loaded.find("t1");
+    expect(saved && saved->messages.size() == 2 && saved->messages[0].images.size() == 1 && saved->messages[0].images[0] == "/tmp/a.png" &&
+           saved->messages[0].image_numbers[0] == 2 && saved->messages[1].images.empty(), "message images did not survive a save");
+    std::filesystem::remove_all(root);
+}
+
+void session_tests() {
+    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-session-tests";
+    std::filesystem::remove_all(root);
+    const auto a = root / "a", b = root / "b", c = root / "c";
+    for (const auto& folder : {a, b, c}) std::filesystem::create_directories(folder);
+    const auto file = root / "config" / "session.json";
+
+    stellar::SessionStore session(file);
+    session.load();
+    expect(session.tabs().empty() && session.active() == -1, "missing session file was not empty");
+    expect(session.open(a) == 0 && session.open(b) == 1, "workspaces did not open as tabs");
+    expect(session.open(a / "") == 0 && session.tabs().size() == 2, "reopening a workspace created a second tab");
+    expect(session.open(c) == 1 && session.tabs()[1] == c && session.tabs()[2] == b, "new tab did not open beside the active one");
+    expect(session.close(1) == 0 && session.tabs().size() == 2, "closing the active tab did not select its left neighbour");
+    expect(session.recent().size() == 1 && session.recent()[0] == c, "closed workspace was not listed as recent");
+    session.activate(1);
+    expect(session.close(0) == 0 && session.tabs()[0] == b, "closing a tab before the active one lost the selection");
+    expect(session.recent().size() == 2 && session.recent()[0] == a, "last closed workspace was not first in the recent list");
+    expect(session.close(0) == -1 && session.tabs().size() == 1, "last tab was closed");
+    session.open(a);
+    session.save();
+
+    std::filesystem::remove_all(c);
+    stellar::SessionStore restored(file);
+    restored.load();
+    expect(restored.tabs().size() == 2 && restored.tabs()[restored.active()] == a, "tabs or active tab were not restored");
+    expect(restored.recent().empty(), "deleted workspace was offered as recent");
+    std::filesystem::remove_all(a);
+    restored.load();
+    expect(restored.tabs().size() == 1 && restored.active() == 0, "deleted workspace kept its tab");
+
+    stellar::write_file(file, "{ not json");
+    restored.load();
+    expect(restored.tabs().empty() && restored.active() == -1, "damaged session file was not ignored");
+    for (int i = 0; i < 20; ++i) {
+        std::filesystem::create_directories(root / ("w" + std::to_string(i)));
+        restored.open(root / ("w" + std::to_string(i)));
+    }
+    expect(restored.tabs().size() == stellar::SessionStore::max_tabs, "tab limit was not enforced");
     std::filesystem::remove_all(root);
 }
 
@@ -1343,6 +1461,10 @@ int main() {
         notification_tests();
         recall_tests();
         profile_tests();
+        session_tests();
+        image_token_tests();
+        session_zoom_tests();
+        run_digest_tests();
         opening_audio_tests();
         tesseract_tests();
         tesseract_export_tests();

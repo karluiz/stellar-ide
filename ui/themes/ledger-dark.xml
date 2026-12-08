@@ -1,4 +1,4 @@
-<Theme Name="RavenIDE" Base="Dark" Accent="#E8794A" CornerRadius="10">
+<Theme Name="StellarIDE" Base="Dark" Accent="#E8794A" CornerRadius="10">
     <Colors
         Window="#000000" Panel="#090909" Input="#111111"
         Text="#F2F2F0" TextDisabled="#8E8E8A" TextPlaceholder="#9B9B97" AccentText="#101010"

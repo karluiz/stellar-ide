@@ -20,6 +20,10 @@
     <Shortcut Keys="Ctrl+B" Action="sidebar.left"/>
     <Shortcut Keys="Ctrl+Shift+B" Action="sidebar.right"/>
     <Shortcut Keys="Ctrl+," Action="settings.toggle"/>
+    <Shortcut Keys="Ctrl+T" Action="workspace.open"/>
+    <Shortcut Keys="Ctrl+Shift+W" Action="workspace.close"/>
+    <Shortcut Keys="Ctrl+Tab" Action="workspace.next"/>
+    <Shortcut Keys="Ctrl+Shift+Tab" Action="workspace.previous"/>
     <Overlay>
     <VBox Name="app.shell">
         <HeaderBar Name="app.header" Title="" Height="44" Buttons="All">
@@ -28,9 +32,10 @@
                 <Image Source="icons/files.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
             </Overlay>
             <Label Text="STELLAR" TextSize="13" Slot.Padding="3,0,14,0" Slot.VAlign="Center"/>
-            <Button Name="workspace.name" Text="Workspace" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="workspace.open" Tooltip="Open a workspace"/>
-            <Label Name="workspace.separator" Text="/" Class="muted" Slot.Padding="6,0" Slot.VAlign="Center"/>
-            <Label Name="run.title" Text="New chat" TextSize="13" Slot.VAlign="Center"/>
+            <!-- One tab per open workspace, built by App::refresh_workspace_tabs. -->
+            <HBox Name="workspace.tabs" Spacing="2" Slot.VAlign="Center"/>
+            <Button Name="workspace.add" Text="+" Width="30" Height="28" Style="Flat" Class="header-action" Slot.VAlign="Center" OnClicked="workspace.menu" Tooltip="Open another workspace (Ctrl+T)" AccessibleName="Open another workspace"/>
+            <Label Name="run.title" Text="New chat" TextSize="13" Class="muted" Slot.Padding="10,0,0,0" Slot.VAlign="Center"/>
             <Label Name="run.state" Text="READY" Class="section" TextSize="11" Slot.VAlign="Center" Slot.Padding="14,0,0,0"/>
             <Label Name="run.timing" Text="00:00" Font="monospace" TextSize="11" Class="muted" Slot.VAlign="Center" Slot.Padding="8,0,0,0" Visibility="Collapsed"/>
             <Button Name="run.retry" Text="Retry" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="run.retry" Slot.HAlign="Right" Visibility="Collapsed" Appear="Fade"/>
@@ -161,14 +166,8 @@
                         <HBox Name="composer.row" Slot.Padding="24,4,24,16">
                             <Border Name="composer.shell" Class="composer" Padding="12,10" MaxWidth="860" Slot.Fill="1">
                                 <VBox Spacing="4">
-                                    <HBox Name="composer.image.bar" Spacing="12" Visibility="Collapsed" Appear="Fade">
-                                        <Image Name="composer.image.preview" Width="76" Height="60" Stretch="Cover" CornerRadius="10" AccessibleName="Pasted image preview"/>
-                                        <VBox Slot.Fill="1" Spacing="4" Slot.VAlign="Center">
-                                            <Label Text="Pasted image" TextSize="12"/>
-                                            <Label Name="composer.image.details" Class="muted" TextSize="11"/>
-                                        </VBox>
-                                        <Button Text="Remove" Style="Flat" OnClicked="composer.image.remove" Tooltip="Remove the pasted image" Slot.VAlign="Center"/>
-                                    </HBox>
+                                    <!-- One small preview per pasted image, built by App::refresh_image_attachment. -->
+                                    <HBox Name="composer.image.bar" Spacing="14" Visibility="Collapsed"/>
                                     <TextEditor Name="composer" Class="composer-input" Height="40" Wrap="true" Completion="true" AutoPairs="false" Placeholder="Describe a task · / skills · @ files · paste an image…" AccessibleName="Message to the lead agent"/>
                                     <HBox Name="context.bar" Spacing="8" Visibility="Collapsed" Appear="Fade">
                                         <Image Source="icons/files.png" Width="15" Height="15" TintText="true" AccessibleHidden="true" Slot.VAlign="Center"/>
@@ -427,7 +426,7 @@
                                     <VBox Spacing="12">
                                         <Label Text="CUSTOM SHORTCUTS" Class="section" Font="monospace"/>
                                         <Label Name="shortcut.rebind.hint" Text="Select an action, then Rebind. Ctrl, Alt, or Super is required." Class="muted" TextSize="11" Wrap="true"/>
-                                        <ComboBox Name="shortcut.action" Width="330" Items="Send to lead|Save active editor|New chat|Create agent|Create wiki note|Review knowledge|Review code|Accept proposal|Wiki preview|Command palette|Open workspace file|Search workspace content|Focus composer|Recall saved prompts|Open run setup|Open Knowledge|Open Memory Universe|Open theme gallery|Show or fold Files|Show or fold Panels|Open Settings" Selected="0" OnChanged="shortcut.changed" AccessibleName="Shortcut action"/>
+                                        <ComboBox Name="shortcut.action" Width="330" Items="Send to lead|Save active editor|New chat|Create agent|Create wiki note|Review knowledge|Review code|Accept proposal|Wiki preview|Command palette|Open workspace file|Search workspace content|Focus composer|Recall saved prompts|Open run setup|Open Knowledge|Open Memory Universe|Open theme gallery|Show or fold Files|Show or fold Panels|Open Settings|Open another workspace|Close workspace tab|Next workspace tab|Previous workspace tab" Selected="0" OnChanged="shortcut.changed" AccessibleName="Shortcut action"/>
                                         <HBox Spacing="10">
                                             <Label Name="shortcut.current" Text="Ctrl+Enter" Class="data" Font="monospace" Slot.Fill="1" Slot.VAlign="Center"/>
                                             <Button Name="shortcut.rebind" Text="Rebind" Style="Primary" OnClicked="shortcut.rebind"/>
@@ -573,7 +572,12 @@
                                     <Label Name="proposal.files" Class="muted" Wrap="true"/>
                                 </VBox>
                             </Border>
-                            <TextEditor Name="proposal.diff" Font="monospace" Slot.Fill="1" Slot.Padding="0,0,0,14" ReadOnly="true" LineNumbers="true" Wrap="true" Placeholder="A completed run can produce a knowledge proposal to review here"/>
+                            <TabView Name="proposal.views" Class="tabs" Slot.Fill="1">
+                                <ScrollBox Slot.Title="Preview" Slot.Fill="1" Slot.Padding="0,10,0,14">
+                                    <Label Name="proposal.preview" Text="A completed run can produce a knowledge proposal to review here" Class="muted" Wrap="true" MaxWidth="860" Slot.Padding="4,6,18,18" AccessibleName="Proposed knowledge, formatted"/>
+                                </ScrollBox>
+                                <TextEditor Name="proposal.diff" Font="monospace" Slot.Title="Code" Slot.Fill="1" Slot.Padding="0,10,0,14" ReadOnly="true" LineNumbers="true" Wrap="true" Placeholder="A completed run can produce a knowledge proposal to review here"/>
+                            </TabView>
                             <HBox Name="proposal.actions" Slot.Padding="0,14" Spacing="10">
                                 <Label Text="Validated against current files before writing" Class="muted" Slot.Fill="1" Slot.VAlign="Center"/>
                                 <Button Class="danger" Text="Discard" OnClicked="proposal.discard"/>
@@ -615,14 +619,7 @@
                                         <Label Name="tesseract.selection" Class="muted" TextSize="11" Slot.Fill="1" Slot.VAlign="Center"/>
                                         <Button Text="Clear" Style="Flat" OnClicked="tesseract.selection.clear" Tooltip="Stop targeting the selected frame"/>
                                     </HBox>
-                                    <HBox Name="tesseract.image.bar" Spacing="12" Visibility="Collapsed" Appear="Fade">
-                                        <Image Name="tesseract.image.preview" Width="76" Height="60" Stretch="Cover" CornerRadius="10" AccessibleName="Pasted image preview"/>
-                                        <VBox Slot.Fill="1" Spacing="4" Slot.VAlign="Center">
-                                            <Label Text="Pasted reference" TextSize="12"/>
-                                            <Label Name="tesseract.image.details" Class="muted" TextSize="11"/>
-                                        </VBox>
-                                        <Button Text="Remove" Style="Flat" OnClicked="tesseract.image.remove" Tooltip="Remove the pasted image" Slot.VAlign="Center"/>
-                                    </HBox>
+                                    <HBox Name="tesseract.image.bar" Spacing="14" Visibility="Collapsed"/>
                                     <TextEditor Name="tesseract.composer" Class="composer-input" Height="48" Wrap="true" AutoPairs="false" Placeholder="Describe an interface · paste a reference image…" AccessibleName="Tesseract prompt"/>
                                     <HBox Spacing="8">
                                         <Overlay Width="30" Height="30">
@@ -860,7 +857,9 @@
             </VBox>
         </Splitter>
 
-        <Border Class="statusbar" Padding="18,2,8,2" BorderWidth="1">
+        <!-- Only a top line: an outline on all four sides is cut where the desktop rounds the window's bottom corners. -->
+        <Separator AccessibleHidden="true"/>
+        <Border Class="statusbar" Padding="18,2,8,2" BorderWidth="0" CornerRadius="0">
             <HBox>
                 <Label Name="status" Text="Opening workspace…" Class="muted" TextSize="11" Slot.Fill="1" Slot.VAlign="Center"/>
                 <Button Name="theme.current" Style="Flat" OnClicked="theme.browser" Height="26" Metric.PaddingX="8" Slot.HAlign="Right" Slot.VAlign="Center" Tooltip="Open the planet theme gallery" AccessibleName="Choose color theme">

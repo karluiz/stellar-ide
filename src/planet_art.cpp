@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace raven {
+namespace stellar {
 namespace {
 
 constexpr int texture_size = 512;
@@ -250,4 +250,4 @@ std::array<Rid, 5> create_planet_textures() {
     return textures;
 }
 
-} // namespace raven
+} // namespace stellar

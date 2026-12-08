@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace raven {
+namespace stellar {
 
 // Directories every workspace scan skips: VCS metadata, Stellar state, build output, dependencies.
 bool ignored_directory(const std::filesystem::path& path);
@@ -63,4 +63,4 @@ private:
     void save(const TaskCheckpoint& checkpoint) const;
 };
 
-} // namespace raven
+} // namespace stellar

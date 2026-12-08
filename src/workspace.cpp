@@ -10,14 +10,14 @@
 
 namespace fs = std::filesystem;
 
-namespace raven {
+namespace stellar {
 namespace {
 
 constexpr const char* orchestrator_agent = R"AGENT(---
 name: orchestrator
 description: Lead agent for workspace tasks and coordinated implementation
 ---
-You are the lead agent for this multi-repository workspace. Understand the requested outcome before acting. Delegate focused investigation or independent work to subagents when it improves the result, and integrate their findings yourself. Keep changes inside the workspace. Do not edit wiki/ as part of the implementation; a separate wiki curator will propose knowledge updates for human review. Use raven-ide-knowledge for typed graph context and staged writes; never edit wiki/graph.jsonl directly.
+You are the lead agent for this multi-repository workspace. Understand the requested outcome before acting. Delegate focused investigation or independent work to subagents when it improves the result, and integrate their findings yourself. Keep changes inside the workspace. Do not edit wiki/ as part of the implementation; a separate wiki curator will propose knowledge updates for human review. Use stellar-ide-knowledge for typed graph context and staged writes; never edit wiki/graph.jsonl directly.
 )AGENT";
 
 constexpr const char* reviewer_agent = R"AGENT(---
@@ -95,7 +95,7 @@ std::string read_file(const fs::path& path) {
 
 void write_file(const fs::path& path, const std::string& content) {
     fs::create_directories(path.parent_path());
-    const auto temporary = path.parent_path() / ("." + path.filename().string() + ".raven-tmp");
+    const auto temporary = path.parent_path() / ("." + path.filename().string() + ".stellar-tmp");
     {
         std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
         if (!output) throw std::runtime_error("Cannot write " + path.string());
@@ -457,4 +457,4 @@ bool is_valid_utf8(std::string_view text) {
     return true;
 }
 
-} // namespace raven
+} // namespace stellar

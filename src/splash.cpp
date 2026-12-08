@@ -4,7 +4,7 @@
 #include <cmath>
 #include <cstdint>
 
-namespace raven {
+namespace stellar {
 namespace {
 
 struct PoemStanza {
@@ -56,8 +56,8 @@ float unit(std::uint32_t value) {
 
 void SplashScreen::load(const std::filesystem::path& ui_directory) {
     auto shader_path = ui_directory / "shaders" / "planet.spv";
-#ifdef RAVEN_IDE_BUILD_PLANET_SHADER
-    if (std::filesystem::exists(RAVEN_IDE_BUILD_PLANET_SHADER)) shader_path = RAVEN_IDE_BUILD_PLANET_SHADER;
+#ifdef STELLAR_IDE_BUILD_PLANET_SHADER
+    if (std::filesystem::exists(STELLAR_IDE_BUILD_PLANET_SHADER)) shader_path = STELLAR_IDE_BUILD_PLANET_SHADER;
 #endif
     shader_ = Rshader_create_from_file(shader_path.c_str(), R_SHADER_ANIMATED);
     font_regular_ = Rfont_create_from_file((ui_directory / "fonts" / "NotoSerifDisplay-Light.ttf").c_str());
@@ -189,4 +189,4 @@ void SplashScreen::paint(Rid, RPainter* painter, float width, float height) cons
                0.67f, 0.65f, 0.59f, author_alpha);
 }
 
-} // namespace raven
+} // namespace stellar

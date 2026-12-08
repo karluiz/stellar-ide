@@ -6,7 +6,7 @@
 #include <utility>
 #include <vector>
 
-namespace raven {
+namespace stellar {
 
 enum class GraphOpKind {
     UpsertEntity,
@@ -62,4 +62,4 @@ private:
     void save() const;
 };
 
-} // namespace raven
+} // namespace stellar

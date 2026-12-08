@@ -10,7 +10,7 @@
 #include <iomanip>
 #include <sstream>
 
-namespace raven {
+namespace stellar {
 namespace {
 
 std::string trimmed(const std::string& value) {
@@ -164,4 +164,4 @@ std::vector<const RecallPrompt*> RecallStore::recommend(const std::string& query
 
 const std::vector<RecallPrompt>& RecallStore::entries() const { return prompts_; }
 
-} // namespace raven
+} // namespace stellar

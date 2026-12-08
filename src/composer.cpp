@@ -8,7 +8,7 @@
 #include <fstream>
 #include <map>
 
-namespace raven {
+namespace stellar {
 namespace {
 
 std::string lower(std::string value) {
@@ -283,4 +283,34 @@ bool ComposerIndex::has_file(const std::string& relative) const {
     return file_set_.count(relative) > 0;
 }
 
-} // namespace raven
+std::string image_token(int number) { return "[Image #" + std::to_string(number) + "]"; }
+
+std::vector<int> image_tokens(const std::string& text) {
+    static const std::string opening = "[Image #";
+    std::vector<int> numbers;
+    for (size_t at = text.find(opening); at != std::string::npos; at = text.find(opening, at + 1)) {
+        size_t end = at + opening.size();
+        int number = 0;
+        size_t digits = 0;
+        while (end < text.size() && text[end] >= '0' && text[end] <= '9' && digits < 4) {
+            number = number * 10 + (text[end] - '0');
+            ++end;
+            ++digits;
+        }
+        if (digits == 0 || end >= text.size() || text[end] != ']' || number == 0) continue;
+        if (std::find(numbers.begin(), numbers.end(), number) == numbers.end()) numbers.push_back(number);
+    }
+    return numbers;
+}
+
+std::string strip_image_token(const std::string& text, int number) {
+    const auto token = image_token(number);
+    std::string result = text;
+    for (size_t at = result.find(token); at != std::string::npos; at = result.find(token, at)) {
+        const size_t length = token.size() + (at + token.size() < result.size() && result[at + token.size()] == ' ' ? 1 : 0);
+        result.erase(at, length);
+    }
+    return result;
+}
+
+} // namespace stellar

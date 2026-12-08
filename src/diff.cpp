@@ -2,7 +2,7 @@
 
 #include <set>
 
-namespace raven {
+namespace stellar {
 namespace {
 
 std::string patch_path(std::string value) {
@@ -71,4 +71,4 @@ std::string hunk_label(const DiffHunk& hunk) {
     return label;
 }
 
-} // namespace raven
+} // namespace stellar

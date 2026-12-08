@@ -8,7 +8,7 @@
 #include <string_view>
 #include <vector>
 
-namespace raven {
+namespace stellar {
 
 struct AgentDefinition {
     std::string name;
@@ -83,4 +83,4 @@ std::string read_file(const std::filesystem::path& path);
 void write_file(const std::filesystem::path& path, const std::string& content);
 bool is_valid_utf8(std::string_view text);
 
-} // namespace raven
+} // namespace stellar

@@ -1,6 +1,6 @@
 #pragma once
 
-namespace raven::platform {
+namespace stellar::platform {
 
 // Call once before Rinit_ex(). Applies window-system adjustments the host platform needs before any
 // window exists. No-op outside macOS.
@@ -33,4 +33,4 @@ bool precise_scrolling();
 // AppKit's autorelease pools. No-op outside macOS.
 void run_deferred_accessibility_actions();
 
-} // namespace raven::platform
+} // namespace stellar::platform

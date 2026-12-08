@@ -17,7 +17,7 @@ void run(const std::string& command) {
     if (std::system(command.c_str()) != 0) throw std::runtime_error("command failed: " + command);
 }
 
-std::string wait_status(raven::CompareController& controller, const std::string& expected, int milliseconds = 8000) {
+std::string wait_status(stellar::CompareController& controller, const std::string& expected, int milliseconds = 8000) {
     for (int elapsed = 0; elapsed < milliseconds; elapsed += 10) {
         controller.tick();
         if (controller.current() && controller.current()->status == expected) return expected;
@@ -27,7 +27,7 @@ std::string wait_status(raven::CompareController& controller, const std::string&
 }
 
 void diff_stats_tests() {
-    const auto stats = raven::compare_diff_stats(
+    const auto stats = stellar::compare_diff_stats(
         "diff --git a/a.sql b/a.sql\n"
         "index 1..2 100644\n"
         "--- a/a.sql\n"
@@ -45,15 +45,15 @@ void diff_stats_tests() {
         "+two\n");
     expect(stats.files == 2, "diff stats counted the wrong number of files");
     expect(stats.additions == 3 && stats.deletions == 1, "diff stats confused hunk lines with file headers");
-    const auto empty = raven::compare_diff_stats("");
+    const auto empty = stellar::compare_diff_stats("");
     expect(empty.files == 0 && empty.additions == 0 && empty.deletions == 0, "an empty diff has changes");
 }
 
 } // namespace
 
 int main() {
-    const auto root = std::filesystem::temp_directory_path() / "raven-compare-runtime-tests";
-    const auto bin = std::filesystem::temp_directory_path() / "raven-compare-fake-bin";
+    const auto root = std::filesystem::temp_directory_path() / "stellar-compare-runtime-tests";
+    const auto bin = std::filesystem::temp_directory_path() / "stellar-compare-fake-bin";
     std::filesystem::remove_all(root);
     std::filesystem::remove_all(bin);
     std::filesystem::create_directories(root);
@@ -90,16 +90,16 @@ int main() {
         run("git -C " + quoted + " init -q && git -C " + quoted + " config user.email t@example.com && git -C " + quoted +
             " config user.name Test && echo original > " + quoted + "/README.md && git -C " + quoted +
             " add README.md && git -C " + quoted + " commit -qm init");
-        raven::Workspace workspace(root);
+        stellar::Workspace workspace(root);
         workspace.initialize();
-        raven::GitMissionStore missions(root);
+        stellar::GitMissionStore missions(root);
         missions.load();
-        raven::CompareController controller(workspace, missions);
+        stellar::CompareController controller(workspace, missions);
         controller.load();
         expect(controller.current() == nullptr && controller.history().empty(), "a new workspace has comparisons");
 
-        const raven::CompareConfig a{raven::Harness::ClaudeCode, "sonnet", "", "Claude · Sonnet"};
-        const raven::CompareConfig b{raven::Harness::ClaudeCode, "opus", "high", "Claude · Opus"};
+        const stellar::CompareConfig a{stellar::Harness::ClaudeCode, "sonnet", "", "Claude · Sonnet"};
+        const stellar::CompareConfig b{stellar::Harness::ClaudeCode, "opus", "high", "Claude · Opus"};
         std::string error;
         expect(!controller.start("   ", root, a, b, {}, false, error), "an empty task started a comparison");
         expect(controller.start("Change the greeting", root, a, b, {}, false, error), error);
@@ -123,27 +123,27 @@ int main() {
         expect(run_a.diff.find("+greeting from sonnet") != std::string::npos && run_a.diff.find("opus") == std::string::npos,
                "side A saw side B's work");
         expect(run_b.diff.find("+greeting from opus") != std::string::npos, "side B's diff is missing its change");
-        expect(raven::read_file(root / "README.md") == "original\n", "a side changed the workspace before being kept");
+        expect(stellar::read_file(root / "README.md") == "original\n", "a side changed the workspace before being kept");
 
         const auto mission_a = run_a.mission_id;
         const auto mission_b = run_b.mission_id;
         expect(controller.choose(1, error), error);
-        expect(raven::read_file(root / "README.md") == "greeting from opus\n", "keeping B did not apply its change");
+        expect(stellar::read_file(root / "README.md") == "greeting from opus\n", "keeping B did not apply its change");
         expect(std::filesystem::exists(root / "opus.txt") && !std::filesystem::exists(root / "sonnet.txt"), "the wrong side was applied");
         missions.load();
         expect(missions.find(mission_a) == nullptr, "the discarded side's worktree remains");
         expect(missions.find(mission_b) && missions.find(mission_b)->status == "applied", "the kept side is not marked applied");
         expect(!controller.choose(0, error), "a decided comparison was decided twice");
 
-        raven::CompareController reloaded(workspace, missions);
+        stellar::CompareController reloaded(workspace, missions);
         reloaded.load();
         expect(reloaded.history().size() == 1 && reloaded.current() && reloaded.current()->status == "decided" &&
                reloaded.current()->winner == 1 && reloaded.current()->sides[1].config.effort == "high",
                "the decided comparison was not persisted");
 
         run("git -C " + quoted + " add -A && git -C " + quoted + " commit -qm kept");
-        const raven::CompareConfig slow{raven::Harness::ClaudeCode, "slow", "", "Slow"};
-        const raven::CompareConfig broken{raven::Harness::ClaudeCode, "broken", "", "Broken"};
+        const stellar::CompareConfig slow{stellar::Harness::ClaudeCode, "slow", "", "Slow"};
+        const stellar::CompareConfig broken{stellar::Harness::ClaudeCode, "broken", "", "Broken"};
         expect(controller.start("Stop me", root, slow, broken, {}, false, error), error);
         for (int i = 0; i < 300 && controller.current()->sides[1].status == "running"; ++i) {
             controller.tick();

@@ -8,7 +8,7 @@
 #include <regex>
 #include <sstream>
 
-namespace raven {
+namespace stellar {
 namespace {
 
 std::string join_labels(const std::vector<std::string>& values, const std::string& separator = ", ") {
@@ -82,6 +82,13 @@ void App::start_endurance_with_task(const std::string& task) {
     start_endurance_run();
 }
 
+void App::reload_endurance_workflows() {
+    endurance_workflows_ = endurance_store_.load_workflows();
+    if (endurance_workflows_.empty()) endurance_workflows_.push_back(endurance_store_.create_workflow(harness_ == Harness::KimiCode ? "kimi" : "claude"));
+    refresh_endurance_workflows(0);
+    refresh_endurance_runs();
+}
+
 void App::load_endurance() {
     endurance_.refresh_preferences({profile_store_.data.kimi_model, profile_store_.data.kimi_effort,
                                     profile_store_.data.claude_model, profile_store_.data.claude_effort, vector_recall_});
@@ -107,10 +114,7 @@ void App::load_endurance() {
             }
         });
     endurance_.load();
-    endurance_workflows_ = endurance_store_.load_workflows();
-    if (endurance_workflows_.empty()) endurance_workflows_.push_back(endurance_store_.create_workflow(harness_ == Harness::KimiCode ? "kimi" : "claude"));
-    refresh_endurance_workflows(0);
-    refresh_endurance_runs();
+    reload_endurance_workflows();
 
     const auto graph = id("endurance.graph");
     Rnode_graph_set_type_color(graph, "context", 0.56f, 0.84f, 0.91f);
@@ -753,4 +757,4 @@ void App::pump_endurance() {
     endurance_.tick(endurance_workflows_);
 }
 
-} // namespace raven
+} // namespace stellar

@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-namespace raven {
+namespace stellar {
 
 enum class VerificationStatus {
     Running,
@@ -33,4 +33,4 @@ const char* verification_status_name(VerificationStatus status);
 std::vector<Diagnostic> parse_diagnostics(const std::string& output);
 VerificationCheck run_verification_command(const std::string& id, const std::string& command, const std::filesystem::path& working_directory);
 
-} // namespace raven
+} // namespace stellar

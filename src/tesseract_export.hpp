@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace raven {
+namespace stellar {
 
 struct ReactExport {
     std::string code;                     // one .tsx module
@@ -22,4 +22,4 @@ struct ReactExport {
 ReactExport tesseract_to_react(const std::vector<const TesseractNode*>& roots,
                                const std::map<std::string, std::string>& variables);
 
-} // namespace raven
+} // namespace stellar

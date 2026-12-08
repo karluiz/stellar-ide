@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace raven {
+namespace stellar {
 
 struct NotificationEntry {
     std::string id;
@@ -39,4 +39,4 @@ private:
     void save() const;
 };
 
-} // namespace raven
+} // namespace stellar

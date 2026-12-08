@@ -6,7 +6,7 @@
 #include <unordered_set>
 #include <vector>
 
-namespace raven {
+namespace stellar {
 
 struct CompletionItem {
     std::string text;
@@ -48,4 +48,12 @@ private:
     std::unordered_set<std::string> file_set_;
 };
 
-} // namespace raven
+// A pasted image is written in the prompt as "[Image #3]": the text says where the image belongs
+// and the same token travels to the agent beside the image's path.
+std::string image_token(int number);
+// Numbers of the well-formed tokens in the text, in order of first appearance, each once.
+std::vector<int> image_tokens(const std::string& text);
+// The text without that image's tokens, and without the single space that followed each.
+std::string strip_image_token(const std::string& text, int number);
+
+} // namespace stellar

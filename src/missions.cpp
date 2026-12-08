@@ -12,7 +12,7 @@
 #include <stdexcept>
 #include <sys/wait.h>
 
-namespace raven {
+namespace stellar {
 namespace {
 
 namespace fs = std::filesystem;
@@ -324,4 +324,4 @@ void GitMissionStore::discard(const std::string& id) {
     }), missions_.end());
 }
 
-} // namespace raven
+} // namespace stellar

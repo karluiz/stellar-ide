@@ -22,7 +22,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-namespace raven {
+namespace stellar {
 namespace {
 
 using json = nlohmann::json;
@@ -540,7 +540,7 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
     }
     if (options.harness == Harness::ClaudeCode) arguments.insert(arguments.end(), {"--", options.prompt});
 
-    if (std::getenv("RAVEN_IDE_DEBUG")) {
+    if (std::getenv("STELLAR_IDE_DEBUG")) {
         std::fprintf(stderr, "[Harness launch]");
         for (const auto& argument : arguments) {
             const bool prompt = argument == options.prompt || argument == "\n" + options.prompt;
@@ -855,4 +855,4 @@ std::deque<ClaudeEvent> ClaudeProcess::drain() {
     return result;
 }
 
-} // namespace raven
+} // namespace stellar

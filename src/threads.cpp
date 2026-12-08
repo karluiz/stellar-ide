@@ -6,7 +6,7 @@
 
 #include <algorithm>
 
-namespace raven {
+namespace stellar {
 
 ThreadStore::ThreadStore(std::filesystem::path workspace)
     : path_(std::move(workspace) / ".stellar" / "threads.json") {}
@@ -26,7 +26,15 @@ void ThreadStore::load() {
         thread.updated_at = item.value("updated_at", std::int64_t{0});
         thread.archived = item.value("archived", false);
         for (const auto& message : item.at("messages")) {
-            thread.messages.push_back({message.at("role"), message.at("text"), message.value("user", false)});
+            ThreadMessage entry{message.at("role"), message.at("text"), message.value("user", false), {}, {}};
+            if (message.contains("images") && message["images"].is_array()) {
+                for (const auto& image : message["images"]) {
+                    if (!image.is_object() || !image.contains("path") || !image["path"].is_string()) continue;
+                    entry.images.push_back(image["path"].get<std::string>());
+                    entry.image_numbers.push_back(image.value("number", static_cast<int>(entry.images.size())));
+                }
+            }
+            thread.messages.push_back(std::move(entry));
         }
         threads_.push_back(std::move(thread));
     }
@@ -46,7 +54,12 @@ void ThreadStore::save() const {
             {"updated_at", thread.updated_at}, {"archived", thread.archived}, {"messages", nlohmann::json::array()}
         };
         for (const auto& message : thread.messages) {
-            item["messages"].push_back({{"role", message.role}, {"text", message.text}, {"user", message.user}});
+            nlohmann::json entry = {{"role", message.role}, {"text", message.text}, {"user", message.user}};
+            for (size_t index = 0; index < message.images.size(); ++index) {
+                entry["images"].push_back({{"path", message.images[index]},
+                    {"number", index < message.image_numbers.size() ? message.image_numbers[index] : static_cast<int>(index) + 1}});
+            }
+            item["messages"].push_back(std::move(entry));
         }
         data["threads"].push_back(std::move(item));
     }
@@ -89,4 +102,4 @@ const std::vector<ConversationThread>& ThreadStore::threads() const {
     return threads_;
 }
 
-} // namespace raven
+} // namespace stellar

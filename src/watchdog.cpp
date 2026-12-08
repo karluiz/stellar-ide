@@ -23,7 +23,7 @@
 #include <unistd.h>
 #endif
 
-namespace raven::watchdog {
+namespace stellar::watchdog {
 namespace {
 
 constexpr std::size_t kRingSize = 200;
@@ -180,7 +180,7 @@ void watch(Options options) {
         const auto memory = resident_mb();
         if (options.memory_limit_mb > 0 && memory >= options.memory_limit_mb) {
             write_report("memory", "resident memory reached the " + std::to_string(options.memory_limit_mb) +
-                         " MB limit; aborting so the OS keeps a core dump (coredumpctl list raven-ide)");
+                         " MB limit; aborting so the OS keeps a core dump (coredumpctl list stellar-ide)");
             std::abort();
         }
         if (memory >= next_memory_report && (options.memory_limit_mb == 0 || next_memory_report < options.memory_limit_mb)) {
@@ -259,4 +259,4 @@ void stop() {
 #endif
 }
 
-} // namespace raven::watchdog
+} // namespace stellar::watchdog

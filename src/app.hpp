@@ -12,6 +12,8 @@
 #include "profile.hpp"
 #include "recall.hpp"
 #include "recovery.hpp"
+#include "run_digest.hpp"
+#include "session.hpp"
 #include "compare.hpp"
 #include "splash.hpp"
 #include "theme_gallery.hpp"
@@ -21,15 +23,17 @@
 
 #include <Raven.h>
 
+#include <array>
 #include <chrono>
 #include <future>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
 #include <vector>
 
-namespace raven {
+namespace stellar {
 
 class App {
 public:
@@ -43,6 +47,8 @@ public:
     void select_watch_checks(bool enabled);
     void select_theme(int index);
     void start_with_prompt(const std::string& prompt);
+    // Puts text in the chat composer without sending it (--draft), for scripted runs.
+    void draft_prompt(const std::string& prompt);
     void open_endurance();
     void open_memory();
     void open_tesseract();
@@ -88,6 +94,24 @@ private:
     RecoveryStore recovery_store_;
     NotificationStore notification_store_;
     WorkspaceProfileStore profile_store_;
+    // Workspace tabs: the roots open in this window. One workspace is live at a time; the others
+    // are restored from their own .stellar state when their tab is selected.
+    SessionStore session_;
+    bool workspace_tabs_dirty_ = false;
+    bool switching_workspace_tab_ = false;
+    Rid workspace_menu_ = R_INVALID_ID;
+    std::vector<std::filesystem::path> workspace_menu_paths_;
+    int workspace_tab_layout_ = -1;
+    int workspace_tab_layout() const;
+    bool workspace_tabs_collapsed() const;
+    void refresh_workspace_tabs();
+    void save_session();
+    bool show_workspace(const std::filesystem::path& root);
+    void open_workspace_tab(const std::filesystem::path& path);
+    void activate_workspace_tab(int index);
+    void close_workspace_tab(int index);
+    void cycle_workspace_tab(int delta);
+    void open_workspace_menu();
     bool capturing_shortcut_ = false;
     std::vector<std::string> notification_rows_;
     bool recovery_save_pending_ = false;
@@ -140,6 +164,7 @@ private:
     Rid activity_expander_ = R_INVALID_ID;
     Rid activity_rows_ = R_INVALID_ID;
     struct ImageAttachment {
+        int number = 0;  // the N of its [Image #N] token in the prompt
         std::filesystem::path path;
         std::string mime_type;
         int width = 0;
@@ -147,14 +172,25 @@ private:
         std::uintmax_t bytes = 0;
     };
     std::string current_text_;
-    std::optional<ImageAttachment> composer_image_;
-    std::optional<ImageAttachment> tesseract_image_;
-    std::optional<ImageAttachment> queued_image_;
-    std::optional<ImageAttachment> last_image_;
-    Rid composer_texture_ = R_INVALID_ID;
-    Rid tesseract_texture_ = R_INVALID_ID;
+    // Images pasted into each composer. One is sent only while its [Image #N] token is in the text,
+    // so deleting the token drops the image and undoing the deletion brings it back.
+    std::vector<ImageAttachment> composer_images_;
+    std::vector<ImageAttachment> tesseract_images_;
+    std::vector<ImageAttachment> queued_images_;
+    std::vector<ImageAttachment> last_images_;
+    std::array<std::vector<Rid>, 2> image_strip_textures_;
+    std::array<std::string, 2> image_strip_key_;
+    // Textures of the images shown in transcript messages; freed with the transcript.
+    std::vector<Rid> transcript_textures_;
+    int pending_image_removal_ = -1;  // packed number*2+tesseract, applied from the frame callback
+    void clear_transcript();
+    std::vector<ImageAttachment> sent_images(bool tesseract, const std::string& prompt);
     std::vector<std::string> context_attachment_paths_;
     std::map<std::string, Rid> tool_activity_status_;
+    std::map<std::string, std::chrono::steady_clock::time_point> tool_started_;
+    std::map<std::string, int> activity_kinds_;
+    void set_activity_status(Rid label, const std::string& text, int color);
+    std::string activity_duration(const std::string& tool_id) const;
     int activity_count_ = 0;
     int activity_failed_ = 0;
     bool saw_delta_ = false;
@@ -206,12 +242,66 @@ private:
     float center_workspace_share_ = 0.58f;
     float right_sidebar_share_ = 300.0f;
 
-    ClaudeProcess lead_process_;
-    ClaudeProcess wiki_process_;
+    // Owned through pointers so a run can leave with its workspace tab and come back (DetachedRun).
+    std::unique_ptr<ClaudeProcess> lead_process_ = std::make_unique<ClaudeProcess>();
+    std::unique_ptr<ClaudeProcess> wiki_process_ = std::make_unique<ClaudeProcess>();
     Harness harness_ = Harness::ClaudeCode;
     Harness run_harness_ = Harness::ClaudeCode;
     enum class RunMode { Build, Ask, Review };
     RunMode run_mode_ = RunMode::Build;
+    // Every lead event of the current run, and where its conversation stood when the prompt was
+    // sent. Together they let the run be shown again from scratch after its tab was in the background.
+    std::vector<ClaudeEvent> run_events_;
+    size_t run_message_base_ = 0;
+    size_t run_transcript_base_ = 0;
+    // A run whose workspace tab is not the one on screen. Its process keeps working and its events
+    // are kept unhandled; opening the tab replays them into the transcript, so the checkpoint,
+    // alert and knowledge review happen then exactly as they would have in the foreground.
+    struct DetachedRun {
+        std::filesystem::path root;
+        bool curating = false;  // the lead already finished on screen; only the knowledge review is left
+        std::unique_ptr<ClaudeProcess> lead;
+        std::unique_ptr<ClaudeProcess> wiki;
+        std::vector<ClaudeEvent> events;
+        std::vector<ClaudeEvent> wiki_events;
+        bool finished = false;
+        bool failed = false;
+        std::chrono::steady_clock::time_point started;
+        std::chrono::steady_clock::time_point finished_at;
+        std::string thread_id;
+        std::string session_id;
+        std::string title;
+        std::string transcript;
+        std::vector<ThreadMessage> messages;
+        Harness harness = Harness::ClaudeCode;
+        Harness run_harness = Harness::ClaudeCode;
+        RunMode run_mode = RunMode::Build;
+        std::string checkpoint_id;
+        std::string last_prompt;
+        std::vector<ImageAttachment> last_images;
+        std::string queued_prompt;
+        std::vector<ImageAttachment> queued_images;
+        bool queued_tesseract = false;
+        std::string queued_tesseract_context;
+        bool run_tesseract = false;
+        std::string run_tesseract_context;
+        std::string wiki_output;
+        double cost_usd = -1.0;
+        std::uint64_t input_tokens = 0;
+        std::uint64_t output_tokens = 0;
+        bool usage_reported = false;
+        std::string notification_id;
+        Rid timer_label = R_INVALID_ID;
+        int shown_seconds = -1;
+    };
+    std::vector<std::unique_ptr<DetachedRun>> detached_runs_;
+    DetachedRun* detached_run(const std::filesystem::path& root);
+    void detach_run();
+    void attach_run(DetachedRun& run);
+    void pump_detached_runs();
+    // Ends a background run that will not be shown again: stops it, saves the answers it produced
+    // to its chat and closes its checkpoint.
+    void finalize_detached_run(DetachedRun& run);
     bool run_tesseract_ = false;
     bool queued_tesseract_ = false;
     int run_setup_return_tab_ = 0;
@@ -316,11 +406,10 @@ private:
     bool composer_token_complete() const;
     void update_context_summary();
     bool paste_image(bool tesseract);
-    void remove_image(bool tesseract);
+    void remove_image(bool tesseract, int number);
     void clear_images();
     void refresh_image_attachment(bool tesseract);
-    std::optional<ImageAttachment>& image_for(bool tesseract);
-    Rid& texture_for(bool tesseract);
+    std::vector<ImageAttachment>& images_for(bool tesseract);
     void clear_context();
     void remove_context_file();
     void compact_context();
@@ -358,6 +447,7 @@ private:
     void begin_tesseract_text_edit();
     void finish_tesseract_text_edit(bool commit);
     void load_endurance();
+    void reload_endurance_workflows();
     void refresh_endurance_workflows(int selected = -1);
     void select_endurance_workflow(int index);
     EnduranceWorkflow* current_endurance_workflow();
@@ -428,7 +518,8 @@ private:
     void start_wiki_curator();
     void handle_lead_event(const ClaudeEvent& event);
     void handle_wiki_event(const ClaudeEvent& event);
-    Rid add_message(const std::string& role, const std::string& text, bool user = false);
+    Rid add_message(const std::string& role, const std::string& text, bool user = false,
+                    const std::vector<std::string>& images = {}, const std::vector<int>& image_numbers = {});
     void show_pending(const std::string& role, const std::string& text);
     void dismiss_pending();
     void add_tool_activity(const ClaudeEvent& event);
@@ -500,4 +591,4 @@ private:
     static int window_event(Rid window, const REvent* event, void* user);
 };
 
-} // namespace raven
+} // namespace stellar

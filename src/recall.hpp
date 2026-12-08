@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace raven {
+namespace stellar {
 
 struct RecallPrompt {
     std::string id;
@@ -34,4 +34,4 @@ private:
     std::vector<RecallPrompt> prompts_;
 };
 
-} // namespace raven
+} // namespace stellar

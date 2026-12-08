@@ -14,7 +14,7 @@
 #include <sstream>
 #include <stdexcept>
 
-namespace raven {
+namespace stellar {
 namespace {
 
 using json = nlohmann::json;
@@ -1583,4 +1583,4 @@ int TesseractCanvas::event(Rid widget, const REvent* event) {
     }
 }
 
-} // namespace raven
+} // namespace stellar

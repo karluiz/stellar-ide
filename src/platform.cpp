@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace raven::platform {
+namespace stellar::platform {
 
 void extend_search_path() {
     const char* current = std::getenv("PATH");
@@ -34,7 +34,7 @@ void extend_search_path() {
     if (changed) setenv("PATH", path.c_str(), 1);
 }
 
-} // namespace raven::platform
+} // namespace stellar::platform
 
 #ifdef __APPLE__
 
@@ -46,7 +46,7 @@ void extend_search_path() {
 #include <objc/runtime.h>
 
 
-namespace raven::platform {
+namespace stellar::platform {
 namespace {
 
 // AppKit is driven through the Objective-C runtime so the application stays a pure C++ target.
@@ -459,11 +459,11 @@ void fit_main_window_to_display() {
     }
 }
 
-} // namespace raven::platform
+} // namespace stellar::platform
 
 #else
 
-namespace raven::platform {
+namespace stellar::platform {
 
 void prepare_windowing() {}
 void fit_main_window_to_display() {}
@@ -471,6 +471,6 @@ PinchGesture take_pinch() { return {}; }
 bool precise_scrolling() { return false; }
 void run_deferred_accessibility_actions() {}
 
-} // namespace raven::platform
+} // namespace stellar::platform
 
 #endif

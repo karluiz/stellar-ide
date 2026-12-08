@@ -5,7 +5,7 @@
 #include <cmath>
 #include <string>
 
-namespace raven {
+namespace stellar {
 namespace {
 
 std::string fold(const std::string& text) {
@@ -80,4 +80,4 @@ std::vector<std::uint8_t> file_tree_icon(FileTreeIcon icon, int size, float r, f
     return pixels;
 }
 
-} // namespace raven
+} // namespace stellar

@@ -2,6 +2,11 @@
 #include "platform.hpp"
 #include "watchdog.hpp"
 
+#include <vector>
+#include <utility>
+#include <sstream>
+#include <limits>
+#include <algorithm>
 #include <Raven.h>
 
 #include <atomic>
@@ -19,7 +24,7 @@
 namespace {
 
 void on_error(RError code, RSeverity severity, const char* detail) {
-    std::fprintf(stderr, "[Raven] %s (%s): %s\n", Rerror_to_string(code), Rseverity_to_string(severity), detail);
+    std::fprintf(stderr, "[Stellar] %s (%s): %s\n", Rerror_to_string(code), Rseverity_to_string(severity), detail);
 }
 
 void capture(Rid window, const char* path) {
@@ -74,9 +79,10 @@ void handle_termination_signals() {
 int main(int argc, char** argv) {
     std::filesystem::path workspace = std::filesystem::current_path();
     std::string prompt;
+    std::string draft;
     std::string workflow_task;
     std::filesystem::path open_file;
-    std::optional<raven::Harness> harness;
+    std::optional<stellar::Harness> harness;
     std::optional<int> theme;
     std::optional<int> mode;
     bool watch = false;
@@ -89,6 +95,7 @@ int main(int argc, char** argv) {
         const std::string argument = argv[i];
         if (argument == "--workspace" && i + 1 < argc) workspace = argv[++i];
         else if (argument == "--prompt" && i + 1 < argc) prompt = argv[++i];
+        else if (argument == "--draft" && i + 1 < argc) draft = argv[++i];
         else if (argument == "--workflow-task" && i + 1 < argc) workflow_task = argv[++i];
         else if (argument == "--open-file" && i + 1 < argc) open_file = argv[++i];
         else if (argument == "--theme" && i + 1 < argc) {
@@ -118,8 +125,8 @@ int main(int argc, char** argv) {
         }
         else if (argument == "--harness" && i + 1 < argc) {
             const std::string value = argv[++i];
-            if (value == "kimi") harness = raven::Harness::KimiCode;
-            else if (value == "claude") harness = raven::Harness::ClaudeCode;
+            if (value == "kimi") harness = stellar::Harness::KimiCode;
+            else if (value == "claude") harness = stellar::Harness::ClaudeCode;
             else {
                 std::cerr << "Unknown harness: " << value << " (expected claude or kimi)\n";
                 return 2;
@@ -142,7 +149,7 @@ int main(int argc, char** argv) {
         else if (argument == "--compare") compare = true;
         else if (argument == "--demo") demo = true;
         else if (argument == "--help") {
-            std::cout << "raven-ide [--workspace PATH] [--harness claude|kimi] [--mode build|ask|review] [--watch] [--endurance] [--memory] [--tesseract] [--compare] [--theme earth|earth-light|earth-glass|miller|miller-light|miller-glass|mann|mann-dark|mann-glass|edmunds|edmunds-dark|edmunds-glass|gargantua|gargantua-light|gargantua-glass|wormhole|wormhole-light|wormhole-glass] [--prompt TEXT] [--workflow-task TEXT] [--open-file PATH] [--demo]\n";
+            std::cout << "stellar-ide [--workspace PATH] [--harness claude|kimi] [--mode build|ask|review] [--watch] [--endurance] [--memory] [--tesseract] [--compare] [--theme earth|earth-light|earth-glass|miller|miller-light|miller-glass|mann|mann-dark|mann-glass|edmunds|edmunds-dark|edmunds-glass|gargantua|gargantua-light|gargantua-glass|wormhole|wormhole-light|wormhole-glass] [--prompt TEXT] [--draft TEXT] [--workflow-task TEXT] [--open-file PATH] [--demo]\n";
             return 0;
         } else if (!argument.empty() && argument[0] != '-') {
             workspace = argument;
@@ -153,22 +160,22 @@ int main(int argc, char** argv) {
         return 2;
     }
 
-    raven::platform::extend_search_path();
+    stellar::platform::extend_search_path();
     handle_termination_signals();
     Rerror_set_callback(on_error);
-    raven::platform::prepare_windowing();
+    stellar::platform::prepare_windowing();
     RInitDesc desc{};
     desc.backend = R_BACKEND_VULKAN;
     desc.app_name = "Stellar";
     if (!Rinit_ex(&desc)) {
-        std::cerr << "Cannot start Raven. Check the X11 display and Vulkan driver.\n";
+        std::cerr << "Cannot start Stellar. Check the X11 display and Vulkan driver.\n";
         return 1;
     }
     RAccessibilitySettings accessibility;
     Raccessibility_get_system_settings(&accessibility);
     Raccessibility_set_reduce_motion(accessibility.reduce_motion);
-    const std::filesystem::path ui_dir = std::filesystem::exists(RAVEN_IDE_UI_DIR "/main.xml")
-        ? RAVEN_IDE_UI_DIR : RAVEN_IDE_INSTALLED_UI_DIR;
+    const std::filesystem::path ui_dir = std::filesystem::exists(STELLAR_IDE_UI_DIR "/main.xml")
+        ? STELLAR_IDE_UI_DIR : STELLAR_IDE_INSTALLED_UI_DIR;
     static const char* theme_files[] = {
         "earth-planet.xml",
         "earth-planet-light.xml",
@@ -203,12 +210,12 @@ int main(int argc, char** argv) {
 
     int result = 0;
     {
-        raven::App app(workspace, demo);
+        stellar::App app(workspace, demo);
         if (!app.create()) {
             result = 1;
         } else {
-            raven::platform::fit_main_window_to_display();
-            raven::watchdog::start();
+            stellar::platform::fit_main_window_to_display();
+            stellar::watchdog::start();
             if (harness) app.select_harness(*harness);
             if (mode) app.select_run_mode(*mode);
             if (watch) app.select_watch_checks(true);
@@ -223,28 +230,50 @@ int main(int argc, char** argv) {
                 if (tesseract) app.start_tesseract_with_prompt(prompt);
                 else app.start_with_prompt(prompt);
             }
+            else if (!draft.empty()) app.draft_prompt(draft);
             else if (workflow_task.empty() && !memory && !tesseract && !compare) app.play_opening_score();
             // After the first view has set its own status, so the notice is the one left showing.
             app.announce_watchdog_reports();
-            const char* frames = std::getenv("RAVEN_IDE_FRAMES");
-            if (frames) {
-                const int count = std::atoi(frames);
+            // Unattended runs for tests and screenshots: STELLAR_IDE_FRAMES draws a number of frames,
+            // STELLAR_IDE_RUN_MS runs for a time instead (frame pacing depends on the display), and
+            // STELLAR_IDE_ACTIONS="1500:workspace.next,4000:nav.files" fires actions at the given
+            // milliseconds. STELLAR_IDE_CAPTURE then writes the last frame as a binary PPM.
+            const char* frames = std::getenv("STELLAR_IDE_FRAMES");
+            const char* run_ms = std::getenv("STELLAR_IDE_RUN_MS");
+            if (frames || run_ms) {
+                std::vector<std::pair<long, std::string>> scripted;
+                if (const char* actions = std::getenv("STELLAR_IDE_ACTIONS")) {
+                    std::stringstream input(actions);
+                    std::string item;
+                    while (std::getline(input, item, ',')) {
+                        const auto colon = item.find(':');
+                        if (colon != std::string::npos) scripted.emplace_back(std::atol(item.substr(0, colon).c_str()), item.substr(colon + 1));
+                    }
+                    std::stable_sort(scripted.begin(), scripted.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+                }
+                const int count = frames ? std::atoi(frames) : std::numeric_limits<int>::max();
+                const long limit = run_ms ? std::atol(run_ms) : std::numeric_limits<long>::max();
+                const auto begin = std::chrono::steady_clock::now();
+                size_t next = 0;
                 for (int i = 0; i < count && Ris_running(); ++i) {
+                    const long elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - begin).count();
+                    if (elapsed >= limit) break;
+                    while (next < scripted.size() && scripted[next].first <= elapsed) Raction_fire(scripted[next++].second.c_str(), R_INVALID_ID);
                     Rwindow_request_redraw(app.window());
                     Rwait_frame(0.02);
                 }
-                if (const char* path = std::getenv("RAVEN_IDE_CAPTURE")) capture(app.window(), path);
+                if (const char* path = std::getenv("STELLAR_IDE_CAPTURE")) capture(app.window(), path);
             } else {
                 while (Rwait_frame(app.has_animation_frames() ? 1.0 / 30.0 : app.has_run_timers() ? 0.25 : -1.0)) {
                     if (quit_requested.load()) Rquit(0);
                 }
             }
             main_loop_finished.store(true);
-            raven::watchdog::stop();
+            stellar::watchdog::stop();
         }
     }
     main_loop_finished.store(true);
-    raven::watchdog::stop();
+    stellar::watchdog::stop();
     Rshutdown();
     return result;
 }

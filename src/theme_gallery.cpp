@@ -7,7 +7,7 @@
 #include <fstream>
 #include <initializer_list>
 
-namespace raven {
+namespace stellar {
 namespace {
 
 constexpr float pi = 3.14159265358979323846f;
@@ -548,8 +548,8 @@ void ThemeGallery::load_palettes(const std::filesystem::path& theme_directory) {
     };
     for (const auto& [index, file] : files) palettes_[index] = read_palette(theme_directory / file);
     auto shader_path = theme_directory.parent_path() / "shaders" / "planet.spv";
-#ifdef RAVEN_IDE_BUILD_PLANET_SHADER
-    if (std::filesystem::exists(RAVEN_IDE_BUILD_PLANET_SHADER)) shader_path = RAVEN_IDE_BUILD_PLANET_SHADER;
+#ifdef STELLAR_IDE_BUILD_PLANET_SHADER
+    if (std::filesystem::exists(STELLAR_IDE_BUILD_PLANET_SHADER)) shader_path = STELLAR_IDE_BUILD_PLANET_SHADER;
 #endif
     planet_shader_ = Rshader_create_from_file(shader_path.c_str(), R_SHADER_ANIMATED);
     if (!Rshader_is_valid(planet_shader_)) planet_textures_ = create_planet_textures();
@@ -693,4 +693,4 @@ void ThemeGallery::paint_carousel(Rid widget, RPainter* painter, float width, fl
     }
 }
 
-} // namespace raven
+} // namespace stellar

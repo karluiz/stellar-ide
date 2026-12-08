@@ -4,7 +4,7 @@
 #include <filesystem>
 #include <vector>
 
-namespace raven {
+namespace stellar {
 
 struct FileTreeEntry {
     std::filesystem::path path;
@@ -22,4 +22,4 @@ enum class FileTreeIcon { Folder, File };
 // tree row can show it at its full row height and the glyph still reads at text size.
 std::vector<std::uint8_t> file_tree_icon(FileTreeIcon icon, int size, float r, float g, float b, float a);
 
-} // namespace raven
+} // namespace stellar

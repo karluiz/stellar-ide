@@ -8,7 +8,7 @@
 namespace {
 
 void usage() {
-    std::cout << "raven-ide-knowledge [--workspace PATH] COMMAND [ARGUMENTS]\n\n"
+    std::cout << "stellar-ide-knowledge [--workspace PATH] COMMAND [ARGUMENTS]\n\n"
                  "Read commands:\n"
                  "  stats                 Show entity, relation, and staged-write counts\n"
                  "  context [QUERY]     Print relevant graph context and symbolic inferences\n"
@@ -23,8 +23,8 @@ void usage() {
                  "New graph records only enter through acceptance in Stellar; forget is an immediate user action.\n";
 }
 
-void print_records(const std::vector<raven::GraphOperation>& records) {
-    for (const auto& record : records) std::cout << raven::KnowledgeGraph::to_json(record) << '\n';
+void print_records(const std::vector<stellar::GraphOperation>& records) {
+    for (const auto& record : records) std::cout << stellar::KnowledgeGraph::to_json(record) << '\n';
 }
 
 } // namespace
@@ -46,7 +46,7 @@ int main(int argc, char** argv) {
             return 0;
         }
 
-        raven::Workspace workspace_model(workspace);
+        stellar::Workspace workspace_model(workspace);
         workspace_model.initialize();
         auto& graph = workspace_model.knowledge();
         const auto& command = arguments[0];
@@ -65,7 +65,7 @@ int main(int argc, char** argv) {
             print_records(graph.entities());
         } else if (command == "episodes") {
             for (const auto& entity : graph.entities()) {
-                if (entity.entity_type == "episode") std::cout << raven::KnowledgeGraph::to_json(entity) << '\n';
+                if (entity.entity_type == "episode") std::cout << stellar::KnowledgeGraph::to_json(entity) << '\n';
             }
         } else if (command == "relations") {
             print_records(graph.relations());
@@ -73,7 +73,7 @@ int main(int argc, char** argv) {
             print_records(graph.staged());
         } else if (command == "propose") {
             if (arguments.size() != 2) throw std::runtime_error("propose requires one JSON operation");
-            const auto operation = raven::KnowledgeGraph::from_json(arguments[1]);
+            const auto operation = stellar::KnowledgeGraph::from_json(arguments[1]);
             graph.stage(operation);
             std::cout << "STAGED " << operation.id << "\nReview and accept it in Stellar before it enters graph.jsonl.\n";
         } else if (command == "clear-staged") {
@@ -88,7 +88,7 @@ int main(int argc, char** argv) {
         }
         return 0;
     } catch (const std::exception& error) {
-        std::cerr << "raven-ide-knowledge: " << error.what() << '\n';
+        std::cerr << "stellar-ide-knowledge: " << error.what() << '\n';
         return 1;
     }
 }

@@ -18,7 +18,7 @@
 #include <sstream>
 #include <stdexcept>
 
-namespace raven {
+namespace stellar {
 namespace {
 
 using json = nlohmann::json;
@@ -593,4 +593,4 @@ void EnduranceStore::save_schedule(const std::map<std::string, EnduranceSchedule
     write_file(root_ / ".stellar" / "endurance" / "schedule.json", root.dump(2) + "\n");
 }
 
-} // namespace raven
+} // namespace stellar

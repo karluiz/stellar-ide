@@ -13,7 +13,7 @@ void expect(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
 }
 
-std::string wait_status(raven::EnduranceController& controller, const std::vector<raven::EnduranceWorkflow>& workflows,
+std::string wait_status(stellar::EnduranceController& controller, const std::vector<stellar::EnduranceWorkflow>& workflows,
                         const std::string& expected, int milliseconds = 6000) {
     for (int elapsed = 0; elapsed < milliseconds; elapsed += 10) {
         controller.tick(workflows);
@@ -26,8 +26,8 @@ std::string wait_status(raven::EnduranceController& controller, const std::vecto
 } // namespace
 
 int main() {
-    const auto root = std::filesystem::temp_directory_path() / "raven-endurance-runtime-tests";
-    const auto bin = std::filesystem::temp_directory_path() / "raven-endurance-fake-bin";
+    const auto root = std::filesystem::temp_directory_path() / "stellar-endurance-runtime-tests";
+    const auto bin = std::filesystem::temp_directory_path() / "stellar-endurance-fake-bin";
     std::filesystem::remove_all(root);
     std::filesystem::remove_all(bin);
     std::filesystem::create_directories(root);
@@ -38,7 +38,7 @@ int main() {
         script << "#!/bin/bash\n"
                << "sleep 0.04\n"
                << "echo '{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"fake-'$$'\"}'\n"
-               << "if [[ \"$RAVEN_TEST_FAIL_REVIEW\" == \"1\" && \"$*\" == *\"STEP: review\"* ]]; then\n"
+               << "if [[ \"$STELLAR_TEST_FAIL_REVIEW\" == \"1\" && \"$*\" == *\"STEP: review\"* ]]; then\n"
                << "  echo '{\"type\":\"result\",\"subtype\":\"error\",\"is_error\":true,\"result\":\"simulated review failure\"}'\n"
                << "  exit 0\n"
                << "fi\n"
@@ -60,41 +60,41 @@ int main() {
     setenv("PATH", path.c_str(), 1);
 
     try {
-        raven::Workspace workspace(root);
+        stellar::Workspace workspace(root);
         workspace.initialize();
-        raven::CheckpointStore checkpoints(root);
-        raven::GitMissionStore missions(root);
+        stellar::CheckpointStore checkpoints(root);
+        stellar::GitMissionStore missions(root);
         checkpoints.load();
         missions.load();
-        raven::EndurancePreferences preferences;
-        raven::EnduranceController controller(workspace, checkpoints, missions, {}, preferences);
+        stellar::EndurancePreferences preferences;
+        stellar::EnduranceController controller(workspace, checkpoints, missions, {}, preferences);
         int successes = 0;
         int failure_notifications = 0;
         controller.set_callbacks([] {}, [&](const auto& title, const auto&, bool, const auto&) {
             if (title == "Endurance failed") ++failure_notifications;
         }, [&](const auto&) { ++successes; });
         controller.load();
-        auto workflow = raven::endurance_default_workflow();
+        auto workflow = stellar::endurance_default_workflow();
         workflow.path = "mission.yaml";
         workflow.default_harness = "claude";
         std::string error;
         expect(controller.start(workflow, "Test the runtime", false, error), error.c_str());
         expect(wait_status(controller, {}, "waiting") == "waiting", "runtime did not reach its approval gate");
-        expect(raven::endurance_result(*controller.active_run(), "research").status == "succeeded", "research did not complete");
-        expect(raven::endurance_result(*controller.active_run(), "review").status == "succeeded", "review did not complete");
+        expect(stellar::endurance_result(*controller.active_run(), "research").status == "succeeded", "research did not complete");
+        expect(stellar::endurance_result(*controller.active_run(), "review").status == "succeeded", "review did not complete");
         expect(controller.approve(true, error), error.c_str());
         expect(wait_status(controller, {}, "succeeded") == "succeeded", "approved runtime did not complete");
         expect(successes == 1, "success callback did not fire exactly once");
-        expect(raven::endurance_result(*controller.active_run(), "implement").output.find("verified fake output") != std::string::npos,
+        expect(stellar::endurance_result(*controller.active_run(), "implement").output.find("verified fake output") != std::string::npos,
                "agent output was not persisted");
         expect(checkpoints.checkpoints().size() == 1, "Build step did not create one checkpoint");
         expect(controller.runs().size() == 1, "runtime history is missing its first run");
 
-        setenv("RAVEN_TEST_FAIL_REVIEW", "1", 1);
+        setenv("STELLAR_TEST_FAIL_REVIEW", "1", 1);
         expect(controller.start(workflow, "Test failure recovery", false, error), error.c_str());
         expect(wait_status(controller, {}, "failed") == "failed", "simulated failure did not propagate");
         const auto failed_id = controller.active_run()->id;
-        unsetenv("RAVEN_TEST_FAIL_REVIEW");
+        unsetenv("STELLAR_TEST_FAIL_REVIEW");
         expect(controller.resume(failed_id, error), error.c_str());
         expect(wait_status(controller, {}, "waiting") == "waiting", "resumed run did not reach approval again");
         expect(controller.approve(true, error), error.c_str());
@@ -102,14 +102,14 @@ int main() {
 
         auto retry_workflow = workflow;
         retry_workflow.steps[1].retries = 1;
-        setenv("RAVEN_TEST_FAIL_REVIEW", "1", 1);
+        setenv("STELLAR_TEST_FAIL_REVIEW", "1", 1);
         expect(controller.start(retry_workflow, "Test retry budget", false, error), error.c_str());
         expect(wait_status(controller, {}, "failed") == "failed", "retry budget did not end in failure");
-        expect(raven::endurance_result(*controller.active_run(), "review").attempt == 2, "retry budget was not honored");
+        expect(stellar::endurance_result(*controller.active_run(), "review").attempt == 2, "retry budget was not honored");
         const auto notifications_at_failure = failure_notifications;
         for (int tick = 0; tick < 20; ++tick) controller.tick({});
         expect(failure_notifications == notifications_at_failure, "failed run emitted duplicate completion notifications");
-        unsetenv("RAVEN_TEST_FAIL_REVIEW");
+        unsetenv("STELLAR_TEST_FAIL_REVIEW");
 
         auto acp_workflow = workflow;
         acp_workflow.default_harness = "kimi";
@@ -121,17 +121,17 @@ int main() {
 
         workflow.recurrence.enabled = true;
         workflow.recurrence.missed_runs = "skip";
-        raven::EnduranceStore store(root);
-        store.save_schedule({{workflow.path.generic_string(), {raven::endurance_now() - 3600, 0, false}}});
-        raven::EnduranceController skipped(workspace, checkpoints, missions, {}, preferences);
+        stellar::EnduranceStore store(root);
+        store.save_schedule({{workflow.path.generic_string(), {stellar::endurance_now() - 3600, 0, false}}});
+        stellar::EnduranceController skipped(workspace, checkpoints, missions, {}, preferences);
         skipped.load();
         skipped.tick({workflow});
         expect(!skipped.has_active_run(), "missed skip policy started an overdue run");
-        expect(skipped.schedule(workflow.path)->next_at > raven::endurance_now(), "missed skip did not advance the schedule");
+        expect(skipped.schedule(workflow.path)->next_at > stellar::endurance_now(), "missed skip did not advance the schedule");
 
         workflow.recurrence.missed_runs = "run_once";
-        store.save_schedule({{workflow.path.generic_string(), {raven::endurance_now() - 3600, 0, false}}});
-        raven::EnduranceController catch_up(workspace, checkpoints, missions, {}, preferences);
+        store.save_schedule({{workflow.path.generic_string(), {stellar::endurance_now() - 3600, 0, false}}});
+        stellar::EnduranceController catch_up(workspace, checkpoints, missions, {}, preferences);
         catch_up.set_callbacks([] {}, [](const auto&, const auto&, bool, const auto&) {}, [](const auto&) {});
         catch_up.load();
         catch_up.tick({workflow});

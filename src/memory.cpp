@@ -8,7 +8,7 @@
 #include <map>
 #include <sstream>
 
-namespace raven {
+namespace stellar {
 namespace {
 
 constexpr float pi = 3.14159265358979323846f;
@@ -417,4 +417,4 @@ int MemoryUniverse::event(Rid widget, const REvent* event) {
     }
 }
 
-} // namespace raven
+} // namespace stellar

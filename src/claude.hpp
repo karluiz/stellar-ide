@@ -12,7 +12,7 @@
 #include <string_view>
 #include <vector>
 
-namespace raven {
+namespace stellar {
 
 enum class Harness {
     ClaudeCode,
@@ -102,4 +102,4 @@ std::string wiki_schema();
 std::string claude_agents_json(const std::vector<AgentDefinition>& agents);
 std::string base64_encode(std::string_view data);
 
-} // namespace raven
+} // namespace stellar

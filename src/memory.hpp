@@ -9,7 +9,7 @@
 #include <utility>
 #include <vector>
 
-namespace raven {
+namespace stellar {
 
 class MemoryUniverse {
 public:
@@ -63,4 +63,4 @@ private:
     void zoom_at(float x, float y, float factor);
 };
 
-} // namespace raven
+} // namespace stellar

@@ -4,7 +4,7 @@
 #include <filesystem>
 #include <string>
 
-namespace raven::watchdog {
+namespace stellar::watchdog {
 
 // Watches the UI thread from a thread of its own. Every half second it posts a ping to the UI
 // thread; when no ping is answered for `stall_seconds`, it writes a report with the UI thread's
@@ -33,4 +33,4 @@ void note(const std::string& what);
 std::filesystem::path report_folder();
 std::filesystem::path newest_report_since(std::filesystem::file_time_type since);
 
-} // namespace raven::watchdog
+} // namespace stellar::watchdog

@@ -11,7 +11,7 @@
 #include <string>
 #include <vector>
 
-namespace raven {
+namespace stellar {
 
 // One side of a comparison: which harness, model and effort answer the prompt.
 struct CompareConfig {
@@ -106,4 +106,4 @@ private:
     void persist();
 };
 
-} // namespace raven
+} // namespace stellar

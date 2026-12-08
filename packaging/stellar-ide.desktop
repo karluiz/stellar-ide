@@ -2,8 +2,8 @@
 Type=Application
 Name=Stellar
 Comment=Agentic IDE for multi-repository workspaces
-Exec=raven-ide %F
-Icon=raven-ide
+Exec=stellar-ide %F
+Icon=stellar-ide
 StartupWMClass=raven
 Terminal=false
 Categories=Development;IDE;

@@ -8,7 +8,7 @@
 #include <sstream>
 #include <sys/wait.h>
 
-namespace raven {
+namespace stellar {
 namespace {
 
 std::string lowercase(std::string value) {
@@ -103,4 +103,4 @@ std::vector<Diagnostic> parse_diagnostics(const std::string& output) {
     return result;
 }
 
-} // namespace raven
+} // namespace stellar

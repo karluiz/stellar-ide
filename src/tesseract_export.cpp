@@ -8,7 +8,7 @@
 #include <set>
 #include <sstream>
 
-namespace raven {
+namespace stellar {
 namespace {
 
 enum class Parent { Root, Horizontal, Vertical, Free };
@@ -229,4 +229,4 @@ ReactExport tesseract_to_react(const std::vector<const TesseractNode*>& roots,
     return result;
 }
 
-} // namespace raven
+} // namespace stellar

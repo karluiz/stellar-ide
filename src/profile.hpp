@@ -4,7 +4,7 @@
 #include <map>
 #include <string>
 
-namespace raven {
+namespace stellar {
 
 struct WorkspaceProfile {
     float interface_zoom = 1.15f;
@@ -37,4 +37,4 @@ private:
     std::filesystem::path path_;
 };
 
-} // namespace raven
+} // namespace stellar
