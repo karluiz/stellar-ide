@@ -2621,6 +2621,7 @@ void App::apply_message_style(Rid card, bool user) {
 void App::add_tool_activity(const ClaudeEvent& event) {
     if (!Rwidget_is_valid(activity_expander_)) {
         activity_expander_ = Rwidget_add_child(id("transcript"), Rwidget_create(R_WIDGET_EXPANDER));
+        Rwidget_set_class(activity_expander_, "activity");
         Rwidget_set_user_handle(activity_expander_, reinterpret_cast<void*>(2));
         Rwidget_set_accessible_name(activity_expander_, "Work activity");
         Rwidget_set_accessible_description(activity_expander_, "Collapsed tool activity for this run. Expand to inspect individual steps.");

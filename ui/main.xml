@@ -238,7 +238,7 @@
                                 </HBox>
                             </VBox>
                         </Border>
-                        <Border Name="endurance.schedule" Class="section-header" Padding="16,12" BorderWidth="1" Slot.Padding="14,0,14,10" Visibility="Collapsed" Appear="Fade">
+                        <Border Name="endurance.schedule" Class="section-header" Padding="16,12" BorderWidth="1" CornerRadius="10" Slot.Padding="14,0,14,10" Visibility="Collapsed" Appear="Fade">
                             <VBox Spacing="10">
                                 <HBox Spacing="10">
                                     <VBox Slot.Fill="1" Spacing="3">

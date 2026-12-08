@@ -1,0 +1,354 @@
+{
+ "url": "http://127.0.0.1:5300/index.html",
+ "views": {
+  "desktop": {
+   "width": 1440,
+   "height": 900,
+   "navH": 72,
+   "scrollHeight": 9900,
+   "screens": 11,
+   "sections": [
+    {
+     "n": 1,
+     "tag": "section",
+     "id": "",
+     "cls": "hero hero--centred is-still is-entered",
+     "top": 0,
+     "h": 900,
+     "hScreens": 1,
+     "offGrid": 0,
+     "tiles": [
+      {
+       "file": "desktop-sec-01-a.jpg",
+       "scrollY": 0
+      }
+     ]
+    },
+    {
+     "n": 2,
+     "tag": "section",
+     "id": "workspace",
+     "cls": "section",
+     "top": 900,
+     "h": 900,
+     "hScreens": 1,
+     "offGrid": 0,
+     "tiles": [
+      {
+       "file": "desktop-sec-02-a.jpg",
+       "scrollY": 900
+      }
+     ]
+    },
+    {
+     "n": 3,
+     "tag": "section",
+     "id": "systems",
+     "cls": "section g2 g2m",
+     "top": 1800,
+     "h": 1800,
+     "hScreens": 2,
+     "offGrid": 0,
+     "tiles": [
+      {
+       "file": "desktop-sec-03-a.jpg",
+       "scrollY": 1800
+      },
+      {
+       "file": "desktop-sec-03-b.jpg",
+       "scrollY": 2700
+      }
+     ]
+    },
+    {
+     "n": 4,
+     "tag": "section",
+     "id": "opening",
+     "cls": "section ground-inverse",
+     "top": 3600,
+     "h": 900,
+     "hScreens": 1,
+     "offGrid": 0,
+     "tiles": [
+      {
+       "file": "desktop-sec-04-a.jpg",
+       "scrollY": 3600
+      }
+     ]
+    },
+    {
+     "n": 5,
+     "tag": "section",
+     "id": "memory",
+     "cls": "section",
+     "top": 4500,
+     "h": 900,
+     "hScreens": 1,
+     "offGrid": 0,
+     "tiles": [
+      {
+       "file": "desktop-sec-05-a.jpg",
+       "scrollY": 4500
+      }
+     ]
+    },
+    {
+     "n": 6,
+     "tag": "section",
+     "id": "worlds",
+     "cls": "section is-live",
+     "top": 5400,
+     "h": 1800,
+     "hScreens": 2,
+     "offGrid": 0,
+     "tiles": [
+      {
+       "file": "desktop-sec-06-a.jpg",
+       "scrollY": 5400
+      },
+      {
+       "file": "desktop-sec-06-b.jpg",
+       "scrollY": 6300
+      }
+     ]
+    },
+    {
+     "n": 7,
+     "tag": "section",
+     "id": "harnesses",
+     "cls": "section",
+     "top": 7200,
+     "h": 900,
+     "hScreens": 1,
+     "offGrid": 0,
+     "tiles": [
+      {
+       "file": "desktop-sec-07-a.jpg",
+       "scrollY": 7200
+      }
+     ]
+    },
+    {
+     "n": 8,
+     "tag": "section",
+     "id": "questions",
+     "cls": "section",
+     "top": 8100,
+     "h": 900,
+     "hScreens": 1,
+     "offGrid": 0,
+     "tiles": [
+      {
+       "file": "desktop-sec-08-a.jpg",
+       "scrollY": 8100
+      }
+     ]
+    },
+    {
+     "n": 9,
+     "tag": "footer",
+     "id": "contact",
+     "cls": "footer closing footer--statement",
+     "top": 9000,
+     "h": 900,
+     "hScreens": 1,
+     "offGrid": 0,
+     "tiles": [
+      {
+       "file": "desktop-sec-09-a.jpg",
+       "scrollY": 9000
+      }
+     ]
+    }
+   ],
+   "consoleErrors": []
+  },
+  "mobile": {
+   "width": 390,
+   "height": 844,
+   "navH": 56,
+   "scrollHeight": 9879,
+   "screens": 11.7,
+   "sections": [
+    {
+     "n": 1,
+     "tag": "section",
+     "id": "",
+     "cls": "hero hero--centred is-still is-entered",
+     "top": 0,
+     "h": 844,
+     "hScreens": 1,
+     "offGrid": 0,
+     "tiles": [
+      {
+       "file": "mobile-sec-01-a.jpg",
+       "scrollY": 0
+      }
+     ]
+    },
+    {
+     "n": 2,
+     "tag": "section",
+     "id": "workspace",
+     "cls": "section",
+     "top": 844,
+     "h": 994,
+     "hScreens": 1.18,
+     "offGrid": 150,
+     "tiles": [
+      {
+       "file": "mobile-sec-02-a.jpg",
+       "scrollY": 844
+      },
+      {
+       "file": "mobile-sec-02-b.jpg",
+       "scrollY": 994
+      }
+     ]
+    },
+    {
+     "n": 3,
+     "tag": "section",
+     "id": "systems",
+     "cls": "section g2 g2m",
+     "top": 1838,
+     "h": 1750,
+     "hScreens": 2.07,
+     "offGrid": 62,
+     "tiles": [
+      {
+       "file": "mobile-sec-03-a.jpg",
+       "scrollY": 1838
+      },
+      {
+       "file": "mobile-sec-03-b.jpg",
+       "scrollY": 2682
+      },
+      {
+       "file": "mobile-sec-03-c.jpg",
+       "scrollY": 2744
+      }
+     ]
+    },
+    {
+     "n": 4,
+     "tag": "section",
+     "id": "opening",
+     "cls": "section ground-inverse",
+     "top": 3588,
+     "h": 844,
+     "hScreens": 1,
+     "offGrid": 0,
+     "tiles": [
+      {
+       "file": "mobile-sec-04-a.jpg",
+       "scrollY": 3588
+      }
+     ]
+    },
+    {
+     "n": 5,
+     "tag": "section",
+     "id": "worlds",
+     "cls": "section",
+     "top": 4432,
+     "h": 1370,
+     "hScreens": 1.62,
+     "offGrid": 526,
+     "tiles": [
+      {
+       "file": "mobile-sec-05-a.jpg",
+       "scrollY": 4432
+      },
+      {
+       "file": "mobile-sec-05-b.jpg",
+       "scrollY": 4958
+      }
+     ]
+    },
+    {
+     "n": 6,
+     "tag": "section",
+     "id": "memory",
+     "cls": "section",
+     "top": 5803,
+     "h": 1102,
+     "hScreens": 1.31,
+     "offGrid": 258,
+     "tiles": [
+      {
+       "file": "mobile-sec-06-a.jpg",
+       "scrollY": 5803
+      },
+      {
+       "file": "mobile-sec-06-b.jpg",
+       "scrollY": 6061
+      }
+     ]
+    },
+    {
+     "n": 7,
+     "tag": "section",
+     "id": "harnesses",
+     "cls": "section",
+     "top": 6905,
+     "h": 1153,
+     "hScreens": 1.37,
+     "offGrid": 309,
+     "tiles": [
+      {
+       "file": "mobile-sec-07-a.jpg",
+       "scrollY": 6905
+      },
+      {
+       "file": "mobile-sec-07-b.jpg",
+       "scrollY": 7214
+      }
+     ]
+    },
+    {
+     "n": 8,
+     "tag": "section",
+     "id": "questions",
+     "cls": "section",
+     "top": 8058,
+     "h": 858,
+     "hScreens": 1.02,
+     "offGrid": 14,
+     "tiles": [
+      {
+       "file": "mobile-sec-08-a.jpg",
+       "scrollY": 8058
+      },
+      {
+       "file": "mobile-sec-08-b.jpg",
+       "scrollY": 8072
+      }
+     ]
+    },
+    {
+     "n": 9,
+     "tag": "footer",
+     "id": "contact",
+     "cls": "footer closing footer--statement",
+     "top": 8916,
+     "h": 963,
+     "hScreens": 1.14,
+     "offGrid": 119,
+     "tiles": [
+      {
+       "file": "mobile-sec-09-a.jpg",
+       "scrollY": 8916
+      },
+      {
+       "file": "mobile-sec-09-b.jpg",
+       "scrollY": 9035
+      }
+     ]
+    }
+   ],
+   "consoleErrors": []
+  }
+ },
+ "at": "2026-11-13T19:57:39.289Z"
+}

@@ -1,99 +1,437 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-type="software" data-radius="sharp" data-ground="sage" data-buttons="tonal" data-motion>
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#060706">
-  <meta name="description" content="Stellar is a native Linux workspace for Claude Code and Kimi Code, with visible agent activity and human-reviewed workspace memory.">
-  <meta property="og:title" content="Stellar — Direct the work. Keep the knowledge.">
-  <meta property="og:description" content="One lead agent, visible delegation, and workspace memory you review before it stays.">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="page-type" content="software">
+  <meta name="site-kind" content="software">
+  <title>Stellar: agent workspace for developers</title>
+  <meta name="description" content="Direct Claude Code or Kimi Code in one native Linux workspace, with visible agent activity and memory you approve.">
   <meta property="og:type" content="website">
-  <meta property="og:image" content="https://karluiz.github.io/stellar-ide/assets/stellar-workspace.webp">
-  <title>Stellar — Agent workspace with reviewable memory</title>
+  <meta property="og:title" content="Stellar: agent workspace for developers">
+  <meta property="og:description" content="One native Linux workspace for agent runs, delegated work, and human-reviewed memory.">
+  <meta property="og:image" content="share.jpg">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" type="image/png" href="assets/stellar-mark.png">
-  <link rel="preload" href="assets/roboto-regular.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="preload" href="assets/roboto-medium.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="preload" href="assets/stellar-workspace.webp" as="image" type="image/webp">
+  <meta name="theme-color" content="#0f1f10">
+  <!-- <link rel="canonical" href="https://karluiz.github.io/stellar-ide/"> -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Funnel+Display:wght@400..700&family=Funnel+Sans:wght@400..600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/system.css">
+  <link rel="stylesheet" href="assets/ui/cards.css">
+  <link rel="stylesheet" href="assets/motion/motion.css">
+  <link rel="stylesheet" href="assets/backgrounds/backgrounds.css">
+  <link rel="stylesheet" href="assets/layout/layout.css">
+  <link rel="stylesheet" href="assets/icons/icon.css">
+  <link rel="stylesheet" href="assets/layout/demo.css">
+  <link rel="stylesheet" href="assets/ui/base.css">
+  <link rel="stylesheet" href="assets/ui/window/fragment.css">
+  <link rel="stylesheet" href="assets/ui/chat/fragment.css">
+  <link rel="stylesheet" href="assets/ui/pipeline-board/fragment.css">
+  <link rel="stylesheet" href="assets/ui/diff-review/fragment.css">
+  <link rel="stylesheet" href="assets/ui/search/fragment.css">
+  <link rel="stylesheet" href="assets/ui/code/fragment.css">
+  <link rel="stylesheet" href="assets/diagrams/diagram.css">
+  <style>
+    :root {
+      --p-bg: #0f1f10; --p-surface: #162a17; --p-ink: #ffffff; --p-muted: #9aa39a;
+      --p-accent: #c6f19d; --p-accent-ink: #0f1f10; --p-action: #c6f19d; --p-action-ink: #0f1f10;
+      --p-inv-bg: #ffffff; --p-inv-surface: #ecedec; --p-inv-ink: #0f1f10; --p-inv-muted: #606c60;
+      --p-inv-accent: #0f1f10; --p-inv-accent-ink: #ffffff; --p-inv-action: #0f1f10; --p-inv-action-ink: #ffffff;
+      --font-display: "Funnel Display", system-ui, sans-serif;
+      --font-text: "Funnel Sans", system-ui, sans-serif;
+      --font-mono: "DM Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+      --display-weight: 400;
+      --display-tracking: -0.03em;
+      --display-tracking-xl: -0.04em;
+      --ly-scale: 0.98;
+    }
+  </style>
   <link rel="stylesheet" href="styles.css">
+  <script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
+  <script src="assets/backgrounds/backgrounds.js"></script>
+  <script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
+  <link rel="modulepreload" href="assets/moments/moments.js">
+  <link rel="modulepreload" href="assets/moments/lib.js">
+  <link rel="modulepreload" href="assets/moments/liquid-type/moment.js">
 </head>
 <body>
-  <a class="skip-link" href="#main">Skip to content</a>
-
-  <header class="site-header">
-    <div class="shell header-inner">
-      <a class="brand" href="./" aria-label="Stellar home">
-        <img src="assets/stellar-mark.png" width="30" height="30" alt="">
-        <span>STELLAR</span>
-      </a>
-      <a class="text-link github-link" href="https://github.com/karluiz/stellar-ide">
-        GitHub
-        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
-          <path d="M5 11 11 5M5 5h6v6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-      </a>
+<!-- type: software; deal: centred hero, nav-centre, footer-statement, close-type, dark-band, tonal buttons, sharp radius, sage lit ground, client Stellar mark; forest-pale-lime echoes Earth while lime keeps source actions clear; real native opening capture in opening; liquid-type in worlds; flat section tokens and daylight card panels. -->
+  <header class="nav nav--centre">
+    <div class="wrap nav__bar">
+      <a class="skip-link" href="#top">Skip to content</a>
+      <a class="nav__logo" href="#top"><img src="assets/stellar-mark.png" width="28" height="28" loading="lazy" alt="">Stellar</a>
+      <nav class="nav__links" aria-label="Main">
+        <div class="nav__item"><a class="nav__link" href="#workspace" aria-current="page">Workspace</a></div>
+        <div class="nav__item">
+          <a class="nav__link" href="#systems">Systems <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+          <div class="nav__menu">
+            <div class="wrap grid">
+              <div class="menu-col span-3">
+                <p class="t-label">Agent instruments</p>
+                <a href="#systems-endurance">Endurance<span>Run multi-agent missions</span></a>
+                <a href="#systems-tesseract">Tesseract<span>Build native UI canvases</span></a>
+              </div>
+              <div class="menu-col span-3">
+                <p class="t-label">Workspace context</p>
+                <a href="#memory">Memory waits for your review<span>Review proposed episodes</span></a>
+                <a href="#worlds">Six worlds for your workspace<span>Choose an appearance</span></a>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="nav__item"><a class="nav__link" href="#worlds">Worlds</a></div>
+        <div class="nav__item"><a class="nav__link" href="#questions">Questions</a></div>
+      </nav>
+      <div class="nav__actions">
+        <a class="btn btn--primary" href="https://github.com/karluiz/stellar-ide">Get the source code</a>
+      </div>
+      <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
     </div>
   </header>
 
-  <main id="main">
-    <section class="hero shell" aria-labelledby="hero-title">
-      <div class="hero-copy">
-        <div>
-          <h1 id="hero-title">Direct the work.<br>Keep the knowledge.</h1>
-          <p class="lede">A native Linux workspace for Claude Code and Kimi Code—one lead agent, visible delegation, and memory you review before it stays.</p>
+  <main id="top">
+    <section class="hero hero--centred" data-enter aria-labelledby="hero-h">
+      <div class="wrap"><div class="hero-text">
+        <div class="hero__c">
+          <p class="hero-notice">2 agent harnesses · 6 visual worlds</p>
+          <h1 id="hero-h">Agent workspace for developers</h1>
+          <p class="hero__lead">Direct Claude Code or Kimi Code in one native Linux workspace, with visible agent activity and memory you approve.</p>
+          <div class="btn-row">
+            <a class="btn btn--primary" href="https://github.com/karluiz/stellar-ide">Get the source code<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+            <a class="btn btn--secondary" href="#workspace">See the workspace</a>
+          </div>
         </div>
-        <div class="hero-action">
-          <a class="button" href="https://github.com/karluiz/stellar-ide">
-            Explore the repository
-            <svg viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true">
-              <path d="M4 10h11M11 5l5 5-5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-          </a>
+        <div class="hero__window" role="img" aria-label="Stellar directing an authentication review with two delegated agents">
+          <div class="ly-piece d-win d-win--dark" aria-hidden="true">
+            <div class="d-win__bar"><span class="d-win__dots"><i></i><i></i><i></i></span><span><b>Stellar</b> · Authentication boundary</span><span class="sp"></span><span>Claude Code · Active</span></div>
+            <div class="d-win__body">
+              <div class="inbox">
+                <div class="q">Recent chats</div>
+                <div class="t is-on"><img src="assets/stellar-mark.png" width="24" height="24" loading="lazy" alt=""><b>Authentication</b><time>Build</time><span>Token expiry review</span></div>
+                <div class="t"><img src="assets/stellar-mark.png" width="24" height="24" loading="lazy" alt=""><b>Wiki decision</b><time>Review</time><span>Session validator decision</span></div>
+                <div class="t"><img src="assets/stellar-mark.png" width="24" height="24" loading="lazy" alt=""><b>Regression check</b><time>Ask</time><span>Token expiry test coverage</span></div>
+              </div>
+              <div class="convo">
+                <div class="d-chat" data-ly-steps="900">
+                  <div class="d-msg d-msg--me">Trace token expiry across the API and core repositories, then record the decision in the wiki.</div>
+                  <div class="d-tool" data-step>Inspecting the shared session validator</div>
+                  <div class="d-msg d-msg--bot" data-step>I found the expiry check in the shared session validator. Two agents are reviewing the change and its regressions.</div>
+                  <div class="acts" data-step><span>2 subagents</span><span>Review queued</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
-      </div>
-
-      <figure class="product-shot">
-        <img src="assets/stellar-workspace.webp" width="1600" height="975" alt="Stellar workspace showing a lead conversation, two delegated reviews, and a proposed Wiki update awaiting review" fetchpriority="high">
-        <figcaption>Actual Stellar interface · demonstration workspace</figcaption>
-      </figure>
+      </div></div>
     </section>
 
-    <section class="workflow shell" aria-labelledby="workflow-title">
-      <div class="workflow-intro">
-        <h2 id="workflow-title">From prompt to durable context.</h2>
-        <p>The filesystem stays the source of truth. Stellar makes agent work and its lasting knowledge visible along the way.</p>
+    <section class="section" id="workspace" aria-labelledby="workspace-h" style="--h:1">
+      <div class="wrap">
+        <div class="grid grid--top">
+          <div class="section-head span-5"><h2 id="workspace-h">Every agent run in one workspace</h2></div>
+          <div class="span-6 start-7"><p>Choose a harness, follow delegated work, and review the resulting code and knowledge changes.</p><a class="link" href="#memory">See the review flow</a></div>
+        </div>
+        <div class="ui app" role="img" aria-label="Stellar workspace with recent chats, an open authentication run, and a Wiki review proposal" data-ui-pause-host>
+          <div class="app__pane app__pane--list">
+            <div class="ui ui-panel ui-win" data-ui="window" data-open="Active" data-work="Running" data-done="Complete">
+              <div class="ui-win__bar">
+                <span class="ui-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span class="ui-win__crumb">Stellar <i>/</i> <b>Recent chats</b></span>
+                <span class="ui-spacer"></span><span class="ui-win__search">Search</span>
+              </div>
+              <div class="ui-win__body">
+                <nav class="ui-win__side" aria-hidden="true">
+                  <span class="ui-win__nav is-on">Chats</span><span class="ui-win__nav">Files</span><span class="ui-win__nav">Agents</span><span class="ui-win__nav">Review</span>
+                  <span class="ui-win__label">Workspace</span><span class="ui-win__nav">Knowledge</span><span class="ui-win__nav">Worktrees</span>
+                </nav>
+                <div class="ui-win__main">
+                  <div class="ui-win__cols" aria-hidden="true"><span>Agent</span><span>Conversation</span><span>Mode</span><span>State</span></div>
+                  <ul class="ui-win__rows">
+                    <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="1">OR</span><span class="ui-win__who">Orchestrator</span><span class="ui-win__sub">Authentication boundary</span><span class="ui-win__st" data-st>Build</span><span class="ui-win__age">Active</span></li>
+                    <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="3">WC</span><span class="ui-win__who">Wiki curator</span><span class="ui-win__sub">Session decision record</span><span class="ui-win__st" data-st>Review</span><span class="ui-win__age">Ready</span></li>
+                    <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="4">CR</span><span class="ui-win__who">Code reviewer</span><span class="ui-win__sub">Token expiry regression</span><span class="ui-win__st" data-st>Review</span><span class="ui-win__age">Done</span></li>
+                    <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="2">OR</span><span class="ui-win__who">Orchestrator</span><span class="ui-win__sub">Session validator</span><span class="ui-win__st" data-st>Ask</span><span class="ui-win__age">Done</span></li>
+                    <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="5">WC</span><span class="ui-win__who">Wiki curator</span><span class="ui-win__sub">Knowledge proposal</span><span class="ui-win__st" data-st>Review</span><span class="ui-win__age">Ready</span></li>
+                    <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="3">OR</span><span class="ui-win__who">Orchestrator</span><span class="ui-win__sub">Mission recovery</span><span class="ui-win__st" data-st>Build</span><span class="ui-win__age">Done</span></li>
+                    <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="1">OR</span><span class="ui-win__who">Orchestrator</span><span class="ui-win__sub">Tesseract canvas</span><span class="ui-win__st" data-st>Build</span><span class="ui-win__age">Done</span></li>
+                    <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="4">OR</span><span class="ui-win__who">Orchestrator</span><span class="ui-win__sub">Prompt recall</span><span class="ui-win__st" data-st>Ask</span><span class="ui-win__age">Done</span></li>
+                    <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="2">CR</span><span class="ui-win__who">Code reviewer</span><span class="ui-win__sub">Worktree review</span><span class="ui-win__st" data-st>Review</span><span class="ui-win__age">Done</span></li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="app__pane app__pane--open" data-ui-loop>
+            <div class="ui ui-panel ui-chat" data-ui="chat">
+              <div class="ui-head"><span class="ui-agent" aria-hidden="true"></span><div class="ui-title">Orchestrator</div><span class="ui-chat__online">Connected</span><span class="ui-spacer"></span><span class="ui-chat__tool">Claude Code</span></div>
+              <div class="ui-chat__body">
+                <div class="ui-chat__day">Authentication boundary · Build mode</div>
+                <div class="ui-msg ui-msg--me" data-chat-q><span class="ui-msg__text">Trace token expiry across the API and core repositories, then record the decision in the wiki.</span></div>
+                <div class="ui-msg ui-msg--bot" data-chat-a><span class="ui-agent ui-msg__av" aria-hidden="true"></span><span class="ui-msg__col"><span class="ui-chat__answer">I found the expiry check in the shared session validator. I’m delegating a focused review and regression check before proposing a change.</span><span class="ui-chat__srcs"><span class="ui-chat__src">session_validator.cpp</span><span class="ui-chat__src">2 subagents</span></span></span></div>
+                <div class="run-review">
+                  <div><span>Code reviewer</span><b>Inspect the session boundary</b><em>Complete</em></div>
+                  <div><span>Test runner</span><b>Check token expiry regressions</b><em>Complete</em></div>
+                </div>
+                <div class="run-proposal"><span>Wiki review ready</span><b>Session expiry decision and regression evidence</b><p>One episode and two Markdown edits await your review.</p><strong>Review proposed edits</strong></div>
+              </div>
+              <div class="ui-chat__input"><span class="ui-chat__ph">Describe a task · @ files · / skills</span><span class="ui-chat__send" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M8 13V3.5M3.8 7.5 8 3.3l4.2 4.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+            </div>
+          </div>
+        </div>
       </div>
-      <ol class="steps">
-        <li>
-          <h3>Direct one lead</h3>
-          <p>Choose Claude Code or Kimi Code, then Build, Ask, or Review without manually coordinating the session.</p>
-        </li>
-        <li>
-          <h3>See the work</h3>
-          <p>Follow concise tool activity and delegated missions while the conversation stays readable.</p>
-        </li>
-        <li>
-          <h3>Review what remains</h3>
-          <p>Accept or discard proposed Markdown and graph memory before it becomes part of the workspace.</p>
-        </li>
-      </ol>
     </section>
 
-    <section class="closing shell" aria-labelledby="closing-title">
-      <h2 id="closing-title">Agent work, with a memory you can inspect.</h2>
-      <a class="button" href="https://github.com/karluiz/stellar-ide">
-        Open Stellar on GitHub
-        <svg viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true">
-          <path d="M4 10h11M11 5l5 5-5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-      </a>
+    <section class="section g2 g2m" id="systems" aria-labelledby="systems-h" style="--h:2;--hm:2">
+      <div class="wrap">
+        <div class="group">
+          <div class="section-head"><h2 id="systems-h">Agent systems</h2></div>
+          <div class="grid">
+            <article class="card card--row span-6" id="systems-endurance">
+              <h3>Endurance workspace canvas</h3>
+              <p>One YAML mission defines dependencies, approvals, retries, and isolated worktrees.</p>
+              <div class="panel panel--flush">
+                <div class="stage"><div class="at-corner fit" style="--fit-max:680px;--ax:32px;--ay:40px;--m-cycle:3.2s" data-ui-still>
+                  <div class="ui ui-panel ui-pipe" data-ui="pipeline-board">
+                    <div class="ui-pipe__head"><span class="ui-pipe__repo">endurance</span><i class="ui-pipe__slash">/</i><code class="ui-pipe__ref">mission-1</code><span class="ui-spacer"></span><span class="ui-chip ui-chip--ink ui-chip--live ui-pipe__chip" data-pipe-chip data-done="Verified">Research</span></div>
+                    <div class="ui-pipe__commit"><span class="ui-avatar" data-tone="4">YM</span><span class="ui-pipe__msg">Ship with confidence</span><code class="ui-pipe__sha">YAML</code></div>
+                    <ol class="ui-pipe__steps">
+                      <li class="ui-pipe__step is-run" data-step="research" style="--k:.6"><span class="ui-pipe__ico"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-pipe__name"><span class="ui-pipe__tool"><img data-icon="si:kimi" src="assets/icons/kimi.svg" alt="" width="16" height="16" loading="lazy"></span><span class="ui-pipe__nm">Research</span></span><code class="ui-pipe__cmd">mode: ask</code><span class="ui-pipe__time">Done</span><span class="ui-pipe__bar"><i></i></span></li>
+                      <li class="ui-pipe__step" data-step="review"><span class="ui-pipe__ico"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-pipe__name"><span class="ui-pipe__tool"><img data-icon="claude-code" src="assets/icons/claude-code.svg" alt="" width="16" height="16" loading="lazy"></span><span class="ui-pipe__nm">Review</span></span><code class="ui-pipe__cmd">mode: review</code><span class="ui-pipe__time">Done</span><span class="ui-pipe__bar"><i></i></span></li>
+                      <li class="ui-pipe__step" data-step="approval"><span class="ui-pipe__ico"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-pipe__name"><span class="ui-pipe__tool"><img data-icon="ui:user-check" src="assets/icons/ui-user-check.svg" alt="" width="16" height="16" loading="lazy"></span><span class="ui-pipe__nm">Approval</span></span><code class="ui-pipe__cmd">human gate</code><span class="ui-pipe__time">Waiting</span><span class="ui-pipe__bar"><i></i></span></li>
+                      <li class="ui-pipe__step" data-step="implement"><span class="ui-pipe__ico"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-pipe__name"><span class="ui-pipe__tool"><img data-icon="si:kimi" src="assets/icons/kimi.svg" alt="" width="16" height="16" loading="lazy"></span><span class="ui-pipe__nm">Implement</span></span><code class="ui-pipe__cmd">mode: build</code><span class="ui-pipe__time">Queued</span><span class="ui-pipe__bar"><i></i></span></li>
+                      <li class="ui-pipe__step" data-step="verify"><span class="ui-pipe__ico"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-pipe__name"><span class="ui-pipe__tool"><img data-icon="claude-code" src="assets/icons/claude-code.svg" alt="" width="16" height="16" loading="lazy"></span><span class="ui-pipe__nm">Verify</span></span><code class="ui-pipe__cmd">mode: review</code><span class="ui-pipe__time">Queued</span><span class="ui-pipe__bar"><i></i></span></li>
+                    </ol>
+                    <div class="ui-pipe__log" aria-hidden="true"><span class="ui-pipe__line" data-step="research">Research implementation context</span><span class="ui-pipe__line" data-step="review">Identify material risks</span><span class="ui-pipe__line is-on" data-step="approval">Approve implementation after review</span><span class="ui-pipe__line" data-step="implement">Implement the approved task</span><span class="ui-pipe__line" data-step="verify">Review verification evidence</span></div>
+                  </div>
+                </div></div>
+              </div>
+            </article>
+            <article class="card card--row span-6" id="systems-tesseract">
+              <h3>Tesseract native UI</h3>
+              <p>The agent writes one JSON document; you select and refine the result directly.</p>
+              <div class="panel panel--flush">
+                <div class="stage"><div class="at-corner fit" style="--fit-max:480px;--ax:32px;--ay:40px" data-ui-still>
+                  <div class="ui ui-panel ui-code" data-ui="code">
+                    <div class="ui-code__tabs"><span class="ui-code__tab is-on"><i class="ui-code__lang">{ }</i>tesseract.json</span><span class="ui-spacer"></span><span class="ui-chip ui-chip--plain ui-code__chip" data-code-chip>Build</span></div>
+                    <pre class="ui-code__pre"><code><span class="ui-code__ln" data-n="1">{</span>
+<span class="ui-code__ln" data-n="2">  <span class="s">"version"</span>: <span class="n">1</span>,</span>
+<span class="ui-code__ln" data-n="3">  <span class="s">"frames"</span>: [{</span>
+<span class="ui-code__ln" data-n="4">    <span class="s">"id"</span>: <span class="s">"mission-control"</span>,</span>
+<span class="ui-code__ln is-mark" data-n="5">    <span class="s">"type"</span>: <span class="s">"frame"</span>,</span>
+<span class="ui-code__ln" data-n="6">    <span class="s">"layout"</span>: <span class="s">"vertical"</span>,</span>
+<span class="ui-code__ln" data-n="7">    <span class="s">"padding"</span>: <span class="n">24</span>,</span>
+<span class="ui-code__ln" data-n="8">    <span class="s">"children"</span>: [</span>
+<span class="ui-code__ln" data-n="9">      { <span class="s">"type"</span>: <span class="s">"text"</span>,</span>
+<span class="ui-code__ln" data-n="10">        <span class="s">"text"</span>: <span class="s">"Mission control"</span> }</span>
+<span class="ui-code__ln" data-n="11">    ]</span>
+<span class="ui-code__ln" data-n="12">  }]</span>
+<span class="ui-code__ln" data-n="13">}</span></code></pre>
+                    <div class="ui-code__hint" data-code-hint><span class="ui-dot"></span><span data-code-text>mission-control selected · 1 root frame</span></div>
+                  </div>
+                </div></div>
+              </div>
+            </article>
+          </div>
+        </div>
+        <div class="grid">
+          <article class="card card--row span-6" id="systems-review">
+            <h3>Review checkpoints</h3>
+            <p>Read diffs, rerun checks, and restore selected changes with their checkpoints.</p>
+            <div class="panel panel--flush">
+              <div class="stage"><div class="at-corner fit" style="--fit-max:480px;--ax:32px;--ay:40px" data-ui-still>
+                <div class="ui ui-panel ui-diff" data-ui="diff-review">
+                  <div class="ui-diff__head"><span class="ui-diff__tool"><img data-icon="file:file-type-cpp" src="assets/icons/cpp.svg" width="20" height="20" loading="lazy" alt=""></span><span class="ui-diff__repo">stellar-ide</span><i class="ui-diff__slash">/</i><span class="ui-diff__path"><span class="ui-diff__dir">src/</span><b>session.cpp</b></span><span class="ui-spacer"></span><span class="ui-diff__stat"><b class="is-add">+2</b><b class="is-del">−1</b></span></div>
+                  <div class="ui-diff__hunk"><span>@@ -42,7 +42,8 @@</span><em class="ui-diff__sig">bool session_valid() {</em></div>
+                  <div class="ui-diff__lines">
+                    <div class="ui-diff__ln"><i>42</i><i>42</i><span class="ui-diff__code"><span class="k">const</span> now = <span class="f">utc_now</span>();</span></div>
+                    <div class="ui-diff__ln is-del"><i>43</i><i></i><span class="ui-diff__code"><span class="k">return</span> token.expiry &gt; now;</span></div>
+                    <div class="ui-diff__ln is-target" data-diff-target><i>44</i><i>44</i><span class="ui-diff__code"><span class="k">return</span> token.expiry &gt;= now;</span></div>
+
+                    <div class="ui-diff__thread"><div class="ui-diff__by"><span class="ui-avatar" data-tone="4">CR</span><span class="ui-diff__name">Code reviewer</span><span class="ui-spacer"></span><span class="ui-diff__act" data-diff-act><button class="ui-btn ui-btn--sm ui-diff__apply" type="button" tabindex="-1" data-diff-apply><span class="ui-diff__lbl">Apply suggestion</span></button><span class="ui-chip ui-diff__done">Applied</span></span></div><div class="ui-diff__msg">Reject revoked tokens at the same boundary.</div></div>
+                    <div class="ui-diff__ln is-add"><i></i><i>45</i><span class="ui-diff__code"><span class="f">record_check</span>(<span class="s">"expiry-regression"</span>);</span></div>
+                    <div class="ui-diff__ln"><i>45</i><i>46</i><span class="ui-diff__code">}</span></div>
+                    <div class="ui-diff__ln"><i>46</i><i>47</i><span class="ui-diff__code"></span></div>
+                    <div class="ui-diff__ln"><i>47</i><i>48</i><span class="ui-diff__code"><span class="k">void</span> <span class="f">verify_session</span>() {</span></div>
+                  </div>
+                </div>
+              </div></div>
+            </div>
+          </article>
+          <article class="card card--row span-6" id="systems-recall">
+            <h3>Recall workspace history</h3>
+            <p>Pin and search workspace-local prompts without a network recommendation.</p>
+            <div class="panel panel--flush">
+              <div class="stage"><div class="at-rise fit to-edge" style="--fit-max:400px;--ax:max(24px,50% - 200px);--ay:48px;--ay-sm:24px" data-ui-still>
+                <div class="ui ui-panel ui-search" data-ui="search">
+                  <div class="ui-search__field"><svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg><span class="ui-search__q"><span data-search-q>token expiry</span></span><kbd class="ui-search__kbd">Ctrl R</kbd></div>
+                  <div class="ui-search__group">Pinned prompts</div>
+                  <ul class="ui-search__list" data-search-list>
+                    <li class="ui-search__row is-sel"><span class="ui-search__t">Trace <b>token expiry</b> across repositories</span><span class="ui-search__m">8 uses</span></li>
+                    <li class="ui-search__row"><span class="ui-search__t">Run <b>token expiry</b> regression checks</span><span class="ui-search__m">5 uses</span></li>
+                    <li class="ui-search__row"><span class="ui-search__t">Record the <b>token expiry</b> decision</span><span class="ui-search__m">3 uses</span></li>
+                  </ul>
+                  <div class="ui-search__foot"><span><kbd>↑</kbd><kbd>↓</kbd> to move</span><span><kbd>Enter</kbd> to restore</span></div>
+                </div>
+              </div></div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section ground-inverse" id="opening" aria-labelledby="opening-h" style="--h:1">
+      <div class="wrap">
+        <div class="grid grid--top">
+          <div class="span-5">
+            <div class="section-head"><h2 id="opening-h">Gargantua workspace theme</h2></div>
+            <p class="t-lead">The first launch pairs Dylan Thomas’s complete six-stanza poem with a procedural black hole and an original local instrumental score.</p>
+            <a class="link" href="https://github.com/karluiz/stellar-ide/blob/main/src/app.cpp">Read the opening implementation</a>
+          </div>
+          <figure class="frame frame--split frame--photo opening-visual span-6 start-7" data-visual>
+            <img class="frame__img" src="assets/stellar-opening-1600.webp" srcset="assets/stellar-opening-800.webp 800w, assets/stellar-opening-1600.webp 1600w, assets/stellar-opening.webp 2266w" sizes="(max-width: 639px) 342px, (max-width: 1023px) calc(100vw - 96px), 628px" width="2266" height="2275" alt="Stellar’s first-launch scene with Dylan Thomas’s poem beside the procedural Gargantua black hole" loading="lazy">
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="section g2 g2m" id="worlds" aria-labelledby="worlds-h" style="--h:2;--hm:2">
+      <div class="wrap">
+        <div class="group">
+          <div class="section-head" data-moment="liquid-type"><h2 class="mo-lt__type" id="worlds-h">Six worlds for your workspace</h2><p>Each world includes Dark, Light, and Glass finishes.</p></div>
+          <figure class="frame frame--photo world-shot"><img class="frame__img" src="assets/stellar-workspace.webp" srcset="assets/stellar-workspace-800.webp 800w, assets/stellar-workspace.webp 1600w" sizes="(max-width: 639px) 700px, (max-width: 1023px) calc(100vw - 96px), 1280px" width="1600" height="975" alt="Stellar workspace with a lead conversation, delegated reviews, and a proposed Wiki update" loading="lazy"></figure>
+        </div>
+        <div class="world-directory">
+          <p>Six appearance families, each with Dark, Light, and Glass finishes. <a class="link" href="https://github.com/karluiz/stellar-ide/tree/main/ui/themes">See the theme files</a></p>
+          <div class="grid world-grid">
+            <article class="world-card span-4" style="--w-bg:#071c18;--w-panel:#12372f;--w-ink:#e8f4ed;--w-accent:#70d6b0">
+              <h3>Earth workspace</h3><p>Forest surfaces and botanical green.</p>
+              <div class="world-preview" aria-hidden="true"><div class="world-preview__bar"><span>Stellar</span><i></i></div><div class="world-preview__body"><span></span><div><b>Authentication boundary</b><em>2 agents running</em></div></div></div>
+            </article>
+            <article class="world-card span-4" style="--w-bg:#071a26;--w-panel:#102f40;--w-ink:#e4f4f7;--w-accent:#6fe7f2">
+              <h3>Miller workspace</h3><p>Ocean surfaces and glacial cyan.</p>
+              <div class="world-preview" aria-hidden="true"><div class="world-preview__bar"><span>Stellar</span><i></i></div><div class="world-preview__body"><span></span><div><b>Authentication boundary</b><em>2 agents running</em></div></div></div>
+            </article>
+            <article class="world-card span-4" style="--w-bg:#111c25;--w-panel:#20333f;--w-ink:#edf3f5;--w-accent:#7fc7de">
+              <h3>Mann workspace</h3><p>Ice surfaces and pale blue.</p>
+              <div class="world-preview" aria-hidden="true"><div class="world-preview__bar"><span>Stellar</span><i></i></div><div class="world-preview__body"><span></span><div><b>Authentication boundary</b><em>2 agents running</em></div></div></div>
+            </article>
+            <article class="world-card span-4" style="--w-bg:#211711;--w-panel:#3b2a1e;--w-ink:#f5ede4;--w-accent:#e0a06b">
+              <h3>Edmunds workspace</h3><p>Umber surfaces and earthen orange.</p>
+              <div class="world-preview" aria-hidden="true"><div class="world-preview__bar"><span>Stellar</span><i></i></div><div class="world-preview__body"><span></span><div><b>Authentication boundary</b><em>2 agents running</em></div></div></div>
+            </article>
+            <article class="world-card span-4" style="--w-bg:#1c140b;--w-panel:#382814;--w-ink:#f7efdf;--w-accent:#f2b35d">
+              <h3>Gargantua workspace</h3><p>Near-black surfaces and accretion amber.</p>
+              <div class="world-preview" aria-hidden="true"><div class="world-preview__bar"><span>Stellar</span><i></i></div><div class="world-preview__body"><span></span><div><b>Authentication boundary</b><em>2 agents running</em></div></div></div>
+            </article>
+            <article class="world-card span-4" style="--w-bg:#151719;--w-panel:#272c31;--w-ink:#edf0f3;--w-accent:#4c9aff">
+              <h3>Wormhole workspace</h3><p>Graphite surfaces and neutral blue.</p>
+              <div class="world-preview" aria-hidden="true"><div class="world-preview__bar"><span>Stellar</span><i></i></div><div class="world-preview__body"><span></span><div><b>Authentication boundary</b><em>2 agents running</em></div></div></div>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="memory" aria-labelledby="memory-h" style="--h:1;--hm:1">
+      <div class="wrap">
+        <div class="grid grid--top">
+          <div class="span-5">
+            <div class="section-head"><h2 id="memory-h">Memory waits for your review</h2></div>
+            <p class="t-lead">Completed runs stage episodes and wiki edits. Accept them to add context to Memory Universe.</p>
+            <a class="link" href="https://github.com/karluiz/stellar-ide/blob/main/wiki/graph.jsonl">Read the knowledge model</a>
+          </div>
+          <div class="frame frame--split span-6 start-7">
+            <div class="memory-flow" role="img" aria-label="A completed run stages an episode for your review before accepted memory enters Memory Universe">
+              <div class="memory-node"><img src="assets/icons/ui-play.svg" width="20" height="20" alt="" loading="lazy"><span><b>Run complete</b><small>1 bounded episode</small></span></div>
+              <div class="memory-node"><img src="assets/icons/ui-file-text.svg" width="20" height="20" alt="" loading="lazy"><span><b>Staged edits</b><small>Markdown and JSONL await review</small></span></div>
+              <div class="memory-node"><img src="assets/icons/ui-user.svg" width="20" height="20" alt="" loading="lazy"><span><b>Your review</b><small>Accept or discard the proposal</small></span></div>
+              <div class="memory-branches">
+                <div class="memory-node is-accepted"><img src="assets/icons/ui-check.svg" width="20" height="20" alt="" loading="lazy"><span><b>Memory Universe</b><small>Accepted context</small></span></div>
+                <div class="memory-node"><img src="assets/icons/ui-x.svg" width="20" height="20" alt="" loading="lazy"><span><b>Discarded</b><small>No persistent memory</small></span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="harnesses" aria-labelledby="harnesses-h" style="--h:1;--hm:1">
+      <div class="wrap">
+        <div class="grid grid--top">
+          <div class="span-5">
+            <div class="section-head"><h2 id="harnesses-h">Agent definitions</h2></div>
+            <p class="t-lead">Claude Code and Kimi Code share <code>.agents/agents/</code>. Stellar adapts the definitions for each harness.</p>
+            <a class="link" href="https://github.com/karluiz/stellar-ide/tree/main/.agents/agents">See agent files</a>
+          </div>
+          <div class="panel span-6 start-7 harness-panel">
+            <div class="harness-flow" role="img" aria-label="Claude Code and Kimi Code share Stellar agent definitions in Markdown and workspace knowledge in JSONL">
+              <div class="harness-node harness-node--claude"><img src="assets/icons/claude-code.svg" width="32" height="32" alt="" loading="lazy"><span>Claude Code</span></div>
+              <div class="harness-node harness-node--kimi"><img src="assets/icons/kimi.svg" width="32" height="32" alt="" loading="lazy"><span>Kimi Code</span></div>
+              <div class="harness-core"><img src="assets/icons/ui-bot.svg" width="28" height="28" loading="lazy" alt=""><strong>Stellar</strong></div>
+              <div class="harness-node harness-node--markdown"><img src="assets/icons/md.svg" width="32" height="32" alt="" loading="lazy"><span>Agent Markdown</span></div>
+              <div class="harness-node harness-node--json"><img src="assets/icons/json.svg" width="32" height="32" alt="" loading="lazy"><span>Wiki JSONL</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="questions" aria-labelledby="questions-h" style="--h:1;--hm:1">
+      <div class="wrap">
+        <div class="grid grid--top">
+          <div class="span-5">
+            <div class="section-head"><h2 id="questions-h">Questions</h2><p>Initial target: Linux/X11. The filesystem holds agents and knowledge.</p></div>
+            <div class="question-icons" aria-label="Supported harnesses and workspace formats">
+              <span class="ic-tile"><img src="assets/icons/claude-code.svg" width="32" height="32" alt="Claude Code" loading="lazy"></span>
+              <span class="ic-tile"><img src="assets/icons/kimi.svg" width="32" height="32" alt="Kimi Code" loading="lazy"></span>
+              <span class="ic-tile"><img src="assets/icons/md.svg" width="32" height="32" alt="Markdown" loading="lazy"></span>
+              <span class="ic-tile"><img src="assets/icons/json.svg" width="32" height="32" alt="JSONL" loading="lazy"></span>
+            </div>
+            <ul class="rows storage-tree" role="img" aria-label="Workspace agent definitions, mission files, and reviewed knowledge stored as text files">
+              <li><span class="rows__name">.agents/agents/</span><span class="rows__value">Markdown</span></li>
+              <li><span class="rows__name">orchestrator.md</span><span class="rows__value">Lead agent</span></li>
+              <li><span class="rows__name">code-reviewer.md</span><span class="rows__value">Review agent</span></li>
+              <li><span class="rows__name">wiki-curator.md</span><span class="rows__value">Knowledge agent</span></li>
+              <li><span class="rows__name">endurance/</span><span class="rows__value">YAML</span></li>
+              <li><span class="rows__name">mission-1.yaml</span><span class="rows__value">5 steps</span></li>
+              <li><span class="rows__name">wiki/</span><span class="rows__value">Workspace</span></li>
+              <li><span class="rows__name">graph.jsonl</span><span class="rows__value">Reviewed memory</span></li>
+            </ul>
+          </div>
+          <div class="faq span-6 start-7">
+            <div class="faq__item"><h3>Agent harnesses</h3><p>Claude Code and Kimi Code. Each supplies its own authentication, tools, and sessions.</p></div>
+            <div class="faq__item"><h3>Memory review</h3><p>Episodes and wiki edits enter persistent memory only after you accept them.</p></div>
+            <div class="faq__item"><h3>Source-code tools</h3><p>Stellar does not provide a full source-code IDE, Git client, or terminal emulator.</p></div>
+            <div class="faq__item"><h3>Workspace storage</h3><p>Agents live in <code>.agents/agents/</code>. Reviewed knowledge lives in <code>wiki/graph.jsonl</code>.</p></div>
+          </div>
+        </div>
+      </div>
     </section>
   </main>
 
-  <footer class="site-footer">
-    <div class="shell footer-inner">
-      <span>Stellar · Native desktop workspace</span>
-      <a class="text-link" href="https://github.com/karluiz">Built by karluiz</a>
+  <footer class="footer closing footer--statement" id="contact" aria-labelledby="close-h">
+    <div class="wrap">
+      <div class="closing__cta close--type">
+        <div class="section-head"><h2 id="close-h">Get the source code</h2><p>Native Linux workspace for Claude Code and Kimi Code.</p></div>
+        <a class="btn btn--primary btn--xl btn--wide" href="https://github.com/karluiz/stellar-ide">Get the source code<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+      </div>
+      <div class="closing__links">
+        <div class="grid">
+          <div class="span-4 stack-4"><a class="nav__logo" href="#top"><img src="assets/stellar-mark.png" width="28" height="28" loading="lazy" alt="">Stellar</a><p class="footer__lede">Agent workspace for developers</p><p class="t-small">Linux/X11 · Claude Code · Kimi Code</p></div>
+          <div class="span-2 start-7 footer__col"><h3>Workspace</h3><ul><li><a href="#workspace">Agent runs</a></li><li><a href="#memory">Memory</a></li></ul></div>
+          <div class="span-2 footer__col"><h3>Systems</h3><ul><li><a href="#systems-endurance">Endurance</a></li><li><a href="#systems-tesseract">Tesseract</a></li></ul></div>
+          <div class="span-2 footer__col"><h3>Stellar</h3><ul><li><a href="#worlds">Worlds</a></li><li><a href="#questions">Questions</a></li></ul></div>
+        </div>
+        <div class="footer__legal"><span>© 2026 Stellar</span><span>Logo trademarks</span></div>
+      </div>
     </div>
   </footer>
+  <nav class="actionbar" aria-label="Quick actions"><a class="btn btn--primary" href="https://github.com/karluiz/stellar-ide">Get the source code</a></nav>
+  <script type="module" src="assets/system.js"></script>
+  <script type="module" src="assets/motion/motion.js"></script>
+  <script type="module" src="assets/layout/layout.js"></script>
+  <script type="module" src="assets/diagrams/mount.js"></script>
 </body>
 </html>
