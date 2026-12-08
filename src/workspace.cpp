@@ -16,6 +16,7 @@ namespace {
 constexpr const char* orchestrator_agent = R"AGENT(---
 name: orchestrator
 description: Lead agent for workspace tasks and coordinated implementation
+orchestrator: true
 ---
 You are the lead agent for this multi-repository workspace. Understand the requested outcome before acting. Delegate focused investigation or independent work to subagents when it improves the result, and integrate their findings yourself. Keep changes inside the workspace. Do not edit wiki/ as part of the implementation; a separate wiki curator will propose knowledge updates for human review. Use stellar-ide-knowledge for typed graph context and staged writes; never edit wiki/graph.jsonl directly.
 )AGENT";
@@ -154,6 +155,56 @@ std::vector<fs::path> Workspace::repositories() const {
     return result;
 }
 
+std::vector<AgentCompletion> agent_completions(const std::string& content, int line, const std::string& head) {
+    std::vector<std::string> lines;
+    std::istringstream input(content);
+    for (std::string text; std::getline(input, text);) lines.push_back(text);
+    // Only inside the attributes: after the opening --- and before the closing one.
+    if (line < 1 || lines.empty() || trim(lines[0]) != "---") return {};
+    for (int index = 1; index < line && index < static_cast<int>(lines.size()); ++index) {
+        if (trim(lines[index]) == "---") return {};
+    }
+    const auto colon = head.find(':');
+    if (colon == std::string::npos) {
+        if (!trim(head).empty()) return {};
+        std::vector<AgentCompletion> keys = {
+            {"name: ", "how the agent is called"},
+            {"description: ", "when to use it, in one line"},
+            {"tools: ", "what it may use · leave out to allow all"},
+            {"disallowedTools: ", "everything except these"},
+            {"orchestrator: true", "team lead · may delegate to the other agents"},
+        };
+        std::vector<AgentCompletion> missing;
+        for (const auto& key : keys) {
+            const auto name = key.text.substr(0, key.text.find(':') + 1);
+            bool present = false;
+            for (int index = 1; index < static_cast<int>(lines.size()) && trim(lines[index]) != "---"; ++index) {
+                if (index != line && lines[index].rfind(name, 0) == 0) present = true;
+            }
+            if (!present) missing.push_back(key);
+        }
+        return missing;
+    }
+    const auto key = trim(head.substr(0, colon));
+    if (key == "orchestrator") {
+        return {{"true", "team lead · may delegate to the other agents"}, {"false", "works alone"}};
+    }
+    if (key == "tools" || key == "disallowedTools") {
+        const std::vector<AgentCompletion> tools = {
+            {"Read", "read files"}, {"Grep", "search file contents"}, {"Glob", "find files by name"},
+            {"Edit", "change files"}, {"Write", "create files"}, {"Bash", "run commands"},
+            {"WebFetch", "read a web page"}, {"WebSearch", "search the web"}, {"Task", "delegate to another agent"},
+        };
+        std::vector<AgentCompletion> unused;
+        const auto listed = head.substr(colon + 1);
+        for (const auto& tool : tools) {
+            if (listed.find(tool.text) == std::string::npos) unused.push_back(tool);
+        }
+        return unused;
+    }
+    return {};
+}
+
 std::vector<AgentDefinition> Workspace::agents() const {
     std::vector<AgentDefinition> result;
     std::error_code error;
@@ -165,6 +216,9 @@ std::vector<AgentDefinition> Workspace::agents() const {
         agent.name = frontmatter_value(agent.content, "name");
         if (agent.name.empty()) agent.name = agent.path.stem().string();
         agent.description = frontmatter_value(agent.content, "description");
+        // Definitions written before the attribute existed: the file named orchestrator keeps its role.
+        const auto role = lower(frontmatter_value(agent.content, "orchestrator"));
+        agent.orchestrator = role.empty() ? agent.path.stem() == "orchestrator" : role == "true" || role == "yes";
         result.push_back(std::move(agent));
     }
     std::sort(result.begin(), result.end(), [](const auto& a, const auto& b) { return a.name < b.name; });

@@ -12,6 +12,7 @@ struct WorkspaceProfile {
     int theme = 12;
     int harness = 0;
     int run_mode = 0;
+    std::string lead_agent;
     std::string claude_model;
     std::string claude_effort;
     std::string kimi_model;

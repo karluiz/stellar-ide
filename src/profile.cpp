@@ -55,6 +55,7 @@ void WorkspaceProfileStore::load() {
     if (std::find(std::begin(themes), std::end(themes), data.theme) == std::end(themes)) data.theme = 12;
     data.harness = std::clamp(root.value("harness", data.harness), 0, 1);
     data.run_mode = std::clamp(root.value("run_mode", data.run_mode), 0, 2);
+    data.lead_agent = root.value("lead_agent", data.lead_agent);
     data.claude_model = root.value("claude_model", data.claude_model);
     data.claude_effort = root.value("claude_effort", data.claude_effort);
     data.kimi_model = root.value("kimi_model", data.kimi_model);
@@ -80,7 +81,7 @@ void WorkspaceProfileStore::save() const {
     const json root = {
         {"version", 2}, {"interface_zoom", data.interface_zoom}, {"editor_zoom", data.editor_zoom},
         {"theme", data.theme}, {"harness", data.harness}, {"run_mode", data.run_mode},
-        {"claude_model", data.claude_model}, {"claude_effort", data.claude_effort},
+        {"lead_agent", data.lead_agent}, {"claude_model", data.claude_model}, {"claude_effort", data.claude_effort},
         {"kimi_model", data.kimi_model}, {"kimi_effort", data.kimi_effort},
         {"left_sidebar", data.left_sidebar}, {"right_sidebar", data.right_sidebar},
         {"vector_recall", data.vector_recall}, {"watch_checks", data.watch_checks},

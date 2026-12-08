@@ -36,8 +36,16 @@ CompletionItem read_skill(const std::filesystem::path& path, bool directory_form
     std::string description;
     bool frontmatter = false;
     bool closed = false;
+    bool block = false;   // inside a YAML block description (`description: >-` and indented lines)
     while (std::getline(input, line)) {
         const auto clean = trim(line);
+        if (block) {
+            if (!line.empty() && (line[0] == ' ' || line[0] == '\t')) {
+                if (!clean.empty()) description += (description.empty() ? "" : " ") + clean;
+                continue;
+            }
+            block = false;
+        }
         if (!frontmatter && clean == "---") {
             frontmatter = true;
             continue;
@@ -51,8 +59,13 @@ CompletionItem read_skill(const std::filesystem::path& path, bool directory_form
             if (colon == std::string::npos) continue;
             const auto key = trim(clean.substr(0, colon));
             const auto value = trim(clean.substr(colon + 1));
+            if (line[0] == ' ' || line[0] == '\t') continue;
             if (key == "name") name = value;
-            else if (key == "description") description = value;
+            else if (key == "description") {
+                if (value.empty() || ((value[0] == '>' || value[0] == '|') && value.size() <= 2)) block = true;
+                else if (value.size() >= 2 && (value.front() == '"' || value.front() == '\'') && value.back() == value.front()) description = value.substr(1, value.size() - 2);
+                else description = value;
+            }
             continue;
         }
         if (!directory_form && description.empty() && !clean.empty()) description = clean;

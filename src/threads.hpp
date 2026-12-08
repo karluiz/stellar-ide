@@ -24,6 +24,7 @@ struct ConversationThread {
     std::string session_id;
     std::string transcript;
     Harness harness = Harness::KimiCode;
+    std::string agent;   // who the chat is with; empty in chats saved before the picker existed
     std::int64_t updated_at = 0;
     bool archived = false;
     std::vector<ThreadMessage> messages;

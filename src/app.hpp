@@ -13,6 +13,7 @@
 #include "recall.hpp"
 #include "recovery.hpp"
 #include "run_digest.hpp"
+#include "catalog.hpp"
 #include "session.hpp"
 #include "compare.hpp"
 #include "splash.hpp"
@@ -152,6 +153,9 @@ private:
     bool endurance_graph_sync_pending_ = false;
     std::chrono::steady_clock::time_point endurance_yaml_due_;
     ComposerIndex composer_index_;
+    // The file index walks the whole workspace, so it is built off the interface thread and swapped in by pump.
+    std::future<ComposerIndex> composer_index_pending_;
+    void finish_composer_index(bool wait);
     ThemeGallery theme_gallery_;
     TesseractCanvas tesseract_;
     SplashScreen splash_;
@@ -246,6 +250,21 @@ private:
     std::unique_ptr<ClaudeProcess> lead_process_ = std::make_unique<ClaudeProcess>();
     std::unique_ptr<ClaudeProcess> wiki_process_ = std::make_unique<ClaudeProcess>();
     Harness harness_ = Harness::ClaudeCode;
+    std::string lead_agent_;            // who Chat talks to; chosen in the composer
+    Rid lead_agent_menu_ = R_INVALID_ID;
+    std::vector<std::string> lead_agent_menu_names_;
+    void open_lead_agent_menu();
+    const AgentDefinition* lead_agent() const;
+    void refresh_lead_agent();
+    void change_lead_agent(const std::string& name);
+    void complete_agent(const char* prefix);
+    // Save feedback in the agent header: 0 nothing open, 1 saved, 2 unsaved changes, 3 saved a moment ago, 4 autosaved a moment ago.
+    void update_agent_save_state();
+    int agent_save_state_ = -1;
+    bool agent_saved_flash_ = false;
+    bool agent_saved_automatic_ = false;
+    std::chrono::steady_clock::time_point agent_saved_until_{};
+    void toggle_agent_docs();
     Harness run_harness_ = Harness::ClaudeCode;
     enum class RunMode { Build, Ask, Review };
     RunMode run_mode_ = RunMode::Build;
@@ -274,6 +293,7 @@ private:
         std::string transcript;
         std::vector<ThreadMessage> messages;
         Harness harness = Harness::ClaudeCode;
+        std::string agent;
         Harness run_harness = Harness::ClaudeCode;
         RunMode run_mode = RunMode::Build;
         std::string checkpoint_id;
@@ -556,6 +576,35 @@ private:
     void agent_modified();
     void delete_agent();
     void new_agent();
+    // The curated catalog (ui/catalog): agent templates and Stellar skills.
+    struct SkillRow {
+        std::string name;
+        std::string description;
+        std::string category;
+        bool installed = false;
+        bool attached = false;
+        const CatalogItem* catalog = nullptr;
+    };
+    Catalog catalog_;
+    std::vector<int> catalog_agent_rows_;   // catalog agents shown, in list order
+    std::vector<SkillRow> all_skills_;      // catalog and workspace skills, unfiltered
+    std::vector<SkillRow> skill_rows_;      // the ones shown, in list order
+    std::string catalog_agent_selected_;
+    std::string skill_selected_;
+    int skill_filter_ = 0;                  // 0 catalog, 1 in workspace, 2 attached to the open agent
+    bool catalog_dirty_ = false;            // rows are rebuilt from the frame callback, never inside a row's click
+    void open_agent_marketplace();
+    void refresh_catalog_lists();
+    void show_catalog_agent();
+    void show_skill();
+    const SkillRow* selected_skill() const;
+    Rid add_catalog_row(Rid parent, const std::string& title, const std::string& subtitle, const std::string& marker,
+                        int marker_color, bool selected, int index, bool skill);
+    void add_catalog_agent();
+    void toggle_skill_install();
+    void toggle_skill_attach();
+    void update_agent_skills();
+    bool set_agent_skills(const std::vector<std::string>& names);
     void open_note(int index);
     bool save_note(bool automatic = false);
     void note_modified();

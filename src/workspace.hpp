@@ -15,7 +15,18 @@ struct AgentDefinition {
     std::string description;
     std::filesystem::path path;
     std::string content;
+    // `orchestrator: true` in the frontmatter: this agent leads a team and may delegate to the others.
+    bool orchestrator = false;
 };
+
+struct AgentCompletion {
+    std::string text;
+    std::string detail;
+};
+
+// What to propose in an agent definition at `line` (0-based), where `head` is that line's text up
+// to the word being typed. Empty outside the attributes between the two --- lines.
+std::vector<AgentCompletion> agent_completions(const std::string& content, int line, const std::string& head);
 
 struct WikiNote {
     std::string title;

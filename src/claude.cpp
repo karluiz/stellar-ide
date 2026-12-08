@@ -456,7 +456,11 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
     std::string agent_definitions;
     if (options.harness == Harness::ClaudeCode) {
         try {
-            agent_definitions = claude_agents_json(Workspace(options.working_directory).agents());
+            auto agents = Workspace(options.working_directory).agents();
+            // Only an orchestrator gets the team. Any other lead works alone, with just its own definition.
+            const auto lead = std::find_if(agents.begin(), agents.end(), [&](const auto& agent) { return agent.name == options.agent; });
+            if (lead != agents.end() && !lead->orchestrator) agents = {*lead};
+            agent_definitions = claude_agents_json(agents);
         } catch (const std::exception& exception) {
             error = exception.what();
             return false;

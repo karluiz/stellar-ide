@@ -1,3 +1,4 @@
+#include "session.hpp"
 #include "app.hpp"
 #include "platform.hpp"
 #include "watchdog.hpp"
@@ -78,6 +79,7 @@ void handle_termination_signals() {
 
 int main(int argc, char** argv) {
     std::filesystem::path workspace = std::filesystem::current_path();
+    bool workspace_given = false;
     std::string prompt;
     std::string draft;
     std::string workflow_task;
@@ -93,7 +95,7 @@ int main(int argc, char** argv) {
     bool demo = false;
     for (int i = 1; i < argc; ++i) {
         const std::string argument = argv[i];
-        if (argument == "--workspace" && i + 1 < argc) workspace = argv[++i];
+        if (argument == "--workspace" && i + 1 < argc) { workspace = argv[++i]; workspace_given = true; }
         else if (argument == "--prompt" && i + 1 < argc) prompt = argv[++i];
         else if (argument == "--draft" && i + 1 < argc) draft = argv[++i];
         else if (argument == "--workflow-task" && i + 1 < argc) workflow_task = argv[++i];
@@ -153,7 +155,15 @@ int main(int argc, char** argv) {
             return 0;
         } else if (!argument.empty() && argument[0] != '-') {
             workspace = argument;
+            workspace_given = true;
         }
+    }
+    // Started without a folder (the launcher does that, from the home directory): come back to the
+    // tab that was open last, and never add the current directory as a workspace nobody asked for.
+    if (!workspace_given && !demo) {
+        stellar::SessionStore session(stellar::SessionStore::default_file());
+        session.load();
+        if (session.active() >= 0) workspace = session.tabs()[static_cast<std::size_t>(session.active())];
     }
     if (!workflow_task.empty() && !prompt.empty()) {
         std::cerr << "--workflow-task and --prompt are mutually exclusive\n";

@@ -168,7 +168,7 @@
                                 <VBox Spacing="4">
                                     <!-- One small preview per pasted image, built by App::refresh_image_attachment. -->
                                     <HBox Name="composer.image.bar" Spacing="14" Visibility="Collapsed"/>
-                                    <TextEditor Name="composer" Class="composer-input" Height="40" Wrap="true" Completion="true" AutoPairs="false" Placeholder="Describe a task · / skills · @ files · paste an image…" AccessibleName="Message to the lead agent"/>
+                                    <TextEditor Name="composer" Class="composer-input" Height="40" Wrap="true" Completion="true" AutoPairs="false" Placeholder="Describe a task · / skills · @ files · paste an image…" AccessibleName="Message to the selected agent"/>
                                     <HBox Name="context.bar" Spacing="8" Visibility="Collapsed" Appear="Fade">
                                         <Image Source="icons/files.png" Width="15" Height="15" TintText="true" AccessibleHidden="true" Slot.VAlign="Center"/>
                                         <ComboBox Name="context.files" Width="290" Tooltip="Attachment token estimate" AccessibleName="Attached files"/>
@@ -185,10 +185,11 @@
                                             <Button Name="recall.open" Text="" Width="30" Height="30" Style="Flat" OnClicked="recall.open" Tooltip="Recall saved prompts (Ctrl+R)" AccessibleName="Recall saved prompts"/>
                                             <Image Source="icons/recall.png" Width="17" Height="17" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                         </Overlay>
+                                        <Button Name="lead.agent" Text="orchestrator" Height="30" Style="Flat" Class="header-action" OnClicked="lead.agent.open" Tooltip="Who this chat is with" AccessibleName="Agent for this chat" Slot.VAlign="Center" Slot.Padding="4,0,0,0"/>
                                         <Button Name="context.compact" Text="Compact" OnClicked="context.compact" Tooltip="Keep the task and recent messages for the next session" Visibility="Collapsed" Slot.VAlign="Center"/>
                                         <Spacer Slot.Fill="1"/>
                                         <Overlay Width="30" Height="30">
-                                            <Button Name="run.send" Text="" Width="30" Height="30" Style="Flat" Class="send-button" OnClicked="run.send" Tooltip="Send to lead (Enter)" AccessibleName="Send to lead"/>
+                                            <Button Name="run.send" Text="" Width="30" Height="30" Style="Flat" Class="send-button" OnClicked="run.send" Tooltip="Send (Enter)" AccessibleName="Send to the selected agent"/>
                                             <Image Source="icons/send.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                         </Overlay>
                                     </HBox>
@@ -343,8 +344,9 @@
                                     <Label Name="agent.path" Text=".agents/agents/*.md" Class="data" Font="monospace"/>
                                 </VBox>
                                 <HBox Spacing="7" Slot.VAlign="Center">
+                                    <Label Name="agent.state" Text="" TextSize="12" Slot.VAlign="Center" Slot.Padding="0,0,6,0"/>
                                     <Button Class="danger" Name="agent.delete" Text="Delete agent" OnClicked="agent.delete" Tooltip="Permanently delete this custom agent"/>
-                                    <Button Text="Save agent" Style="Primary" OnClicked="agent.save" Slot.VAlign="Center"/>
+                                    <Button Name="agent.save" Text="Save agent" Style="Primary" OnClicked="agent.save" Tooltip="Save this definition (Ctrl+S)" Slot.VAlign="Center"/>
                                 </HBox>
                             </HBox>
                         </Border>
@@ -352,12 +354,84 @@
                             <VBox Name="agents.column" Width="250" Slot.Padding="14,6,0,14" Spacing="6">
                                 <HBox>
                                     <Label Text="Agent definitions" Class="section" Slot.Fill="1" Slot.VAlign="Center"/>
-                                    <Button Text="New" OnClicked="agent.new" Tooltip="Create a Markdown agent (Ctrl+Alt+A)"/>
+                                    <Button Text="New" OnClicked="agent.new" Tooltip="Choose an agent from the marketplace (Ctrl+Alt+A)"/>
                                 </HBox>
                                 <TextInput Name="agent.search" Placeholder="Search agents…" OnChanged="navigation.search" Tooltip="Filter agent definitions"/>
                                 <ListView Name="agents" Class="nav-list" Slot.Fill="1" OnActivated="agent.open" Metric.BorderWidth="0" Metric.CornerRadius="10"/>
                             </VBox>
-                            <TextEditor Name="agent.editor" Slot.Fill="1" Slot.Padding="14,6,14,14" Markdown="true" LineNumbers="true" Wrap="true" Placeholder="Select or create an agent definition"/>
+                            <TabView Name="agents.views" Class="tabs" Slot.Fill="1" Slot.Padding="14,0,14,0">
+                                <VBox Slot.Title="Definition">
+                                    <HBox Spacing="10" Slot.Padding="0,8,0,2">
+                                        <Label Name="agent.skills" Text="No skills attached" Class="muted" TextSize="12" Wrap="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                                        <Button Name="agent.docs.toggle" Text="Docs" Style="Flat" Class="header-action" OnClicked="agent.docs.toggle" Tooltip="How an agent definition is written" Slot.VAlign="Center"/>
+                                        <Button Text="Attach skills" OnClicked="agent.skills.open" Tooltip="Choose skills for this agent" Slot.VAlign="Center"/>
+                                    </HBox>
+                                    <HBox Slot.Fill="1" Spacing="14" Slot.Padding="0,6,0,14">
+                                        <TextEditor Name="agent.editor" Slot.Fill="1" Markdown="true" LineNumbers="true" Wrap="true" Completion="true" Placeholder="Select or create an agent definition"/>
+                                        <Border Name="agent.docs" Class="activity" Width="360" Padding="16,12,6,12" BorderWidth="1" CornerRadius="12" Visibility="Collapsed" Appear="Fade">
+                                            <VBox Spacing="8">
+                                                <HBox>
+                                                    <Label Text="Agent reference" TextSize="15" Slot.Fill="1" Slot.VAlign="Center"/>
+                                                    <Button Text="Close" Style="Flat" OnClicked="agent.docs.toggle" Slot.VAlign="Center"/>
+                                                </HBox>
+                                                <ScrollBox Slot.Fill="1">
+                                                    <Label Name="agent.docs.text" Text="" Wrap="true" MaxWidth="320" Slot.Padding="0,0,12,8"/>
+                                                </ScrollBox>
+                                            </VBox>
+                                        </Border>
+                                    </HBox>
+                                </VBox>
+                                <HBox Slot.Title="Agent marketplace" Spacing="20">
+                                    <VBox Width="340" Slot.Padding="0,12,0,14" Spacing="10">
+                                        <TextInput Name="catalog.agents.search" Placeholder="Search agent templates…" OnChanged="catalog.search" Tooltip="Filter the curated agents"/>
+                                        <ScrollBox Slot.Fill="1">
+                                            <VBox Name="catalog.agents.rows" Spacing="2" Slot.Padding="0,0,12,8"/>
+                                        </ScrollBox>
+                                    </VBox>
+                                    <VBox Slot.Fill="1" Slot.Padding="0,12,0,0">
+                                        <HBox Spacing="12" Slot.Padding="4,2,0,12">
+                                            <VBox Slot.Fill="1" Spacing="5" Slot.VAlign="Center">
+                                                <Label Name="catalog.agent.title" Text="Agent marketplace" TextSize="20"/>
+                                                <Label Name="catalog.agent.meta" Text="Curated agents, ready to add and edit" Class="muted" Wrap="true"/>
+                                            </VBox>
+                                            <Button Text="Blank agent" OnClicked="agent.blank" Tooltip="Start from an empty definition" Slot.VAlign="Center"/>
+                                            <Button Name="catalog.agent.add" Text="Add to workspace" Style="Primary" OnClicked="catalog.agent.add" Tooltip="Create this agent with its skills attached" Slot.VAlign="Center"/>
+                                        </HBox>
+                                        <Separator/>
+                                        <ScrollBox Slot.Fill="1">
+                                            <Label Name="catalog.agent.preview" Text="" Wrap="true" MaxWidth="760" Slot.Padding="4,14,18,18"/>
+                                        </ScrollBox>
+                                    </VBox>
+                                </HBox>
+                                <HBox Slot.Title="Skills" Spacing="20">
+                                    <VBox Width="340" Slot.Padding="0,12,0,14" Spacing="10">
+                                        <HBox Spacing="4">
+                                            <Button Name="skills.filter.catalog" Text="Catalog" OnClicked="skills.filter.catalog" Tooltip="Skills that ship with Stellar"/>
+                                            <Button Name="skills.filter.workspace" Text="In workspace" OnClicked="skills.filter.workspace" Tooltip="Skills already in this workspace"/>
+                                            <Button Name="skills.filter.attached" Text="Attached" OnClicked="skills.filter.attached" Tooltip="Skills attached to the open agent"/>
+                                        </HBox>
+                                        <TextInput Name="catalog.skills.search" Placeholder="Search skills…" OnChanged="catalog.search" Tooltip="Filter skills by name, category, or description"/>
+                                        <ScrollBox Slot.Fill="1">
+                                            <VBox Name="catalog.skills.rows" Spacing="2" Slot.Padding="0,0,12,8"/>
+                                        </ScrollBox>
+                                    </VBox>
+                                    <VBox Slot.Fill="1" Slot.Padding="0,12,0,0">
+                                        <HBox Spacing="12" Slot.Padding="4,2,0,12">
+                                            <VBox Slot.Fill="1" Spacing="5" Slot.VAlign="Center">
+                                                <Label Name="catalog.skill.title" Text="Skills" TextSize="20"/>
+                                                <Label Name="catalog.skill.meta" Text="A skill is a short method an agent follows" Class="muted" Wrap="true"/>
+                                                <Label Name="catalog.skill.state" Text="" TextSize="12" Wrap="true"/>
+                                            </VBox>
+                                            <Button Name="catalog.skill.install" Text="Add to workspace" OnClicked="catalog.skill.install" Slot.VAlign="Center"/>
+                                            <Button Name="catalog.skill.attach" Text="Attach to agent" Style="Primary" OnClicked="catalog.skill.attach" Slot.VAlign="Center"/>
+                                        </HBox>
+                                        <Separator/>
+                                        <ScrollBox Slot.Fill="1">
+                                            <Label Name="catalog.skill.preview" Text="" Wrap="true" MaxWidth="760" Slot.Padding="4,14,18,18"/>
+                                        </ScrollBox>
+                                    </VBox>
+                                </HBox>
+                            </TabView>
                         </HBox>
                     </VBox>
                     <VBox Class="workspace" Slot.Title="Settings">

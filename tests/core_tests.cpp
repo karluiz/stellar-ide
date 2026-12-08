@@ -12,6 +12,7 @@
 #include "recall.hpp"
 #include "recovery.hpp"
 #include "run_digest.hpp"
+#include "catalog.hpp"
 #include "session.hpp"
 #include "splash.hpp"
 #include "theme_gallery.hpp"
@@ -26,6 +27,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <fstream>
+#include <unistd.h>
 #include <iostream>
 #include <stdexcept>
 #include <thread>
@@ -45,6 +47,20 @@ void workspace_tests() {
 
     expect(workspace.agents_root() == root / ".agents" / "agents", "shared agent directory was not selected");
     expect(workspace.agents().size() == 3, "default agents were not created");
+    for (const auto& agent : workspace.agents()) {
+        expect(agent.orchestrator == (agent.name == "orchestrator"), "only the default orchestrator leads a team");
+    }
+    {
+        const std::string agent = "---\nname: scout\n\ntools: Read, \norchestrator: \n---\nLook around.\n\n";
+        const auto keys = stellar::agent_completions(agent, 2, "");
+        expect(keys.size() == 2 && keys[0].text == "description: " && keys[1].text == "disallowedTools: ", "missing attributes were not proposed");
+        const auto tools = stellar::agent_completions(agent, 3, "tools: Read, ");
+        expect(!tools.empty() && tools[0].text == "Grep", "tools already listed were proposed again");
+        const auto roles = stellar::agent_completions(agent, 4, "orchestrator: ");
+        expect(roles.size() == 2 && roles[0].text == "true", "orchestrator values were not proposed");
+        expect(stellar::agent_completions(agent, 7, "").empty(), "attributes were proposed in the instructions");
+        expect(stellar::agent_completions("No attributes\n\n", 1, "").empty(), "attributes were proposed without frontmatter");
+    }
     const auto agent = workspace.create_agent("Security Reviewer");
     expect(agent.name == "security-reviewer", "agent name was not normalized");
     const auto note = workspace.create_note("Architecture");
@@ -1359,6 +1375,61 @@ void run_digest_tests() {
     expect(digest.finished && digest.failed && digest.error == "rate limited" && digest.messages.empty(), "failed run was not reported");
 }
 
+void catalog_tests() {
+    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-catalog-tests";
+    std::filesystem::remove_all(root);
+    const auto shipped = std::filesystem::path(STELLAR_IDE_UI_DIR) / "catalog";
+    stellar::Catalog catalog(shipped);
+    expect(catalog.agents().size() >= 10, "the shipped catalog has too few agent templates");
+    expect(catalog.skills().size() >= 20, "the shipped catalog has fewer than twenty skills");
+    for (const auto& agent : catalog.agents()) {
+        expect(!agent.description.empty() && !agent.category.empty(), "a catalog agent lacks a description or category");
+        expect(agent.content.find("category:") == std::string::npos && agent.content.find("\nskills:") == std::string::npos,
+               "catalog-only keys leaked into an agent's Markdown");
+        for (const auto& name : agent.skills) expect(catalog.skill(name) != nullptr, "a catalog agent names a skill that is not shipped");
+    }
+    {
+        const auto folded = std::filesystem::temp_directory_path() / ("stellar-folded-skill-" + std::to_string(::getpid()));
+        std::filesystem::create_directories(folded / ".agents" / "skills" / "folded");
+        std::ofstream(folded / ".agents" / "skills" / "folded" / "SKILL.md") << "---\nname: folded\ndescription: >-\n  Builds things\n  in two lines\nmetadata:\n  description: not this\n---\nBody\n";
+        const auto found = stellar::workspace_skills(folded);
+        expect(found.size() == 1 && found[0].description == "Builds things in two lines", "a folded YAML description was not read as text");
+        stellar::ComposerIndex index;
+        index.set_workspace(folded);
+        index.refresh();
+        const auto offered = index.skills("folded", true);
+        expect(!offered.empty() && offered[0].detail == "Builds things in two lines", "the skill list shows a folded description as a marker");
+        std::filesystem::remove_all(folded);
+    }
+    expect(catalog.skill("terse-replies") && catalog.skill("terse-replies")->category == "Token economy", "the token economy skills are missing");
+    expect(stellar::Catalog(root / "missing").agents().empty(), "a missing catalog was not empty");
+
+    const auto workspace = root / "workspace";
+    std::filesystem::create_directories(workspace);
+    const auto* tdd = catalog.skill("test-driven-development");
+    expect(tdd && stellar::install_skill(workspace, *tdd), "a catalog skill was not installed");
+    expect(!stellar::install_skill(workspace, *tdd), "an installed skill was overwritten");
+    auto installed = stellar::workspace_skills(workspace);
+    expect(installed.size() == 1 && installed[0].name == "test-driven-development" && !installed[0].description.empty(),
+           "the installed skill was not listed");
+
+    const std::string agent = "---\nname: a\ndescription: d\n---\nDo the work.\n";
+    const auto attached = stellar::with_attached_skills(agent, installed);
+    expect(stellar::attached_skills(attached) == std::vector<std::string>{"test-driven-development"}, "the attached skill was not read back");
+    expect(attached.rfind(agent, 0) == 0, "attaching a skill changed the agent's own text");
+    expect(stellar::with_attached_skills(attached, installed) == attached, "attaching twice changed the Markdown");
+    expect(stellar::with_attached_skills(attached, {}) == agent, "detaching did not restore the agent");
+    expect(stellar::attached_skills(agent).empty(), "an agent without a block reported skills");
+    expect(stellar::renamed_agent(agent, "b") == "---\nname: b\ndescription: d\n---\nDo the work.\n", "an agent was not renamed");
+
+    stellar::remove_skill(workspace, "test-driven-development");
+    expect(stellar::workspace_skills(workspace).empty(), "a removed skill is still listed");
+    bool refused = false;
+    try { stellar::remove_skill(workspace, "../workspace"); } catch (const std::exception&) { refused = true; }
+    expect(refused, "a path outside the skills folder was accepted for removal");
+    std::filesystem::remove_all(root);
+}
+
 void session_zoom_tests() {
     const auto root = std::filesystem::temp_directory_path() / "stellar-ide-session-zoom-tests";
     std::filesystem::remove_all(root);
@@ -1464,6 +1535,7 @@ int main() {
         session_tests();
         image_token_tests();
         session_zoom_tests();
+        catalog_tests();
         run_digest_tests();
         opening_audio_tests();
         tesseract_tests();

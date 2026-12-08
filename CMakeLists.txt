@@ -48,6 +48,7 @@ add_library(stellar_ide_core
     src/recall.cpp
     src/recovery.cpp
     src/run_digest.cpp
+    src/catalog.cpp
     src/session.cpp
     src/shortcut_text.cpp
     src/splash.cpp
@@ -97,6 +98,7 @@ include(CTest)
 if(BUILD_TESTING)
     add_executable(stellar-ide-core-tests tests/core_tests.cpp)
     target_link_libraries(stellar-ide-core-tests PRIVATE stellar_ide_core)
+target_compile_definitions(stellar-ide-core-tests PRIVATE STELLAR_IDE_UI_DIR="${CMAKE_CURRENT_SOURCE_DIR}/ui")
     add_test(NAME stellar-ide-core-tests COMMAND stellar-ide-core-tests)
     add_executable(stellar-ide-endurance-tests tests/endurance_tests.cpp)
     target_link_libraries(stellar-ide-endurance-tests PRIVATE stellar_ide_core)

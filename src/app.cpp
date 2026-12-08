@@ -4,6 +4,8 @@
 #include "shortcut_text.hpp"
 #include "tesseract_export.hpp"
 #include "watchdog.hpp"
+#include <fstream>
+#include <thread>
 
 #include <nlohmann/json.hpp>
 
@@ -407,6 +409,7 @@ App::App(std::filesystem::path workspace, bool demo)
       endurance_(workspace_, checkpoint_store_, mission_store_,
                  std::filesystem::exists(STELLAR_IDE_INSTALLED_KNOWLEDGE_BIN) ? STELLAR_IDE_INSTALLED_KNOWLEDGE_BIN : STELLAR_IDE_KNOWLEDGE_BIN, {}),
       endurance_store_(workspace_.root()), compare_(workspace_, mission_store_), recovery_store_(workspace_.root()),
+      catalog_(std::filesystem::path(std::filesystem::exists(STELLAR_IDE_UI_DIR "/catalog") ? STELLAR_IDE_UI_DIR : STELLAR_IDE_INSTALLED_UI_DIR) / "catalog"),
       session_(demo ? std::filesystem::path() : SessionStore::default_file()), demo_(demo) {}
 
 App::~App() {
@@ -442,7 +445,8 @@ bool App::create() {
         "wiki.new", "wiki.open", "wiki.save", "proposal.open", "proposal.accept",
         "proposal.discard", "checkpoint.review", "checkpoint.history_changed", "checkpoint.file_changed", "checkpoint.open", "checkpoint.restore", "checkpoint.restore_hunk",
         "verification.open", "verification.open_diagnostic", "verification.rerun", "verification.watch",
-        "graph.fit", "graph.toggle", "file.save", "wiki.view", "wiki.preview", "harness.changed", "run.mode.changed", "model.changed", "effort.changed", "context.clear", "context.remove", "context.compact", "composer.focus", "composer.image.paste",
+        "graph.fit", "graph.toggle", "file.save", "wiki.view", "wiki.preview", "harness.changed", "run.mode.changed", "model.changed", "lead.agent.open", "agent.docs.toggle", "effort.changed", "context.clear", "context.remove", "context.compact", "composer.focus", "composer.image.paste",
+        "agent.blank", "agent.skills.open", "catalog.search", "skills.filter.catalog", "skills.filter.workspace", "skills.filter.attached", "catalog.agent.add", "catalog.skill.install", "catalog.skill.attach",
         "palette.commands", "palette.files", "palette.search", "palette.changed", "palette.open", "palette.close",
         "recall.open", "recall.close", "recall.changed", "recall.use", "recall.pin", "recall.erase",
         "knowledge.search", "knowledge.open", "knowledge.open_tab", "navigation.search", "code.save", "sidebar.left", "sidebar.right",
@@ -459,7 +463,7 @@ bool App::create() {
         "theme.browser", "theme.gallery.close", "theme.gallery.previous", "theme.gallery.next",
         "theme.gallery.dark", "theme.gallery.light", "theme.gallery.glass", "memory.open", "memory.fit", "memory.forget", "splash.skip", "splash.sound",
         "tesseract.open", "tesseract.export", "tesseract.fit", "tesseract.zoom.in", "tesseract.zoom.out", "tesseract.selection.clear",
-        "endurance.open", "endurance.workflow", "endurance.new", "endurance.duplicate", "endurance.validate", "endurance.run", "endurance.view",
+        "endurance.open", "endurance.yaml.show", "endurance.step.first", "endurance.workflow", "endurance.new", "endurance.duplicate", "endurance.validate", "endurance.run", "endurance.view",
         "endurance.recurrence.toggle", "endurance.schedule.enabled", "endurance.schedule.frequency", "endurance.schedule.save",
         "endurance.graph.fit", "endurance.graph.layout", "endurance.step.add", "endurance.step.duplicate", "endurance.step.delete", "endurance.step.changed",
         "endurance.run.open", "endurance.run.select", "endurance.run.stop", "endurance.run.resume", "endurance.approval.accept", "endurance.approval.reject"
@@ -488,6 +492,8 @@ bool App::create() {
     Rwindow_set_event_hook(window_, window_event, this);
     Rlist_view_set_selection_changed_callback(id("threads"), list_selection, this);
     Rlist_view_set_selection_changed_callback(id("agents"), list_selection, this);
+    // Scripted runs cannot type, so a screenshot of a filtered Skills list starts from this (see PRODUCT.md).
+    if (const char* search = std::getenv("STELLAR_IDE_SKILL_SEARCH")) Rtext_input_set_text(id("catalog.skills.search"), search);
     Rlist_view_set_selection_changed_callback(id("wiki"), list_selection, this);
     Rlist_view_set_selection_changed_callback(id("knowledge.results"), list_selection, this);
     Rlist_view_set_selection_changed_callback(id("verification.results"), list_selection, this);
@@ -632,11 +638,30 @@ bool App::create() {
             Rtext_editor_set_font(id(name), font, 0.0f);
         }
     }
+    {
+        // The toolkit has no YAML. This one colours comments, quoted text, true/false/null and the
+        // keys a workflow file uses; .yaml and .yml files opened from Files get it as well.
+        RLanguageDesc yaml{};
+        yaml.name = "YAML";
+        yaml.extensions = "yaml;yml";
+        yaml.keywords = "version name description defaults concurrency inputs steps id type agent harness model effort mode "
+                        "isolation needs position prompt required default retries timeout_seconds "
+                        "trigger expression timezone enabled overlap missed_runs";
+        yaml.types = "kimi claude string number boolean";
+        yaml.constants = "true false null yes no on off";
+        yaml.line_comment = "#";
+        yaml.string_quotes = "\"'";
+        Rlanguage_register(&yaml);
+        Rtext_editor_set_language(id("endurance.yaml"), "YAML");
+    }
     Rtext_editor_set_completion_callback(id("composer"), [](Rid, const char* prefix, void* user) {
         static_cast<App*>(user)->complete_composer(prefix);
     }, this);
     Rtext_editor_set_changed_callback(id("code.editor"), [](Rid, void* user) {
         static_cast<App*>(user)->code_modified();
+    }, this);
+    Rtext_editor_set_completion_callback(id("agent.editor"), [](Rid, const char* prefix, void* user) {
+        static_cast<App*>(user)->complete_agent(prefix);
     }, this);
     Rtext_editor_set_changed_callback(id("agent.editor"), [](Rid, void* user) {
         static_cast<App*>(user)->agent_modified();
@@ -814,32 +839,90 @@ void App::update_splash_sound_control() {
         ? "Do Not Go Gentle · Original score" : "Original score unavailable");
 }
 
+namespace {
+
+// Times the steps of opening a workspace. A switch that takes longer than a moment is written to
+// $XDG_STATE_HOME/stellar/slow-switch.log with each step's cost, so a stall can be traced afterwards.
+struct SwitchClock {
+    std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now(), last = start;
+    std::string steps;
+    void step(const char* name) {
+        const auto now = std::chrono::steady_clock::now();
+        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(now - last).count();
+        if (ms >= 5) steps += std::string(" ") + name + "=" + std::to_string(ms) + "ms";
+        last = now;
+    }
+    void finish(const std::filesystem::path& root) {
+        const auto total = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
+        if (total < 250) return;
+        const char* state = std::getenv("XDG_STATE_HOME");
+        const char* home = std::getenv("HOME");
+        if ((!state || !*state) && !home) return;
+        const auto directory = (state && *state ? std::filesystem::path(state) : std::filesystem::path(home) / ".local" / "state") / "stellar";
+        std::error_code error;
+        std::filesystem::create_directories(directory, error);
+        std::ofstream log(directory / "slow-switch.log", std::ios::app);
+        log << std::time(nullptr) << " " << root.string() << " total=" << total << "ms" << steps << "\n";
+    }
+};
+SwitchClock* switch_clock = nullptr;
+void switch_step(const char* name) { if (switch_clock) switch_clock->step(name); }
+
+} // namespace
+
 void App::refresh_workspace() {
     repositories_ = workspace_.repositories();
+    switch_step("repositories");
     agents_ = workspace_.agents();
     notes_ = workspace_.wiki_notes();
+    switch_step("agents+notes");
     workspace_tabs_dirty_ = true;
     file_tree_expanded_.clear();
     rebuild_file_tree();
+    switch_step("file-tree");
     thread_store_ = ThreadStore(workspace_.root());
     thread_store_.load();
+    switch_step("threads");
     checkpoint_store_ = CheckpointStore(workspace_.root());
     checkpoint_store_.load();
+    switch_step("checkpoints");
     recovery_store_ = RecoveryStore(workspace_.root());
     notification_store_ = NotificationStore(workspace_.root());
     notification_store_.load();
     refresh_notifications();
     refresh_threads();
+    switch_step("notifications+thread-list");
     refresh_checkpoint_history();
+    switch_step("checkpoint-history");
     refresh_composer_index();
+    switch_step("file-index-start");
     refresh_lists();
+    switch_step("lists");
     refresh_knowledge();
+    switch_step("knowledge");
     refresh_missions();
+    switch_step("missions");
 }
 
+// Starts indexing the workspace's files in the background; the old index answers until it is ready.
 void App::refresh_composer_index() {
-    composer_index_.set_workspace(workspace_.root());
-    composer_index_.refresh();
+    const auto root = workspace_.root();
+    // A walk still running for an earlier request finishes on its own thread and is discarded.
+    // A detached thread, not std::async: replacing an async future would wait for the old walk.
+    std::packaged_task<ComposerIndex()> task([root] {
+        ComposerIndex index;
+        index.set_workspace(root);
+        index.refresh();
+        return index;
+    });
+    composer_index_pending_ = task.get_future();
+    std::thread(std::move(task)).detach();
+}
+
+void App::finish_composer_index(bool wait) {
+    if (!composer_index_pending_.valid()) return;
+    if (!wait && composer_index_pending_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+    composer_index_ = composer_index_pending_.get();
 }
 
 void App::complete_composer(const char* prefix) {
@@ -1349,7 +1432,124 @@ void App::pump_palette() {
     refresh_palette();
 }
 
+// The agent Chat talks to: the chosen one, else the first orchestrator, else whatever exists.
+const AgentDefinition* App::lead_agent() const {
+    const auto named = std::find_if(agents_.begin(), agents_.end(), [&](const auto& agent) { return agent.name == lead_agent_; });
+    if (named != agents_.end()) return &*named;
+    const auto leader = std::find_if(agents_.begin(), agents_.end(), [](const auto& agent) { return agent.orchestrator; });
+    if (leader != agents_.end()) return &*leader;
+    return agents_.empty() ? nullptr : &agents_.front();
+}
+
+// The composer names who the chat is with; the name opens the menu of agents.
+void App::refresh_lead_agent() {
+    const auto* lead = lead_agent();
+    lead_agent_ = lead ? lead->name : std::string();
+    const auto picker = id("lead.agent");
+    Rbutton_set_text(picker, lead ? lead->name.c_str() : "No agent");
+    const bool team = lead && lead->orchestrator;
+    Rwidget_set_tooltip(picker, !lead ? "No agent definitions in this workspace"
+        : team ? ("Chatting with " + lead->name + " · an orchestrator, it can delegate to the other agents · click to change").c_str()
+               : ("Chatting with " + lead->name + " · it works alone · click to change").c_str());
+    Rwidget_set_accessible_name(picker, ("Agent for this chat: " + (lead ? lead->name : std::string("none"))).c_str());
+    Rlabel_set_text(id("run.subtitle"), ((lead ? lead->name : std::string("No agent")) + " · " + harness_name()).c_str());
+    if (lead_node_ > 0 && Rnode_graph_get_node_count(id("graph")) > 0 && lead) Rnode_graph_set_node_title(id("graph"), lead_node_, lead->name.c_str());
+}
+
+// Orchestrators first, the current agent checked, and a way to the definitions.
+void App::open_lead_agent_menu() {
+    if (Rwidget_is_valid(lead_agent_menu_)) Rwidget_destroy(lead_agent_menu_);
+    lead_agent_menu_ = Rwidget_create(R_WIDGET_MENU);
+    lead_agent_menu_names_.clear();
+    for (const bool orchestrators : {true, false}) {
+        bool any = false;
+        for (const auto& agent : agents_) {
+            if (agent.orchestrator != orchestrators) continue;
+            const auto item = Rmenu_add_item(lead_agent_menu_, (agent.name + (agent.orchestrator ? "   leads a team" : "")).c_str());
+            if (agent.name == lead_agent_) {
+                Rmenu_item_set_checkable(item, R_TRUE);
+                Rmenu_item_set_checked(item, R_TRUE);
+            }
+            Rwidget_set_user_handle(item, reinterpret_cast<void*>(static_cast<std::uintptr_t>(lead_agent_menu_names_.size())));
+            lead_agent_menu_names_.push_back(agent.name);
+            Rmenu_item_set_clicked_callback(item, [](Rid clicked, void* user) {
+                auto& app = *static_cast<App*>(user);
+                const auto row = static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(clicked)));
+                if (row < app.lead_agent_menu_names_.size()) app.change_lead_agent(std::string(app.lead_agent_menu_names_[row]));
+            }, this);
+            any = true;
+        }
+        if (any) Rmenu_add_separator(lead_agent_menu_);
+    }
+    const auto manage = Rmenu_add_item(lead_agent_menu_, "Manage agents…");
+    Rmenu_item_set_clicked_callback(manage, [](Rid, void* user) {
+        auto& app = *static_cast<App*>(user);
+        app.set_active_view(app.id("more.tabs"), 0);
+        app.set_active_view(app.id("center.tabs"), 3);
+        app.set_active_view(app.id("agents.views"), 0);
+    }, this);
+    float x = 0.0f, y = 0.0f, width = 0.0f, height = 0.0f;
+    Rwidget_get_rect(id("lead.agent"), &x, &y, &width, &height);
+    // The composer sits at the bottom of the window, so the menu opens above the name.
+    const float rows = static_cast<float>(lead_agent_menu_names_.size() + 1);
+    float menu_width = 0.0f, menu_height = 0.0f;
+    Rwidget_get_desired_size(lead_agent_menu_, &menu_width, &menu_height);
+    if (menu_height <= 0.0f) menu_height = rows * 36.0f + 30.0f;
+    Rmenu_open(lead_agent_menu_, window_, x, std::max(8.0f, y - menu_height - 6.0f));
+}
+
+void App::change_lead_agent(const std::string& name) {
+    if (name == lead_agent_) return;
+    if (lead_process_->running() || wiki_process_->running()) {
+        set_status("Finish the current run before switching agent");
+        return;
+    }
+    lead_agent_ = name;
+    // Another agent means another set of instructions, so it starts its own session.
+    session_id_.clear();
+    refresh_lead_agent();
+    save_profile();
+    const auto* lead = lead_agent();
+    set_status(lead_agent_ + (lead && lead->orchestrator ? " selected · it can delegate to the other agents" : " selected · it works alone")
+        + " · the next prompt starts a new session");
+}
+
+// Attributes and their values, proposed while typing between the two --- lines of a definition.
+void App::complete_agent(const char* prefix) {
+    const auto editor = id("agent.editor");
+    int line_number = 0, column = 0;
+    Rtext_editor_get_cursor(editor, &line_number, &column);
+    const char* content = Rtext_editor_get_line(editor, line_number);
+    if (!content) return;
+    const std::string line = content;
+    const int start = column - static_cast<int>(std::strlen(prefix ? prefix : ""));
+    if (start < 0 || start > static_cast<int>(line.size())) return;
+    for (const auto& item : agent_completions(Rtext_editor_get_text(editor), line_number, line.substr(0, static_cast<size_t>(start)))) {
+        Rtext_editor_add_completion(editor, item.text.c_str(), item.detail.c_str());
+    }
+}
+
+// The reference beside the editor; its text ships as ui/docs/agents.md.
+void App::toggle_agent_docs() {
+    const auto drawer = id("agent.docs");
+    const bool open = Rwidget_get_visibility(drawer) != R_VISIBLE;
+    if (open && !*Rlabel_get_text(id("agent.docs.text"))) {
+        std::string text;
+        try {
+            text = read_file(catalog_.directory().parent_path() / "docs" / "agents.md");
+        } catch (const std::exception&) {
+            text = "The agent reference was not found in this installation.";
+        }
+        Rlabel_set_markdown(id("agent.docs.text"), R_TRUE);
+        Rlabel_set_text(id("agent.docs.text"), text.c_str());
+    }
+    Rwidget_set_visibility(drawer, open ? R_VISIBLE : R_COLLAPSED);
+    set_active_view(id("agents.views"), 0);
+    set_status(open ? "Agent reference open · Ctrl+Space in the attributes lists what can be written" : "Agent reference closed");
+}
+
 void App::refresh_lists() {
+    refresh_lead_agent();
     const auto agent_query = lowercase(Rtext_input_get_text(id("agent.search")));
     const auto note_query = lowercase(Rtext_input_get_text(id("notes.search")));
     agent_rows_.clear();
@@ -1491,6 +1691,7 @@ void App::save_thread() {
     thread.session_id = session_id_;
     thread.transcript = transcript_text_;
     thread.harness = harness_;
+    thread.agent = lead_agent_;
     thread.updated_at = std::time(nullptr);
     if (const auto* saved = thread_store_.find(current_thread_id_)) {
         thread.archived = saved->archived;
@@ -1543,6 +1744,8 @@ void App::open_thread(const std::string& thread_id) {
     transcript_text_ = thread.transcript;
     run_title_ = thread.title;
     harness_ = thread.harness;
+    // A chat saved before the picker existed was with the orchestrator.
+    lead_agent_ = thread.agent.empty() ? "orchestrator" : thread.agent;
     thread_messages_ = thread.messages;
     Rcombo_box_set_selected(id("harness"), static_cast<int>(harness_));
     Rcombo_box_set_selected(id("settings.harness"), static_cast<int>(harness_));
@@ -1553,7 +1756,7 @@ void App::open_thread(const std::string& thread_id) {
     update_context_summary();
     Rlabel_set_text(id("run.title"), shortened(run_title_, 36).c_str());
     Rwidget_set_tooltip(id("run.title"), run_title_.c_str());
-    Rlabel_set_text(id("run.subtitle"), ("Orchestrator · " + std::string(harness_name()) + " · resumable session").c_str());
+    refresh_lead_agent();
     set_run_state(thread_messages_.empty() ? "READY" : "COMPLETE");
     if (!thread_messages_.empty()) {
         set_current_action("Last run complete · the next prompt resumes this session");
@@ -1624,7 +1827,6 @@ void App::reset_session() {
     Rlabel_set_text(id("run.title"), "New chat");
     // An empty conversation has not run yet; open_thread sets the restored state afterwards.
     set_run_state("READY");
-    Rlabel_set_text(id("run.subtitle"), (std::string("Lead agent: orchestrator · ") + harness_name()).c_str());
     Rwidget_set_enabled(id("harness"), R_TRUE);
     Rwidget_set_enabled(id("run.mode"), R_TRUE); Rwidget_set_enabled(id("model.select"), R_TRUE); Rwidget_set_enabled(id("effort.select"), R_TRUE);
     reset_graph();
@@ -1760,7 +1962,7 @@ void App::reset_graph() {
     Rnode_graph_set_read_only(graph, R_TRUE);
     Rnode_graph_set_flow_visible(graph, R_FALSE);
     Rnode_graph_set_type_color(graph, "agent", 0.91f, 0.47f, 0.29f);
-    lead_node_ = Rnode_graph_add_node(graph, "Orchestrator", 70, 40);
+    lead_node_ = Rnode_graph_add_node(graph, lead_agent_.empty() ? "Lead" : lead_agent_.c_str(), 70, 40);
     Rnode_graph_set_node_color(graph, lead_node_, 0.91f, 0.47f, 0.29f);
     Rnode_graph_set_node_deletable(graph, lead_node_, R_FALSE);
     auto lead_content = Rwidget_create(R_WIDGET_VBOX);
@@ -1851,6 +2053,16 @@ void App::select_theme(int index) {
     if (!Rtheme_use(names[index])) {
         set_status("Theme could not be loaded");
         return;
+    }
+    {
+        // The toolkit's own tooltip is dark in every base, light themes included. Stellar's tooltips
+        // belong to the theme on screen: the popup surface with the theme's text colour.
+        float r = 0.0f, g = 0.0f, b = 0.0f, a = 1.0f;
+        Rtheme_get_color(R_COLOR_POPUP, &r, &g, &b, &a);
+        const bool glass = std::string(names[index]).find("Glass") != std::string::npos;
+        Rtheme_set_color(R_COLOR_TOOLTIP, r, g, b, glass ? std::min(a, 0.8f) : 1.0f);
+        Rtheme_get_color(R_COLOR_TEXT, &r, &g, &b, &a);
+        Rtheme_set_color(R_COLOR_TOOLTIP_TEXT, r, g, b, 1.0f);
     }
     theme_index_ = index;
     Rwidget_set_theme(Rwindow_get_content(window_), names[index]);
@@ -2031,7 +2243,7 @@ void App::change_harness(int index) {
     saw_delta_ = false;
     reset_graph();
     refresh_model_controls();
-    Rlabel_set_text(id("run.subtitle"), (std::string("Orchestrator · ") + harness_name() + " · new session").c_str());
+    refresh_lead_agent();
     set_run_state("READY");
     save_profile();
     set_status(std::string(harness_name()) + " selected · the next prompt starts a new session");
@@ -2121,6 +2333,7 @@ void App::load_profile() {
     session_.editor_zoom = editor_zoom_;
     theme_index_ = profile.theme;
     harness_ = profile.harness == 1 ? Harness::KimiCode : Harness::ClaudeCode;
+    lead_agent_ = profile.lead_agent;
     run_mode_ = static_cast<RunMode>(profile.run_mode);
     left_sidebar_visible_ = profile.left_sidebar;
     right_sidebar_visible_ = profile.right_sidebar;
@@ -2172,6 +2385,7 @@ void App::save_profile() {
     }
     profile.theme = theme_index_;
     profile.harness = static_cast<int>(harness_);
+    profile.lead_agent = lead_agent_;
     profile.run_mode = static_cast<int>(run_mode_);
     profile.left_sidebar = left_sidebar_visible_;
     profile.right_sidebar = right_sidebar_visible_;
@@ -2874,7 +3088,7 @@ void App::update_run_timer() {
 bool App::has_run_timers() const {
     const bool background = std::any_of(detached_runs_.begin(), detached_runs_.end(), [](const auto& run) { return !run->finished; });
     return background || active_view(id("center.tabs")) == 5 || lead_process_->running() || wiki_process_->running() || endurance_.busy() || compare_.busy() || endurance_yaml_pending_ || endurance_graph_sync_pending_ ||
-        code_autosave_pending_ || agent_autosave_pending_ || note_autosave_pending_ || palette_search_pending_ ||
+        code_autosave_pending_ || agent_autosave_pending_ || agent_saved_flash_ || note_autosave_pending_ || palette_search_pending_ ||
         verification_rerun_running_ || watch_due_pending_ || recovery_save_pending_ ||
         std::any_of(endurance_workflows_.begin(), endurance_workflows_.end(), [](const auto& workflow) { return workflow.recurrence.enabled; });
 }
@@ -3211,6 +3425,7 @@ void App::start_run() {
         }
         options.prompt += "\nUSER TASK:\n" + prompt;
     }
+    finish_composer_index(true);   // @ mentions in this prompt must resolve against the finished index
     options.resource_links = composer_index_.mentions(prompt);
     for (const auto& image : last_images_) {
         options.image_links.push_back(image.path);
@@ -3229,8 +3444,10 @@ void App::start_run() {
     options.effort = current_effort();
     run_harness_ = harness_;
     options.harness = run_harness_;
-    options.agent = "orchestrator";
-    options.agent_file = workspace_.agents_root() / "orchestrator.md";
+    if (const auto* lead = lead_agent()) {
+        options.agent = lead->name;
+        options.agent_file = lead->path;
+    }
     std::string error;
     if (!lead_process_->start(options, error)) {
         Rwidget_set_visibility(id("run.stop"), R_COLLAPSED);
@@ -3419,7 +3636,7 @@ void App::handle_lead_event(const ClaudeEvent& event) {
     case EventKind::SessionStarted:
         session_id_ = event.session_id;
         save_thread();
-        Rlabel_set_text(id("run.subtitle"), ("Orchestrator · " + event.name + " · resumable session").c_str());
+        Rlabel_set_text(id("run.subtitle"), (lead_agent_ + " · " + event.name + " · resumable session").c_str());
         show_pending("CONNECTED", event.name + " session connected · waiting for the agent…");
         set_current_action("Connected · waiting for the agent");
         set_status(std::string("Lead agent running · ") + harness_name() + " session " + shortened(session_id_, 18));
@@ -3706,6 +3923,9 @@ void App::pump() {
     }
     refresh_image_attachment(false);
     refresh_image_attachment(true);
+    if (catalog_dirty_) refresh_catalog_lists();
+    finish_composer_index(false);
+    update_agent_save_state();
     auto lead_events = lead_process_->drain();
     for (const auto& event : lead_events) {
         run_events_.push_back(event);
@@ -4704,6 +4924,7 @@ void App::detach_run() {
     run->session_id = session_id_;
     run->title = run_title_;
     run->harness = harness_;
+    run->agent = lead_agent_;
     run->run_harness = run_harness_;
     run->run_mode = run_mode_;
     run->last_prompt = last_prompt_;
@@ -4742,6 +4963,7 @@ void App::detach_run() {
 // Brings a background run back on screen in the workspace that was just opened.
 void App::attach_run(DetachedRun& run) {
     harness_ = run.harness;
+    lead_agent_ = run.agent;
     run_harness_ = run.run_harness;
     run_mode_ = run.run_mode;
     Rcombo_box_set_selected(id("harness"), static_cast<int>(harness_));
@@ -4897,6 +5119,7 @@ void App::finalize_detached_run(DetachedRun& run) {
         thread.title = run.title.empty() ? "New conversation" : run.title;
         thread.session_id = digest.session_id.empty() ? run.session_id : digest.session_id;
         thread.harness = run.harness;
+        thread.agent = run.agent;
         thread.messages = run.messages;
         thread.messages.insert(thread.messages.end(), digest.messages.begin(), digest.messages.end());
         thread.transcript = run.transcript + digest.transcript;
@@ -5043,8 +5266,12 @@ void App::open_workspace_path(const std::filesystem::path& path) {
         save_profile();
         // A proposal targets the old workspace's wiki; the new one reloads its own staged writes.
         proposal_.reset();
+        SwitchClock clock;
+        switch_clock = &clock;
+        struct ClockEnd { SwitchClock& clock; const std::filesystem::path root; ~ClockEnd() { switch_clock = nullptr; clock.finish(root); } } clock_end{clock, path};
         workspace_ = Workspace(path);
         workspace_.initialize();
+        switch_step("initialize");
         selected_checkpoint_id_.clear();
         current_agent_ = current_note_ = -1;
         current_code_path_.clear();
@@ -5058,11 +5285,14 @@ void App::open_workspace_path(const std::filesystem::path& path) {
         recall_store_ = RecallStore(workspace_.root());
         refresh_workspace();
         seed_recall();
+        switch_step("recall");
         tesseract_.open(workspace_.root() / ".stellar" / "tesseract.json");
         Rwidget_invalidate(id("tesseract.canvas"));
         refresh_tesseract_chrome();
+        switch_step("tesseract");
         load_profile();
         apply_profile();
+        switch_step("profile");
         if (rebind) {
             endurance_store_ = EnduranceStore(workspace_.root());
             endurance_.refresh_preferences({profile_store_.data.kimi_model, profile_store_.data.kimi_effort,
@@ -5076,10 +5306,13 @@ void App::open_workspace_path(const std::filesystem::path& path) {
                 refresh_compare();
             }
         }
+        switch_step("workflows");
         reset_session();
         if (const auto* latest = thread_store_.latest()) open_thread(latest->id);
+        switch_step("open-chat");
         open_agent(0);
         open_note(0);
+        switch_step("open-agent+note");
         Rwindow_set_title(window_, ("Stellar — " + workspace_.name()).c_str());
         set_status("Opened " + workspace_.root().string());
     } catch (const std::exception& error) {
@@ -5424,6 +5657,7 @@ void App::open_agent(int index) {
     current_agent_modified_ = false;
     agent_autosave_pending_ = false;
     loading_agent_ = false;
+    refresh_catalog_lists();
 }
 
 bool App::save_agent(bool automatic) {
@@ -5456,6 +5690,9 @@ bool App::save_agent(bool automatic) {
         }
         loading_agent_ = false;
         set_status(automatic ? "Agent autosaved" : "Agent saved · both harnesses read .agents/agents on the next run");
+        agent_saved_flash_ = true;
+        agent_saved_automatic_ = automatic;
+        agent_saved_until_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(2200);
         if (automatic) schedule_watch();
         return true;
     } catch (const std::exception& error) {
@@ -5470,11 +5707,30 @@ bool App::save_agent(bool automatic) {
     }
 }
 
+// The header says whether the definition on screen is saved, and Save is only live when it is not.
+void App::update_agent_save_state() {
+    const bool open = current_agent_ >= 0 && current_agent_ < static_cast<int>(agents_.size());
+    if (agent_saved_flash_ && std::chrono::steady_clock::now() >= agent_saved_until_) agent_saved_flash_ = false;
+    const int state = !open ? 0 : current_agent_modified_ ? 2 : agent_saved_flash_ ? (agent_saved_automatic_ ? 4 : 3) : 1;
+    if (state == agent_save_state_) return;
+    agent_save_state_ = state;
+    const auto button = id("agent.save");
+    const auto label = id("agent.state");
+    Rwidget_set_enabled(button, state == 2 ? R_TRUE : R_FALSE);
+    Rbutton_set_text(button, state == 2 || state == 0 ? "Save agent" : state == 1 ? "Saved" : "Saved ✓");
+    Rwidget_set_tooltip(button, state == 2 ? "Save this definition (Ctrl+S)" : state == 0 ? "Select an agent first" : "Nothing to save · every change is on disk");
+    Rlabel_set_text(label, state == 2 ? "Unsaved changes" : state == 3 ? "Saved · used from the next run" : state == 4 ? "Autosaved" : "");
+    float c[4];
+    Rwidget_get_color(Rwindow_get_content(window_), state == 2 ? R_COLOR_WARNING : state >= 3 ? R_COLOR_ACCENT : R_COLOR_TEXT_PLACEHOLDER, &c[0], &c[1], &c[2], &c[3]);
+    Rlabel_set_color(label, c[0], c[1], c[2], c[3]);
+}
+
 void App::agent_modified() {
     if (loading_agent_ || current_agent_ < 0 || current_agent_ >= static_cast<int>(agents_.size())) return;
     current_agent_modified_ = true;
     agent_autosave_pending_ = true;
-    agent_autosave_due_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(900);
+    // Longer than the other editors: a definition is read by the next run, so it is not written mid-thought.
+    agent_autosave_due_ = std::chrono::steady_clock::now() + std::chrono::seconds(4);
     recovery_store_.set_editor("agent", agents_[current_agent_].path, Rtext_editor_get_text(id("agent.editor")), agents_[current_agent_].content);
     schedule_recovery_save();
     Rlabel_set_text(id("agent.path"), (std::filesystem::relative(agents_[current_agent_].path, workspace_.root()).string() + " •").c_str());
@@ -5515,6 +5771,429 @@ void App::delete_agent() {
     }
 }
 
+// The agent whose Markdown is in the editor, with unsaved text included.
+void App::update_agent_skills() {
+    const bool open = current_agent_ >= 0 && current_agent_ < static_cast<int>(agents_.size());
+    std::string text = "No skills attached · skills give an agent a method to follow";
+    if (!open) text = "Select an agent to attach skills";
+    else if (const auto names = attached_skills(Rtext_editor_get_text(id("agent.editor"))); !names.empty()) {
+        text = counted(names.size(), "skill") + " attached · ";
+        for (size_t index = 0; index < names.size(); ++index) text += (index ? ", " : "") + names[index];
+    }
+    Rlabel_set_text(id("agent.skills"), text.c_str());
+}
+
+void App::open_agent_marketplace() {
+    refresh_catalog_lists();
+    set_active_view(id("more.tabs"), 0);
+    set_active_view(id("center.tabs"), 3);
+    set_active_view(id("agents.views"), 1);
+    if (catalog_agent_selected_.empty() && !catalog_agent_rows_.empty()) {
+        catalog_agent_selected_ = catalog_.agents()[catalog_agent_rows_[0]].name;
+        refresh_catalog_lists();
+    }
+    set_status(catalog_.agents().empty() ? "The agent catalog was not found · use Blank agent"
+                                         : "Choose a template · it becomes editable Markdown in this workspace");
+}
+
+// Text cut to a width with an ellipsis, a whole UTF-8 character at a time.
+static std::string elided(const std::string& text, float width, float size = 0.0f) {
+    const auto font = Rfont_is_valid(Rtheme_get_font()) ? Rtheme_get_font() : Rfont_get_default();
+    const auto measure = [&](const std::string& value) {
+        float w = 0.0f, h = 0.0f;
+        Rfont_measure_text(font, size, value.c_str(), &w, &h);
+        return w;
+    };
+    if (measure(text) <= width) return text;
+    std::string head = text;
+    while (!head.empty()) {
+        while (!head.empty() && (static_cast<unsigned char>(head.back()) & 0xC0) == 0x80) head.pop_back();
+        if (!head.empty()) head.pop_back();
+        while (!head.empty() && (head.back() == ' ' || head.back() == '-' || head.back() == '.' || head.back() == ',')) head.pop_back();
+        if (measure(head + "…") <= width) break;
+    }
+    return head + "…";
+}
+
+static std::string spaced_caps(std::string text) {
+    for (auto& c : text) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    return text;
+}
+
+// One row of a marketplace list: a name, one line of description, and a short state on the right.
+Rid App::add_catalog_row(Rid parent, const std::string& title, const std::string& subtitle, const std::string& marker,
+                         int marker_color, bool selected, int index, bool skill) {
+    const auto button = Rwidget_add_child(parent, Rwidget_create(R_WIDGET_BUTTON));
+    Rbutton_set_style(button, selected ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
+    Rslot_set_halign(button, R_HALIGN_FILL);
+    Rwidget_set_metric(button, R_METRIC_PADDING_X, 10.0f);
+    Rwidget_set_metric(button, R_METRIC_PADDING_Y, 7.0f);
+    const auto row = Rwidget_add_child(button, Rwidget_create(R_WIDGET_HBOX));
+    Rpanel_set_spacing(row, 8);
+    Rwidget_set_hit_testable(row, R_FALSE);
+    Rslot_set_halign(row, R_HALIGN_FILL);
+    const auto text = Rwidget_add_child(row, Rwidget_create(R_WIDGET_VBOX));
+    Rpanel_set_spacing(text, 3);
+    Rslot_set_fill(text, 1);
+    Rwidget_set_hit_testable(text, R_FALSE);
+    float marker_width = 0.0f, unused = 0.0f;
+    if (!marker.empty()) {
+        Rfont_measure_text(Rfont_is_valid(Rtheme_get_font()) ? Rtheme_get_font() : Rfont_get_default(), 11.0f, marker.c_str(), &marker_width, &unused);
+        marker_width += 10.0f;
+    }
+    const float room = 296.0f - marker_width;
+    const auto name = Rwidget_add_child(text, Rlabel_create(elided(title, room).c_str()));
+    Rwidget_set_hit_testable(name, R_FALSE);
+    Rslot_set_halign(name, R_HALIGN_LEFT);
+    if (!subtitle.empty()) {
+        const auto detail = Rwidget_add_child(text, Rlabel_create(elided(subtitle, room, 11.0f).c_str()));
+        Rlabel_set_text_size(detail, 11);
+        Rwidget_set_class(detail, "muted");
+        Rwidget_set_hit_testable(detail, R_FALSE);
+        Rslot_set_halign(detail, R_HALIGN_LEFT);
+    }
+    if (!marker.empty()) {
+        const auto state = Rwidget_add_child(row, Rlabel_create(marker.c_str()));
+        Rlabel_set_text_size(state, 11);
+        float c[4];
+        Rwidget_get_color(Rwindow_get_content(window_), static_cast<RColorRole>(marker_color), &c[0], &c[1], &c[2], &c[3]);
+        Rlabel_set_color(state, c[0], c[1], c[2], c[3]);
+        Rwidget_set_hit_testable(state, R_FALSE);
+        Rslot_set_valign(state, R_VALIGN_CENTER);
+    }
+    Rwidget_set_tooltip(button, (title + (subtitle.empty() ? "" : " · " + subtitle)).c_str());
+    Rwidget_set_accessible_name(button, (title + (marker.empty() ? "" : ", " + marker) + (subtitle.empty() ? "" : ". " + subtitle)).c_str());
+    Rwidget_set_user_handle(button, reinterpret_cast<void*>(static_cast<std::uintptr_t>(index * 2 + (skill ? 1 : 0))));
+    Rbutton_set_clicked_callback(button, [](Rid clicked, void* user) {
+        auto& app = *static_cast<App*>(user);
+        const auto packed = static_cast<int>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(clicked)));
+        const int at = packed / 2;
+        if (packed % 2 == 1) {
+            if (at < static_cast<int>(app.skill_rows_.size())) app.skill_selected_ = app.skill_rows_[at].name;
+        } else if (at < static_cast<int>(app.catalog_agent_rows_.size())) {
+            app.catalog_agent_selected_ = app.catalog_.agents()[app.catalog_agent_rows_[at]].name;
+        }
+        app.catalog_dirty_ = true;
+    }, this);
+    return button;
+}
+
+const App::SkillRow* App::selected_skill() const {
+    const auto found = std::find_if(all_skills_.begin(), all_skills_.end(), [&](const auto& row) { return row.name == skill_selected_; });
+    return found == all_skills_.end() ? nullptr : &*found;
+}
+
+// Both marketplace lists, grouped under category headings and filtered by their search fields.
+void App::refresh_catalog_lists() {
+    catalog_dirty_ = false;
+    update_agent_skills();
+    const auto heading = [&](Rid parent, const std::string& text, bool first) {
+        const auto label = Rwidget_add_child(parent, Rlabel_create(spaced_caps(text).c_str()));
+        Rlabel_set_text_size(label, 10);
+        Rwidget_set_class(label, "muted");
+        Rslot_set_padding(label, 10, first ? 2 : 14, 0, 4);
+    };
+    const auto empty = [&](Rid parent, const std::string& text) {
+        const auto label = Rwidget_add_child(parent, Rlabel_create(text.c_str()));
+        Rlabel_set_wrap(label, R_TRUE);
+        Rwidget_set_class(label, "muted");
+        Rslot_set_padding(label, 10, 12, 10, 0);
+    };
+
+    // Agent templates.
+    const auto agent_query = lowercase(Rtext_input_get_text(id("catalog.agents.search")));
+    const auto agent_list = id("catalog.agents.rows");
+    Rwidget_clear_children(agent_list);
+    catalog_agent_rows_.clear();
+    std::string section;
+    for (int index = 0; index < static_cast<int>(catalog_.agents().size()); ++index) {
+        const auto& agent = catalog_.agents()[index];
+        if (!agent_query.empty() && lowercase(agent.name + " " + agent.description + " " + agent.category).find(agent_query) == std::string::npos) continue;
+        if (agent.category != section) {
+            heading(agent_list, agent.category, catalog_agent_rows_.empty());
+            section = agent.category;
+        }
+        const bool present = std::filesystem::exists(workspace_.agents_root() / (agent.name + ".md"));
+        add_catalog_row(agent_list, agent.name, agent.description, present ? "Added" : "", R_COLOR_TEXT_PLACEHOLDER,
+                        agent.name == catalog_agent_selected_, static_cast<int>(catalog_agent_rows_.size()), false);
+        catalog_agent_rows_.push_back(index);
+    }
+    if (catalog_agent_rows_.empty()) {
+        empty(agent_list, catalog_.agents().empty() ? "The agent catalog was not found. Blank agent still works." : "No template matches that search.");
+    }
+    show_catalog_agent();
+
+    // Skills: the shipped catalog plus whatever the workspace already has.
+    const bool agent_open = current_agent_ >= 0 && current_agent_ < static_cast<int>(agents_.size());
+    const auto attached = agent_open ? attached_skills(Rtext_editor_get_text(id("agent.editor"))) : std::vector<std::string>();
+    const auto installed = workspace_skills(workspace_.root());
+    all_skills_.clear();
+    for (const auto& skill : catalog_.skills()) all_skills_.push_back({skill.name, skill.description, skill.category, false, false, &skill});
+    // The workspace's own skills are grouped by the family in their name (aws-…, paseo-…).
+    std::map<std::string, int> families;
+    for (const auto& skill : installed) {
+        if (!catalog_.skill(skill.name)) ++families[skill.name.substr(0, skill.name.find('-'))];
+    }
+    for (const auto& skill : installed) {
+        const auto found = std::find_if(all_skills_.begin(), all_skills_.end(), [&](const auto& row) { return row.name == skill.name; });
+        if (found != all_skills_.end()) {
+            found->installed = true;
+            continue;
+        }
+        const auto family = skill.name.substr(0, skill.name.find('-'));
+        all_skills_.push_back({skill.name, skill.description, families[family] >= 3 ? family : "Other", true, false, nullptr});
+    }
+    int installed_count = 0, attached_count = 0;
+    for (auto& row : all_skills_) {
+        row.attached = std::find(attached.begin(), attached.end(), row.name) != attached.end();
+        installed_count += row.installed ? 1 : 0;
+        attached_count += row.attached ? 1 : 0;
+    }
+    const std::string filter_labels[3] = {"Catalog " + std::to_string(catalog_.skills().size()),
+        "In workspace " + std::to_string(installed_count), "Attached " + std::to_string(attached_count)};
+    const char* filter_names[3] = {"skills.filter.catalog", "skills.filter.workspace", "skills.filter.attached"};
+    for (int index = 0; index < 3; ++index) {
+        Rbutton_set_text(id(filter_names[index]), filter_labels[index].c_str());
+        Rbutton_set_style(id(filter_names[index]), index == skill_filter_ ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
+    }
+
+    const auto skill_query = lowercase(Rtext_input_get_text(id("catalog.skills.search")));
+    const auto skill_list = id("catalog.skills.rows");
+    Rwidget_clear_children(skill_list);
+    skill_rows_.clear();
+    std::vector<SkillRow> shown;
+    for (const auto& row : all_skills_) {
+        // A search looks everywhere; without one the filter decides.
+        const bool in_filter = skill_filter_ == 0 ? row.catalog != nullptr : skill_filter_ == 1 ? row.installed : row.attached;
+        if (skill_query.empty() ? !in_filter : lowercase(row.name + " " + row.description + " " + row.category).find(skill_query) == std::string::npos) continue;
+        shown.push_back(row);
+    }
+    // Catalog categories first, then the workspace's own families, each in name order.
+    std::stable_sort(shown.begin(), shown.end(), [](const auto& a, const auto& b) {
+        if ((a.catalog != nullptr) != (b.catalog != nullptr)) return a.catalog != nullptr;
+        if (a.category != b.category) return (a.category == "Other") != (b.category == "Other") ? b.category == "Other" : a.category < b.category;
+        return a.name < b.name;
+    });
+    section.clear();
+    bool first = true;
+    for (const auto& row : shown) {
+        const auto title = row.catalog ? row.category : (row.category == "Other" ? std::string("Other workspace skills") : row.category + " · workspace");
+        if (title != section) {
+            const auto count = std::count_if(shown.begin(), shown.end(), [&](const auto& other) {
+                return (other.catalog != nullptr) == (row.catalog != nullptr) && other.category == row.category;
+            });
+            heading(skill_list, title + "  " + std::to_string(count), first);
+            section = title;
+            first = false;
+        }
+        add_catalog_row(skill_list, row.name, row.description,
+                        row.attached ? "Attached" : row.installed && row.catalog ? "Added" : "",
+                        row.attached ? R_COLOR_ACCENT : R_COLOR_TEXT_PLACEHOLDER,
+                        row.name == skill_selected_, static_cast<int>(skill_rows_.size()), true);
+        skill_rows_.push_back(row);
+    }
+    if (shown.empty()) {
+        empty(skill_list, !skill_query.empty() ? "No skill matches that search."
+            : skill_filter_ == 2 ? (agent_open ? "Nothing is attached to " + agents_[current_agent_].name + " yet. Pick a skill from Catalog and attach it."
+                                               : "Open an agent in Definition to see its skills.")
+            : skill_filter_ == 1 ? "This workspace has no skills yet. Add one from Catalog." : "The skill catalog was not found.");
+    }
+    show_skill();
+}
+
+void App::show_catalog_agent() {
+    const auto found = std::find_if(catalog_.agents().begin(), catalog_.agents().end(), [&](const auto& agent) { return agent.name == catalog_agent_selected_; });
+    if (found == catalog_.agents().end()) {
+        Rlabel_set_text(id("catalog.agent.title"), "Agent marketplace");
+        Rlabel_set_text(id("catalog.agent.meta"), "Curated agents for common jobs. Pick one to read what it does, then add it and edit it like any other.");
+        Rlabel_set_markdown(id("catalog.agent.preview"), R_FALSE);
+        Rlabel_set_text(id("catalog.agent.preview"), "");
+        Rwidget_set_enabled(id("catalog.agent.add"), R_FALSE);
+        return;
+    }
+    const auto& agent = *found;
+    std::string body = agent.content;
+    if (const auto end = body.find("\n---\n", 4); body.rfind("---\n", 0) == 0 && end != std::string::npos) body.erase(0, end + 5);
+    const bool present = std::filesystem::exists(workspace_.agents_root() / (agent.name + ".md"));
+    Rlabel_set_text(id("catalog.agent.title"), agent.name.c_str());
+    Rlabel_set_text(id("catalog.agent.meta"), (agent.category + " · " + agent.description).c_str());
+    std::string text;
+    if (!agent.skills.empty()) {
+        text += "### Comes with " + counted(agent.skills.size(), "skill") + "\n\n";
+        for (const auto& name : agent.skills) {
+            const auto* skill = catalog_.skill(name);
+            text += "- **" + name + "**" + (skill ? ": " + skill->description : "") + "\n";
+        }
+        text += "\n";
+    }
+    text += "### Instructions\n\n" + body;
+    Rlabel_set_markdown(id("catalog.agent.preview"), R_TRUE);
+    Rlabel_set_text(id("catalog.agent.preview"), text.c_str());
+    Rwidget_set_enabled(id("catalog.agent.add"), R_TRUE);
+    Rbutton_set_text(id("catalog.agent.add"), present ? "Add another copy" : "Add to workspace");
+}
+
+void App::show_skill() {
+    const bool agent_open = current_agent_ >= 0 && current_agent_ < static_cast<int>(agents_.size());
+    const std::string agent_name = agent_open ? agents_[current_agent_].name : std::string();
+    const auto* skill = selected_skill();
+    if (!skill) {
+        Rlabel_set_text(id("catalog.skill.title"), "Skills");
+        Rlabel_set_text(id("catalog.skill.meta"), "A skill is a short method an agent follows, kept as Markdown in .agents/skills. Pick one to read it.");
+        Rlabel_set_text(id("catalog.skill.state"), "");
+        Rlabel_set_markdown(id("catalog.skill.preview"), R_FALSE);
+        Rlabel_set_text(id("catalog.skill.preview"), "");
+        Rwidget_set_enabled(id("catalog.skill.install"), R_FALSE);
+        Rwidget_set_enabled(id("catalog.skill.attach"), R_FALSE);
+        return;
+    }
+    std::string text;
+    try {
+        text = skill->installed ? read_file(workspace_skills_root(workspace_.root()) / skill->name / "SKILL.md")
+                                : (skill->catalog ? skill->catalog->content : std::string());
+    } catch (const std::exception&) {
+    }
+    if (const auto end = text.find("\n---\n", 4); text.rfind("---\n", 0) == 0 && end != std::string::npos) text.erase(0, end + 5);
+    // The title above already names the skill; its own first heading would repeat it.
+    if (const auto start = text.find_first_not_of(" \t\r\n"); start != std::string::npos && text.compare(start, 2, "# ") == 0) {
+        const auto line_end = text.find('\n', start);
+        text.erase(0, line_end == std::string::npos ? text.size() : line_end + 1);
+    }
+    Rlabel_set_text(id("catalog.skill.title"), skill->name.c_str());
+    Rlabel_set_text(id("catalog.skill.meta"),
+        ((skill->catalog ? skill->category : std::string("Workspace skill")) + (skill->description.empty() ? "" : " · " + skill->description)).c_str());
+    Rlabel_set_markdown(id("catalog.skill.preview"), R_TRUE);
+    Rlabel_set_text(id("catalog.skill.preview"), text.c_str());
+    float c[4];
+    Rwidget_get_color(Rwindow_get_content(window_), skill->attached ? R_COLOR_ACCENT : R_COLOR_TEXT_PLACEHOLDER, &c[0], &c[1], &c[2], &c[3]);
+    Rlabel_set_color(id("catalog.skill.state"), c[0], c[1], c[2], c[3]);
+    Rlabel_set_text(id("catalog.skill.state"),
+        (skill->attached ? "Attached to " + agent_name + " · it reads this before it starts"
+         : skill->installed ? "In this workspace · not attached to " + (agent_open ? agent_name : std::string("an agent"))
+         : "Not in this workspace yet · attaching adds it").c_str());
+    Rbutton_set_text(id("catalog.skill.install"), skill->installed ? "Remove from workspace" : "Add to workspace");
+    Rwidget_set_enabled(id("catalog.skill.install"), skill->installed || skill->catalog ? R_TRUE : R_FALSE);
+    Rbutton_set_text(id("catalog.skill.attach"),
+        (!agent_open ? std::string("Attach to agent") : (skill->attached ? "Detach from " : "Attach to ") + agent_name).c_str());
+    Rwidget_set_enabled(id("catalog.skill.attach"), agent_open ? R_TRUE : R_FALSE);
+    Rwidget_set_tooltip(id("catalog.skill.attach"), agent_open ? "The agent reads this skill before it starts" : "Open an agent in Definition first");
+}
+
+// Rewrites the open agent's skills block and saves it. Names without a workspace skill are dropped.
+bool App::set_agent_skills(const std::vector<std::string>& names) {
+    if (current_agent_ < 0 || current_agent_ >= static_cast<int>(agents_.size())) return false;
+    const auto installed = workspace_skills(workspace_.root());
+    std::vector<WorkspaceSkill> chosen;
+    for (const auto& name : names) {
+        const auto found = std::find_if(installed.begin(), installed.end(), [&](const auto& skill) { return skill.name == name; });
+        if (found != installed.end()) chosen.push_back(*found);
+    }
+    const auto updated = with_attached_skills(Rtext_editor_get_text(id("agent.editor")), chosen);
+    Rtext_editor_set_text(id("agent.editor"), updated.c_str());
+    current_agent_modified_ = true;
+    return save_agent(true);
+}
+
+void App::add_catalog_agent() {
+    const auto chosen_item = std::find_if(catalog_.agents().begin(), catalog_.agents().end(), [&](const auto& agent) { return agent.name == catalog_agent_selected_; });
+    if (chosen_item == catalog_.agents().end()) {
+        set_status("Choose an agent template first");
+        return;
+    }
+    if (!flush_autosave()) return;
+    try {
+        const auto& item = *chosen_item;
+        std::string name = item.name;
+        int suffix = 2;
+        while (std::filesystem::exists(workspace_.agents_root() / (name + ".md"))) name = item.name + "-" + std::to_string(suffix++);
+        // Its skills come along, so the agent works as described from the first run.
+        int added_skills = 0;
+        for (const auto& skill_name : item.skills) {
+            if (const auto* skill = catalog_.skill(skill_name); skill && install_skill(workspace_.root(), *skill)) ++added_skills;
+        }
+        const auto installed = workspace_skills(workspace_.root());
+        std::vector<WorkspaceSkill> chosen;
+        for (const auto& skill_name : item.skills) {
+            const auto found = std::find_if(installed.begin(), installed.end(), [&](const auto& skill) { return skill.name == skill_name; });
+            if (found != installed.end()) chosen.push_back(*found);
+        }
+        auto agent = workspace_.create_agent(name);
+        workspace_.save_agent(agent, with_attached_skills(name == item.name ? item.content : renamed_agent(item.content, name), chosen));
+        composer_index_.refresh();
+        agents_ = workspace_.agents();
+        refresh_lists();
+        const auto found = std::find_if(agents_.begin(), agents_.end(), [&](const auto& candidate) { return candidate.path == agent.path; });
+        open_agent(static_cast<int>(found - agents_.begin()));
+        set_active_view(id("agents.views"), 0);
+        set_status("Added " + name + (chosen.empty() ? "" : " with " + counted(chosen.size(), "skill")) +
+                   (added_skills > 0 ? " · " + counted(static_cast<size_t>(added_skills), "skill") + " added to the workspace" : "") +
+                   " · edit it like any other agent");
+    } catch (const std::exception& error) {
+        set_status(error.what());
+    }
+}
+
+void App::toggle_skill_install() {
+    const auto* selected = selected_skill();
+    if (!selected) return;
+    const auto skill = *selected;
+    try {
+        if (!skill.installed) {
+            if (!skill.catalog) return;
+            install_skill(workspace_.root(), *skill.catalog);
+            set_status("Added the " + skill.name + " skill to this workspace · attach it to an agent to use it");
+        } else {
+            // A skill an agent still points at stays, or that agent would be told to read a missing file.
+            std::string users;
+            for (const auto& agent : workspace_.agents()) {
+                const auto names = attached_skills(agent.content);
+                if (std::find(names.begin(), names.end(), skill.name) != names.end()) users += (users.empty() ? "" : ", ") + agent.name;
+            }
+            if (!users.empty()) {
+                set_status("The " + skill.name + " skill is attached to " + users + " · detach it there first");
+                return;
+            }
+            if (!confirm("Remove the " + skill.name + " skill?",
+                    "Its folder in .agents/skills is deleted, including any edits you made to it.", "Remove skill", true)) return;
+            remove_skill(workspace_.root(), skill.name);
+            set_status("Removed the " + skill.name + " skill from this workspace");
+        }
+        composer_index_.refresh();
+        refresh_catalog_lists();
+    } catch (const std::exception& error) {
+        set_status(error.what());
+    }
+}
+
+void App::toggle_skill_attach() {
+    const auto* selected = selected_skill();
+    if (!selected) return;
+    if (current_agent_ < 0 || current_agent_ >= static_cast<int>(agents_.size())) {
+        set_status("Open an agent in Definition first, then attach skills to it");
+        return;
+    }
+    const auto skill = *selected;
+    const auto agent_name = agents_[current_agent_].name;
+    try {
+        auto names = attached_skills(Rtext_editor_get_text(id("agent.editor")));
+        if (skill.attached) {
+            names.erase(std::remove(names.begin(), names.end(), skill.name), names.end());
+        } else {
+            if (!skill.installed && skill.catalog) {
+                install_skill(workspace_.root(), *skill.catalog);
+                composer_index_.refresh();
+            }
+            names.push_back(skill.name);
+        }
+        if (!set_agent_skills(names)) return;
+        refresh_catalog_lists();
+        set_status((skill.attached ? "Detached " + skill.name + " from " : "Attached " + skill.name + " to ") + agent_name +
+                   " · it applies from the next run");
+    } catch (const std::exception& error) {
+        set_status(error.what());
+    }
+}
+
 void App::new_agent() {
     if (!flush_autosave()) return;
     try {
@@ -5528,6 +6207,7 @@ void App::new_agent() {
         open_agent(static_cast<int>(found - agents_.begin()));
         set_active_view(id("more.tabs"), 0);
         set_active_view(id("center.tabs"), 3);
+        set_active_view(id("agents.views"), 0);
         Rwidget_focus(id("agent.editor"));
         set_status("Created " + agent.path.filename().string() + " · describe the agent · changes autosave");
     } catch (const std::exception& error) {
@@ -6187,7 +6867,28 @@ void App::action(Rid sender, const char* action_name, void* user) {
     }
     else if (name == "thread.view") app.toggle_archived_threads();
     else if (name == "thread.archive") app.archive_selected_thread();
-    else if (name == "agent.new") app.new_agent();
+    else if (name == "agent.new") app.open_agent_marketplace();
+    else if (name == "agent.blank") app.new_agent();
+    else if (name == "agent.skills.open") {
+        app.refresh_catalog_lists();
+        app.set_active_view(app.id("more.tabs"), 0);
+        app.set_active_view(app.id("center.tabs"), 3);
+        app.set_active_view(app.id("agents.views"), 2);
+        // Start on what the agent already has; with nothing attached, start in the catalog.
+        const auto attached = std::find_if(app.all_skills_.begin(), app.all_skills_.end(), [](const auto& row) { return row.attached; });
+        app.skill_filter_ = attached == app.all_skills_.end() ? 0 : 2;
+        if (attached != app.all_skills_.end()) app.skill_selected_ = attached->name;
+        else if (!app.selected_skill() && !app.catalog_.skills().empty()) app.skill_selected_ = app.catalog_.skills().front().name;
+        app.refresh_catalog_lists();
+    }
+    else if (name == "skills.filter.catalog" || name == "skills.filter.workspace" || name == "skills.filter.attached") {
+        app.skill_filter_ = name == "skills.filter.catalog" ? 0 : name == "skills.filter.workspace" ? 1 : 2;
+        app.refresh_catalog_lists();
+    }
+    else if (name == "catalog.search") app.refresh_catalog_lists();
+    else if (name == "catalog.agent.add") app.add_catalog_agent();
+    else if (name == "catalog.skill.install") app.toggle_skill_install();
+    else if (name == "catalog.skill.attach") app.toggle_skill_attach();
     else if (name == "agent.save") app.save_agent();
     else if (name == "agent.delete") app.delete_agent();
     else if (name == "agent.open") {
@@ -6243,6 +6944,8 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "harness.changed") app.change_harness(Rcombo_box_get_selected(sender));
     else if (name == "run.mode.changed") app.change_run_mode(Rcombo_box_get_selected(sender));
     else if (name == "model.changed") app.change_model(Rcombo_box_get_selected(sender));
+    else if (name == "lead.agent.open") app.open_lead_agent_menu();
+    else if (name == "agent.docs.toggle") app.toggle_agent_docs();
     else if (name == "effort.changed") app.change_effort(Rcombo_box_get_selected(sender));
     else if (name == "mode.build") app.change_run_mode(0);
     else if (name == "mode.ask") app.change_run_mode(1);
@@ -6363,6 +7066,18 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "splash.skip") app.dismiss_splash();
     else if (name == "splash.sound") app.toggle_splash_sound();
     else if (name == "endurance.open") app.open_endurance();
+    else if (name == "endurance.step.first") {
+        // Scripted runs: the first step's inspector, without clicking the canvas.
+        app.open_endurance();
+        app.select_endurance_step(0);
+        app.show_context(4);
+        app.set_sidebar_visibility(false, true);
+    }
+    else if (name == "endurance.yaml.show") {
+        // Scripted runs and shortcuts: straight to the workflow's YAML.
+        app.open_endurance();
+        app.set_active_view(app.id("endurance.views"), 1);
+    }
     else if (name == "endurance.workflow") app.select_endurance_workflow(Rcombo_box_get_selected(sender));
     else if (name == "endurance.new") {
         app.endurance_store_.create_workflow(app.harness_ == Harness::KimiCode ? "kimi" : "claude");
