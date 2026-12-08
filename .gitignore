@@ -16,3 +16,6 @@ previews/
 .env
 .env.*
 !.env.example
+
+# Staged knowledge proposals carry chat transcripts; they stay on this machine.
+wiki/graph-proposals.jsonl
