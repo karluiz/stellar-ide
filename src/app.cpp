@@ -1446,13 +1446,14 @@ void App::open_recall() {
     }
     remember_overlay_focus();
     Rwidget_set_visibility(id("run.setup"), R_COLLAPSED);
+    Rwidget_set_visibility(id("agent.picker"), R_COLLAPSED);
     Rwidget_set_visibility(id("command.palette"), R_COLLAPSED);
     Rwidget_set_visibility(id("theme.gallery"), R_COLLAPSED);
     Rwindow_close_popups(window_);
     set_active_view(id("center.tabs"), 0);
     Rtext_input_set_text(id("recall.search"), "");
     refresh_recall();
-    place_recall();
+    place_composer_panel("recall.palette", "recall.open", "composer.shell", true);
     Rwidget_set_visibility(id("recall.palette"), R_VISIBLE);
     Rwidget_focus(id("recall.search"));
     update_recall_placeholder();
@@ -1878,127 +1879,136 @@ void App::refresh_lead_agent() {
 }
 
 // Orchestrators first, the current agent checked, and a way to the definitions.
+// The agent picker is a panel like Recall and Run setup: one row per agent (orchestrators first,
+// noted "Leads a team"), the current one filled quietly, then Manage agents…. Arrow keys move
+// between rows, Enter picks, Escape or a press outside closes it, and so does its chip.
 void App::open_lead_agent_menu() {
-    if (Rwidget_is_valid(lead_agent_menu_)) Rwidget_destroy(lead_agent_menu_);
-    lead_agent_menu_ = Rwidget_create(R_WIDGET_MENU);
+    const auto panel = id("agent.picker");
+    if (Rwidget_get_visibility(panel) == R_VISIBLE) {
+        close_agent_picker();
+        return;
+    }
+    remember_overlay_focus();
+    for (const char* name : {"recall.palette", "run.setup", "command.palette", "theme.gallery"}) Rwidget_set_visibility(id(name), R_COLLAPSED);
+    const auto rows = id("agent.picker.rows");
+    Rwidget_clear_children(rows);
+    agent_picker_rows_.clear();
     lead_agent_menu_names_.clear();
+    Rid current = R_INVALID_ID;
+    const auto add_row = [&](const std::string& name, const char* note, bool selected) {
+        const auto row = Rwidget_add_child(rows, Rwidget_create(R_WIDGET_BUTTON));
+        Rbutton_set_style(row, selected ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
+        Rslot_set_halign(row, R_HALIGN_FILL);
+        Rwidget_set_size(row, -1.0f, 36.0f);
+        Rwidget_set_metric(row, R_METRIC_PADDING_X, 12.0f);
+        Rwidget_set_metric(row, R_METRIC_CORNER_RADIUS, 10.0f);
+        if (selected) {
+            // The agent in use is filled quietly, like the open chat in the sidebar.
+            float c[4];
+            Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ROW_HOVERED, &c[0], &c[1], &c[2], &c[3]);
+            Rwidget_set_color(row, R_COLOR_CONTROL, c[0], c[1], c[2], c[3]);
+            Rwidget_set_color(row, R_COLOR_CONTROL_HOVERED, c[0], c[1], c[2], c[3]);
+            Rwidget_set_color(row, R_COLOR_CONTROL_BORDER, 0.0f, 0.0f, 0.0f, 0.0f);
+            Rwidget_set_metric(row, R_METRIC_BORDER_WIDTH, 0.0f);
+        }
+        Rwidget_set_accessible_name(row, (name.empty() ? std::string("Manage agents") : name + (selected ? ", in use" : "")).c_str());
+        const auto content = Rwidget_add_child(row, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(content, 12.0f);
+        Rwidget_set_hit_testable(content, R_FALSE);
+        Rslot_set_halign(content, R_HALIGN_FILL);
+        Rslot_set_valign(content, R_VALIGN_CENTER);
+        const auto label = Rwidget_add_child(content, Rlabel_create(name.empty() ? "Manage agents…" : name.c_str()));
+        Rlabel_set_text_size(label, 13.0f);
+        if (name.empty()) Rwidget_set_class(label, "muted");
+        Rwidget_set_hit_testable(label, R_FALSE);
+        Rslot_set_fill(label, 1.0f);
+        Rslot_set_valign(label, R_VALIGN_CENTER);
+        if (note) {
+            const auto detail = Rwidget_add_child(content, Rlabel_create(note));
+            Rlabel_set_text_size(detail, 11.0f);
+            Rwidget_set_class(detail, "muted");
+            Rwidget_set_hit_testable(detail, R_FALSE);
+            Rslot_set_valign(detail, R_VALIGN_CENTER);
+        }
+        Rwidget_set_user_handle(row, reinterpret_cast<void*>(static_cast<std::uintptr_t>(agent_picker_rows_.size())));
+        agent_picker_rows_.push_back(row);
+        lead_agent_menu_names_.push_back(name);
+        Rbutton_set_clicked_callback(row, [](Rid button, void* user) {
+            auto& app = *static_cast<App*>(user);
+            const auto at = static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button)));
+            if (at >= app.lead_agent_menu_names_.size()) return;
+            const auto name = app.lead_agent_menu_names_[at];
+            app.close_agent_picker();
+            if (!name.empty()) {
+                app.change_lead_agent(name);
+                return;
+            }
+            app.set_active_view(app.id("more.tabs"), 0);
+            app.set_active_view(app.id("center.tabs"), 3);
+            app.set_active_view(app.id("agents.views"), 0);
+        }, this);
+        Rwidget_set_event_callback(row, [](Rid button, const REvent* event, void* user) -> int {
+            auto& app = *static_cast<App*>(user);
+            if (event->type != R_EVENT_KEY_DOWN) return R_FALSE;
+            const auto at = static_cast<int>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button)));
+            if (event->key == R_KEY_ESCAPE) {
+                app.close_agent_picker();
+                return R_TRUE;
+            }
+            if (event->key == R_KEY_DOWN || event->key == R_KEY_UP) {
+                const auto next = std::clamp(at + (event->key == R_KEY_DOWN ? 1 : -1), 0, static_cast<int>(app.agent_picker_rows_.size()) - 1);
+                Rwidget_focus(app.agent_picker_rows_[next]);
+                return R_TRUE;
+            }
+            return R_FALSE;
+        }, this);
+        if (selected) current = row;
+        return row;
+    };
     for (const bool orchestrators : {true, false}) {
-        bool any = false;
         for (const auto& agent : agents_) {
             if (agent.orchestrator != orchestrators) continue;
-            const auto item = Rmenu_add_item(lead_agent_menu_, agent.name.c_str());
-            if (agent.orchestrator) Rmenu_item_set_detail(item, "Leads a team");
-            if (agent.name == lead_agent_) {
-                Rmenu_item_set_checkable(item, R_TRUE);
-                Rmenu_item_set_checked(item, R_TRUE);
-            }
-            Rwidget_set_user_handle(item, reinterpret_cast<void*>(static_cast<std::uintptr_t>(lead_agent_menu_names_.size())));
-            lead_agent_menu_names_.push_back(agent.name);
-            Rmenu_item_set_clicked_callback(item, [](Rid clicked, void* user) {
-                auto& app = *static_cast<App*>(user);
-                const auto row = static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(clicked)));
-                if (row < app.lead_agent_menu_names_.size()) app.change_lead_agent(std::string(app.lead_agent_menu_names_[row]));
-            }, this);
-            any = true;
+            add_row(agent.name, agent.orchestrator ? "Leads a team" : nullptr, agent.name == lead_agent_);
         }
-        if (any) Rmenu_add_separator(lead_agent_menu_);
     }
-    const auto manage = Rmenu_add_item(lead_agent_menu_, "Manage agents…");
-    Rmenu_item_set_clicked_callback(manage, [](Rid, void* user) {
-        auto& app = *static_cast<App*>(user);
-        app.set_active_view(app.id("more.tabs"), 0);
-        app.set_active_view(app.id("center.tabs"), 3);
-        app.set_active_view(app.id("agents.views"), 0);
-    }, this);
-    open_composer_menu(lead_agent_menu_, "lead.agent", "composer.shell");
+    Rwidget_add_child(rows, Rwidget_create(R_WIDGET_SEPARATOR));
+    add_row("", nullptr, false);
+    place_composer_panel("agent.picker", "lead.agent", "composer.shell", false);
+    Rwidget_set_visibility(panel, R_VISIBLE);
+    Rwidget_focus(Rwidget_is_valid(current) ? current : agent_picker_rows_.front());
 }
 
-// Space between the composer and a picker that opens above it.
+void App::close_agent_picker() {
+    if (Rwidget_get_visibility(id("agent.picker")) != R_VISIBLE) return;
+    Rwidget_set_visibility(id("agent.picker"), R_COLLAPSED);
+    if (!restore_overlay_focus()) Rwidget_focus(id("composer"));
+}
+
+// Space between the composer and a panel that opens above it.
 static constexpr float kComposerPopoverGap = 8.0f;
 
-// Every picker of the composer opens the same way: just above the whole composer, so the prompt
-// being written stays in sight, with its left edge on the left edge of the control that opened it.
-// A second press on that control, a press anywhere else, or Escape closes it.
-void App::open_composer_menu(Rid menu, const char* anchor, const char* shell) {
-    float x = 0.0f, y = 0.0f, width = 0.0f, height = 0.0f;
-    Rwidget_get_rect(id(anchor), &x, &y, &width, &height);
-    float top = y;
-    if (Rwidget_is_valid(id(shell)) && Rwidget_get_visibility(id(shell)) == R_VISIBLE) {
-        float ignored = 0.0f;
-        Rwidget_get_rect(id(shell), &ignored, &top, &ignored, &ignored);
-    }
-    float menu_width = 0.0f, menu_height = 0.0f;
-    Rwidget_get_desired_size(menu, &menu_width, &menu_height);
-    if (menu_height <= 0.0f) menu_height = 240.0f;
-    Rmenu_open(menu, window_, x, std::max(8.0f, top - menu_height - kComposerPopoverGap));
-}
-
-// Run setup as a menu like the agent's: one row per choice with its current value, each opening
-// the options with a check on the one in use. The hidden ComboBoxes keep the state, so a choice
-// selects in its box and fires the same action the box fires.
-void App::open_run_setup_menu(const char* anchor, const char* shell) {
-    if (Rwidget_is_valid(run_setup_menu_)) Rwidget_destroy(run_setup_menu_);
-    run_setup_menu_ = Rwidget_create(R_WIDGET_MENU);
-    run_setup_menu_choices_.clear();
-    // "K3.1 Pro Highspeed · 2x usage" is the option and its note; "Default model" is just Default.
-    const auto split = [](std::string label) {
-        std::string note;
-        if (const auto at = label.find(" \xC2\xB7 "); at != std::string::npos) {
-            note = label.substr(at + 4);
-            label.erase(at);
-        }
-        if (label.rfind("Default", 0) == 0) label = "Default";
-        return std::pair{label, note};
-    };
-    const auto section = [&](const char* title, const char* combo, std::vector<std::string> notes) {
-        const auto box = id(combo);
-        const auto sub = Rmenu_add_menu(run_setup_menu_, title);
-        const int selected = Rcombo_box_get_selected(box);
-        const int count = Rcombo_box_get_item_count(box);
-        for (int i = 0; i < count; ++i) {
-            const char* text = Rcombo_box_get_item_text(box, i);
-            auto [label, note] = split(text ? text : "");
-            if (i < static_cast<int>(notes.size()) && !notes[i].empty()) note = notes[i];
-            const auto item = Rmenu_add_item(sub, label.c_str());
-            if (!note.empty()) Rmenu_item_set_detail(item, note.c_str());
-            Rmenu_item_set_checkable(item, R_TRUE);
-            Rmenu_item_set_checked(item, i == selected ? R_TRUE : R_FALSE);
-            if (i == selected) Rmenu_set_detail(sub, label.c_str());
-            Rwidget_set_user_handle(item, reinterpret_cast<void*>(static_cast<std::uintptr_t>(run_setup_menu_choices_.size())));
-            run_setup_menu_choices_.emplace_back(combo, i);
-            Rmenu_item_set_clicked_callback(item, [](Rid clicked, void* user) {
-                auto& app = *static_cast<App*>(user);
-                const auto row = static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(clicked)));
-                if (row >= app.run_setup_menu_choices_.size()) return;
-                const auto [combo_name, index] = app.run_setup_menu_choices_[row];
-                const auto combo_id = app.id(combo_name.c_str());
-                const std::string action = combo_name == "harness" ? "harness.changed" : combo_name == "run.mode" ? "run.mode.changed"
-                    : combo_name == "model.select" ? "model.changed" : "effort.changed";
-                Rcombo_box_set_selected(combo_id, index);
-                Raction_fire(action.c_str(), combo_id);
-            }, this);
-        }
-    };
-    section("Model", "model.select", {});
-    section("Effort", "effort.select", {});
-    section("Mode", "run.mode", {"Changes code", "Read-only", "Read-only"});
-    Rmenu_add_separator(run_setup_menu_);
-    section("Harness", "harness", {});
-    open_composer_menu(run_setup_menu_, anchor, shell);
-}
-
-// Recall opens like the composer's menus, above the composer, but from the right: its edge lines up
-// with the right edge of the Recall button.
-void App::place_recall() {
-    const auto panel = id("recall.palette");
+// The composer's three panels (agent, Run setup, Recall) open the same way: just above the whole
+// composer, so the prompt being written stays in sight, lined up with the control that opened them
+// (by its left edge, or its right edge for a control at the far end), inside the window.
+void App::place_composer_panel(const char* name, const char* anchor, const char* shell, bool from_right) {
+    const auto panel = id(name);
     float bx = 0.0f, by = 0.0f, bw = 0.0f, bh = 0.0f, top = 0.0f, ignored = 0.0f;
-    float px = 0.0f, py = 0.0f, pw = 0.0f, ph = 0.0f;
-    Rwidget_get_rect(id("recall.open"), &bx, &by, &bw, &bh);
-    Rwidget_get_rect(id("composer.shell"), &ignored, &top, &ignored, &ignored);
+    float px = 0.0f, py = 0.0f, pw = 0.0f, ph = 0.0f, width = 0.0f, height = 0.0f;
+    Rwidget_get_rect(id(anchor), &bx, &by, &bw, &bh);
+    top = by;
+    if (Rwidget_get_visibility(id(shell)) == R_VISIBLE) Rwidget_get_rect(id(shell), &ignored, &top, &ignored, &ignored);
     Rwidget_get_rect(Rwidget_get_parent(panel), &px, &py, &pw, &ph);
+    Rwidget_get_desired_size(panel, &width, &height);
     if (bw <= 0.0f || pw <= 0.0f) return;
-    Rslot_set_halign(panel, R_HALIGN_RIGHT);
-    Rslot_set_padding(panel, 12.0f, 0.0f, std::max(12.0f, px + pw - (bx + bw)), std::max(12.0f, py + ph - top + kComposerPopoverGap));
+    const float bottom = std::max(12.0f, py + ph - top + kComposerPopoverGap);
+    const float room = std::max(12.0f, pw - width - 12.0f);
+    if (from_right) {
+        Rslot_set_halign(panel, R_HALIGN_RIGHT);
+        Rslot_set_padding(panel, 12.0f, 0.0f, std::clamp(px + pw - (bx + bw), 12.0f, room), bottom);
+    } else {
+        Rslot_set_halign(panel, R_HALIGN_LEFT);
+        Rslot_set_padding(panel, std::clamp(bx - px, 12.0f, room), 0.0f, 12.0f, bottom);
+    }
 }
 
 void App::change_lead_agent(const std::string& name) {
@@ -8539,11 +8549,24 @@ void App::action(Rid sender, const char* action_name, void* user) {
     if (name == "run.send") app.start_run();
     else if (name == "composer.submit") app.submit_composer();
     else if (name == "run.setup.toggle") {
+        const bool open = Rwidget_get_visibility(app.id("run.setup")) != R_VISIBLE;
+        if (open) app.remember_overlay_focus();
         Rwidget_set_visibility(app.id("recall.palette"), R_COLLAPSED);
+        Rwidget_set_visibility(app.id("agent.picker"), R_COLLAPSED);
         Rwidget_set_visibility(app.id("command.palette"), R_COLLAPSED);
         Rwidget_set_visibility(app.id("theme.gallery"), R_COLLAPSED);
-        if (app.active_view(app.id("center.tabs")) == 5) app.open_run_setup_menu("tesseract.setup", "tesseract.composer.shell");
-        else app.open_run_setup_menu("run.setup.toggle", "composer.shell");
+        if (open) {
+            app.run_setup_return_tab_ = app.active_view(app.id("center.tabs"));
+            if (app.run_setup_return_tab_ == 5) app.place_composer_panel("run.setup", "tesseract.setup", "tesseract.composer.shell", false);
+            else app.place_composer_panel("run.setup", "run.setup.toggle", "composer.shell", false);
+        }
+        Rwidget_set_visibility(app.id("run.setup"), open ? R_VISIBLE : R_COLLAPSED);
+        if (open) {
+            Rwidget_focus(app.id("model.select"));
+        } else {
+            app.set_active_view(app.id("center.tabs"), app.run_setup_return_tab_);
+            if (!app.restore_overlay_focus()) Rwidget_focus(app.id(app.run_setup_return_tab_ == 5 ? "tesseract.composer" : "composer"));
+        }
     }
     else if (name == "run.setup.close") {
         Rwidget_set_visibility(app.id("run.setup"), R_COLLAPSED);
@@ -9007,7 +9030,7 @@ bool App::composer_tab_key(Rid editor, const REvent* event) {
 }
 
 Rid App::open_overlay() const {
-    for (const char* name : {"command.palette", "recall.palette", "run.setup", "theme.gallery"}) {
+    for (const char* name : {"command.palette", "recall.palette", "run.setup", "agent.picker", "theme.gallery"}) {
         if (Rwidget_get_visibility(id(name)) == R_VISIBLE) return id(name);
     }
     return R_INVALID_ID;
@@ -9053,6 +9076,9 @@ void App::dismiss_overlay_outside(float x, float y) {
     if (Rwidget_get_visibility(id("recall.palette")) == R_VISIBLE && !inside("recall.palette") && !inside("recall.open")) {
         put_away("recall.palette", "composer");
     }
+    if (Rwidget_get_visibility(id("agent.picker")) == R_VISIBLE && !inside("agent.picker") && !inside("lead.agent")) {
+        put_away("agent.picker", "composer");
+    }
 }
 
 void App::pump_keyboard() {
@@ -9077,6 +9103,9 @@ void App::pump_keyboard() {
         } else if (overlay == id("run.setup")) {
             first = "harness";
             last = "run.mode";
+        } else if (overlay == id("agent.picker") && !agent_picker_rows_.empty()) {
+            Rwidget_focus(direction > 0 ? agent_picker_rows_.front() : agent_picker_rows_.back());
+            return;
         } else if (overlay == id("theme.gallery")) {
             first = "theme.gallery.close";
             last = "theme.gallery.next";

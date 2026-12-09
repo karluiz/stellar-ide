@@ -1139,8 +1139,14 @@
             </HBox>
         </VBox>
     </Border>
-    <!-- Never shown: these boxes keep the run choices (and Settings reads them). App::open_run_setup_menu shows them as a menu. -->
-    <Border Name="run.setup" Class="activity" Width="320" Padding="12" BorderWidth="1" CornerRadius="14" Shadow="24,0,8"
+    <!-- The composer's three panels (agent, Run setup, Recall) share one look: the activity surface,
+         16px corners, the same shadow. App::place_composer_panel opens each just above the composer,
+         lined up with its control. Escape, a press outside or the control again closes it. -->
+    <Border Name="agent.picker" Class="activity" Width="300" Padding="8" BorderWidth="1" CornerRadius="16" Shadow="28,0,10"
+            Slot.HAlign="Left" Slot.VAlign="Bottom" Slot.Padding="12,0,12,92" Visibility="Collapsed" Appear="FlyUp" AccessibleName="Agent for this chat">
+        <VBox Name="agent.picker.rows" Spacing="2"/>
+    </Border>
+    <Border Name="run.setup" Class="activity" Width="320" Padding="12" BorderWidth="1" CornerRadius="16" Shadow="28,0,10"
             Slot.HAlign="Left" Slot.VAlign="Bottom" Slot.Padding="12,0,12,92" Visibility="Collapsed" Appear="FlyUp" AccessibleName="Run setup">
         <VBox Spacing="8">
             <HBox Spacing="12">

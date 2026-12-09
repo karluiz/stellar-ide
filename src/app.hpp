@@ -299,16 +299,12 @@ private:
     std::unique_ptr<ClaudeProcess> wiki_process_ = std::make_unique<ClaudeProcess>();
     Harness harness_ = Harness::ClaudeCode;
     std::string lead_agent_;            // who Chat talks to; chosen in the composer
-    Rid lead_agent_menu_ = R_INVALID_ID;
+    // The agent picker's rows, in order, and the agent each one names ("" for Manage agents…).
+    std::vector<Rid> agent_picker_rows_;
     std::vector<std::string> lead_agent_menu_names_;
-    // The run setup picker: a menu whose rows open Model, Effort, Mode and Harness. Each choice
-    // names the hidden ComboBox that keeps the state and the index picked in it.
-    Rid run_setup_menu_ = R_INVALID_ID;
-    std::vector<std::pair<std::string, int>> run_setup_menu_choices_;
     void open_lead_agent_menu();
-    void open_run_setup_menu(const char* anchor, const char* shell);
-    void open_composer_menu(Rid menu, const char* anchor, const char* shell);
-    void place_recall();
+    void close_agent_picker();
+    void place_composer_panel(const char* panel, const char* anchor, const char* shell, bool from_right);
     const AgentDefinition* lead_agent() const;
     void refresh_lead_agent();
     void change_lead_agent(const std::string& name);
