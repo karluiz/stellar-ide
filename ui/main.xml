@@ -302,7 +302,7 @@
                                             <HBox Spacing="10">
                                                 <VBox Slot.Fill="1" Spacing="4">
                                                     <Label Name="endurance.run.title" Text="No runs yet" TextSize="15"/>
-                                                    <Label Name="endurance.run.subtitle" Text="Run this workflow to create an inspectable execution." Class="muted" TextSize="11" Wrap="true"/>
+                                                    <Label Name="endurance.run.subtitle" Text="Run this workflow to see each step and its results here." Class="muted" TextSize="11" Wrap="true"/>
                                                 </VBox>
                                                 <Button Name="endurance.run.stop" Text="Stop" OnClicked="endurance.run.stop" Visibility="Collapsed" Slot.VAlign="Center"/>
                                                 <Button Name="endurance.run.resume" Text="Resume" OnClicked="endurance.run.resume" Visibility="Collapsed" Slot.VAlign="Center"/>
@@ -329,14 +329,14 @@
                                     <HBox Spacing="14">
                                         <VBox Slot.Fill="1" Spacing="5">
                                             <Label Text="Mission control" TextSize="17"/>
-                                            <Label Name="graph.caption" Text="Lead standing by · no delegated missions" Class="muted" Wrap="true"/>
+                                            <Label Name="graph.caption" Text="No delegated work yet · send a task in Chat or run a workflow" Class="muted" Wrap="true"/>
                                         </VBox>
                                         <Label Name="graph.state" Text="STANDBY" Class="data" TextSize="10" Slot.VAlign="Center"/>
                                         <Button Text="Fit graph" OnClicked="graph.fit" Slot.VAlign="Center" Tooltip="Frame the complete lineage"/>
                                     </HBox>
                                 </Border>
                                 <NodeGraph Name="graph" Slot.Fill="1" MinHeight="320" Slot.Padding="0,0" ReadOnly="true" AccessibleName="Live agent lineage" AccessibleDescription="Orchestrator and delegated missions. Select a node for details; Fit graph frames the complete lineage."/>
-                                <Label Name="graph.selection" Text="Select a mission to inspect its role and status" Class="muted" TextSize="11" Wrap="true" Slot.Padding="4,10,4,16"/>
+                                <Label Name="graph.selection" Text="Select an agent to see its role and status" Class="muted" TextSize="11" Wrap="true" Slot.Padding="4,10,4,16"/>
                             </VBox>
                         </TabView>
                     </VBox>
@@ -568,8 +568,8 @@
                             <HBox Spacing="18">
                                 <VBox Slot.Fill="1" Spacing="5">
                                     <Label Text="Memory Universe" TextSize="22"/>
-                                    <Label Text="Reviewed episodes orbit the workspace; entities and relations form the outer systems." Class="muted" Wrap="true"/>
-                                    <Label Name="memory.stats" Text="0 episodes · 0 entities · 0 relations" Class="data" Font="monospace" TextSize="11"/>
+                                    <Label Text="Reviewed run memories orbit the workspace; entities and relations form the outer systems." Class="muted" Wrap="true"/>
+                                    <Label Name="memory.stats" Text="0 run memories · 0 entities · 0 relations" Class="data" Font="monospace" TextSize="11"/>
                                 </VBox>
                                 <Button Text="Fit universe" OnClicked="memory.fit" Slot.VAlign="Center" Tooltip="Frame every memory (0)"/>
                                 <Button Text="Open Knowledge" OnClicked="knowledge.open_tab" Slot.VAlign="Center"/>
@@ -704,10 +704,11 @@
                         <VBox Class="workspace" Slot.Title="Code changes">
                             <Border Class="tool-header" Padding="0,12" BorderWidth="0" CornerRadius="10" Slot.Padding="0,8,0,4">
                                 <VBox Spacing="5">
-                                    <Label Name="checkpoint.title" Text="No checkpoints yet" TextSize="17" Wrap="true"/>
-                                    <Label Name="checkpoint.summary" Text="Complete a Build run to create a checkpoint. Diffs, hunk restores, and verification results will appear here." Class="muted" Wrap="true"/>
+                                    <Label Name="checkpoint.title" Text="No Build results to review" TextSize="17" Wrap="true"/>
+                                    <Label Name="checkpoint.summary" Text="Complete a Build run. Its file changes and check results will appear here, where you can restore all or part of the changes." Class="muted" Wrap="true"/>
                                 </VBox>
                             </Border>
+                            <Button Name="checkpoint.empty.start" Text="New Build task" OnClicked="review.start_build" Visibility="Collapsed" Slot.HAlign="Left" Slot.Padding="0,6,0,0"/>
                             <HBox Name="checkpoint.history.row" Slot.Padding="0,0,0,8" Spacing="8" Visibility="Collapsed">
                                 <ComboBox Name="checkpoint.history" Slot.Fill="1" OnChanged="checkpoint.history_changed" Tooltip="Task checkpoint to inspect" AccessibleName="Task checkpoint"/>
                                 <Button Width="116" Name="checkpoint.restore" Text="Restore task" OnClicked="checkpoint.restore" Tooltip="Restore files to their state before this task"/>
@@ -741,13 +742,14 @@
                         <VBox Class="workspace" Slot.Title="Knowledge">
                             <Border Class="tool-header" Padding="0,12" BorderWidth="0" CornerRadius="10" Slot.Padding="0,8,0,4">
                                 <VBox Spacing="5">
-                                    <Label Name="proposal.title" Text="No pending proposal" TextSize="17" Wrap="true"/>
-                                    <Label Name="proposal.files" Class="muted" Wrap="true"/>
+                                    <Label Name="proposal.title" Text="No knowledge waiting for review" TextSize="17" Wrap="true"/>
+                                    <Label Name="proposal.files" Text="Complete a Build run. Suggested notes and run memories will appear here for you to accept or discard." Class="muted" Wrap="true"/>
                                 </VBox>
                             </Border>
-                            <TabView Name="proposal.views" Class="tabs" Slot.Fill="1">
+                            <Button Name="proposal.empty.start" Text="New Build task" OnClicked="review.start_build" Slot.HAlign="Left" Slot.Padding="0,6,0,0"/>
+                            <TabView Name="proposal.views" Class="tabs" Slot.Fill="1" Visibility="Collapsed">
                                 <ScrollBox Slot.Title="Preview" Slot.Fill="1" Slot.Padding="0,10,0,14">
-                                    <Label Name="proposal.preview" Text="A completed run can produce a knowledge proposal to review here" Class="muted" Wrap="true" MaxWidth="860" Slot.Padding="4,6,18,18" AccessibleName="Proposed knowledge, formatted"/>
+                                    <Label Name="proposal.preview" Class="muted" Wrap="true" MaxWidth="860" Slot.Padding="4,6,18,18" AccessibleName="Proposed knowledge, formatted"/>
                                 </ScrollBox>
                                 <TextEditor Name="proposal.diff" Font="monospace" Slot.Title="Code" Slot.Fill="1" Slot.Padding="0,10,0,14" ReadOnly="true" LineNumbers="true" Wrap="true" Placeholder="A completed run can produce a knowledge proposal to review here"/>
                             </TabView>
@@ -958,14 +960,14 @@
                         </VBox>
                     </ScrollBox>
                     <VBox Slot.Title="Log" Slot.Padding="12" Spacing="10">
-                        <Label Text="Run and workflow events appear here without desktop pop-ups." Class="muted" TextSize="11" Wrap="true"/>
+                        <Label Text="Run results and workflow updates are saved here." Class="muted" TextSize="11" Wrap="true"/>
                         <HBox Spacing="8">
                             <Button Name="alerts.open" Text="Open" Style="Primary" OnClicked="alerts.open" Enabled="false" Slot.Fill="1"/>
                             <Button Name="alerts.clear" Text="Clear" OnClicked="alerts.clear" Slot.Fill="1"/>
                         </HBox>
                         <ListView Name="alerts.list" Slot.Fill="0.55" AccessibleName="Notification history"/>
                         <ScrollBox Slot.Fill="0.45">
-                            <Label Name="alerts.detail" Text="Run results, verification failures, knowledge reviews, and mission updates will appear here." Class="muted" Wrap="true" Slot.Padding="6"/>
+                            <Label Name="alerts.detail" Text="Complete a run or workflow. Results, failures, and follow-up actions will appear here." Class="muted" Wrap="true" Slot.Padding="6"/>
                         </ScrollBox>
                     </VBox>
                     <ScrollBox Slot.Title="Step">

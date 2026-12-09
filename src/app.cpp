@@ -402,7 +402,7 @@ const std::vector<PaletteCommand>& palette_commands() {
         {"Recall prompts", "Reuse and pin saved prompts", "recall.open"},
         {"Review code changes", "Open checkpoints and verification", "checkpoint.review"},
         {"Worktrees", "Create, review, and apply isolated Git tasks", "mission.open"},
-        {"Memory Universe", "Inspect reviewed episodic memory", "memory.open"},
+        {"Memory Universe", "Inspect reviewed run memories", "memory.open"},
         {"Tesseract UI", "Create and refine interfaces with the agent", "tesseract.open"},
         {"Compare runs", "Run one task through two agents and keep the better result", "nav.compare"},
         {"Export Tesseract to React", "React + Tailwind code for the selected frame, or every frame", "tesseract.export"},
@@ -468,7 +468,7 @@ bool App::create() {
         "palette.commands", "palette.files", "palette.search", "palette.changed", "palette.open", "palette.close",
         "recall.open", "recall.close", "recall.changed", "recall.use", "recall.pin", "recall.erase",
         "knowledge.search", "knowledge.search.clear", "knowledge.open", "knowledge.open_tab", "navigation.search", "code.save", "sidebar.left", "sidebar.right",
-        "files.column.toggle", "agents.column.toggle", "nav.chat", "nav.canvas", "nav.workflows", "nav.compare", "nav.files", "nav.agents", "nav.review", "nav.knowledge", "nav.worktrees", "nav.settings", "activity.open", "alerts.view", "context.close",
+        "files.column.toggle", "agents.column.toggle", "nav.chat", "nav.canvas", "nav.workflows", "nav.compare", "nav.files", "nav.agents", "nav.review", "review.start_build", "nav.knowledge", "nav.worktrees", "nav.settings", "activity.open", "alerts.view", "context.close",
         "compare.start", "compare.stop", "compare.discard", "compare.history", "compare.a.keep", "compare.b.keep", "compare.a.review", "compare.b.review",
         "mission.create", "mission.review", "mission.apply", "mission.apply_hunk", "mission.discard", "mission.return", "mission.open",
         "settings.toggle", "settings.close", "settings.harness.changed", "settings.vector", "appearance.toggle",
@@ -521,7 +521,7 @@ bool App::create() {
     Rnode_graph_set_selection_callback(id("graph"), [](Rid graph, int node, void* user) {
         auto& app = *static_cast<App*>(user);
         if (node == 0) {
-            Rlabel_set_text(app.id("graph.selection"), "Select a mission to inspect its role and status");
+            Rlabel_set_text(app.id("graph.selection"), "Select an agent to see its role and status");
             return;
         }
         const auto content = Rnode_graph_get_node_content(graph, node);
@@ -2636,13 +2636,13 @@ void App::reset_graph() {
     Rwidget_set_min_size(lead_content, 180, 0);
     auto lead_status = Rwidget_add_child(lead_content, Rlabel_create("LEAD · READY"));
     Rlabel_set_text_size(lead_status, 11);
-    auto lead_detail = Rwidget_add_child(lead_content, Rlabel_create("Awaiting delegation"));
+    auto lead_detail = Rwidget_add_child(lead_content, Rlabel_create("Waiting for a task"));
     Rlabel_set_text_size(lead_detail, 10);
     float muted[4];
     Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_TEXT_DISABLED, &muted[0], &muted[1], &muted[2], &muted[3]);
     Rlabel_set_color(lead_detail, muted[0], muted[1], muted[2], muted[3]);
     Rnode_graph_set_node_content(graph, lead_node_, lead_content);
-    Rlabel_set_text(id("graph.selection"), "Select a mission to inspect its role and status");
+    Rlabel_set_text(id("graph.selection"), "Select an agent to see its role and status");
     lead_output_ = Rnode_graph_add_output(graph, lead_node_, "delegate", "agent");
     Rnode_graph_frame_all(graph);
     update_graph_summary();
@@ -4024,7 +4024,7 @@ void App::refresh_notifications() {
     else {
         Rlist_view_set_selected(id("alerts.list"), -1);
         Rwidget_set_enabled(id("alerts.open"), false);
-        Rlabel_set_text(id("alerts.detail"), entries.empty() ? "No run or workflow events yet." :
+        Rlabel_set_text(id("alerts.detail"), entries.empty() ? "Complete a run or workflow. Results, failures, and follow-up actions will appear here." :
             "Select an event to inspect it and open its destination.");
     }
 }
@@ -4632,7 +4632,7 @@ void App::update_graph_summary() {
     Rwidget_set_visibility(id("graph.toggle"), count > 0 ? R_VISIBLE : R_COLLAPSED);
     const bool active = lead_process_->running() || running > 0;
     Rlabel_set_text(id("graph.state"), active ? "LIVE" : count > 0 ? "COMPLETE" : "STANDBY");
-    Rlabel_set_text(id("graph.caption"), !active && count == 0 ? "Lead standing by · no delegated missions"
+    Rlabel_set_text(id("graph.caption"), !active && count == 0 ? "No delegated work yet · send a task in Chat or run a workflow"
         : running > 0 ? (std::to_string(running) + " active · execution flow is live").c_str()
         : count > 0 ? (std::to_string(count) + " delegated mission" + (count == 1 ? "" : "s") + " recorded").c_str()
         : "Lead active · awaiting delegation");
@@ -5450,11 +5450,12 @@ void App::open_checkpoint(const std::string& checkpoint_id) {
     Rwidget_set_visibility(id("checkpoint.files.row"), !checkpoint || checkpoint->changes.empty() ? R_COLLAPSED : R_VISIBLE);
     Rwidget_set_visibility(id("checkpoint.hunks.row"), R_COLLAPSED);
     Rwidget_set_visibility(id("checkpoint.content.tabs"), checkpoint ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("checkpoint.empty.start"), checkpoint ? R_COLLAPSED : R_VISIBLE);
     Rcombo_box_clear_items(id("checkpoint.files"));
     Rlist_view_clear_items(id("verification.results"));
     if (!checkpoint) {
-        Rlabel_set_text(id("checkpoint.title"), "No checkpoints yet");
-        Rlabel_set_text(id("checkpoint.summary"), "Complete a Build run to create a checkpoint. Diffs, hunk restores, and verification results will appear here.");
+        Rlabel_set_text(id("checkpoint.title"), "No Build results to review");
+        Rlabel_set_text(id("checkpoint.summary"), "Complete a Build run. Its file changes and check results will appear here, where you can restore all or part of the changes.");
         Rtext_editor_set_text(id("checkpoint.diff"), "");
         Rcombo_box_clear_items(id("checkpoint.hunks"));
         checkpoint_hunk_ids_.clear();
@@ -7346,20 +7347,20 @@ void App::refresh_knowledge() {
     for (const auto& record : knowledge_records_) {
         // List rows clip without an ellipsis: name first, then the type, shortened to fit the
         // 360px column. Full details appear when the record is selected.
+        const auto type = record.entity_type == "episode" ? "run memory" : record.entity_type;
         const auto text = record.kind == GraphOpKind::UpsertEntity
-            ? shortened(record.name, 34) + " · " + record.entity_type
-            : shortened(record.source_id + " → " + record.target_id, 34) + " · " + record.entity_type;
+            ? shortened(record.name, 34) + " · " + type
+            : shortened(record.source_id + " → " + record.target_id, 34) + " · " + type;
         Rlist_view_add_item(id("knowledge.results"), text.c_str());
         if (!open_knowledge_id_.empty() && record.id == open_knowledge_id_) reopen = static_cast<int>(&record - knowledge_records_.data());
     }
     const auto stats = workspace_.knowledge().stats();
-    // Episodes are stored as entities; both views count them once, as episodes.
+    // Run memories are stored as entities; both views count them once, as run memories.
     const auto entities = stats.entities - std::min(stats.entities, stats.episodes);
     const auto entity_count = std::to_string(entities) + (entities == 1 ? " entity" : " entities");
-    const auto counts = counted(stats.episodes, "episode") + " · " + entity_count + " · " + counted(stats.relations, "relation");
     const auto run_memories = std::to_string(stats.episodes) + (stats.episodes == 1 ? " run memory" : " run memories");
-    const auto knowledge_counts = run_memories + " · " + entity_count + " · " + counted(stats.relations, "relation");
-    Rlabel_set_text(id("knowledge.stats"), (knowledge_counts + (stats.staged > 0 ? " · " + std::to_string(stats.staged) + " waiting for review" : "")).c_str());
+    const auto counts = run_memories + " · " + entity_count + " · " + counted(stats.relations, "relation");
+    Rlabel_set_text(id("knowledge.stats"), (counts + (stats.staged > 0 ? " · " + std::to_string(stats.staged) + " waiting for review" : "")).c_str());
     Rlabel_set_text(id("memory.stats"), counts.c_str());
     Rlabel_set_text(id("knowledge.detail"), "Select an entity or relation to inspect its provenance and symbolic context.");
     refresh_knowledge_empty();
@@ -7430,7 +7431,7 @@ void App::open_memory() {
     set_active_view(id("more.tabs"), 2);
     set_active_view(id("center.tabs"), 3);
     Rwidget_focus(id("memory.canvas"));
-    set_status("Memory Universe · reviewed episodes, entities, and relations");
+    set_status("");
 }
 
 void App::open_tesseract() {
@@ -7442,7 +7443,7 @@ void App::open_tesseract() {
     Rwidget_invalidate(id("tesseract.canvas"));
     refresh_tesseract_chrome();
     Rwidget_focus(id("tesseract.composer"));
-    set_status("Tesseract · describe an interface and watch it take shape");
+    set_status("");
 }
 
 void App::export_tesseract_react() {
@@ -7757,13 +7758,15 @@ void App::save_pending_wiki_edits() {
 // Fills Review → Knowledge from the pending proposal. Called whenever the proposal changes, so the
 // tab is current however it is reached, not only through the Review button in Activity.
 void App::render_proposal() {
+    Rwidget_set_visibility(id("proposal.empty.start"), proposal_ ? R_COLLAPSED : R_VISIBLE);
+    Rwidget_set_visibility(id("proposal.views"), proposal_ ? R_VISIBLE : R_COLLAPSED);
     if (!proposal_) {
-        Rlabel_set_text(id("proposal.title"), "No pending proposal");
-        Rlabel_set_text(id("proposal.files"), "");
+        Rlabel_set_text(id("proposal.title"), "No knowledge waiting for review");
+        Rlabel_set_text(id("proposal.files"), "Complete a Build run. Suggested notes and run memories will appear here for you to accept or discard.");
         Rtext_editor_set_text(id("proposal.diff"), "");
         Rwidget_set_class(id("proposal.preview"), "muted");
         Rlabel_set_markdown(id("proposal.preview"), R_FALSE);
-        Rlabel_set_text(id("proposal.preview"), "A completed run can produce a knowledge proposal to review here");
+        Rlabel_set_text(id("proposal.preview"), "");
         return;
     }
     Rlabel_set_text(id("proposal.title"), proposal_->summary.c_str());
@@ -7867,9 +7870,7 @@ void App::discard_proposal() {
     refresh_knowledge();
     refresh_proposal_bar();
     update_run_close_actions();
-    Rlabel_set_text(id("proposal.title"), "No pending proposal");
-    Rlabel_set_text(id("proposal.files"), "");
-    Rtext_editor_set_text(id("proposal.diff"), "");
+    render_proposal();
     set_active_view(id("center.tabs"), 0);
     set_status("Knowledge proposal discarded · files were not changed");
 }
@@ -8176,6 +8177,11 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "nav.review") {
         app.set_sidebar_visibility(false, false);
         app.set_active_view(app.id("center.tabs"), 4);
+    }
+    else if (name == "review.start_build") {
+        app.change_run_mode(0);
+        app.set_active_view(app.id("center.tabs"), 0);
+        Rwidget_focus(app.id("composer"));
     }
     else if (name == "nav.knowledge") app.open_knowledge_view();
     else if (name == "nav.worktrees") {

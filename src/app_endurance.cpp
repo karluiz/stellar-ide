@@ -704,7 +704,7 @@ void App::refresh_endurance_run_details() {
     Rwidget_clear_children(id("endurance.run.steps"));
     if (!run) {
         Rlabel_set_text(id("endurance.run.title"), "No runs yet");
-        Rlabel_set_text(id("endurance.run.subtitle"), "Run this workflow to create an inspectable execution.");
+        Rlabel_set_text(id("endurance.run.subtitle"), "Run this workflow to see each step and its results here.");
         Rwidget_set_visibility(id("endurance.approval"), R_COLLAPSED);
         Rwidget_set_visibility(id("endurance.run.stop"), R_COLLAPSED);
         Rwidget_set_visibility(id("endurance.run.resume"), R_COLLAPSED);

@@ -172,10 +172,12 @@ std::string MemoryUniverse::selected_markdown() const {
     std::map<std::string, std::string> names;
     for (const auto& body : bodies_) names[body.record.id] = body.record.name;
     std::ostringstream output;
-    output << "## " << record.name << "\n\n`" << record.entity_type << "` · `" << record.id << "`\n\n";
+    const auto type = record.entity_type == "episode" ? "run memory" : record.entity_type;
+    output << "## " << record.name << "\n\n`" << type << "` · `" << record.id << "`\n\n";
     output << "Source: `" << record.source << "` · confidence `" << std::fixed << std::setprecision(2) << record.confidence << "`\n\n";
     for (const auto& [key, value] : record.properties) {
-        if (key != "transcript") output << "**" << key << "**  \n" << value << "\n\n";
+        const auto display_value = key == "memory" && value == "episodic" ? "run memory" : value;
+        if (key != "transcript") output << "**" << key << "**  \n" << display_value << "\n\n";
     }
     std::vector<std::string> linked;
     for (const auto& relation : relations_) {
@@ -333,7 +335,7 @@ void MemoryUniverse::paint(Rid widget, RPainter* painter, float width, float hei
 
     if (bodies_.empty()) {
         centered_text(painter, center_x, center_y + 112.0f * zoom_, "No reviewed memories yet", 18.0f, text);
-        centered_text(painter, center_x, center_y + 140.0f * zoom_, "Complete a run, then accept its episode in the review.", 12.0f, muted);
+        centered_text(painter, center_x, center_y + 140.0f * zoom_, "Complete a Build run, then accept its run memory in Review > Knowledge.", 12.0f, muted);
         centered_text(painter, center_x, center_y + 160.0f * zoom_, "Accepted memories will form your workspace universe.", 12.0f, muted);
     }
     Rdraw_text(painter, R_INVALID_ID, 11.0f, 16.0f, height - 26.0f,
