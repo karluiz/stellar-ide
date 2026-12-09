@@ -927,6 +927,37 @@ void profile_tests() {
         unknown.save();
         expect(stellar::WorkspaceProfileStore(root).data.theme == 12, "unknown theme did not fall back to Earth Dark");
     }
+    // An isolated task's worktree uses the profile of the workspace it was created from.
+    const auto worktree = root / ".stellar" / "missions" / "mission-1-1" / "worktree";
+    expect(stellar::profile_workspace(worktree) == root, "a mission worktree did not resolve to its workspace's profile");
+    expect(stellar::profile_workspace(worktree / "") == root, "a trailing separator changed the profile's workspace");
+    expect(stellar::profile_workspace(worktree / ".stellar" / "missions" / "mission-2-1" / "worktree") == root,
+           "a worktree inside a worktree did not resolve to the outermost workspace");
+    expect(stellar::profile_workspace(root) == root, "a plain workspace does not own its profile");
+    expect(stellar::profile_workspace(worktree / "src") == worktree / "src", "a folder inside a worktree was taken for a task");
+    expect(stellar::profile_workspace(root / ".stellar" / "compare" / "run-1" / "worktree") == root / ".stellar" / "compare" / "run-1" / "worktree",
+           "a comparison worktree was taken for a task");
+    expect(stellar::profile_workspace(root / "missions" / "one" / "worktree") == root / "missions" / "one" / "worktree",
+           "a folder named worktree outside .stellar was taken for a task");
+    {
+        stellar::WorkspaceProfileStore parent(root);
+        parent.data.theme = 21;
+        parent.data.claude_model = "opus";
+        parent.data.shortcuts["memory.open"] = "Ctrl+Alt+M";
+        parent.save();
+        std::filesystem::create_directories(worktree);
+        stellar::WorkspaceProfileStore inside(worktree);
+        expect(inside.data.theme == 21 && inside.data.claude_model == "opus" &&
+               inside.data.shortcuts.at("memory.open") == "Ctrl+Alt+M", "a task did not start with its workspace's profile");
+        // A setting changed inside the task is the workspace's setting after returning.
+        inside.data.theme = 20;
+        inside.data.harness = 1;
+        inside.save();
+        expect(!std::filesystem::exists(worktree / ".stellar" / "profile.json"), "a task wrote a profile of its own");
+        const stellar::WorkspaceProfileStore returned(root);
+        expect(returned.data.theme == 20 && returned.data.harness == 1 && returned.data.claude_model == "opus",
+               "a setting changed inside a task was lost on return");
+    }
     std::filesystem::remove_all(root);
 }
 

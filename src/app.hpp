@@ -129,6 +129,8 @@ private:
     std::vector<std::string> mission_rows_;
     std::vector<std::string> mission_repository_rows_;
     bool loading_missions_ = false;
+    // The task and run state the header's task indication was last drawn for.
+    std::string mission_chrome_state_ = "-";
     EnduranceController endurance_;
     EnduranceStore endurance_store_;
     // Compare runs (app_compare.cpp): one task through two configurations in separate worktrees.
@@ -676,6 +678,8 @@ private:
     void apply_mission_hunk();
     void discard_mission();
     void return_from_mission();
+    void open_active_mission_review();
+    void refresh_mission_chrome();
     void finish_checkpoint(const std::string& status);
     void refresh_checkpoint_history(const std::string& selected = {});
     void open_checkpoint(const std::string& id);

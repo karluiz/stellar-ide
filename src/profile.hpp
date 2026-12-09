@@ -25,9 +25,17 @@ struct WorkspaceProfile {
     std::map<std::string, std::string> shortcuts;
 };
 
+// The folder whose profile a workspace root uses. An isolated task's worktree
+// (<workspace>/.stellar/missions/<id>/worktree) is the same person working on the same project, so
+// it shares the profile of the workspace it was created from: entering a task keeps the theme,
+// models and shortcuts, and a setting changed inside the task is still there after returning.
+// Every other folder owns its profile.
+std::filesystem::path profile_workspace(const std::filesystem::path& workspace_root);
+
 class WorkspaceProfileStore {
 public:
     WorkspaceProfileStore() = default;
+    // Reads the profile of profile_workspace(workspace_root).
     explicit WorkspaceProfileStore(std::filesystem::path workspace_root);
 
     void load();
