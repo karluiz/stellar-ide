@@ -671,7 +671,7 @@ private:
     void refresh_knowledge();
     void refresh_knowledge_empty();
     void open_knowledge(int index);
-    void open_knowledge_view();
+    void open_knowledge_view(int tab = -1);
     void refresh_memory_details();
     void forget_memory();
     bool save_code_file(bool automatic = false);
