@@ -341,7 +341,7 @@
                                             <Label Text="Mission control" TextSize="17"/>
                                             <Label Name="graph.caption" Text="No delegated work yet · send a task in Chat or run a workflow" Class="muted" Wrap="true"/>
                                         </VBox>
-                                        <Label Name="graph.state" Text="STANDBY" Class="data" TextSize="10" Slot.VAlign="Center"/>
+                                        <Label Name="graph.state" Text="STANDBY" Class="section" TextSize="10" Slot.VAlign="Center"/>
                                         <Button Text="Fit graph" OnClicked="graph.fit" Slot.VAlign="Center" Tooltip="Frame the complete lineage"/>
                                     </HBox>
                                 </Border>

@@ -4872,6 +4872,12 @@ void App::update_graph_summary() {
     Rwidget_set_visibility(id("graph.toggle"), count > 0 ? R_VISIBLE : R_COLLAPSED);
     const bool active = lead_process_->running() || running > 0;
     Rlabel_set_text(id("graph.state"), active ? "LIVE" : count > 0 ? "COMPLETE" : "STANDBY");
+    {
+        // Only a mission that is running wears the accent; Standby and Complete are quiet facts.
+        float c[4];
+        Rwidget_get_color(Rwindow_get_content(window_), active ? R_COLOR_ACCENT : R_COLOR_TEXT_PLACEHOLDER, &c[0], &c[1], &c[2], &c[3]);
+        Rlabel_set_color(id("graph.state"), c[0], c[1], c[2], c[3]);
+    }
     Rlabel_set_text(id("graph.caption"), !active && count == 0 ? "No delegated work yet · send a task in Chat or run a workflow"
         : running > 0 ? (std::to_string(running) + " active · execution flow is live").c_str()
         : count > 0 ? (std::to_string(count) + " delegated mission" + (count == 1 ? "" : "s") + " recorded").c_str()
