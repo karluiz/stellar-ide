@@ -298,7 +298,7 @@
                                     </VBox>
                                     <VBox Slot.Fill="1">
                                         <ComboBox Name="endurance.run.select" OnChanged="endurance.run.select" Visibility="Collapsed" Slot.Padding="0,10,0,0" AccessibleName="Select Endurance run"/>
-                                        <Border Class="section-header" Padding="16,12" BorderWidth="1">
+                                        <Border Class="section-header" Padding="16,12" BorderWidth="1" CornerRadius="10">
                                             <HBox Spacing="10">
                                                 <VBox Slot.Fill="1" Spacing="4">
                                                     <Label Name="endurance.run.title" Text="No runs yet" TextSize="15"/>
@@ -676,7 +676,7 @@
                                         <ListView Name="wiki" Class="nav-list" Slot.Fill="1" OnActivated="wiki.open" Slot.Padding="0,8,0,0" Metric.BorderWidth="0" Metric.CornerRadius="10" AccessibleName="Workspace notes"/>
                                     </VBox>
                                     <VBox Slot.Fill="1">
-                                        <Border Class="section-header wiki-chrome" Padding="16,12" BorderWidth="1">
+                                        <Border Class="section-header wiki-chrome" Padding="16,12" BorderWidth="1" CornerRadius="10">
                                             <HBox>
                                                 <VBox Slot.Fill="1">
                                                     <Label Name="note.title" Text="Select a note" TextSize="17" Wrap="true"/>
@@ -691,7 +691,7 @@
                                                 <Label Name="note.preview" Markdown="true" Wrap="true" Slot.Padding="18,16"/>
                                             </ScrollBox>
                                         </TabView>
-                                        <Border Class="section-header wiki-chrome" Padding="16,12" BorderWidth="1">
+                                        <Border Class="section-header wiki-chrome" Padding="16,12" BorderWidth="1" CornerRadius="10">
                                             <Label Name="note.links" Text="Backlinks: none" Class="muted" TextSize="11" Wrap="true"/>
                                         </Border>
                                     </VBox>

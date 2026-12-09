@@ -721,15 +721,20 @@ void ThemeGallery::paint_carousel(Rid widget, RPainter* painter, float width, fl
                         planet_shader_, !reduce_motion_);
         if (distance > 0.08f) {
             const bool hovered = (card.relative < 0.0f ? -1 : 1) == hovered_direction_;
-            Rdraw_rect(painter, rect.x, rect.y, rect.width, rect.height, 4.0f,
+            Rdraw_rect(painter, rect.x, rect.y, rect.width, rect.height, 12.0f,
                        window[0], window[1], window[2], hovered ? 0.34f : 0.52f);
         }
         const float selected = std::clamp(1.0f - distance, 0.0f, 1.0f);
         Rdraw_pop_clip_rect(painter);
-        Rdraw_rect_outline(painter, rect.x, rect.y, rect.width, rect.height, 4.0f, 1.0f,
+        // The mockup paints square to its edges and the painter has no rounded clip, so a band in the
+        // gallery's own ground colour covers the corners outside the card's radius.
+        const float radius = 12.0f, band = 8.0f;
+        Rdraw_rect_outline(painter, rect.x - band * 0.5f, rect.y - band * 0.5f, rect.width + band, rect.height + band,
+                           radius + band * 0.5f, band, window[0], window[1], window[2], 1.0f);
+        Rdraw_rect_outline(painter, rect.x, rect.y, rect.width, rect.height, radius, 1.0f,
                            muted[0], muted[1], muted[2], 0.38f);
         if (selected > 0.0f) {
-            Rdraw_rect_outline(painter, rect.x, rect.y, rect.width, rect.height, 4.0f, 1.5f,
+            Rdraw_rect_outline(painter, rect.x, rect.y, rect.width, rect.height, radius, 1.5f,
                                accent[0], accent[1], accent[2], selected);
         }
     }
