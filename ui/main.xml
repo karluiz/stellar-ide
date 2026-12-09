@@ -162,7 +162,8 @@
                             </Border>
                         </HBox>
                         <HBox Name="composer.row" Slot.Padding="24,4,24,16">
-                            <Border Name="composer.shell" Class="composer" Padding="12,10" MaxWidth="860" Slot.Fill="1">
+                            <!-- A Border draws an outline only when it has its own BorderWidth; the colour comes from the composer class. -->
+                            <Border Name="composer.shell" Class="composer" Padding="12,10" BorderWidth="1" MaxWidth="860" Slot.Fill="1">
                                 <VBox Spacing="4">
                                     <!-- One small preview per pasted image, built by App::refresh_image_attachment. -->
                                     <HBox Name="composer.image.bar" Spacing="14" Visibility="Collapsed"/>
@@ -187,8 +188,10 @@
                                         <Button Name="context.compact" Text="Compact" OnClicked="context.compact" Tooltip="Keep the task and recent messages for the next session" Visibility="Collapsed" Slot.VAlign="Center"/>
                                         <Spacer Slot.Fill="1"/>
                                         <Overlay Width="30" Height="30">
-                                            <Button Name="run.send" Text="" Width="30" Height="30" Style="Flat" Class="send-button" OnClicked="run.send" Tooltip="Send (Enter)" AccessibleName="Send to the selected agent"/>
-                                            <Image Source="icons/send.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                            <!-- Send, or Stop while a run is active and the editor is empty: App::refresh_send_button. -->
+                                            <Button Name="run.send" Text="" Width="30" Height="30" Class="send-button" OnClicked="composer.submit" Tooltip="Send (Enter)" AccessibleName="Send to the selected agent"/>
+                                            <Image Name="run.send.icon" Source="icons/send.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                            <Image Name="run.send.stop" Source="icons/stop.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center" Visibility="Collapsed"/>
                                         </Overlay>
                                     </HBox>
                                 </VBox>
@@ -719,7 +722,7 @@
                                 <Button Text="Fit" Style="Flat" OnClicked="tesseract.fit" Tooltip="Frame every interface (0)"/>
                                 <Button Name="tesseract.export" Text="Export" Style="Flat" OnClicked="tesseract.export" Tooltip="Export to React + Tailwind · the selected frame, or every frame" AccessibleName="Export to React and Tailwind"/>
                             </HBox>
-                            <Border Name="tesseract.composer.shell" Class="composer" Padding="14" Slot.Anchors="1,1" Slot.Alignment="1,0" Slot.Position="-16,-136" Slot.Size="380,120">
+                            <Border Name="tesseract.composer.shell" Class="composer" Padding="14" BorderWidth="1" Slot.Anchors="1,1" Slot.Alignment="1,0" Slot.Position="-16,-136" Slot.Size="380,120">
                                 <VBox Spacing="10">
                                     <HBox Name="tesseract.activity.bar" Spacing="8" Visibility="Collapsed" Appear="Fade">
                                         <VBox Slot.Fill="1" Spacing="3">
@@ -751,8 +754,9 @@
                                         </Overlay>
                                         <Spacer Slot.Fill="1"/>
                                         <Overlay Width="30" Height="30">
-                                            <Button Name="tesseract.send" Text="" Width="30" Height="30" Style="Flat" Class="send-button" OnClicked="run.send" Tooltip="Create with agent (Enter)" AccessibleName="Create with agent"/>
-                                            <Image Source="icons/send.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                            <Button Name="tesseract.send" Text="" Width="30" Height="30" Class="send-button" OnClicked="composer.submit" Tooltip="Create with agent (Enter)" AccessibleName="Create with agent"/>
+                                            <Image Name="tesseract.send.icon" Source="icons/send.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                            <Image Name="tesseract.send.stop" Source="icons/stop.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center" Visibility="Collapsed"/>
                                         </Overlay>
                                     </HBox>
                                 </VBox>

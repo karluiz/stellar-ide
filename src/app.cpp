@@ -441,7 +441,7 @@ bool App::create() {
     session_.load();
     load_profile();
     static const char* actions[] = {
-        "run.send", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
+        "run.send", "composer.submit", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
         "wiki.new", "wiki.open", "wiki.save", "proposal.open", "proposal.accept",
         "proposal.discard", "checkpoint.review", "checkpoint.history_changed", "checkpoint.file_changed", "checkpoint.open", "checkpoint.restore", "checkpoint.restore_hunk",
         "verification.open", "verification.open_diagnostic", "verification.rerun", "verification.watch",
@@ -592,6 +592,7 @@ bool App::create() {
     Rwidget_set_color(id("tesseract.composer"), R_COLOR_ROW_HOVERED, 0.0f, 0.0f, 0.0f, 0.0f);
     Rwidget_set_event_callback(id("tesseract.composer"), [](Rid, const REvent* event, void* user) -> int {
         auto& app = *static_cast<App*>(user);
+        if (event->type == R_EVENT_FOCUS_GAINED || event->type == R_EVENT_FOCUS_LOST) app.update_composer_focus();
         if (event->type == R_EVENT_KEY_DOWN && (event->key == R_KEY_ENTER || event->key == R_KEY_KP_ENTER) &&
             !(event->modifiers & R_MOD_SHIFT)) {
             app.start_run();
@@ -600,7 +601,7 @@ bool App::create() {
         return R_FALSE;
     }, this);
     Rbutton_set_clicked_callback(id("tesseract.send"), [](Rid, void* user) {
-        static_cast<App*>(user)->start_run();
+        static_cast<App*>(user)->submit_composer();
     }, this);
     Rtext_input_set_changed_callback(id("navigation.search"), [](Rid, const char*, void* user) {
         static_cast<App*>(user)->refresh_lists();
@@ -2481,6 +2482,17 @@ void App::update_composer_focus() {
     const bool glass = (theme_index_ >= 14 && theme_index_ <= 18) || theme_index_ == 21;
     const bool focused = Rwidget_is_focused(id("composer"));
     Rwidget_set_opacity(id("composer.shell"), glass && !focused ? 0.82f : 1.0f);
+    // The editors draw no focus ring of their own (their Focus colour is cleared in create), so
+    // the outline of the surface around them takes the theme's Focus colour instead.
+    for (const auto& [editor, shell] : {std::pair{"composer", "composer.shell"}, std::pair{"tesseract.composer", "tesseract.composer.shell"}}) {
+        if (Rwidget_is_focused(id(editor))) {
+            float focus[4];
+            Rwidget_get_color(id(shell), R_COLOR_FOCUS, &focus[0], &focus[1], &focus[2], &focus[3]);
+            Rwidget_set_color(id(shell), R_COLOR_BORDER, focus[0], focus[1], focus[2], focus[3]);
+        } else {
+            Rwidget_clear_color(id(shell), R_COLOR_BORDER);
+        }
+    }
 }
 
 void App::select_theme(int index) {
@@ -2622,9 +2634,7 @@ std::string App::current_effort() const {
 
 void App::refresh_model_controls() {
     const bool kimi = harness_ == Harness::KimiCode;
-    Rtext_editor_set_placeholder(id("composer"), kimi
-        ? "Describe a task · / skills · @ files · paste an image…"
-        : "Describe a task · @ files · paste an image…");
+    refresh_send_button(false);
     const std::vector<std::string> models = kimi
         ? std::vector<std::string>{"", "kimi-code/kimi-for-coding", "kimi-code/kimi-for-coding-highspeed", "kimi-code/k3", "kimi-code/k3-256k", "kimi-code/k3.1-pro", "kimi-code/k3.1-pro-highspeed"}
         : std::vector<std::string>{"", "sonnet", "opus", "haiku"};
@@ -3606,13 +3616,90 @@ void App::update_queue() {
         Rlabel_set_text(id("queue.state"), state.c_str());
         Rlabel_set_text(id("tesseract.queue.state"), state.c_str());
     }
-    Rwidget_set_enabled(id("run.send"), R_TRUE);
-    Rwidget_set_tooltip(id("run.send"), busy ? "Queue a follow-up (Enter)" : "Send to lead (Enter)");
-    Rwidget_set_accessible_name(id("run.send"), busy ? "Queue a follow-up" : "Send to lead");
-    Rwidget_set_enabled(id("tesseract.send"), R_TRUE);
-    Rwidget_set_tooltip(id("tesseract.send"), busy ? "Queue a UI refinement (Enter)" : "Create with agent (Enter)");
-    Rwidget_set_accessible_name(id("tesseract.send"), busy ? "Queue a UI refinement" : "Create with agent");
+    refresh_send_button(false);
+    refresh_send_button(true);
     refresh_tesseract_chrome();
+}
+
+// What the round button of a composer does now: nothing while the editor is empty and no run is
+// active, Stop while the lead runs and the editor is empty, otherwise Send (or queue a follow-up).
+int App::send_button_state(bool tesseract) const {
+    const char* text = Rtext_editor_get_text(id(tesseract ? "tesseract.composer" : "composer"));
+    const bool written = text && std::string_view(text).find_first_not_of(" \t\r\n") != std::string_view::npos;
+    const bool lead_running = lead_process_->running();
+    const bool busy = lead_running || wiki_process_->running();
+    if (written) return busy ? 2 : 1;
+    return lead_running ? 3 : 0;
+}
+
+// The one writer of a composer's button, its icon and the editor's placeholder. Called every frame
+// (see pump), because the text also changes from code: drafts, Recall, a queued prompt, a retry.
+void App::refresh_send_button(bool tesseract) {
+    const bool lead_running = lead_process_->running();
+    const bool busy = lead_running || wiki_process_->running();
+    const int state = send_button_state(tesseract);
+    const int key = state | (lead_running ? 8 : 0) | (busy ? 16 : 0) | (queued_prompt_.empty() ? 0 : 32) |
+        (harness_ == Harness::KimiCode ? 64 : 0) | (theme_index_ << 8);
+    auto& shown = send_button_key_[tesseract ? 1 : 0];
+    if (key == shown) return;
+    shown = key;
+    const char* name = tesseract ? "tesseract.send" : "run.send";
+    const auto button = id(name);
+    const auto send_icon = id(tesseract ? "tesseract.send.icon" : "run.send.icon");
+    const auto stop_icon = id(tesseract ? "tesseract.send.stop" : "run.send.stop");
+    Rwidget_set_visibility(send_icon, state == 3 ? R_COLLAPSED : R_VISIBLE);
+    Rwidget_set_visibility(stop_icon, state == 3 ? R_VISIBLE : R_COLLAPSED);
+    // The icons are images beside the button, not its text, so they take the colour the button's
+    // own text would have: on the accent, Danger for Stop, disabled while there is nothing to send.
+    float tint[4];
+    if (state == 3) {
+        Rbutton_set_style(button, R_BUTTON_DEFAULT);
+        Rwidget_set_enabled(button, R_TRUE);
+        Rwidget_get_color(button, R_COLOR_DANGER, &tint[0], &tint[1], &tint[2], &tint[3]);
+        Rwidget_set_color(stop_icon, R_COLOR_TEXT, tint[0], tint[1], tint[2], tint[3]);
+        Rwidget_set_tooltip(button, "Stop the run");
+        Rwidget_set_accessible_name(button, "Stop the run");
+    } else {
+        set_action_enabled(name, state != 0);
+        Rwidget_get_color(button, state != 0 ? R_COLOR_ACCENT_TEXT : R_COLOR_TEXT_DISABLED, &tint[0], &tint[1], &tint[2], &tint[3]);
+        Rwidget_set_color(send_icon, R_COLOR_TEXT, tint[0], tint[1], tint[2], tint[3]);
+        if (tesseract) {
+            Rwidget_set_tooltip(button, busy ? "Queue a UI refinement (Enter)" : "Create with agent (Enter)");
+            Rwidget_set_accessible_name(button, busy ? "Queue a UI refinement" : "Create with agent");
+        } else {
+            Rwidget_set_tooltip(button, busy ? "Queue a follow-up (Enter)" : "Send to lead (Enter)");
+            Rwidget_set_accessible_name(button, busy ? "Queue a follow-up" : "Send to lead");
+        }
+    }
+    // One follow-up waits at a time; it starts after the run (and its knowledge review) succeeds.
+    // The Tesseract composer is 380 px wide, so its sentences are shorter.
+    const char* placeholder = nullptr;
+    if (busy && !queued_prompt_.empty()) {
+        placeholder = tesseract ? "Refinement queued · cancel it to queue another" : "A follow-up is queued · cancel it to queue another";
+    } else if (lead_running) {
+        placeholder = tesseract ? "Enter queues a refinement for after this run" : "Write a follow-up · Enter queues it until this run finishes";
+    } else if (busy) {
+        placeholder = tesseract ? "Enter queues a refinement after knowledge review" : "Write a follow-up · Enter queues it until knowledge review finishes";
+    } else if (!tesseract) {
+        placeholder = harness_ == Harness::KimiCode ? "Describe a task · / skills · @ files · paste an image…" : "Describe a task · @ files · paste an image…";
+    }
+    // Idle, the Tesseract placeholder follows the selection: refresh_tesseract_chrome writes it.
+    if (placeholder) Rtext_editor_set_placeholder(id(tesseract ? "tesseract.composer" : "composer"), placeholder);
+    else refresh_tesseract_chrome();
+}
+
+// A click on a composer's button. Enter never stops a run; only the button showing Stop does.
+void App::submit_composer() {
+    const bool tesseract = active_view(id("center.tabs")) == 5;
+    if (send_button_state(tesseract) != 3) {
+        start_run();
+        return;
+    }
+    // Send turns into Stop under the pointer as soon as the run starts; a double click on Send
+    // must not cancel the run it has just started.
+    if (std::chrono::steady_clock::now() - run_started_ < std::chrono::milliseconds(600)) return;
+    stop_run();
+    Rwidget_focus(id(tesseract ? "tesseract.composer" : "composer"));
 }
 
 void App::cancel_queued() {
@@ -4540,6 +4627,8 @@ void App::pump() {
     }
     refresh_image_attachment(false);
     refresh_image_attachment(true);
+    refresh_send_button(false);
+    refresh_send_button(true);
     if (catalog_dirty_) refresh_catalog_lists();
     finish_composer_index(false);
     pump_threads();
@@ -7134,9 +7223,10 @@ void App::refresh_tesseract_chrome() {
     if (selected) {
         Rlabel_set_text(id("tesseract.selection"), ("Selected " + selected->name).c_str());
         Rwidget_set_tooltip(id("tesseract.selection"), (selected->id + " · Drag to move · Bottom-right handle to resize").c_str());
-        Rtext_editor_set_placeholder(id("tesseract.composer"), "Refine this element…");
-    } else {
-        Rtext_editor_set_placeholder(id("tesseract.composer"), "Describe an interface…");
+    }
+    // While a run or its knowledge review is active, refresh_send_button owns the placeholder.
+    if (!lead_process_->running() && !wiki_process_->running()) {
+        Rtext_editor_set_placeholder(id("tesseract.composer"), selected ? "Refine this element…" : "Describe an interface…");
     }
 }
 
@@ -7540,6 +7630,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     const std::string name = action_name;
     watchdog::note("action " + name);
     if (name == "run.send") app.start_run();
+    else if (name == "composer.submit") app.submit_composer();
     else if (name == "run.setup.toggle") {
         const bool open = Rwidget_get_visibility(app.id("run.setup")) != R_VISIBLE;
         Rwidget_set_visibility(app.id("recall.palette"), R_COLLAPSED);
