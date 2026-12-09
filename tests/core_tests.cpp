@@ -647,6 +647,62 @@ void thread_tests() {
     std::filesystem::remove_all(root);
 }
 
+void thread_run_close_tests() {
+    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-thread-close-tests";
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(root);
+    stellar::ThreadStore store(root);
+    stellar::ConversationThread thread;
+    thread.id = "close";
+    thread.title = "Finished chat";
+    thread.failed = false;
+    thread.has_last_run_close = true;
+    thread.last_run_close = {false, 92.0, 12, 3, 1, true, 0.12, 400, 80, "checkpoint-1"};
+    thread.messages = {{"YOU", "go", true}, {"ORCHESTRATOR", "done", false}};
+    store.upsert(thread);
+    store.save();
+
+    stellar::ThreadStore loaded(root);
+    loaded.load();
+    const auto* restored = loaded.find("close");
+    expect(restored && restored->has_last_run_close && restored->last_run_close.elapsed_seconds == 92.0 &&
+           restored->last_run_close.steps == 12 && restored->last_run_close.changed_files == 3 &&
+           restored->last_run_close.failed_steps == 1 && restored->last_run_close.usage_reported &&
+           restored->last_run_close.cost_usd == 0.12 && restored->last_run_close.input_tokens == 400 &&
+           restored->last_run_close.output_tokens == 80 && restored->last_run_close.checkpoint_id == "checkpoint-1",
+           "last run close fields did not round-trip");
+
+    stellar::ConversationThread failed;
+    failed.id = "fail";
+    failed.failed = true;
+    failed.last_run_error = "rate limited";
+    failed.messages = {{"YOU", "try", true}};
+    loaded.upsert(failed);
+    loaded.save();
+    stellar::ThreadStore failed_loaded(root);
+    failed_loaded.load();
+    expect(failed_loaded.find("fail")->failed && failed_loaded.find("fail")->last_run_error == "rate limited" &&
+           !failed_loaded.find("fail")->has_last_run_close,
+           "failed run error did not round-trip");
+
+    const auto legacy = root / ".stellar" / "threads-legacy.json";
+    stellar::write_file(legacy, R"({
+  "version": 1,
+  "threads": [
+    {"id": "legacy", "title": "Old", "messages": [{"role": "YOU", "text": "hi", "user": true}], "failed": false}
+  ]
+}
+)");
+    std::filesystem::remove(root / ".stellar" / "threads.json");
+    std::filesystem::rename(legacy, root / ".stellar" / "threads.json");
+    stellar::ThreadStore legacy_store(root);
+    legacy_store.load();
+    const auto* old = legacy_store.find("legacy");
+    expect(old && !old->has_last_run_close && old->last_run_error.empty() && old->messages.size() == 1,
+           "legacy thread file without new fields did not load");
+    std::filesystem::remove_all(root);
+}
+
 void parser_tests() {
     const auto schema = nlohmann::json::parse(stellar::wiki_schema());
     expect(schema["required"].size() == 3 && schema["properties"]["graph"]["items"]["properties"]["op"]["enum"].size() == 2,
@@ -1542,6 +1598,7 @@ int main() {
         tesseract_export_tests();
         splash_tests();
         thread_tests();
+        thread_run_close_tests();
         parser_tests();
         image_attachment_tests();
         file_tree_tests();

@@ -2345,10 +2345,16 @@ void App::save_thread() {
         // Saving on switch, close, or restore is not activity: keep the time of the last real change
         // so recency order and the "5m" age in the chat list stay truthful.
         const bool unchanged = saved->messages.size() == thread_messages_.size() && saved->title == thread.title &&
-            saved->session_id == thread.session_id && saved->transcript == thread.transcript;
+            saved->session_id == thread.session_id && saved->transcript == thread.transcript && saved->failed == thread.failed &&
+            saved->has_last_run_close == stored_run_close_.has_value() &&
+            (!stored_run_close_ || saved->last_run_close.checkpoint_id == stored_run_close_->checkpoint_id) &&
+            saved->last_run_error == (last_run_failed_ ? thread_run_error_ : "");
         if (unchanged) thread.updated_at = saved->updated_at;
     }
     thread.messages = thread_messages_;
+    thread.has_last_run_close = stored_run_close_.has_value();
+    if (stored_run_close_) thread.last_run_close = *stored_run_close_;
+    thread.last_run_error = last_run_failed_ ? thread_run_error_ : "";
     thread_store_.upsert(std::move(thread));
     thread_store_.save();
     refresh_threads();
@@ -2395,10 +2401,44 @@ void App::open_thread(const std::string& thread_id) {
     // A chat saved before the picker existed was with the orchestrator.
     lead_agent_ = thread.agent.empty() ? "orchestrator" : thread.agent;
     thread_messages_ = thread.messages;
+    thread_run_error_ = thread.last_run_error;
+    stored_run_close_.reset();
+    run_close_from_storage_ = false;
+    run_close_checkpoint_id_.clear();
+    last_prompt_.clear();
+    last_images_.clear();
+    for (auto it = thread_messages_.rbegin(); it != thread_messages_.rend(); ++it) {
+        if (!it->user) continue;
+        last_prompt_ = it->text;
+        for (size_t index = 0; index < it->images.size(); ++index) {
+            ImageAttachment image;
+            image.path = it->images[index];
+            image.number = index < it->image_numbers.size() ? it->image_numbers[index] : static_cast<int>(index) + 1;
+            last_images_.push_back(std::move(image));
+        }
+        break;
+    }
+    if (restored_failed) {
+        std::string error_text;
+        for (const auto& message : thread_messages_) {
+            if (message.role == "RUN ERROR" || message.role == "START ERROR") {
+                error_text = message.text;
+                break;
+            }
+        }
+        if (error_text.empty()) error_text = thread.last_run_error;
+        if (!error_text.empty()) {
+            thread_run_error_ = error_text;
+            const bool has_error_message = std::any_of(thread_messages_.begin(), thread_messages_.end(),
+                [](const auto& message) { return message.role == "RUN ERROR" || message.role == "START ERROR"; });
+            if (!has_error_message) thread_messages_.push_back({"RUN ERROR", error_text, false});
+        }
+    }
     Rcombo_box_set_selected(id("harness"), static_cast<int>(harness_));
     Rcombo_box_set_selected(id("settings.harness"), static_cast<int>(harness_));
     clear_transcript();
     for (const auto& message : thread_messages_) add_message(message.role, message.text, message.user, message.images, message.image_numbers);
+    if (thread.has_last_run_close) restore_thread_run_close(thread.last_run_close);
     // Message heights are only final after the next layout, so scroll to the end again then.
     transcript_follow_frames_ = 3;
     update_context_summary();
@@ -2428,6 +2468,7 @@ void App::open_thread(const std::string& thread_id) {
         set_status("Interrupted run recovered · Retry when ready");
         return;
     }
+    if (restored_failed) Rwidget_set_visibility(id("run.retry"), last_prompt_.empty() ? R_COLLAPSED : R_VISIBLE);
     set_status("Conversation restored · the next prompt resumes this thread");
 }
 
@@ -2463,6 +2504,10 @@ void App::reset_session() {
     activity_expander_ = R_INVALID_ID;
     activity_failed_label_ = R_INVALID_ID;
     retire_run_close();
+    stored_run_close_.reset();
+    run_close_from_storage_ = false;
+    run_close_checkpoint_id_.clear();
+    thread_run_error_.clear();
     activity_rows_ = R_INVALID_ID;
     current_text_.clear();
     tool_activity_status_.clear();
@@ -3763,39 +3808,92 @@ void App::add_run_close(bool stopped) {
 
 void App::update_run_close_figures() {
     if (!Rwidget_is_valid(run_close_figures_)) return;
-    const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - run_started_).count();
+    const ThreadRunClose* stored = run_close_from_storage_ && stored_run_close_ ? &*stored_run_close_ : nullptr;
+    const double elapsed = stored ? stored->elapsed_seconds
+        : run_elapsed_seconds_ > 0 ? run_elapsed_seconds_
+        : std::chrono::duration<double>(std::chrono::steady_clock::now() - run_started_).count();
+    const int steps = stored ? stored->steps : activity_count_;
+    const int changed_files = stored ? stored->changed_files : static_cast<int>(run_changed_files_);
+    const int failed_steps = stored ? stored->failed_steps : activity_failed_;
     auto figures = (run_close_stopped_ ? "Stopped after " : "Finished in ") + run_duration_text(elapsed);
-    if (activity_count_ > 0) figures += " · " + counted(static_cast<size_t>(activity_count_), "step");
-    if (run_changed_files_ > 0) figures += " · " + counted(run_changed_files_, "changed file");
+    if (steps > 0) figures += " · " + counted(static_cast<size_t>(steps), "step");
+    if (changed_files > 0) figures += " · " + counted(static_cast<size_t>(changed_files), "changed file");
     // Cost and tokens only as the harness reported them; nothing is estimated (see PRODUCT.md).
     std::string usage;
-    if (run_usage_reported_) {
-        if (run_cost_usd_ >= 0.0) {
+    const bool usage_reported = stored ? stored->usage_reported : run_usage_reported_;
+    const double cost_usd = stored ? stored->cost_usd : run_cost_usd_;
+    const int input_tokens = stored ? stored->input_tokens : run_input_tokens_;
+    const int output_tokens = stored ? stored->output_tokens : run_output_tokens_;
+    if (usage_reported) {
+        if (cost_usd >= 0.0) {
             std::ostringstream cost;
-            cost << "$" << std::fixed << std::setprecision(run_cost_usd_ < 1.0 ? 4 : 2) << run_cost_usd_;
+            cost << "$" << std::fixed << std::setprecision(cost_usd < 1.0 ? 4 : 2) << cost_usd;
             usage = cost.str();
         }
-        if (run_input_tokens_ > 0 || run_output_tokens_ > 0) {
-            usage += (usage.empty() ? "" : " · ") + std::to_string(run_input_tokens_) + " in / " + std::to_string(run_output_tokens_) + " out";
+        if (input_tokens > 0 || output_tokens > 0) {
+            usage += (usage.empty() ? "" : " · ") + std::to_string(input_tokens) + " in / " + std::to_string(output_tokens) + " out";
         }
     }
     // The separators stay in the muted label, so only the failure count itself is in Danger.
-    if (activity_failed_ > 0) figures += " ·";
+    if (failed_steps > 0) figures += " ·";
     Rlabel_set_text(run_close_figures_, figures.c_str());
-    Rlabel_set_text(run_close_failed_, (std::to_string(activity_failed_) + " failed").c_str());
+    Rlabel_set_text(run_close_failed_, (std::to_string(failed_steps) + " failed").c_str());
     set_label_danger(run_close_failed_, true);
-    Rwidget_set_visibility(run_close_failed_, activity_failed_ > 0 ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(run_close_failed_, failed_steps > 0 ? R_VISIBLE : R_COLLAPSED);
     Rlabel_set_text(run_close_usage_, ("· " + usage).c_str());
     Rwidget_set_visibility(run_close_usage_, usage.empty() ? R_COLLAPSED : R_VISIBLE);
 }
 
 void App::update_run_close_actions() {
+    bool show_changes = false;
+    if (run_close_from_storage_ && stored_run_close_) {
+        if (const auto* checkpoint = checkpoint_store_.find(stored_run_close_->checkpoint_id)) {
+            show_changes = !checkpoint->changes.empty();
+        }
+    } else {
+        show_changes = run_changed_files_ > 0;
+    }
     if (Rwidget_is_valid(run_close_changes_)) {
-        Rwidget_set_visibility(run_close_changes_, run_changed_files_ > 0 ? R_VISIBLE : R_COLLAPSED);
+        Rwidget_set_visibility(run_close_changes_, show_changes ? R_VISIBLE : R_COLLAPSED);
     }
     if (Rwidget_is_valid(run_close_knowledge_)) {
         Rwidget_set_visibility(run_close_knowledge_, proposal_ ? R_VISIBLE : R_COLLAPSED);
     }
+}
+
+void App::capture_thread_run_close() {
+    if (!Rwidget_is_valid(run_close_figures_)) return;
+    run_close_from_storage_ = false;
+    ThreadRunClose close;
+    close.stopped = run_close_stopped_;
+    close.elapsed_seconds = run_elapsed_seconds_ > 0 ? run_elapsed_seconds_
+        : std::chrono::duration<double>(std::chrono::steady_clock::now() - run_started_).count();
+    close.steps = activity_count_;
+    close.changed_files = static_cast<int>(run_changed_files_);
+    close.failed_steps = activity_failed_;
+    close.usage_reported = run_usage_reported_;
+    close.cost_usd = run_cost_usd_;
+    close.input_tokens = run_input_tokens_;
+    close.output_tokens = run_output_tokens_;
+    close.checkpoint_id = last_finished_checkpoint_id_;
+    stored_run_close_ = close;
+    thread_run_error_.clear();
+}
+
+void App::restore_thread_run_close(const ThreadRunClose& close) {
+    stored_run_close_ = close;
+    run_close_from_storage_ = true;
+    run_close_stopped_ = close.stopped;
+    run_close_checkpoint_id_.clear();
+    if (!close.checkpoint_id.empty()) {
+        if (const auto* checkpoint = checkpoint_store_.find(close.checkpoint_id)) {
+            if (!checkpoint->changes.empty()) {
+                run_close_checkpoint_id_ = close.checkpoint_id;
+                open_checkpoint(close.checkpoint_id);
+            }
+        }
+    }
+    add_run_close(close.stopped);
 }
 
 // The figures of an earlier run stay true and stay in the transcript. Its buttons would open the
@@ -4325,6 +4423,8 @@ void App::start_run() {
     last_prompt_ = prompt;
     last_images_ = attached;
     last_run_failed_ = false;
+    stored_run_close_.reset();
+    thread_run_error_.clear();
     Rwidget_set_visibility(id("run.retry"), R_COLLAPSED);
     hide_error_retry();
     run_started_ = std::chrono::steady_clock::now();
@@ -4371,6 +4471,10 @@ void App::start_run() {
     activity_expander_ = R_INVALID_ID;
     activity_failed_label_ = R_INVALID_ID;
     retire_run_close();
+    stored_run_close_.reset();
+    run_close_from_storage_ = false;
+    run_close_checkpoint_id_.clear();
+    thread_run_error_.clear();
     activity_rows_ = R_INVALID_ID;
     current_text_.clear();
     tool_activity_status_.clear();
@@ -4519,6 +4623,8 @@ void App::stop_run() {
     update_graph_summary();
     refresh_activity_panel();
     add_run_close(true);
+    capture_thread_run_close();
+    save_thread();
     set_status("Run stopped · follow-ups can resume the session");
 }
 
@@ -4739,7 +4845,12 @@ void App::handle_lead_event(const ClaudeEvent& event) {
         finish_checkpoint(event.is_error ? "error" : "complete");
         finish_activity(event.is_error);
         // A failure is closed by its error and Retry instead.
-        if (!event.is_error) add_run_close();
+        if (!event.is_error) {
+            add_run_close();
+            capture_thread_run_close();
+        } else {
+            stored_run_close_.reset();
+        }
         Rnode_graph_set_node_active(id("graph"), lead_node_, R_FALSE);
         set_node_role(id("graph"), lead_node_, Rwindow_get_content(window_), event.is_error ? R_COLOR_DANGER : R_COLOR_SUCCESS);
         Rnode_graph_set_node_badge(id("graph"), lead_node_, event.is_error ? "!" : "done");
@@ -4763,6 +4874,8 @@ void App::handle_lead_event(const ClaudeEvent& event) {
         if (event.is_error) {
             Rwidget_set_enabled(id("harness"), R_TRUE);
             Rwidget_set_enabled(id("run.mode"), R_TRUE); Rwidget_set_enabled(id("model.select"), R_TRUE); Rwidget_set_enabled(id("effort.select"), R_TRUE);
+            thread_run_error_ = event.text;
+            thread_messages_.push_back({"RUN ERROR", event.text, false});
             add_message("RUN ERROR", event.text);
             save_thread(); // keeps the failure with the chat
             // The status bar names the problem: the first line of the error, cut to fit the bar.
@@ -4882,6 +4995,8 @@ void App::handle_wiki_event(const ClaudeEvent& event) {
     set_current_action(event.is_error ? "Knowledge review failed" : "Knowledge review complete");
     // The closing line now covers the knowledge review too: its time and its reported usage.
     update_run_close_figures();
+    capture_thread_run_close();
+    save_thread();
     update_queue();
     set_run_state(event.is_error ? "KNOWLEDGE ERROR" : "COMPLETE");
     if (event.is_error) {
@@ -4932,6 +5047,8 @@ void App::handle_wiki_event(const ClaudeEvent& event) {
         proposal_ = workspace_.validate_proposal(data.value("summary", "Suggested wiki updates"), edits, graph);
         refresh_proposal_bar();
         update_run_close_actions();
+        capture_thread_run_close();
+        save_thread();
         refresh_knowledge_empty();
         update_queue();
         set_status(skipped_operations > 0
@@ -5399,6 +5516,7 @@ void App::finish_checkpoint(const std::string& status) {
     try {
         const auto checkpoint = checkpoint_store_.finish(id, status, active_checks_);
         active_checks_.clear();
+        last_finished_checkpoint_id_ = checkpoint.id;
         run_changed_files_ = checkpoint.changes.size();
         refresh_checkpoint_history(checkpoint.changes.empty() && checkpoint.checks.empty() ? selected_checkpoint_id_ : checkpoint.id);
         const auto failed = std::count_if(checkpoint.checks.begin(), checkpoint.checks.end(), [](const auto& check) {
@@ -8099,7 +8217,9 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "proposal.discard") app.discard_proposal();
     else if (name == "checkpoint.review") {
         app.set_sidebar_visibility(false, false);
-        if (app.selected_checkpoint_id_.empty() && !app.checkpoint_store_.checkpoints().empty()) {
+        if (!app.run_close_checkpoint_id_.empty() && app.checkpoint_store_.find(app.run_close_checkpoint_id_)) {
+            app.open_checkpoint(app.run_close_checkpoint_id_);
+        } else if (app.selected_checkpoint_id_.empty() && !app.checkpoint_store_.checkpoints().empty()) {
             app.open_checkpoint(app.checkpoint_store_.checkpoints().front().id);
         }
         app.set_active_view(app.id("review.tabs"), 0);

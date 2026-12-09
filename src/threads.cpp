@@ -27,6 +27,21 @@ void ThreadStore::load() {
         thread.updated_at = item.value("updated_at", std::int64_t{0});
         thread.archived = item.value("archived", false);
         thread.failed = item.value("failed", false);
+        thread.last_run_error = item.value("last_run_error", "");
+        if (item.contains("last_run_close") && item["last_run_close"].is_object()) {
+            const auto& close = item["last_run_close"];
+            thread.has_last_run_close = true;
+            thread.last_run_close.stopped = close.value("stopped", false);
+            thread.last_run_close.elapsed_seconds = close.value("elapsed_seconds", 0.0);
+            thread.last_run_close.steps = close.value("steps", 0);
+            thread.last_run_close.changed_files = close.value("changed_files", 0);
+            thread.last_run_close.failed_steps = close.value("failed_steps", 0);
+            thread.last_run_close.usage_reported = close.value("usage_reported", false);
+            thread.last_run_close.cost_usd = close.value("cost_usd", -1.0);
+            thread.last_run_close.input_tokens = close.value("input_tokens", 0);
+            thread.last_run_close.output_tokens = close.value("output_tokens", 0);
+            thread.last_run_close.checkpoint_id = close.value("checkpoint_id", "");
+        }
         for (const auto& message : item.at("messages")) {
             ThreadMessage entry{message.at("role"), message.at("text"), message.value("user", false), {}, {}};
             if (message.contains("images") && message["images"].is_array()) {
@@ -63,6 +78,17 @@ void ThreadStore::save() const {
             }
             item["messages"].push_back(std::move(entry));
         }
+        if (thread.has_last_run_close) {
+            const auto& close = thread.last_run_close;
+            item["last_run_close"] = {
+                {"stopped", close.stopped}, {"elapsed_seconds", close.elapsed_seconds}, {"steps", close.steps},
+                {"changed_files", close.changed_files}, {"failed_steps", close.failed_steps},
+                {"usage_reported", close.usage_reported}, {"cost_usd", close.cost_usd},
+                {"input_tokens", close.input_tokens}, {"output_tokens", close.output_tokens},
+                {"checkpoint_id", close.checkpoint_id}
+            };
+        }
+        if (!thread.last_run_error.empty()) item["last_run_error"] = thread.last_run_error;
         data["threads"].push_back(std::move(item));
     }
     write_file(path_, data.dump(2) + "\n");

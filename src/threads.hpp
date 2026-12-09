@@ -18,6 +18,20 @@ struct ThreadMessage {
     std::vector<int> image_numbers;
 };
 
+// Figures for the closing line of this chat's last finished or stopped run.
+struct ThreadRunClose {
+    bool stopped = false;
+    double elapsed_seconds = 0.0;
+    int steps = 0;
+    int changed_files = 0;
+    int failed_steps = 0;
+    bool usage_reported = false;
+    double cost_usd = -1.0;
+    int input_tokens = 0;
+    int output_tokens = 0;
+    std::string checkpoint_id;
+};
+
 struct ConversationThread {
     std::string id;
     std::string title;
@@ -29,6 +43,10 @@ struct ConversationThread {
     bool archived = false;
     bool failed = false; // the last run in this chat ended in an error
     std::vector<ThreadMessage> messages;
+    // Empty when the last run failed or the chat has not finished a run since these fields existed.
+    ThreadRunClose last_run_close;
+    bool has_last_run_close = false;
+    std::string last_run_error; // set when failed is true and the run ended with an error message
 };
 
 class ThreadStore {

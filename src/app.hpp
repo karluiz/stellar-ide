@@ -223,6 +223,13 @@ private:
     void update_run_close_figures();
     void update_run_close_actions();
     void retire_run_close();
+    void capture_thread_run_close();
+    void restore_thread_run_close(const ThreadRunClose& close);
+    std::optional<ThreadRunClose> stored_run_close_;
+    bool run_close_from_storage_ = false;
+    std::string thread_run_error_;
+    std::string last_finished_checkpoint_id_;
+    std::string run_close_checkpoint_id_;
     bool saw_delta_ = false;
     float reading_pane_width_ = 0.0f;
     float reading_pane_height_ = 0.0f;
