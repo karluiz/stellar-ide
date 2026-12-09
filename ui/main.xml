@@ -1139,7 +1139,7 @@
             </HBox>
         </VBox>
     </Border>
-    <!-- Opens above the control that asked for it: App::place_run_setup moves it there. Escape or a click outside closes it. -->
+    <!-- Never shown: these boxes keep the run choices (and Settings reads them). App::open_run_setup_menu shows them as a menu. -->
     <Border Name="run.setup" Class="activity" Width="320" Padding="12" BorderWidth="1" CornerRadius="14" Shadow="24,0,8"
             Slot.HAlign="Left" Slot.VAlign="Bottom" Slot.Padding="12,0,12,92" Visibility="Collapsed" Appear="FlyUp" AccessibleName="Run setup">
         <VBox Spacing="8">

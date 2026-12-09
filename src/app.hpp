@@ -301,7 +301,14 @@ private:
     std::string lead_agent_;            // who Chat talks to; chosen in the composer
     Rid lead_agent_menu_ = R_INVALID_ID;
     std::vector<std::string> lead_agent_menu_names_;
+    // The run setup picker: a menu whose rows open Model, Effort, Mode and Harness. Each choice
+    // names the hidden ComboBox that keeps the state and the index picked in it.
+    Rid run_setup_menu_ = R_INVALID_ID;
+    std::vector<std::pair<std::string, int>> run_setup_menu_choices_;
     void open_lead_agent_menu();
+    void open_run_setup_menu(const char* anchor, const char* shell);
+    void open_composer_menu(Rid menu, const char* anchor, const char* shell);
+    void place_recall();
     const AgentDefinition* lead_agent() const;
     void refresh_lead_agent();
     void change_lead_agent(const std::string& name);
@@ -580,7 +587,6 @@ private:
     Rid streaming_copy_ = R_INVALID_ID;
     Rid lead_agent_label_ = R_INVALID_ID;
     Rid run_setup_summary_ = R_INVALID_ID;
-    void place_run_setup(const char* anchor, const char* shell);
     void dismiss_overlay_outside(float x, float y);
     std::string current_model() const;
     std::string current_effort() const;

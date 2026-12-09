@@ -1452,6 +1452,7 @@ void App::open_recall() {
     set_active_view(id("center.tabs"), 0);
     Rtext_input_set_text(id("recall.search"), "");
     refresh_recall();
+    place_recall();
     Rwidget_set_visibility(id("recall.palette"), R_VISIBLE);
     Rwidget_focus(id("recall.search"));
     update_recall_placeholder();
@@ -1909,14 +1910,95 @@ void App::open_lead_agent_menu() {
         app.set_active_view(app.id("center.tabs"), 3);
         app.set_active_view(app.id("agents.views"), 0);
     }, this);
+    open_composer_menu(lead_agent_menu_, "lead.agent", "composer.shell");
+}
+
+// Space between the composer and a picker that opens above it.
+static constexpr float kComposerPopoverGap = 8.0f;
+
+// Every picker of the composer opens the same way: just above the whole composer, so the prompt
+// being written stays in sight, with its left edge on the left edge of the control that opened it.
+// A second press on that control, a press anywhere else, or Escape closes it.
+void App::open_composer_menu(Rid menu, const char* anchor, const char* shell) {
     float x = 0.0f, y = 0.0f, width = 0.0f, height = 0.0f;
-    Rwidget_get_rect(id("lead.agent"), &x, &y, &width, &height);
-    // The composer sits at the bottom of the window, so the menu opens above the name.
-    const float rows = static_cast<float>(lead_agent_menu_names_.size() + 1);
+    Rwidget_get_rect(id(anchor), &x, &y, &width, &height);
+    float top = y;
+    if (Rwidget_is_valid(id(shell)) && Rwidget_get_visibility(id(shell)) == R_VISIBLE) {
+        float ignored = 0.0f;
+        Rwidget_get_rect(id(shell), &ignored, &top, &ignored, &ignored);
+    }
     float menu_width = 0.0f, menu_height = 0.0f;
-    Rwidget_get_desired_size(lead_agent_menu_, &menu_width, &menu_height);
-    if (menu_height <= 0.0f) menu_height = rows * 36.0f + 30.0f;
-    Rmenu_open(lead_agent_menu_, window_, x, std::max(8.0f, y - menu_height - 6.0f));
+    Rwidget_get_desired_size(menu, &menu_width, &menu_height);
+    if (menu_height <= 0.0f) menu_height = 240.0f;
+    Rmenu_open(menu, window_, x, std::max(8.0f, top - menu_height - kComposerPopoverGap));
+}
+
+// Run setup as a menu like the agent's: one row per choice with its current value, each opening
+// the options with a check on the one in use. The hidden ComboBoxes keep the state, so a choice
+// selects in its box and fires the same action the box fires.
+void App::open_run_setup_menu(const char* anchor, const char* shell) {
+    if (Rwidget_is_valid(run_setup_menu_)) Rwidget_destroy(run_setup_menu_);
+    run_setup_menu_ = Rwidget_create(R_WIDGET_MENU);
+    run_setup_menu_choices_.clear();
+    // "K3.1 Pro Highspeed · 2x usage" is the option and its note; "Default model" is just Default.
+    const auto split = [](std::string label) {
+        std::string note;
+        if (const auto at = label.find(" \xC2\xB7 "); at != std::string::npos) {
+            note = label.substr(at + 4);
+            label.erase(at);
+        }
+        if (label.rfind("Default", 0) == 0) label = "Default";
+        return std::pair{label, note};
+    };
+    const auto section = [&](const char* title, const char* combo, std::vector<std::string> notes) {
+        const auto box = id(combo);
+        const auto sub = Rmenu_add_menu(run_setup_menu_, title);
+        const int selected = Rcombo_box_get_selected(box);
+        const int count = Rcombo_box_get_item_count(box);
+        for (int i = 0; i < count; ++i) {
+            const char* text = Rcombo_box_get_item_text(box, i);
+            auto [label, note] = split(text ? text : "");
+            if (i < static_cast<int>(notes.size()) && !notes[i].empty()) note = notes[i];
+            const auto item = Rmenu_add_item(sub, label.c_str());
+            if (!note.empty()) Rmenu_item_set_detail(item, note.c_str());
+            Rmenu_item_set_checkable(item, R_TRUE);
+            Rmenu_item_set_checked(item, i == selected ? R_TRUE : R_FALSE);
+            if (i == selected) Rmenu_set_detail(sub, label.c_str());
+            Rwidget_set_user_handle(item, reinterpret_cast<void*>(static_cast<std::uintptr_t>(run_setup_menu_choices_.size())));
+            run_setup_menu_choices_.emplace_back(combo, i);
+            Rmenu_item_set_clicked_callback(item, [](Rid clicked, void* user) {
+                auto& app = *static_cast<App*>(user);
+                const auto row = static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(clicked)));
+                if (row >= app.run_setup_menu_choices_.size()) return;
+                const auto [combo_name, index] = app.run_setup_menu_choices_[row];
+                const auto combo_id = app.id(combo_name.c_str());
+                const std::string action = combo_name == "harness" ? "harness.changed" : combo_name == "run.mode" ? "run.mode.changed"
+                    : combo_name == "model.select" ? "model.changed" : "effort.changed";
+                Rcombo_box_set_selected(combo_id, index);
+                Raction_fire(action.c_str(), combo_id);
+            }, this);
+        }
+    };
+    section("Model", "model.select", {});
+    section("Effort", "effort.select", {});
+    section("Mode", "run.mode", {"Changes code", "Read-only", "Read-only"});
+    Rmenu_add_separator(run_setup_menu_);
+    section("Harness", "harness", {});
+    open_composer_menu(run_setup_menu_, anchor, shell);
+}
+
+// Recall opens like the composer's menus, above the composer, but from the right: its edge lines up
+// with the right edge of the Recall button.
+void App::place_recall() {
+    const auto panel = id("recall.palette");
+    float bx = 0.0f, by = 0.0f, bw = 0.0f, bh = 0.0f, top = 0.0f, ignored = 0.0f;
+    float px = 0.0f, py = 0.0f, pw = 0.0f, ph = 0.0f;
+    Rwidget_get_rect(id("recall.open"), &bx, &by, &bw, &bh);
+    Rwidget_get_rect(id("composer.shell"), &ignored, &top, &ignored, &ignored);
+    Rwidget_get_rect(Rwidget_get_parent(panel), &px, &py, &pw, &ph);
+    if (bw <= 0.0f || pw <= 0.0f) return;
+    Rslot_set_halign(panel, R_HALIGN_RIGHT);
+    Rslot_set_padding(panel, 12.0f, 0.0f, std::max(12.0f, px + pw - (bx + bw)), std::max(12.0f, py + ph - top + kComposerPopoverGap));
 }
 
 void App::change_lead_agent(const std::string& name) {
@@ -3017,21 +3099,6 @@ void App::refresh_run_setup_summary() {
     if (run_mode_ != RunMode::Build) summary += run_mode_ == RunMode::Ask ? " \xC2\xB7 Ask" : " \xC2\xB7 Review";
     Rlabel_set_text(run_setup_summary_, summary.c_str());
     Rwidget_set_accessible_name(id("run.setup.toggle"), ("Run setup: " + summary).c_str());
-}
-
-// The setup opens above the control that asked for it, inside the window.
-void App::place_run_setup(const char* anchor, const char* shell) {
-    const auto panel = id("run.setup");
-    float x = 0.0f, y = 0.0f, width = 0.0f, height = 0.0f;
-    float px = 0.0f, py = 0.0f, pw = 0.0f, ph = 0.0f;
-    float ignored = 0.0f;
-    Rwidget_get_rect(id(anchor), &x, &ignored, &width, &height);
-    // Clear of the whole composer, so the prompt being written stays in sight.
-    Rwidget_get_rect(id(shell), &ignored, &y, &ignored, &ignored);
-    Rwidget_get_rect(Rwidget_get_parent(panel), &px, &py, &pw, &ph);
-    if (width <= 0.0f || pw <= 0.0f) return;
-    const float left = std::clamp(x - px, 12.0f, std::max(12.0f, pw - 320.0f - 12.0f));
-    Rslot_set_padding(panel, left, 0.0f, 12.0f, std::max(12.0f, py + ph - y + 8.0f));
 }
 
 void App::change_model(int index) {
@@ -8472,21 +8539,11 @@ void App::action(Rid sender, const char* action_name, void* user) {
     if (name == "run.send") app.start_run();
     else if (name == "composer.submit") app.submit_composer();
     else if (name == "run.setup.toggle") {
-        const bool open = Rwidget_get_visibility(app.id("run.setup")) != R_VISIBLE;
-        if (open) app.remember_overlay_focus();
         Rwidget_set_visibility(app.id("recall.palette"), R_COLLAPSED);
         Rwidget_set_visibility(app.id("command.palette"), R_COLLAPSED);
         Rwidget_set_visibility(app.id("theme.gallery"), R_COLLAPSED);
-        Rwidget_set_visibility(app.id("run.setup"), open ? R_VISIBLE : R_COLLAPSED);
-        if (open) {
-            app.run_setup_return_tab_ = app.active_view(app.id("center.tabs"));
-            if (app.run_setup_return_tab_ == 5) app.place_run_setup("tesseract.setup", "tesseract.composer.shell");
-            else app.place_run_setup("run.setup.toggle", "composer.shell");
-            Rwidget_focus(app.id("model.select"));
-        } else {
-            app.set_active_view(app.id("center.tabs"), app.run_setup_return_tab_);
-            if (!app.restore_overlay_focus()) Rwidget_focus(app.id(app.run_setup_return_tab_ == 5 ? "tesseract.composer" : "composer"));
-        }
+        if (app.active_view(app.id("center.tabs")) == 5) app.open_run_setup_menu("tesseract.setup", "tesseract.composer.shell");
+        else app.open_run_setup_menu("run.setup.toggle", "composer.shell");
     }
     else if (name == "run.setup.close") {
         Rwidget_set_visibility(app.id("run.setup"), R_COLLAPSED);
@@ -8610,7 +8667,11 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "palette.changed") app.palette_changed();
     else if (name == "palette.open") app.open_palette_result();
     else if (name == "palette.close") app.close_palette();
-    else if (name == "recall.open") app.open_recall();
+    else if (name == "recall.open") {
+        // The button that opens Recall also closes it, like the composer's other pickers.
+        if (Rwidget_get_visibility(app.id("recall.palette")) == R_VISIBLE) app.close_recall();
+        else app.open_recall();
+    }
     else if (name == "recall.close") app.close_recall();
     else if (name == "recall.changed") app.refresh_recall();
     else if (name == "recall.use") app.use_recall();
