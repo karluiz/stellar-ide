@@ -643,6 +643,7 @@
                         </HBox>
                         <HBox Name="mission.actions.row" Slot.Padding="16,0,16,12" Spacing="8" Visibility="Collapsed">
                             <Button Name="mission.review" Text="Refresh diff" OnClicked="mission.review"/>
+                            <Button Name="mission.enter" Text="Open task" OnClicked="mission.enter" Tooltip="Go back into this task's worktree and its conversation" Visibility="Collapsed"/>
                             <Spacer Slot.Fill="1"/>
                             <Button Class="danger" Name="mission.discard" Text="Discard task" OnClicked="mission.discard"/>
                             <Button Name="mission.apply" Text="Apply to workspace" Style="Primary" OnClicked="mission.apply"/>

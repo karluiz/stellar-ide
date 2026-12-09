@@ -59,7 +59,7 @@ bool contained(const fs::path& root, const fs::path& candidate) {
 
 std::string valid_id(const std::string& id) {
     if (id.empty() || id == "." || id == ".." || id.find_first_of("/\\") != std::string::npos) {
-        throw std::runtime_error("Invalid mission identifier");
+        throw std::runtime_error("Invalid task identifier");
     }
     return id;
 }
@@ -125,11 +125,11 @@ fs::path GitMissionStore::directory(const std::string& id) const {
 fs::path GitMissionStore::validate_repository(const fs::path& repository) const {
     const auto root = fs::weakly_canonical(root_);
     const auto candidate = fs::weakly_canonical(repository);
-    if (!contained(root, candidate)) throw std::runtime_error("Mission repository is outside the workspace");
+    if (!contained(root, candidate)) throw std::runtime_error("Task repository is outside the workspace");
     const auto top = run("git -C " + shell_quote(candidate.string()) + " rev-parse --show-toplevel");
     require_success(top, "Not a Git worktree");
     if (fs::weakly_canonical(trimmed(top.output)) != candidate) {
-        throw std::runtime_error("Mission repository must be the root of its Git worktree");
+        throw std::runtime_error("Task repository must be the root of its Git worktree");
     }
     return candidate;
 }
@@ -145,7 +145,7 @@ void GitMissionStore::load() {
         const auto data = nlohmann::json::parse(read_file(manifest));
         GitMission mission;
         mission.id = valid_id(data.at("id").get<std::string>());
-        if (directory(mission.id) != entry.path()) throw std::runtime_error("Mission identifier does not match its directory");
+        if (directory(mission.id) != entry.path()) throw std::runtime_error("Task identifier does not match its directory");
         mission.title = data.at("title").get<std::string>();
         mission.repository = fs::path(data.at("repository").get<std::string>());
         mission.worktree = fs::path(data.at("worktree").get<std::string>());
@@ -158,7 +158,7 @@ void GitMissionStore::load() {
         const auto canonical_root = fs::weakly_canonical(root_);
         if (!contained(canonical_root, fs::weakly_canonical(mission.repository)) ||
             !contained(fs::weakly_canonical(storage_), fs::weakly_canonical(mission.worktree))) {
-            throw std::runtime_error("Mission manifest contains an unsafe path");
+            throw std::runtime_error("Task manifest contains an unsafe path");
         }
         missions_.push_back(std::move(mission));
     }
@@ -219,11 +219,11 @@ GitMission GitMissionStore::create(const fs::path& repository, const std::string
     mission.branch = "stellar/" + mission.id;
     mission.status = "ready";
     mission.base_head = trimmed(run("git -C " + shell_quote(repo.string()) + " rev-parse HEAD").output);
-    if (mission.base_head.empty()) throw std::runtime_error("Mission repository has no HEAD commit");
+    if (mission.base_head.empty()) throw std::runtime_error("Task repository has no HEAD commit");
 
     const auto added = run("git -C " + shell_quote(repo.string()) + " worktree add -b " +
         shell_quote(mission.branch) + " " + shell_quote(mission.worktree.string()) + " HEAD");
-    require_success(added, "Could not create mission worktree");
+    require_success(added, "Could not create task worktree");
     try {
         copy_shared(root_ / ".agents", mission.worktree / ".agents");
         copy_shared(root_ / "wiki", mission.worktree / "wiki");
@@ -240,11 +240,11 @@ GitMission GitMissionStore::create(const fs::path& repository, const std::string
 
 std::string GitMissionStore::patch(const std::string& id) const {
     const auto* mission = find(id);
-    if (!mission) throw std::runtime_error("Mission not found");
-    if (!fs::is_directory(mission->worktree)) throw std::runtime_error("Mission worktree is missing");
-    require_success(run("git -C " + shell_quote(mission->worktree.string()) + " add -A"), "Could not stage mission diff");
+    if (!mission) throw std::runtime_error("Task not found");
+    if (!fs::is_directory(mission->worktree)) throw std::runtime_error("Task worktree is missing");
+    require_success(run("git -C " + shell_quote(mission->worktree.string()) + " add -A"), "Could not stage task diff");
     const auto added = run("git -C " + shell_quote(mission->worktree.string()) + " diff --cached --name-only --diff-filter=A HEAD");
-    require_success(added, "Could not inspect mission artifacts");
+    require_success(added, "Could not inspect task artifacts");
     std::string excluded;
     size_t begin = 0;
     while (begin < added.output.size()) {
@@ -252,16 +252,16 @@ std::string GitMissionStore::patch(const std::string& id) const {
         const auto relative = added.output.substr(begin, end == std::string::npos ? std::string::npos : end - begin);
         if (!relative.empty() && binary_file(mission->worktree / relative)) {
             require_success(run("git -C " + shell_quote(mission->worktree.string()) + " reset -q -- " + shell_quote(relative)),
-                "Could not exclude mission binary artifact");
+                "Could not exclude task binary artifact");
             excluded += " " + shell_quote(":(exclude)" + relative);
         }
         if (end == std::string::npos) break;
         begin = end + 1;
     }
-    require_success(run("git -C " + shell_quote(mission->worktree.string()) + " add -A -- ." + excluded), "Could not stage mission diff");
+    require_success(run("git -C " + shell_quote(mission->worktree.string()) + " add -A -- ." + excluded), "Could not stage task diff");
     const auto difference = run("git -C " + shell_quote(mission->worktree.string()) +
         " diff --cached --no-ext-diff --binary HEAD -- . ':(exclude).agents' ':(exclude)wiki'");
-    require_success(difference, "Could not read mission diff");
+    require_success(difference, "Could not read task diff");
     return difference.output;
 }
 
@@ -270,7 +270,7 @@ std::string GitMissionStore::diff(const std::string& id) {
     std::vector<std::string> remaining;
     for (const auto& file : files) for (const auto& hunk : file.hunks) remaining.push_back(hunk.id);
     auto output = build_patch(files, remaining);
-    if (output.empty()) return "No unapplied changes in this mission.";
+    if (output.empty()) return "No unapplied changes in this task.";
     if (output.size() > 2 * 1024 * 1024) {
         output.resize(2 * 1024 * 1024);
         output += "\n… Diff truncated for display; apply still uses the complete patch.\n";
@@ -280,7 +280,7 @@ std::string GitMissionStore::diff(const std::string& id) {
 
 std::vector<DiffFile> GitMissionStore::hunks(const std::string& id) {
     const auto* mission = find(id);
-    if (!mission) throw std::runtime_error("Mission not found");
+    if (!mission) throw std::runtime_error("Task not found");
     auto files = parse_unified_diff(patch(id));
     for (auto& file : files) {
         file.hunks.erase(std::remove_if(file.hunks.begin(), file.hunks.end(), [&](const auto& hunk) {
@@ -292,8 +292,8 @@ std::vector<DiffFile> GitMissionStore::hunks(const std::string& id) {
 
 void GitMissionStore::apply_hunks(const std::string& id, const std::vector<std::string>& hunk_ids) {
     auto* mission = find(id);
-    if (!mission) throw std::runtime_error("Mission not found");
-    if (mission->status == "applied") throw std::runtime_error("Mission has already been applied");
+    if (!mission) throw std::runtime_error("Task not found");
+    if (mission->status == "applied") throw std::runtime_error("Task has already been applied");
     const auto repo = validate_repository(mission->repository);
     const auto selected_patch = build_patch(hunks(id), hunk_ids);
     if (selected_patch.empty()) throw std::runtime_error("Select at least one hunk to apply");
@@ -301,9 +301,9 @@ void GitMissionStore::apply_hunks(const std::string& id, const std::vector<std::
     write_file(patch_path, selected_patch);
     const auto quoted_patch = shell_quote(patch_path.string());
     require_success(run("git -C " + shell_quote(repo.string()) + " apply --check --whitespace=nowarn " + quoted_patch),
-        "Selected mission hunks conflict with the current workspace");
+        "Selected task hunks conflict with the current workspace");
     require_success(run("git -C " + shell_quote(repo.string()) + " apply --whitespace=nowarn " + quoted_patch),
-        "Could not apply selected mission hunks");
+        "Could not apply selected task hunks");
     for (const auto& hunk_id : hunk_ids) {
         if (std::find(mission->applied_hunks.begin(), mission->applied_hunks.end(), hunk_id) == mission->applied_hunks.end()) {
             mission->applied_hunks.push_back(hunk_id);
@@ -316,8 +316,8 @@ void GitMissionStore::apply_hunks(const std::string& id, const std::vector<std::
 
 void GitMissionStore::apply(const std::string& id) {
     auto* mission = find(id);
-    if (!mission) throw std::runtime_error("Mission not found");
-    if (mission->status == "applied") throw std::runtime_error("Mission has already been applied");
+    if (!mission) throw std::runtime_error("Task not found");
+    if (mission->status == "applied") throw std::runtime_error("Task has already been applied");
     const auto repo = validate_repository(mission->repository);
     const auto files = hunks(id);
     std::vector<std::string> remaining;
@@ -333,9 +333,9 @@ void GitMissionStore::apply(const std::string& id) {
     write_file(patch_path, difference);
     const auto quoted_patch = shell_quote(patch_path.string());
     require_success(run("git -C " + shell_quote(repo.string()) + " apply --check --whitespace=nowarn " + quoted_patch),
-        "Mission conflicts with the current workspace");
+        "Task conflicts with the current workspace");
     require_success(run("git -C " + shell_quote(repo.string()) + " apply --whitespace=nowarn " + quoted_patch),
-        "Could not apply mission");
+        "Could not apply task");
     mission->status = "applied";
     mission->applied_at = std::time(nullptr);
     save(*mission);
@@ -343,14 +343,14 @@ void GitMissionStore::apply(const std::string& id) {
 
 void GitMissionStore::discard(const std::string& id) {
     const auto* mission = find(id);
-    if (!mission) throw std::runtime_error("Mission not found");
+    if (!mission) throw std::runtime_error("Task not found");
     const auto repo = validate_repository(mission->repository);
     if (fs::exists(mission->worktree)) {
         require_success(run("git -C " + shell_quote(repo.string()) + " worktree remove --force " + shell_quote(mission->worktree.string())),
-            "Could not remove mission worktree");
+            "Could not remove task worktree");
     }
     require_success(run("git -C " + shell_quote(repo.string()) + " branch -D " + shell_quote(mission->branch)),
-        "Could not remove mission branch");
+        "Could not remove task branch");
     fs::remove_all(directory(id));
     missions_.erase(std::remove_if(missions_.begin(), missions_.end(), [&](const auto& item) {
         return item.id == id;

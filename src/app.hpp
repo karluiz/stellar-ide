@@ -678,6 +678,7 @@ private:
     void apply_mission_hunk();
     void discard_mission();
     void return_from_mission();
+    void enter_mission();
     void open_active_mission_review();
     void refresh_mission_chrome();
     void finish_checkpoint(const std::string& status);

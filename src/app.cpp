@@ -486,7 +486,7 @@ bool App::create() {
         "knowledge.search", "knowledge.search.clear", "knowledge.open", "knowledge.open_tab", "navigation.search", "code.save", "sidebar.left", "sidebar.right",
         "files.column.toggle", "agents.column.toggle", "nav.chat", "nav.canvas", "nav.workflows", "nav.compare", "nav.files", "nav.agents", "nav.review", "review.start_build", "nav.knowledge", "nav.worktrees", "nav.settings", "activity.open", "alerts.view", "context.close",
         "compare.start", "compare.stop", "compare.discard", "compare.history", "compare.a.keep", "compare.b.keep", "compare.a.review", "compare.b.review", "compare.git.init",
-        "mission.create", "mission.review", "mission.apply", "mission.apply_hunk", "mission.discard", "mission.return", "mission.review.active", "mission.open", "mission.git.init",
+        "mission.create", "mission.review", "mission.apply", "mission.apply_hunk", "mission.discard", "mission.return", "mission.enter", "mission.review.active", "mission.open", "mission.git.init",
         "settings.toggle", "settings.close", "settings.harness.changed", "settings.vector", "appearance.toggle",
         "settings.interface.decrease", "settings.interface.reset", "settings.interface.increase",
         "settings.editor.decrease", "settings.editor.reset", "settings.editor.increase",
@@ -818,7 +818,17 @@ bool App::create() {
     return true;
 }
 
-void App::set_status(const std::string& text) { Rlabel_set_text(id("status"), text.c_str()); }
+// The status bar is one line: a Git or tool error can carry several, and each used to add a row to the bar.
+void App::set_status(const std::string& text) {
+    std::string line;
+    bool gap = false;
+    for (const char c : text) {
+        if (c == '\n' || c == '\r' || c == '\t') { gap = !line.empty(); continue; }
+        if (gap) { line += " · "; gap = false; }
+        line += c;
+    }
+    Rlabel_set_text(id("status"), line.c_str());
+}
 
 void App::announce_watchdog_reports() {
     const auto marker = watchdog::report_folder() / "last-announced";
@@ -6592,7 +6602,12 @@ void App::refresh_missions() {
     // Without a repository nothing here can work: one empty state replaces the form and the list.
     const bool has_repository = !repositories_.empty();
     Rwidget_set_visibility(id("mission.nogit"), has_repository ? R_COLLAPSED : R_VISIBLE);
-    Rwidget_set_visibility(id("mission.form"), has_repository ? R_VISIBLE : R_COLLAPSED);
+    // Inside a task nothing can be created, so the form goes instead of sitting there disabled.
+    Rwidget_set_visibility(id("mission.form"), has_repository && active_mission_id_.empty() ? R_VISIBLE : R_COLLAPSED);
+    // The list is as tall as its tasks, up to four rows; a fixed height left a blank band above the diff.
+    const float mission_row = Rwidget_get_metric(id("mission.list"), R_METRIC_ROW_HEIGHT);
+    Rwidget_set_size(id("mission.list"), -1.0f,
+                     mission_row * static_cast<float>(std::clamp<std::size_t>(mission_rows_.size(), 1, 4)) + 8.0f);
     if (has_repository) Rwidget_set_visibility(id("mission.nogit.error"), R_COLLAPSED);
     if (!has_repository) mission = nullptr;
     Rwidget_set_visibility(id("mission.empty"), mission || !has_repository || !mission_rows_.empty() ? R_COLLAPSED : R_VISIBLE);
@@ -6610,6 +6625,9 @@ void App::refresh_missions() {
     Rwidget_set_enabled(id("mission.apply"), mission && mission->status != "applied" && !running);
     Rwidget_set_enabled(id("mission.apply_hunk"), mission && mission->status != "applied" && !running && !mission_hunk_ids_.empty());
     Rwidget_set_enabled(id("mission.discard"), mission && !running);
+    // A task left with Return can be entered again while it still has work to apply.
+    Rwidget_set_visibility(id("mission.enter"), mission && mission->id != active_mission_id_ ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_enabled(id("mission.enter"), mission && mission->status != "applied" && !running && active_mission_id_.empty());
     if (!mission) {
         Rtext_editor_set_text(id("mission.diff"), "");
         Rcombo_box_clear_items(id("mission.hunks"));
@@ -6816,6 +6834,33 @@ void App::return_from_mission() {
     selected_mission_id_ = mission.id;
     open_workspace_path(mission_store_.workspace());
     set_status("Returned to the original workspace · task changes remain isolated");
+}
+
+// Opens the selected task's worktree again, with the conversation and checkpoints it kept.
+void App::enter_mission() {
+    if (lead_process_->running() || wiki_process_->running()) {
+        set_status("Finish active work before opening a task");
+        return;
+    }
+    if (!active_mission_id_.empty()) return;
+    const auto* found = mission_store_.find(selected_mission_id_);
+    if (!found) {
+        set_status("Select a task to open");
+        return;
+    }
+    const auto mission = *found;
+    std::error_code error;
+    if (!std::filesystem::is_directory(mission.worktree, error)) {
+        set_status("This task's worktree no longer exists");
+        return;
+    }
+    active_mission_id_ = mission.id;
+    open_workspace_path(mission.worktree);
+    if (workspace_.root() != mission.worktree) {
+        active_mission_id_.clear();
+        return;
+    }
+    set_status("Working in the isolated task · " + mission.title);
 }
 
 // The task's diff with Apply and Discard, from anywhere inside its worktree.
@@ -8568,6 +8613,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "mission.apply_hunk") app.apply_mission_hunk();
     else if (name == "mission.discard") app.discard_mission();
     else if (name == "mission.return") app.return_from_mission();
+    else if (name == "mission.enter") app.enter_mission();
     else if (name == "mission.review.active") app.open_active_mission_review();
     else if (name == "splash.skip") app.dismiss_splash();
     else if (name == "splash.sound") app.toggle_splash_sound();
