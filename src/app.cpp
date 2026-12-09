@@ -623,6 +623,10 @@ bool App::create() {
     Rtext_input_set_changed_callback(id("navigation.search"), [](Rid, const char*, void* user) {
         static_cast<App*>(user)->refresh_lists();
     }, this);
+    // The field's OnChanged action alone did not filter the note list as you type.
+    Rtext_input_set_changed_callback(id("notes.search"), [](Rid, const char*, void* user) {
+        static_cast<App*>(user)->refresh_lists();
+    }, this);
     Rtext_input_set_changed_callback(id("palette.search"), [](Rid, const char*, void* user) {
         static_cast<App*>(user)->palette_changed();
     }, this);
@@ -1933,6 +1937,13 @@ void App::refresh_lists() {
         note_rows_.push_back(i);
         Rlist_view_add_item(id("wiki"), note.title.c_str());
     }
+    // With no notes the list and the editor give way to one line and New note; a search that
+    // finds nothing keeps the editor and says so above the empty list.
+    Rwidget_set_visibility(id("notes.empty"), notes_.empty() ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("notes.body"), notes_.empty() ? R_COLLAPSED : R_VISIBLE);
+    const bool no_match = !notes_.empty() && note_rows_.empty();
+    if (no_match) Rlabel_set_text(id("notes.nomatch"), ("No notes match “" + shortened(Rtext_input_get_text(id("notes.search")), 24) + "”").c_str());
+    Rwidget_set_visibility(id("notes.nomatch"), no_match ? R_VISIBLE : R_COLLAPSED);
     refresh_threads();
 }
 
@@ -3189,24 +3200,25 @@ void App::refresh_navigation() {
     }
 }
 
-// Callers name an inspector page by its long-standing number: 0 Activity, 1 Notes, 3 Alerts,
-// 4 Workflow step. Page 2 was Knowledge, which is now a centre destination, so 2 opens that and
-// the pages after it sit one place earlier in the switcher.
+// Callers name an inspector page by its long-standing number: 0 Activity, 3 Alerts, 4 Workflow
+// step. Pages 1 and 2 were Notes and Knowledge, which are now the two tabs of the Knowledge
+// destination, so those numbers open it and the pages after them sit two places earlier in the
+// switcher.
 void App::show_context(int index) {
-    static const char* titles[] = {"Activity", "Notes", "", "Alerts", "Workflow step"};
+    static const char* titles[] = {"Activity", "", "", "Alerts", "Workflow step"};
     static const char* subtitles[] = {
         "Live agent work and run details",
-        "Workspace Markdown and backlinks",
+        "",
         "",
         "Run results and workspace events",
         "Edit the selected step"
     };
     const int selected = std::clamp(index, 0, 4);
-    if (selected == 2) {
-        open_knowledge_view();
+    if (selected == 1 || selected == 2) {
+        open_knowledge_view(selected == 1 ? 1 : 0);
         return;
     }
-    set_active_view(id("right.tabs"), selected > 2 ? selected - 1 : selected);
+    set_active_view(id("right.tabs"), selected > 2 ? selected - 2 : selected);
     Rlabel_set_text(id("context.title"), titles[selected]);
     Rlabel_set_text(id("context.subtitle"), subtitles[selected]);
     Rwidget_set_visibility(id("context.alerts"), selected == 3 ? R_COLLAPSED : R_VISIBLE);
@@ -7324,16 +7336,22 @@ void App::refresh_knowledge_empty() {
 }
 
 // Knowledge is a centre destination like Agents: it takes the inspector's room for the list and
-// the record. The search text and the open record are kept between visits.
-void App::open_knowledge_view() {
+// the record. It has two tabs, Records (0) and Notes (1); a caller that means one of them names
+// it, and the navigation passes nothing so the tab last used comes back. Both searches, the open
+// record and the open note are kept between visits.
+void App::open_knowledge_view(int tab) {
     dismiss_splash();
     refresh_knowledge();
     set_sidebar_visibility(false, false);
+    if (tab >= 0) set_active_view(id("knowledge.tabs"), tab);
     set_active_view(id("more.tabs"), 4);
     set_active_view(id("center.tabs"), 3);
-    // The list takes the keyboard so the arrow keys walk the records; the search field keeps its
-    // placeholder, which is its only label, until it is clicked.
-    if (!knowledge_records_.empty()) Rwidget_focus(id("knowledge.results"));
+    // The list takes the keyboard so the arrow keys walk the records or the notes; a search field
+    // keeps its placeholder, which is its only label, until it is clicked.
+    if (active_view(id("knowledge.tabs")) == 1) {
+        if (!note_rows_.empty()) Rwidget_focus(id("wiki"));
+    }
+    else if (!knowledge_records_.empty()) Rwidget_focus(id("knowledge.results"));
     else if (Rwidget_get_visibility(id("knowledge.search.row")) == R_VISIBLE) Rwidget_focus(id("knowledge.search"));
     // Coming back from Memory Universe keeps the same navigation item, so the line is set here too.
     if (!lead_process_->running() && !wiki_process_->running()) set_status("");
@@ -7622,8 +7640,7 @@ void App::new_note() {
         refresh_lists();
         const auto found = std::find_if(notes_.begin(), notes_.end(), [&](const auto& item) { return item.path == note.path; });
         open_note(static_cast<int>(found - notes_.begin()));
-        set_sidebar_visibility(false, true);
-        show_context(1);
+        open_knowledge_view(1);
         set_active_view(id("wiki.tabs"), 0);
         Rwidget_focus(id("note.editor"));
         set_status("Created " + note.path.filename().string());
@@ -7762,12 +7779,14 @@ void App::accept_proposal() {
         refresh_lists();
         refresh_knowledge();
         const auto found = std::find_if(notes_.begin(), notes_.end(), [&](const auto& note) { return note.path == first_path; });
+        // The first note the proposal wrote opens where notes are read; a proposal of graph
+        // records only returns to the chat.
         if (found != notes_.end()) {
             open_note(static_cast<int>(found - notes_.begin()));
-            set_sidebar_visibility(false, true);
-            show_context(1);
+            open_knowledge_view(1);
+        } else {
+            set_active_view(id("center.tabs"), 0);
         }
-        set_active_view(id("center.tabs"), 0);
         set_status("Knowledge proposal accepted and written");
     } catch (const std::exception& error) {
         set_status(error.what());
@@ -7987,8 +8006,8 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "wiki.open") {
         const auto row = Rlist_view_get_selected(sender);
         if (row >= 0 && row < static_cast<int>(app.note_rows_.size())) {
-                app.open_note(app.note_rows_[row]);
-            app.show_context(1);
+            app.open_note(app.note_rows_[row]);
+            app.open_knowledge_view(1);
         }
     }
     else if (name == "proposal.open") app.open_proposal();
@@ -8023,8 +8042,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "verification.rerun") app.rerun_verification();
     else if (name == "verification.watch") app.toggle_watch_checks();
     else if (name == "wiki.preview") {
-        app.set_sidebar_visibility(false, true);
-        app.show_context(1);
+        app.open_knowledge_view(1);
         app.set_active_view(app.id("wiki.tabs"), 1);
         app.update_preview();
     }
@@ -8273,7 +8291,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
         if (app.active_view(app.id("center.tabs")) == 1) app.save_code_file();
         else if (app.active_view(app.id("center.tabs")) == 2 && app.active_view(app.id("endurance.views")) == 1) app.validate_endurance_yaml(true);
         else if (app.active_view(app.id("center.tabs")) == 3 && app.active_view(app.id("more.tabs")) == 0) app.save_agent();
-        else if (app.right_sidebar_visible_ && app.active_view(app.id("right.tabs")) == 1) app.save_note();
+        else if (app.active_view(app.id("center.tabs")) == 3 && app.active_view(app.id("more.tabs")) == 4 && app.active_view(app.id("knowledge.tabs")) == 1) app.save_note();
     }
 }
 
@@ -8299,7 +8317,6 @@ void App::list_selection(Rid list, int index, void* user) {
     else if (list == app.id("wiki")) {
         if (index < 0 || index >= static_cast<int>(app.note_rows_.size())) return;
         app.open_note(app.note_rows_[index]);
-        app.show_context(1);
     }
 }
 
@@ -8336,6 +8353,8 @@ void App::wiki_link(Rid label, const char* url, void* user) {
         return;
     }
     app.open_note(static_cast<int>(found - app.notes_.begin()));
+    // A link in a chat answer or a knowledge record leads to the note itself.
+    app.open_knowledge_view(1);
 }
 
 bool App::has_animation_frames() const {

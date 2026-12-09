@@ -96,7 +96,7 @@
                             <Label Text="Review" Slot.VAlign="Center"/>
                         </HBox>
                     </Button>
-                    <Button Class="instant-hover" Name="nav.knowledge" Height="32" Metric.PaddingX="10" OnClicked="nav.knowledge" Tooltip="Open notes, knowledge, and reviewed memory">
+                    <Button Class="instant-hover" Name="nav.knowledge" Height="32" Metric.PaddingX="10" OnClicked="nav.knowledge" Tooltip="Open accepted knowledge records and workspace notes">
                         <HBox Spacing="10" HitTestable="false" Slot.HAlign="Left" Slot.VAlign="Center">
                             <Image Source="icons/nav-knowledge.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                             <Label Text="Knowledge" Slot.VAlign="Center"/>
@@ -622,7 +622,7 @@
                             <HBox Spacing="14">
                                 <VBox Slot.Fill="1" Spacing="5">
                                     <Label Text="Knowledge" TextSize="17"/>
-                                    <Label Text="Facts, relations, and run memories you accepted for this workspace." Class="muted" Wrap="true"/>
+                                    <Label Text="Records you accepted from runs, and the Markdown notes of this workspace." Class="muted" Wrap="true"/>
                                     <Label Name="knowledge.stats" Text="0 entities · 0 relations" Class="data" Font="monospace" TextSize="11" Wrap="true"/>
                                 </VBox>
                                 <!-- Shown while a proposal waits and the empty state is not already offering it. -->
@@ -630,31 +630,74 @@
                                 <Button Text="Universe" OnClicked="memory.open" Tooltip="Visualize reviewed memory (Ctrl+M)" Slot.VAlign="Center"/>
                             </HBox>
                         </Border>
-                        <!-- Hidden until something is accepted: there is nothing to search before that. -->
-                        <HBox Name="knowledge.search.row" Slot.Padding="14,0,14,10" Spacing="8" Visibility="Collapsed">
-                            <TextInput Name="knowledge.search" Placeholder="Search knowledge…" OnCommitted="knowledge.search" Width="420" AccessibleName="Search knowledge"/>
-                        </HBox>
-                        <!-- Shown in place of the list and the detail pane while there is nothing to list;
-                             App::refresh_knowledge_empty picks the words and the one action. -->
-                        <VBox Name="knowledge.empty" Slot.Fill="1" Slot.Padding="14,10,14,14" Spacing="8" Visibility="Collapsed">
-                            <Label Name="knowledge.empty.title" Text="No knowledge yet" Wrap="true"/>
-                            <Label Name="knowledge.empty.body" Class="muted" TextSize="12" Wrap="true" MaxWidth="640"/>
-                            <Button Name="knowledge.empty.review" Text="Review proposal" Style="Primary" OnClicked="proposal.open" Tooltip="Review the proposed knowledge changes (Ctrl+Shift+R)" Visibility="Collapsed" Slot.HAlign="Left" Slot.Padding="0,6,0,0"/>
-                            <Button Name="knowledge.empty.clear" Text="Clear search" OnClicked="knowledge.search.clear" Visibility="Collapsed" Slot.HAlign="Left" Slot.Padding="0,6,0,0"/>
-                            <Label Name="knowledge.empty.hint" Text="Agents queue facts for review with `stellar-ide-knowledge propose`." Markdown="true" Class="muted" TextSize="11" Wrap="true" Slot.Padding="0,6,0,0"/>
-                        </VBox>
-                        <HBox Name="knowledge.body" Slot.Fill="1" Slot.Padding="14,0,14,14" Spacing="14">
-                            <ListView Name="knowledge.results" Width="360" OnActivated="knowledge.open" Metric.BorderWidth="0" Metric.CornerRadius="10" AccessibleName="Accepted knowledge records"/>
-                            <VBox Slot.Fill="1" Spacing="8">
-                                <ScrollBox Name="knowledge.detail.scroll" Slot.Fill="1">
-                                    <Label Name="knowledge.detail" Text="Select an entity or relation to inspect its provenance." Markdown="true" Wrap="true" Class="muted" MaxWidth="860" Slot.Padding="4,2,18,12"/>
-                                </ScrollBox>
-                                <HBox>
-                                    <Spacer Slot.Fill="1"/>
-                                    <Button Class="danger" Name="knowledge.forget" Text="Forget selected record" OnClicked="memory.forget" Enabled="false" Visibility="Collapsed"/>
+                        <!-- Records are what runs proposed and you accepted; Notes are the Markdown files you write.
+                             The tab, the open note and both searches stay as they were between visits. -->
+                        <TabView Name="knowledge.tabs" Slot.Padding="14,0,14,0" Class="tabs" Slot.Fill="1">
+                            <VBox Slot.Title="Records">
+                                <!-- Hidden until something is accepted: there is nothing to search before that. -->
+                                <HBox Name="knowledge.search.row" Slot.Padding="0,10,0,10" Spacing="8" Visibility="Collapsed">
+                                    <TextInput Name="knowledge.search" Placeholder="Search knowledge…" OnCommitted="knowledge.search" Width="420" AccessibleName="Search knowledge"/>
+                                </HBox>
+                                <!-- Shown in place of the list and the detail pane while there is nothing to list;
+                                     App::refresh_knowledge_empty picks the words and the one action. -->
+                                <VBox Name="knowledge.empty" Slot.Fill="1" Slot.Padding="0,10,0,14" Spacing="8" Visibility="Collapsed">
+                                    <Label Name="knowledge.empty.title" Text="No knowledge yet" Wrap="true"/>
+                                    <Label Name="knowledge.empty.body" Class="muted" TextSize="12" Wrap="true" MaxWidth="640"/>
+                                    <Button Name="knowledge.empty.review" Text="Review proposal" Style="Primary" OnClicked="proposal.open" Tooltip="Review the proposed knowledge changes (Ctrl+Shift+R)" Visibility="Collapsed" Slot.HAlign="Left" Slot.Padding="0,6,0,0"/>
+                                    <Button Name="knowledge.empty.clear" Text="Clear search" OnClicked="knowledge.search.clear" Visibility="Collapsed" Slot.HAlign="Left" Slot.Padding="0,6,0,0"/>
+                                    <Label Name="knowledge.empty.hint" Text="Agents queue facts for review with `stellar-ide-knowledge propose`." Markdown="true" Class="muted" TextSize="11" Wrap="true" Slot.Padding="0,6,0,0"/>
+                                </VBox>
+                                <HBox Name="knowledge.body" Slot.Fill="1" Slot.Padding="0,0,0,14" Spacing="14">
+                                    <ListView Name="knowledge.results" Width="360" OnActivated="knowledge.open" Metric.BorderWidth="0" Metric.CornerRadius="10" AccessibleName="Accepted knowledge records"/>
+                                    <VBox Slot.Fill="1" Spacing="8">
+                                        <ScrollBox Name="knowledge.detail.scroll" Slot.Fill="1">
+                                            <Label Name="knowledge.detail" Text="Select an entity or relation to inspect its provenance." Markdown="true" Wrap="true" Class="muted" MaxWidth="860" Slot.Padding="4,2,18,12"/>
+                                        </ScrollBox>
+                                        <HBox>
+                                            <Spacer Slot.Fill="1"/>
+                                            <Button Class="danger" Name="knowledge.forget" Text="Forget selected record" OnClicked="memory.forget" Enabled="false" Visibility="Collapsed"/>
+                                        </HBox>
+                                    </VBox>
                                 </HBox>
                             </VBox>
-                        </HBox>
+                            <VBox Slot.Title="Notes">
+                                <!-- Shown in place of the list and the editor while the workspace has no notes. -->
+                                <VBox Name="notes.empty" Slot.Fill="1" Slot.Padding="0,10,0,14" Spacing="8" Visibility="Collapsed">
+                                    <Label Text="No notes yet. Notes are Markdown files in this workspace's wiki folder." Wrap="true"/>
+                                    <Button Text="New note" Style="Primary" OnClicked="wiki.new" Tooltip="Create a Markdown note (Ctrl+Shift+N)" Slot.HAlign="Left" Slot.Padding="0,6,0,0"/>
+                                </VBox>
+                                <HBox Name="notes.body" Slot.Fill="1" Slot.Padding="0,10,0,14" Spacing="14">
+                                    <VBox Width="260">
+                                        <HBox Spacing="8">
+                                            <TextInput Name="notes.search" Placeholder="Search notes…" OnChanged="navigation.search" Tooltip="Filter workspace notes" Slot.Fill="1"/>
+                                            <Button Text="New" OnClicked="wiki.new" Tooltip="Create a Markdown note (Ctrl+Shift+N)" Slot.VAlign="Center"/>
+                                        </HBox>
+                                        <Label Name="notes.nomatch" Text="No notes match" Class="muted" TextSize="12" Wrap="true" Slot.Padding="4,8,4,0" Visibility="Collapsed"/>
+                                        <ListView Name="wiki" Class="nav-list" Slot.Fill="1" OnActivated="wiki.open" Slot.Padding="0,8,0,0" Metric.BorderWidth="0" Metric.CornerRadius="10" AccessibleName="Workspace notes"/>
+                                    </VBox>
+                                    <VBox Slot.Fill="1">
+                                        <Border Class="section-header wiki-chrome" Padding="16,12" BorderWidth="1">
+                                            <HBox>
+                                                <VBox Slot.Fill="1">
+                                                    <Label Name="note.title" Text="Select a note" TextSize="17" Wrap="true"/>
+                                                    <Label Name="note.path" Text="wiki/*.md" Class="data" Font="monospace"/>
+                                                </VBox>
+                                                <Button Text="Save note" Style="Primary" OnClicked="wiki.save" Slot.VAlign="Center"/>
+                                            </HBox>
+                                        </Border>
+                                        <TabView Name="wiki.tabs" Class="tabs" Slot.Fill="1">
+                                            <TextEditor Name="note.editor" Slot.Title="Edit" Markdown="true" Wrap="true" Metric.BorderWidth="0" Metric.CornerRadius="10" Placeholder="Select or create a workspace note"/>
+                                            <ScrollBox Slot.Title="Preview">
+                                                <Label Name="note.preview" Markdown="true" Wrap="true" Slot.Padding="18,16"/>
+                                            </ScrollBox>
+                                        </TabView>
+                                        <Border Class="section-header wiki-chrome" Padding="16,12" BorderWidth="1">
+                                            <Label Name="note.links" Text="Backlinks: none" Class="muted" TextSize="11" Wrap="true"/>
+                                        </Border>
+                                    </VBox>
+                                </HBox>
+                            </VBox>
+                        </TabView>
                     </VBox>
                     </Switcher>
                     <TabView Name="review.tabs" Slot.Padding="14,0,14,0" Class="tabs" Slot.Title="Review" Slot.Fill="1">
@@ -914,31 +957,6 @@
                             </Border>
                         </VBox>
                     </ScrollBox>
-                    <VBox Slot.Title="Wiki">
-                        <HBox Slot.Padding="12,10,12,0" Spacing="8">
-                            <TextInput Name="notes.search" Placeholder="Search notes…" OnChanged="navigation.search" Tooltip="Filter workspace notes" Slot.Fill="1"/>
-                            <Button Text="New" OnClicked="wiki.new" Tooltip="Create a Markdown note (Ctrl+Shift+N)" Slot.VAlign="Center"/>
-                        </HBox>
-                        <ListView Name="wiki" Class="nav-list" Height="130" OnActivated="wiki.open" Slot.Padding="10,6,10,8" Metric.BorderWidth="0" Metric.CornerRadius="10" AccessibleName="Workspace notes"/>
-                        <Border Class="section-header wiki-chrome" Padding="16,12" BorderWidth="1">
-                            <HBox>
-                                <VBox Slot.Fill="1">
-                                    <Label Name="note.title" Text="Select a note" TextSize="17" Wrap="true"/>
-                                    <Label Name="note.path" Text="wiki/*.md" Class="data" Font="monospace"/>
-                                </VBox>
-                                <Button Text="Save note" Style="Primary" OnClicked="wiki.save" Slot.VAlign="Center"/>
-                            </HBox>
-                        </Border>
-                        <TabView Name="wiki.tabs" Class="tabs" Slot.Fill="1">
-                            <TextEditor Name="note.editor" Slot.Title="Edit" Markdown="true" Wrap="true" Metric.BorderWidth="0" Metric.CornerRadius="10" Placeholder="Select or create a workspace note"/>
-                            <ScrollBox Slot.Title="Preview">
-                                <Label Name="note.preview" Markdown="true" Wrap="true" Slot.Padding="18,16"/>
-                            </ScrollBox>
-                        </TabView>
-                        <Border Class="section-header wiki-chrome" Padding="16,12" BorderWidth="1">
-                            <Label Name="note.links" Text="Backlinks: none" Class="muted" TextSize="11" Wrap="true"/>
-                        </Border>
-                    </VBox>
                     <VBox Slot.Title="Log" Slot.Padding="12" Spacing="10">
                         <Label Text="Run and workflow events appear here without desktop pop-ups." Class="muted" TextSize="11" Wrap="true"/>
                         <HBox Spacing="8">
