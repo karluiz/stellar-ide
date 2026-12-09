@@ -391,6 +391,23 @@ private:
     void archive_thread(const std::string& thread_id);
     void rename_thread(const std::string& thread_id, const std::string& title);
     void pump_threads();
+    // Keyboard: a row that had the focus keeps it when the list is rebuilt or its rename ends.
+    Rid thread_rename_input_ = R_INVALID_ID;
+    std::string thread_rename_shown_;
+    static int thread_row_key(Rid widget, const REvent* event, void* user);
+    // Tab leaves a prompt editor instead of indenting it: +1 forward, -1 back, done by pump_keyboard.
+    int composer_tab_ = 0;
+    Rid composer_tab_editor_ = R_INVALID_ID;
+    // Tab pressed while an overlay is open: the focus is kept inside it (+1 forward, -1 back).
+    int overlay_tab_ = 0;
+    // The control that had the focus when an overlay opened, and the centre view it was in.
+    Rid overlay_return_focus_ = R_INVALID_ID;
+    int overlay_return_tab_ = 0;
+    Rid open_overlay() const;
+    void remember_overlay_focus();
+    bool restore_overlay_focus();
+    bool composer_tab_key(Rid editor, const REvent* event);
+    void pump_keyboard();
     std::vector<std::string> recall_rows_;
     std::vector<Rid> recall_result_rows_;
     int recall_selected_ = -1;
