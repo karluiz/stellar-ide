@@ -60,6 +60,8 @@ public:
     void start_tesseract_with_prompt(const std::string& prompt);
     void start_endurance_with_task(const std::string& task);
     void open_code_file(const std::filesystem::path& path, int line = 0);
+    void show_code_editor(bool open);
+    std::string shortcut_label(const std::string& action) const;
     void pump();
     void update_reading_column();
     void set_run_state(const char* state);
@@ -188,6 +190,13 @@ private:
     std::vector<Rid> transcript_textures_;
     int pending_image_removal_ = -1;  // packed number*2+tesseract, applied from the frame callback
     void clear_transcript();
+    // The empty state of a chat with no messages (see show_chat_empty); invalid once it is gone.
+    Rid chat_empty_ = R_INVALID_ID;
+    Rid chat_empty_line_ = R_INVALID_ID;
+    Rid chat_empty_examples_ = R_INVALID_ID;
+    void show_chat_empty();
+    void hide_chat_empty();
+    void refresh_chat_empty();
     std::vector<ImageAttachment> sent_images(bool tesseract, const std::string& prompt);
     std::vector<std::string> context_attachment_paths_;
     std::map<std::string, Rid> tool_activity_status_;
@@ -629,6 +638,7 @@ private:
     void accept_proposal();
     void discard_proposal();
     void refresh_knowledge();
+    void refresh_knowledge_empty();
     void open_knowledge(int index);
     void refresh_memory_details();
     void forget_memory();

@@ -202,11 +202,13 @@
                                     <Button Name="files.column.toggle" Text="" Width="28" Height="28" Style="Flat" OnClicked="files.column.toggle" Tooltip="Show or hide the file tree" AccessibleName="Show or hide the file tree"/>
                                     <Image Source="icons/files.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                 </Overlay>
-                                <VBox Slot.Fill="1">
-                                    <Label Name="code.title" Text="No file open" TextSize="17"/>
-                                    <Label Name="code.path" Text="Select a file in FILES" Class="data" Font="monospace"/>
+                                <!-- With no file open the header only names the view; App::show_code_editor
+                                     brings back the path and Save with the editor. -->
+                                <VBox Slot.Fill="1" Slot.VAlign="Center">
+                                    <Label Name="code.title" Text="Files" TextSize="17"/>
+                                    <Label Name="code.path" Class="data" Font="monospace" Visibility="Collapsed"/>
                                 </VBox>
-                                <Button Name="code.save" Text="Save file" Style="Primary" OnClicked="code.save" Enabled="false" Slot.VAlign="Center"/>
+                                <Button Name="code.save" Text="Save file" Style="Primary" OnClicked="code.save" Enabled="false" Visibility="Collapsed" Slot.VAlign="Center"/>
                             </HBox>
                         </Border>
                         <HBox Slot.Fill="1">
@@ -214,7 +216,13 @@
                                 <Label Text="Workspace files" Class="section" Slot.Padding="0,6,0,0"/>
                                 <TreeView Name="workspace.files" Class="file-tree" Slot.Fill="1" AccessibleName="Workspace files"/>
                             </VBox>
-                            <TextEditor Name="code.editor" Slot.Fill="1" Slot.Padding="14,6,14,14" LineNumbers="true" Wrap="true" Placeholder="Open a source file from the workspace explorer"/>
+                            <VBox Name="code.empty" Slot.Fill="1" Slot.Padding="24,0,24,14" Spacing="6">
+                                <Spacer Slot.Fill="0.38"/>
+                                <Label Text="No file open" TextSize="15" Slot.HAlign="Center"/>
+                                <Label Name="code.empty.hint" Text="Pick a file from the tree, or press Ctrl+Shift+O to find one by name." Class="muted" TextSize="12" Wrap="true" TextAlign="Center" Slot.HAlign="Center"/>
+                                <Spacer Slot.Fill="0.62"/>
+                            </VBox>
+                            <TextEditor Name="code.editor" Slot.Fill="1" Slot.Padding="14,6,14,14" LineNumbers="true" Wrap="true" Visibility="Collapsed"/>
                         </HBox>
                     </VBox>
                     <VBox Class="workspace" Slot.Title="Endurance">
@@ -859,8 +867,17 @@
                                 <Label Name="knowledge.stats" Text="0 entities · 0 relations" Class="muted" TextSize="11" Wrap="true"/>
                             </VBox>
                         </Border>
+                        <!-- Shown in place of the list and the detail pane while there is nothing to list;
+                             App::refresh_knowledge_empty picks the words and the one action. -->
+                        <VBox Name="knowledge.empty" Slot.Fill="1" Slot.Padding="16,16,16,8" Spacing="8" Visibility="Collapsed">
+                            <Label Name="knowledge.empty.title" Text="No knowledge yet" Wrap="true"/>
+                            <Label Name="knowledge.empty.body" Class="muted" TextSize="12" Wrap="true"/>
+                            <Button Name="knowledge.empty.review" Text="Review proposal" Style="Primary" OnClicked="proposal.open" Tooltip="Review the proposed knowledge changes (Ctrl+Shift+R)" Visibility="Collapsed" Slot.HAlign="Left" Slot.Padding="0,6,0,0"/>
+                            <Button Name="knowledge.empty.clear" Text="Clear search" OnClicked="knowledge.search.clear" Visibility="Collapsed" Slot.HAlign="Left" Slot.Padding="0,6,0,0"/>
+                            <Label Name="knowledge.empty.hint" Text="Agents queue facts for review with `stellar-ide-knowledge propose`." Markdown="true" Class="muted" TextSize="11" Wrap="true" Slot.Padding="0,6,0,0"/>
+                        </VBox>
                         <ListView Name="knowledge.results" Slot.Fill="0.46" OnActivated="knowledge.open" Slot.Padding="10,8"/>
-                        <ScrollBox Slot.Fill="0.54">
+                        <ScrollBox Name="knowledge.detail.scroll" Slot.Fill="0.54">
                             <Label Name="knowledge.detail" Text="Select an entity or relation to inspect its provenance." Markdown="true" Wrap="true" Class="muted" Slot.Padding="16,12"/>
                         </ScrollBox>
                         <HBox Slot.Padding="12,0,12,10">
