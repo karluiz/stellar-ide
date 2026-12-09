@@ -486,7 +486,7 @@ bool App::create() {
         "knowledge.search", "knowledge.search.clear", "knowledge.open", "knowledge.open_tab", "navigation.search", "code.save", "sidebar.left", "sidebar.right",
         "files.column.toggle", "agents.column.toggle", "nav.chat", "nav.canvas", "nav.workflows", "nav.compare", "nav.files", "nav.agents", "nav.review", "review.start_build", "nav.knowledge", "nav.worktrees", "nav.settings", "activity.open", "alerts.view", "context.close",
         "compare.start", "compare.stop", "compare.discard", "compare.history", "compare.a.keep", "compare.b.keep", "compare.a.review", "compare.b.review", "compare.git.init",
-        "mission.create", "mission.review", "mission.apply", "mission.apply_hunk", "mission.discard", "mission.return", "mission.open", "mission.git.init",
+        "mission.create", "mission.review", "mission.apply", "mission.apply_hunk", "mission.discard", "mission.return", "mission.review.active", "mission.open", "mission.git.init",
         "settings.toggle", "settings.close", "settings.harness.changed", "settings.vector", "appearance.toggle",
         "settings.interface.decrease", "settings.interface.reset", "settings.interface.increase",
         "settings.editor.decrease", "settings.editor.reset", "settings.editor.increase",
@@ -3413,6 +3413,7 @@ void App::update_interface_density() {
     }
     const auto context_visibility = compact ? R_COLLAPSED : R_VISIBLE;
     Rwidget_set_visibility(id("run.title"), context_visibility);
+    refresh_mission_chrome();
     workspace_tabs_dirty_ = true;
     Rwidget_set_min_size(id("theme.carousel"), -1, compact ? 150 : 240);
     Rborder_set_padding(id("theme.gallery"), compact ? 16 : 32, compact ? 12 : 24,
@@ -3813,7 +3814,10 @@ void App::add_run_close(bool stopped) {
         Rslot_set_padding(button, 8, 0, 0, 0);
         return button;
     };
-    run_close_changes_ = action("Review changes", "checkpoint.review", "Open this run's checkpoint in Review");
+    // Inside an isolated task the changes are reviewed where they can be applied or discarded.
+    run_close_changes_ = active_mission_id_.empty()
+        ? action("Review changes", "checkpoint.review", "Open this run's checkpoint in Review")
+        : action("Review changes", "mission.review.active", "Open this task's diff in Worktrees, to apply or discard it");
     run_close_knowledge_ = action("Review knowledge", "proposal.open", "Open the knowledge proposal in Review");
     update_run_close_figures();
     update_run_close_actions();
@@ -5117,6 +5121,9 @@ void App::pump() {
         threads_busy_ = busy;
         refresh_threads();
     }
+    // Entering and leaving a task happen in several places, and its actions wait for the run to
+    // stop; the header follows both from here.
+    if (mission_chrome_state_ != active_mission_id_ + (busy ? "+" : "-") + run_title_) refresh_mission_chrome();
     update_reading_column();
     apply_pinch();
     fit_tesseract_composer();
@@ -6556,7 +6563,6 @@ void App::refresh_missions() {
         Rcombo_box_add_item(id("mission.repo"), label.c_str());
     }
     Rcombo_box_set_selected(id("mission.repo"), repositories_.empty() ? -1 : 0);
-    Rwidget_set_visibility(id("mission.return"), active_mission_id_.empty() ? R_COLLAPSED : R_VISIBLE);
     if (!active_mission_id_.empty()) {
         if (const auto* active = mission_store_.find(active_mission_id_)) {
             Rlabel_set_text(id("mission.summary"), ("Working in an isolated worktree · " + active->title).c_str());
@@ -6729,7 +6735,8 @@ void App::apply_mission() {
     try {
         mission_store_.apply(mission.id);
         active_mission_id_.clear();
-        open_workspace_path(mission.repository);
+        // The workspace the task came from, which is not the repository when that is a child folder.
+        open_workspace_path(mission_store_.workspace());
         selected_mission_id_ = mission.id;
         refresh_missions();
         set_status("Mission applied to the original workspace · no commit or merge was created");
@@ -6778,7 +6785,7 @@ void App::discard_mission() {
     try {
         if (active_mission_id_ == mission.id) {
             active_mission_id_.clear();
-            open_workspace_path(mission.repository);
+            open_workspace_path(mission_store_.workspace());
         }
         mission_store_.discard(mission.id);
         selected_mission_id_.clear();
@@ -6801,8 +6808,50 @@ void App::return_from_mission() {
     const auto mission = *active;
     active_mission_id_.clear();
     selected_mission_id_ = mission.id;
-    open_workspace_path(mission.repository);
+    open_workspace_path(mission_store_.workspace());
     set_status("Returned to the original workspace · mission changes remain isolated");
+}
+
+// The task's diff with Apply and Discard, from anywhere inside its worktree.
+void App::open_active_mission_review() {
+    if (active_mission_id_.empty()) return;
+    set_sidebar_visibility(false, false);
+    selected_mission_id_ = active_mission_id_;
+    if (lead_process_->running() || wiki_process_->running()) {
+        // The diff waits for the run; the page still shows which task this is.
+        refresh_missions();
+        set_active_view(id("more.tabs"), 3);
+        set_active_view(id("center.tabs"), 3);
+    }
+    review_mission(active_mission_id_);
+}
+
+// While the workspace on screen is a task's worktree the header says so, names the task and
+// offers the two ways out: its review and the workspace it came from. The tab keeps the
+// workspace's name, because the task belongs to it.
+void App::refresh_mission_chrome() {
+    const bool busy = lead_process_->running() || wiki_process_->running();
+    mission_chrome_state_ = active_mission_id_ + (busy ? "+" : "-") + run_title_;
+    const auto* mission = active_mission_id_.empty() ? nullptr : mission_store_.find(active_mission_id_);
+    // A task's first conversation is titled after the task; the header says the name once.
+    const bool repeated = mission && run_title_ == shortened(conversation_title(mission->title), 48);
+    Rwidget_set_visibility(id("run.title"), compact_interface_ || repeated ? R_COLLAPSED : R_VISIBLE);
+    const auto visibility = mission ? R_VISIBLE : R_COLLAPSED;
+    Rwidget_set_visibility(id("mission.state"), visibility);
+    Rwidget_set_visibility(id("mission.name"), mission && !compact_interface_ ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("mission.header.review"), visibility);
+    Rwidget_set_visibility(id("mission.header.return"), visibility);
+    if (!mission) return;
+    Rlabel_set_text(id("mission.name"), shortened(mission->title, 28).c_str());
+    const auto described = "Working in an isolated worktree of " + mission_store_.workspace().filename().string() + " · " + mission->title;
+    Rwidget_set_tooltip(id("mission.state"), described.c_str());
+    Rwidget_set_tooltip(id("mission.name"), described.c_str());
+    Rwidget_set_enabled(id("mission.header.review"), busy ? R_FALSE : R_TRUE);
+    Rwidget_set_enabled(id("mission.header.return"), busy ? R_FALSE : R_TRUE);
+    Rwidget_set_tooltip(id("mission.header.review"), busy ? "Available when the run has finished"
+        : "Open this task's diff in Worktrees, to apply or discard it");
+    Rwidget_set_tooltip(id("mission.header.return"), busy ? "Available when the run has finished"
+        : "Go back to the workspace · the task's changes stay in its worktree");
 }
 
 // The editor, the path and Save exist only while a file is open; otherwise one message stands in
@@ -8489,6 +8538,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "mission.apply_hunk") app.apply_mission_hunk();
     else if (name == "mission.discard") app.discard_mission();
     else if (name == "mission.return") app.return_from_mission();
+    else if (name == "mission.review.active") app.open_active_mission_review();
     else if (name == "splash.skip") app.dismiss_splash();
     else if (name == "splash.sound") app.toggle_splash_sound();
     else if (name == "endurance.open") app.open_endurance();

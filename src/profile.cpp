@@ -37,8 +37,24 @@ void write_text(const std::filesystem::path& path, const std::string& content) {
 
 } // namespace
 
+std::filesystem::path profile_workspace(const std::filesystem::path& workspace_root) {
+    auto root = workspace_root.lexically_normal();
+    // "a/b/" normalizes to a path whose last component is empty.
+    if (!root.has_filename() && root.has_parent_path()) root = root.parent_path();
+    for (;;) {
+        const auto missions = root.parent_path().parent_path();
+        const auto state = missions.parent_path();
+        if (root.filename() != "worktree" || root.parent_path().filename().empty() ||
+            missions.filename() != "missions" || state.filename() != ".stellar" || !state.has_parent_path() ||
+            state.parent_path() == state) {
+            return root;
+        }
+        root = state.parent_path();
+    }
+}
+
 WorkspaceProfileStore::WorkspaceProfileStore(std::filesystem::path workspace_root)
-    : path_(std::move(workspace_root) / ".stellar" / "profile.json") {
+    : path_(profile_workspace(workspace_root) / ".stellar" / "profile.json") {
     load();
 }
 
