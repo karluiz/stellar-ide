@@ -348,11 +348,15 @@
                                     <Button Name="agents.column.toggle" Text="" Width="28" Height="28" Style="Flat" OnClicked="agents.column.toggle" Tooltip="Show or hide the agent list" AccessibleName="Show or hide the agent list"/>
                                     <Image Source="icons/files.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                 </Overlay>
-                                <VBox Slot.Fill="1">
+                                <VBox Name="agent.heading" Slot.Fill="1">
                                     <Label Name="agent.title" Text="Select an agent" TextSize="17"/>
                                     <Label Name="agent.path" Text=".agents/agents/*.md" Class="data" Font="monospace"/>
                                 </VBox>
-                                <HBox Spacing="7" Slot.VAlign="Center">
+                                <VBox Name="agents.browse" Slot.Fill="1" Visibility="Collapsed">
+                                    <Label Name="agents.browse.title" Text="Agent marketplace" TextSize="17"/>
+                                    <Label Name="agents.browse.detail" Text="" Class="muted" TextSize="12"/>
+                                </VBox>
+                                <HBox Name="agent.actions" Spacing="7" Slot.VAlign="Center">
                                     <Label Name="agent.state" Text="" TextSize="12" Slot.VAlign="Center" Slot.Padding="0,0,6,0"/>
                                     <Button Class="danger" Name="agent.delete" Text="Delete agent" OnClicked="agent.delete" Tooltip="Permanently delete this custom agent"/>
                                     <Button Name="agent.save" Text="Save agent" Style="Primary" OnClicked="agent.save" Tooltip="Save this definition (Ctrl+S)" Slot.VAlign="Center"/>
@@ -1098,7 +1102,6 @@
             <ScrollBox Name="palette.command.scroller" Height="368" Visibility="Collapsed">
                 <VBox Name="palette.command.rows" Slot.HAlign="Fill"/>
             </ScrollBox>
-            <ListView Name="palette.results" Height="360" OnActivated="palette.open" Metric.BorderWidth="0" Metric.CornerRadius="10" AccessibleName="Search results"/>
             <Label Name="palette.status" Class="muted" TextSize="11" Wrap="true"/>
         </VBox>
     </Border>

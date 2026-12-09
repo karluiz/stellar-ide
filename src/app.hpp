@@ -254,7 +254,8 @@ private:
     float pane_drag_center_ = 0.0f;
     float pane_drag_right_ = 0.0f;
     bool drag_panes(const REvent* event);
-    float tesseract_composer_height_ = 0.0f;
+    int agents_header_tab_ = -1;
+    std::array<float, 4> tesseract_composer_place_{};  // centred?, canvas width, canvas height, shell height
     bool composer_completion_pending_ = false;
     float editor_zoom_ = 1.0f;
     float interface_zoom_ = 1.15f;
@@ -286,6 +287,7 @@ private:
     void complete_agent(const char* prefix);
     // Save feedback in the agent header: 0 nothing open, 1 saved, 2 unsaved changes, 3 saved a moment ago, 4 autosaved a moment ago.
     void update_agent_save_state();
+    void refresh_agents_header();
     int agent_save_state_ = -1;
     bool agent_saved_flash_ = false;
     bool agent_saved_automatic_ = false;
@@ -495,6 +497,8 @@ private:
     void close_palette();
     void palette_changed();
     void refresh_palette();
+    void add_palette_row(const std::string& name, const std::string& detail, const std::string& trailing, const std::string& full);
+    void fit_palette_list();
     void set_palette_selection(int index);
     void move_palette_selection(int delta);
     void update_palette_placeholder();

@@ -75,6 +75,11 @@ public:
     int event(Rid widget, const REvent* event);
     bool advance(double delta, bool reduce_motion);
     bool empty() const;
+    // The canvas size at the last paint, and where the empty state's intro text ends, so the
+    // prompt can sit centred under that text while there is nothing to design around.
+    float width() const { return width_; }
+    float height() const { return height_; }
+    float intro_bottom() const;
     void fit();
     void zoom_by(float factor);
 
@@ -176,6 +181,7 @@ private:
     void load();
     void layout();
     void paint_empty(Rid widget, RPainter* painter);
+    float empty_scale() const;
     void paint_node(RPainter* painter, const TesseractNode& node);
     const TesseractNode* hit_root(float x, float y) const;
     const TesseractNode* hit_deepest(float x, float y) const;

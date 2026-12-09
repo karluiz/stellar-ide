@@ -32,6 +32,24 @@ std::string lowercase(std::string value) {
     return value;
 }
 
+// Every palette row is this tall, so the list can be sized to a whole number of rows.
+constexpr float palette_row_height = 46.0f;
+
+// Keeps the end of a path (the file name, the line number) and elides the start, on a code point
+// boundary so the result stays valid UTF-8.
+std::string front_shortened(const std::string& value, size_t length) {
+    const auto continuation = [](char byte) { return (static_cast<unsigned char>(byte) & 0xC0) == 0x80; };
+    size_t characters = 0;
+    for (const char byte : value) characters += continuation(byte) ? 0 : 1;
+    if (characters <= length || length == 0) return value;
+    size_t cut = 0;
+    for (size_t skip = characters - (length - 1); cut < value.size(); ++cut) {
+        if (continuation(value[cut])) continue;
+        if (skip-- == 0) break;
+    }
+    return "…" + value.substr(cut);
+}
+
 // Shortens to at most `length` characters, counting UTF-8 code points so a multi-byte character is
 // never split (a split sequence is invalid UTF-8 and cannot be saved as JSON), and preferring a word
 // boundary so titles do not end mid-word.
@@ -1557,8 +1575,6 @@ void App::open_palette(PaletteMode mode) {
     Rwidget_get_color(id("palette.search"), R_COLOR_TEXT_PLACEHOLDER, &placeholder[0], &placeholder[1], &placeholder[2], &placeholder[3]);
     Rwidget_set_color(id("palette.placeholder"), R_COLOR_TEXT, placeholder[0], placeholder[1], placeholder[2], placeholder[3]);
     Rtext_input_set_text(id("palette.search"), "");
-    Rwidget_set_visibility(id("palette.command.scroller"), mode == PaletteMode::Commands ? R_VISIBLE : R_COLLAPSED);
-    Rwidget_set_visibility(id("palette.results"), mode == PaletteMode::Commands ? R_COLLAPSED : R_VISIBLE);
     Rwidget_set_visibility(id("command.palette"), R_VISIBLE);
     refresh_palette();
     Rwidget_focus(id("palette.search"));
@@ -1603,10 +1619,6 @@ void App::set_palette_selection(int index) {
     if (palette_entries_.empty()) index = -1;
     else index = std::clamp(index, 0, static_cast<int>(palette_entries_.size()) - 1);
     palette_selected_ = index;
-    if (palette_mode_ != PaletteMode::Commands) {
-        Rlist_view_set_selected(id("palette.results"), index);
-        return;
-    }
     const auto content = Rwindow_get_content(window_);
     float selection[4], hovered[4];
     Rwidget_get_color(content, R_COLOR_SELECTION, &selection[0], &selection[1], &selection[2], &selection[3]);
@@ -1626,15 +1638,9 @@ void App::set_palette_selection(int index) {
 
 void App::move_palette_selection(int delta) {
     if (palette_entries_.empty()) return;
-    if (palette_mode_ == PaletteMode::Commands) {
-        set_palette_selection(palette_selected_ + delta);
-        Rwidget_focus(id("palette.search"));
-        return;
-    }
-    const auto current = Rlist_view_get_selected(id("palette.results"));
-    const auto next = current < 0 ? (delta > 0 ? 0 : static_cast<int>(palette_entries_.size()) - 1) : current + delta;
-    set_palette_selection(next);
-    Rwidget_focus(id("palette.results"));
+    // Typing keeps going to the search field in all three palettes while the arrows move the row.
+    set_palette_selection(palette_selected_ + delta);
+    Rwidget_focus(id("palette.search"));
 }
 
 void App::update_palette_placeholder() {
@@ -1644,11 +1650,84 @@ void App::update_palette_placeholder() {
     Rwidget_set_visibility(id("palette.placeholder"), show ? R_VISIBLE : R_COLLAPSED);
 }
 
+// One row for any of the three palettes: the name, a muted line under it, and an optional
+// right-aligned shortcut. ListView rows are text-only, so the rows are buttons in a scroll box.
+void App::add_palette_row(const std::string& name_text, const std::string& detail_text, const std::string& trailing,
+                          const std::string& full) {
+    const auto row_index = palette_command_rows_.size();
+    const auto row = Rwidget_add_child(id("palette.command.rows"), Rwidget_create(R_WIDGET_BUTTON));
+    palette_command_rows_.push_back(row);
+    Rbutton_set_style(row, R_BUTTON_DEFAULT);
+    Rslot_set_halign(row, R_HALIGN_FILL);
+    Rwidget_set_size(row, -1.0f, palette_row_height);
+    Rwidget_set_metric(row, R_METRIC_PADDING_X, 10.0f);
+    Rwidget_set_metric(row, R_METRIC_PADDING_Y, 4.0f);
+    Rwidget_set_user_handle(row, reinterpret_cast<void*>(static_cast<std::uintptr_t>(row_index)));
+    Rwidget_set_tooltip(row, (full + (trailing.empty() ? "" : " · " + trailing)).c_str());
+    Rwidget_set_accessible_name(row, (name_text + ", " + detail_text + (trailing.empty() ? "" : ", " + trailing)).c_str());
+
+    const auto content = Rwidget_add_child(row, Rwidget_create(R_WIDGET_HBOX));
+    Rpanel_set_spacing(content, 12.0f);
+    Rwidget_set_hit_testable(content, R_FALSE);
+    Rslot_set_halign(content, R_HALIGN_FILL);
+    Rslot_set_valign(content, R_VALIGN_CENTER);
+    const auto text = Rwidget_add_child(content, Rwidget_create(R_WIDGET_VBOX));
+    Rpanel_set_spacing(text, 2.0f);
+    Rwidget_set_hit_testable(text, R_FALSE);
+    Rslot_set_fill(text, 1.0f);
+    const auto name = Rwidget_add_child(text, Rlabel_create(name_text.c_str()));
+    Rwidget_set_hit_testable(name, R_FALSE);
+    const auto detail = Rwidget_add_child(text, Rlabel_create(detail_text.c_str()));
+    Rlabel_set_text_size(detail, 11.0f);
+    Rwidget_set_class(detail, "muted");
+    Rwidget_set_hit_testable(detail, R_FALSE);
+    if (!trailing.empty()) {
+        const auto key = Rwidget_add_child(content, Rlabel_create(trailing.c_str()));
+        Rlabel_set_font(key, Rfont_get_monospace());
+        Rlabel_set_text_size(key, 11.0f);
+        Rwidget_set_class(key, "data");
+        Rwidget_set_hit_testable(key, R_FALSE);
+        Rslot_set_valign(key, R_VALIGN_CENTER);
+    }
+    Rbutton_set_clicked_callback(row, [](Rid button, void* user) {
+        auto& app = *static_cast<App*>(user);
+        const auto at = static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button)));
+        app.set_palette_selection(static_cast<int>(at));
+        app.open_palette_result();
+    }, this);
+    Rwidget_set_event_callback(row, [](Rid button, const REvent* event, void* user) -> int {
+        auto& app = *static_cast<App*>(user);
+        const auto at = static_cast<int>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button)));
+        if (event->type == R_EVENT_FOCUS_GAINED) {
+            app.set_palette_selection(at);
+            return R_FALSE;
+        }
+        if (event->type != R_EVENT_KEY_DOWN) return R_FALSE;
+        if (event->key == R_KEY_ESCAPE) {
+            app.close_palette();
+            return R_TRUE;
+        }
+        if (event->key == R_KEY_DOWN || event->key == R_KEY_UP) {
+            app.move_palette_selection(event->key == R_KEY_DOWN ? 1 : -1);
+            return R_TRUE;
+        }
+        return R_FALSE;
+    }, this);
+}
+
+// The list is as tall as its rows, up to a whole number of them, so a short result set leaves no
+// empty box and a long one never cuts a row in half.
+void App::fit_palette_list() {
+    const auto rows = std::min<size_t>(palette_command_rows_.size(), compact_interface_ ? 4 : 8);
+    const auto scroller = id("palette.command.scroller");
+    Rwidget_set_visibility(scroller, rows == 0 ? R_COLLAPSED : R_VISIBLE);
+    Rwidget_set_size(scroller, -1, static_cast<float>(rows) * palette_row_height);
+}
+
 void App::refresh_palette() {
     palette_entries_.clear();
     palette_command_rows_.clear();
     palette_selected_ = -1;
-    Rlist_view_clear_items(id("palette.results"));
     Rwidget_clear_children(id("palette.command.rows"));
     Rscroll_box_set_offset(id("palette.command.scroller"), 0.0f, 0.0f);
     const std::string query = Rtext_input_get_text(id("palette.search"));
@@ -1656,7 +1735,6 @@ void App::refresh_palette() {
         const auto needle = lowercase(query);
         for (const auto& command : palette_commands()) {
             if (!needle.empty() && lowercase(std::string(command.name) + " " + command.detail).find(needle) == std::string::npos) continue;
-            const auto row_index = palette_entries_.size();
             palette_entries_.push_back({command.action, {}, 0});
             std::string shortcut;
             for (const auto& definition : shortcut_definitions()) {
@@ -1666,75 +1744,22 @@ void App::refresh_palette() {
                 break;
             }
 
-            // ListView rows are text-only; command rows need separate type roles and a trailing shortcut.
-            const auto row = Rwidget_add_child(id("palette.command.rows"), Rwidget_create(R_WIDGET_BUTTON));
-            palette_command_rows_.push_back(row);
-            Rbutton_set_style(row, R_BUTTON_DEFAULT);
-            Rslot_set_halign(row, R_HALIGN_FILL);
-            Rwidget_set_size(row, -1.0f, 46.0f);
-            Rwidget_set_metric(row, R_METRIC_PADDING_X, 10.0f);
-            Rwidget_set_metric(row, R_METRIC_PADDING_Y, 4.0f);
-            Rwidget_set_user_handle(row, reinterpret_cast<void*>(static_cast<std::uintptr_t>(row_index)));
-            Rwidget_set_tooltip(row, (std::string(command.name) + " · " + command.detail + (shortcut.empty() ? "" : " · " + shortcut)).c_str());
-            Rwidget_set_accessible_name(row, (std::string(command.name) + ", " + command.detail + (shortcut.empty() ? "" : ", " + shortcut)).c_str());
-
-            const auto content = Rwidget_add_child(row, Rwidget_create(R_WIDGET_HBOX));
-            Rpanel_set_spacing(content, 12.0f);
-            Rwidget_set_hit_testable(content, R_FALSE);
-            Rslot_set_halign(content, R_HALIGN_FILL);
-            Rslot_set_valign(content, R_VALIGN_CENTER);
-            const auto text = Rwidget_add_child(content, Rwidget_create(R_WIDGET_VBOX));
-            Rpanel_set_spacing(text, 2.0f);
-            Rwidget_set_hit_testable(text, R_FALSE);
-            Rslot_set_fill(text, 1.0f);
-            const auto name = Rwidget_add_child(text, Rlabel_create(command.name));
-            Rwidget_set_hit_testable(name, R_FALSE);
-            const auto detail = Rwidget_add_child(text, Rlabel_create(shortened(command.detail, 62).c_str()));
-            Rlabel_set_text_size(detail, 11.0f);
-            Rwidget_set_class(detail, "muted");
-            Rwidget_set_hit_testable(detail, R_FALSE);
-            if (!shortcut.empty()) {
-                const auto key = Rwidget_add_child(content, Rlabel_create(shortcut.c_str()));
-                Rlabel_set_font(key, Rfont_get_monospace());
-                Rlabel_set_text_size(key, 11.0f);
-                Rwidget_set_class(key, "data");
-                Rwidget_set_hit_testable(key, R_FALSE);
-                Rslot_set_valign(key, R_VALIGN_CENTER);
-            }
-            Rbutton_set_clicked_callback(row, [](Rid button, void* user) {
-                auto& app = *static_cast<App*>(user);
-                const auto at = static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button)));
-                app.set_palette_selection(static_cast<int>(at));
-                app.open_palette_result();
-            }, this);
-            Rwidget_set_event_callback(row, [](Rid button, const REvent* event, void* user) -> int {
-                auto& app = *static_cast<App*>(user);
-                const auto at = static_cast<int>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button)));
-                if (event->type == R_EVENT_FOCUS_GAINED) {
-                    app.set_palette_selection(at);
-                    return R_FALSE;
-                }
-                if (event->type != R_EVENT_KEY_DOWN) return R_FALSE;
-                if (event->key == R_KEY_ESCAPE) {
-                    app.close_palette();
-                    return R_TRUE;
-                }
-                if (event->key == R_KEY_DOWN || event->key == R_KEY_UP) {
-                    app.move_palette_selection(event->key == R_KEY_DOWN ? 1 : -1);
-                    return R_TRUE;
-                }
-                return R_FALSE;
-            }, this);
+            add_palette_row(command.name, shortened(command.detail, 62), shortcut,
+                            std::string(command.name) + " · " + command.detail);
         }
     } else if (palette_mode_ == PaletteMode::Files) {
         for (const auto& file : composer_index_.search_files(query)) {
             palette_entries_.push_back({"", workspace_.root() / file.text, 0});
-            Rlist_view_add_item(id("palette.results"), (file.text + " · " + file.detail).c_str());
+            // The name people look for leads; its folder is said once, muted, underneath.
+            const std::filesystem::path relative(file.text);
+            const auto folder = relative.parent_path().generic_string();
+            add_palette_row(relative.filename().string(), folder.empty() ? "Workspace folder" : front_shortened(folder, 76), "", file.text);
         }
     } else {
         const auto clean = query;
         if (clean.size() < 2) {
             Rlabel_set_text(id("palette.status"), "Type at least 2 characters · Enter opens the match · Esc closes");
+            fit_palette_list();
             return;
         }
         for (const auto& match : composer_index_.search_content(clean)) {
@@ -1742,10 +1767,13 @@ void App::refresh_palette() {
             entry.path = workspace_.root() / match.path;
             entry.line = match.line;
             palette_entries_.push_back(std::move(entry));
-            const auto label = match.path + ":" + std::to_string(match.line) + " · " + match.text;
-            Rlist_view_add_item(id("palette.results"), label.c_str());
+            const auto place = match.path + ":" + std::to_string(match.line);
+            auto line = match.text;
+            line.erase(0, line.find_first_not_of(" \t"));
+            add_palette_row(front_shortened(place, 64), shortened(line, 84), "", place + " · " + line);
         }
     }
+    fit_palette_list();
     set_palette_selection(palette_entries_.empty() ? -1 : 0);
     const auto status = palette_entries_.empty() ? "No matching results" :
         std::to_string(palette_entries_.size()) + " result" + (palette_entries_.size() == 1 ? "" : "s") + " · Enter to open · Esc to close";
@@ -1753,11 +1781,11 @@ void App::refresh_palette() {
 }
 
 void App::open_palette_result() {
-    const auto index = palette_mode_ == PaletteMode::Commands ? palette_selected_ : Rlist_view_get_selected(id("palette.results"));
+    const auto index = palette_selected_;
     if (index < 0 || index >= static_cast<int>(palette_entries_.size())) return;
     const auto entry = palette_entries_[index];
     close_palette();
-    if (!entry.action.empty()) action(id("palette.results"), entry.action.c_str(), this);
+    if (!entry.action.empty()) action(id("palette.search"), entry.action.c_str(), this);
     else open_code_file(entry.path, entry.line);
 }
 
@@ -3246,8 +3274,7 @@ void App::update_interface_density() {
     Rborder_set_padding(id("theme.gallery"), compact ? 18 : 34, compact ? 14 : 26,
                         compact ? 18 : 34, compact ? 14 : 26);
     Rwidget_set_size(id("command.palette"), compact ? 500 : 640, -1);
-    Rwidget_set_size(id("palette.command.scroller"), -1, compact ? 184 : 368);
-    Rwidget_set_size(id("palette.results"), -1, compact ? 180 : 360);
+    fit_palette_list();
     Rwidget_set_size(id("recall.palette"), compact ? 500 : 680, -1);
     if (Rwidget_get_visibility(id("recall.palette")) == R_VISIBLE) refresh_recall();
 }
@@ -4842,6 +4869,7 @@ void App::pump() {
     finish_composer_index(false);
     pump_threads();
     update_agent_save_state();
+    refresh_agents_header();
     auto lead_events = lead_process_->drain();
     for (const auto& event : lead_events) {
         run_events_.push_back(event);
@@ -4914,11 +4942,28 @@ void App::fit_tesseract_composer() {
     Rwidget_get_desired_size(content, &width, &height);
     if (height <= 0.0f) return;
     const float target = std::ceil(height + 28.0f + 2.0f);  // 14px padding on each side, 1px border
-    if (std::abs(tesseract_composer_height_ - target) < 1.0f) return;
-    tesseract_composer_height_ = target;
-    // A floating panel in the bottom-right corner that grows upward as the prompt grows.
-    Rslot_set_size(shell, 380.0f, target);
-    Rslot_set_position(shell, -16.0f, -target - 16.0f);
+    // On an empty canvas the prompt is the only thing to do, so it sits centred under the intro
+    // text. Once there is a design it docks in the bottom-right corner, out of the design's way.
+    const float canvas_width = tesseract_.width(), canvas_height = tesseract_.height();
+    const bool centred = tesseract_.empty() && canvas_width > 0.0f && canvas_height > 0.0f;
+    const std::array<float, 4> place{centred ? 1.0f : 0.0f, centred ? canvas_width : 0.0f, centred ? canvas_height : 0.0f, target};
+    if (place == tesseract_composer_place_) return;
+    tesseract_composer_place_ = place;
+    if (centred) {
+        const float shell_width = std::min(560.0f, canvas_width - 32.0f);
+        // Short canvases keep the whole prompt on screen rather than the gap under the text.
+        const float top = std::max(16.0f, std::min(tesseract_.intro_bottom() + 24.0f, canvas_height - target - 16.0f));
+        Rslot_set_anchors(shell, 0.5f, 0.0f, 0.5f, 0.0f);
+        Rslot_set_alignment(shell, 0.5f, 0.0f);
+        Rslot_set_size(shell, shell_width, target);
+        Rslot_set_position(shell, 0.0f, top);
+    } else {
+        // A floating panel in the bottom-right corner that grows upward as the prompt grows.
+        Rslot_set_anchors(shell, 1.0f, 1.0f, 1.0f, 1.0f);
+        Rslot_set_alignment(shell, 1.0f, 0.0f);
+        Rslot_set_size(shell, 380.0f, target);
+        Rslot_set_position(shell, -16.0f, -target - 16.0f);
+    }
     Rwindow_request_redraw(window_);
 }
 
@@ -6676,6 +6721,23 @@ void App::update_agent_save_state() {
     float c[4];
     Rwidget_get_color(Rwindow_get_content(window_), state == 2 ? R_COLOR_WARNING : state >= 3 ? R_COLOR_ACCENT : R_COLOR_TEXT_PLACEHOLDER, &c[0], &c[1], &c[2], &c[3]);
     Rlabel_set_color(label, c[0], c[1], c[2], c[3]);
+}
+
+// The open agent's name, path, Delete and save state belong to the Definition tab. The marketplace
+// and Skills tabs browse something else, so there the header names that and carries no actions.
+void App::refresh_agents_header() {
+    const int tab = active_view(id("agents.views"));
+    if (tab == agents_header_tab_) return;
+    agents_header_tab_ = tab;
+    const bool definition = tab == 0;
+    Rwidget_set_visibility(id("agent.heading"), definition ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("agent.actions"), definition ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("agents.browse"), definition ? R_COLLAPSED : R_VISIBLE);
+    if (definition) return;
+    Rlabel_set_text(id("agents.browse.title"), tab == 1 ? "Agent marketplace" : "Skills");
+    Rlabel_set_text(id("agents.browse.detail"), tab == 1
+        ? "Curated agents for common jobs. Add one to this workspace, then edit it like any other."
+        : "Short methods an agent follows. Add one to this workspace, or attach it to the open agent.");
 }
 
 void App::agent_modified() {
