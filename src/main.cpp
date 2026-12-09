@@ -184,8 +184,7 @@ int main(int argc, char** argv) {
     RAccessibilitySettings accessibility;
     Raccessibility_get_system_settings(&accessibility);
     Raccessibility_set_reduce_motion(accessibility.reduce_motion);
-    const std::filesystem::path ui_dir = std::filesystem::exists(STELLAR_IDE_UI_DIR "/main.xml")
-        ? STELLAR_IDE_UI_DIR : STELLAR_IDE_INSTALLED_UI_DIR;
+    const std::filesystem::path ui_dir = stellar::ui_dir();
     static const char* theme_files[] = {
         "earth-planet.xml",
         "earth-planet-light.xml",

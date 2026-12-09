@@ -36,6 +36,10 @@
 
 namespace stellar {
 
+// Where this binary reads its layout, themes and icons: the source tree when it runs from the build
+// folder, its installed copy otherwise.
+std::filesystem::path ui_dir();
+
 class App {
 public:
     App(std::filesystem::path workspace, bool demo);

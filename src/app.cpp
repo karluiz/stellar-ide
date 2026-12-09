@@ -23,6 +23,24 @@
 #include <stdexcept>
 
 namespace stellar {
+
+// An installed binary that read the source tree's layout broke whenever the tree moved ahead of it
+// (a layout naming widgets the old code never shows). Only a binary run from its build folder
+// reads the source tree; either falls back to the other copy when its own is missing.
+std::filesystem::path ui_dir() {
+    static const std::filesystem::path chosen = [] {
+        const std::filesystem::path source = STELLAR_IDE_UI_DIR, installed = STELLAR_IDE_INSTALLED_UI_DIR;
+        std::error_code error;
+        const auto self = std::filesystem::read_symlink("/proc/self/exe", error);
+        const auto build = std::filesystem::weakly_canonical(STELLAR_IDE_BUILD_DIR, error);
+        const bool from_build = !self.empty() && std::filesystem::weakly_canonical(self.parent_path(), error) == build;
+        const auto& first = from_build ? source : installed;
+        const auto& second = from_build ? installed : source;
+        return std::filesystem::exists(first / "main.xml") ? first : second;
+    }();
+    return chosen;
+}
+
 namespace {
 
 std::string lowercase(std::string value) {
@@ -279,9 +297,7 @@ std::filesystem::path tool_icon(const ClaudeEvent& event) {
     else if (name == "edit" || name == "multiedit") icon = "edit";
     else if (name == "bash") icon = "run";
     else if (name == "grep" || name == "glob" || name == "websearch") icon = "search";
-    const auto source = std::filesystem::path(STELLAR_IDE_UI_DIR) / "icons" / (icon + ".png");
-    return std::filesystem::exists(source) ? source
-        : std::filesystem::path(STELLAR_IDE_INSTALLED_UI_DIR) / "icons" / (icon + ".png");
+    return ui_dir() / "icons" / (icon + ".png");
 }
 
 std::string url_encode(const std::string& value) {
@@ -427,7 +443,7 @@ App::App(std::filesystem::path workspace, bool demo)
       endurance_(workspace_, checkpoint_store_, mission_store_,
                  std::filesystem::exists(STELLAR_IDE_INSTALLED_KNOWLEDGE_BIN) ? STELLAR_IDE_INSTALLED_KNOWLEDGE_BIN : STELLAR_IDE_KNOWLEDGE_BIN, {}),
       endurance_store_(workspace_.root()), compare_(workspace_, mission_store_), recovery_store_(workspace_.root()),
-      catalog_(std::filesystem::path(std::filesystem::exists(STELLAR_IDE_UI_DIR "/catalog") ? STELLAR_IDE_UI_DIR : STELLAR_IDE_INSTALLED_UI_DIR) / "catalog"),
+      catalog_(ui_dir() / "catalog"),
       session_(demo ? std::filesystem::path() : SessionStore::default_file()), demo_(demo) {}
 
 App::~App() {
@@ -489,8 +505,8 @@ bool App::create() {
     for (const auto* name : actions) Raction_bind(name, action, this);
 
     Rset_ui_scale(interface_zoom_);
-    const char* main_ui = std::filesystem::exists(STELLAR_IDE_UI_DIR "/main.xml")
-        ? STELLAR_IDE_UI_DIR "/main.xml" : STELLAR_IDE_INSTALLED_UI_DIR "/main.xml";
+    const std::string main_ui_path = (ui_dir() / "main.xml").string();
+    const char* main_ui = main_ui_path.c_str();
     window_ = Rwindow_create_from_xml_file(main_ui);
     if (window_ == R_INVALID_ID) return false;
     theme_gallery_.load_palettes(std::filesystem::path(main_ui).parent_path() / "themes");

@@ -78,6 +78,7 @@ target_link_libraries(stellar-ide PRIVATE stellar_ide_core)
 set_target_properties(stellar-ide PROPERTIES ENABLE_EXPORTS ON)
 target_compile_definitions(stellar-ide PRIVATE
     STELLAR_IDE_UI_DIR="${CMAKE_CURRENT_SOURCE_DIR}/ui"
+    STELLAR_IDE_BUILD_DIR="${CMAKE_BINARY_DIR}"
     STELLAR_IDE_KNOWLEDGE_BIN="${CMAKE_BINARY_DIR}/stellar-ide-knowledge"
     STELLAR_IDE_INSTALLED_UI_DIR="${CMAKE_INSTALL_FULL_DATADIR}/stellar-ide/ui"
     STELLAR_IDE_INSTALLED_KNOWLEDGE_BIN="${CMAKE_INSTALL_FULL_BINDIR}/stellar-ide-knowledge"
