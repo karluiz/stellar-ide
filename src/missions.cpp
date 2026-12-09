@@ -197,7 +197,7 @@ void GitMissionStore::save(const GitMission& mission) const {
 GitMission GitMissionStore::create(const fs::path& repository, const std::string& title) {
     load();
     const auto repo = validate_repository(repository);
-    if (trimmed(title).empty()) throw std::runtime_error("Describe the mission first");
+    if (trimmed(title).empty()) throw std::runtime_error("Describe the task first");
     fs::create_directories(storage_);
     if (fs::is_directory(root_ / ".git")) {
         const auto exclude = root_ / ".git" / "info" / "exclude";

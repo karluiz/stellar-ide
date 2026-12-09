@@ -6657,20 +6657,20 @@ void App::finish_initialize_git(const std::string& error) {
 
 void App::create_mission() {
     if (!active_mission_id_.empty()) {
-        set_status("Finish or return from the current mission first");
+        set_status("Finish or return from the current task first");
         return;
     }
     if (lead_process_->running() || wiki_process_->running()) {
-        set_status("Finish the current run before creating a mission");
+        set_status("Finish the current run before creating a task");
         return;
     }
     if (run_mode_ != RunMode::Build) {
-        set_status("Isolated missions require Build mode");
+        set_status("Isolated tasks require Build mode");
         return;
     }
     const auto repository = Rcombo_box_get_selected(id("mission.repo"));
     if (repository < 0 || repository >= static_cast<int>(mission_repository_rows_.size())) {
-        set_status("Select a Git repository for the mission");
+        set_status("Select a Git repository for the task");
         return;
     }
     try {
@@ -6687,13 +6687,13 @@ void App::create_mission() {
     } catch (const std::exception& error) {
         active_mission_id_.clear();
         set_status(error.what());
-        Rmessage_box(window_, "Mission not created", error.what(), R_MESSAGE_OK);
+        Rmessage_box(window_, "Task not created", error.what(), R_MESSAGE_OK);
     }
 }
 
 void App::review_mission(const std::string& mission_id) {
     if (lead_process_->running() || wiki_process_->running()) {
-        set_status("Finish active work before reviewing a mission diff");
+        set_status("Finish active work before reviewing a task diff");
         return;
     }
     const auto* mission = mission_store_.find(mission_id);
@@ -6716,28 +6716,28 @@ void App::review_mission(const std::string& mission_id) {
         refresh_missions();
     } catch (const std::exception& error) {
         set_status(error.what());
-        Rmessage_box(window_, "Cannot review mission", error.what(), R_MESSAGE_OK);
+        Rmessage_box(window_, "Cannot review task", error.what(), R_MESSAGE_OK);
     }
 }
 
 void App::apply_mission() {
     if (lead_process_->running() || wiki_process_->running()) {
-        set_status("Finish active work before applying a mission");
+        set_status("Finish active work before applying a task");
         return;
     }
     const auto* selected = mission_store_.find(selected_mission_id_);
     if (!selected) {
-        set_status("Select a mission to apply");
+        set_status("Select a task to apply");
         return;
     }
     const auto mission = *selected;
     if (mission.status == "applied") {
-        set_status("This mission has already been applied");
+        set_status("This task has already been applied");
         return;
     }
     const auto message = "Apply the complete diff for “" + mission.title + "” to " + mission.repository.string() +
         "? Conflicting current changes will stop the apply without modifying the workspace.";
-    if (!confirm("Apply mission", message, "Apply changes", false)) return;
+    if (!confirm("Apply task", message, "Apply changes", false)) return;
     try {
         mission_store_.apply(mission.id);
         active_mission_id_.clear();
@@ -6745,49 +6745,49 @@ void App::apply_mission() {
         open_workspace_path(mission_store_.workspace());
         selected_mission_id_ = mission.id;
         refresh_missions();
-        set_status("Mission applied to the original workspace · no commit or merge was created");
-        notify_event("Stellar · Mission applied", mission.title, false, "mission", "mission", mission.id);
+        set_status("Task applied to the original workspace · no commit or merge was created");
+        notify_event("Stellar · Task applied", mission.title, false, "mission", "mission", mission.id);
     } catch (const std::exception& error) {
         set_status(error.what());
-        Rmessage_box(window_, "Mission not applied", error.what(), R_MESSAGE_OK);
+        Rmessage_box(window_, "Task not applied", error.what(), R_MESSAGE_OK);
     }
 }
 
 void App::apply_mission_hunk() {
     if (lead_process_->running() || wiki_process_->running()) {
-        set_status("Finish active work before applying a mission hunk");
+        set_status("Finish active work before applying a task hunk");
         return;
     }
     const auto index = Rcombo_box_get_selected(id("mission.hunks"));
     if (selected_mission_id_.empty() || index < 0 || index >= static_cast<int>(mission_hunk_ids_.size())) {
-        set_status("Select a mission hunk to apply");
+        set_status("Select a task hunk to apply");
         return;
     }
     const auto hunk_id = mission_hunk_ids_[index];
-    if (!confirm("Apply selected hunk", "Apply only this mission hunk to the original workspace? Conflicts will stop the apply.", "Apply hunk", false)) return;
+    if (!confirm("Apply selected hunk", "Apply only this task hunk to the original workspace? Conflicts will stop the apply.", "Apply hunk", false)) return;
     try {
         mission_store_.apply_hunks(selected_mission_id_, {hunk_id});
         review_mission(selected_mission_id_);
-        set_status("Mission hunk applied · remaining hunks are still isolated");
+        set_status("Task hunk applied · remaining hunks are still isolated");
     } catch (const std::exception& error) {
         set_status(error.what());
-        Rmessage_box(window_, "Mission hunk not applied", error.what(), R_MESSAGE_OK);
+        Rmessage_box(window_, "Task hunk not applied", error.what(), R_MESSAGE_OK);
     }
 }
 
 void App::discard_mission() {
     if (lead_process_->running() || wiki_process_->running()) {
-        set_status("Finish active work before discarding a mission");
+        set_status("Finish active work before discarding a task");
         return;
     }
     const auto* selected = mission_store_.find(selected_mission_id_);
     if (!selected) {
-        set_status("Select a mission to discard");
+        set_status("Select a task to discard");
         return;
     }
     const auto mission = *selected;
     const auto message = "Permanently discard “" + mission.title + "”, its worktree, and every unapplied change? This cannot be undone.";
-    if (!confirm("Discard mission", message, "Discard mission", true)) return;
+    if (!confirm("Discard task", message, "Discard task", true)) return;
     try {
         if (active_mission_id_ == mission.id) {
             active_mission_id_.clear();
@@ -6797,10 +6797,10 @@ void App::discard_mission() {
         selected_mission_id_.clear();
         Rtext_editor_set_text(id("mission.diff"), "");
         refresh_missions();
-        set_status("Mission discarded");
+        set_status("Task discarded");
     } catch (const std::exception& error) {
         set_status(error.what());
-        Rmessage_box(window_, "Mission not discarded", error.what(), R_MESSAGE_OK);
+        Rmessage_box(window_, "Task not discarded", error.what(), R_MESSAGE_OK);
     }
 }
 
@@ -6815,7 +6815,7 @@ void App::return_from_mission() {
     active_mission_id_.clear();
     selected_mission_id_ = mission.id;
     open_workspace_path(mission_store_.workspace());
-    set_status("Returned to the original workspace · mission changes remain isolated");
+    set_status("Returned to the original workspace · task changes remain isolated");
 }
 
 // The task's diff with Apply and Discard, from anywhere inside its worktree.

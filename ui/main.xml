@@ -626,7 +626,7 @@
                         </VBox>
                         <HBox Name="mission.form" Slot.Padding="16,0,16,12" Spacing="8">
                             <TextInput Name="mission.title" Placeholder="Describe an isolated task…" Slot.Fill="1"/>
-                            <ComboBox Name="mission.repo" Width="250" Tooltip="Repository for the isolated worktree" AccessibleName="Mission repository"/>
+                            <ComboBox Name="mission.repo" Width="250" Tooltip="Repository for the isolated worktree" AccessibleName="Task repository"/>
                             <Button Name="mission.create" Text="Create and run" Style="Primary" OnClicked="mission.create"/>
                         </HBox>
                         <VBox Name="mission.empty" Slot.Fill="1" Slot.Padding="24,0,24,16" Spacing="4" Visibility="Collapsed">
@@ -635,19 +635,19 @@
                             <Label Name="mission.empty.body" Text="Use one for risky or exploratory changes: the agent works in a separate Git worktree, and nothing reaches this workspace until you review the diff and apply it." Class="muted" TextSize="12" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
                             <Spacer Slot.Fill="0.62"/>
                         </VBox>
-                        <Label Name="mission.selection" Text="Select a mission to inspect its diff and available actions." Class="muted" Wrap="true" MaxWidth="640" Slot.Padding="16,0,16,16" Visibility="Collapsed"/>
-                        <ListView Name="mission.list" Height="140" OnActivated="mission.review" Slot.Padding="16,0,16,12" Metric.BorderWidth="0" Metric.CornerRadius="10" AccessibleName="Git missions" Visibility="Collapsed"/>
+                        <Label Name="mission.selection" Text="Select a task to inspect its diff and available actions." Class="muted" Wrap="true" MaxWidth="640" Slot.Padding="16,0,16,16" Visibility="Collapsed"/>
+                        <ListView Name="mission.list" Height="140" OnActivated="mission.review" Slot.Padding="16,0,16,12" Metric.BorderWidth="0" Metric.CornerRadius="10" AccessibleName="Isolated tasks" Visibility="Collapsed"/>
                         <HBox Name="mission.hunks.row" Slot.Padding="16,0,16,8" Spacing="8" Visibility="Collapsed">
-                            <ComboBox Name="mission.hunks" Slot.Fill="1" Tooltip="Mission hunk to apply" AccessibleName="Mission diff hunk"/>
+                            <ComboBox Name="mission.hunks" Slot.Fill="1" Tooltip="Task hunk to apply" AccessibleName="Task diff hunk"/>
                             <Button Name="mission.apply_hunk" Text="Apply hunk" OnClicked="mission.apply_hunk"/>
                         </HBox>
                         <HBox Name="mission.actions.row" Slot.Padding="16,0,16,12" Spacing="8" Visibility="Collapsed">
                             <Button Name="mission.review" Text="Refresh diff" OnClicked="mission.review"/>
                             <Spacer Slot.Fill="1"/>
-                            <Button Class="danger" Name="mission.discard" Text="Discard mission" OnClicked="mission.discard"/>
+                            <Button Class="danger" Name="mission.discard" Text="Discard task" OnClicked="mission.discard"/>
                             <Button Name="mission.apply" Text="Apply to workspace" Style="Primary" OnClicked="mission.apply"/>
                         </HBox>
-                        <TextEditor Name="mission.diff" Language="Diff" Font="monospace" Slot.Fill="1" Slot.Padding="16,0,16,16" ReadOnly="true" LineNumbers="true" Wrap="false" Placeholder="Select a mission to inspect its complete diff" Visibility="Collapsed"/>
+                        <TextEditor Name="mission.diff" Language="Diff" Font="monospace" Slot.Fill="1" Slot.Padding="16,0,16,16" ReadOnly="true" LineNumbers="true" Wrap="false" Placeholder="Select a task to inspect its complete diff" Visibility="Collapsed"/>
                     </VBox>
                     <VBox Class="workspace" Slot.Title="Knowledge">
                         <Border Class="tool-header" Padding="0" BorderWidth="0" CornerRadius="10" Slot.Padding="16,12,16,12">
