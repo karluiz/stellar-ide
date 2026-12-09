@@ -1,4 +1,6 @@
 #include "tesseract.hpp"
+
+#include "memory.hpp"
 #include "platform.hpp"
 
 #include "workspace.hpp"
@@ -30,6 +32,27 @@ Color theme_color(Rid widget, RColorRole role, float alpha = 1.0f) {
     Color value;
     Rwidget_get_color(widget, role, &value.r, &value.g, &value.b, &value.a);
     value.a *= alpha;
+    return value;
+}
+
+float luminance(const Color& value) {
+    const auto channel = [](float c) { return c <= 0.03928f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); };
+    return 0.2126f * channel(value.r) + 0.7152f * channel(value.g) + 0.0722f * channel(value.b);
+}
+
+float contrast(const Color& a, const Color& b) {
+    const float la = luminance(a), lb = luminance(b);
+    return (std::max(la, lb) + 0.05f) / (std::min(la, lb) + 0.05f);
+}
+
+// `tone` moved toward `text` as far as it takes to read at 4.5:1 on `ground`.
+Color readable_on(const Color& tone, const Color& text, const Color& ground) {
+    Color value = tone;
+    value.a = 1.0f;
+    for (int step = 1; step <= 10 && contrast(value, ground) < 4.5f; ++step) {
+        const float t = static_cast<float>(step) / 10.0f;
+        value = Color{tone.r + (text.r - tone.r) * t, tone.g + (text.g - tone.g) * t, tone.b + (text.b - tone.b) * t, 1.0f};
+    }
     return value;
 }
 
@@ -730,9 +753,9 @@ void TesseractCanvas::fit() {
         max_x = std::max(max_x, root.bounds.x + root.bounds.width);
         max_y = std::max(max_y, root.bounds.y + root.bounds.height);
     }
-    // Frame the design in the free area: below the title and frame count (top 60px), above the
-    // bottom margin, and left of the floating prompt panel in the bottom-right corner (412px).
-    const float top = 60.0f;
+    // Frame the design in the free area: under a top margin that leaves room for the frame names,
+    // above the bottom margin, and left of the floating prompt panel in the bottom-right corner (412px).
+    const float top = 24.0f;
     const float bottom = 40.0f;
     const float right = width_ > 900.0f ? 412.0f : 0.0f;
     const float available_width = std::max(100.0f, width_ - right - 100.0f);
@@ -970,12 +993,20 @@ void TesseractCanvas::paint(Rid widget, RPainter* painter, float width, float he
         fit_height_ = height_;
     }
     const auto content = Rwindow_get_content(Rwidget_get_window(widget));
-    const auto window = theme_color(content, R_COLOR_WINDOW);
+    // The ground, dots and rules come from the palette the workflow graph and Memory Universe use,
+    // read on every paint so a theme change shows on the next one.
+    const auto palette = canvas_palette(widget, canvas_uses_glass(widget));
+    const Color ground{palette.ground[0], palette.ground[1], palette.ground[2], 1.0f};
+    const Color rule{palette.card_border[0], palette.card_border[1], palette.card_border[2], 1.0f};
     const auto text = theme_color(widget, R_COLOR_TEXT);
     const auto muted = theme_color(widget, R_COLOR_TEXT_PLACEHOLDER);
     const auto accent = theme_color(widget, R_COLOR_ACCENT);
     const auto danger = theme_color(widget, R_COLOR_DANGER);
-    Rdraw_rect(painter, 0.0f, 0.0f, width, height, 0.0f, window.r, window.g, window.b, 1.0f);
+    // Frame names are small text on the ground: each tone moves toward the text colour until it
+    // reaches 4.5:1 there.
+    const Color caption = readable_on(muted, text, ground);
+    const Color caption_active = readable_on(accent, text, ground);
+    Rdraw_rect(painter, 0.0f, 0.0f, width, height, 0.0f, ground.r, ground.g, ground.b, 1.0f);
 
     if (!roots_.empty()) {
         float step = 24.0f * zoom_;
@@ -984,7 +1015,7 @@ void TesseractCanvas::paint(Rid widget, RPainter* painter, float width, float he
         const float offset_y = std::fmod(pan_y_, step);
         for (float y = offset_y; y < height; y += step) {
             for (float x = offset_x; x < width; x += step) {
-                Rdraw_circle(painter, x, y, 0.65f, muted.r, muted.g, muted.b, 0.20f);
+                Rdraw_circle(painter, x, y, 0.65f, rule.r, rule.g, rule.b, 1.0f);
             }
         }
     }
@@ -996,8 +1027,8 @@ void TesseractCanvas::paint(Rid widget, RPainter* painter, float width, float he
         const float caption_size = std::max(8.0f, 11.0f * zoom_);
         Rdraw_text(painter, Rfont_get_default(), caption_size,
                    pan_x_ + root_node.bounds.x * zoom_, pan_y_ + (root_node.bounds.y - 22.0f) * zoom_,
-                   root_node.name.c_str(), active ? accent.r : muted.r, active ? accent.g : muted.g,
-                   active ? accent.b : muted.b, 1.0f);
+                   root_node.name.c_str(), active ? caption_active.r : caption.r, active ? caption_active.g : caption.g,
+                   active ? caption_active.b : caption.b, 1.0f);
         paint_node(painter, root_node);
     }
     // Selection chrome follows the element exactly: a hairline on its bounds, square handles on the
@@ -1054,17 +1085,14 @@ void TesseractCanvas::paint(Rid widget, RPainter* painter, float width, float he
         Rdraw_rect(painter, 0.0f, sy - 0.5f, width, 1.0f, 0.0f, 1.0f, 0.27f, 0.52f, 0.95f);
     }
 
-    if (roots_.empty()) {
-        paint_empty(widget, painter);
-    } else {
-        Rdraw_text(painter, Rfont_get_default(), 14.0f, 16.0f, 12.0f, "Tesseract", text.r, text.g, text.b, 1.0f);
-        const auto summary = std::to_string(roots_.size()) + (roots_.size() == 1 ? " frame" : " frames");
-        Rdraw_text(painter, Rfont_get_default(), 11.0f, 16.0f, 34.0f, summary.c_str(), muted.r, muted.g, muted.b, 1.0f);
-    }
+    // The title, frame count and zoom controls are the destination's header, above the canvas.
+    if (roots_.empty()) paint_empty(widget, painter);
+    // One rule under the header, where the full-width ground begins.
+    Rdraw_rect(painter, 0.0f, 0.0f, width, 1.0f, 0.0f, rule.r, rule.g, rule.b, 1.0f);
     if (!error_.empty()) {
-        // Below the title and zoom controls, clear of both composer placements.
-        const float error_y = 60.0f;
-        Rdraw_rect(painter, 16.0f, error_y - 8.0f, width - 32.0f, 42.0f, 10.0f, window.r, window.g, window.b, 0.96f);
+        // At the top of the canvas, clear of both composer placements.
+        const float error_y = 24.0f;
+        Rdraw_rect(painter, 16.0f, error_y - 8.0f, width - 32.0f, 42.0f, 10.0f, palette.card[0], palette.card[1], palette.card[2], 0.96f);
         Rdraw_text(painter, Rfont_get_default(), 11.0f, 28.0f, error_y, "Document not updated · fix the JSON to recover.", danger.r, danger.g, danger.b, 1.0f);
         Rdraw_text(painter, Rfont_get_default(), 10.0f, 28.0f, error_y + 18.0f, error_.c_str(), muted.r, muted.g, muted.b, 1.0f);
     }
