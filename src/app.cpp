@@ -7134,7 +7134,7 @@ void App::open_knowledge_view() {
     if (!knowledge_records_.empty()) Rwidget_focus(id("knowledge.results"));
     else if (Rwidget_get_visibility(id("knowledge.search.row")) == R_VISIBLE) Rwidget_focus(id("knowledge.search"));
     // Coming back from Memory Universe keeps the same navigation item, so the line is set here too.
-    if (!lead_process_->running() && !wiki_process_->running()) set_status("Knowledge · accepted entities, relations, and run memories");
+    if (!lead_process_->running() && !wiki_process_->running()) set_status("");
 }
 
 void App::open_memory() {
