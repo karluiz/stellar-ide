@@ -341,6 +341,7 @@ private:
     std::string queued_tesseract_context_;
     std::optional<std::string> tesseract_context_override_;
     std::string queued_prompt_;
+    int send_button_key_[2] = {-1, -1};
     std::string last_prompt_;
     bool last_run_failed_ = false;
     std::chrono::steady_clock::time_point run_started_;
@@ -553,6 +554,9 @@ private:
     void stop_run();
     void cancel_queued();
     void update_queue();
+    int send_button_state(bool tesseract) const;
+    void refresh_send_button(bool tesseract);
+    void submit_composer();
     void maybe_start_queued();
     void retry_run();
     void update_run_timer();
