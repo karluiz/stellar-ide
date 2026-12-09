@@ -5646,6 +5646,7 @@ void App::show_checkpoint_diff(int index) {
     }
     try {
         const auto difference = checkpoint_store_.diff(selected_checkpoint_id_, checkpoint->changes[index].path);
+        Rtext_editor_set_language(id("checkpoint.diff"), "Diff");
         Rtext_editor_set_text(id("checkpoint.diff"), difference.c_str());
         for (const auto& file : checkpoint_store_.hunks(selected_checkpoint_id_)) {
             for (const auto& hunk : file.hunks) {
@@ -5654,6 +5655,8 @@ void App::show_checkpoint_diff(int index) {
             }
         }
     } catch (const std::exception& error) {
+        // An error is prose, not a diff: a message starting with "-" or "+" must not be painted as a change.
+        Rtext_editor_set_language(id("checkpoint.diff"), "");
         Rtext_editor_set_text(id("checkpoint.diff"), error.what());
     }
     Rcombo_box_set_selected(id("checkpoint.hunks"), checkpoint_hunk_ids_.empty() ? -1 : 0);

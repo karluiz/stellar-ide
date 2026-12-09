@@ -618,7 +618,7 @@
                             <Button Class="danger" Name="mission.discard" Text="Discard mission" OnClicked="mission.discard"/>
                             <Button Name="mission.apply" Text="Apply to workspace" Style="Primary" OnClicked="mission.apply"/>
                         </HBox>
-                        <TextEditor Name="mission.diff" Font="monospace" Slot.Fill="1" Slot.Padding="16,0,16,16" ReadOnly="true" LineNumbers="true" Wrap="false" Placeholder="Select a mission to inspect its complete diff" Visibility="Collapsed"/>
+                        <TextEditor Name="mission.diff" Language="Diff" Font="monospace" Slot.Fill="1" Slot.Padding="16,0,16,16" ReadOnly="true" LineNumbers="true" Wrap="false" Placeholder="Select a mission to inspect its complete diff" Visibility="Collapsed"/>
                     </VBox>
                     <VBox Class="workspace" Slot.Title="Knowledge">
                         <Border Class="tool-header" Padding="0" BorderWidth="0" CornerRadius="10" Slot.Padding="16,12,16,12">
@@ -733,7 +733,7 @@
                                 <Button Width="116" Name="checkpoint.restore_hunk" Text="Restore hunk" OnClicked="checkpoint.restore_hunk" Tooltip="Restore only the selected hunk after validating its file"/>
                             </HBox>
                             <TabView Name="checkpoint.content.tabs" Class="tabs" Slot.Fill="1" Visibility="Collapsed">
-                                <TextEditor Name="checkpoint.diff" Font="monospace" Slot.Title="Diff" Slot.Fill="1" Slot.Padding="0,12,0,16" ReadOnly="true" LineNumbers="true" Wrap="false" Placeholder="Complete an agent run to inspect source changes here"/>
+                                <TextEditor Name="checkpoint.diff" Language="Diff" Font="monospace" Slot.Title="Diff" Slot.Fill="1" Slot.Padding="0,12,0,16" ReadOnly="true" LineNumbers="true" Wrap="false" Placeholder="Complete an agent run to inspect source changes here"/>
                                 <VBox Slot.Title="Verification">
                                     <ListView Name="verification.results" Height="140" OnActivated="verification.open" Slot.Padding="0,12,0,8" Metric.BorderWidth="0" Metric.CornerRadius="10" AccessibleName="Build and test results"/>
                                     <HBox Name="verification.actions.row" Slot.Padding="0,0,0,8" Spacing="8">
@@ -761,7 +761,7 @@
                                 <ScrollBox Name="proposal.preview.scroll" Slot.Title="Preview" Slot.Fill="1" Slot.Padding="0,12,0,0" KeyboardScroll="true" Metric.CornerRadius="10" AccessibleName="Proposal preview">
                                     <Label Name="proposal.preview" Class="muted" Wrap="true" MaxWidth="860" Slot.Padding="0,0,16,16" AccessibleName="Proposed knowledge, formatted"/>
                                 </ScrollBox>
-                                <TextEditor Name="proposal.diff" Font="monospace" Slot.Title="Code" Slot.Fill="1" Slot.Padding="0,12,0,0" ReadOnly="true" LineNumbers="true" Wrap="true" Placeholder="A completed run can produce a knowledge proposal to review here"/>
+                                <TextEditor Name="proposal.diff" Language="Diff" Font="monospace" Slot.Title="Code" Slot.Fill="1" Slot.Padding="0,12,0,0" ReadOnly="true" LineNumbers="true" Wrap="true" Placeholder="A completed run can produce a knowledge proposal to review here"/>
                             </TabView>
                             <HBox Name="proposal.actions" Slot.Padding="0,12,0,16" Spacing="8">
                                 <Label Text="Validated against current files before writing" Class="muted" Slot.Fill="1" Slot.VAlign="Center"/>
@@ -856,7 +856,7 @@
                                     <Label Name="compare.a.stats" Text="" Class="data" Wrap="true"/>
                                     <TabView Name="compare.a.tabs" Class="tabs" Slot.Fill="1">
                                         <TextEditor Name="compare.a.output" Slot.Title="Answer" ReadOnly="true" Markdown="true" Wrap="true" Placeholder="The agent's answer appears here as it works" AccessibleName="Answer from side A"/>
-                                        <TextEditor Name="compare.a.diff" Slot.Title="Diff" Font="monospace" ReadOnly="true" LineNumbers="true" Wrap="false" Placeholder="The diff appears when this side finishes" AccessibleName="Diff from side A"/>
+                                        <TextEditor Name="compare.a.diff" Language="Diff" Slot.Title="Diff" Font="monospace" ReadOnly="true" LineNumbers="true" Wrap="false" Placeholder="The diff appears when this side finishes" AccessibleName="Diff from side A"/>
                                     </TabView>
                                     <HBox Spacing="8">
                                         <Button Name="compare.a.review" Text="Review in Worktrees" OnClicked="compare.a.review" Tooltip="Open this side's worktree diff hunk by hunk" Enabled="false"/>
@@ -874,7 +874,7 @@
                                     <Label Name="compare.b.stats" Text="" Class="data" Wrap="true"/>
                                     <TabView Name="compare.b.tabs" Class="tabs" Slot.Fill="1">
                                         <TextEditor Name="compare.b.output" Slot.Title="Answer" ReadOnly="true" Markdown="true" Wrap="true" Placeholder="The agent's answer appears here as it works" AccessibleName="Answer from side B"/>
-                                        <TextEditor Name="compare.b.diff" Slot.Title="Diff" Font="monospace" ReadOnly="true" LineNumbers="true" Wrap="false" Placeholder="The diff appears when this side finishes" AccessibleName="Diff from side B"/>
+                                        <TextEditor Name="compare.b.diff" Language="Diff" Slot.Title="Diff" Font="monospace" ReadOnly="true" LineNumbers="true" Wrap="false" Placeholder="The diff appears when this side finishes" AccessibleName="Diff from side B"/>
                                     </TabView>
                                     <HBox Spacing="8">
                                         <Button Name="compare.b.review" Text="Review in Worktrees" OnClicked="compare.b.review" Tooltip="Open this side's worktree diff hunk by hunk" Enabled="false"/>
