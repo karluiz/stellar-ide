@@ -851,8 +851,38 @@
                                         <Label Name="activity.lead" Text="Ready" Class="muted" TextSize="11" Slot.VAlign="Center"/>
                                     </HBox>
                                     <Label Name="activity.harness" Text="Claude Code · workspace session" Class="muted" TextSize="11" Wrap="true"/>
-                                    <Label Name="activity.action" Text="Waiting for a task" TextSize="11" Wrap="true"/>
-                                    <Label Name="run.usage" Text="Run cost · no runs yet" Class="data" Font="monospace" TextSize="11" Wrap="true"/>
+                                    <Label Name="activity.action" Text="Starting the agent" TextSize="11" Wrap="true" Visibility="Collapsed"/>
+                                    <VBox Name="run.receipt" Spacing="4" Visibility="Collapsed">
+                                        <Label Text="Receipt" Class="section" TextSize="11"/>
+                                        <HBox Spacing="8">
+                                            <Label Text="Model" Class="muted" TextSize="11" MinWidth="76" Wrap="true"/>
+                                            <Label Name="run.receipt.model" Text="—" Class="data" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true"/>
+                                        </HBox>
+                                        <HBox Spacing="8">
+                                            <Label Text="Effort" Class="muted" TextSize="11" MinWidth="76" Wrap="true"/>
+                                            <Label Name="run.receipt.effort" Text="—" Class="data" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true"/>
+                                        </HBox>
+                                        <HBox Spacing="8">
+                                            <Label Text="Mode" Class="muted" TextSize="11" MinWidth="76" Wrap="true"/>
+                                            <Label Name="run.receipt.mode" Text="—" Class="data" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true"/>
+                                        </HBox>
+                                        <HBox Spacing="8">
+                                            <Label Text="Duration" Class="muted" TextSize="11" MinWidth="76" Wrap="true"/>
+                                            <Label Name="run.receipt.duration" Text="—" Class="data" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true"/>
+                                        </HBox>
+                                        <HBox Spacing="8">
+                                            <Label Text="Input (incl. cache)" Class="muted" TextSize="11" MinWidth="76" Wrap="true"/>
+                                            <Label Name="run.receipt.input" Text="—" Class="data" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true"/>
+                                        </HBox>
+                                        <HBox Spacing="8">
+                                            <Label Text="Output" Class="muted" TextSize="11" MinWidth="76" Wrap="true"/>
+                                            <Label Name="run.receipt.output" Text="—" Class="data" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true"/>
+                                        </HBox>
+                                        <HBox Spacing="8">
+                                            <Label Text="Cost" Class="muted" TextSize="11" MinWidth="76" Wrap="true"/>
+                                            <Label Name="run.receipt.cost" Text="—" Class="data" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true"/>
+                                        </HBox>
+                                    </VBox>
                                     <Separator/>
                                     <Label Name="graph.summary" Text="Lineage · no subagents" Class="section" TextSize="11" Visibility="Collapsed"/>
                                     <Label Name="activity.empty" Text="Delegated work appears here." Class="muted" TextSize="11" Wrap="true"/>
@@ -873,7 +903,7 @@
                                 <VBox Spacing="6">
                                     <HBox Spacing="8">
                                         <Label Text="Knowledge review ready" Class="section proposal-title" Slot.Fill="1" Slot.VAlign="Center"/>
-                                        <Button Text="Review" Style="Primary" OnClicked="proposal.open" Tooltip="Review the proposed knowledge changes" Slot.VAlign="Center"/>
+                                        <Button Text="Review" OnClicked="proposal.open" Tooltip="Review the proposed knowledge changes" Slot.VAlign="Center"/>
                                     </HBox>
                                     <Label Name="proposal.summary" TextSize="12" Wrap="true"/>
                                 </VBox>

@@ -365,6 +365,8 @@ private:
     std::uint64_t run_input_tokens_ = 0;
     std::uint64_t run_output_tokens_ = 0;
     bool run_usage_reported_ = false;
+    bool run_receipt_unrecorded_ = false;
+    bool run_receipt_active_ = false;
     std::string active_run_notification_id_;
     std::chrono::steady_clock::time_point last_autosave_notification_;
     std::string current_action_ = "Waiting for a task";
@@ -581,7 +583,11 @@ private:
     void update_run_timer();
     void set_current_action(const std::string& action);
     void update_run_usage(const ClaudeEvent* event = nullptr, bool accumulate = false);
+    void refresh_run_receipt();
+    void refresh_activity_panel();
+    void refresh_proposal_bar();
     std::string run_usage_summary() const;
+    std::string proposal_inspector_summary() const;
     void notify_event(const std::string& title, const std::string& body, bool error = false,
                       const std::string& kind = "run", const std::string& action_name = "agent", const std::string& target = {});
     void refresh_notifications();

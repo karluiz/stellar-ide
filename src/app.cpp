@@ -2298,9 +2298,11 @@ void App::open_thread(const std::string& thread_id) {
     refresh_lead_agent();
     set_run_state(thread_messages_.empty() ? "READY" : "COMPLETE");
     if (!thread_messages_.empty()) {
-        set_current_action("Last run complete · the next prompt resumes this session");
         // Usage is reported per run and is not stored with the thread.
-        Rlabel_set_text(id("run.usage"), "Run cost · not recorded for earlier runs");
+        run_receipt_unrecorded_ = true;
+        run_receipt_active_ = false;
+        refresh_run_receipt();
+        refresh_activity_panel();
     }
     refresh_threads();
     set_active_view(id("center.tabs"), 0);
@@ -2362,7 +2364,7 @@ void App::reset_session() {
     // A pending knowledge proposal belongs to the workspace, not to the conversation: starting or
     // switching chats keeps it, including its unreviewed wiki edits (only graph writes are stored
     // on disk, so resetting it here silently dropped the Markdown changes).
-    Rwidget_set_visibility(id("proposal.bar"), proposal_ ? R_VISIBLE : R_COLLAPSED);
+    refresh_proposal_bar();
     clear_transcript();
     show_chat_empty();
     Rlabel_set_text(id("run.title"), "New chat");
@@ -2389,8 +2391,7 @@ void App::reset_session() {
         if (!saved_edits.empty()) {
             try {
                 proposal_ = workspace_.validate_proposal(saved_summary.empty() ? "Suggested wiki updates" : saved_summary, saved_edits, staged);
-                Rlabel_set_text(id("proposal.summary"), shortened(proposal_->summary, 140).c_str());
-                Rwidget_set_visibility(id("proposal.bar"), R_VISIBLE);
+                refresh_proposal_bar();
             } catch (const std::exception&) {
                 proposal_.reset();
             }
@@ -2403,8 +2404,7 @@ void App::reset_session() {
                 ? (episodes == 1 ? std::string("1 run memory") : std::to_string(episodes) + " run memories") + " from earlier work, waiting for your review"
                 : counted(staged.size(), "knowledge record") + " from earlier work, waiting for your review";
             proposal_ = workspace_.validate_proposal(summary, {}, staged);
-            Rlabel_set_text(id("proposal.summary"), shortened(proposal_->summary, 140).c_str());  // full text in Review
-            Rwidget_set_visibility(id("proposal.bar"), R_VISIBLE);
+            refresh_proposal_bar();
         }
     }
 }
@@ -2513,7 +2513,6 @@ void App::reset_graph() {
     subagent_markers_.clear();
     subagent_kinds_.clear();
     Rwidget_clear_children(id("activity.rows"));
-    Rwidget_set_visibility(id("activity.empty"), R_VISIBLE);
     update_run_usage();
     Rbutton_set_text(id("graph.toggle"), "Open mission control");
     Rlabel_set_text(id("activity.harness"), (std::string(harness_name()) + " · workspace session").c_str());
@@ -2543,6 +2542,7 @@ void App::reset_graph() {
     lead_output_ = Rnode_graph_add_output(graph, lead_node_, "delegate", "agent");
     Rnode_graph_frame_all(graph);
     update_graph_summary();
+    refresh_activity_panel();
 }
 
 void App::load_demo() {
@@ -2571,8 +2571,7 @@ void App::load_demo() {
         "Demonstration proposal: add a navigation link to the workspace Home note.",
         {{"Home.md", home.content, home.content + "\n## Recent decisions\n\n- [[Session Expiry]] — refresh at the shared authentication boundary\n"}}
     };
-    Rlabel_set_text(id("proposal.summary"), shortened(proposal_->summary, 140).c_str());  // full text in Review
-    Rwidget_set_visibility(id("proposal.bar"), R_VISIBLE);
+    refresh_proposal_bar();
     queued_prompt_ = "Run the authentication regression checks.";
     update_queue();
     set_status("Demonstration workspace · no agent or wiki process is active");
@@ -3846,6 +3845,7 @@ void App::set_current_action(const std::string& action) {
     current_action_ = action;
     displayed_elapsed_seconds_ = -1;
     update_run_timer();
+    refresh_activity_panel();
 }
 
 namespace {
@@ -3871,7 +3871,11 @@ void App::update_run_timer() {
     Rlabel_set_text(id("run.timing"), duration.c_str());
     Rlabel_set_text(id("tesseract.activity.time"), duration.c_str());
     Rwidget_set_visibility(id("run.timing"), seconds > 0 || running ? R_VISIBLE : R_COLLAPSED);
-    Rlabel_set_text(id("activity.action"), (current_action_ + (seconds > 0 || running ? " · " + duration : "")).c_str());
+    if (running) {
+        Rlabel_set_text(id("activity.action"), (current_action_ + (seconds > 0 ? " · " + duration : "")).c_str());
+    }
+    refresh_run_receipt();
+    refresh_activity_panel();
     refresh_tesseract_chrome();
 }
 
@@ -3982,14 +3986,114 @@ std::string App::run_usage_summary() const {
     return summary;
 }
 
+namespace {
+
+std::string display_model_name(const std::string& model) {
+    if (model.empty()) return "Default model";
+    return model;
+}
+
+std::string display_effort_name(const std::string& effort) {
+    if (effort.empty()) return "Default effort";
+    std::string text = effort;
+    text[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(text[0])));
+    return text;
+}
+
+bool curator_placeholder_summary(const std::string& summary) {
+    const auto lower = lowercase(summary);
+    return lower == "nothing durable" || lower == "suggested wiki updates";
+}
+
+} // namespace
+
+void App::refresh_run_receipt() {
+    const bool show = run_receipt_active_ || run_receipt_unrecorded_;
+    Rwidget_set_visibility(id("run.receipt"), show ? R_VISIBLE : R_COLLAPSED);
+    if (!show) return;
+    if (run_receipt_unrecorded_) {
+        Rlabel_set_text(id("run.receipt.model"), "—");
+        Rlabel_set_text(id("run.receipt.effort"), "—");
+        Rlabel_set_text(id("run.receipt.mode"), "—");
+        Rlabel_set_text(id("run.receipt.duration"), "—");
+        Rlabel_set_text(id("run.receipt.input"), "—");
+        Rlabel_set_text(id("run.receipt.output"), "—");
+        Rlabel_set_text(id("run.receipt.cost"), "Not recorded for earlier runs");
+        return;
+    }
+    const bool running = lead_process_->running() || wiki_process_->running();
+    const bool pending = running && !run_usage_reported_;
+    Rlabel_set_text(id("run.receipt.model"), display_model_name(current_model()).c_str());
+    Rlabel_set_text(id("run.receipt.effort"), display_effort_name(current_effort()).c_str());
+    const char* mode_label = run_mode_ == RunMode::Ask ? "Ask" : run_mode_ == RunMode::Review ? "Review" : "Build";
+    Rlabel_set_text(id("run.receipt.mode"), mode_label);
+    if (run_elapsed_seconds_ > 0 || running) {
+        Rlabel_set_text(id("run.receipt.duration"), run_duration_text(run_elapsed_seconds_).c_str());
+    } else {
+        Rlabel_set_text(id("run.receipt.duration"), "—");
+    }
+    if (pending) {
+        Rlabel_set_text(id("run.receipt.input"), "Pending");
+        Rlabel_set_text(id("run.receipt.output"), "Pending");
+        Rlabel_set_text(id("run.receipt.cost"), "Pending");
+        return;
+    }
+    if (run_input_tokens_ > 0) Rlabel_set_text(id("run.receipt.input"), std::to_string(run_input_tokens_).c_str());
+    else Rlabel_set_text(id("run.receipt.input"), run_usage_reported_ ? "0" : "—");
+    if (run_output_tokens_ > 0) Rlabel_set_text(id("run.receipt.output"), std::to_string(run_output_tokens_).c_str());
+    else Rlabel_set_text(id("run.receipt.output"), run_usage_reported_ ? "0" : "—");
+    if (run_usage_reported_) {
+        if (run_cost_usd_ >= 0.0) {
+            std::ostringstream cost;
+            cost << "$" << std::fixed << std::setprecision(run_cost_usd_ < 1.0 ? 4 : 2) << run_cost_usd_;
+            Rlabel_set_text(id("run.receipt.cost"), cost.str().c_str());
+        } else {
+            Rlabel_set_text(id("run.receipt.cost"), "Unavailable");
+        }
+    } else {
+        Rlabel_set_text(id("run.receipt.cost"), harness_ == Harness::KimiCode ? "Not reported" : "Not reported");
+    }
+}
+
+void App::refresh_activity_panel() {
+    const bool running = lead_process_->running() || wiki_process_->running();
+    Rwidget_set_visibility(id("activity.action"), running ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("activity.empty"), running && subagent_nodes_.empty() ? R_VISIBLE : R_COLLAPSED);
+}
+
+std::string App::proposal_inspector_summary() const {
+    if (!proposal_) return {};
+    if (proposal_->edits.empty() && proposal_->graph.empty()) return {};
+    std::string sentence;
+    if (!proposal_->edits.empty() && !proposal_->graph.empty()) {
+        sentence = counted(proposal_->edits.size(), "note") + " and " + counted(proposal_->graph.size(), "graph change") + " are ready to save.";
+    } else if (!proposal_->edits.empty()) {
+        sentence = counted(proposal_->edits.size(), "note") + (proposal_->edits.size() == 1 ? " is ready to save" : " are ready to save");
+    } else {
+        sentence = counted(proposal_->graph.size(), "memory") + (proposal_->graph.size() == 1 ? " is ready to save" : " are ready to save");
+    }
+    if (!curator_placeholder_summary(proposal_->summary) && !proposal_->summary.empty()) {
+        sentence = proposal_->summary + (sentence.empty() ? "" : " · " + sentence);
+    }
+    return sentence;
+}
+
+void App::refresh_proposal_bar() {
+    const bool show = proposal_.has_value() && (!proposal_->edits.empty() || !proposal_->graph.empty());
+    Rwidget_set_visibility(id("proposal.bar"), show ? R_VISIBLE : R_COLLAPSED);
+    if (show) Rlabel_set_text(id("proposal.summary"), proposal_inspector_summary().c_str());
+}
+
 void App::update_run_usage(const ClaudeEvent* event, bool accumulate) {
     if (!event) {
         run_cost_usd_ = -1.0;
         run_input_tokens_ = 0;
         run_output_tokens_ = 0;
         run_usage_reported_ = false;
+        run_receipt_active_ = false;
+        run_receipt_unrecorded_ = false;
         active_run_notification_id_.clear();
-        Rlabel_set_text(id("run.usage"), "Run cost · no runs yet");
+        refresh_run_receipt();
         return;
     }
     if (event->has_usage) {
@@ -4004,7 +4108,7 @@ void App::update_run_usage(const ClaudeEvent* event, bool accumulate) {
         }
         run_usage_reported_ = true;
     }
-    Rlabel_set_text(id("run.usage"), run_usage_summary().c_str());
+    refresh_run_receipt();
 }
 
 void App::notify_run_finished(bool error) {
@@ -4178,7 +4282,9 @@ void App::start_run() {
     run_input_tokens_ = 0;
     run_output_tokens_ = 0;
     run_usage_reported_ = false;
-    Rlabel_set_text(id("run.usage"), "Run cost · pending");
+    run_receipt_unrecorded_ = false;
+    run_receipt_active_ = true;
+    refresh_run_receipt();
     set_current_action("Starting the agent");
     set_status(checkpoint_error.empty() ? std::string(harness_name()) + " is starting…"
         : "Checkpoint unavailable · " + checkpoint_error);
@@ -4296,6 +4402,7 @@ void App::stop_run() {
         Rexpander_set_title(activity_expander_, ("Work stopped · " + counted(static_cast<size_t>(activity_count_), "step")).c_str());
     }
     update_graph_summary();
+    refresh_activity_panel();
     set_status("Run stopped · follow-ups can resume the session");
 }
 
@@ -4324,7 +4431,6 @@ void App::add_subagent(const ClaudeEvent& event) {
     Rnode_graph_connect(graph, lead_output_, input);
     subagent_nodes_[event.tool_id] = node;
 
-    Rwidget_set_visibility(id("activity.empty"), R_COLLAPSED);
     auto row = Rwidget_add_child(id("activity.rows"), Rwidget_create(R_WIDGET_HBOX));
     Rpanel_set_spacing(row, 9);
     auto marker = Rwidget_add_child(row, Rwidget_create(R_WIDGET_BORDER));
@@ -4357,6 +4463,7 @@ void App::add_subagent(const ClaudeEvent& event) {
 
     Rnode_graph_frame_all(graph);
     update_graph_summary();
+    refresh_activity_panel();
 }
 
 void App::finish_tool(const ClaudeEvent& event) {
@@ -4701,12 +4808,12 @@ void App::handle_wiki_event(const ClaudeEvent& event) {
         std::vector<GraphOperation> graph;
         for (const auto& [id, operation] : unique_operations) graph.push_back(operation);
         if (edits.empty() && graph.empty()) {
+            refresh_proposal_bar();
             set_status("Run complete · wiki curator found no durable changes");
             return;
         }
         proposal_ = workspace_.validate_proposal(data.value("summary", "Suggested wiki updates"), edits, graph);
-        Rlabel_set_text(id("proposal.summary"), shortened(proposal_->summary, 140).c_str());  // full text in Review
-        Rwidget_set_visibility(id("proposal.bar"), R_VISIBLE);
+        refresh_proposal_bar();
         update_run_close_actions();
         refresh_knowledge_empty();
         update_queue();
@@ -5802,8 +5909,10 @@ void App::attach_run(DetachedRun& run) {
         run_input_tokens_ = run.input_tokens;
         run_output_tokens_ = run.output_tokens;
         run_usage_reported_ = run.usage_reported;
+        run_receipt_unrecorded_ = false;
+        run_receipt_active_ = true;
         active_run_notification_id_ = run.notification_id;
-        Rlabel_set_text(id("run.usage"), run_usage_summary().c_str());
+        refresh_run_receipt();
         wiki_output_ = run.wiki_output;
         wiki_process_ = std::move(run.wiki);
         lock_setup();
@@ -5863,7 +5972,9 @@ void App::attach_run(DetachedRun& run) {
     run_input_tokens_ = 0;
     run_output_tokens_ = 0;
     run_usage_reported_ = false;
-    Rlabel_set_text(id("run.usage"), "Run cost · pending");
+    run_receipt_unrecorded_ = false;
+    run_receipt_active_ = true;
+    refresh_run_receipt();
     set_current_action("Starting the agent");
     show_pending("STARTING", std::string(harness_name()) + " process launched · waiting for the session…");
     lead_process_ = std::move(run.lead);
@@ -7583,7 +7694,7 @@ void App::accept_proposal() {
         workspace_.apply_proposal(*proposal_);
         const auto first_path = proposal_->edits.empty() ? std::filesystem::path{} : workspace_.wiki_root() / proposal_->edits.front().path;
         proposal_.reset();
-        Rwidget_set_visibility(id("proposal.bar"), R_COLLAPSED);
+        refresh_proposal_bar();
         update_run_close_actions();
         notes_ = workspace_.wiki_notes();
         refresh_lists();
@@ -7607,7 +7718,7 @@ void App::discard_proposal() {
     proposal_.reset();
     workspace_.knowledge().clear_staged();
     refresh_knowledge();
-    Rwidget_set_visibility(id("proposal.bar"), R_COLLAPSED);
+    refresh_proposal_bar();
     update_run_close_actions();
     Rlabel_set_text(id("proposal.title"), "No pending proposal");
     Rlabel_set_text(id("proposal.files"), "");

@@ -106,8 +106,7 @@ void App::load_endurance() {
                 const auto staged = workspace_.knowledge().staged();
                 if (staged.empty()) return;
                 proposal_ = workspace_.validate_proposal("Review Endurance memory · " + run.workflow_name, {}, staged);
-                Rlabel_set_text(id("proposal.summary"), proposal_->summary.c_str());
-                Rwidget_set_visibility(id("proposal.bar"), R_VISIBLE);
+                refresh_proposal_bar();
                 notify_event("Stellar · Endurance memory ready", proposal_->summary, false, "knowledge", "proposal");
             } catch (const std::exception& error) {
                 set_status(std::string("Endurance completed · memory proposal unavailable: ") + error.what());
