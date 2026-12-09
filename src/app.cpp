@@ -4848,6 +4848,7 @@ void App::handle_lead_event(const ClaudeEvent& event) {
         if (!event.is_error) {
             add_run_close();
             capture_thread_run_close();
+            save_thread();
         } else {
             stored_run_close_.reset();
         }
