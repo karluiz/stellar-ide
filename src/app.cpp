@@ -486,7 +486,7 @@ bool App::create() {
         "wiki.new", "wiki.open", "wiki.save", "proposal.open", "proposal.accept",
         "proposal.discard", "checkpoint.review", "checkpoint.history_changed", "checkpoint.file_changed", "checkpoint.open", "checkpoint.restore", "checkpoint.restore_hunk",
         "verification.open", "verification.open_diagnostic", "verification.rerun", "verification.watch",
-        "graph.fit", "graph.toggle", "file.save", "wiki.view", "wiki.preview", "harness.changed", "run.mode.changed", "model.changed", "lead.agent.open", "agent.docs.toggle", "effort.changed", "context.clear", "context.remove", "context.compact", "composer.focus", "composer.image.paste",
+        "graph.fit", "graph.toggle", "file.save", "wiki.view", "wiki.preview", "harness.changed", "run.mode.changed", "model.changed", "lead.agent.open", "agent.docs.toggle", "effort.changed", "context.clear", "context.compact", "composer.focus", "composer.image.paste",
         "agent.blank", "agent.skills.open", "catalog.search", "skills.filter.catalog", "skills.filter.workspace", "skills.filter.attached", "catalog.agent.add", "catalog.skill.install", "catalog.skill.attach",
         "palette.commands", "palette.files", "palette.search", "palette.changed", "palette.open", "palette.close",
         "recall.open", "recall.close", "recall.changed", "recall.use", "recall.pin", "recall.erase",
@@ -1031,6 +1031,8 @@ void App::finish_composer_index(bool wait) {
     if (!composer_index_pending_.valid()) return;
     if (!wait && composer_index_pending_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
     composer_index_ = composer_index_pending_.get();
+    // Mentions typed (or restored with a draft) before the index was ready now resolve: show them.
+    update_context_summary();
 }
 
 void App::complete_composer(const char* prefix) {
@@ -1119,26 +1121,62 @@ void App::composer_changed() {
 void App::update_context_summary() {
     const auto attachments = composer_index_.mention_details(Rtext_editor_get_text(id("composer")));
     Rwidget_set_visibility(id("context.bar"), attachments.empty() ? R_COLLAPSED : R_VISIBLE);
-    const auto previous = Rcombo_box_get_selected(id("context.files"));
-    const auto previous_path = previous >= 0 && previous < static_cast<int>(context_attachment_paths_.size())
-        ? context_attachment_paths_[previous] : std::string{};
-    context_attachment_paths_.clear();
-    Rcombo_box_clear_items(id("context.files"));
+    std::vector<std::string> paths;
     std::uintmax_t total = 0;
-    int selected = -1;
     for (const auto& attachment : attachments) {
-        const auto relative = std::filesystem::relative(attachment.path, workspace_.root()).generic_string();
-        if (relative == previous_path) selected = static_cast<int>(context_attachment_paths_.size());
-        context_attachment_paths_.push_back(relative);
+        paths.push_back(std::filesystem::relative(attachment.path, workspace_.root()).generic_string());
         total += attachment.tokens;
-        Rcombo_box_add_item(id("context.files"), (relative + " · ~" + std::to_string(attachment.tokens) + " tokens").c_str());
     }
-    Rcombo_box_set_selected(id("context.files"), selected >= 0 ? selected : attachments.empty() ? -1 : 0);
-    if (!attachments.empty()) {
-        Rlabel_set_text(id("context.summary"), (std::to_string(attachments.size()) +
-            (attachments.size() == 1 ? " file · ~" : " files · ~") + std::to_string(total) + " tokens").c_str());
-    }
+    Rlabel_set_text(id("context.summary"), attachments.empty() ? "" : ("~" + std::to_string(total) + " tokens").c_str());
+    Rwidget_set_visibility(id("context.clear"), attachments.size() > 1 ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_enabled(id("context.compact"), thread_messages_.size() > 4);
+    // This runs on every keystroke: the chips are only built again when the files change.
+    if (paths == context_attachment_paths_) return;
+    context_attachment_paths_ = paths;
+    const auto chips = id("context.chips");
+    Rwidget_clear_children(chips);
+    for (size_t i = 0; i < attachments.size(); ++i) {
+        const auto& relative = paths[i];
+        const auto name = std::filesystem::path(relative).filename().string();
+        const auto chip = Rwidget_add_child(chips, Rwidget_create(R_WIDGET_BORDER));
+        Rwidget_set_class(chip, "section-header");
+        Rborder_set_padding(chip, 10.0f, 2.0f, 4.0f, 2.0f);
+        Rborder_set_corner_radius(chip, 8.0f, 8.0f, 8.0f, 8.0f);
+        Rborder_set_outline(chip, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
+        Rslot_set_valign(chip, R_VALIGN_CENTER);
+        Rwidget_set_tooltip(chip, (relative + " · ~" + std::to_string(attachments[i].tokens) + " tokens").c_str());
+        const auto row = Rwidget_add_child(chip, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(row, 2.0f);
+        const auto label = Rwidget_add_child(row, Rlabel_create(name.c_str()));
+        Rlabel_set_text_size(label, 12.0f);
+        Rslot_set_valign(label, R_VALIGN_CENTER);
+        const auto remove = Rwidget_add_child(row, Rbutton_create(""));
+        Rbutton_set_style(remove, R_BUTTON_FLAT);
+        Rwidget_set_size(remove, 22.0f, 22.0f);
+        Rwidget_set_metric(remove, R_METRIC_PADDING_X, 0.0f);
+        Rwidget_set_metric(remove, R_METRIC_CORNER_RADIUS, 6.0f);
+        Rwidget_set_opacity(remove, 0.7f);
+        Rslot_set_valign(remove, R_VALIGN_CENTER);
+        {
+            // The × is the project's close glyph, tinted like the text and as quiet as the chevrons.
+            const auto cross = Rwidget_add_child(remove, Rwidget_create(R_WIDGET_IMAGE));
+            Rwidget_set_size(cross, 10.0f, 10.0f);
+            Rimage_set_tint_text(cross, R_TRUE);
+            Rwidget_set_hit_testable(cross, R_FALSE);
+            Rwidget_set_accessible_hidden(cross, R_TRUE);
+            Rslot_set_halign(cross, R_HALIGN_CENTER);
+            Rslot_set_valign(cross, R_VALIGN_CENTER);
+            if (const auto texture = icon_texture("close"); texture != R_INVALID_ID) Rimage_set_texture(cross, texture);
+        }
+        Rwidget_set_tooltip(remove, ("Take " + name + " out of this prompt").c_str());
+        Rwidget_set_accessible_name(remove, ("Remove " + relative).c_str());
+        Rwidget_set_user_handle(remove, reinterpret_cast<void*>(static_cast<std::uintptr_t>(i)));
+        Rbutton_set_clicked_callback(remove, [](Rid button, void* user) {
+            auto& app = *static_cast<App*>(user);
+            const auto at = static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button)));
+            if (at < app.context_attachment_paths_.size()) app.remove_context_file(std::string(app.context_attachment_paths_[at]));
+        }, this);
+    }
 }
 
 // Image bytes stay outside text editors and recovery JSON.
@@ -1398,14 +1436,11 @@ void App::clear_context() {
     set_status("Workspace file attachments cleared");
 }
 
-void App::remove_context_file() {
-    const auto index = Rcombo_box_get_selected(id("context.files"));
-    if (index < 0 || index >= static_cast<int>(context_attachment_paths_.size())) return;
-    const auto relative = context_attachment_paths_[index];
+void App::remove_context_file(const std::string& relative) {
     Rtext_editor_set_text(id("composer"), composer_index_.strip_mention(Rtext_editor_get_text(id("composer")), relative).c_str());
     Rwindow_close_popups(window_);
     update_context_summary();
-    Rwidget_focus(id("context.files"));
+    Rwidget_focus(id("composer"));
     set_status("Removed attachment · " + relative);
 }
 
@@ -4300,6 +4335,7 @@ bool App::has_run_timers() const {
     return background || active_view(id("center.tabs")) == 5 || lead_process_->running() || wiki_process_->running() || endurance_.busy() || compare_.busy() || endurance_yaml_pending_ || endurance_graph_sync_pending_ ||
         code_autosave_pending_ || agent_autosave_pending_ || agent_saved_flash_ || note_autosave_pending_ || palette_search_pending_ ||
         verification_rerun_running_ || watch_due_pending_ || recovery_save_pending_ || mission_refresh_pending_ ||
+        composer_index_pending_.valid() ||
         std::any_of(endurance_workflows_.begin(), endurance_workflows_.end(), [](const auto& workflow) { return workflow.recurrence.enabled; });
 }
 
@@ -8684,7 +8720,6 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "mode.ask") app.change_run_mode(1);
     else if (name == "mode.review") app.change_run_mode(2);
     else if (name == "context.clear") app.clear_context();
-    else if (name == "context.remove") app.remove_context_file();
     else if (name == "context.compact") app.compact_context();
     else if (name == "palette.commands") app.open_palette(App::PaletteMode::Commands);
     else if (name == "palette.files") app.open_palette(App::PaletteMode::Files);

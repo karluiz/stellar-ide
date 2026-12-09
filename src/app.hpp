@@ -544,7 +544,7 @@ private:
     void refresh_image_attachment(bool tesseract);
     std::vector<ImageAttachment>& images_for(bool tesseract);
     void clear_context();
-    void remove_context_file();
+    void remove_context_file(const std::string& relative);
     void compact_context();
     void seed_recall();
     void open_recall();

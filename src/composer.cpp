@@ -239,6 +239,15 @@ std::vector<ContextAttachment> ComposerIndex::mention_details(const std::string&
     return result;
 }
 
+// Takes out the mention in [token, stop) with one of the spaces around it, so "Compare @a with"
+// reads "Compare with", not "Compare  with".
+static void erase_mention(std::string& text, size_t token, size_t stop) {
+    const bool space_before = token == 0 || text[token - 1] == ' ';
+    if (space_before && stop < text.size() && text[stop] == ' ') ++stop;
+    else if (stop >= text.size() && token > 0 && text[token - 1] == ' ') --token;
+    text.erase(token, stop - token);
+}
+
 std::string ComposerIndex::strip_mention(const std::string& text, const std::string& relative) const {
     std::string result = text;
     for (size_t i = 0; i < result.size(); ++i) {
@@ -257,7 +266,7 @@ std::string ComposerIndex::strip_mention(const std::string& text, const std::str
             if (end == std::string::npos) end = result.size();
         }
         if (result.substr(begin, end - begin) != relative) continue;
-        result.erase(token, end - token + (quoted ? 1 : 0));
+        erase_mention(result, token, end + (quoted ? 1 : 0));
         i = token;
     }
     return result;
@@ -281,7 +290,7 @@ std::string ComposerIndex::strip_mentions(const std::string& text) const {
             if (end == std::string::npos) end = result.size();
         }
         if (!has_file(result.substr(begin, end - begin))) continue;
-        result.erase(token, end - token + (quoted ? 1 : 0));
+        erase_mention(result, token, end + (quoted ? 1 : 0));
         i = token;
     }
     return result;

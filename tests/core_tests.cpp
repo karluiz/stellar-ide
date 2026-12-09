@@ -333,11 +333,14 @@ void composer_tests() {
     const auto details = index.mention_details("Read @src/main.cpp and @\"docs/with space.md\"");
     expect(details.size() == 2 && details[0].bytes > 0 && details[0].tokens >= 1 && details[1].tokens >= 1,
            "attachment token estimates are incorrect");
-    expect(index.strip_mention("Read @src/main.cpp and @\"docs/with space.md\"", "src/main.cpp") == "Read  and @\"docs/with space.md\"",
+    expect(index.strip_mention("Read @src/main.cpp and @\"docs/with space.md\"", "src/main.cpp") == "Read and @\"docs/with space.md\"",
            "single attachment removal damaged the remaining prompt");
+    expect(index.strip_mention("@src/main.cpp explains it", "src/main.cpp") == "explains it" &&
+           index.strip_mention("Explain @src/main.cpp", "src/main.cpp") == "Explain",
+           "a mention at either end left a stray space");
     expect(index.mentions("Read @../outside.cpp").empty(), "outside file mention was accepted");
     expect(index.strip_mentions("Read @src/main.cpp and @\"docs/with space.md\" then @../outside.cpp") ==
-           "Read  and  then @../outside.cpp", "valid context mentions were not removed safely");
+           "Read and then @../outside.cpp", "valid context mentions were not removed safely");
     expect(index.search_files("MAIN").size() == 1, "case-insensitive file search failed");
     const auto matches = index.search_content("INT MAIN");
     expect(matches.size() == 1 && matches[0].path == "src/main.cpp" && matches[0].line == 1,
