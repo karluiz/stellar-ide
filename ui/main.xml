@@ -227,7 +227,7 @@
                             <VBox Name="code.empty" Slot.Fill="1" Slot.Padding="24,0,24,16" Spacing="4">
                                 <Spacer Slot.Fill="0.38"/>
                                 <Label Text="No file open" TextSize="15" Slot.HAlign="Center"/>
-                                <Label Name="code.empty.hint" Text="Pick a file from the tree, or press Ctrl+Shift+O to find one by name." Class="muted" TextSize="12" Wrap="true" TextAlign="Center" Slot.HAlign="Center"/>
+                                <Label Name="code.empty.hint" Text="Pick a file from the tree, or press Ctrl+Shift+O to find one by name." Class="muted" TextSize="12" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
                                 <Spacer Slot.Fill="0.62"/>
                             </VBox>
                             <TextEditor Name="code.editor" Slot.Fill="1" Slot.Padding="16,0,16,16" LineNumbers="true" Wrap="true" Visibility="Collapsed"/>
@@ -303,16 +303,22 @@
                                     </VBox>
                                     <VBox Slot.Fill="1">
                                         <ComboBox Name="endurance.run.select" OnChanged="endurance.run.select" Visibility="Collapsed" Slot.Padding="0,12,0,0" AccessibleName="Select Endurance run"/>
-                                        <Border Class="section-header" Padding="16,12" BorderWidth="1" CornerRadius="10" Slot.Padding="0,12,0,0">
+                                        <Border Name="endurance.run.header" Class="section-header" Padding="16,12" BorderWidth="1" CornerRadius="10" Slot.Padding="0,12,0,0" Visibility="Collapsed">
                                             <HBox Spacing="8">
                                                 <VBox Slot.Fill="1" Spacing="4">
-                                                    <Label Name="endurance.run.title" Text="No runs yet" TextSize="15"/>
-                                                    <Label Name="endurance.run.subtitle" Text="Run this workflow to see each step and its results here." Class="muted" TextSize="11" Wrap="true"/>
+                                                    <Label Name="endurance.run.current.title" TextSize="15"/>
+                                                    <Label Name="endurance.run.current.subtitle" Class="muted" TextSize="11" Wrap="true"/>
                                                 </VBox>
                                                 <Button Name="endurance.run.stop" Text="Stop" OnClicked="endurance.run.stop" Visibility="Collapsed" Slot.VAlign="Center"/>
                                                 <Button Name="endurance.run.resume" Text="Resume" OnClicked="endurance.run.resume" Visibility="Collapsed" Slot.VAlign="Center"/>
                                             </HBox>
                                         </Border>
+                                        <VBox Name="endurance.run.empty" Slot.Fill="1" Slot.Padding="24,12,24,16" Spacing="4">
+                                            <Spacer Slot.Fill="0.38"/>
+                                            <Label Name="endurance.run.title" Text="No runs yet" TextSize="15" Slot.HAlign="Center"/>
+                                            <Label Name="endurance.run.subtitle" Text="Run this workflow to see each step and its results here." Class="muted" TextSize="12" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
+                                            <Spacer Slot.Fill="0.62"/>
+                                        </VBox>
                                         <Border Name="endurance.approval" Class="proposal" Padding="16,12" BorderWidth="1" Slot.Padding="0,12,0,0" Visibility="Collapsed" Appear="Fade">
                                             <HBox Spacing="8">
                                                 <VBox Slot.Fill="1" Spacing="4">
@@ -323,7 +329,7 @@
                                                 <Button Text="Continue" Style="Primary" OnClicked="endurance.approval.accept" Slot.VAlign="Center"/>
                                             </HBox>
                                         </Border>
-                                        <ScrollBox Slot.Fill="1">
+                                        <ScrollBox Name="endurance.run.steps.scroll" Slot.Fill="1" Visibility="Collapsed">
                                             <VBox Name="endurance.run.steps" Slot.Padding="16,12,16,16" Spacing="12"/>
                                         </ScrollBox>
                                     </VBox>
@@ -372,9 +378,10 @@
                             <VBox Name="agents.column" Width="250" Slot.Padding="16,0,0,16" Spacing="8">
                                 <HBox>
                                     <Label Text="Agent definitions" Class="section" Slot.Fill="1" Slot.VAlign="Center"/>
-                                    <Button Text="New" OnClicked="agent.new" Tooltip="Choose an agent from the marketplace (Ctrl+Alt+A)"/>
+                                    <Button Name="agents.list.new" Text="New" OnClicked="agent.new" Tooltip="Choose an agent from the marketplace (Ctrl+Alt+A)"/>
                                 </HBox>
                                 <TextInput Name="agent.search" Placeholder="Search agents…" OnChanged="navigation.search" Tooltip="Filter agent definitions"/>
+                                <Label Name="agents.empty" Text="No agent definitions yet." Class="muted" TextSize="12" Wrap="true" Slot.Padding="4,0,4,0" Visibility="Collapsed"/>
                                 <ListView Name="agents" Class="nav-list" Slot.Fill="1" OnActivated="agent.open" Metric.BorderWidth="0" Metric.CornerRadius="10"/>
                             </VBox>
                             <TabView Name="agents.views" Class="tabs" Slot.Fill="1" Slot.Padding="16,0,16,0">
@@ -385,7 +392,10 @@
                                         <Button Text="Attach skills" OnClicked="agent.skills.open" Tooltip="Choose skills for this agent" Slot.VAlign="Center"/>
                                     </HBox>
                                     <HBox Slot.Fill="1" Spacing="16" Slot.Padding="0,8,0,16">
-                                        <TextEditor Name="agent.editor" Slot.Fill="1" Markdown="true" LineNumbers="true" Wrap="true" Completion="true" Placeholder="Select or create an agent definition"/>
+                                        <Overlay Slot.Fill="1">
+                                            <TextEditor Name="agent.editor" Slot.Fill="1" Markdown="true" LineNumbers="true" Wrap="true" Completion="true"/>
+                                            <Label Name="agent.empty" Text="Select or create an agent definition" Class="muted" TextSize="12" Wrap="true" TextAlign="Center" MaxWidth="480" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                        </Overlay>
                                         <Border Name="agent.docs" Class="activity" Width="360" Padding="16,16,4,16" BorderWidth="1" CornerRadius="14" Visibility="Collapsed" Appear="Fade">
                                             <VBox Spacing="12">
                                                 <HBox>
@@ -606,18 +616,26 @@
                             </HBox>
                         </Border>
                         <!-- Shown in place of everything below while the workspace has no Git repository. -->
-                        <VBox Name="mission.nogit" Slot.Padding="16,0,16,16" Spacing="4" Visibility="Collapsed">
-                            <Label Text="Worktrees need a Git repository" Wrap="true"/>
-                            <Label Text="An isolated task runs in its own copy of this folder, a Git worktree, and nothing reaches the workspace until you review the diff and apply it. Initializing runs git init in the workspace folder and commits its current files as the first commit." Class="muted" TextSize="12" Wrap="true" MaxWidth="640" Slot.HAlign="Left"/>
-                            <Button Name="mission.nogit.init" Text="Initialize Git here" Style="Primary" OnClicked="mission.git.init" Tooltip="Create a Git repository in the workspace folder" Slot.HAlign="Left" Slot.Padding="0,8,0,0"/>
-                            <Label Name="mission.nogit.error" Text="" TextSize="12" Wrap="true" MaxWidth="640" Slot.HAlign="Left" Slot.Padding="0,8,0,0" Visibility="Collapsed"/>
+                        <VBox Name="mission.nogit" Slot.Fill="1" Slot.Padding="24,0,24,16" Spacing="4" Visibility="Collapsed">
+                            <Spacer Slot.Fill="0.38"/>
+                            <Label Text="Worktrees need a Git repository" TextSize="15" Wrap="true" TextAlign="Center" Slot.HAlign="Center"/>
+                            <Label Text="An isolated task runs in its own copy of this folder, a Git worktree, and nothing reaches the workspace until you review the diff and apply it. Initializing runs git init in the workspace folder and commits its current files as the first commit." Class="muted" TextSize="12" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
+                            <Button Name="mission.nogit.init" Text="Initialize Git here" Style="Primary" OnClicked="mission.git.init" Tooltip="Create a Git repository in the workspace folder" Slot.HAlign="Center" Slot.Padding="0,8,0,0"/>
+                            <Label Name="mission.nogit.error" Text="" TextSize="12" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center" Slot.Padding="0,8,0,0" Visibility="Collapsed"/>
+                            <Spacer Slot.Fill="0.62"/>
                         </VBox>
                         <HBox Name="mission.form" Slot.Padding="16,0,16,12" Spacing="8">
                             <TextInput Name="mission.title" Placeholder="Describe an isolated task…" Slot.Fill="1"/>
                             <ComboBox Name="mission.repo" Width="250" Tooltip="Repository for the isolated worktree" AccessibleName="Mission repository"/>
                             <Button Name="mission.create" Text="Create and run" Style="Primary" OnClicked="mission.create"/>
                         </HBox>
-                        <Label Name="mission.empty" Text="No isolated tasks yet. Use one for risky or exploratory changes: the agent works in a separate Git worktree, and nothing reaches this workspace until you review the diff and apply it." Class="muted" Wrap="true" MaxWidth="640" Slot.Padding="16,0,16,16"/>
+                        <VBox Name="mission.empty" Slot.Fill="1" Slot.Padding="24,0,24,16" Spacing="4" Visibility="Collapsed">
+                            <Spacer Slot.Fill="0.38"/>
+                            <Label Name="mission.empty.title" Text="No isolated tasks yet" TextSize="15" TextAlign="Center" Slot.HAlign="Center"/>
+                            <Label Name="mission.empty.body" Text="Use one for risky or exploratory changes: the agent works in a separate Git worktree, and nothing reaches this workspace until you review the diff and apply it." Class="muted" TextSize="12" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
+                            <Spacer Slot.Fill="0.62"/>
+                        </VBox>
+                        <Label Name="mission.selection" Text="Select a mission to inspect its diff and available actions." Class="muted" Wrap="true" MaxWidth="640" Slot.Padding="16,0,16,16" Visibility="Collapsed"/>
                         <ListView Name="mission.list" Height="140" OnActivated="mission.review" Slot.Padding="16,0,16,12" Metric.BorderWidth="0" Metric.CornerRadius="10" AccessibleName="Git missions" Visibility="Collapsed"/>
                         <HBox Name="mission.hunks.row" Slot.Padding="16,0,16,8" Spacing="8" Visibility="Collapsed">
                             <ComboBox Name="mission.hunks" Slot.Fill="1" Tooltip="Mission hunk to apply" AccessibleName="Mission diff hunk"/>
@@ -654,12 +672,14 @@
                                 </HBox>
                                 <!-- Shown in place of the list and the detail pane while there is nothing to list;
                                      App::refresh_knowledge_empty picks the words and the one action. -->
-                                <VBox Name="knowledge.empty" Slot.Fill="1" Slot.Padding="0,12,0,16" Spacing="4" Visibility="Collapsed">
-                                    <Label Name="knowledge.empty.title" Text="No knowledge yet" Wrap="true"/>
-                                    <Label Name="knowledge.empty.body" Class="muted" TextSize="12" Wrap="true" MaxWidth="640"/>
-                                    <Button Name="knowledge.empty.review" Text="Review proposal" Style="Primary" OnClicked="proposal.open" Tooltip="Review the proposed knowledge changes (Ctrl+Shift+R)" Visibility="Collapsed" Slot.HAlign="Left" Slot.Padding="0,8,0,0"/>
-                                    <Button Name="knowledge.empty.clear" Text="Clear search" OnClicked="knowledge.search.clear" Visibility="Collapsed" Slot.HAlign="Left" Slot.Padding="0,8,0,0"/>
-                                    <Label Name="knowledge.empty.hint" Text="Agents queue facts for review with `stellar-ide-knowledge propose`." Markdown="true" Class="muted" TextSize="11" Wrap="true" Slot.Padding="0,8,0,0"/>
+                                <VBox Name="knowledge.empty" Slot.Fill="1" Slot.Padding="24,12,24,16" Spacing="4" Visibility="Collapsed">
+                                    <Spacer Slot.Fill="0.38"/>
+                                    <Label Name="knowledge.empty.title" Text="No knowledge yet" TextSize="15" Wrap="true" TextAlign="Center" Slot.HAlign="Center"/>
+                                    <Label Name="knowledge.empty.body" Class="muted" TextSize="12" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
+                                    <Label Name="knowledge.empty.hint" Text="Agents queue facts for review with `stellar-ide-knowledge propose`." Markdown="true" Class="muted" TextSize="12" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
+                                    <Button Name="knowledge.empty.review" Text="Review proposal" Style="Primary" OnClicked="proposal.open" Tooltip="Review the proposed knowledge changes (Ctrl+Shift+R)" Visibility="Collapsed" Slot.HAlign="Center" Slot.Padding="0,8,0,0"/>
+                                    <Button Name="knowledge.empty.clear" Text="Clear search" OnClicked="knowledge.search.clear" Visibility="Collapsed" Slot.HAlign="Center" Slot.Padding="0,8,0,0"/>
+                                    <Spacer Slot.Fill="0.62"/>
                                 </VBox>
                                 <HBox Name="knowledge.body" Slot.Fill="1" Slot.Padding="0,0,0,16" Spacing="16">
                                     <ListView Name="knowledge.results" Class="nav-list" Width="360" OnActivated="knowledge.open" Metric.BorderWidth="0" Metric.CornerRadius="10" AccessibleName="Accepted knowledge records"/>
@@ -676,9 +696,12 @@
                             </VBox>
                             <VBox Slot.Title="Notes">
                                 <!-- Shown in place of the list and the editor while the workspace has no notes. -->
-                                <VBox Name="notes.empty" Slot.Fill="1" Slot.Padding="0,12,0,16" Spacing="4" Visibility="Collapsed">
-                                    <Label Text="No notes yet. Notes are Markdown files in this workspace's wiki folder." Wrap="true"/>
-                                    <Button Text="New note" Style="Primary" OnClicked="wiki.new" Tooltip="Create a Markdown note (Ctrl+Shift+N)" Slot.HAlign="Left" Slot.Padding="0,8,0,0"/>
+                                <VBox Name="notes.empty" Slot.Fill="1" Slot.Padding="24,12,24,16" Spacing="4" Visibility="Collapsed">
+                                    <Spacer Slot.Fill="0.38"/>
+                                    <Label Text="No notes yet" TextSize="15" Slot.HAlign="Center"/>
+                                    <Label Text="Notes are Markdown files in this workspace's wiki folder." Class="muted" TextSize="12" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
+                                    <Button Name="notes.empty.new" Text="New note" Style="Primary" OnClicked="wiki.new" Tooltip="Create a Markdown note (Ctrl+Shift+N)" Slot.HAlign="Center" Slot.Padding="0,8,0,0"/>
+                                    <Spacer Slot.Fill="0.62"/>
                                 </VBox>
                                 <HBox Name="notes.body" Slot.Fill="1" Slot.Padding="0,12,0,16" Spacing="16">
                                     <VBox Width="260">
@@ -723,13 +746,19 @@
                         </Border>
                         <TabView Name="review.tabs" Slot.Padding="16,0,16,0" Class="tabs" Slot.Fill="1">
                         <VBox Class="workspace" Slot.Title="Code changes">
-                            <Border Class="tool-header" Padding="0" BorderWidth="0" CornerRadius="10" Slot.Padding="0,12,0,12">
+                            <Border Name="checkpoint.header" Class="tool-header" Padding="0" BorderWidth="0" CornerRadius="10" Slot.Padding="0,12,0,12" Visibility="Collapsed">
                                 <VBox Spacing="4">
-                                    <Label Name="checkpoint.title" Text="No Build results to review" TextSize="17" Wrap="true"/>
-                                    <Label Name="checkpoint.summary" Text="Complete a Build run. Its file changes and check results will appear here, where you can restore all or part of the changes." Class="muted" Wrap="true"/>
+                                    <Label Name="checkpoint.current.title" TextSize="17" Wrap="true"/>
+                                    <Label Name="checkpoint.current.summary" Class="muted" Wrap="true"/>
                                 </VBox>
                             </Border>
-                            <Button Name="checkpoint.empty.start" Text="New Build task" OnClicked="review.start_build" Visibility="Collapsed" Slot.HAlign="Left"/>
+                            <VBox Name="checkpoint.empty" Slot.Fill="1" Slot.Padding="24,12,24,16" Spacing="4">
+                                <Spacer Slot.Fill="0.38"/>
+                                <Label Name="checkpoint.title" Text="No Build results to review" TextSize="15" Wrap="true" TextAlign="Center" Slot.HAlign="Center"/>
+                                <Label Name="checkpoint.summary" Text="Complete a Build run. Its file changes and check results will appear here, where you can restore all or part of the changes." Class="muted" TextSize="12" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
+                                <Button Name="checkpoint.empty.start" Text="New Build task" OnClicked="review.start_build" Visibility="Collapsed" Slot.HAlign="Center" Slot.Padding="0,8,0,0"/>
+                                <Spacer Slot.Fill="0.62"/>
+                            </VBox>
                             <HBox Name="checkpoint.history.row" Slot.Padding="0,0,0,8" Spacing="8" Visibility="Collapsed">
                                 <ComboBox Name="checkpoint.history" Slot.Fill="1" OnChanged="checkpoint.history_changed" Tooltip="Task checkpoint to inspect" AccessibleName="Task checkpoint"/>
                                 <Button Width="116" Name="checkpoint.restore" Text="Restore task" OnClicked="checkpoint.restore" Tooltip="Restore files to their state before this task"/>
@@ -761,13 +790,19 @@
                             </TabView>
                         </VBox>
                         <VBox Class="workspace" Slot.Title="Knowledge">
-                            <Border Class="tool-header" Padding="0" BorderWidth="0" CornerRadius="10" Slot.Padding="0,12,0,12">
+                            <Border Name="proposal.header" Class="tool-header" Padding="0" BorderWidth="0" CornerRadius="10" Slot.Padding="0,12,0,12" Visibility="Collapsed">
                                 <VBox Spacing="4">
-                                    <Label Name="proposal.title" Text="No knowledge waiting for review" TextSize="17" Wrap="true"/>
-                                    <Label Name="proposal.files" Text="Complete a Build run. Suggested notes and run memories will appear here for you to accept or discard." Class="muted" Wrap="true"/>
+                                    <Label Name="proposal.current.title" TextSize="17" Wrap="true"/>
+                                    <Label Name="proposal.current.files" Class="muted" Wrap="true"/>
                                 </VBox>
                             </Border>
-                            <Button Name="proposal.empty.start" Text="New Build task" OnClicked="review.start_build" Slot.HAlign="Left"/>
+                            <VBox Name="proposal.empty" Slot.Fill="1" Slot.Padding="24,12,24,16" Spacing="4">
+                                <Spacer Slot.Fill="0.38"/>
+                                <Label Name="proposal.title" Text="No knowledge waiting for review" TextSize="15" Wrap="true" TextAlign="Center" Slot.HAlign="Center"/>
+                                <Label Name="proposal.files" Text="Complete a Build run. Suggested notes and run memories will appear here for you to accept or discard." Class="muted" TextSize="12" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
+                                <Button Name="proposal.empty.start" Text="New Build task" OnClicked="review.start_build" Slot.HAlign="Center" Slot.Padding="0,8,0,0"/>
+                                <Spacer Slot.Fill="0.62"/>
+                            </VBox>
                             <TabView Name="proposal.views" Class="tabs" Slot.Fill="1" Visibility="Collapsed">
                                 <ScrollBox Name="proposal.preview.scroll" Slot.Title="Preview" Slot.Fill="1" Slot.Padding="0,12,0,0" KeyboardScroll="true" Metric.CornerRadius="10" AccessibleName="Proposal preview">
                                     <Label Name="proposal.preview" Class="muted" Wrap="true" MaxWidth="860" Slot.Padding="4,4,16,16" AccessibleName="Proposed knowledge, formatted"/>
@@ -855,11 +890,13 @@
                             </HBox>
                         </Border>
                         <!-- Shown in place of everything below while the workspace has no Git repository. -->
-                        <VBox Name="compare.nogit" Slot.Padding="16,0,16,16" Spacing="4" Visibility="Collapsed">
-                            <Label Text="Compare needs a Git repository" Wrap="true"/>
-                            <Label Text="Each agent works on its own copy of this folder, a Git worktree, so you can compare the two results and apply only the one you keep. Initializing runs git init in the workspace folder and commits its current files as the first commit." Class="muted" TextSize="12" Wrap="true" MaxWidth="640" Slot.HAlign="Left"/>
-                            <Button Name="compare.nogit.init" Text="Initialize Git here" Style="Primary" OnClicked="compare.git.init" Tooltip="Create a Git repository in the workspace folder" Slot.HAlign="Left" Slot.Padding="0,8,0,0"/>
-                            <Label Name="compare.nogit.error" Text="" TextSize="12" Wrap="true" MaxWidth="640" Slot.HAlign="Left" Slot.Padding="0,8,0,0" Visibility="Collapsed"/>
+                        <VBox Name="compare.nogit" Slot.Fill="1" Slot.Padding="24,0,24,16" Spacing="4" Visibility="Collapsed">
+                            <Spacer Slot.Fill="0.38"/>
+                            <Label Text="Compare needs a Git repository" TextSize="15" Wrap="true" TextAlign="Center" Slot.HAlign="Center"/>
+                            <Label Text="Each agent works on its own copy of this folder, a Git worktree, so you can compare the two results and apply only the one you keep. Initializing runs git init in the workspace folder and commits its current files as the first commit." Class="muted" TextSize="12" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
+                            <Button Name="compare.nogit.init" Text="Initialize Git here" Style="Primary" OnClicked="compare.git.init" Tooltip="Create a Git repository in the workspace folder" Slot.HAlign="Center" Slot.Padding="0,8,0,0"/>
+                            <Label Name="compare.nogit.error" Text="" TextSize="12" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center" Slot.Padding="0,8,0,0" Visibility="Collapsed"/>
+                            <Spacer Slot.Fill="0.62"/>
                         </VBox>
                         <VBox Name="compare.form" Slot.Padding="16,0,16,12" Spacing="8">
                             <TextEditor Name="compare.prompt" Height="64" Wrap="true" Placeholder="Describe the task both agents should solve…" AccessibleName="Task to compare"/>
@@ -881,9 +918,11 @@
                                         <Label Name="compare.a.state" Text="" Class="muted" Slot.VAlign="Center"/>
                                     </HBox>
                                     <Label Name="compare.a.stats" Text="" Class="data" Wrap="true"/>
-                                    <Label Name="compare.a.error" Text=" " TextSize="12" Wrap="true" Class="muted" Visibility="Collapsed"/>
                                     <TabView Name="compare.a.tabs" Class="tabs" Slot.Fill="1">
-                                        <TextEditor Name="compare.a.output" Slot.Title="Answer" ReadOnly="true" Markdown="true" Wrap="true" Placeholder="The agent's answer appears here as it works" AccessibleName="Answer from side A"/>
+                                        <Overlay Slot.Title="Answer">
+                                            <TextEditor Name="compare.a.output" ReadOnly="true" Markdown="true" Wrap="true" AccessibleName="Answer from side A"/>
+                                            <Label Name="compare.a.empty" Text="The agent's answer appears here as it works" Class="muted" TextSize="12" Wrap="true" TextAlign="Center" MaxWidth="360" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                        </Overlay>
                                         <TextEditor Name="compare.a.diff" Language="Diff" Slot.Title="Diff" Font="monospace" ReadOnly="true" LineNumbers="true" Wrap="false" Placeholder="The diff appears when this side finishes" AccessibleName="Diff from side A"/>
                                     </TabView>
                                     <HBox Spacing="8">
@@ -900,9 +939,11 @@
                                         <Label Name="compare.b.state" Text="" Class="muted" Slot.VAlign="Center"/>
                                     </HBox>
                                     <Label Name="compare.b.stats" Text="" Class="data" Wrap="true"/>
-                                    <Label Name="compare.b.error" Text=" " TextSize="12" Wrap="true" Class="muted" Visibility="Collapsed"/>
                                     <TabView Name="compare.b.tabs" Class="tabs" Slot.Fill="1">
-                                        <TextEditor Name="compare.b.output" Slot.Title="Answer" ReadOnly="true" Markdown="true" Wrap="true" Placeholder="The agent's answer appears here as it works" AccessibleName="Answer from side B"/>
+                                        <Overlay Slot.Title="Answer">
+                                            <TextEditor Name="compare.b.output" ReadOnly="true" Markdown="true" Wrap="true" AccessibleName="Answer from side B"/>
+                                            <Label Name="compare.b.empty" Text="The agent's answer appears here as it works" Class="muted" TextSize="12" Wrap="true" TextAlign="Center" MaxWidth="360" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                        </Overlay>
                                         <TextEditor Name="compare.b.diff" Language="Diff" Slot.Title="Diff" Font="monospace" ReadOnly="true" LineNumbers="true" Wrap="false" Placeholder="The diff appears when this side finishes" AccessibleName="Diff from side B"/>
                                     </TabView>
                                     <HBox Spacing="8">
@@ -1002,7 +1043,7 @@
                     <VBox Slot.Title="Log" Slot.Padding="16,0,16,16" Spacing="12">
                         <ListView Name="alerts.list" Slot.Fill="0.55" AccessibleName="Notification history"/>
                         <ScrollBox Slot.Fill="0.45" KeyboardScroll="true" Metric.CornerRadius="10" AccessibleName="Notification details">
-                            <Label Name="alerts.detail" Text="Complete a run or workflow. Results, failures, and follow-up actions will appear here." Class="muted" Wrap="true" Slot.Padding="4"/>
+                            <Label Name="alerts.detail" Text="Complete a run or workflow to see results, failures, and follow-up actions here." Class="muted" TextSize="12" Wrap="true" Slot.Padding="4"/>
                         </ScrollBox>
                         <HBox Spacing="8">
                             <Button Name="alerts.clear" Text="Clear" OnClicked="alerts.clear" Tooltip="Remove every event from the log"/>

@@ -1961,6 +1961,10 @@ void App::refresh_lists() {
         agent_rows_.push_back(i);
         Rlist_view_add_item(id("agents"), agent.name.c_str());
     }
+    Rlabel_set_text(id("agents.empty"), agents_.empty() ? "No agent definitions yet." : "No agent definitions match your search.");
+    Rwidget_set_visibility(id("agents.empty"), agent_rows_.empty() ? R_VISIBLE : R_COLLAPSED);
+    const bool no_open_agent = current_agent_ < 0 || current_agent_ >= static_cast<int>(agents_.size());
+    Rwidget_set_visibility(id("agent.empty"), no_open_agent ? R_VISIBLE : R_COLLAPSED);
 
     Rlist_view_clear_items(id("wiki"));
     for (int i = 0; i < static_cast<int>(notes_.size()); ++i) {
@@ -1969,8 +1973,8 @@ void App::refresh_lists() {
         note_rows_.push_back(i);
         Rlist_view_add_item(id("wiki"), note.title.c_str());
     }
-    // With no notes the list and the editor give way to one line and New note; a search that
-    // finds nothing keeps the editor and says so above the empty list.
+    // With no notes the list and the editor give way to a centered explanation and New note; a
+    // search that finds nothing keeps the editor and says so above the empty list.
     Rwidget_set_visibility(id("notes.empty"), notes_.empty() ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("notes.body"), notes_.empty() ? R_COLLAPSED : R_VISIBLE);
     const bool no_match = !notes_.empty() && note_rows_.empty();
@@ -4151,11 +4155,12 @@ void App::refresh_notifications() {
         Rlist_view_add_item(id("alerts.list"), (shortened(title, 34) + (age.empty() ? "" : " · " + age)).c_str());
     }
     Rwidget_set_enabled(id("alerts.clear"), !entries.empty());
+    Rwidget_set_visibility(id("alerts.list"), entries.empty() ? R_COLLAPSED : R_VISIBLE);
     if (selected >= 0) Rlist_view_set_selected(id("alerts.list"), selected);
     else {
         Rlist_view_set_selected(id("alerts.list"), -1);
         set_action_enabled("alerts.open", false);
-        Rlabel_set_text(id("alerts.detail"), entries.empty() ? "Complete a run or workflow. Results, failures, and follow-up actions will appear here." :
+        Rlabel_set_text(id("alerts.detail"), entries.empty() ? "Complete a run or workflow to see results, failures, and follow-up actions here." :
             "Select an event to inspect it and open its destination.");
     }
 }
@@ -5621,6 +5626,8 @@ void App::open_checkpoint(const std::string& checkpoint_id) {
     Rwidget_set_visibility(id("checkpoint.files.row"), !checkpoint || checkpoint->changes.empty() ? R_COLLAPSED : R_VISIBLE);
     Rwidget_set_visibility(id("checkpoint.hunks.row"), R_COLLAPSED);
     Rwidget_set_visibility(id("checkpoint.content.tabs"), checkpoint ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("checkpoint.header"), checkpoint ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("checkpoint.empty"), checkpoint ? R_COLLAPSED : R_VISIBLE);
     Rwidget_set_visibility(id("checkpoint.empty.start"), checkpoint ? R_COLLAPSED : R_VISIBLE);
     Rcombo_box_clear_items(id("checkpoint.files"));
     Rlist_view_clear_items(id("verification.results"));
@@ -5640,7 +5647,7 @@ void App::open_checkpoint(const std::string& checkpoint_id) {
         return;
     }
 
-    Rlabel_set_text(id("checkpoint.title"), checkpoint->title.c_str());
+    Rlabel_set_text(id("checkpoint.current.title"), checkpoint->title.c_str());
     auto summary = counted(checkpoint->changes.size(), "changed file") + " · " + checkpoint->status;
     if (checkpoint->partial) summary += " · partial snapshot";
     const auto passed = std::count_if(checkpoint->checks.begin(), checkpoint->checks.end(), [](const auto& check) {
@@ -5653,7 +5660,7 @@ void App::open_checkpoint(const std::string& checkpoint_id) {
         summary += " · " + std::to_string(passed) + " passed";
         if (failed > 0) summary += " · " + std::to_string(failed) + " failed";
     }
-    Rlabel_set_text(id("checkpoint.summary"), summary.c_str());
+    Rlabel_set_text(id("checkpoint.current.summary"), summary.c_str());
     for (const auto& change : checkpoint->changes) {
         const char* kind = change.kind == CheckpointChangeKind::Added ? "Added · "
             : change.kind == CheckpointChangeKind::Deleted ? "Deleted · " : "Modified · ";
@@ -6587,10 +6594,9 @@ void App::refresh_missions() {
     Rwidget_set_visibility(id("mission.nogit"), has_repository ? R_COLLAPSED : R_VISIBLE);
     Rwidget_set_visibility(id("mission.form"), has_repository ? R_VISIBLE : R_COLLAPSED);
     if (has_repository) Rwidget_set_visibility(id("mission.nogit.error"), R_COLLAPSED);
-    Rlabel_set_text(id("mission.empty"), mission_rows_.empty() ? "No isolated tasks yet. Use one for risky or exploratory changes: the agent works in a separate Git worktree, and nothing reaches this workspace until you review the diff and apply it."
-        : "Select a mission to inspect its diff and available actions.");
     if (!has_repository) mission = nullptr;
-    Rwidget_set_visibility(id("mission.empty"), mission || !has_repository ? R_COLLAPSED : R_VISIBLE);
+    Rwidget_set_visibility(id("mission.empty"), mission || !has_repository || !mission_rows_.empty() ? R_COLLAPSED : R_VISIBLE);
+    Rwidget_set_visibility(id("mission.selection"), mission || !has_repository || mission_rows_.empty() ? R_COLLAPSED : R_VISIBLE);
     Rwidget_set_visibility(id("mission.list"), mission_rows_.empty() || !has_repository ? R_COLLAPSED : R_VISIBLE);
     Rwidget_set_visibility(id("mission.hunks.row"), mission ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("mission.actions.row"), mission ? R_VISIBLE : R_COLLAPSED);
@@ -6982,6 +6988,7 @@ void App::open_agent(int index) {
     if (current_agent_modified_ && !save_agent(true)) return;
     loading_agent_ = true;
     current_agent_ = index;
+    Rwidget_set_visibility(id("agent.empty"), R_COLLAPSED);
     const auto& agent = agents_[index];
     Rlabel_set_text(id("agent.title"), agent.name.c_str());
     Rlabel_set_text(id("agent.path"), std::filesystem::relative(agent.path, workspace_.root()).c_str());
@@ -7679,7 +7686,7 @@ void App::refresh_knowledge_empty() {
         Rlabel_set_text(id("knowledge.empty.title"), "No knowledge yet");
         Rlabel_set_text(id("knowledge.empty.body"), waiting
             ? "A run proposed knowledge for this workspace. Review it, and what you accept appears here."
-            : "After a Build run, Stellar proposes facts and a summary of the session. You review them, and what you accept appears here.");
+            : "After a Build run, review the proposed facts and session summary; accepted records appear here.");
     }
     Rwidget_set_visibility(id("knowledge.empty.review"), waiting ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("knowledge.empty.clear"), filtered ? R_VISIBLE : R_COLLAPSED);
@@ -7701,8 +7708,11 @@ void App::open_knowledge_view(int tab) {
     // keeps its placeholder, which is its only label, until it is clicked.
     if (active_view(id("knowledge.tabs")) == 1) {
         if (!note_rows_.empty()) Rwidget_focus(id("wiki"));
+        else Rwidget_focus(id("notes.empty.new"));
     }
     else if (!knowledge_records_.empty()) Rwidget_focus(id("knowledge.results"));
+    else if (Rwidget_get_visibility(id("knowledge.empty.review")) == R_VISIBLE) Rwidget_focus(id("knowledge.empty.review"));
+    else if (Rwidget_get_visibility(id("knowledge.empty.clear")) == R_VISIBLE) Rwidget_focus(id("knowledge.empty.clear"));
     else if (Rwidget_get_visibility(id("knowledge.search.row")) == R_VISIBLE) Rwidget_focus(id("knowledge.search"));
     // Coming back from Memory Universe keeps the same navigation item, so the line is set here too.
     if (!lead_process_->running() && !wiki_process_->running()) set_status("");
@@ -8053,6 +8063,8 @@ void App::save_pending_wiki_edits() {
 // Fills Review → Knowledge from the pending proposal. Called whenever the proposal changes, so the
 // tab is current however it is reached, not only through the Review button in Activity.
 void App::render_proposal() {
+    Rwidget_set_visibility(id("proposal.header"), proposal_ ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("proposal.empty"), proposal_ ? R_COLLAPSED : R_VISIBLE);
     Rwidget_set_visibility(id("proposal.empty.start"), proposal_ ? R_COLLAPSED : R_VISIBLE);
     Rwidget_set_visibility(id("proposal.views"), proposal_ ? R_VISIBLE : R_COLLAPSED);
     if (!proposal_) {
@@ -8064,7 +8076,7 @@ void App::render_proposal() {
         Rlabel_set_text(id("proposal.preview"), "");
         return;
     }
-    Rlabel_set_text(id("proposal.title"), proposal_->summary.c_str());
+    Rlabel_set_text(id("proposal.current.title"), proposal_->summary.c_str());
     // Two views of the same proposal. Preview is what will be remembered, written to be read;
     // Code is exactly what will be written: file diffs and graph operations as JSON.
     const auto title_case = [](std::string text) {
@@ -8124,7 +8136,7 @@ void App::render_proposal() {
         for (const auto& [kind, count] : memory_kinds) kinds += (kinds.empty() ? "" : ", ") + std::to_string(count) + " " + kind;
         files += (files.empty() ? "" : "  ·  ") + std::string(proposal_->graph.size() == 1 ? "1 memory" : std::to_string(proposal_->graph.size()) + " memories") + " to save · " + kinds;
     }
-    Rlabel_set_text(id("proposal.files"), files.c_str());
+    Rlabel_set_text(id("proposal.current.files"), files.c_str());
     Rtext_editor_set_text(id("proposal.diff"), differences.c_str());
     Rwidget_set_class(id("proposal.preview"), "");
     Rlabel_set_markdown(id("proposal.preview"), R_TRUE);
@@ -8469,13 +8481,17 @@ void App::action(Rid sender, const char* action_name, void* user) {
         app.set_sidebar_visibility(false, false);
         app.set_active_view(app.id("more.tabs"), 0);
         app.set_active_view(app.id("center.tabs"), 3);
-        Rwidget_focus(app.id("agent.editor"));
+        Rwidget_focus(app.id(app.current_agent_ >= 0 ? "agent.editor" : "agents.list.new"));
     }
     else if (name == "nav.review") {
         app.set_sidebar_visibility(false, false);
         app.set_active_view(app.id("center.tabs"), 4);
         // The view left behind took the focus with it; Tab would start again from the header.
-        Rwidget_focus(app.id("review.tabs"));
+        if (app.active_view(app.id("review.tabs")) == 0 && Rwidget_get_visibility(app.id("checkpoint.empty")) == R_VISIBLE)
+            Rwidget_focus(app.id("checkpoint.empty.start"));
+        else if (app.active_view(app.id("review.tabs")) == 1 && Rwidget_get_visibility(app.id("proposal.empty")) == R_VISIBLE)
+            Rwidget_focus(app.id("proposal.empty.start"));
+        else Rwidget_focus(app.id("review.tabs"));
     }
     else if (name == "review.start_build") {
         app.change_run_mode(0);

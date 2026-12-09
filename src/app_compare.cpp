@@ -150,8 +150,7 @@ void App::refresh_compare() {
             Rlabel_set_text(id((key + "state").c_str()), "");
             set_label_danger(id((key + "state").c_str()), false);
             Rlabel_set_text(id((key + "stats").c_str()), "Not started");
-            Rlabel_set_text(id((key + "error").c_str()), " ");
-            set_label_danger(id((key + "error").c_str()), false);
+            Rwidget_set_visibility(id((key + "empty").c_str()), R_VISIBLE);
             set_action_enabled((key + "keep").c_str(), false);
             Rwidget_set_enabled(id((key + "review").c_str()), R_FALSE);
             continue;
@@ -163,10 +162,10 @@ void App::refresh_compare() {
         set_label_danger(id((key + "state").c_str()), view.heading_danger);
         // A side that never ran has no figures; the row stays so both panes keep the same heights.
         Rlabel_set_text(id((key + "stats").c_str()), view.stats.empty() ? " " : view.stats.c_str());
-        Rlabel_set_text(id((key + "error").c_str()), view.error.empty() ? " " : view.error.c_str());
-        set_label_danger(id((key + "error").c_str()), !view.error.empty());
 
         const std::string output_text = compare_side_output_text(side);
+        // The placeholder covers the pane only while there is nothing to read, a failure's message included.
+        Rwidget_set_visibility(id((key + "empty").c_str()), output_text.empty() ? R_VISIBLE : R_COLLAPSED);
         // Editors are only rewritten when their text changed, so reading or selecting is not reset each frame.
         if (output_text != compare_output_shown_[index]) {
             compare_output_shown_[index] = output_text;

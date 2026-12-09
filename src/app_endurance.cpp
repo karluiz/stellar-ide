@@ -701,6 +701,9 @@ void App::refresh_endurance_run_details() {
     Rwidget_set_visibility(id("endurance.run.history"), compact || !has_runs ? R_COLLAPSED : R_VISIBLE);
     Rwidget_set_visibility(id("endurance.run.select"), compact && has_runs ? R_VISIBLE : R_COLLAPSED);
     const auto* run = selected_endurance_run();
+    Rwidget_set_visibility(id("endurance.run.header"), run ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("endurance.run.empty"), run ? R_COLLAPSED : R_VISIBLE);
+    Rwidget_set_visibility(id("endurance.run.steps.scroll"), run ? R_VISIBLE : R_COLLAPSED);
     Rwidget_clear_children(id("endurance.run.steps"));
     if (!run) {
         Rlabel_set_text(id("endurance.run.title"), "No runs yet");
@@ -710,8 +713,8 @@ void App::refresh_endurance_run_details() {
         Rwidget_set_visibility(id("endurance.run.resume"), R_COLLAPSED);
         return;
     }
-    Rlabel_set_text(id("endurance.run.title"), (run->id + " · " + run->workflow_name).c_str());
-    Rlabel_set_text(id("endurance.run.subtitle"), (run->status + " · " + (run->scheduled ? "scheduled" : "manual") + " · " + run->isolation +
+    Rlabel_set_text(id("endurance.run.current.title"), (run->id + " · " + run->workflow_name).c_str());
+    Rlabel_set_text(id("endurance.run.current.subtitle"), (run->status + " · " + (run->scheduled ? "scheduled" : "manual") + " · " + run->isolation +
         (run->error.empty() ? "" : " · " + run->error)).c_str());
     const bool active = endurance_.active_run() && endurance_.active_run()->id == run->id;
     Rwidget_set_visibility(id("endurance.approval"), active && run->status == "waiting" ? R_VISIBLE : R_COLLAPSED);
