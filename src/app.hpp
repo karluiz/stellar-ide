@@ -420,6 +420,7 @@ private:
     bool loading_note_ = false;
     std::vector<GraphOperation> knowledge_records_;
     int current_knowledge_ = -1;
+    std::string open_knowledge_id_;  // the record shown in Knowledge, kept across list rebuilds
     MemoryUniverse memory_;
     std::filesystem::path current_code_path_;
     bool current_code_modified_ = false;
@@ -648,6 +649,7 @@ private:
     void refresh_knowledge();
     void refresh_knowledge_empty();
     void open_knowledge(int index);
+    void open_knowledge_view();
     void refresh_memory_details();
     void forget_memory();
     bool save_code_file(bool automatic = false);
