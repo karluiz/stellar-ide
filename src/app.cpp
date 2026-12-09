@@ -1614,7 +1614,8 @@ void App::open_palette(PaletteMode mode) {
     static const char* placeholders[] = {"Search commands…", "Search workspace files…", "Search workspace content…"};
     const auto index = static_cast<int>(palette_mode_);
     Rlabel_set_text(id("palette.title"), titles[index]);
-    Rwidget_set_visibility(id("palette.title.row"), mode == PaletteMode::Commands ? R_COLLAPSED : R_VISIBLE);
+    // Every mode opens on its search field; the placeholder says what is being searched.
+    Rwidget_set_visibility(id("palette.title.row"), R_COLLAPSED);
     Rlabel_set_text(id("palette.placeholder"), placeholders[index]);
     Rtext_input_set_placeholder(id("palette.search"), placeholders[index]);
     float placeholder[4];

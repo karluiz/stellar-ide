@@ -472,8 +472,8 @@ void paint_workspace(RPainter* painter, int index, const ThemePreviewPalette& pa
     rail_y += content_height * 0.018f;
     label(row_x + left_width * 0.065f, rail_y, tiny, "Recent chats", muted);
     rail_y += content_height * 0.040f;
-    rect(row_x, rail_y, row_width, row_height, height * 0.008f, control);
-    outline(row_x, rail_y, row_width, row_height, height * 0.008f, control_border);
+    // The open chat: a quiet fill and no outline, as in the app.
+    rect(row_x, rail_y, row_width, row_height, height * 0.008f, control_hovered);
     label(row_x + left_width * 0.065f, rail_y + (row_height - small) * 0.42f, small, "Memory universe", text);
     label(row_x + left_width * 0.065f, rail_y + row_pitch + (row_height - small) * 0.42f, small, "Refine theme gallery", muted);
     nav_row(content_y + content_height - row_pitch * 1.08f, "Settings", false);
@@ -527,12 +527,21 @@ void paint_workspace(RPainter* painter, int index, const ThemePreviewPalette& pa
     surface(column_x, composer_y, column_width, composer_height, height * 0.022f, composer);
     outline(column_x, composer_y, column_width, composer_height, height * 0.022f, composer_border);
     label(column_x + column_width * 0.030f, composer_y + composer_height * 0.20f, small,
-          "Describe a task · @ files · paste an image…", placeholder);
+          "Describe a task · @ for files", placeholder);
+    // The agent, then what will run in a quieter tone, each with a small chevron: the app's two chips.
     const float tools_y = composer_y + composer_height * 0.70f;
-    for (int i = 0; i < 2; ++i) {
-        outline(column_x + column_width * (0.030f + 0.042f * i), tools_y - icon * 0.5f, icon, icon, icon * 0.24f, muted);
-    }
-    label(column_x + column_width * 0.125f, tools_y - small * 0.58f, small, "orchestrator", text);
+    float chip_x = column_x + column_width * 0.030f;
+    const auto chip = [&](const char* name, Color ink) {
+        label(chip_x, tools_y - small * 0.58f, small, name, ink);
+        chip_x += text_width(small, name) + small * 0.55f;
+        const float half = small * 0.20f;
+        const Color dim{ink.r, ink.g, ink.b, ink.a * 0.5f};
+        line(painter, chip_x - half, tools_y - half * 0.5f, chip_x, tools_y + half * 0.5f, 1.0f, dim);
+        line(painter, chip_x, tools_y + half * 0.5f, chip_x + half, tools_y - half * 0.5f, 1.0f, dim);
+        chip_x += half + small * 1.4f;
+    };
+    chip("orchestrator", text);
+    chip("Claude Code", muted);
     // Send is a quiet control until there is something to send.
     const float send_x = column_x + column_width * 0.960f;
     const float send_radius = height * 0.020f;
