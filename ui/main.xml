@@ -117,7 +117,7 @@
                 <!-- One heading row for the list below, above its search field: chats, agents, or notes. -->
                 <HBox Name="navigation.list.header" Slot.Padding="16,12,8,4" Spacing="4">
                     <Label Name="threads.section" Text="Recent chats" Class="section" Slot.Fill="1" Slot.VAlign="Center"/>
-                    <Button Name="threads.view" Style="Default" Height="28" Metric.PaddingX="8" OnClicked="thread.view" Tooltip="Show archived conversations" Slot.VAlign="Center">
+                    <Button Name="threads.view" Style="Flat" Height="28" Metric.PaddingX="8" OnClicked="thread.view" Tooltip="Show archived conversations" Slot.VAlign="Center">
                         <Label Text="Archived" TextSize="11" Slot.VAlign="Center"/>
                     </Button>
                     <Button Name="agents.new" Text="New" OnClicked="agent.new" Tooltip="Create a Markdown agent (Ctrl+Alt+A)" Visibility="Collapsed"/>
@@ -282,7 +282,7 @@
                                     <Button Text="Add step" OnClicked="endurance.step.add"/>
                                     <Button Text="Fit" OnClicked="endurance.graph.fit"/>
                                     <Button Text="Auto layout" OnClicked="endurance.graph.layout"/>
-                                    <Label Name="endurance.summary" Text="5 steps · 2 agents · 1 write step" Class="data" TextSize="10" Slot.HAlign="Right" Slot.VAlign="Center"/>
+                                    <Label Name="endurance.summary" Text="5 steps · 2 agents · 1 write step" Class="muted" TextSize="10" Slot.HAlign="Right" Slot.VAlign="Center"/>
                                 </HBox>
                                 <NodeGraph Name="endurance.graph" Slot.Fill="1" MinHeight="320" Metric.CornerRadius="14" ReadOnly="false" AccessibleName="Endurance workflow canvas" AccessibleDescription="Agent and approval steps. Select a node to edit it; drag output to input to add dependencies. Delete removes the selected step."/>
                                 <Label Name="endurance.canvas.status" Text="Select a step to inspect it, or connect outputs to downstream inputs." Class="muted" TextSize="11" Wrap="true" Slot.Padding="4,8,4,16"/>
@@ -463,7 +463,7 @@
                     </VBox>
                     <VBox Class="workspace" Slot.Title="Settings">
                         <ScrollBox Slot.Fill="1">
-                            <VBox Slot.Padding="16,12,16,16" Spacing="24">
+                            <VBox Slot.Padding="16,12,16,16" Spacing="24" MinWidth="680" MaxWidth="760" Slot.HAlign="Center">
                                 <VBox Spacing="4">
                                     <Label Text="Settings" TextSize="17"/>
                                     <Label Text="Appearance, agent, and workspace preferences." Class="muted" Wrap="true"/>
@@ -586,7 +586,7 @@
                                 <VBox Slot.Fill="1" Spacing="4">
                                     <Label Text="Memory Universe" TextSize="17"/>
                                     <Label Text="Reviewed run memories orbit the workspace; entities and relations form the outer systems." Class="muted" Wrap="true"/>
-                                    <Label Name="memory.stats" Text="0 run memories · 0 entities · 0 relations" Class="data" Font="monospace" TextSize="11"/>
+                                    <Label Name="memory.stats" Text="0 run memories · 0 entities · 0 relations" Class="muted" Font="monospace" TextSize="11"/>
                                 </VBox>
                                 <Button Text="Fit universe" OnClicked="memory.fit" Slot.VAlign="Center" Tooltip="Frame every memory (0)"/>
                                 <Button Text="Open Knowledge" OnClicked="knowledge.open_tab" Slot.VAlign="Center"/>
@@ -647,7 +647,7 @@
                             <Button Class="danger" Name="mission.discard" Text="Discard task" OnClicked="mission.discard"/>
                             <Button Name="mission.apply" Text="Apply to workspace" Style="Primary" OnClicked="mission.apply"/>
                         </HBox>
-                        <TextEditor Name="mission.diff" Language="Diff" Font="monospace" Slot.Fill="1" Slot.Padding="16,0,16,16" ReadOnly="true" LineNumbers="true" Wrap="false" Placeholder="Select a task to inspect its complete diff" Visibility="Collapsed"/>
+                        <TextEditor Name="mission.diff" Language="Diff" Font="monospace" Slot.Fill="1" Slot.Padding="16,0,16,16" ReadOnly="true" LineNumbers="false" Wrap="false" Placeholder="Select a task to inspect its complete diff" Visibility="Collapsed"/>
                     </VBox>
                     <VBox Class="workspace" Slot.Title="Knowledge">
                         <Border Class="tool-header" Padding="0" BorderWidth="0" CornerRadius="10" Slot.Padding="16,12,16,12">
@@ -655,7 +655,7 @@
                                 <VBox Slot.Fill="1" Spacing="4">
                                     <Label Text="Knowledge" TextSize="17"/>
                                     <Label Text="Records you accepted from runs, and the Markdown notes of this workspace." Class="muted" Wrap="true"/>
-                                    <Label Name="knowledge.stats" Text="0 entities · 0 relations" Class="data" Font="monospace" TextSize="11" Wrap="true"/>
+                                    <Label Name="knowledge.stats" Text="0 entities · 0 relations" Class="muted" Font="monospace" TextSize="11" Wrap="true"/>
                                 </VBox>
                                 <!-- Shown while a proposal waits and the empty state is not already offering it. -->
                                 <Button Name="knowledge.review" Text="Review proposal" Style="Primary" OnClicked="proposal.open" Tooltip="Review the proposed knowledge changes (Ctrl+Shift+R)" Visibility="Collapsed" Slot.VAlign="Center"/>
@@ -773,7 +773,7 @@
                                 <Button Width="116" Name="checkpoint.restore_hunk" Text="Restore hunk" OnClicked="checkpoint.restore_hunk" Tooltip="Restore only the selected hunk after validating its file"/>
                             </HBox>
                             <TabView Name="checkpoint.content.tabs" Class="tabs" Slot.Fill="1" Visibility="Collapsed">
-                                <TextEditor Name="checkpoint.diff" Language="Diff" Font="monospace" Slot.Title="Diff" Slot.Fill="1" Slot.Padding="0,12,0,16" ReadOnly="true" LineNumbers="true" Wrap="false" Placeholder="Complete an agent run to inspect source changes here"/>
+                                <TextEditor Name="checkpoint.diff" Language="Diff" Font="monospace" Slot.Title="Diff" Slot.Fill="1" Slot.Padding="0,12,0,16" ReadOnly="true" LineNumbers="false" Wrap="false" Placeholder="Complete an agent run to inspect source changes here"/>
                                 <VBox Slot.Title="Verification">
                                     <ListView Name="verification.results" Height="140" OnActivated="verification.open" Slot.Padding="0,12,0,8" Metric.BorderWidth="0" Metric.CornerRadius="10" AccessibleName="Build and test results"/>
                                     <HBox Name="verification.actions.row" Slot.Padding="0,0,0,8" Spacing="8">
@@ -807,7 +807,7 @@
                                 <ScrollBox Name="proposal.preview.scroll" Slot.Title="Preview" Slot.Fill="1" Slot.Padding="0,12,0,0" KeyboardScroll="true" Metric.CornerRadius="10" AccessibleName="Proposal preview">
                                     <Label Name="proposal.preview" Class="muted" Wrap="true" MaxWidth="860" Slot.Padding="4,4,16,16" AccessibleName="Proposed knowledge, formatted"/>
                                 </ScrollBox>
-                                <TextEditor Name="proposal.diff" Language="Diff" Font="monospace" Slot.Title="Code" Slot.Fill="1" Slot.Padding="0,12,0,0" ReadOnly="true" LineNumbers="true" Wrap="true" Placeholder="A completed run can produce a knowledge proposal to review here"/>
+                                <TextEditor Name="proposal.diff" Language="Diff" Font="monospace" Slot.Title="Code" Slot.Fill="1" Slot.Padding="0,12,0,0" ReadOnly="true" LineNumbers="false" Wrap="true" Placeholder="A completed run can produce a knowledge proposal to review here"/>
                             </TabView>
                             <HBox Name="proposal.actions" Slot.Padding="0,12,0,16" Spacing="8">
                                 <Label Text="Validated against current files before writing" Class="muted" Slot.Fill="1" Slot.VAlign="Center"/>
@@ -920,13 +920,13 @@
                                         <Label Name="compare.a.title" Text="A" TextSize="15" Slot.Fill="1" Slot.VAlign="Center"/>
                                         <Label Name="compare.a.state" Text="" Class="muted" Slot.VAlign="Center"/>
                                     </HBox>
-                                    <Label Name="compare.a.stats" Text="" Class="data" Wrap="true"/>
+                                    <Label Name="compare.a.stats" Text="" Class="muted" TextSize="11" Wrap="true"/>
                                     <TabView Name="compare.a.tabs" Class="tabs" Slot.Fill="1">
                                         <Overlay Slot.Title="Answer">
                                             <TextEditor Name="compare.a.output" ReadOnly="true" Markdown="true" Wrap="true" AccessibleName="Answer from side A"/>
                                             <Label Name="compare.a.empty" Text="The agent's answer appears here as it works" Class="muted" TextSize="12" Wrap="true" TextAlign="Center" MaxWidth="360" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                         </Overlay>
-                                        <TextEditor Name="compare.a.diff" Language="Diff" Slot.Title="Diff" Font="monospace" ReadOnly="true" LineNumbers="true" Wrap="false" Placeholder="The diff appears when this side finishes" AccessibleName="Diff from side A"/>
+                                        <TextEditor Name="compare.a.diff" Language="Diff" Slot.Title="Diff" Font="monospace" ReadOnly="true" LineNumbers="false" Wrap="false" Placeholder="The diff appears when this side finishes" AccessibleName="Diff from side A"/>
                                     </TabView>
                                     <HBox Spacing="8">
                                         <Button Name="compare.a.review" Text="Review in Worktrees" OnClicked="compare.a.review" Tooltip="Open this side's worktree diff hunk by hunk" Enabled="false"/>
@@ -941,13 +941,13 @@
                                         <Label Name="compare.b.title" Text="B" TextSize="15" Slot.Fill="1" Slot.VAlign="Center"/>
                                         <Label Name="compare.b.state" Text="" Class="muted" Slot.VAlign="Center"/>
                                     </HBox>
-                                    <Label Name="compare.b.stats" Text="" Class="data" Wrap="true"/>
+                                    <Label Name="compare.b.stats" Text="" Class="muted" TextSize="11" Wrap="true"/>
                                     <TabView Name="compare.b.tabs" Class="tabs" Slot.Fill="1">
                                         <Overlay Slot.Title="Answer">
                                             <TextEditor Name="compare.b.output" ReadOnly="true" Markdown="true" Wrap="true" AccessibleName="Answer from side B"/>
                                             <Label Name="compare.b.empty" Text="The agent's answer appears here as it works" Class="muted" TextSize="12" Wrap="true" TextAlign="Center" MaxWidth="360" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                         </Overlay>
-                                        <TextEditor Name="compare.b.diff" Language="Diff" Slot.Title="Diff" Font="monospace" ReadOnly="true" LineNumbers="true" Wrap="false" Placeholder="The diff appears when this side finishes" AccessibleName="Diff from side B"/>
+                                        <TextEditor Name="compare.b.diff" Language="Diff" Slot.Title="Diff" Font="monospace" ReadOnly="true" LineNumbers="false" Wrap="false" Placeholder="The diff appears when this side finishes" AccessibleName="Diff from side B"/>
                                     </TabView>
                                     <HBox Spacing="8">
                                         <Button Name="compare.b.review" Text="Review in Worktrees" OnClicked="compare.b.review" Tooltip="Open this side's worktree diff hunk by hunk" Enabled="false"/>
@@ -967,11 +967,8 @@
 
             <VBox Name="right.sidebar" Class="surface" Slot.Fill="0.21" MinWidth="300" MaxWidth="380" Appear="SlideLeft" Visibility="Collapsed">
                 <HBox Slot.Padding="16,12,16,12" Spacing="8">
-                    <VBox Slot.Fill="1" Spacing="4" Slot.VAlign="Center">
-                        <Label Name="context.title" Text="Activity" TextSize="17"/>
-                        <Label Name="context.subtitle" Text="Live agent work and run details" Class="muted" TextSize="11" Wrap="true"/>
-                    </VBox>
-                    <Button Name="context.alerts" Text="Alerts" OnClicked="alerts.view" Tooltip="Open notification history" Slot.VAlign="Center"/>
+                    <Label Name="context.title" Text="Activity" TextSize="17" Slot.Fill="1" Slot.VAlign="Center"/>
+                    <Button Name="context.alerts" Text="Alerts" Style="Flat" OnClicked="alerts.view" Tooltip="Open notification history" Slot.VAlign="Center"/>
                     <Button Text="Close" Style="Flat" OnClicked="context.close" Tooltip="Close this panel" Slot.VAlign="Center"/>
                 </HBox>
                 <Switcher Name="right.tabs" Slot.Fill="1">
@@ -989,31 +986,31 @@
                                         <Label Text="Receipt" Class="section" TextSize="11"/>
                                         <HBox Spacing="8">
                                             <Label Text="Model" Class="muted" TextSize="11" MinWidth="76" Wrap="true"/>
-                                            <Label Name="run.receipt.model" Text="—" Class="data" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true"/>
+                                            <Label Name="run.receipt.model" Text="—" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true"/>
                                         </HBox>
                                         <HBox Spacing="8">
                                             <Label Text="Effort" Class="muted" TextSize="11" MinWidth="76" Wrap="true"/>
-                                            <Label Name="run.receipt.effort" Text="—" Class="data" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true"/>
+                                            <Label Name="run.receipt.effort" Text="—" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true"/>
                                         </HBox>
                                         <HBox Spacing="8">
                                             <Label Text="Mode" Class="muted" TextSize="11" MinWidth="76" Wrap="true"/>
-                                            <Label Name="run.receipt.mode" Text="—" Class="data" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true"/>
+                                            <Label Name="run.receipt.mode" Text="—" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true"/>
                                         </HBox>
                                         <HBox Spacing="8">
                                             <Label Text="Duration" Class="muted" TextSize="11" MinWidth="76" Wrap="true"/>
-                                            <Label Name="run.receipt.duration" Text="—" Class="data" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true"/>
+                                            <Label Name="run.receipt.duration" Text="—" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true"/>
                                         </HBox>
                                         <HBox Spacing="8">
                                             <Label Text="Input" Class="muted" TextSize="11" MinWidth="76" Wrap="true" Tooltip="Input tokens, including cached ones"/>
-                                            <Label Name="run.receipt.input" Text="—" Class="data" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true"/>
+                                            <Label Name="run.receipt.input" Text="—" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true"/>
                                         </HBox>
                                         <HBox Spacing="8">
                                             <Label Text="Output" Class="muted" TextSize="11" MinWidth="76" Wrap="true"/>
-                                            <Label Name="run.receipt.output" Text="—" Class="data" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true"/>
+                                            <Label Name="run.receipt.output" Text="—" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true"/>
                                         </HBox>
                                         <HBox Spacing="8">
                                             <Label Text="Cost" Class="muted" TextSize="11" MinWidth="76" Wrap="true"/>
-                                            <Label Name="run.receipt.cost" Text="—" Class="data" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true"/>
+                                            <Label Name="run.receipt.cost" Text="—" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true"/>
                                         </HBox>
                                     </VBox>
                                     <Separator Name="activity.divider" Visibility="Collapsed"/>

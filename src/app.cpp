@@ -2082,7 +2082,17 @@ void App::refresh_threads() {
         else if (current ? last_run_failed_ : thread.failed) suffix = "failed";
         else suffix = relative_age(thread.updated_at);
         const auto open = Rwidget_add_child(line, Rwidget_create(R_WIDGET_BUTTON));
+        // The open chat carries a quiet fill and no outline: the destination above keeps the one
+        // strong selection in the rail. Rows are rebuilt when the theme changes.
         Rbutton_set_style(open, current ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
+        if (current) {
+            float fill[4];
+            Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ROW_HOVERED, &fill[0], &fill[1], &fill[2], &fill[3]);
+            Rwidget_set_color(open, R_COLOR_CONTROL, fill[0], fill[1], fill[2], fill[3]);
+            Rwidget_set_color(open, R_COLOR_CONTROL_HOVERED, fill[0], fill[1], fill[2], fill[3]);
+            Rwidget_set_color(open, R_COLOR_CONTROL_BORDER, 0.0f, 0.0f, 0.0f, 0.0f);
+            Rwidget_set_metric(open, R_METRIC_BORDER_WIDTH, 0.0f);
+        }
         Rslot_set_halign(open, R_HALIGN_FILL);
         // The title starts 16 from the rail's edge, under the nav icons; rows share the 10px selection radius.
         Rwidget_set_metric(open, R_METRIC_PADDING_X, 8.0f);
@@ -3411,13 +3421,6 @@ void App::refresh_navigation() {
 // switcher.
 void App::show_context(int index) {
     static const char* titles[] = {"Activity", "", "", "Alerts", "Workflow step"};
-    static const char* subtitles[] = {
-        "Live agent work and run details",
-        "",
-        "",
-        "Run results and workspace events",
-        "Edit the selected step"
-    };
     const int selected = std::clamp(index, 0, 4);
     if (selected == 1 || selected == 2) {
         open_knowledge_view(selected == 1 ? 1 : 0);
@@ -3425,7 +3428,6 @@ void App::show_context(int index) {
     }
     set_active_view(id("right.tabs"), selected > 2 ? selected - 2 : selected);
     Rlabel_set_text(id("context.title"), titles[selected]);
-    Rlabel_set_text(id("context.subtitle"), subtitles[selected]);
     Rwidget_set_visibility(id("context.alerts"), selected == 3 ? R_COLLAPSED : R_VISIBLE);
     set_sidebar_visibility(false, true);
     refresh_navigation();
@@ -3552,6 +3554,12 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
         Rslot_set_valign(glyph, R_VALIGN_CENTER);
         if (Rtexture_is_valid(copy_icon_)) Rimage_set_texture(glyph, copy_icon_);
         Rwidget_set_user_handle(copy, reinterpret_cast<void*>(static_cast<std::uintptr_t>(body)));
+        // An answer still being written has nothing whole to copy: the action appears when it ends.
+        if (text.empty()) {
+            reveal_streaming_copy();
+            streaming_copy_ = copy;
+            Rwidget_set_visibility(copy, R_COLLAPSED);
+        }
         Rbutton_set_clicked_callback(copy, [](Rid button, void* user_data) {
             auto& app = *static_cast<App*>(user_data);
             const auto label = static_cast<Rid>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button)));
@@ -3787,6 +3795,11 @@ void App::add_tool_activity(const ClaudeEvent& event) {
     update_activity_summary(action + (detail.empty() ? "" : " · " + shortened(detail, 56)));
 }
 
+void App::reveal_streaming_copy() {
+    if (Rwidget_is_valid(streaming_copy_)) Rwidget_set_visibility(streaming_copy_, R_VISIBLE);
+    streaming_copy_ = R_INVALID_ID;
+}
+
 void App::update_activity_summary(const std::string& current) {
     if (!Rwidget_is_valid(activity_expander_)) return;
     const auto steps = std::to_string(activity_count_) + (activity_count_ == 1 ? " step" : " steps");
@@ -3815,6 +3828,7 @@ std::string App::activity_duration(const std::string& tool_id) const {
 }
 
 void App::finish_activity(bool error) {
+    reveal_streaming_copy();
     if (!Rwidget_is_valid(activity_expander_)) return;
     for (auto& [tool, status] : tool_activity_status_) {
         if (Rwidget_is_valid(status) && std::string(Rlabel_get_text(status)) == "running") {
@@ -3860,6 +3874,7 @@ std::string run_duration_text(double elapsed) {
 // A finished run closes with one quiet line under its answer: what it took, and the next step
 // when there is one. It is built from this run's live figures and is not saved with the thread.
 void App::add_run_close(bool stopped) {
+    reveal_streaming_copy();
     retire_run_close();
     run_close_stopped_ = stopped;
     const auto row = Rwidget_add_child(id("transcript"), Rwidget_create(R_WIDGET_HBOX));
@@ -3876,7 +3891,7 @@ void App::add_run_close(bool stopped) {
     };
     run_close_figures_ = figure("muted");
     run_close_failed_ = figure(nullptr);
-    run_close_usage_ = figure("data");
+    run_close_usage_ = figure("muted");
     const auto action = [&](const char* text, const char* name, const char* tooltip) {
         const auto button = Rwidget_add_child(row, Rwidget_create(R_WIDGET_BUTTON));
         Rbutton_set_text(button, text);
@@ -4898,6 +4913,7 @@ void App::handle_lead_event(const ClaudeEvent& event) {
         transcript_text_ += "\n\nASSISTANT:\n" + event.text;
         thread_messages_.push_back({"ORCHESTRATOR", event.text, false});
         save_thread();
+        reveal_streaming_copy();
         current_message_ = R_INVALID_ID;
         current_text_.clear();
         saw_delta_ = false;
@@ -4935,6 +4951,7 @@ void App::handle_lead_event(const ClaudeEvent& event) {
         if (saw_delta_ && current_message_ != R_INVALID_ID) {
             transcript_text_ += "\n\nASSISTANT:\n" + current_text_;
             thread_messages_.push_back({"ORCHESTRATOR", current_text_, false});
+            reveal_streaming_copy();
             current_message_ = R_INVALID_ID;
             current_text_.clear();
             saw_delta_ = false;

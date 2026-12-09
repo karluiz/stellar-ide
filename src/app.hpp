@@ -571,6 +571,8 @@ private:
     void refresh_model_controls();
     void refresh_run_setup_summary();
     Rid make_chip(Rid button, bool quiet);
+    void reveal_streaming_copy();
+    Rid streaming_copy_ = R_INVALID_ID;
     Rid lead_agent_label_ = R_INVALID_ID;
     Rid run_setup_summary_ = R_INVALID_ID;
     void place_run_setup(const char* anchor, const char* shell);
