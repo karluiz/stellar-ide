@@ -145,11 +145,13 @@ void App::refresh_compare() {
             Rlabel_set_text(id((key + "title").c_str()), letter.c_str());
             Rlabel_set_text(id((key + "state").c_str()), "");
             Rlabel_set_text(id((key + "stats").c_str()), "Not started");
+            Rwidget_set_visibility(id((key + "empty").c_str()), R_VISIBLE);
             set_action_enabled((key + "keep").c_str(), false);
             Rwidget_set_enabled(id((key + "review").c_str()), R_FALSE);
             continue;
         }
         const auto& side = run->sides[index];
+        Rwidget_set_visibility(id((key + "empty").c_str()), side.output.empty() ? R_VISIBLE : R_COLLAPSED);
         Rlabel_set_text(id((key + "title").c_str()), (letter + " · " + side.config.label).c_str());
         std::string state = side.status;
         if (run->status == "decided") state = run->winner == index ? "Kept ✓" : "Discarded";
