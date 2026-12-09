@@ -1205,9 +1205,9 @@ void App::refresh_chat_empty() {
         const auto row = Rwidget_add_child(chat_empty_examples_, Rwidget_create(R_WIDGET_BUTTON));
         Rbutton_set_style(row, R_BUTTON_FLAT);
         Rwidget_set_size(row, -1.0f, 32.0f);
-        Rwidget_set_metric(row, R_METRIC_PADDING_X, 10.0f);
+        Rwidget_set_metric(row, R_METRIC_PADDING_X, 8.0f);
         Rslot_set_halign(row, R_HALIGN_FILL);
-        Rslot_set_padding(row, -10, 0, 0, 0);  // the text lines up with the line above
+        Rslot_set_padding(row, -8, 0, 0, 0);  // the text lines up with the line above
         Rwidget_set_tooltip(row, "Put this in the message box without sending");
         Rwidget_set_accessible_name(row, (std::string("Example task: ") + examples[index]).c_str());
         const auto text = Rwidget_add_child(row, Rlabel_create(examples[index]));
@@ -1241,11 +1241,11 @@ void App::refresh_image_attachment(bool tesseract) {
     Rwidget_set_visibility(bar, shown.empty() ? R_COLLAPSED : R_VISIBLE);
     for (const auto& image : shown) {
         const auto item = Rwidget_add_child(bar, Rwidget_create(R_WIDGET_HBOX));
-        Rpanel_set_spacing(item, 7);
+        Rpanel_set_spacing(item, 8);
         const auto preview = Rwidget_add_child(item, Rwidget_create(R_WIDGET_IMAGE));
         Rwidget_set_size(preview, 44.0f, 34.0f);
         Rimage_set_stretch(preview, R_STRETCH_COVER);
-        Rimage_set_corner_radius(preview, 7.0f);
+        Rimage_set_corner_radius(preview, 8.0f);
         Rslot_set_valign(preview, R_VALIGN_CENTER);
         const auto token = image_token(image.number);
         Rwidget_set_accessible_name(preview, (token + " preview").c_str());
@@ -2057,10 +2057,12 @@ void App::refresh_threads() {
         const auto open = Rwidget_add_child(line, Rwidget_create(R_WIDGET_BUTTON));
         Rbutton_set_style(open, current ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
         Rslot_set_halign(open, R_HALIGN_FILL);
-        Rwidget_set_metric(open, R_METRIC_PADDING_X, 10.0f);
+        // The title starts 16 from the rail's edge, under the nav icons; rows share the 10px selection radius.
+        Rwidget_set_metric(open, R_METRIC_PADDING_X, 8.0f);
+        Rwidget_set_metric(open, R_METRIC_CORNER_RADIUS, 10.0f);
         Rwidget_set_size(open, -1.0f, 32.0f);
         const auto text = Rwidget_add_child(open, Rwidget_create(R_WIDGET_HBOX));
-        Rpanel_set_spacing(text, 6);
+        Rpanel_set_spacing(text, 8);
         Rwidget_set_hit_testable(text, R_FALSE);
         Rslot_set_halign(text, R_HALIGN_FILL);
         Rslot_set_valign(text, R_VALIGN_CENTER);
@@ -3245,8 +3247,8 @@ void App::refresh_navigation() {
         Rwidget_set_color(button, R_COLOR_CONTROL_BORDER, 0.0f, 0.0f, 0.0f, 0.0f);
         Rwidget_set_color(button, R_COLOR_TEXT, text[0], text[1], text[2], text[3]);
         Rwidget_set_metric(button, R_METRIC_BORDER_WIDTH, 0.0f);
-        Rwidget_set_metric(button, R_METRIC_CORNER_RADIUS, 8.0f);
-        Rwidget_set_metric(button, R_METRIC_PADDING_X, 12.0f);
+        Rwidget_set_metric(button, R_METRIC_CORNER_RADIUS, 10.0f);
+        Rwidget_set_metric(button, R_METRIC_PADDING_X, 8.0f);
     }
     const bool chats_visible = center == 0;
     Rwidget_set_visibility(id("left.tabs"), chats_visible ? R_VISIBLE : R_COLLAPSED);
@@ -3362,9 +3364,9 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
     hide_chat_empty();
     auto card = Rwidget_create(R_WIDGET_BORDER);
     Rwidget_set_user_handle(card, reinterpret_cast<void*>(user ? 1 : 0));
-    Rborder_set_padding(card, user ? 14 : 4, user ? 11 : 0, user ? 14 : 4, user ? 11 : 0);
+    Rborder_set_padding(card, user ? 12 : 4, user ? 12 : 0, user ? 12 : 4, user ? 12 : 0);
     auto box = Rwidget_add_child(card, Rwidget_create(R_WIDGET_VBOX));
-    Rpanel_set_spacing(box, 7);
+    Rpanel_set_spacing(box, 8);
     // Consecutive lead messages from the same role share one heading.
     bool repeated_role = false;
     if (!user) {
@@ -3500,7 +3502,7 @@ void App::apply_message_style(Rid card, bool user) {
     Rwidget_set_material(card, user ? R_MATERIAL_DEFAULT : R_MATERIAL_SOLID);
     Rborder_set_background(card, background[0], background[1], background[2], user ? background[3] : 0.0f);
     Rborder_set_outline(card, user ? 1 : 0, outline[0], outline[1], outline[2], outline[3]);
-    Rborder_set_corner_radius(card, user ? 12 : 0, user ? 12 : 0, user ? 12 : 0, user ? 12 : 0);
+    Rborder_set_corner_radius(card, user ? 10 : 0, user ? 10 : 0, user ? 10 : 0, user ? 10 : 0);
     Rwidget_set_max_size(card, user ? 680 : -1, -1);
     Rslot_set_halign(card, user ? R_HALIGN_RIGHT : R_HALIGN_FILL);
     const auto box = Rwidget_get_child(card, 0);
@@ -3556,8 +3558,8 @@ void App::add_tool_activity(const ClaudeEvent& event) {
         Rwidget_set_tooltip(activity_expander_, "Expand to inspect the tools used in this run");
         // A thin rail under the chevron ties the steps into one timeline.
         const auto body = Rwidget_add_child(activity_expander_, Rwidget_create(R_WIDGET_HBOX));
-        Rpanel_set_spacing(body, 15);
-        Rslot_set_padding(body, 29, 6, 6, 12);
+        Rpanel_set_spacing(body, 16);
+        Rslot_set_padding(body, 29, 8, 12, 12);  // 29 puts the rail under the expander's chevron
         const auto rail = Rwidget_add_child(body, Rwidget_create(R_WIDGET_BORDER));
         Rwidget_set_size(rail, 1.0f, -1.0f);
         Rslot_set_valign(rail, R_VALIGN_FILL);
@@ -3608,7 +3610,7 @@ void App::add_tool_activity(const ClaudeEvent& event) {
     // their duration, so the eye lands on what is still running or failed.
     const auto action = tool_action(event);
     auto row = Rwidget_add_child(activity_rows_, Rwidget_create(R_WIDGET_HBOX));
-    Rpanel_set_spacing(row, 10);
+    Rpanel_set_spacing(row, 8);
     Rslot_set_padding(row, 0, 4, 0, 4);
     auto icon = Rwidget_add_child(row, Rwidget_create(R_WIDGET_IMAGE));
     Rwidget_set_size(icon, 15, 15);
@@ -4539,7 +4541,7 @@ void App::add_subagent(const ClaudeEvent& event) {
     subagent_nodes_[event.tool_id] = node;
 
     auto row = Rwidget_add_child(id("activity.rows"), Rwidget_create(R_WIDGET_HBOX));
-    Rpanel_set_spacing(row, 9);
+    Rpanel_set_spacing(row, 8);
     auto marker = Rwidget_add_child(row, Rwidget_create(R_WIDGET_BORDER));
     Rwidget_set_size(marker, 7, 7);
     Rslot_set_valign(marker, R_VALIGN_CENTER);
@@ -4549,7 +4551,7 @@ void App::add_subagent(const ClaudeEvent& event) {
     Rborder_set_background(marker, accent[0], accent[1], accent[2], accent[3]);
     auto labels = Rwidget_add_child(row, Rwidget_create(R_WIDGET_VBOX));
     Rslot_set_fill(labels, 1);
-    Rpanel_set_spacing(labels, 3);
+    Rpanel_set_spacing(labels, 4);
     auto title_label = Rwidget_add_child(labels, Rlabel_create(title.c_str()));
     Rlabel_set_wrap(title_label, R_TRUE);
     auto meta = Rwidget_add_child(labels, Rwidget_create(R_WIDGET_HBOX));
@@ -4710,7 +4712,7 @@ void App::handle_lead_event(const ClaudeEvent& event) {
                 Rlabel_set_text_size(detail, 11);
                 Rlabel_set_wrap(detail, R_TRUE);
                 Rwidget_set_class(detail, "muted");
-                Rslot_set_padding(detail, 119, 0, 62, 6);
+                Rslot_set_padding(detail, 115, 0, 60, 4);  // the detail column: icon 15 + 8 + label 84 + 8; status 52 + 8
             }
             set_status("A tool failed · expand Work activity for details");
         }
@@ -5353,16 +5355,16 @@ void App::update_reading_column() {
     Rwidget_get_rect(id("transcript.scroll"), &x, &y, &width, &height);
     if (height > 0.0f && height != reading_pane_height_) {
         reading_pane_height_ = height;
-        Rwidget_set_min_size(id("transcript.row"), -1.0f, std::max(0.0f, height - 60.0f));
+        Rwidget_set_min_size(id("transcript.row"), -1.0f, std::max(0.0f, height - 36.0f));
     }
     if (width > 0.0f && width != reading_pane_width_) {
         reading_pane_width_ = width;
         const float column = 860.0f;
-        const float transcript_side = std::max(26.0f, (width - column) / 2.0f);
-        const float tool_side = std::max(24.0f, (width - column) / 2.0f);
-        Rslot_set_padding(id("transcript.row"), transcript_side, 30.0f, transcript_side, 30.0f);
-        Rslot_set_padding(id("queue.row"), tool_side, 0.0f, tool_side, 6.0f);
-        Rslot_set_padding(id("composer.row"), tool_side, 6.0f, tool_side, 22.0f);
+        // The same 16 margin as every centre view; the transcript, the queue bar and the composer share one column.
+        const float side = std::max(16.0f, (width - column) / 2.0f);
+        Rslot_set_padding(id("transcript.row"), side, 12.0f, side, 24.0f);
+        Rslot_set_padding(id("queue.row"), side, 0.0f, side, 8.0f);
+        Rslot_set_padding(id("composer.row"), side, 0.0f, side, 16.0f);
         // Re-wrapping changes every message height. Keep following the newest entry while a reply
         // streams or a restore is still settling; otherwise leave the reader's position alone.
         if (transcript_follow_frames_ > 0 || lead_process_->running()) transcript_follow_frames_ = 3;
@@ -5837,7 +5839,7 @@ void App::refresh_workspace_tabs() {
             // a dot alone when the result waits for review, an exclamation mark after a failure.
             tab = Rwidget_add_child(strip, Rwidget_create(R_WIDGET_BUTTON));
             const auto row = Rwidget_add_child(tab, Rwidget_create(R_WIDGET_HBOX));
-            Rpanel_set_spacing(row, 7);
+            Rpanel_set_spacing(row, 8);
             Rwidget_set_hit_testable(row, R_FALSE);
             Rslot_set_valign(row, R_VALIGN_CENTER);
             float r = 0.0f, g = 0.0f, b = 0.0f, a = 1.0f;
@@ -5892,7 +5894,7 @@ void App::refresh_workspace_tabs() {
         Rwidget_set_metric(close, R_METRIC_PADDING_Y, 0.0f);
         Rwidget_set_opacity(close, active ? 1.0f : 0.62f);
         Rslot_set_valign(close, R_VALIGN_CENTER);
-        Rslot_set_padding(close, 0, 0, 6, 0);
+        Rslot_set_padding(close, 0, 0, 4, 0);
         Rwidget_set_tooltip(close, active ? "Close this workspace tab (Ctrl+Shift+W)" : "Close this workspace tab");
         Rwidget_set_accessible_name(close, ("Close " + label(root, 64)).c_str());
         Rwidget_set_user_handle(close, handle);
@@ -6922,14 +6924,15 @@ Rid App::add_catalog_row(Rid parent, const std::string& title, const std::string
     const auto button = Rwidget_add_child(parent, Rwidget_create(R_WIDGET_BUTTON));
     Rbutton_set_style(button, selected ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
     Rslot_set_halign(button, R_HALIGN_FILL);
-    Rwidget_set_metric(button, R_METRIC_PADDING_X, 10.0f);
-    Rwidget_set_metric(button, R_METRIC_PADDING_Y, 7.0f);
+    Rwidget_set_metric(button, R_METRIC_PADDING_X, 12.0f);
+    Rwidget_set_metric(button, R_METRIC_PADDING_Y, 8.0f);
+    Rwidget_set_metric(button, R_METRIC_CORNER_RADIUS, 10.0f);
     const auto row = Rwidget_add_child(button, Rwidget_create(R_WIDGET_HBOX));
     Rpanel_set_spacing(row, 8);
     Rwidget_set_hit_testable(row, R_FALSE);
     Rslot_set_halign(row, R_HALIGN_FILL);
     const auto text = Rwidget_add_child(row, Rwidget_create(R_WIDGET_VBOX));
-    Rpanel_set_spacing(text, 3);
+    Rpanel_set_spacing(text, 4);
     Rslot_set_fill(text, 1);
     Rwidget_set_hit_testable(text, R_FALSE);
     float marker_width = 0.0f, unused = 0.0f;
@@ -6937,7 +6940,7 @@ Rid App::add_catalog_row(Rid parent, const std::string& title, const std::string
         Rfont_measure_text(Rfont_is_valid(Rtheme_get_font()) ? Rtheme_get_font() : Rfont_get_default(), 11.0f, marker.c_str(), &marker_width, &unused);
         marker_width += 10.0f;
     }
-    const float room = 296.0f - marker_width;
+    const float room = 292.0f - marker_width;
     const auto name = Rwidget_add_child(text, Rlabel_create(elided(title, room).c_str()));
     Rwidget_set_hit_testable(name, R_FALSE);
     Rslot_set_halign(name, R_HALIGN_LEFT);
@@ -6987,13 +6990,13 @@ void App::refresh_catalog_lists() {
         const auto label = Rwidget_add_child(parent, Rlabel_create(spaced_caps(text).c_str()));
         Rlabel_set_text_size(label, 10);
         Rwidget_set_class(label, "muted");
-        Rslot_set_padding(label, 10, first ? 2 : 14, 0, 4);
+        Rslot_set_padding(label, 12, first ? 4 : 12, 0, 4);
     };
     const auto empty = [&](Rid parent, const std::string& text) {
         const auto label = Rwidget_add_child(parent, Rlabel_create(text.c_str()));
         Rlabel_set_wrap(label, R_TRUE);
         Rwidget_set_class(label, "muted");
-        Rslot_set_padding(label, 10, 12, 10, 0);
+        Rslot_set_padding(label, 12, 12, 12, 0);
     };
 
     // Agent templates.

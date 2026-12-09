@@ -720,9 +720,9 @@ void App::refresh_endurance_run_details() {
     for (const auto& step : run->snapshot.steps) {
         const auto& result = endurance_result(*run, step.id);
         auto box = Rwidget_add_child(id("endurance.run.steps"), Rwidget_create(R_WIDGET_VBOX));
-        Rpanel_set_spacing(box, 5);
+        Rpanel_set_spacing(box, 4);
         auto heading = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
-        Rpanel_set_spacing(heading, 9);
+        Rpanel_set_spacing(heading, 8);
         auto title = Rwidget_add_child(heading, Rlabel_create(step.id.c_str()));
         Rlabel_set_text_size(title, 13);
         Rslot_set_fill(title, 1);
