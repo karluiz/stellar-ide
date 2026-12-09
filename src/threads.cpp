@@ -26,6 +26,7 @@ void ThreadStore::load() {
         thread.agent = item.value("agent", "");
         thread.updated_at = item.value("updated_at", std::int64_t{0});
         thread.archived = item.value("archived", false);
+        thread.failed = item.value("failed", false);
         for (const auto& message : item.at("messages")) {
             ThreadMessage entry{message.at("role"), message.at("text"), message.value("user", false), {}, {}};
             if (message.contains("images") && message["images"].is_array()) {
@@ -52,7 +53,7 @@ void ThreadStore::save() const {
         nlohmann::json item = {
             {"id", thread.id}, {"title", thread.title}, {"session_id", thread.session_id},
             {"transcript", thread.transcript}, {"harness", thread.harness == Harness::KimiCode ? "kimi" : "claude"},
-            {"agent", thread.agent}, {"updated_at", thread.updated_at}, {"archived", thread.archived}, {"messages", nlohmann::json::array()}
+            {"agent", thread.agent}, {"updated_at", thread.updated_at}, {"archived", thread.archived}, {"failed", thread.failed}, {"messages", nlohmann::json::array()}
         };
         for (const auto& message : thread.messages) {
             nlohmann::json entry = {{"role", message.role}, {"text", message.text}, {"user", message.user}};

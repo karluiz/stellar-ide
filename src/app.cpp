@@ -2053,7 +2053,7 @@ void App::refresh_threads() {
         // The title and the chat's state or age; a running or failed chat reads without opening it.
         std::string suffix;
         if (current && busy) suffix = "running";
-        else if (current && last_run_failed_) suffix = "failed";
+        else if (current ? last_run_failed_ : thread.failed) suffix = "failed";
         else suffix = relative_age(thread.updated_at);
         const auto open = Rwidget_add_child(line, Rwidget_create(R_WIDGET_BUTTON));
         Rbutton_set_style(open, current ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
@@ -2339,6 +2339,7 @@ void App::save_thread() {
     thread.harness = harness_;
     thread.agent = lead_agent_;
     thread.updated_at = std::time(nullptr);
+    thread.failed = last_run_failed_;
     if (const auto* saved = thread_store_.find(current_thread_id_)) {
         thread.archived = saved->archived;
         // Saving on switch, close, or restore is not activity: keep the time of the last real change
@@ -2381,6 +2382,7 @@ void App::open_thread(const std::string& thread_id) {
         set_status("Restore this conversation before opening it");
         return;
     }
+    const bool restored_failed = saved->failed;
     show_archived_ = false;
     const auto thread = *saved;
     save_thread();
@@ -2403,7 +2405,9 @@ void App::open_thread(const std::string& thread_id) {
     Rlabel_set_text(id("run.title"), shortened(run_title_, 36).c_str());
     Rwidget_set_tooltip(id("run.title"), run_title_.c_str());
     refresh_lead_agent();
-    set_run_state(thread_messages_.empty() ? "READY" : "COMPLETE");
+    // A chat whose last run failed comes back as failed, not as a finished run.
+    last_run_failed_ = restored_failed;
+    set_run_state(thread_messages_.empty() ? "READY" : restored_failed ? "ERROR" : "COMPLETE");
     if (!thread_messages_.empty()) {
         // Usage is reported per run and is not stored with the thread.
         run_receipt_unrecorded_ = true;
@@ -3722,8 +3726,9 @@ std::string run_duration_text(double elapsed) {
 
 // A finished run closes with one quiet line under its answer: what it took, and the next step
 // when there is one. It is built from this run's live figures and is not saved with the thread.
-void App::add_run_close() {
+void App::add_run_close(bool stopped) {
     retire_run_close();
+    run_close_stopped_ = stopped;
     const auto row = Rwidget_add_child(id("transcript"), Rwidget_create(R_WIDGET_HBOX));
     Rwidget_set_user_handle(row, reinterpret_cast<void*>(2));
     Rpanel_set_spacing(row, 4);
@@ -3759,7 +3764,7 @@ void App::add_run_close() {
 void App::update_run_close_figures() {
     if (!Rwidget_is_valid(run_close_figures_)) return;
     const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - run_started_).count();
-    auto figures = "Finished in " + run_duration_text(elapsed);
+    auto figures = (run_close_stopped_ ? "Stopped after " : "Finished in ") + run_duration_text(elapsed);
     if (activity_count_ > 0) figures += " · " + counted(static_cast<size_t>(activity_count_), "step");
     if (run_changed_files_ > 0) figures += " · " + counted(run_changed_files_, "changed file");
     // Cost and tokens only as the harness reported them; nothing is estimated (see PRODUCT.md).
@@ -4513,6 +4518,7 @@ void App::stop_run() {
     }
     update_graph_summary();
     refresh_activity_panel();
+    add_run_close(true);
     set_status("Run stopped · follow-ups can resume the session");
 }
 
@@ -4758,6 +4764,7 @@ void App::handle_lead_event(const ClaudeEvent& event) {
             Rwidget_set_enabled(id("harness"), R_TRUE);
             Rwidget_set_enabled(id("run.mode"), R_TRUE); Rwidget_set_enabled(id("model.select"), R_TRUE); Rwidget_set_enabled(id("effort.select"), R_TRUE);
             add_message("RUN ERROR", event.text);
+            save_thread(); // keeps the failure with the chat
             // The status bar names the problem: the first line of the error, cut to fit the bar.
             auto reason = event.text.substr(0, event.text.find_first_of("\r\n"));
             if (reason.find_first_not_of(" \t") == std::string::npos) reason = event.detail;

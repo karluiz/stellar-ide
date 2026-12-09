@@ -27,6 +27,7 @@ struct ConversationThread {
     std::string agent;   // who the chat is with; empty in chats saved before the picker existed
     std::int64_t updated_at = 0;
     bool archived = false;
+    bool failed = false; // the last run in this chat ended in an error
     std::vector<ThreadMessage> messages;
 };
 

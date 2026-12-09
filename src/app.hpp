@@ -218,7 +218,8 @@ private:
     Rid run_close_changes_ = R_INVALID_ID;
     Rid run_close_knowledge_ = R_INVALID_ID;
     size_t run_changed_files_ = 0;
-    void add_run_close();
+    void add_run_close(bool stopped = false);
+    bool run_close_stopped_ = false;
     void update_run_close_figures();
     void update_run_close_actions();
     void retire_run_close();

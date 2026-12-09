@@ -655,7 +655,8 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
         int status = 0;
         while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {
         }
-        if (!received_result && (!WIFEXITED(status) || WEXITSTATUS(status) != 0)) {
+        // stop() clears `running` before it signals the agent: an exit the person asked for is not a failure.
+        if (!received_result && impl_->running.load() && (!WIFEXITED(status) || WEXITSTATUS(status) != 0)) {
             ClaudeEvent event;
             event.kind = EventKind::RunFinished;
             event.is_error = true;
@@ -676,6 +677,7 @@ bool ClaudeProcess::run_kimi_acp(int output_fd, int input_fd, const RunOptions& 
     std::string buffer;
     std::string diagnostics;
     auto fail = [&](const std::string& text) {
+        if (!impl_->running.load()) return true; // stopped on request, not a failure
         ClaudeEvent event;
         event.kind = EventKind::RunFinished;
         event.session_id = options.session_id;
