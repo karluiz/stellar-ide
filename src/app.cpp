@@ -7947,6 +7947,8 @@ void App::open_proposal() {
     render_proposal();
     set_active_view(id("review.tabs"), 1);
     set_active_view(id("center.tabs"), 4);
+    // Opened with Ctrl+Shift+R from anywhere: the keyboard goes on from the Knowledge tab.
+    Rwidget_focus(id("review.tabs"));
 }
 
 // Graph writes are staged on disk, but a proposal's Markdown edits only lived in memory and were
@@ -8391,6 +8393,8 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "nav.review") {
         app.set_sidebar_visibility(false, false);
         app.set_active_view(app.id("center.tabs"), 4);
+        // The view left behind took the focus with it; Tab would start again from the header.
+        Rwidget_focus(app.id("review.tabs"));
     }
     else if (name == "review.start_build") {
         app.change_run_mode(0);
