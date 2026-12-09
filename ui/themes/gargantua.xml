@@ -1,45 +1,54 @@
 <Theme Name="Gargantua" Base="Dark" Accent="#F2B35D" AccentText="#211408" CornerRadius="10">
+    <!-- Grounds are near-neutral with a slight amber cast and step up in lightness: status bar and header, window, panel, input, control.
+         The accent is kept for the primary action, focus and the active state, so each view has one point of attention. -->
     <Colors
-        Window="#0D0C0B" Panel="#17140F" Input="#211C14"
-        Text="#F3EDE2" TextDisabled="#A79C8C" TextPlaceholder="#B4A794" AccentText="#211408"
-        Border="#51432F" Control="#292117" ControlHovered="#3A2D1D" ControlPressed="#4D3A22" ControlBorder="#6A5232"
-        Selection="#5B421F" RowHovered="#3A2D1D" Track="#3D3122" Handle="#D7A157"
-        Separator="#51432F" Header="#1E1811" HeaderHovered="#3A2D1D" TabActive="#443219"
-        Popup="#1C1711" PopupBorder="#6A5232" Focus="#F2B35D"
-        Success="#B8D788" Warning="#F2B35D" Danger="#FF8E72" Link="#E8C78E" Code="#18130E"/>
+        Window="#0E0D0B" Panel="#1B1814" Input="#211E19"
+        Text="#EDEAE5" TextDisabled="#8C867C" TextPlaceholder="#9D968C" AccentText="#211408"
+        Border="#37322A" Control="#2A2620" ControlHovered="#363129" ControlPressed="#423C32" ControlBorder="#787064"
+        Selection="#4A381A" RowHovered="#221F1A" Track="#37322A" Handle="#F5C076"
+        Separator="#37322A" Header="#181613" HeaderHovered="#27241F" TabActive="#4A381A"
+        Popup="#1F1C17" PopupBorder="#787064" Focus="#F2B35D"
+        Success="#B8D788" Warning="#E1D96D" Danger="#FF8E72" Link="#E8C78E" Code="#151310"/>
     <Metrics ScrollbarSize="10" FontSize="13" ControlHeight="30" RowHeight="36" SplitterSize="3" PaddingX="11" PaddingY="5" Spacing="8"/>
-    <Syntax Comment="#A79C8C" String="#B8D788" Number="#F2B35D" Keyword="#F2B35D" Type="#E8C78E" Function="#D8C7AB" Heading="#F2B35D" Strong="#FFF7E9" Link="#E8C78E"/>
+    <Syntax Comment="#BEAD95" String="#B8D788" Number="#E1D96D" Keyword="#F2B35D" Type="#E8C78E" Function="#DECFB9" Heading="#F2B35D" Strong="#FFFBF5" Link="#E8C78E"/>
     <!-- Scrollbars stay quiet until hovered: no track, a muted thumb, and the accent only under the pointer. -->
-    <Style Widget="ScrollBox" Track="#00000000" Handle="#6A5232" HandleHovered="#D7A157"/>
-    <Style Widget="ListView" Track="#00000000" Handle="#6A5232" HandleHovered="#D7A157"/>
-    <Style Widget="TreeView" Track="#00000000" Handle="#6A5232" HandleHovered="#D7A157"/>
-    <Style Widget="TextEditor" Track="#00000000" Handle="#6A5232" HandleHovered="#D7A157"/>
-    <Style Widget="FileBrowser" Track="#00000000" Handle="#6A5232" HandleHovered="#D7A157"/>
-    <!-- Navigation lists sit directly on the sidebar: only rows carry a fill. The transparent fill keeps the panel hue so an unfocused selection blends toward it, not toward black. -->
-    <Style Widget="ListView" Class="nav-list" Input="#17140F00"/>
+    <Style Widget="ScrollBox" Track="#00000000" Handle="#595349" HandleHovered="#F5C076"/>
+    <Style Widget="ListView" Track="#00000000" Handle="#595349" HandleHovered="#F5C076"/>
+    <Style Widget="TreeView" Track="#00000000" Handle="#595349" HandleHovered="#F5C076"/>
+    <!-- The editor draws its current-line fill over the placeholder of an empty document, so that fill is a faint veil, not an opaque row colour. -->
+    <Style Widget="TextEditor" Track="#00000000" Handle="#595349" HandleHovered="#F5C076" Border="#787064" RowHovered="#EDEAE510"/>
+    <Style Widget="FileBrowser" Track="#00000000" Handle="#595349" HandleHovered="#F5C076"/>
+    <!-- Navigation lists sit directly on the sidebar: only rows carry a fill. An unfocused selection is mixed with this fill, so it is a transparent amber: the row fades but stays warmer and stronger than a hovered one. -->
+    <Style Widget="ListView" Class="nav-list" Input="#60492300"/>
     <!-- Buttons share the 30px ControlHeight of every input and combo box. Default is the secondary action (control fill and border), Primary the one main
          action of a view, Flat only toolbars and icons. "danger" marks destructive actions with the Danger colour. -->
     <!-- The Files tree sits directly on the workspace surface, with compact rows like a code editor explorer. -->
-    <Style Widget="TreeView" Class="file-tree" Input="#100E0C00" Border="#00000000" ControlBorder="#00000000" Focus="#00000000" RowHeight="26" Indent="14"/>
+    <Style Widget="TreeView" Class="file-tree" Input="#0E0D0B00" Border="#00000000" ControlBorder="#00000000" Focus="#00000000" RowHeight="26" Indent="14"/>
     <Style Widget="Button" CornerRadius="7" PaddingX="12"/>
     <Style Widget="Button" Class="danger" Text="#FF8E72"/>
-    <Style Widget="Button" Class="header-action" Control="#00000000" ControlHovered="#292117" ControlPressed="#3A2D1D" Text="#F3EDE2"/>
-    <Style Widget="Button" Class="send-button" Control="#292117" ControlHovered="#3A2D1D" ControlPressed="#4D3A22" Text="#F3EDE2" CornerRadius="17"/>
-    <Style Widget="HeaderBar" Header="#100E0C" Text="#F3EDE2"/>
+    <Style Widget="Button" Class="header-action" Control="#00000000" ControlHovered="#2A2620" ControlPressed="#363129" Text="#EDEAE5"/>
+    <Style Widget="Button" Class="send-button" Control="#363129" ControlHovered="#423C32" ControlPressed="#4E483E" Text="#EDEAE5" CornerRadius="17"/>
+    <!-- Text fields and editors are told from their ground by the outline, so it meets 3:1 (the editor's is on its scrollbar rule above);
+         plain Border stays quiet for cards and dividers. -->
+    <Style Widget="TextInput" Border="#787064"/>
+    <Style Widget="HeaderBar" Header="#0A0908" Text="#EDEAE5"/>
     <Style Widget="TextEditor" Class="composer-input" Input="#00000000" Border="#00000000" ControlBorder="#00000000" RowHovered="#00000000"/>
-    <Style Widget="Label" Class="section" Text="#B4A794" FontSize="11"/>
-    <Style Widget="Label" Class="muted" Text="#B4A794"/>
-    <Style Widget="Label" Class="data" Text="#E8C78E" FontSize="11"/>
+    <!-- Secondary text is a grey leaning toward the hue; only data and links carry a colour of their own. -->
+    <Style Widget="Label" Class="section" Text="#ACA59B" FontSize="11"/>
+    <Style Widget="Label" Class="muted" Text="#ACA59B"/>
+    <Style Widget="Label" Class="data" Text="#D5BA8A" FontSize="11"/>
+    <Style Widget="Label" Class="danger" Text="#FF8E72"/>
     <Style Widget="Label" Class="proposal-title" Text="#F2B35D"/>
-    <Style Class="surface" Panel="#17140F" CornerRadius="0"/>
-    <Style Class="workspace" Window="#100E0C" Panel="#100E0C" CornerRadius="0"/>
+    <Style Class="surface" Panel="#0E0D0B" CornerRadius="0"/>
+    <Style Class="workspace" Window="#0E0D0B" Panel="#0E0D0B" CornerRadius="0"/>
     <!-- Tabs are text with an accent underline on one divider line: no strip or active fill. -->
-    <Style Class="tabs" Panel="#14110D" Header="#00000000" TabActive="#00000000" CornerRadius="0"/>
-    <Style Class="run-header" Panel="#1E1811" Border="#51432F" CornerRadius="0"/>
-    <Style Class="section-header" Panel="#1D1812" Border="#51432F" CornerRadius="0"/>
+    <Style Class="tabs" Panel="#0E0D0B" Header="#00000000" TabActive="#00000000" CornerRadius="0"/>
+    <Style Class="run-header" Panel="#181613" Border="#37322A" CornerRadius="0"/>
+    <Style Class="section-header" Panel="#1B1814" Border="#37322A" CornerRadius="0"/>
     <Style Class="tool-header" Panel="#00000000" Border="#00000000" CornerRadius="10"/>
-    <Style Class="composer" Panel="#211C14" Border="#8A6536" CornerRadius="14"/>
-    <Style Class="activity" Panel="#1D1812" Border="#8A6536" CornerRadius="14"/>
-    <Style Class="statusbar" Panel="#0A0908" Border="#51432F" CornerRadius="0"/>
-    <Style Class="proposal" Panel="#3B2B15" Border="#8A6536" CornerRadius="10"/>
+    <!-- The composer is the one input of the chat: the input fill and a 3:1 border. The activity and proposal cards are containers and keep the quiet border. -->
+    <Style Class="composer" Panel="#211E19" Border="#787064" CornerRadius="14"/>
+    <Style Class="activity" Panel="#1B1814" Border="#37322A" CornerRadius="14"/>
+    <Style Class="statusbar" Panel="#0A0908" Border="#37322A" CornerRadius="0"/>
+    <Style Class="proposal" Panel="#26221B" Border="#494339" CornerRadius="10"/>
 </Theme>
