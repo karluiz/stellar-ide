@@ -389,7 +389,7 @@ const std::vector<PaletteCommand>& palette_commands() {
         {"Compare runs", "Run one task through two agents and keep the better result", "nav.compare"},
         {"Export Tesseract to React", "React + Tailwind code for the selected frame, or every frame", "tesseract.export"},
         {"Workflows · Endurance", "Orchestrate recurring multi-agent workflows", "endurance.open"},
-        {"Knowledge", "Inspect notes, entities, relations, and memory", "knowledge.open_tab"},
+        {"Knowledge", "Browse accepted entities, relations, and run memories", "knowledge.open_tab"},
         {"Activity", "Inspect live agent work and run details", "activity.open"},
         {"Alerts", "Open notification history", "alerts.view"},
         {"Choose your world", "Open the planet theme gallery", "theme.browser"},
@@ -1490,6 +1490,7 @@ void App::close_palette() {
         case 1: Rwidget_focus(id("settings.close")); break;
         case 2: Rwidget_focus(id("memory.canvas")); break;
         case 3: Rwidget_focus(id("mission.list")); break;
+        case 4: Rwidget_focus(id(knowledge_records_.empty() ? "knowledge.search" : "knowledge.results")); break;
         }
         break;
     default: Rwidget_focus(id("composer")); break;
@@ -2985,8 +2986,6 @@ void App::refresh_navigation() {
     if (!Ris_running() || !Rwindow_is_valid(window_) || !Rwidget_is_valid(id("nav.chat"))) return;
     const int center = active_view(id("center.tabs"));
     const int more = active_view(id("more.tabs"));
-    const int context = active_view(id("right.tabs"));
-    const bool knowledge_context = right_sidebar_visible_ && (context == 1 || context == 2);
     std::string selected = "chat";
     if (center == 5) selected = "canvas";
     else if (center == 6) selected = "compare";
@@ -2996,11 +2995,9 @@ void App::refresh_navigation() {
     if (center == 3) {
         if (more == 0) selected = "agents";
         else if (more == 1) selected = "settings";
-        else if (more == 2) selected = "knowledge";
+        else if (more == 2 || more == 4) selected = "knowledge";  // Memory Universe opens from Knowledge
         else if (more == 3) selected = "worktrees";
     }
-    const bool resource_has_priority = center == 1 || (center == 3 && (more == 0 || more == 1));
-    if (knowledge_context && !resource_has_priority) selected = "knowledge";
 
     const auto content = Rwindow_get_content(window_);
     float selection[4], hovered[4], pressed[4], text[4];
@@ -3042,7 +3039,7 @@ void App::refresh_navigation() {
                 {"files", "Files · open a file from the workspace tree"},
                 {"agents", "Agents · edit shared agent definitions"},
                 {"review", "Review · code changes and knowledge proposals"},
-                {"knowledge", "Knowledge · reviewed entities, relations, and memory"},
+                {"knowledge", "Knowledge · accepted entities, relations, and run memories"},
                 {"worktrees", "Worktrees · isolated Git tasks you apply after review"},
                 {"settings", "Settings · changes apply immediately"},
                 {"canvas", "Tesseract · describe an interface and watch it take shape"}
@@ -3056,17 +3053,24 @@ void App::refresh_navigation() {
     }
 }
 
+// Callers name an inspector page by its long-standing number: 0 Activity, 1 Notes, 3 Alerts,
+// 4 Workflow step. Page 2 was Knowledge, which is now a centre destination, so 2 opens that and
+// the pages after it sit one place earlier in the switcher.
 void App::show_context(int index) {
-    static const char* titles[] = {"Activity", "Notes", "Knowledge", "Alerts", "Workflow step"};
+    static const char* titles[] = {"Activity", "Notes", "", "Alerts", "Workflow step"};
     static const char* subtitles[] = {
         "Live agent work and run details",
         "Workspace Markdown and backlinks",
-        "Reviewed entities, relations, and memory",
+        "",
         "Run results and workspace events",
         "Edit the selected step"
     };
     const int selected = std::clamp(index, 0, 4);
-    set_active_view(id("right.tabs"), selected);
+    if (selected == 2) {
+        open_knowledge_view();
+        return;
+    }
+    set_active_view(id("right.tabs"), selected > 2 ? selected - 1 : selected);
     Rlabel_set_text(id("context.title"), titles[selected]);
     Rlabel_set_text(id("context.subtitle"), subtitles[selected]);
     Rwidget_set_visibility(id("context.alerts"), selected == 3 ? R_COLLAPSED : R_VISIBLE);
@@ -6891,13 +6895,15 @@ void App::refresh_knowledge() {
     Rwidget_set_enabled(id("knowledge.forget"), R_FALSE);
     Rwidget_set_visibility(id("knowledge.forget"), R_COLLAPSED);
     Rlist_view_clear_items(id("knowledge.results"));
+    int reopen = -1;
     for (const auto& record : knowledge_records_) {
-        // The inspector column is narrow and list rows clip without an ellipsis: name first, then
-        // the type, shortened to fit. Full details appear when the record is selected.
+        // List rows clip without an ellipsis: name first, then the type, shortened to fit the
+        // 360px column. Full details appear when the record is selected.
         const auto text = record.kind == GraphOpKind::UpsertEntity
-            ? shortened(record.name, 26) + " · " + record.entity_type
-            : shortened(record.source_id + " → " + record.target_id, 26) + " · " + record.entity_type;
+            ? shortened(record.name, 34) + " · " + record.entity_type
+            : shortened(record.source_id + " → " + record.target_id, 34) + " · " + record.entity_type;
         Rlist_view_add_item(id("knowledge.results"), text.c_str());
+        if (!open_knowledge_id_.empty() && record.id == open_knowledge_id_) reopen = static_cast<int>(&record - knowledge_records_.data());
     }
     const auto stats = workspace_.knowledge().stats();
     // Episodes are stored as entities; both views count them once, as episodes.
@@ -6910,22 +6916,29 @@ void App::refresh_knowledge() {
     Rlabel_set_text(id("memory.stats"), counts.c_str());
     Rlabel_set_text(id("knowledge.detail"), "Select an entity or relation to inspect its provenance and symbolic context.");
     refresh_knowledge_empty();
+    // The list is rebuilt on every visit, search, and accepted proposal; the record that was open
+    // stays open while it is still listed. A search that hides it does not forget it.
+    if (reopen >= 0) open_knowledge(reopen);
+    else if (Rtext_input_get_text(id("knowledge.search"))[0] == '\0') open_knowledge_id_.clear();
 }
 
 // With nothing to list, the list and the detail pane give way to one message. "Nothing accepted
 // yet" says where knowledge comes from and opens a waiting review; "nothing matches" offers to
-// clear the search. Also called when a proposal arrives or leaves while the inspector is open.
+// clear the search. Also called when a proposal arrives or leaves while the view is open.
 void App::refresh_knowledge_empty() {
     const bool empty = knowledge_records_.empty();
     Rwidget_set_visibility(id("knowledge.empty"), empty ? R_VISIBLE : R_COLLAPSED);
-    Rwidget_set_visibility(id("knowledge.results"), empty ? R_COLLAPSED : R_VISIBLE);
-    Rwidget_set_visibility(id("knowledge.detail.scroll"), empty ? R_COLLAPSED : R_VISIBLE);
-    if (!empty) return;
+    Rwidget_set_visibility(id("knowledge.body"), empty ? R_COLLAPSED : R_VISIBLE);
     const auto stats = workspace_.knowledge().stats();
     const auto accepted = stats.entities + stats.relations;
     const std::string query = Rtext_input_get_text(id("knowledge.search"));
-    const bool filtered = accepted > 0 && !query.empty();
-    const bool waiting = !filtered && proposal_.has_value();
+    Rwidget_set_visibility(id("knowledge.search.row"), accepted > 0 ? R_VISIBLE : R_COLLAPSED);
+    const bool filtered = empty && accepted > 0 && !query.empty();
+    const bool waiting = empty && !filtered && proposal_.has_value();
+    // One "Review proposal" at a time: the empty state offers it when nothing is accepted yet,
+    // the header whenever records (or a search) fill the view.
+    Rwidget_set_visibility(id("knowledge.review"), proposal_.has_value() && !waiting ? R_VISIBLE : R_COLLAPSED);
+    if (!empty) return;
     if (filtered) {
         Rlabel_set_text(id("knowledge.empty.title"), ("Nothing matches “" + shortened(query, 40) + "”").c_str());
         Rlabel_set_text(id("knowledge.empty.body"),
@@ -6939,6 +6952,22 @@ void App::refresh_knowledge_empty() {
     Rwidget_set_visibility(id("knowledge.empty.review"), waiting ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("knowledge.empty.clear"), filtered ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("knowledge.empty.hint"), filtered || waiting ? R_COLLAPSED : R_VISIBLE);
+}
+
+// Knowledge is a centre destination like Agents: it takes the inspector's room for the list and
+// the record. The search text and the open record are kept between visits.
+void App::open_knowledge_view() {
+    dismiss_splash();
+    refresh_knowledge();
+    set_sidebar_visibility(false, false);
+    set_active_view(id("more.tabs"), 4);
+    set_active_view(id("center.tabs"), 3);
+    // The list takes the keyboard so the arrow keys walk the records; the search field keeps its
+    // placeholder, which is its only label, until it is clicked.
+    if (!knowledge_records_.empty()) Rwidget_focus(id("knowledge.results"));
+    else if (Rwidget_get_visibility(id("knowledge.search.row")) == R_VISIBLE) Rwidget_focus(id("knowledge.search"));
+    // Coming back from Memory Universe keeps the same navigation item, so the line is set here too.
+    if (!lead_process_->running() && !wiki_process_->running()) set_status("Knowledge · accepted entities, relations, and run memories");
 }
 
 void App::open_memory() {
@@ -7122,6 +7151,7 @@ void App::open_knowledge(int index) {
     if (index < 0 || index >= static_cast<int>(knowledge_records_.size())) return;
     current_knowledge_ = index;
     const auto& record = knowledge_records_[index];
+    open_knowledge_id_ = record.id;
     const auto context = workspace_.knowledge_context(record.id, vector_recall_);
     const auto markdown = "### " + record.id + "\n\n`" + record.entity_type + "` · confidence `" +
         std::to_string(record.confidence).substr(0, 4) + "`\n\n```json\n" +
@@ -7688,10 +7718,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
         app.set_sidebar_visibility(false, false);
         app.set_active_view(app.id("center.tabs"), 4);
     }
-    else if (name == "nav.knowledge") {
-        app.refresh_knowledge();
-        app.show_context(2);
-    }
+    else if (name == "nav.knowledge") app.open_knowledge_view();
     else if (name == "nav.worktrees") {
         app.set_sidebar_visibility(false, false);
         app.refresh_missions();
@@ -7712,10 +7739,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
         app.refresh_knowledge();
         Rwidget_focus(app.id("knowledge.search"));
     }
-    else if (name == "knowledge.open_tab") {
-        app.refresh_knowledge();
-        app.show_context(2);
-    }
+    else if (name == "knowledge.open_tab") app.open_knowledge_view();  // Ctrl+K, the palette, Universe
     else if (name == "knowledge.open") app.open_knowledge(Rlist_view_get_selected(sender));
     else if (name == "memory.open") app.open_memory();
     else if (name == "memory.fit") {
@@ -7904,7 +7928,7 @@ void App::list_selection(Rid list, int index, void* user) {
     else if (list == app.id("wiki")) {
         if (index < 0 || index >= static_cast<int>(app.note_rows_.size())) return;
         app.open_note(app.note_rows_[index]);
-        if (!app.right_sidebar_visible_ || app.active_view(app.id("right.tabs")) != 2) app.show_context(1);
+        app.show_context(1);
     }
 }
 
