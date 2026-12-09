@@ -6718,7 +6718,7 @@ void App::refresh_missions() {
         }
     }
     // With nothing left to apply there are no hunks to pick and Apply is not the call to action.
-    const bool changes = mission && !mission_hunk_ids_.empty();
+    const bool changes = mission && mission->status != "applied" && !mission_hunk_ids_.empty();
     Rwidget_set_visibility(id("mission.hunks.row"), changes ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("mission.actions.row"), mission ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("mission.diff"), mission ? R_VISIBLE : R_COLLAPSED);
@@ -6728,7 +6728,7 @@ void App::refresh_missions() {
     Rwidget_set_visibility(id("mission.repo"), repositories_.empty() ? R_COLLAPSED : R_VISIBLE);
     set_action_enabled("mission.create", active_mission_id_.empty() && !repositories_.empty() && !running && run_mode_ == RunMode::Build);
     Rwidget_set_enabled(id("mission.review"), mission && !running);
-    set_primary_live(id("mission.apply"), changes && mission->status != "applied" && !running);
+    set_primary_live(id("mission.apply"), changes && !running);
     Rwidget_set_enabled(id("mission.apply_hunk"), mission && mission->status != "applied" && !running && !mission_hunk_ids_.empty());
     Rwidget_set_enabled(id("mission.discard"), mission && !running);
     // A task left with Return can be entered again while it still has work to apply.

@@ -120,9 +120,9 @@ void App::refresh_compare() {
     Rwidget_set_visibility(id("compare.stop"), busy ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_enabled(id("compare.history"), busy ? R_FALSE : R_TRUE);
     Rwidget_set_enabled(id("compare.discard"), run && run->status == "ready" ? R_TRUE : R_FALSE);
-    // Before a comparison starts there is nothing to discard, so the action waits out of sight
-    // instead of standing there disabled. Each side's own actions follow the same rule below.
-    Rwidget_set_visibility(id("compare.discard"), run ? R_VISIBLE : R_COLLAPSED);
+    // Discard both only shows while there is a finished comparison to throw away: not before one
+    // starts, not while it runs (Stop is there), not once a side was kept or both discarded. Each side's own actions follow the same rule below.
+    Rwidget_set_visibility(id("compare.discard"), run && run->status == "ready" ? R_VISIBLE : R_COLLAPSED);
     // Without a repository there is nothing to compare in: one empty state replaces the task, the
     // two panes and the footer.
     const bool has_repository = !compare_repository_rows_.empty();
