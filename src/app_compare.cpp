@@ -105,9 +105,8 @@ void App::refresh_compare_history() {
     for (const auto& run : compare_.history()) {
         if (current && run.id == current->id) selected = static_cast<int>(compare_history_rows_.size());
         compare_history_rows_.push_back(run.id);
-        std::string state = run.status;
-        if (run.status == "decided" && run.winner >= 0) state = std::string("kept ") + (run.winner == 0 ? "A" : "B");
-        Rcombo_box_add_item(id("compare.history"), (short_date(run.created_at) + " · " + state + " · " + one_line(run.prompt, 40)).c_str());
+        Rcombo_box_add_item(id("compare.history"),
+                            (short_date(run.created_at) + " · " + compare_history_state(run) + " · " + one_line(run.prompt, 40)).c_str());
     }
     Rcombo_box_set_selected(id("compare.history"), selected);
     Rwidget_set_visibility(id("compare.history"), compare_history_rows_.empty() ? R_COLLAPSED : R_VISIBLE);
@@ -134,6 +133,11 @@ void App::refresh_compare() {
         compare_shown_id_ = run ? run->id : "";
         compare_output_shown_ = {};
         compare_diff_shown_ = {};
+    }
+    const std::string history_key =
+        run ? run->id + '\x1f' + run->status + '\x1f' + std::to_string(run->winner) : std::string();
+    if (history_key != compare_history_key_) {
+        compare_history_key_ = history_key;
         refresh_compare_history();
     }
 
@@ -144,38 +148,28 @@ void App::refresh_compare() {
         if (!run) {
             Rlabel_set_text(id((key + "title").c_str()), letter.c_str());
             Rlabel_set_text(id((key + "state").c_str()), "");
+            set_label_danger(id((key + "state").c_str()), false);
             Rlabel_set_text(id((key + "stats").c_str()), "Not started");
+            Rlabel_set_text(id((key + "error").c_str()), " ");
+            set_label_danger(id((key + "error").c_str()), false);
             set_action_enabled((key + "keep").c_str(), false);
             Rwidget_set_enabled(id((key + "review").c_str()), R_FALSE);
             continue;
         }
         const auto& side = run->sides[index];
+        const auto view = compare_side_view(*run, index, now);
         Rlabel_set_text(id((key + "title").c_str()), (letter + " · " + side.config.label).c_str());
-        std::string state = side.status;
-        if (run->status == "decided") state = run->winner == index ? "Kept ✓" : "Discarded";
-        else if (run->status == "discarded") state = "Discarded";
-        else if (side.status == "running") state = "Working · " + duration(now - side.started_at);
-        else if (side.status == "completed") state = "Finished";
-        else if (side.status == "failed") state = "Failed";
-        else if (side.status == "stopped") state = "Stopped";
-        Rlabel_set_text(id((key + "state").c_str()), state.c_str());
+        Rlabel_set_text(id((key + "state").c_str()), view.heading.c_str());
+        set_label_danger(id((key + "state").c_str()), view.heading_danger);
+        Rlabel_set_text(id((key + "stats").c_str()), view.stats.c_str());
+        Rlabel_set_text(id((key + "error").c_str()), view.error.empty() ? " " : view.error.c_str());
+        set_label_danger(id((key + "error").c_str()), !view.error.empty());
 
-        std::string stats;
-        if (compare_side_finished(side.status)) {
-            stats = std::to_string(side.files) + (side.files == 1 ? " file" : " files") + " · +" + std::to_string(side.additions) +
-                    " −" + std::to_string(side.deletions) + " · ";
-        }
-        stats += side.cost_usd >= 0.0 ? money(side.cost_usd) : std::string("cost not reported");
-        stats += " · " + compact_count(side.input_tokens) + " in / " + compact_count(side.output_tokens) + " out";
-        stats += " · " + std::to_string(side.tool_calls) + (side.tool_calls == 1 ? " tool call" : " tool calls");
-        if (side.finished_at > 0) stats += " · " + duration(side.finished_at - side.started_at);
-        if (!side.error.empty()) stats += "\n" + one_line(side.error, 160);
-        Rlabel_set_text(id((key + "stats").c_str()), stats.c_str());
-
+        const std::string output_text = compare_side_output_text(side);
         // Editors are only rewritten when their text changed, so reading or selecting is not reset each frame.
-        if (side.output != compare_output_shown_[index]) {
-            compare_output_shown_[index] = side.output;
-            Rtext_editor_set_text(id((key + "output").c_str()), side.output.c_str());
+        if (output_text != compare_output_shown_[index]) {
+            compare_output_shown_[index] = output_text;
+            Rtext_editor_set_text(id((key + "output").c_str()), output_text.c_str());
         }
         if (side.diff != compare_diff_shown_[index]) {
             compare_diff_shown_[index] = side.diff;
@@ -183,28 +177,10 @@ void App::refresh_compare() {
         }
         const bool decidable = run->status == "ready" && side.status == "completed";
         set_action_enabled((key + "keep").c_str(), decidable);
-        Rwidget_set_enabled(id((key + "review").c_str()), run->status == "ready" ? R_TRUE : R_FALSE);
+        Rwidget_set_enabled(id((key + "review").c_str()), compare_side_can_review(*run, index) ? R_TRUE : R_FALSE);
     }
 
-    std::string footer;
-    if (!run) {
-        footer = "Nothing reaches your workspace until you keep one side.";
-    } else if (busy) {
-        footer = "Both agents work in separate worktrees · your workspace is untouched until you keep one.";
-    } else if (run->status == "ready") {
-        const auto& a = run->sides[0];
-        const auto& b = run->sides[1];
-        footer = "Both finished · ";
-        if (a.cost_usd >= 0.0 && b.cost_usd >= 0.0) {
-            footer += std::string(a.cost_usd <= b.cost_usd ? "A" : "B") + " was cheaper · ";
-        }
-        footer += std::string(a.finished_at - a.started_at <= b.finished_at - b.started_at ? "A" : "B") + " was faster · keep one to apply it.";
-    } else if (run->status == "decided") {
-        footer = std::string("Kept ") + (run->winner == 0 ? "A" : "B") + " · applied to the workspace on " + short_date(run->decided_at) + ".";
-    } else {
-        footer = "Both sides were discarded.";
-    }
-    Rlabel_set_text(id("compare.footer"), footer.c_str());
+    Rlabel_set_text(id("compare.footer"), compare_footer_message(run, busy).c_str());
 }
 
 void App::start_compare() {

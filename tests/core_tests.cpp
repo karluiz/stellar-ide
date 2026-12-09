@@ -2,6 +2,7 @@
 #include "shortcut_text.hpp"
 #include "checkpoints.hpp"
 #include "claude.hpp"
+#include "compare.hpp"
 #include "composer.hpp"
 #include "diff.hpp"
 #include "memory.hpp"
@@ -1621,6 +1622,76 @@ void session_tests() {
     std::filesystem::remove_all(root);
 }
 
+void compare_presentation_tests() {
+    stellar::CompareRun run;
+    run.status = "ready";
+    run.sides[0].status = "completed";
+    run.sides[0].started_at = 100;
+    run.sides[0].finished_at = 130;
+    run.sides[0].cost_usd = 0.02;
+    run.sides[0].files = 1;
+    run.sides[0].additions = 1;
+    run.sides[1].status = "failed";
+    run.sides[1].error = "Kimi Code was not found: executable `kimi` not in PATH";
+    run.sides[1].started_at = 100;
+    run.sides[1].finished_at = 101;
+
+    const auto footer = stellar::compare_footer_message(&run, false);
+    expect(footer.find("faster") == std::string::npos, "footer claimed a faster side when one failed");
+    expect(footer.find("cheaper") == std::string::npos, "footer claimed a cheaper side when one failed");
+    expect(footer.find("Keep A") != std::string::npos && footer.find("could not start") != std::string::npos,
+           "footer did not explain the failed side");
+
+    expect(stellar::compare_side_view(run, 0, 0).heading == "Finished", "side A heading was wrong");
+    expect(stellar::compare_side_view(run, 1, 0).heading == "Failed" && stellar::compare_side_view(run, 1, 0).heading_danger,
+           "side B heading was wrong");
+    expect(stellar::compare_side_view(run, 1, 0).stats.empty(), "failed side showed zeroed stats");
+    expect(!stellar::compare_side_view(run, 1, 0).error.empty(), "failed side error was hidden");
+
+    run.sides[1] = run.sides[0];
+    run.sides[0].status = "completed";
+    run.sides[0].files = 0;
+    run.sides[0].additions = 0;
+    run.sides[0].deletions = 0;
+    run.sides[1].finished_at = 150;
+    const auto no_changes = stellar::compare_footer_message(&run, false);
+    expect(no_changes.find("Both finished") != std::string::npos && no_changes.find("keep one") != std::string::npos,
+           "both completed runs lost the decision line");
+    expect(no_changes.find("faster") != std::string::npos, "both completed runs lost the timing line");
+
+    run.sides[0].status = "failed";
+    run.sides[0].error = "simulated";
+    run.sides[1].status = "failed";
+    run.sides[1].error = "also failed";
+    const auto both_failed = stellar::compare_footer_message(&run, false);
+    expect(both_failed.find("Discard both") != std::string::npos && both_failed.find("faster") == std::string::npos,
+           "both failed footer was wrong");
+
+    run.status = "ready";
+    run.sides[0].status = "completed";
+    run.sides[1].status = "completed";
+    expect(stellar::compare_history_state(run) == "ready", "history label for a ready run was wrong");
+    run.sides[1].status = "failed";
+    expect(stellar::compare_history_state(run) == "one side failed", "history label for one failure was wrong");
+    run.sides[0].status = "failed";
+    expect(stellar::compare_history_state(run) == "failed", "history label for two failures was wrong");
+    run.status = "decided";
+    run.winner = 0;
+    expect(stellar::compare_history_state(run) == "kept A", "history label for a kept side was wrong");
+
+    run.status = "ready";
+    run.sides[0].status = "completed";
+    run.sides[1].status = "failed";
+    expect(stellar::compare_side_can_review(run, 0), "completed side could not be reviewed");
+    expect(!stellar::compare_side_can_review(run, 1), "failed side could be reviewed");
+
+    run.sides[1].status = "failed";
+    run.sides[1].output.clear();
+    run.sides[1].error = "missing binary";
+    expect(stellar::compare_side_output_text(run.sides[1]).find("missing binary") != std::string::npos,
+           "failed side kept the answer placeholder");
+}
+
 int main() {
     try {
         workspace_tests();
@@ -1653,6 +1724,7 @@ int main() {
         image_attachment_tests();
         file_tree_tests();
         shortcut_text_tests();
+        compare_presentation_tests();
         std::cout << "All core tests passed\n";
         return 0;
     } catch (const std::exception& error) {
