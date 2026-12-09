@@ -449,7 +449,7 @@ bool App::create() {
         "agent.blank", "agent.skills.open", "catalog.search", "skills.filter.catalog", "skills.filter.workspace", "skills.filter.attached", "catalog.agent.add", "catalog.skill.install", "catalog.skill.attach",
         "palette.commands", "palette.files", "palette.search", "palette.changed", "palette.open", "palette.close",
         "recall.open", "recall.close", "recall.changed", "recall.use", "recall.pin", "recall.erase",
-        "knowledge.search", "knowledge.open", "knowledge.open_tab", "navigation.search", "code.save", "sidebar.left", "sidebar.right",
+        "knowledge.search", "knowledge.search.clear", "knowledge.open", "knowledge.open_tab", "navigation.search", "code.save", "sidebar.left", "sidebar.right",
         "files.column.toggle", "agents.column.toggle", "nav.chat", "nav.canvas", "nav.workflows", "nav.compare", "nav.files", "nav.agents", "nav.review", "nav.knowledge", "nav.worktrees", "nav.settings", "activity.open", "alerts.view", "context.close",
         "compare.start", "compare.stop", "compare.discard", "compare.history", "compare.a.keep", "compare.b.keep", "compare.a.review", "compare.b.review",
         "mission.create", "mission.review", "mission.apply", "mission.apply_hunk", "mission.discard", "mission.return", "mission.open",
@@ -1083,8 +1083,93 @@ std::vector<App::ImageAttachment> App::sent_images(bool tesseract, const std::st
 
 void App::clear_transcript() {
     Rwidget_clear_children(id("transcript"));
+    chat_empty_ = chat_empty_line_ = chat_empty_examples_ = R_INVALID_ID;
     for (const auto texture : transcript_textures_) if (Rtexture_is_valid(texture)) Rtexture_destroy(texture);
     transcript_textures_.clear();
+}
+
+// What a chat with no messages shows: one line saying who answers and what they will do here, and
+// up to three example tasks. An example only fills the composer; nothing is sent. add_message
+// removes it, so it is gone as soon as the chat has a message.
+void App::show_chat_empty() {
+    hide_chat_empty();
+    chat_empty_ = Rwidget_add_child(id("transcript"), Rwidget_create(R_WIDGET_VBOX));
+    Rpanel_set_spacing(chat_empty_, 4);
+    Rslot_set_padding(chat_empty_, 4, 0, 4, 0);
+    chat_empty_line_ = Rwidget_add_child(chat_empty_, Rlabel_create(""));
+    Rlabel_set_wrap(chat_empty_line_, R_TRUE);
+    Rslot_set_padding(chat_empty_line_, 0, 0, 0, 12);
+    const auto heading = Rwidget_add_child(chat_empty_, Rlabel_create("Try"));
+    Rwidget_set_class(heading, "section");
+    chat_empty_examples_ = Rwidget_add_child(chat_empty_, Rwidget_create(R_WIDGET_VBOX));
+    Rpanel_set_spacing(chat_empty_examples_, 0);
+    refresh_chat_empty();
+}
+
+void App::hide_chat_empty() {
+    if (Rwidget_is_valid(chat_empty_)) Rwidget_destroy(chat_empty_);
+    chat_empty_ = chat_empty_line_ = chat_empty_examples_ = R_INVALID_ID;
+}
+
+// The line and the examples follow the chat's agent, the workspace and the mode: Ask and Review
+// change nothing, so they neither promise a change nor suggest one.
+void App::refresh_chat_empty() {
+    if (!Rwidget_is_valid(chat_empty_)) return;
+    const auto root = workspace_.root();
+    const auto workspace = shortened(root.filename().empty() ? root.string() : root.filename().string(), 40);
+    const auto* lead = lead_agent();
+    const auto who = lead ? lead->name : std::string("the agent");
+    std::string line;
+    switch (run_mode_) {
+    case RunMode::Build:
+        line = "Tell " + who + " what to change in " + workspace + ". It reads the code, makes the change, and runs the checks"
+            + (lead && lead->orchestrator ? ", handing parts to other agents when that helps." : ".");
+        break;
+    case RunMode::Ask:
+        line = "Ask " + who + " about the code in " + workspace + ". It reads and answers; Ask mode changes no files.";
+        break;
+    case RunMode::Review:
+        line = "Ask " + who + " to review code in " + workspace + ". It reads and reports findings; Review mode changes no files.";
+        break;
+    }
+    Rlabel_set_text(chat_empty_line_, line.c_str());
+
+    static const char* build[] = {
+        "Explain how this workspace is organised and where its main entry points are.",
+        "Add a test for the least-covered part of the code, then run the test suite.",
+        "Review the most recent changes and list any bugs or risks you find.",
+    };
+    static const char* ask[] = {
+        "Explain how this workspace is organised and where its main entry points are.",
+        "Which files would I need to touch to add a new feature, and why?",
+        "How do I build this project and run its tests?",
+    };
+    static const char* review[] = {
+        "Review the most recent changes and list any bugs or risks you find.",
+        "Find error handling that is missing or swallowed, with file and line.",
+        "Which parts of the code have no tests?",
+    };
+    const auto* examples = run_mode_ == RunMode::Build ? build : run_mode_ == RunMode::Ask ? ask : review;
+    Rwidget_clear_children(chat_empty_examples_);
+    for (int index = 0; index < 3; ++index) {
+        const auto row = Rwidget_add_child(chat_empty_examples_, Rwidget_create(R_WIDGET_BUTTON));
+        Rbutton_set_style(row, R_BUTTON_FLAT);
+        Rwidget_set_size(row, -1.0f, 32.0f);
+        Rwidget_set_metric(row, R_METRIC_PADDING_X, 10.0f);
+        Rslot_set_halign(row, R_HALIGN_FILL);
+        Rslot_set_padding(row, -10, 0, 0, 0);  // the text lines up with the line above
+        Rwidget_set_tooltip(row, "Put this in the message box without sending");
+        Rwidget_set_accessible_name(row, (std::string("Example task: ") + examples[index]).c_str());
+        const auto text = Rwidget_add_child(row, Rlabel_create(examples[index]));
+        Rwidget_set_class(text, "muted");
+        Rwidget_set_hit_testable(text, R_FALSE);
+        Rslot_set_halign(text, R_HALIGN_LEFT);
+        Rslot_set_valign(text, R_VALIGN_CENTER);
+        Rwidget_set_user_handle(row, const_cast<char*>(examples[index]));
+        Rbutton_set_clicked_callback(row, [](Rid clicked, void* user) {
+            static_cast<App*>(user)->draft_prompt(static_cast<const char*>(Rwidget_get_user_handle(clicked)));
+        }, this);
+    }
 }
 
 // The strip above a composer: one small preview per image the prompt mentions. Called every frame
@@ -1385,7 +1470,7 @@ void App::close_palette() {
     palette_search_pending_ = false;
     Rwidget_set_visibility(id("command.palette"), R_COLLAPSED);
     switch (palette_return_tab_) {
-    case 1: Rwidget_focus(id("code.editor")); break;
+    case 1: Rwidget_focus(id(current_code_path_.empty() ? "workspace.files" : "code.editor")); break;
     case 2: Rwidget_focus(id("graph")); break;
     case 4: Rwidget_focus(id("proposal.diff")); break;
     case 5: Rwidget_focus(id("tesseract.composer")); break;
@@ -1485,6 +1570,7 @@ void App::refresh_lead_agent() {
     Rwidget_set_accessible_name(picker, ("Agent for this chat: " + (lead ? lead->name : std::string("none"))).c_str());
     Rlabel_set_text(id("run.subtitle"), ((lead ? lead->name : std::string("No agent")) + " · " + harness_name()).c_str());
     if (lead_node_ > 0 && Rnode_graph_get_node_count(id("graph")) > 0 && lead) Rnode_graph_set_node_title(id("graph"), lead_node_, lead->name.c_str());
+    refresh_chat_empty();
 }
 
 // Orchestrators first, the current agent checked, and a way to the definitions.
@@ -2057,8 +2143,7 @@ void App::reset_session() {
     // on disk, so resetting it here silently dropped the Markdown changes).
     Rwidget_set_visibility(id("proposal.bar"), proposal_ ? R_VISIBLE : R_COLLAPSED);
     clear_transcript();
-    add_message("READY",
-        "Describe a change or ask about this workspace. Stellar will inspect the code, implement what is needed, run relevant checks, and report the result.");
+    show_chat_empty();
     Rlabel_set_text(id("run.title"), "New chat");
     // An empty conversation has not run yet; open_thread sets the restored state afterwards.
     set_run_state("READY");
@@ -2504,6 +2589,7 @@ void App::change_run_mode(int index) {
         "Review mode · read-only findings with no checkpoint or memory review"
     };
     save_profile();
+    refresh_chat_empty();
     set_status(descriptions[index]);
 }
 
@@ -2532,7 +2618,7 @@ void App::close_settings() {
     set_active_view(id("center.tabs"), destination);
     if (destination == 3) set_active_view(id("more.tabs"), settings_return_more_tab_);
     if (destination == 0) Rwidget_focus(id("composer"));
-    else if (destination == 1) Rwidget_focus(id("code.editor"));
+    else if (destination == 1) Rwidget_focus(id(current_code_path_.empty() ? "workspace.files" : "code.editor"));
     else if (destination == 2) Rwidget_focus(id("graph"));
     else if (destination == 4) Rwidget_focus(id("proposal.diff"));
     else if (destination == 5) Rwidget_focus(id("tesseract.composer"));
@@ -2928,6 +3014,7 @@ void App::update_interface_density() {
 
 Rid App::add_message(const std::string& role, const std::string& text, bool user,
                      const std::vector<std::string>& images, const std::vector<int>& image_numbers) {
+    hide_chat_empty();
     auto card = Rwidget_create(R_WIDGET_BORDER);
     Rwidget_set_user_handle(card, reinterpret_cast<void*>(user ? 1 : 0));
     Rborder_set_padding(card, user ? 14 : 4, user ? 11 : 0, user ? 14 : 4, user ? 11 : 0);
@@ -4174,6 +4261,7 @@ void App::handle_wiki_event(const ClaudeEvent& event) {
         proposal_ = workspace_.validate_proposal(data.value("summary", "Suggested wiki updates"), edits, graph);
         Rlabel_set_text(id("proposal.summary"), shortened(proposal_->summary, 140).c_str());  // full text in Review
         Rwidget_set_visibility(id("proposal.bar"), R_VISIBLE);
+        refresh_knowledge_empty();
         update_queue();
         set_status(skipped_operations > 0
             ? "Knowledge review ready · " + counted(static_cast<size_t>(skipped_operations), "invalid graph operation") + " left out"
@@ -4927,8 +5015,7 @@ void App::restore_checkpoint() {
                 current_code_modified_ = false;
                 code_autosave_pending_ = false;
                 Rtext_editor_set_text(id("code.editor"), "");
-                Rlabel_set_text(id("code.title"), "No file open");
-                Rlabel_set_text(id("code.path"), "Select a file in FILES");
+                show_code_editor(false);
             }
         }
         agents_ = workspace_.agents();
@@ -5553,8 +5640,7 @@ void App::open_workspace_path(const std::filesystem::path& path) {
         loading_code_ = loading_agent_ = loading_note_ = false;
         code_autosave_pending_ = agent_autosave_pending_ = note_autosave_pending_ = false;
         Rtext_editor_set_text(id("code.editor"), "");
-        Rlabel_set_text(id("code.title"), "No file open");
-        Rlabel_set_text(id("code.path"), "Select a file in FILES");
+        show_code_editor(false);
         recall_store_ = RecallStore(workspace_.root());
         refresh_workspace();
         seed_recall();
@@ -5815,6 +5901,29 @@ void App::return_from_mission() {
     set_status("Returned to the original workspace · mission changes remain isolated");
 }
 
+// The editor, the path and Save exist only while a file is open; otherwise one message stands in
+// the editor's place. The hint is rewritten each time because the shortcut can be reassigned.
+void App::show_code_editor(bool open) {
+    Rwidget_set_visibility(id("code.editor"), open ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("code.save"), open ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("code.path"), open ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("code.empty"), open ? R_COLLAPSED : R_VISIBLE);
+    if (open) return;
+    Rlabel_set_text(id("code.title"), "Files");
+    Rlabel_set_text(id("code.empty.hint"),
+        ("Pick a file from the tree, or press " + shortcut_label("palette.files") + " to find one by name.").c_str());
+}
+
+// The combination an action answers to now, written the way this platform writes shortcuts.
+std::string App::shortcut_label(const std::string& action) const {
+    const auto custom = profile_store_.data.shortcuts.find(action);
+    if (custom != profile_store_.data.shortcuts.end()) return native_shortcut_text(custom->second);
+    for (const auto& definition : shortcut_definitions()) {
+        if (action == definition.action) return native_shortcut_text(definition.combination);
+    }
+    return {};
+}
+
 void App::open_code_file(const std::filesystem::path& path, int line) {
     if (!can_discard_code()) return;
     try {
@@ -5839,6 +5948,7 @@ void App::open_code_file(const std::filesystem::path& path, int line) {
         code_autosave_pending_ = false;
         Rlabel_set_text(id("code.title"), candidate.filename().c_str());
         Rlabel_set_text(id("code.path"), std::filesystem::relative(candidate, root).c_str());
+        show_code_editor(true);
         set_active_view(id("center.tabs"), 1);
         Rwidget_focus(id("code.editor"));
         if (line > 0) {
@@ -6539,9 +6649,37 @@ void App::refresh_knowledge() {
     const auto counts = counted(stats.episodes, "episode") + " · " + entity_count + " · " + counted(stats.relations, "relation");
     Rlabel_set_text(id("knowledge.stats"), (counts + (stats.staged > 0 ? " · " + std::to_string(stats.staged) + " staged" : "")).c_str());
     Rlabel_set_text(id("memory.stats"), counts.c_str());
-    Rlabel_set_text(id("knowledge.detail"), knowledge_records_.empty()
-        ? "No matching graph records. Queue a fact with `stellar-ide-knowledge propose`."
-        : "Select an entity or relation to inspect its provenance and symbolic context.");
+    Rlabel_set_text(id("knowledge.detail"), "Select an entity or relation to inspect its provenance and symbolic context.");
+    refresh_knowledge_empty();
+}
+
+// With nothing to list, the list and the detail pane give way to one message. "Nothing accepted
+// yet" says where knowledge comes from and opens a waiting review; "nothing matches" offers to
+// clear the search. Also called when a proposal arrives or leaves while the inspector is open.
+void App::refresh_knowledge_empty() {
+    const bool empty = knowledge_records_.empty();
+    Rwidget_set_visibility(id("knowledge.empty"), empty ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("knowledge.results"), empty ? R_COLLAPSED : R_VISIBLE);
+    Rwidget_set_visibility(id("knowledge.detail.scroll"), empty ? R_COLLAPSED : R_VISIBLE);
+    if (!empty) return;
+    const auto stats = workspace_.knowledge().stats();
+    const auto accepted = stats.entities + stats.relations;
+    const std::string query = Rtext_input_get_text(id("knowledge.search"));
+    const bool filtered = accepted > 0 && !query.empty();
+    const bool waiting = !filtered && proposal_.has_value();
+    if (filtered) {
+        Rlabel_set_text(id("knowledge.empty.title"), ("Nothing matches “" + shortened(query, 40) + "”").c_str());
+        Rlabel_set_text(id("knowledge.empty.body"),
+            ("Search looks through the names, types, and facts of the " + counted(accepted, "accepted record") + ".").c_str());
+    } else {
+        Rlabel_set_text(id("knowledge.empty.title"), "No knowledge yet");
+        Rlabel_set_text(id("knowledge.empty.body"), waiting
+            ? "A run proposed knowledge for this workspace. Review it, and what you accept appears here."
+            : "After a Build run, Stellar proposes facts and a summary of the session. You review them, and what you accept appears here.");
+    }
+    Rwidget_set_visibility(id("knowledge.empty.review"), waiting ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("knowledge.empty.clear"), filtered ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("knowledge.empty.hint"), filtered || waiting ? R_COLLAPSED : R_VISIBLE);
 }
 
 void App::open_memory() {
@@ -7266,6 +7404,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     }
     else if (name == "nav.files") {
         app.set_active_view(app.id("center.tabs"), 1);
+        app.show_code_editor(!app.current_code_path_.empty());
         app.rebuild_file_tree();
         Rwidget_focus(app.id("workspace.files"));
     }
@@ -7298,6 +7437,11 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "context.close") app.set_sidebar_visibility(false, false);
     else if (name == "navigation.search") app.refresh_lists();
     else if (name == "knowledge.search") app.refresh_knowledge();
+    else if (name == "knowledge.search.clear") {
+        Rtext_input_set_text(app.id("knowledge.search"), "");
+        app.refresh_knowledge();
+        Rwidget_focus(app.id("knowledge.search"));
+    }
     else if (name == "knowledge.open_tab") {
         app.refresh_knowledge();
         app.show_context(2);
