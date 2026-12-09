@@ -867,7 +867,7 @@
                                         <Label Name="compare.a.state" Text="" Class="muted" Slot.VAlign="Center"/>
                                     </HBox>
                                     <Label Name="compare.a.stats" Text="" Class="data" Wrap="true"/>
-                                    <Label Name="compare.a.error" Text=" " TextSize="12" Wrap="true" MinHeight="18" Class="muted"/>
+                                    <Label Name="compare.a.error" Text=" " TextSize="12" Wrap="true" Class="muted" Visibility="Collapsed"/>
                                     <TabView Name="compare.a.tabs" Class="tabs" Slot.Fill="1">
                                         <TextEditor Name="compare.a.output" Slot.Title="Answer" ReadOnly="true" Markdown="true" Wrap="true" Placeholder="The agent's answer appears here as it works" AccessibleName="Answer from side A"/>
                                         <TextEditor Name="compare.a.diff" Language="Diff" Slot.Title="Diff" Font="monospace" ReadOnly="true" LineNumbers="true" Wrap="false" Placeholder="The diff appears when this side finishes" AccessibleName="Diff from side A"/>
@@ -886,7 +886,7 @@
                                         <Label Name="compare.b.state" Text="" Class="muted" Slot.VAlign="Center"/>
                                     </HBox>
                                     <Label Name="compare.b.stats" Text="" Class="data" Wrap="true"/>
-                                    <Label Name="compare.b.error" Text=" " TextSize="12" Wrap="true" MinHeight="18" Class="muted"/>
+                                    <Label Name="compare.b.error" Text=" " TextSize="12" Wrap="true" Class="muted" Visibility="Collapsed"/>
                                     <TabView Name="compare.b.tabs" Class="tabs" Slot.Fill="1">
                                         <TextEditor Name="compare.b.output" Slot.Title="Answer" ReadOnly="true" Markdown="true" Wrap="true" Placeholder="The agent's answer appears here as it works" AccessibleName="Answer from side B"/>
                                         <TextEditor Name="compare.b.diff" Language="Diff" Slot.Title="Diff" Font="monospace" ReadOnly="true" LineNumbers="true" Wrap="false" Placeholder="The diff appears when this side finishes" AccessibleName="Diff from side B"/>

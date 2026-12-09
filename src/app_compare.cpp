@@ -161,7 +161,8 @@ void App::refresh_compare() {
         Rlabel_set_text(id((key + "title").c_str()), (letter + " · " + side.config.label).c_str());
         Rlabel_set_text(id((key + "state").c_str()), view.heading.c_str());
         set_label_danger(id((key + "state").c_str()), view.heading_danger);
-        Rlabel_set_text(id((key + "stats").c_str()), view.stats.c_str());
+        // A side that never ran has no figures; the row stays so both panes keep the same heights.
+        Rlabel_set_text(id((key + "stats").c_str()), view.stats.empty() ? " " : view.stats.c_str());
         Rlabel_set_text(id((key + "error").c_str()), view.error.empty() ? " " : view.error.c_str());
         set_label_danger(id((key + "error").c_str()), !view.error.empty());
 
@@ -235,7 +236,7 @@ void App::pump_compare() {
         notify_event(failed ? "Stellar · Comparison failed" : "Stellar · Comparison ready",
                      run ? one_line(run->prompt, 120) : "", failed, "compare", "compare");
         refresh_compare();
-        set_status(failed ? "Neither side finished · see the errors in Compare" : "Comparison ready · keep A or B");
+        set_status(failed ? "Neither side finished · see the errors in Compare" : run ? compare_footer_message(run, false) : "Comparison ready");
     }
 }
 
