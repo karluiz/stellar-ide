@@ -451,7 +451,7 @@
                         <ScrollBox Slot.Fill="1">
                             <VBox Slot.Padding="16,12,16,16" Spacing="24">
                                 <VBox Spacing="4">
-                                    <Label Text="Settings" TextSize="22"/>
+                                    <Label Text="Settings" TextSize="17"/>
                                     <Label Text="Appearance, agent, and workspace preferences." Class="muted" Wrap="true"/>
                                 </VBox>
 
@@ -567,7 +567,7 @@
                         <Border Class="section-header" Padding="16" BorderWidth="1" CornerRadius="14" Slot.Padding="16,12,16,12">
                             <HBox Spacing="8">
                                 <VBox Slot.Fill="1" Spacing="4">
-                                    <Label Text="Memory Universe" TextSize="22"/>
+                                    <Label Text="Memory Universe" TextSize="17"/>
                                     <Label Text="Reviewed run memories orbit the workspace; entities and relations form the outer systems." Class="muted" Wrap="true"/>
                                     <Label Name="memory.stats" Text="0 run memories · 0 entities · 0 relations" Class="data" Font="monospace" TextSize="11"/>
                                 </VBox>
