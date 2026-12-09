@@ -518,17 +518,7 @@ bool App::create() {
     Rlist_view_set_selection_changed_callback(id("alerts.list"), list_selection, this);
     Rtree_view_set_selection_changed_callback(id("workspace.files"), file_tree_selected, this);
     update_file_tree_icons();
-    Rnode_graph_set_selection_callback(id("graph"), [](Rid graph, int node, void* user) {
-        auto& app = *static_cast<App*>(user);
-        if (node == 0) {
-            Rlabel_set_text(app.id("graph.selection"), "Select an agent to see its role and status");
-            return;
-        }
-        const auto content = Rnode_graph_get_node_content(graph, node);
-        const std::string title = Rnode_graph_get_node_title(graph, node);
-        const std::string status = Rwidget_is_valid(content) ? Rlabel_get_text(Rwidget_get_child(content, 0)) : "Mission";
-        Rlabel_set_text(app.id("graph.selection"), (title + "\n" + status).c_str());
-    }, this);
+    Rnode_graph_set_selection_callback(id("graph"), live_graph_selected, this);
     const auto splash = id("splash.screen");
     Rcustom_set_paint_callback(splash, [](Rid widget, RPainter* painter, float width, float height, void* user) {
         static_cast<App*>(user)->splash_.paint(widget, painter, width, height);
@@ -559,22 +549,26 @@ bool App::create() {
     const auto memory_canvas = id("memory.canvas");
     Rcustom_set_paint_callback(memory_canvas, [](Rid widget, RPainter* painter, float width, float height, void* user) {
         static_cast<App*>(user)->memory_.paint(widget, painter, width, height);
+        static_cast<App*>(user)->paint_canvas_focus(widget, painter, width, height);
     }, this);
     Rwidget_set_event_callback(memory_canvas, [](Rid widget, const REvent* event, void* user) -> int {
         auto& app = *static_cast<App*>(user);
+        app.note_canvas_focus(widget, event);
         const int handled = app.memory_.event(widget, event);
-        if (event->type == R_EVENT_MOUSE_UP) app.refresh_memory_details();
+        if (event->type == R_EVENT_MOUSE_UP || event->type == R_EVENT_KEY_DOWN) app.refresh_memory_details();
         return handled;
     }, this);
     Rwidget_set_focusable(memory_canvas, R_TRUE);
     Rwidget_set_accessible_name(memory_canvas, "Memory Universe");
-    Rwidget_set_accessible_description(memory_canvas, "Reviewed memories as planets. Drag to pan, scroll to zoom, arrow keys to navigate, zero to fit, and select a planet for details.");
+    Rwidget_set_accessible_description(memory_canvas, "Reviewed memories as planets. Drag to pan, scroll to zoom, arrow keys to pan, zero to fit. Page Down and Page Up select the next and previous planet and show its details; Escape clears the selection.");
     const auto tesseract_canvas = id("tesseract.canvas");
     Rcustom_set_paint_callback(tesseract_canvas, [](Rid widget, RPainter* painter, float width, float height, void* user) {
         static_cast<App*>(user)->tesseract_.paint(widget, painter, width, height);
+        static_cast<App*>(user)->paint_canvas_focus(widget, painter, width, height);
     }, this);
     Rwidget_set_event_callback(tesseract_canvas, [](Rid widget, const REvent* event, void* user) -> int {
         auto& app = *static_cast<App*>(user);
+        app.note_canvas_focus(widget, event);
         if (event->type == R_EVENT_MOUSE_DOWN && Rwidget_get_visibility(app.id("tesseract.inline.editor")) == R_VISIBLE) {
             app.finish_tesseract_text_edit(true);
         }
@@ -709,6 +703,7 @@ bool App::create() {
     }, this);
     Rtext_editor_set_live_markdown(id("note.editor"), R_TRUE);
     Rtab_view_set_changed_callback(id("wiki.tabs"), tab_changed, this);
+    setup_keyboard();
     Rwidget_set_event_callback(id("composer"), [](Rid editor, const REvent* event, void* user) -> int {
         auto& app = *static_cast<App*>(user);
         if (event->type == R_EVENT_FOCUS_GAINED || event->type == R_EVENT_FOCUS_LOST) app.update_composer_focus();
@@ -3954,6 +3949,13 @@ void App::refresh_send_button(bool tesseract) {
     shown = key;
     const char* name = tesseract ? "tesseract.send" : "run.send";
     const auto button = id(name);
+    {
+        // The toolkit's ring is the Focus colour, which the themes make the accent: on the accent
+        // fill it cannot be seen. This button's ring takes the text colour of the surface it is on.
+        float text[4];
+        Rwidget_get_color(id(tesseract ? "tesseract.composer.shell" : "composer.shell"), R_COLOR_TEXT, &text[0], &text[1], &text[2], &text[3]);
+        Rwidget_set_color(button, R_COLOR_FOCUS, text[0], text[1], text[2], 1.0f);
+    }
     const auto send_icon = id(tesseract ? "tesseract.send.icon" : "run.send.icon");
     const auto stop_icon = id(tesseract ? "tesseract.send.stop" : "run.send.stop");
     Rwidget_set_visibility(send_icon, state == 3 ? R_COLLAPSED : R_VISIBLE);
@@ -7101,6 +7103,25 @@ Rid App::add_catalog_row(Rid parent, const std::string& title, const std::string
         }
         app.catalog_dirty_ = true;
     }, this);
+    // Up and Down move along the rows, so the list is crossed without a Tab per row.
+    Rwidget_set_event_callback(button, [](Rid row, const REvent* event, void*) -> int {
+        if (event->type != R_EVENT_KEY_DOWN || (event->key != R_KEY_DOWN && event->key != R_KEY_UP)) return R_FALSE;
+        if (event->modifiers & (R_MOD_CTRL | R_MOD_ALT | R_MOD_SUPER | R_MOD_SHIFT)) return R_FALSE;
+        const auto list = Rwidget_get_parent(row);
+        const int count = Rwidget_get_child_count(list);
+        const int step = event->key == R_KEY_DOWN ? 1 : -1;
+        int at = 0;
+        while (at < count && Rwidget_get_child(list, at) != row) ++at;
+        // Category headings sit between the rows.
+        for (at += step; at >= 0 && at < count; at += step) {
+            if (Rwidget_get_type(Rwidget_get_child(list, at)) != R_WIDGET_BUTTON) continue;
+            Rwidget_focus(Rwidget_get_child(list, at));
+            break;
+        }
+        return R_TRUE;
+    }, this);
+    // Choosing a row rebuilds the list: the keyboard stays on the chosen row.
+    if (selected && catalog_refocus_ == parent) Rwidget_focus(button);
     return button;
 }
 
@@ -7112,6 +7133,8 @@ const App::SkillRow* App::selected_skill() const {
 // Both marketplace lists, grouped under category headings and filtered by their search fields.
 void App::refresh_catalog_lists() {
     catalog_dirty_ = false;
+    const auto focused = Rwindow_get_focused_widget(window_);
+    catalog_refocus_ = Rwidget_is_valid(focused) ? Rwidget_get_parent(focused) : R_INVALID_ID;
     update_agent_skills();
     const auto heading = [&](Rid parent, const std::string& text, bool first) {
         const auto label = Rwidget_add_child(parent, Rlabel_create(spaced_caps(text).c_str()));
@@ -7224,6 +7247,7 @@ void App::refresh_catalog_lists() {
                                                : "Open an agent in Definition to see its skills.")
             : skill_filter_ == 1 ? "This workspace has no skills yet. Add one from Catalog." : "The skill catalog was not found.");
     }
+    catalog_refocus_ = R_INVALID_ID;
     show_skill();
 }
 
@@ -8653,6 +8677,205 @@ void App::pump_keyboard() {
         }
         Rwidget_focus(id(direction > 0 ? first : last));
     }
+}
+
+void App::live_graph_selected(Rid graph, int node, void* user) {
+    auto& app = *static_cast<App*>(user);
+    if (node == 0) {
+        Rlabel_set_text(app.id("graph.selection"), "Select an agent to see its role and status");
+        return;
+    }
+    const auto content = Rnode_graph_get_node_content(graph, node);
+    const std::string title = Rnode_graph_get_node_title(graph, node);
+    const std::string status = Rwidget_is_valid(content) ? Rlabel_get_text(Rwidget_get_child(content, 0)) : "Mission";
+    Rlabel_set_text(app.id("graph.selection"), (title + "\n" + status).c_str());
+}
+
+namespace {
+const char* const editor_release_hint = "Tab now leaves the editor · type or click to keep editing";
+}
+
+void App::setup_keyboard() {
+    // Tab indents in these four; Escape, then Tab or Shift+Tab, leaves them.
+    static const char* leave = "Tab indents. Press Escape, then Tab or Shift+Tab, to leave the editor.";
+    for (const auto& [name, label] : {std::pair{"code.editor", "File editor"}, std::pair{"agent.editor", "Agent definition editor"},
+                                      std::pair{"endurance.yaml", "Endurance YAML editor"}, std::pair{"note.editor", "Note editor"}}) {
+        Rwidget_set_event_callback(id(name), editor_tab_key, this);
+        Rwidget_set_accessible_name(id(name), label);
+        Rwidget_set_accessible_description(id(name), leave);
+    }
+    // Short prompts: Tab always moves on, as it does in the chat composer.
+    for (const char* name : {"compare.prompt", "endurance.step.prompt"}) Rwidget_set_event_callback(id(name), editor_tab_key, this);
+    // The toolkit's tab strip takes neither the focus nor the keyboard: here it takes both.
+    for (const auto& [name, label] : {std::pair{"endurance.views", "Workflow views"}, std::pair{"agents.views", "Agent views"},
+                                      std::pair{"knowledge.tabs", "Knowledge views"}, std::pair{"wiki.tabs", "Note views"},
+                                      std::pair{"review.tabs", "Review views"}, std::pair{"checkpoint.content.tabs", "Code change views"},
+                                      std::pair{"proposal.views", "Proposal views"}, std::pair{"compare.a.tabs", "Side A views"},
+                                      std::pair{"compare.b.tabs", "Side B views"}}) {
+        Rwidget_set_focusable(id(name), R_TRUE);
+        Rwidget_set_event_callback(id(name), tab_strip_key, this);
+        Rwidget_set_accessible_name(id(name), label);
+        Rwidget_set_accessible_description(id(name), "Left and right arrows change the tab.");
+    }
+    // These are drawn without an outline, and the outline is where a list shows the focus.
+    for (const char* name : {"agents", "knowledge.results", "wiki", "endurance.run.list", "mission.list", "verification.results", "workspace.files"}) {
+        Rwidget_set_event_callback(id(name), list_focus_key, this);
+    }
+    for (const char* name : {"endurance.graph", "graph"}) Rwidget_set_event_callback(id(name), step_graph_key, this);
+    Rwidget_set_accessible_description(id("endurance.graph"), "Agent and approval steps. Page Down and Page Up select the next and previous step and open it in the inspector; arrows move the selected step; Delete removes it; Home frames the workflow. With the mouse, drag an output to an input to add a dependency.");
+    Rwidget_set_accessible_description(id("graph"), "Orchestrator and delegated missions. Page Down and Page Up select the next and previous agent; Home frames the complete lineage.");
+    // Fields named only by a placeholder, which a screen reader does not read once there is text.
+    for (const auto& [name, label] : {std::pair{"agent.search", "Search agents"}, std::pair{"catalog.agents.search", "Search agent templates"},
+                                      std::pair{"catalog.skills.search", "Search skills"}, std::pair{"notes.search", "Search notes"},
+                                      std::pair{"mission.title", "Isolated task"}, std::pair{"agents", "Agent definitions"},
+                                      std::pair{"mission.diff", "Mission diff"}, std::pair{"checkpoint.diff", "Task diff"},
+                                      std::pair{"verification.detail", "Check output"}, std::pair{"proposal.diff", "Proposed knowledge, as text"}}) {
+        Rwidget_set_accessible_name(id(name), label);
+    }
+}
+
+// Tab in a code, agent, YAML or note editor indents, so Escape releases the editor first: the next
+// Tab or Shift+Tab moves on, and typing or clicking takes the editor back. The toolkit moves the
+// focus itself (and draws the ring) when an editor does not want the Tab, which a read-only editor
+// does not: the editor is read-only for that one key.
+int App::editor_tab_key(Rid editor, const REvent* event, void* user) {
+    auto& app = *static_cast<App*>(user);
+    const auto keep = [&] {
+        if (app.editor_released_ != editor) return;
+        app.editor_released_ = R_INVALID_ID;
+        if (std::string(Rlabel_get_text(app.id("status"))) == editor_release_hint) app.set_status("");
+    };
+    const auto writable = [&] {
+        if (app.editor_tab_restore_ != editor) return;
+        app.editor_tab_restore_ = R_INVALID_ID;
+        Rtext_editor_set_read_only(editor, R_FALSE);
+    };
+    if (event->type == R_EVENT_FOCUS_LOST) writable();
+    if (event->type == R_EVENT_KEY_UP && event->key == R_KEY_TAB) writable();
+    if (event->type == R_EVENT_FOCUS_LOST || event->type == R_EVENT_MOUSE_DOWN || event->type == R_EVENT_TEXT) keep();
+    if (event->type != R_EVENT_KEY_DOWN || Rwindow_has_popup(app.window_)) return R_FALSE;
+    const bool plain = !(event->modifiers & (R_MOD_CTRL | R_MOD_ALT | R_MOD_SUPER));
+    const bool prompt = editor == app.id("compare.prompt") || editor == app.id("endurance.step.prompt");
+    if (event->key == R_KEY_TAB && plain) {
+        if (!prompt && app.editor_released_ != editor) return R_FALSE;
+        Rtext_editor_set_read_only(editor, R_TRUE);
+        app.editor_tab_restore_ = editor;
+        return R_FALSE;
+    }
+    if (event->key == R_KEY_ESCAPE && plain && !(event->modifiers & R_MOD_SHIFT) && !prompt) {
+        // A second Escape drops the focus, as Escape does everywhere else.
+        if (app.editor_released_ == editor) return R_FALSE;
+        app.editor_released_ = editor;
+        app.set_status(editor_release_hint);
+        return R_TRUE;
+    }
+    switch (event->key) {
+        case R_KEY_LEFT_SHIFT: case R_KEY_RIGHT_SHIFT: case R_KEY_LEFT_CTRL: case R_KEY_RIGHT_CTRL:
+        case R_KEY_LEFT_ALT: case R_KEY_RIGHT_ALT: case R_KEY_LEFT_SUPER: case R_KEY_RIGHT_SUPER:
+            break;
+        default:
+            keep();
+    }
+    return R_FALSE;
+}
+
+// Only a focus that Tab brought is drawn, as the toolkit does for its own widgets: not one a click
+// or opening the view gave. overlay_tab_ is set from the Tab press until the frame after it.
+void App::note_canvas_focus(Rid canvas, const REvent* event) {
+    const auto before = canvas_keyboard_focus_;
+    if (event->type == R_EVENT_FOCUS_GAINED && overlay_tab_ != 0) canvas_keyboard_focus_ = canvas;
+    else if ((event->type == R_EVENT_FOCUS_LOST || event->type == R_EVENT_MOUSE_DOWN) && canvas_keyboard_focus_ == canvas) canvas_keyboard_focus_ = R_INVALID_ID;
+    if (before != canvas_keyboard_focus_) Rwidget_invalidate(canvas);
+}
+
+void App::paint_canvas_focus(Rid canvas, RPainter* painter, float width, float height) {
+    if (canvas_keyboard_focus_ != canvas || !Rwidget_is_focused(canvas)) return;
+    float focus[4];
+    Rwidget_get_color(canvas, R_COLOR_FOCUS, &focus[0], &focus[1], &focus[2], &focus[3]);
+    Rdraw_rect_outline(painter, 0.0f, 0.0f, width, height, 10.0f, 2.0f, focus[0], focus[1], focus[2], focus[3]);
+}
+
+// A tab strip as one Tab stop: Left and Right change the tab, Home and End go to the first and
+// last. The toolkit draws no focus ring on a tab strip, so the active tab is filled with the Focus
+// colour while the keyboard is on it.
+int App::tab_strip_key(Rid tabs, const REvent* event, void* user) {
+    if (event->type == R_EVENT_MOUSE_DOWN || event->type == R_EVENT_FOCUS_LOST) {
+        Rwidget_clear_color(tabs, R_COLOR_TAB_ACTIVE);
+        return R_FALSE;
+    }
+    if (event->target != tabs) return R_FALSE;  // a key from a control inside the tab's page
+    // Only for a focus that Tab brought (overlay_tab_ is set while a Tab press is handled).
+    if (event->type == R_EVENT_FOCUS_GAINED && static_cast<App*>(user)->overlay_tab_ != 0) {
+        float focus[4];
+        Rwidget_get_color(tabs, R_COLOR_FOCUS, &focus[0], &focus[1], &focus[2], &focus[3]);
+        Rwidget_set_color(tabs, R_COLOR_TAB_ACTIVE, focus[0], focus[1], focus[2], focus[3] * 0.45f);
+        return R_FALSE;
+    }
+    if (event->type != R_EVENT_KEY_DOWN || (event->modifiers & (R_MOD_CTRL | R_MOD_ALT | R_MOD_SUPER | R_MOD_SHIFT))) return R_FALSE;
+    const int count = Rtab_view_get_tab_count(tabs);
+    const int at = Rtab_view_get_active(tabs);
+    int to = at;
+    if (event->key == R_KEY_LEFT) to = at - 1;
+    else if (event->key == R_KEY_RIGHT) to = at + 1;
+    else if (event->key == R_KEY_HOME) to = 0;
+    else if (event->key == R_KEY_END) to = count - 1;
+    else return R_FALSE;
+    to = std::clamp(to, 0, std::max(0, count - 1));
+    // show_tab tells the view's own listeners, as a click on the tab does.
+    if (to != at) Rtab_view_show_tab(tabs, Rtab_view_get_tab(tabs, to));
+    return R_TRUE;
+}
+
+// A list shows the focus on its outline. The lists here have none (BorderWidth 0 in the layout),
+// and the themes clear the file tree's Focus colour, so both are given back while focused.
+int App::list_focus_key(Rid list, const REvent* event, void*) {
+    if (event->type != R_EVENT_FOCUS_GAINED && event->type != R_EVENT_FOCUS_LOST) return R_FALSE;
+    const bool focused = event->type == R_EVENT_FOCUS_GAINED;
+    if (Rwidget_get_type(list) != R_WIDGET_TREE_VIEW) {
+        Rwidget_set_metric(list, R_METRIC_BORDER_WIDTH, focused ? 1.5f : 0.0f);
+    } else if (focused) {
+        float focus[4];
+        Rwidget_get_color(Rwidget_get_parent(list), R_COLOR_FOCUS, &focus[0], &focus[1], &focus[2], &focus[3]);
+        Rwidget_set_color(list, R_COLOR_FOCUS, focus[0], focus[1], focus[2], focus[3]);
+    } else {
+        Rwidget_clear_color(list, R_COLOR_FOCUS);
+    }
+    return R_FALSE;
+}
+
+// The toolkit's graph selects a node only with the mouse. Page Down and Page Up select the next and
+// previous one, which on the workflow canvas also opens the step in the inspector.
+int App::step_graph_key(Rid graph, const REvent* event, void* user) {
+    if (event->type != R_EVENT_KEY_DOWN || event->target != graph) return R_FALSE;
+    if (event->key != R_KEY_PAGE_DOWN && event->key != R_KEY_PAGE_UP) return R_FALSE;
+    if (event->modifiers & (R_MOD_CTRL | R_MOD_ALT | R_MOD_SUPER | R_MOD_SHIFT)) return R_FALSE;
+    auto& app = *static_cast<App*>(user);
+    const int direction = event->key == R_KEY_PAGE_DOWN ? 1 : -1;
+    const bool selected = Rnode_graph_get_selection_count(graph) > 0;
+    if (graph == app.id("endurance.graph")) {
+        const auto* workflow = app.current_endurance_workflow();
+        if (!workflow || workflow->steps.empty()) return R_TRUE;
+        const int count = static_cast<int>(workflow->steps.size());
+        const int to = !selected ? (direction > 0 ? 0 : count - 1) : std::clamp(app.endurance_step_index_ + direction, 0, count - 1);
+        const auto node = app.endurance_nodes_.find(workflow->steps[to].id);
+        if (node == app.endurance_nodes_.end()) return R_TRUE;
+        Rnode_graph_select_node(graph, node->second, R_FALSE);
+        app.select_endurance_step(to);
+        app.show_context(4);
+        return R_TRUE;
+    }
+    const int count = Rnode_graph_get_node_count(graph);
+    if (count == 0) return R_TRUE;
+    int at = -1;
+    if (selected) {
+        const int current = Rnode_graph_get_selected_node(graph, 0);
+        for (int index = 0; index < count; ++index) if (Rnode_graph_get_node(graph, index) == current) at = index;
+    }
+    const int to = at < 0 ? (direction > 0 ? 0 : count - 1) : std::clamp(at + direction, 0, count - 1);
+    const int node = Rnode_graph_get_node(graph, to);
+    Rnode_graph_select_node(graph, node, R_FALSE);
+    live_graph_selected(graph, node, user);
+    return R_TRUE;
 }
 
 void App::frame(double delta, void* user) {
