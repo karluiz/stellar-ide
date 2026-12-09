@@ -61,6 +61,20 @@ struct DiffStats {
 DiffStats compare_diff_stats(const std::string& patch);
 bool compare_side_finished(const std::string& status);
 
+// Copy shown in Compare without the UI (footer, headings, history, side stats).
+struct CompareSideView {
+    std::string heading;
+    bool heading_danger = false;
+    std::string stats;
+    std::string error;
+};
+
+CompareSideView compare_side_view(const CompareRun& run, int side_index, std::int64_t now_seconds);
+std::string compare_footer_message(const CompareRun* run, bool busy);
+std::string compare_history_state(const CompareRun& run);
+std::string compare_side_output_text(const CompareSide& side);
+bool compare_side_can_review(const CompareRun& run, int side_index);
+
 // Comparisons persist as .stellar/compare/<id>.json; the newest 50 are kept.
 class CompareStore {
 public:

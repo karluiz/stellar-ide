@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
+#include <ctime>
 #include <stdexcept>
 
 namespace stellar {
@@ -93,6 +95,162 @@ DiffStats compare_diff_stats(const std::string& patch) {
 
 bool compare_side_finished(const std::string& status) {
     return status == "completed" || status == "failed" || status == "stopped";
+}
+
+namespace {
+
+bool side_completed(const CompareSide& side) { return side.status == "completed"; }
+
+bool side_terminal_failure(const CompareSide& side) {
+    return side.status == "failed" || side.status == "stopped";
+}
+
+bool side_could_not_start(const CompareSide& side) {
+    return side.status == "failed" && side.tool_calls == 0 && side.output.empty() && side.input_tokens == 0 &&
+           side.output_tokens == 0;
+}
+
+std::string format_duration(std::int64_t seconds) {
+    if (seconds < 0) seconds = 0;
+    if (seconds < 60) return std::to_string(seconds) + "s";
+    return std::to_string(seconds / 60) + "m " + std::to_string(seconds % 60) + "s";
+}
+
+std::string format_money(double usd) {
+    char buffer[32];
+    std::snprintf(buffer, sizeof buffer, usd < 0.01 ? "$%.4f" : "$%.2f", usd);
+    return buffer;
+}
+
+std::string format_compact(std::uint64_t value) {
+    char buffer[32];
+    if (value >= 1'000'000) std::snprintf(buffer, sizeof buffer, "%.1fM", static_cast<double>(value) / 1e6);
+    else if (value >= 1'000) std::snprintf(buffer, sizeof buffer, "%.1fk", static_cast<double>(value) / 1e3);
+    else std::snprintf(buffer, sizeof buffer, "%llu", static_cast<unsigned long long>(value));
+    return buffer;
+}
+
+std::string format_short_date(std::int64_t seconds) {
+    const auto time = static_cast<std::time_t>(seconds);
+    std::tm local{};
+    localtime_r(&time, &local);
+    char buffer[32];
+    std::strftime(buffer, sizeof buffer, "%b %d %H:%M", &local);
+    return buffer;
+}
+
+std::string side_outcome_phrase(const CompareSide& side, const char* letter) {
+    const std::string name = letter;
+    if (side.status == "completed") {
+        if (side.files == 0 && side.additions == 0 && side.deletions == 0) return name + " finished with no file changes";
+        return name + " finished";
+    }
+    if (side.status == "stopped") return name + " was stopped";
+    if (side_could_not_start(side)) return name + " could not start";
+    if (side.status == "failed") return name + " failed";
+    return name + " did not finish";
+}
+
+std::string bounded_one_line(std::string text, std::size_t limit) {
+    std::replace(text.begin(), text.end(), '\n', ' ');
+    std::replace(text.begin(), text.end(), '\r', ' ');
+    if (text.size() > limit) text = text.substr(0, limit) + "…";
+    return text;
+}
+
+} // namespace
+
+CompareSideView compare_side_view(const CompareRun& run, int side_index, std::int64_t now_seconds) {
+    CompareSideView view;
+    const auto& side = run.sides[side_index];
+    if (run.status == "decided") {
+        view.heading = run.winner == side_index ? "Kept" : "Discarded";
+        view.heading_danger = false;
+    } else if (run.status == "discarded") {
+        view.heading = "Discarded";
+    } else if (side.status == "running") {
+        view.heading = "Running";
+    } else if (side.status == "completed") {
+        view.heading = "Finished";
+    } else if (side.status == "failed") {
+        view.heading = "Failed";
+        view.heading_danger = true;
+    } else if (side.status == "stopped") {
+        view.heading = "Stopped";
+        view.heading_danger = true;
+    }
+
+    if (side_completed(side)) {
+        view.stats = std::to_string(side.files) + (side.files == 1 ? " file" : " files") + " · +" + std::to_string(side.additions) +
+                       " −" + std::to_string(side.deletions) + " · ";
+        view.stats += side.cost_usd >= 0.0 ? format_money(side.cost_usd) : "cost not reported";
+        view.stats += " · " + format_compact(side.input_tokens) + " in / " + format_compact(side.output_tokens) + " out";
+        view.stats += " · " + std::to_string(side.tool_calls) + (side.tool_calls == 1 ? " tool call" : " tool calls");
+        if (side.finished_at > 0) view.stats += " · " + format_duration(side.finished_at - side.started_at);
+    }
+    if (!side.error.empty() && side_terminal_failure(side)) view.error = bounded_one_line(side.error, 160);
+    (void)now_seconds;
+    return view;
+}
+
+std::string compare_footer_message(const CompareRun* run, bool busy) {
+    if (!run) return "Nothing reaches your workspace until you keep one side.";
+    if (busy) return "Both agents work in separate worktrees · your workspace is untouched until you keep one.";
+    if (run->status == "decided") {
+        return std::string("Kept ") + (run->winner == 0 ? "A" : "B") + " · applied to the workspace on " +
+               format_short_date(run->decided_at) + ".";
+    }
+    if (run->status == "discarded") return "Both sides were discarded.";
+    if (run->status != "ready") return "Both sides were discarded.";
+
+    const auto& a = run->sides[0];
+    const auto& b = run->sides[1];
+    const bool a_ok = side_completed(a);
+    const bool b_ok = side_completed(b);
+    if (a_ok && b_ok) {
+        std::string footer = "Both finished · ";
+        if (a.cost_usd >= 0.0 && b.cost_usd >= 0.0) {
+            footer += std::string(a.cost_usd <= b.cost_usd ? "A" : "B") + " was cheaper · ";
+        }
+        if (a.finished_at > 0 && b.finished_at > 0) {
+            const auto a_seconds = a.finished_at - a.started_at;
+            const auto b_seconds = b.finished_at - b.started_at;
+            if (a_seconds != b_seconds) footer += std::string(a_seconds < b_seconds ? "A" : "B") + " was faster · ";
+        }
+        footer += "keep one to apply it.";
+        return footer;
+    }
+    if (a_ok && !b_ok) {
+        return side_outcome_phrase(a, "A") + " · " + side_outcome_phrase(b, "B") + ". Keep A or discard both.";
+    }
+    if (!a_ok && b_ok) {
+        return side_outcome_phrase(a, "A") + " · " + side_outcome_phrase(b, "B") + ". Keep B or discard both.";
+    }
+    return side_outcome_phrase(a, "A") + " · " + side_outcome_phrase(b, "B") + ". Discard both.";
+}
+
+std::string compare_history_state(const CompareRun& run) {
+    if (run.status == "running") return "running";
+    if (run.status == "decided" && run.winner >= 0) return std::string("kept ") + (run.winner == 0 ? "A" : "B");
+    if (run.status == "discarded") return "discarded";
+    const bool a_ok = side_completed(run.sides[0]);
+    const bool b_ok = side_completed(run.sides[1]);
+    if (a_ok && b_ok) return "ready";
+    if (a_ok != b_ok) return "one side failed";
+    if (side_terminal_failure(run.sides[0]) && side_terminal_failure(run.sides[1])) return "failed";
+    return "ready";
+}
+
+std::string compare_side_output_text(const CompareSide& side) {
+    if (!side.output.empty()) return side.output;
+    if (side_terminal_failure(side)) {
+        return side.error.empty() ? "This side did not produce an answer." : side.error;
+    }
+    return "";
+}
+
+bool compare_side_can_review(const CompareRun& run, int side_index) {
+    return run.status == "ready" && side_completed(run.sides[side_index]);
 }
 
 CompareStore::CompareStore(fs::path workspace_root) : root_(std::move(workspace_root) / ".stellar" / "compare") {}

@@ -139,6 +139,7 @@ private:
     std::array<std::string, 2> compare_output_shown_;
     std::array<std::string, 2> compare_diff_shown_;
     std::string compare_shown_id_;
+    std::string compare_history_key_;
     bool loading_compare_ = false;
     void refresh_compare();
     void refresh_compare_history();
