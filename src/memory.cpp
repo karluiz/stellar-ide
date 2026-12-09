@@ -130,8 +130,11 @@ CanvasPalette canvas_palette(Rid widget, bool glass) {
     const auto surface = surface_color(widget, glass);
     const auto accent = color(widget, R_COLOR_ACCENT);
     const auto border = color(widget, R_COLOR_BORDER);
-    const float tint = glass ? 0.22f : 0.08f;
-    const float ground_dark = glass ? 0.11f : 0.15f;
+    // A light surface is barely darkened, or the canvas reads as a grey slab on a white window; on glass
+    // the ground sits clearly below the tinted surface around it, as the editors do.
+    const bool light = surface.r * 0.2126f + surface.g * 0.7152f + surface.b * 0.0722f > 0.5f;
+    const float tint = glass ? 0.14f : light ? 0.04f : 0.08f;
+    const float ground_dark = glass ? 0.45f : light ? 0.03f : 0.15f;
     const auto tinted = mix(surface, accent, tint);
     const auto ground = mix(tinted, Color{0.0f, 0.0f, 0.0f, 1.0f}, ground_dark);
     const auto card = mix(mix(surface, accent, tint * 0.9f), Color{1.0f, 1.0f, 1.0f, 1.0f}, glass ? 0.04f : 0.07f);
