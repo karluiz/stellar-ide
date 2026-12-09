@@ -4164,6 +4164,8 @@ void App::refresh_activity_panel() {
     const bool running = lead_process_->running() || wiki_process_->running();
     Rwidget_set_visibility(id("activity.action"), running ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("activity.empty"), running && subagent_nodes_.empty() ? R_VISIBLE : R_COLLAPSED);
+    // The divider separates the receipt from delegation; with neither a hint nor rows below it, it would close on nothing.
+    Rwidget_set_visibility(id("activity.divider"), running || !subagent_nodes_.empty() ? R_VISIBLE : R_COLLAPSED);
 }
 
 std::string App::proposal_inspector_summary() const {
@@ -8529,6 +8531,8 @@ void App::frame(double delta, void* user) {
     app.pump_recovery();
     app.pump_palette();
     app.pump_keyboard();
+    // A process can still report running when its last event is handled; settle the panel once it has exited.
+    app.refresh_activity_panel();
     app.pump_verification();
     if (app.active_view(app.id("center.tabs")) == 5) {
         if (app.tesseract_.reload_if_changed()) Rwidget_invalidate(app.id("tesseract.canvas"));

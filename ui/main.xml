@@ -920,7 +920,7 @@
                                             <Label Name="run.receipt.duration" Text="—" Class="data" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true"/>
                                         </HBox>
                                         <HBox Spacing="8">
-                                            <Label Text="Input (incl. cache)" Class="muted" TextSize="11" MinWidth="76" Wrap="true"/>
+                                            <Label Text="Input" Class="muted" TextSize="11" MinWidth="76" Wrap="true" Tooltip="Input tokens, including cached ones"/>
                                             <Label Name="run.receipt.input" Text="—" Class="data" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true"/>
                                         </HBox>
                                         <HBox Spacing="8">
@@ -932,7 +932,7 @@
                                             <Label Name="run.receipt.cost" Text="—" Class="data" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true"/>
                                         </HBox>
                                     </VBox>
-                                    <Separator/>
+                                    <Separator Name="activity.divider" Visibility="Collapsed"/>
                                     <Label Name="graph.summary" Text="Lineage · no subagents" Class="section" TextSize="11" Visibility="Collapsed"/>
                                     <Label Name="activity.empty" Text="Delegated work appears here." Class="muted" TextSize="11" Wrap="true"/>
                                     <VBox Name="activity.rows" Spacing="10"/>
