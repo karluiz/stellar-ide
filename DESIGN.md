@@ -258,7 +258,7 @@ Navigation, conversation, and live delegation share one working screen without e
 
 ## Colors
 
-Earth Dark draws its identity from ocean and forest. Its grounds are near-neutral dark with only a slight green cast; the green accent is reserved for the primary action, focus and the active state, and borders and secondary text are quiet green-tinted greys. Each planet uses its own accent for action while preserving readable, palette-matched neutral surfaces.
+Earth Dark draws its identity from ocean and forest. Its grounds are dark with a quiet green tint; the green accent is reserved for the primary action, focus and the active state, and borders and secondary text are quiet green-tinted greys. Each planet uses its own accent for action over readable surfaces tinted toward its own hue in Dark and Glass.
 
 ### Primary
 - **Planet Accent** (`accent`): Primary commitments, keyboard focus, active-tab indicators, lead and subagent activity, proposal emphasis, and graph identity. Primary buttons pair it with **Primary Action Ink** (`accent-text`) for readable contrast.
@@ -285,17 +285,17 @@ Earth Dark draws its identity from ocean and forest. Its grounds are near-neutra
 
 Tool headers and Activity share one stronger, planet-specific border treatment. The three structural Settings groups instead remove their outer frames while retaining section-header backgrounds with 10px rounded corners.
 
-**The Planet Signal Rule.** Each planet's accent marks action, focus, links, or live execution. Palette-matched neutral values carry the workspace itself; never fill empty regions with the accent or use it as general decoration.
+**The Planet Signal Rule.** Each planet's accent marks action, focus, links, or live execution. Quiet family-tinted values carry the workspace itself; never fill empty regions with the accent or use it as general decoration.
 
 ### Appearance families and variants
 
 Five Interstellar appearance families provide fifteen variants. Earth Dark is the default and Earth appears first in the shared gallery, followed by Miller, Mann, Edmunds, and Gargantua. Ledger and High Contrast themes are disabled: their files are not loaded, their CLI aliases are rejected, and `select_theme` accepts only planet variants.
 
-- **12 / 13 / 14 — Earth Dark / Light / Glass** (`earth-planet.xml`, `earth-planet-light.xml`, `earth-planet-glass.xml`): near-neutral dark, near-neutral light, or frosted near-neutral surfaces with a slight green cast (the green accent reserved for the primary action, focus and the active state) with ocean-blue links and green commitments.
-- **3 / 8 / 15 — Miller's Planet Dark / Light / Glass** (`miller-planet.xml`, `miller-planet-light.xml`, `miller-planet-glass.xml`): near-neutral dark, near-neutral light, or frosted near-neutral surfaces with a slight cyan cast, the cyan accent reserved for the primary action, focus and the active state, and blue links.
-- **9 / 4 / 16 — Mann's Planet Dark / Light / Glass** (`mann-planet-dark.xml`, `mann-planet.xml`, `mann-planet-glass.xml`): near-neutral surfaces with a slight blue cast, the glacial-blue accent reserved the same way, and cyan links.
-- **10 / 5 / 17 — Edmunds' Planet Dark / Light / Glass** (`edmunds-planet-dark.xml`, `edmunds-planet.xml`, `edmunds-planet-glass.xml`): near-neutral surfaces with a slight umber cast, the earthen accent reserved the same way, and teal links.
-- **6 / 11 / 18 — Gargantua Dark / Light / Glass** (`gargantua.xml`, `gargantua-light.xml`, `gargantua-glass.xml`): near-neutral surfaces with a slight amber cast, the amber accent reserved the same way, and a yellow Warning distinct from it.
+- **12 / 13 / 14 — Earth Dark / Light / Glass** (`earth-planet.xml`, `earth-planet-light.xml`, `earth-planet-glass.xml`): quietly green-tinted dark, near-neutral light, or frosted green-tinted surfaces (the green accent reserved for the primary action, focus and the active state) with ocean-blue links and green commitments.
+- **3 / 8 / 15 — Miller's Planet Dark / Light / Glass** (`miller-planet.xml`, `miller-planet-light.xml`, `miller-planet-glass.xml`): cyan-tinted dark, near-neutral light, or frosted cyan-tinted surfaces, the cyan accent reserved for the primary action, focus and the active state, and blue links.
+- **9 / 4 / 16 — Mann's Planet Dark / Light / Glass** (`mann-planet-dark.xml`, `mann-planet.xml`, `mann-planet-glass.xml`): glacial-blue-tinted surfaces in Dark and Glass (near-neutral in Light), the glacial-blue accent reserved the same way, and cyan links.
+- **10 / 5 / 17 — Edmunds' Planet Dark / Light / Glass** (`edmunds-planet-dark.xml`, `edmunds-planet.xml`, `edmunds-planet-glass.xml`): umber-tinted surfaces in Dark and Glass (near-neutral in Light), the earthen accent reserved the same way, and teal links.
+- **6 / 11 / 18 — Gargantua Dark / Light / Glass** (`gargantua.xml`, `gargantua-light.xml`, `gargantua-glass.xml`): amber-tinted surfaces in Dark and Glass (near-neutral in Light), the amber accent reserved the same way, and a yellow Warning distinct from it.
 
 The existing internal indices remain stable for the original variants; Glass uses 14–18. `appearance.toggle` switches partners 12↔13, 3↔8, 9↔4, 10↔5, and 6↔11; from Glass it opens the corresponding Light variant (14→13, 15→8, 16→4, 17→5, 18→11). The unified header action shows a sun in dark or glass mode and a moon in light mode, with tooltip and accessible name updated to the destination mode. Settings provides the same paired action and opens the shared five-world gallery instead of maintaining a separate theme ComboBox or duplicate preview cards.
 
@@ -345,7 +345,7 @@ Both sidebars fold independently with `Ctrl+B` and `Ctrl+Shift+B`. Above 150% in
 
 ## Elevation & Depth
 
-Structural depth comes from adjacent neutral values, one-pixel rules, inset fields, and generous black negative space. Ordinary transcript content, tabs, lists, settings groups, and editors have no ambient shadows. The composer, tool headers, and Activity tools appear floating because their rounded silhouettes and stronger borders contrast with the square workspace, not because of decorative shadow or glow. The world selector uses a full-window fade and deck motion instead of a floating shadowed panel.
+Structural depth comes from adjacent family-tinted values, one-pixel rules, inset fields, and generous black negative space. Ordinary transcript content, tabs, lists, settings groups, and editors have no ambient shadows. The composer, tool headers, and Activity tools appear floating because their rounded silhouettes and stronger borders contrast with the square workspace, not because of decorative shadow or glow. The world selector uses a full-window fade and deck motion instead of a floating shadowed panel.
 
 The native read-only graph remains the bounded exception: nodes may use resting separation, spring-driven hover/selection lift, and a running halo. These effects communicate execution state and remain inside the graph.
 

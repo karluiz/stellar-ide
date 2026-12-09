@@ -5806,6 +5806,10 @@ void App::schedule_watch() {
 }
 
 void App::pump_verification() {
+    if (git_init_running_ && git_init_future_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        git_init_running_ = false;
+        finish_initialize_git(git_init_future_.get());
+    }
     if (verification_rerun_running_ && rerun_future_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
         const auto result = rerun_future_.get();
         verification_rerun_running_ = false;
@@ -6603,11 +6607,28 @@ void App::refresh_missions() {
 // "Initialize Git here" in the empty state of Compare and Worktrees. Both need a repository with a
 // first commit, since a worktree starts from one; on success the view it was pressed in goes to work.
 void App::initialize_git(bool from_compare) {
-    const auto error_label = id(from_compare ? "compare.nogit.error" : "mission.nogit.error");
-    try {
-        initialize_repository(workspace_.root());
-    } catch (const std::exception& error) {
-        Rlabel_set_text(error_label, error.what());
+    if (git_init_running_) return;
+    git_init_running_ = true;
+    git_init_from_compare_ = from_compare;
+    for (const char* name : {"compare.nogit.init", "mission.nogit.init"}) set_action_enabled(name, false);
+    Rwidget_set_visibility(id(from_compare ? "compare.nogit.error" : "mission.nogit.error"), R_COLLAPSED);
+    set_status("Creating the Git repository…");
+    git_init_future_ = std::async(std::launch::async, [root = workspace_.root()]() -> std::string {
+        try {
+            initialize_repository(root);
+        } catch (const std::exception& error) {
+            return error.what();
+        }
+        return {};
+    });
+}
+
+void App::finish_initialize_git(const std::string& error) {
+    const bool from_compare = git_init_from_compare_;
+    for (const char* name : {"compare.nogit.init", "mission.nogit.init"}) set_action_enabled(name, true);
+    if (!error.empty()) {
+        const auto error_label = id(from_compare ? "compare.nogit.error" : "mission.nogit.error");
+        Rlabel_set_text(error_label, error.c_str());
         set_label_danger(error_label, true);
         Rwidget_set_visibility(error_label, R_VISIBLE);
         set_status("Git repository not created");

@@ -447,6 +447,11 @@ private:
     std::vector<std::string> checkpoint_rows_;
     std::vector<VerificationCheck> active_checks_;
     std::future<VerificationCheck> rerun_future_;
+    // "Initialize Git here" runs off the interface thread: git add walks the whole folder.
+    std::future<std::string> git_init_future_;
+    bool git_init_running_ = false;
+    bool git_init_from_compare_ = false;
+    void finish_initialize_git(const std::string& error);
     bool verification_rerun_running_ = false;
     bool watch_checks_ = false;
     bool vector_recall_ = true;
