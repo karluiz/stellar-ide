@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <fstream>
 #include <initializer_list>
+#include <string>
 
 namespace stellar {
 namespace {
@@ -80,12 +81,26 @@ ThemePreviewPalette read_palette(const std::filesystem::path& path) {
         if (!parent.empty()) palette = read_palette(path.parent_path() / parent);
     }
     static const char* color_keys[] = {
-        "Window", "Panel", "Input", "Text", "TextDisabled", "Border", "Control", "Selection",
-        "Header", "TabActive", "Accent", "AccentText", "Link"
+        "Window", "Panel", "Input", "Text", "TextDisabled", "TextPlaceholder", "Border", "Control", "ControlHovered",
+        "ControlBorder", "Selection", "Header", "TabActive", "Accent", "AccentText", "Link"
     };
     for (const auto* key : color_keys) {
         const auto value = xml_attribute(key == std::string("Accent") || key == std::string("AccentText") ? root : colors, key);
         if (!value.empty()) palette[key] = hex_color(value);
+    }
+    // The chrome of the app takes its grounds from class styles, not from the plain roles: the rail is "surface",
+    // the centre "workspace", and so on. A fully transparent value (a glass theme showing its wallpaper) is skipped,
+    // so the preview keeps the opaque colour of the base theme.
+    static const struct { const char* key; const char* style; const char* attribute; } style_keys[] = {
+        {"HeaderBar", "<Style Widget=\"HeaderBar\"", "Header"}, {"Rail", "<Style Class=\"surface\"", "Panel"},
+        {"Workspace", "<Style Class=\"workspace\"", "Window"}, {"StatusBar", "<Style Class=\"statusbar\"", "Panel"},
+        {"Composer", "<Style Class=\"composer\"", "Panel"}, {"ComposerBorder", "<Style Class=\"composer\"", "Border"},
+        {"Activity", "<Style Class=\"activity\"", "Panel"}, {"Muted", "<Style Widget=\"Label\" Class=\"muted\"", "Text"}
+    };
+    for (const auto& item : style_keys) {
+        const auto value = xml_attribute(xml_tag(xml, item.style), item.attribute);
+        if (value.size() == 9 && value.compare(7, 2, "00") == 0) continue;
+        if (!value.empty()) palette[item.key] = hex_color(value);
     }
     return palette;
 }
@@ -341,21 +356,33 @@ void paint_scene(RPainter* painter, int index, float x, float y, float width, fl
     paint_planet(painter, index, x + width * 0.5f, y + height * 0.53f - hover * 2.0f, radius, time, texture, shader, false);
 }
 
+// A small picture of the app as it is: header with the workspace tab and run state, the rail with its Work and
+// Workspace groups and recent chats, and a chat with a user bubble, the work activity row, an answer and the composer.
 void paint_workspace(RPainter* painter, int index, const ThemePreviewPalette& palette,
                      float x, float y, float width, float height, float time, Rid texture, Rid shader, bool animate) {
     const bool glass = (index >= 14 && index <= 18) || index == 21;
+    const auto has = [&](const char* key) { return palette.find(key) != palette.end(); };
     const auto window = palette_color(palette, "Window", 0x071411);
     const auto panel = palette_color(palette, "Panel", 0x0D211C);
     const auto input = palette_color(palette, "Input", 0x123028);
     const auto text = palette_color(palette, "Text", 0xEAF5EF);
-    const auto muted = palette_color(palette, "TextDisabled", 0x9AB8AA);
+    const auto disabled = palette_color(palette, "TextDisabled", 0x9AB8AA);
+    const auto muted = has("Muted") ? palette_color(palette, "Muted", 0) : disabled;
+    const auto placeholder = has("TextPlaceholder") ? palette_color(palette, "TextPlaceholder", 0) : disabled;
     const auto border = palette_color(palette, "Border", 0x31594A);
     const auto control = palette_color(palette, "Control", 0x15372C);
+    const auto control_hovered = has("ControlHovered") ? palette_color(palette, "ControlHovered", 0) : control;
+    const auto control_border = has("ControlBorder") ? palette_color(palette, "ControlBorder", 0) : border;
     const auto selection = palette_color(palette, "Selection", 0x1D5543);
     const auto accent = palette_color(palette, "Accent", 0x70D6B0);
-    const auto accent_text = palette_color(palette, "AccentText", 0x071411);
-    const auto header = palette_color(palette, "Header", 0x102A22);
     const auto link = palette_color(palette, "Link", 0x8FD8E8);
+    const auto header = has("HeaderBar") ? palette_color(palette, "HeaderBar", 0) : palette_color(palette, "Header", 0x102A22);
+    const auto status = has("StatusBar") ? palette_color(palette, "StatusBar", 0) : header;
+    const auto rail = has("Rail") ? palette_color(palette, "Rail", 0) : panel;
+    const auto ground = has("Workspace") ? palette_color(palette, "Workspace", 0) : window;
+    const auto composer = has("Composer") ? palette_color(palette, "Composer", 0) : input;
+    const auto composer_border = has("ComposerBorder") ? palette_color(palette, "ComposerBorder", 0) : control_border;
+    const auto activity = has("Activity") ? palette_color(palette, "Activity", 0) : panel;
     const auto rect = [&](float rx, float ry, float rw, float rh, float radius, Color color) {
         Rdraw_rect(painter, rx, ry, rw, rh, radius, color.r, color.g, color.b, color.a);
     };
@@ -369,22 +396,24 @@ void paint_workspace(RPainter* painter, int index, const ThemePreviewPalette& pa
     const auto label = [&](float lx, float ly, float size, const char* value, Color color) {
         Rdraw_text(painter, R_INVALID_ID, size, lx, ly, value, color.r, color.g, color.b, color.a);
     };
+    const auto text_width = [&](float size, const char* value) {
+        float measured = 0.0f, line = 0.0f;
+        Rfont_measure_text(R_INVALID_ID, size, value, &measured, &line);
+        return measured;
+    };
     const float tiny = std::clamp(height * 0.017f, 5.0f, 9.0f);
     const float small = std::clamp(height * 0.021f, 6.5f, 10.5f);
     const float body = std::clamp(height * 0.025f, 7.5f, 12.0f);
-    const float title = std::clamp(height * 0.030f, 9.0f, 14.0f);
-    const float header_height = height * 0.12f;
-    const float tabs_height = height * 0.072f;
+    const float header_height = height * 0.088f;
     const float status_height = height * 0.055f;
-    const float content_y = y + header_height + tabs_height;
-    const float content_height = height - header_height - tabs_height - status_height;
-    const float left_width = width * 0.205f;
-    const float right_width = width * 0.235f;
+    const float content_y = y + header_height;
+    const float content_height = height - header_height - status_height;
+    const float left_width = width * 0.19f;
     const float center_x = x + left_width;
-    const float center_width = width - left_width - right_width;
-    const float right_x = x + width - right_width;
+    const float center_width = width - left_width;
 
     rect(x, y, width, height, 0.0f, window);
+    if (!glass) rect(center_x, content_y, center_width, content_height, 0.0f, ground);
     if (glass) {
         for (int step = 14; step >= 1; --step) {
             const float fraction = static_cast<float>(step) / 14.0f;
@@ -395,64 +424,88 @@ void paint_workspace(RPainter* painter, int index, const ThemePreviewPalette& pa
         }
     }
     rect(x, y, width, header_height, 0.0f, header);
-    rect(x, y + header_height, left_width, height - header_height - status_height, 0.0f,
-         {panel.r, panel.g, panel.b, glass ? 0.84f : 1.0f});
-    rect(right_x, y + header_height, right_width, height - header_height - status_height, 0.0f,
-         {panel.r, panel.g, panel.b, glass ? 0.84f : 1.0f});
-    rect(x, y + height - status_height, width, status_height, 0.0f, header);
-    line(painter, x, y + header_height, x + width, y + header_height, 1.0f, border);
-    line(painter, center_x, y + header_height, center_x, y + height - status_height, 1.0f, border);
-    line(painter, right_x, y + header_height, right_x, y + height - status_height, 1.0f, border);
+    rect(x, content_y, left_width, content_height, 0.0f, {rail.r, rail.g, rail.b, glass ? 0.84f : 1.0f});
+    rect(x, y + height - status_height, width, status_height, 0.0f, status);
     line(painter, x, content_y, x + width, content_y, 1.0f, border);
+    line(painter, center_x, content_y, center_x, y + height - status_height, 1.0f, border);
     line(painter, x, y + height - status_height, x + width, y + height - status_height, 1.0f, border);
 
-    label(x + width * 0.026f, y + header_height * 0.34f, title, "STELLAR", text);
-    label(x + width * 0.115f, y + header_height * 0.39f, small, "Open", muted);
-    label(x + width * 0.165f, y + header_height * 0.39f, small, "New chat", muted);
-    label(x + width * 0.90f, y + header_height * 0.39f, tiny, "READY", muted);
-    label(center_x + center_width * 0.055f, y + header_height + tabs_height * 0.29f, small, "Agent", text);
-    label(center_x + center_width * 0.18f, y + header_height + tabs_height * 0.29f, small, "Editor", muted);
-    label(center_x + center_width * 0.31f, y + header_height + tabs_height * 0.29f, small, "Missions", muted);
-    label(center_x + center_width * 0.47f, y + header_height + tabs_height * 0.29f, small, "More", muted);
-    rect(center_x + center_width * 0.052f, content_y - 2.0f, center_width * 0.09f, 2.0f, 0.0f, accent);
-    label(right_x + right_width * 0.08f, y + header_height + tabs_height * 0.29f, small, "Activity", text);
-    label(right_x + right_width * 0.36f, y + header_height + tabs_height * 0.29f, small, "Wiki", muted);
-    label(right_x + right_width * 0.54f, y + header_height + tabs_height * 0.29f, small, "Knowledge", muted);
-    rect(right_x + right_width * 0.075f, content_y - 2.0f, right_width * 0.22f, 2.0f, 0.0f, accent);
+    // Header: STELLAR, the workspace tab, the chat's title and the run state; New chat and Activity on the right.
+    const float header_text_y = y + (header_height - small) * 0.42f;
+    label(x + width * 0.024f, header_text_y, small, "STELLAR", text);
+    const float tab_x = x + width * 0.024f + text_width(small, "STELLAR") + width * 0.018f;
+    const float tab_width = text_width(small, "endurance") + width * 0.024f;
+    const float tab_height = header_height * 0.56f;
+    rect(tab_x, y + (header_height - tab_height) * 0.5f, tab_width, tab_height, tab_height * 0.26f, control);
+    outline(tab_x, y + (header_height - tab_height) * 0.5f, tab_width, tab_height, tab_height * 0.26f, control_border);
+    label(tab_x + width * 0.012f, header_text_y, small, "endurance", text);
+    const float title_x = tab_x + tab_width + width * 0.014f;
+    label(title_x, header_text_y, small, "+", text);
+    label(title_x + width * 0.030f, header_text_y, small, "Memory universe", muted);
+    label(title_x + width * 0.030f + text_width(small, "Memory universe") + width * 0.016f,
+          header_text_y + (small - tiny) * 0.6f, tiny, "COMPLETE", muted);
+    const float actions_x = x + width * 0.976f - text_width(small, "Activity");
+    label(actions_x, header_text_y, small, "Activity", text);
+    label(actions_x - width * 0.024f - text_width(small, "New chat"), header_text_y, small, "New chat", text);
 
-    const float search_x = x + left_width * 0.08f;
-    const float search_y = y + header_height + tabs_height * 0.24f;
-    rect(search_x, search_y, left_width * 0.84f, tabs_height * 0.56f, tabs_height * 0.18f, input);
-    circle(painter, search_x + left_width * 0.08f, search_y + tabs_height * 0.27f, tiny * 0.42f, muted);
-    label(search_x + left_width * 0.16f, search_y + tabs_height * 0.10f, small, "Search…", muted);
-    label(x + left_width * 0.07f, y + header_height + tabs_height * 1.13f, small, "Chats", text);
-    label(x + left_width * 0.34f, y + header_height + tabs_height * 1.13f, small, "Files", muted);
-    label(x + left_width * 0.57f, y + header_height + tabs_height * 1.13f, small, "Agents", muted);
-    label(x + left_width * 0.82f, y + header_height + tabs_height * 1.13f, small, "Wiki", muted);
-    rect(x + left_width * 0.06f, content_y - 2.0f, left_width * 0.21f, 2.0f, 0.0f, accent);
-    label(x + left_width * 0.09f, content_y + content_height * 0.050f, tiny, "Conversations", muted);
-    const float thread_y = content_y + content_height * 0.12f;
-    rect(x + left_width * 0.055f, thread_y, left_width * 0.89f, content_height * 0.075f, height * 0.008f, selection);
-    circle(painter, x + left_width * 0.12f, thread_y + content_height * 0.036f, tiny * 0.38f, accent);
-    label(x + left_width * 0.18f, thread_y + content_height * 0.022f, small, "Memory universe", text);
-    label(x + left_width * 0.10f, thread_y + content_height * 0.12f, small, "Refine theme gallery", muted);
-    label(x + left_width * 0.10f, thread_y + content_height * 0.19f, small, "Review agent memory", muted);
+    // Rail: two groups of destinations, the recent chats, and Settings at the foot. Chat is the view on screen.
+    const float row_height = content_height * 0.056f;
+    const float row_pitch = content_height * 0.064f;
+    const float row_x = x + left_width * 0.045f;
+    const float row_width = left_width * 0.91f;
+    const float icon = small * 0.82f;
+    const auto nav_row = [&](float ry, const char* name, bool active) {
+        if (active) rect(row_x, ry, row_width, row_height, height * 0.008f, selection);
+        outline(row_x + left_width * 0.065f, ry + (row_height - icon) * 0.5f, icon, icon, icon * 0.24f, muted);
+        label(row_x + left_width * 0.065f + icon + left_width * 0.065f, ry + (row_height - small) * 0.42f, small, name, text);
+    };
+    float rail_y = content_y + content_height * 0.030f;
+    label(row_x + left_width * 0.065f, rail_y, tiny, "Work", muted);
+    rail_y += content_height * 0.040f;
+    static const char* work[] = {"Chat", "Tesseract UI", "Workflows", "Compare"};
+    for (int i = 0; i < 4; ++i, rail_y += row_pitch) nav_row(rail_y, work[i], i == 0);
+    rail_y += content_height * 0.018f;
+    label(row_x + left_width * 0.065f, rail_y, tiny, "Workspace", muted);
+    rail_y += content_height * 0.040f;
+    static const char* places[] = {"Files", "Agents", "Review", "Knowledge", "Worktrees"};
+    for (int i = 0; i < 5; ++i, rail_y += row_pitch) nav_row(rail_y, places[i], false);
+    rail_y += content_height * 0.018f;
+    label(row_x + left_width * 0.065f, rail_y, tiny, "Recent chats", muted);
+    rail_y += content_height * 0.040f;
+    rect(row_x, rail_y, row_width, row_height, height * 0.008f, control);
+    outline(row_x, rail_y, row_width, row_height, height * 0.008f, control_border);
+    label(row_x + left_width * 0.065f, rail_y + (row_height - small) * 0.42f, small, "Memory universe", text);
+    label(row_x + left_width * 0.065f, rail_y + row_pitch + (row_height - small) * 0.42f, small, "Refine theme gallery", muted);
+    nav_row(content_y + content_height - row_pitch * 1.08f, "Settings", false);
 
+    // Chat: one centred column, as wide as the composer.
     const int planet_family = family_for_theme(index);
     const bool black_hole = planet_family == 4;
-    const float user_width = center_width * 0.48f;
-    const float user_x = center_x + center_width - user_width - center_width * 0.065f;
-    const float user_y = content_y + content_height * 0.045f;
-    surface(user_x, user_y, user_width, content_height * 0.082f, height * 0.018f, control);
-    label(user_x + center_width * 0.025f, user_y + content_height * 0.023f, body, "Make the universe feel alive", text);
-    const float lead_x = center_x + center_width * 0.065f;
-    label(lead_x, content_y + content_height * 0.175f, tiny, "ORCHESTRATOR", accent);
-    label(lead_x, content_y + content_height * 0.215f, body, "A living map of reviewed memories,", text);
-    label(lead_x, content_y + content_height * 0.255f, body, "with every world rendered locally.", muted);
+    const float column_width = center_width * 0.76f;
+    const float column_x = center_x + (center_width - column_width) * 0.5f;
+    const float bubble_height = content_height * 0.074f;
+    const float bubble_width = text_width(body, "Make the universe feel alive") + column_width * 0.060f;
+    const float bubble_x = column_x + column_width - bubble_width;
+    const float bubble_y = content_y + content_height * 0.050f;
+    surface(bubble_x, bubble_y, bubble_width, bubble_height, height * 0.018f, control);
+    outline(bubble_x, bubble_y, bubble_width, bubble_height, height * 0.018f, {control_border.r, control_border.g, control_border.b, 0.6f});
+    label(bubble_x + column_width * 0.030f, bubble_y + (bubble_height - body) * 0.42f, body, "Make the universe feel alive", text);
+    const float work_y = content_y + content_height * 0.165f;
+    const float work_height = content_height * 0.068f;
+    surface(column_x, work_y, column_width, work_height, height * 0.016f, activity);
+    const float chevron_x = column_x + column_width * 0.030f;
+    const float chevron_y = work_y + work_height * 0.5f;
+    const float chevron = small * 0.30f;
+    line(painter, chevron_x, chevron_y - chevron, chevron_x + chevron, chevron_y, 1.0f, text);
+    line(painter, chevron_x + chevron, chevron_y, chevron_x, chevron_y + chevron, 1.0f, text);
+    label(column_x + column_width * 0.062f, work_y + (work_height - small) * 0.42f, small, "Work activity · 3 steps", text);
+    label(column_x, content_y + content_height * 0.275f, tiny, "ORCHESTRATOR", accent);
+    label(column_x, content_y + content_height * 0.315f, body, "A living map of reviewed memories,", text);
+    label(column_x, content_y + content_height * 0.360f, body, "with every world rendered locally.", text);
 
-    const float planet_cx = center_x + center_width * 0.67f;
-    const float planet_cy = content_y + content_height * 0.52f;
-    const float planet_radius = std::min(center_width, content_height) * (black_hole ? 0.24f : 0.22f);
+    const float planet_cx = column_x + column_width * 0.70f;
+    const float planet_cy = content_y + content_height * 0.515f;
+    const float planet_radius = std::min(center_width, content_height) * (black_hole ? 0.20f : 0.185f);
     if (!black_hole) {
         ellipse(painter, planet_cx, planet_cy, planet_radius * 1.60f, planet_radius * 0.48f, -0.18f, 0.8f,
                 {link.r, link.g, link.b, 0.32f});
@@ -467,47 +520,36 @@ void paint_workspace(RPainter* painter, int index, const ThemePreviewPalette& pa
         }
     }
     paint_planet(painter, index, planet_cx, planet_cy, planet_radius, time, texture, shader, animate);
-    label(lead_x, content_y + content_height * 0.43f, tiny, "MEMORY UNIVERSE", link);
-    label(lead_x, content_y + content_height * 0.48f, small, "Reviewed knowledge", text);
-    label(lead_x, content_y + content_height * 0.53f, small, "Local · inspectable", muted);
 
-    const float activity_x = right_x + right_width * 0.08f;
-    const float activity_width = right_width * 0.84f;
-    const float activity_y = content_y + content_height * 0.045f;
-    surface(activity_x, activity_y, activity_width, content_height * 0.31f, height * 0.020f, input);
-    outline(activity_x, activity_y, activity_width, content_height * 0.31f, height * 0.020f, {border.r, border.g, border.b, 0.72f});
-    label(activity_x + activity_width * 0.09f, activity_y + content_height * 0.035f, body, "Orchestrator", text);
-    circle(painter, activity_x + activity_width * 0.85f, activity_y + content_height * 0.047f, tiny * 0.36f, accent);
-    label(activity_x + activity_width * 0.09f, activity_y + content_height * 0.09f, tiny, "Claude Code · workspace", muted);
-    label(activity_x + activity_width * 0.09f, activity_y + content_height * 0.14f, small, "Rendering universe", text);
-    line(painter, activity_x + activity_width * 0.09f, activity_y + content_height * 0.205f,
-         activity_x + activity_width * 0.91f, activity_y + content_height * 0.205f, 1.0f, border);
-    label(activity_x + activity_width * 0.09f, activity_y + content_height * 0.235f, tiny, "5 systems · 15 memories", muted);
-
-    const float composer_x = center_x + center_width * 0.065f;
-    const float composer_width = center_width * 0.87f;
-    const float composer_y = content_y + content_height * 0.79f;
-    surface(composer_x, composer_y, composer_width, content_height * 0.155f, height * 0.022f, input);
-    outline(composer_x, composer_y, composer_width, content_height * 0.155f, height * 0.022f, border);
-    label(composer_x + composer_width * 0.035f, composer_y + content_height * 0.035f, small,
-          "Describe a task · / skills · @ files…", muted);
-    const float send_x = composer_x + composer_width * 0.92f;
-    const float send_y = composer_y + content_height * 0.105f;
+    // Composer: the input fill with its outline, the placeholder, and a row with the options, the agent and Send.
+    const float composer_height = content_height * 0.170f;
+    const float composer_y = content_y + content_height - composer_height - content_height * 0.045f;
+    surface(column_x, composer_y, column_width, composer_height, height * 0.022f, composer);
+    outline(column_x, composer_y, column_width, composer_height, height * 0.022f, composer_border);
+    label(column_x + column_width * 0.030f, composer_y + composer_height * 0.20f, small,
+          "Describe a task · @ files · paste an image…", placeholder);
+    const float tools_y = composer_y + composer_height * 0.70f;
+    for (int i = 0; i < 2; ++i) {
+        outline(column_x + column_width * (0.030f + 0.042f * i), tools_y - icon * 0.5f, icon, icon, icon * 0.24f, muted);
+    }
+    label(column_x + column_width * 0.125f, tools_y - small * 0.58f, small, "orchestrator", text);
+    // Send is a quiet control until there is something to send.
+    const float send_x = column_x + column_width * 0.960f;
     const float send_radius = height * 0.020f;
-    circle(painter, send_x, send_y, send_radius, accent);
-    line(painter, send_x, send_y + send_radius * 0.38f, send_x, send_y - send_radius * 0.38f, 1.2f, accent_text);
-    line(painter, send_x, send_y - send_radius * 0.38f, send_x - send_radius * 0.28f, send_y - send_radius * 0.08f, 1.2f, accent_text);
-    line(painter, send_x, send_y - send_radius * 0.38f, send_x + send_radius * 0.28f, send_y - send_radius * 0.08f, 1.2f, accent_text);
-    label(composer_x + composer_width * 0.035f, composer_y + content_height * 0.098f, small, "≡  ↶", muted);
+    circle(painter, send_x, tools_y, send_radius, control_hovered);
+    line(painter, send_x, tools_y + send_radius * 0.38f, send_x, tools_y - send_radius * 0.38f, 1.2f, text);
+    line(painter, send_x, tools_y - send_radius * 0.38f, send_x - send_radius * 0.28f, tools_y - send_radius * 0.08f, 1.2f, text);
+    line(painter, send_x, tools_y - send_radius * 0.38f, send_x + send_radius * 0.28f, tools_y - send_radius * 0.08f, 1.2f, text);
 
-    label(x + width * 0.040f, y + height - status_height * 0.68f, tiny, "Workspace ready · 2 agents", muted);
+    const float status_text_y = y + height - status_height + (status_height - tiny) * 0.42f;
+    label(x + width * 0.024f, status_text_y, tiny, "Workspace ready · 2 agents", muted);
     static const char* names[] = {"Earth", "Miller's Planet", "Mann's Planet", "Edmunds' Planet", "Gargantua", "Wormhole"};
     static const char* finishes[] = {"Dark", "Light", "Glass"};
     const int family = family_for_theme(index);
     const int finish = index >= 19 ? index - 19 : index >= 14 ? 2 : (index == 1 || index == 4 || index == 5 || index == 7 || index == 8 || index == 11 || index == 13) ? 1 : 0;
     if (family >= 0 && family < 6) {
-        label(x + width * 0.76f, y + height - status_height * 0.68f, tiny, names[family], link);
-        label(x + width * 0.93f, y + height - status_height * 0.68f, tiny, finishes[finish], muted);
+        const std::string theme_name = std::string(names[family]) + " " + finishes[finish];
+        label(x + width * 0.976f - text_width(tiny, theme_name.c_str()), status_text_y, tiny, theme_name.c_str(), text);
     }
 }
 
