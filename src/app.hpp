@@ -81,6 +81,7 @@ public:
     void fill_file_tree(Rid parent, const std::filesystem::path& folder);
     void load_file_tree_folder(size_t node);
     void update_file_tree_icons();
+    void update_workflow_canvas_colors();
     void pump_file_tree();
     void clamp_side_panes();
     void apply_platform_conventions();
