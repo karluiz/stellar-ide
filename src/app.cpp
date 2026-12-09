@@ -1457,7 +1457,7 @@ void App::refresh_recall() {
         Rbutton_set_style(row, R_BUTTON_DEFAULT);
         Rslot_set_halign(row, R_HALIGN_FILL);
         Rwidget_set_size(row, -1.0f, 36.0f);
-        Rwidget_set_metric(row, R_METRIC_PADDING_X, 10.0f);
+        Rwidget_set_metric(row, R_METRIC_PADDING_X, 12.0f);
         Rwidget_set_metric(row, R_METRIC_CORNER_RADIUS, 10.0f);
         Rwidget_set_user_handle(row, reinterpret_cast<void*>(static_cast<std::uintptr_t>(i)));
         Rwidget_set_tooltip(row, prompt->text.c_str());
@@ -1686,8 +1686,9 @@ void App::add_palette_row(const std::string& name_text, const std::string& detai
     Rbutton_set_style(row, R_BUTTON_DEFAULT);
     Rslot_set_halign(row, R_HALIGN_FILL);
     Rwidget_set_size(row, -1.0f, palette_row_height);
-    Rwidget_set_metric(row, R_METRIC_PADDING_X, 10.0f);
+    Rwidget_set_metric(row, R_METRIC_PADDING_X, 12.0f);
     Rwidget_set_metric(row, R_METRIC_PADDING_Y, 4.0f);
+    Rwidget_set_metric(row, R_METRIC_CORNER_RADIUS, 10.0f);  // a list row, like Recall's
     Rwidget_set_user_handle(row, reinterpret_cast<void*>(static_cast<std::uintptr_t>(row_index)));
     Rwidget_set_tooltip(row, (full + (trailing.empty() ? "" : " · " + trailing)).c_str());
     Rwidget_set_accessible_name(row, (name_text + ", " + detail_text + (trailing.empty() ? "" : ", " + trailing)).c_str());
@@ -3351,8 +3352,8 @@ void App::update_interface_density() {
     Rwidget_set_visibility(id("run.title"), context_visibility);
     workspace_tabs_dirty_ = true;
     Rwidget_set_min_size(id("theme.carousel"), -1, compact ? 150 : 240);
-    Rborder_set_padding(id("theme.gallery"), compact ? 18 : 34, compact ? 14 : 26,
-                        compact ? 18 : 34, compact ? 14 : 26);
+    Rborder_set_padding(id("theme.gallery"), compact ? 16 : 32, compact ? 12 : 24,
+                        compact ? 16 : 32, compact ? 12 : 24);
     Rwidget_set_size(id("command.palette"), compact ? 500 : 640, -1);
     fit_palette_list();
     Rwidget_set_size(id("recall.palette"), compact ? 500 : 680, -1);
@@ -5023,7 +5024,7 @@ void App::fit_tesseract_composer() {
     float width = 0.0f, height = 0.0f;
     Rwidget_get_desired_size(content, &width, &height);
     if (height <= 0.0f) return;
-    const float target = std::ceil(height + 28.0f + 2.0f);  // 14px padding on each side, 1px border
+    const float target = std::ceil(height + 24.0f + 2.0f);  // 12px padding on each side, 1px border
     // On an empty canvas the prompt is the only thing to do, so it sits centred under the intro
     // text. Once there is a design it docks in the bottom-right corner, out of the design's way.
     const float canvas_width = tesseract_.width(), canvas_height = tesseract_.height();
@@ -5064,7 +5065,7 @@ bool App::confirm(const std::string& title, const std::string& text, const std::
     const auto row = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
     Rpanel_set_spacing(row, 8);
     Rslot_set_halign(row, R_HALIGN_RIGHT);
-    Rslot_set_padding(row, 0, 6, 0, 0);
+    Rslot_set_padding(row, 0, 4, 0, 0);
     const auto cancel = Rwidget_add_child(row, Rbutton_create("Cancel"));
     const auto proceed = Rwidget_add_child(row, Rbutton_create(action.c_str()));
     Rwidget_set_min_size(cancel, 84.0f, -1.0f);
