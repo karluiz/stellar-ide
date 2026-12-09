@@ -928,7 +928,7 @@
                                         </Overlay>
                                         <TextEditor Name="compare.a.diff" Language="Diff" Slot.Title="Diff" Font="monospace" ReadOnly="true" LineNumbers="false" Wrap="false" Placeholder="The diff appears when this side finishes" AccessibleName="Diff from side A"/>
                                     </TabView>
-                                    <HBox Spacing="8">
+                                    <HBox Name="compare.a.actions" Spacing="8" Visibility="Collapsed">
                                         <Button Name="compare.a.review" Text="Review in Worktrees" OnClicked="compare.a.review" Tooltip="Open this side's worktree diff hunk by hunk" Enabled="false"/>
                                         <Spacer Slot.Fill="1"/>
                                         <Button Name="compare.a.keep" Text="Keep A" OnClicked="compare.a.keep" Tooltip="Apply side A to the workspace and discard the other" Enabled="false"/>
@@ -949,7 +949,7 @@
                                         </Overlay>
                                         <TextEditor Name="compare.b.diff" Language="Diff" Slot.Title="Diff" Font="monospace" ReadOnly="true" LineNumbers="false" Wrap="false" Placeholder="The diff appears when this side finishes" AccessibleName="Diff from side B"/>
                                     </TabView>
-                                    <HBox Spacing="8">
+                                    <HBox Name="compare.b.actions" Spacing="8" Visibility="Collapsed">
                                         <Button Name="compare.b.review" Text="Review in Worktrees" OnClicked="compare.b.review" Tooltip="Open this side's worktree diff hunk by hunk" Enabled="false"/>
                                         <Spacer Slot.Fill="1"/>
                                         <Button Name="compare.b.keep" Text="Keep B" OnClicked="compare.b.keep" Tooltip="Apply side B to the workspace and discard the other" Enabled="false"/>
@@ -959,7 +959,7 @@
                         </HBox>
                         <HBox Name="compare.footer.row" Slot.Padding="16,0,16,16" Spacing="8">
                             <Label Name="compare.footer" Text="" Class="muted" Slot.Fill="1" Wrap="true" Slot.VAlign="Center"/>
-                            <Button Class="danger" Name="compare.discard" Text="Discard both" OnClicked="compare.discard" Tooltip="Remove both worktrees without applying anything" Enabled="false"/>
+                            <Button Class="danger" Name="compare.discard" Text="Discard both" OnClicked="compare.discard" Tooltip="Remove both worktrees without applying anything" Enabled="false" Visibility="Collapsed"/>
                         </HBox>
                     </VBox>
                 </Switcher>
