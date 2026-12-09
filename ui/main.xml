@@ -601,7 +601,14 @@
                                 <Button Name="mission.return" Text="Return to workspace" OnClicked="mission.return" Visibility="Collapsed" Slot.VAlign="Center"/>
                             </HBox>
                         </Border>
-                        <HBox Slot.Padding="16,0,16,12" Spacing="8">
+                        <!-- Shown in place of everything below while the workspace has no Git repository. -->
+                        <VBox Name="mission.nogit" Slot.Padding="16,0,16,16" Spacing="4" Visibility="Collapsed">
+                            <Label Text="Worktrees need a Git repository" Wrap="true"/>
+                            <Label Text="An isolated task runs in its own copy of this folder, a Git worktree, and nothing reaches the workspace until you review the diff and apply it. Initializing runs git init in the workspace folder and commits its current files as the first commit." Class="muted" TextSize="12" Wrap="true" MaxWidth="640" Slot.HAlign="Left"/>
+                            <Button Name="mission.nogit.init" Text="Initialize Git here" Style="Primary" OnClicked="mission.git.init" Tooltip="Create a Git repository in the workspace folder" Slot.HAlign="Left" Slot.Padding="0,8,0,0"/>
+                            <Label Name="mission.nogit.error" Text="" TextSize="12" Wrap="true" MaxWidth="640" Slot.HAlign="Left" Slot.Padding="0,8,0,0" Visibility="Collapsed"/>
+                        </VBox>
+                        <HBox Name="mission.form" Slot.Padding="16,0,16,12" Spacing="8">
                             <TextInput Name="mission.title" Placeholder="Describe an isolated task…" Slot.Fill="1"/>
                             <ComboBox Name="mission.repo" Width="250" Tooltip="Repository for the isolated worktree" AccessibleName="Mission repository"/>
                             <Button Name="mission.create" Text="Create and run" Style="Primary" OnClicked="mission.create"/>
@@ -833,7 +840,14 @@
                                 <ComboBox Name="compare.history" Width="300" OnChanged="compare.history" Tooltip="Earlier comparisons" AccessibleName="Earlier comparisons" Slot.VAlign="Center"/>
                             </HBox>
                         </Border>
-                        <VBox Slot.Padding="16,0,16,12" Spacing="8">
+                        <!-- Shown in place of everything below while the workspace has no Git repository. -->
+                        <VBox Name="compare.nogit" Slot.Padding="16,0,16,16" Spacing="4" Visibility="Collapsed">
+                            <Label Text="Compare needs a Git repository" Wrap="true"/>
+                            <Label Text="Each agent works on its own copy of this folder, a Git worktree, so you can compare the two results and apply only the one you keep. Initializing runs git init in the workspace folder and commits its current files as the first commit." Class="muted" TextSize="12" Wrap="true" MaxWidth="640" Slot.HAlign="Left"/>
+                            <Button Name="compare.nogit.init" Text="Initialize Git here" Style="Primary" OnClicked="compare.git.init" Tooltip="Create a Git repository in the workspace folder" Slot.HAlign="Left" Slot.Padding="0,8,0,0"/>
+                            <Label Name="compare.nogit.error" Text="" TextSize="12" Wrap="true" MaxWidth="640" Slot.HAlign="Left" Slot.Padding="0,8,0,0" Visibility="Collapsed"/>
+                        </VBox>
+                        <VBox Name="compare.form" Slot.Padding="16,0,16,12" Spacing="8">
                             <TextEditor Name="compare.prompt" Height="64" Wrap="true" Placeholder="Describe the task both agents should solve…" AccessibleName="Task to compare"/>
                             <HBox Spacing="8">
                                 <Label Text="A" Class="section" Slot.VAlign="Center"/>
@@ -844,9 +858,8 @@
                                 <Button Name="compare.start" Text="Compare" OnClicked="compare.start" Tooltip="Start both agents" Enabled="false"/>
                                 <Button Name="compare.stop" Text="Stop" OnClicked="compare.stop" Visibility="Collapsed" Tooltip="Stop both agents"/>
                             </HBox>
-                            <Label Name="compare.blocked" Text="No Git repository in this workspace. Compare gives each agent its own Git worktree: run git init in the workspace folder, or open a folder that is a Git repository or directly contains one." Class="muted" Wrap="true" Visibility="Collapsed"/>
                         </VBox>
-                        <HBox Slot.Fill="1" Slot.Padding="16,0,16,12" Spacing="16">
+                        <HBox Name="compare.panes" Slot.Fill="1" Slot.Padding="16,0,16,12" Spacing="16">
                             <Border Class="tool-header" Padding="0" BorderWidth="0" CornerRadius="10" Slot.Fill="1">
                                 <VBox Spacing="8">
                                     <HBox Spacing="8">
@@ -884,7 +897,7 @@
                                 </VBox>
                             </Border>
                         </HBox>
-                        <HBox Slot.Padding="16,0,16,16" Spacing="8">
+                        <HBox Name="compare.footer.row" Slot.Padding="16,0,16,16" Spacing="8">
                             <Label Name="compare.footer" Text="" Class="muted" Slot.Fill="1" Wrap="true" Slot.VAlign="Center"/>
                             <Button Class="danger" Name="compare.discard" Text="Discard both" OnClicked="compare.discard" Tooltip="Remove both worktrees without applying anything" Enabled="false"/>
                         </HBox>

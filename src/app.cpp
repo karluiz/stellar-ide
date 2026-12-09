@@ -485,8 +485,8 @@ bool App::create() {
         "recall.open", "recall.close", "recall.changed", "recall.use", "recall.pin", "recall.erase",
         "knowledge.search", "knowledge.search.clear", "knowledge.open", "knowledge.open_tab", "navigation.search", "code.save", "sidebar.left", "sidebar.right",
         "files.column.toggle", "agents.column.toggle", "nav.chat", "nav.canvas", "nav.workflows", "nav.compare", "nav.files", "nav.agents", "nav.review", "review.start_build", "nav.knowledge", "nav.worktrees", "nav.settings", "activity.open", "alerts.view", "context.close",
-        "compare.start", "compare.stop", "compare.discard", "compare.history", "compare.a.keep", "compare.b.keep", "compare.a.review", "compare.b.review",
-        "mission.create", "mission.review", "mission.apply", "mission.apply_hunk", "mission.discard", "mission.return", "mission.open",
+        "compare.start", "compare.stop", "compare.discard", "compare.history", "compare.a.keep", "compare.b.keep", "compare.a.review", "compare.b.review", "compare.git.init",
+        "mission.create", "mission.review", "mission.apply", "mission.apply_hunk", "mission.discard", "mission.return", "mission.open", "mission.git.init",
         "settings.toggle", "settings.close", "settings.harness.changed", "settings.vector", "appearance.toggle",
         "settings.interface.decrease", "settings.interface.reset", "settings.interface.increase",
         "settings.editor.decrease", "settings.editor.reset", "settings.editor.increase",
@@ -6555,12 +6555,16 @@ void App::refresh_missions() {
     Rlist_view_set_selected(id("mission.list"), selected);
     const bool running = lead_process_->running() || wiki_process_->running();
     const auto* mission = mission_store_.find(selected_mission_id_);
-    Rlabel_set_text(id("mission.empty"), repositories_.empty()
-        ? "No Git repository in this workspace. Worktrees need one: run git init in the workspace folder, or open a folder that is a Git repository or directly contains one."
-        : mission_rows_.empty() ? "No isolated tasks yet. Use one for risky or exploratory changes: the agent works in a separate Git worktree, and nothing reaches this workspace until you review the diff and apply it."
+    // Without a repository nothing here can work: one empty state replaces the form and the list.
+    const bool has_repository = !repositories_.empty();
+    Rwidget_set_visibility(id("mission.nogit"), has_repository ? R_COLLAPSED : R_VISIBLE);
+    Rwidget_set_visibility(id("mission.form"), has_repository ? R_VISIBLE : R_COLLAPSED);
+    if (has_repository) Rwidget_set_visibility(id("mission.nogit.error"), R_COLLAPSED);
+    Rlabel_set_text(id("mission.empty"), mission_rows_.empty() ? "No isolated tasks yet. Use one for risky or exploratory changes: the agent works in a separate Git worktree, and nothing reaches this workspace until you review the diff and apply it."
         : "Select a mission to inspect its diff and available actions.");
-    Rwidget_set_visibility(id("mission.empty"), mission ? R_COLLAPSED : R_VISIBLE);
-    Rwidget_set_visibility(id("mission.list"), mission_rows_.empty() ? R_COLLAPSED : R_VISIBLE);
+    if (!has_repository) mission = nullptr;
+    Rwidget_set_visibility(id("mission.empty"), mission || !has_repository ? R_COLLAPSED : R_VISIBLE);
+    Rwidget_set_visibility(id("mission.list"), mission_rows_.empty() || !has_repository ? R_COLLAPSED : R_VISIBLE);
     Rwidget_set_visibility(id("mission.hunks.row"), mission ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("mission.actions.row"), mission ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("mission.diff"), mission ? R_VISIBLE : R_COLLAPSED);
@@ -6579,6 +6583,26 @@ void App::refresh_missions() {
         mission_hunk_ids_.clear();
     }
     loading_missions_ = false;
+}
+
+// "Initialize Git here" in the empty state of Compare and Worktrees. Both need a repository with a
+// first commit, since a worktree starts from one; on success the view it was pressed in goes to work.
+void App::initialize_git(bool from_compare) {
+    const auto error_label = id(from_compare ? "compare.nogit.error" : "mission.nogit.error");
+    try {
+        initialize_repository(workspace_.root());
+    } catch (const std::exception& error) {
+        Rlabel_set_text(error_label, error.what());
+        set_label_danger(error_label, true);
+        Rwidget_set_visibility(error_label, R_VISIBLE);
+        set_status("Git repository not created");
+        return;
+    }
+    repositories_ = workspace_.repositories();
+    refresh_missions();
+    if (from_compare) open_compare();
+    else Rwidget_focus(id("mission.title"));
+    set_status("Git repository created · the first commit holds this folder's files");
 }
 
 void App::create_mission() {
@@ -8364,7 +8388,11 @@ void App::action(Rid sender, const char* action_name, void* user) {
         app.refresh_missions();
         app.set_active_view(app.id("more.tabs"), 3);
         app.set_active_view(app.id("center.tabs"), 3);
+        // Without a repository the view has one thing to do; start on it.
+        if (app.repositories_.empty()) Rwidget_focus(app.id("mission.nogit.init"));
     }
+    else if (name == "compare.git.init") app.initialize_git(true);
+    else if (name == "mission.git.init") app.initialize_git(false);
     else if (name == "nav.settings") app.open_settings();
     else if (name == "activity.open") {
         if (app.right_sidebar_visible_ && app.active_view(app.id("right.tabs")) == 0) app.set_sidebar_visibility(false, false);

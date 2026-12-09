@@ -22,6 +22,11 @@ struct GitMission {
     std::int64_t applied_at = 0;
 };
 
+// Makes `folder` a Git repository whose first commit holds its current files, which is what a
+// worktree needs to start from. Throws with a message for the user; a folder it could not finish
+// is left as it was found.
+void initialize_repository(const std::filesystem::path& folder);
+
 class GitMissionStore {
 public:
     explicit GitMissionStore(std::filesystem::path workspace);
