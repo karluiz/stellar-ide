@@ -411,6 +411,16 @@ int MemoryUniverse::event(Rid widget, const REvent* event) {
         else if (event->key == R_KEY_RIGHT) pan_x_ -= 30.0f;
         else if (event->key == R_KEY_UP) pan_y_ += 30.0f;
         else if (event->key == R_KEY_DOWN) pan_y_ -= 30.0f;
+        else if ((event->key == R_KEY_PAGE_DOWN || event->key == R_KEY_PAGE_UP) && !bodies_.empty()) {
+            // The keyboard's way to select a planet: the next or the previous one, round the list.
+            const int count = static_cast<int>(bodies_.size());
+            int at = -1;
+            for (int index = 0; index < count; ++index) if (bodies_[index].record.id == selected_id_) at = index;
+            const int step = event->key == R_KEY_PAGE_DOWN ? 1 : -1;
+            at = at < 0 ? (step > 0 ? 0 : count - 1) : (at + step + count) % count;
+            selected_id_ = bodies_[at].record.id;
+        }
+        else if (event->key == R_KEY_ESCAPE && !selected_id_.empty()) selected_id_.clear();
         else return R_FALSE;
         Rwidget_invalidate(widget);
         return R_TRUE;

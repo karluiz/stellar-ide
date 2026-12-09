@@ -304,8 +304,8 @@ void App::rebuild_endurance_graph() {
     Rwidget_get_rect(id("center.workspace"), &center_x, &center_y, &center_width, &center_height);
     const bool vertical = center_width < 1100.0f;
     Rlabel_set_text(id("endurance.canvas.status"), vertical
-        ? "Compact vertical canvas · select a step or drag to pan."
-        : "Select a step to inspect it, or connect outputs to downstream inputs.");
+        ? "Compact vertical canvas · select a step (Page Down, Page Up) or drag to pan."
+        : "Select a step to inspect it (Page Down and Page Up from the keyboard), or connect outputs to downstream inputs.");
     int step_index = 0;
     for (const auto& step : workflow->steps) {
         const float display_x = vertical ? 60.0f : step.x;

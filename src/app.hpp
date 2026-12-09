@@ -413,6 +413,22 @@ private:
     bool restore_overlay_focus();
     bool composer_tab_key(Rid editor, const REvent* event);
     void pump_keyboard();
+    // The views beside the chat: Escape releases a code editor so the next Tab leaves it, tab strips
+    // and step canvases answer the keyboard, and borderless lists show that they have the focus.
+    Rid editor_released_ = R_INVALID_ID;
+    Rid editor_tab_restore_ = R_INVALID_ID;
+    void setup_keyboard();
+    static int editor_tab_key(Rid editor, const REvent* event, void* user);
+    static int tab_strip_key(Rid tabs, const REvent* event, void* user);
+    static int list_focus_key(Rid list, const REvent* event, void* user);
+    static int step_graph_key(Rid graph, const REvent* event, void* user);
+    static void live_graph_selected(Rid graph, int node, void* user);
+    // A canvas the app paints has no ring from the toolkit: the one Tab reached gets one here.
+    Rid canvas_keyboard_focus_ = R_INVALID_ID;
+    // The marketplace list whose row had the focus when the lists were rebuilt.
+    Rid catalog_refocus_ = R_INVALID_ID;
+    void note_canvas_focus(Rid canvas, const REvent* event);
+    void paint_canvas_focus(Rid canvas, RPainter* painter, float width, float height);
     std::vector<std::string> recall_rows_;
     std::vector<Rid> recall_result_rows_;
     int recall_selected_ = -1;

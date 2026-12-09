@@ -1570,9 +1570,25 @@ int TesseractCanvas::event(Rid widget, const REvent* event) {
         else if (event->key == R_KEY_RIGHT) pan_x_ -= 30.0f;
         else if (event->key == R_KEY_UP) pan_y_ += 30.0f;
         else if (event->key == R_KEY_DOWN) pan_y_ -= 30.0f;
+        else if (event->key == R_KEY_PAGE_DOWN || event->key == R_KEY_PAGE_UP) {
+            // The keyboard's way to select: the next or previous element beside the selected one,
+            // or the first frame when nothing is selected. Enter goes inside, Shift+Enter back out.
+            const auto* selected = find(selected_id_);
+            if (!selected) {
+                if (roots_.empty()) return R_FALSE;
+                selected_id_ = roots_.front().id;
+            } else if (!selected->path.empty()) {
+                const auto* parent_node = parent(selected_id_);
+                const auto& siblings = parent_node ? parent_node->children : roots_;
+                const int count = static_cast<int>(siblings.size());
+                const int to = std::clamp(static_cast<int>(selected->path.back()) + (event->key == R_KEY_PAGE_DOWN ? 1 : -1), 0, count - 1);
+                if (to >= 0) selected_id_ = siblings[to].id;
+            }
+        }
         else if (event->key == R_KEY_ENTER) {
             const auto* selected = find(selected_id_);
-            if (selected && (event->modifiers & R_MOD_SHIFT)) {
+            if (!selected && !roots_.empty()) selected_id_ = roots_.front().id;
+            else if (selected && (event->modifiers & R_MOD_SHIFT)) {
                 if (const auto* parent_node = parent(selected_id_)) selected_id_ = parent_node->id;
             } else if (selected && selected->kind == TesseractNodeKind::Text) text_edit_requested_ = true;
             else if (selected && !selected->children.empty()) selected_id_ = selected->children.front().id;
