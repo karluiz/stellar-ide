@@ -41,6 +41,13 @@ std::filesystem::path ui_dir() {
     return chosen;
 }
 
+// A button is the primary action only while it can act (a Save with something to save, an Add with
+// something picked); otherwise it is a plain statement, not a dimmed call to action.
+static void set_primary_live(Rid button, bool live) {
+    Rwidget_set_enabled(button, live ? R_TRUE : R_FALSE);
+    Rbutton_set_style(button, live ? R_BUTTON_PRIMARY : R_BUTTON_FLAT);
+}
+
 namespace {
 
 std::string lowercase(std::string value) {
@@ -2624,7 +2631,7 @@ void App::recover() {
             open_code_file(candidate);
             Rtext_editor_set_text(id("code.editor"), editor.content.c_str());
             current_code_modified_ = true;
-            Rwidget_set_enabled(id("code.save"), R_TRUE);
+            set_primary_live(id("code.save"), true);
             code_autosave_pending_ = true;
             code_autosave_due_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(900);
             Rlabel_set_text(id("code.path"), (std::filesystem::relative(candidate, root).string() + " •").c_str());
@@ -2650,6 +2657,7 @@ void App::recover() {
                 open_note(static_cast<int>(found - notes_.begin()));
                 Rtext_editor_set_text(id("note.editor"), editor.content.c_str());
                 current_note_modified_ = true;
+                set_primary_live(id("note.save"), current_note_modified_);
                 note_autosave_pending_ = true;
                 note_autosave_due_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(900);
                 Rlabel_set_text(id("note.path"), (std::filesystem::relative(candidate, root).string() + " •").c_str());
@@ -5573,8 +5581,6 @@ void App::file_tree_selected(Rid tree, Rid item, void* user) {
     app.open_code_file(node.path);
 }
 
-// Folder and file glyphs are drawn in the theme's colours: the folder in the accent, the file in a
-// quieter text tone. Called again whenever the theme changes.
 void App::update_workflow_canvas_colors() {
     for (const char* name : {"endurance.graph", "graph"}) {
         const auto graph = id(name);
@@ -5587,16 +5593,16 @@ void App::update_workflow_canvas_colors() {
     }
 }
 
+// Folder and file glyphs are drawn in the theme's text colour, the folder a little stronger: the
+// tree is something to read, so it keeps the accent for what acts. Called again on a theme change.
 void App::update_file_tree_icons() {
     const auto content = Rwindow_get_content(window_);
-    float accent[4] = {0.5f, 0.8f, 0.7f, 1.0f};
     float text[4] = {0.9f, 0.9f, 0.9f, 1.0f};
     if (Rwidget_is_valid(content)) {
-        Rwidget_get_color(content, R_COLOR_ACCENT, &accent[0], &accent[1], &accent[2], &accent[3]);
         Rwidget_get_color(content, R_COLOR_TEXT, &text[0], &text[1], &text[2], &text[3]);
     }
     constexpr int size = 40;
-    const auto folder = file_tree_icon(FileTreeIcon::Folder, size, accent[0], accent[1], accent[2], 0.85f);
+    const auto folder = file_tree_icon(FileTreeIcon::Folder, size, text[0], text[1], text[2], 0.72f);
     const auto file = file_tree_icon(FileTreeIcon::File, size, text[0], text[1], text[2], 0.62f);
     if (Rtexture_is_valid(folder_icon_)) Rtexture_update(folder_icon_, folder.data(), size, size);
     else folder_icon_ = Rtexture_create_from_pixels(folder.data(), size, size);
@@ -6599,8 +6605,9 @@ void App::open_workspace_path(const std::filesystem::path& path) {
         selected_checkpoint_id_.clear();
         current_agent_ = current_note_ = -1;
         current_code_path_.clear();
-        Rwidget_set_enabled(id("code.save"), R_FALSE);
+        set_primary_live(id("code.save"), false);
         current_code_modified_ = current_agent_modified_ = current_note_modified_ = false;
+        set_primary_live(id("note.save"), current_note_modified_);
         loading_code_ = loading_agent_ = loading_note_ = false;
         code_autosave_pending_ = agent_autosave_pending_ = note_autosave_pending_ = false;
         Rtext_editor_set_text(id("code.editor"), "");
@@ -7020,7 +7027,7 @@ void App::open_code_file(const std::filesystem::path& path, int line) {
 
         current_code_path_ = candidate;
         // Changes autosave; Save is only offered while there is something unsaved.
-        Rwidget_set_enabled(id("code.save"), R_FALSE);
+        set_primary_live(id("code.save"), false);
         loading_code_ = true;
         Rtext_editor_set_text(id("code.editor"), content.c_str());
         Rtext_editor_set_language(id("code.editor"), Rlanguage_for_file(candidate.c_str()));
@@ -7057,7 +7064,7 @@ bool App::save_code_file(bool automatic) {
         write_file(current_code_path_, Rtext_editor_get_text(id("code.editor")));
         recovery_store_.clear_editor("code", current_code_path_);
         current_code_modified_ = false;
-        Rwidget_set_enabled(id("code.save"), R_FALSE);
+        set_primary_live(id("code.save"), false);
         code_autosave_pending_ = false;
         Rlabel_set_text(id("code.path"), std::filesystem::relative(current_code_path_, workspace_.root()).c_str());
         set_status((automatic ? "Autosaved " : "Saved ") +
@@ -7078,7 +7085,7 @@ bool App::save_code_file(bool automatic) {
 void App::code_modified() {
     if (loading_code_ || current_code_path_.empty()) return;
     current_code_modified_ = true;
-    Rwidget_set_enabled(id("code.save"), R_TRUE);
+    set_primary_live(id("code.save"), true);
     code_autosave_pending_ = true;
     code_autosave_due_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(900);
     recovery_store_.set_editor("code", current_code_path_, Rtext_editor_get_text(id("code.editor")), read_file(current_code_path_));
@@ -7183,7 +7190,7 @@ void App::update_agent_save_state() {
     agent_save_state_ = state;
     const auto button = id("agent.save");
     const auto label = id("agent.state");
-    Rwidget_set_enabled(button, state == 2 ? R_TRUE : R_FALSE);
+    set_primary_live(button, state == 2);
     Rbutton_set_text(button, state == 2 || state == 0 ? "Save agent" : state == 1 ? "Saved" : "Saved ✓");
     Rwidget_set_tooltip(button, state == 2 ? "Save this definition (Ctrl+S)" : state == 0 ? "Select an agent first" : "Nothing to save · every change is on disk");
     Rlabel_set_text(label, state == 2 ? "Unsaved changes" : state == 3 ? "Saved · used from the next run" : state == 4 ? "Autosaved" : "");
@@ -7511,11 +7518,12 @@ void App::refresh_catalog_lists() {
 void App::show_catalog_agent() {
     const auto found = std::find_if(catalog_.agents().begin(), catalog_.agents().end(), [&](const auto& agent) { return agent.name == catalog_agent_selected_; });
     if (found == catalog_.agents().end()) {
-        Rlabel_set_text(id("catalog.agent.title"), "Agent marketplace");
-        Rlabel_set_text(id("catalog.agent.meta"), "Curated agents for common jobs. Pick one to read what it does, then add it and edit it like any other.");
+        // The page header already names the marketplace; the empty pane only says what to do next.
+        Rlabel_set_text(id("catalog.agent.title"), "Choose an agent");
+        Rlabel_set_text(id("catalog.agent.meta"), "Pick one from the list to read what it does and which skills it comes with.");
         Rlabel_set_markdown(id("catalog.agent.preview"), R_FALSE);
         Rlabel_set_text(id("catalog.agent.preview"), "");
-        Rwidget_set_enabled(id("catalog.agent.add"), R_FALSE);
+        Rwidget_set_visibility(id("catalog.agent.add"), R_COLLAPSED);
         return;
     }
     const auto& agent = *found;
@@ -7536,7 +7544,7 @@ void App::show_catalog_agent() {
     text += "### Instructions\n\n" + body;
     Rlabel_set_markdown(id("catalog.agent.preview"), R_TRUE);
     Rlabel_set_text(id("catalog.agent.preview"), text.c_str());
-    Rwidget_set_enabled(id("catalog.agent.add"), R_TRUE);
+    Rwidget_set_visibility(id("catalog.agent.add"), R_VISIBLE);
     Rbutton_set_text(id("catalog.agent.add"), present ? "Add another copy" : "Add to workspace");
 }
 
@@ -7545,13 +7553,13 @@ void App::show_skill() {
     const std::string agent_name = agent_open ? agents_[current_agent_].name : std::string();
     const auto* skill = selected_skill();
     if (!skill) {
-        Rlabel_set_text(id("catalog.skill.title"), "Skills");
-        Rlabel_set_text(id("catalog.skill.meta"), "A skill is a short method an agent follows, kept as Markdown in .agents/skills. Pick one to read it.");
+        Rlabel_set_text(id("catalog.skill.title"), "Choose a skill");
+        Rlabel_set_text(id("catalog.skill.meta"), "Pick one from the list to read it. Skills are kept as Markdown in .agents/skills.");
         Rlabel_set_text(id("catalog.skill.state"), "");
         Rlabel_set_markdown(id("catalog.skill.preview"), R_FALSE);
         Rlabel_set_text(id("catalog.skill.preview"), "");
-        Rwidget_set_enabled(id("catalog.skill.install"), R_FALSE);
-        Rwidget_set_enabled(id("catalog.skill.attach"), R_FALSE);
+        Rwidget_set_visibility(id("catalog.skill.install"), R_COLLAPSED);
+        Rwidget_set_visibility(id("catalog.skill.attach"), R_COLLAPSED);
         return;
     }
     std::string text;
@@ -7578,11 +7586,13 @@ void App::show_skill() {
         (skill->attached ? "Attached to " + agent_name + " · it reads this before it starts"
          : skill->installed ? "In this workspace · not attached to " + (agent_open ? agent_name : std::string("an agent"))
          : "Not in this workspace yet · attaching adds it").c_str());
+    Rwidget_set_visibility(id("catalog.skill.install"), R_VISIBLE);
+    Rwidget_set_visibility(id("catalog.skill.attach"), R_VISIBLE);
     Rbutton_set_text(id("catalog.skill.install"), skill->installed ? "Remove from workspace" : "Add to workspace");
     Rwidget_set_enabled(id("catalog.skill.install"), skill->installed || skill->catalog ? R_TRUE : R_FALSE);
     Rbutton_set_text(id("catalog.skill.attach"),
         (!agent_open ? std::string("Attach to agent") : (skill->attached ? "Detach from " : "Attach to ") + agent_name).c_str());
-    Rwidget_set_enabled(id("catalog.skill.attach"), agent_open ? R_TRUE : R_FALSE);
+    set_primary_live(id("catalog.skill.attach"), agent_open);
     Rwidget_set_tooltip(id("catalog.skill.attach"), agent_open ? "The agent reads this skill before it starts" : "Open an agent in Definition first");
 }
 
@@ -7734,6 +7744,7 @@ void App::open_note(int index) {
     const auto row = std::find(note_rows_.begin(), note_rows_.end(), index);
     Rlist_view_set_selected(id("wiki"), row == note_rows_.end() ? -1 : static_cast<int>(row - note_rows_.begin()));
     current_note_modified_ = false;
+    set_primary_live(id("note.save"), current_note_modified_);
     note_autosave_pending_ = false;
     loading_note_ = false;
     update_preview();
@@ -8081,6 +8092,7 @@ bool App::save_note(bool automatic) {
         workspace_.save_note(notes_[current_note_], content);
         recovery_store_.clear_editor("note", path);
         current_note_modified_ = false;
+        set_primary_live(id("note.save"), current_note_modified_);
         note_autosave_pending_ = false;
         loading_note_ = true;
         notes_ = workspace_.wiki_notes();
@@ -8114,6 +8126,7 @@ bool App::save_note(bool automatic) {
 void App::note_modified() {
     if (loading_note_ || current_note_ < 0 || current_note_ >= static_cast<int>(notes_.size())) return;
     current_note_modified_ = true;
+    set_primary_live(id("note.save"), current_note_modified_);
     note_autosave_pending_ = true;
     note_autosave_due_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(900);
     recovery_store_.set_editor("note", notes_[current_note_].path, Rtext_editor_get_text(id("note.editor")), notes_[current_note_].content);

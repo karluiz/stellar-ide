@@ -204,7 +204,7 @@
                     </VBox>
                     <VBox Class="workspace" Slot.Title="Editor">
                         <Border Class="tool-header" Padding="0" BorderWidth="0" CornerRadius="10" Slot.Padding="16,12,16,12">
-                            <HBox>
+                            <HBox MinHeight="45">
                                 <Overlay Width="28" Height="28" Slot.VAlign="Center" Slot.Padding="0,0,8,0">
                                     <Button Name="files.column.toggle" Text="" Width="28" Height="28" Style="Flat" OnClicked="files.column.toggle" Tooltip="Show or hide the file tree" AccessibleName="Show or hide the file tree"/>
                                     <Image Source="icons/files.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
@@ -215,7 +215,7 @@
                                     <Label Name="code.title" Text="Files" TextSize="17"/>
                                     <Label Name="code.path" Class="data" Font="monospace" Visibility="Collapsed"/>
                                 </VBox>
-                                <Button Name="code.save" Text="Save file" Style="Primary" OnClicked="code.save" Enabled="false" Visibility="Collapsed" Slot.VAlign="Center"/>
+                                <Button Name="code.save" Text="Save file" Style="Flat" OnClicked="code.save" Enabled="false" Visibility="Collapsed" Slot.VAlign="Center"/>
                             </HBox>
                         </Border>
                         <HBox Slot.Fill="1">
@@ -418,7 +418,7 @@
                                     <VBox Slot.Fill="1" Slot.Padding="0,12,0,0">
                                         <HBox Spacing="8" Slot.Padding="4,0,0,12">
                                             <VBox Slot.Fill="1" Spacing="4" Slot.VAlign="Center">
-                                                <Label Name="catalog.agent.title" Text="Agent marketplace" TextSize="20"/>
+                                                <Label Name="catalog.agent.title" Text="Choose an agent" TextSize="20"/>
                                                 <Label Name="catalog.agent.meta" Text="Curated agents, ready to add and edit" Class="muted" Wrap="true"/>
                                             </VBox>
                                             <Button Text="Blank agent" OnClicked="agent.blank" Tooltip="Start from an empty definition" Slot.VAlign="Center"/>
@@ -445,7 +445,7 @@
                                     <VBox Slot.Fill="1" Slot.Padding="0,12,0,0">
                                         <HBox Spacing="8" Slot.Padding="4,0,0,12">
                                             <VBox Slot.Fill="1" Spacing="4" Slot.VAlign="Center">
-                                                <Label Name="catalog.skill.title" Text="Skills" TextSize="20"/>
+                                                <Label Name="catalog.skill.title" Text="Choose a skill" TextSize="20"/>
                                                 <Label Name="catalog.skill.meta" Text="A skill is a short method an agent follows" Class="muted" Wrap="true"/>
                                                 <Label Name="catalog.skill.state" Text="" TextSize="12" Wrap="true"/>
                                             </VBox>
@@ -719,7 +719,7 @@
                                                     <Label Name="note.title" Text="Select a note" TextSize="17" Wrap="true"/>
                                                     <Label Name="note.path" Text="wiki/*.md" Class="data" Font="monospace"/>
                                                 </VBox>
-                                                <Button Text="Save note" Style="Primary" OnClicked="wiki.save" Slot.VAlign="Center"/>
+                                                <Button Name="note.save" Text="Save note" Style="Flat" Enabled="false" OnClicked="wiki.save" Tooltip="Save this note (Ctrl+S)" Slot.VAlign="Center"/>
                                             </HBox>
                                         </Border>
                                         <TabView Name="wiki.tabs" Class="tabs" Slot.Fill="1">
