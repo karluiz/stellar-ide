@@ -1,6 +1,6 @@
-<Theme Name="EdmundsPlanetGlass" Base="EdmundsPlanetDark" Material="Solid" Wallpaper="#0B0907,#1B140F,#18100F,#1F1812">
+<Theme Name="EdmundsPlanetGlass" Base="EdmundsPlanetDark" Material="Solid" Wallpaper="#0D0805,#201207,#1C0F07,#24160A">
     <!-- Edmunds Dark behind glass: every role comes from the base theme. The wallpaper keeps a slow umber-to-rust drift for the glass to
-         refract, at low chroma so the ground still reads as near-neutral; secondary text is lighter than in Edmunds Dark because it sits
+         refract, with restrained umber chroma; secondary text is lighter than in Edmunds Dark because it sits
          on translucent surfaces, and is the same grey leaning toward the hue. -->
     <Glass Frost="0.92" Refraction="0.28" Saturation="0.65" Rim="0.42" Shadow="0.45"/>
     <Colors TextDisabled="#B8AEA7" TextPlaceholder="#C3BAB3"/>
@@ -9,18 +9,18 @@
     <Style Widget="Overlay" Material="Solid" Panel="#00000000"/>
     <Style Widget="Splitter" Material="Solid" Panel="#00000000"/>
     <Style Widget="ScrollBox" Material="Solid" Panel="#00000000"/>
-    <Style Widget="TextEditor" Material="Solid" Input="#00000000" Border="#7A6E66" ControlBorder="#00000000"/>
+    <Style Widget="TextEditor" Material="Solid" Input="#00000000" Border="#826C5A" ControlBorder="#00000000"/>
     <Style Widget="ListView" Material="Solid" Input="#00000000" Border="#00000000"/>
     <Style Widget="TreeView" Material="Solid" Input="#00000000" Border="#00000000"/>
     <Style Widget="FileBrowser" Material="Solid" Input="#00000000" Border="#00000000"/>
-    <Style Class="surface" Material="Solid" Panel="#0F0D0BD9" CornerRadius="0"/>
+    <Style Class="surface" Material="Solid" Panel="#110C09D9" CornerRadius="0"/>
     <Style Class="workspace" Material="Solid" Window="#00000000" Panel="#00000000" CornerRadius="0"/>
-    <Style Class="gallery-backdrop" Material="Solid" Window="#0B0908" Panel="#0B0908" CornerRadius="0"/>
+    <Style Class="gallery-backdrop" Material="Solid" Window="#0C0906" Panel="#0C0906" CornerRadius="0"/>
     <Style Class="wiki-chrome" Material="Solid" Panel="#00000000" Border="#00000000" CornerRadius="10"/>
     <Style Class="tabs" Material="Solid" Header="#00000000" TabActive="#00000000" HeaderHovered="#EEE9E614" CornerRadius="0"/>
-    <Style Class="composer" Material="FrostedGlass" Panel="#221D1A"/>
-    <Style Class="activity" Material="FrostedGlass" Panel="#1C1815"/>
-    <Style Class="proposal" Material="TintedGlass" Panel="#28211C"/>
+    <Style Class="composer" Material="FrostedGlass" Panel="#251C15"/>
+    <Style Class="activity" Material="FrostedGlass" Panel="#1F1711"/>
+    <Style Class="proposal" Material="TintedGlass" Panel="#2D1F15"/>
     <Style Widget="TextEditor" Class="composer-input" Material="Solid" Focus="#00000000" RowHovered="#00000000"/>
     <Style Widget="Label" Class="section" Text="#C3BAB3"/>
     <Style Widget="Label" Class="muted" Text="#C3BAB3"/>
