@@ -603,13 +603,30 @@ bool App::create() {
         }
         return R_FALSE;
     }, this);
+    // The left navigation reads as a list: Up and Down move between destinations as Tab does, and
+    // Enter or Space opens the focused one (the button's own behaviour).
+    for (const char* name : {"nav.chat", "nav.canvas", "nav.workflows", "nav.compare", "nav.files", "nav.agents", "nav.review", "nav.knowledge", "nav.worktrees"}) {
+        Rwidget_set_event_callback(id(name), [](Rid button, const REvent* event, void* user) -> int {
+            if (event->type != R_EVENT_KEY_DOWN || (event->key != R_KEY_DOWN && event->key != R_KEY_UP)) return R_FALSE;
+            if (event->modifiers & (R_MOD_CTRL | R_MOD_ALT | R_MOD_SUPER | R_MOD_SHIFT)) return R_FALSE;
+            auto& app = *static_cast<App*>(user);
+            static const char* order[] = {"nav.chat", "nav.canvas", "nav.workflows", "nav.compare", "nav.files", "nav.agents", "nav.review", "nav.knowledge", "nav.worktrees"};
+            const int count = static_cast<int>(std::size(order));
+            int at = 0;
+            while (at < count && app.id(order[at]) != button) ++at;
+            const int to = at + (event->key == R_KEY_DOWN ? 1 : -1);
+            if (at < count && to >= 0 && to < count) Rwidget_focus(app.id(order[to]));
+            return R_TRUE;
+        }, this);
+    }
     Rwidget_set_color(id("composer"), R_COLOR_FOCUS, 0.0f, 0.0f, 0.0f, 0.0f);
     Rwidget_set_color(id("composer"), R_COLOR_ROW_HOVERED, 0.0f, 0.0f, 0.0f, 0.0f);
     Rwidget_set_color(id("tesseract.composer"), R_COLOR_FOCUS, 0.0f, 0.0f, 0.0f, 0.0f);
     Rwidget_set_color(id("tesseract.composer"), R_COLOR_ROW_HOVERED, 0.0f, 0.0f, 0.0f, 0.0f);
-    Rwidget_set_event_callback(id("tesseract.composer"), [](Rid, const REvent* event, void* user) -> int {
+    Rwidget_set_event_callback(id("tesseract.composer"), [](Rid editor, const REvent* event, void* user) -> int {
         auto& app = *static_cast<App*>(user);
         if (event->type == R_EVENT_FOCUS_GAINED || event->type == R_EVENT_FOCUS_LOST) app.update_composer_focus();
+        if (app.composer_tab_key(editor, event)) return R_TRUE;
         if (event->type == R_EVENT_KEY_DOWN && (event->key == R_KEY_ENTER || event->key == R_KEY_KP_ENTER) &&
             !(event->modifiers & R_MOD_SHIFT)) {
             app.start_run();
@@ -692,9 +709,10 @@ bool App::create() {
     }, this);
     Rtext_editor_set_live_markdown(id("note.editor"), R_TRUE);
     Rtab_view_set_changed_callback(id("wiki.tabs"), tab_changed, this);
-    Rwidget_set_event_callback(id("composer"), [](Rid, const REvent* event, void* user) -> int {
+    Rwidget_set_event_callback(id("composer"), [](Rid editor, const REvent* event, void* user) -> int {
         auto& app = *static_cast<App*>(user);
         if (event->type == R_EVENT_FOCUS_GAINED || event->type == R_EVENT_FOCUS_LOST) app.update_composer_focus();
+        if (app.composer_tab_key(editor, event)) return R_TRUE;
         if (event->type == R_EVENT_KEY_DOWN && (event->key == R_KEY_ENTER || event->key == R_KEY_KP_ENTER) &&
             !(event->modifiers & R_MOD_SHIFT)) {
             app.start_run();
@@ -1398,6 +1416,7 @@ void App::open_recall() {
         set_status("Recall is available in Agent · Tesseract keeps its own UI-creation flow");
         return;
     }
+    remember_overlay_focus();
     Rwidget_set_visibility(id("run.setup"), R_COLLAPSED);
     Rwidget_set_visibility(id("command.palette"), R_COLLAPSED);
     Rwidget_set_visibility(id("theme.gallery"), R_COLLAPSED);
@@ -1413,7 +1432,7 @@ void App::open_recall() {
 void App::close_recall() {
     if (Rwidget_get_visibility(id("recall.palette")) != R_VISIBLE) return;
     Rwidget_set_visibility(id("recall.palette"), R_COLLAPSED);
-    Rwidget_focus(id("composer"));
+    if (!restore_overlay_focus()) Rwidget_focus(id("composer"));
 }
 
 void App::refresh_recall() {
@@ -1538,6 +1557,7 @@ void App::use_recall() {
     Rtext_editor_set_text(id("composer"), prompt->text.c_str());
     composer_changed();
     close_recall();
+    Rwidget_focus(id("composer"));  // the prompt is there now, whichever control opened Recall
     set_status("Prompt restored from Recall · review it, then send");
 }
 
@@ -1561,6 +1581,7 @@ void App::erase_recall() {
 }
 
 void App::open_palette(PaletteMode mode) {
+    remember_overlay_focus();
     palette_return_tab_ = active_view(id("center.tabs"));
     palette_mode_ = mode;
     palette_search_pending_ = false;
@@ -1590,6 +1611,7 @@ void App::close_palette() {
     if (Rwidget_get_visibility(id("command.palette")) != R_VISIBLE) return;
     palette_search_pending_ = false;
     Rwidget_set_visibility(id("command.palette"), R_COLLAPSED);
+    if (restore_overlay_focus()) return;
     switch (palette_return_tab_) {
     case 1: Rwidget_focus(id(current_code_path_.empty() ? "workspace.files" : "code.editor")); break;
     case 2: Rwidget_focus(id("graph")); break;
@@ -1969,6 +1991,17 @@ void App::refresh_threads() {
     const auto list = id("threads.rows");
     if (!Rwidget_is_valid(list)) return;
     const auto query = lowercase(Rtext_input_get_text(id("navigation.search")));
+    // The row that holds the keyboard focus gets it back after the rebuild, and so does a row whose
+    // rename just ended; otherwise every refresh would drop a keyboard user out of the list.
+    std::string focused_thread;
+    bool focused_more = false;
+    for (size_t row = 0; row < thread_row_widgets_.size() && row < thread_rows_.size(); ++row) {
+        const auto& widgets = thread_row_widgets_[row];
+        if (Rwidget_is_valid(widgets.open) && Rwidget_is_focused(widgets.open)) focused_thread = thread_rows_[row];
+        else if (Rwidget_is_valid(widgets.more) && Rwidget_is_focused(widgets.more)) focused_thread = thread_rows_[row], focused_more = true;
+    }
+    if (Rwidget_is_valid(thread_rename_input_) && Rwidget_is_focused(thread_rename_input_)) focused_thread = thread_rename_shown_;
+    thread_rename_input_ = R_INVALID_ID;
     thread_rows_.clear();
     Rwidget_clear_children(list);
     // The heading is shared with Agents and Notes; it only names chats while chats are shown.
@@ -2012,6 +2045,8 @@ void App::refresh_threads() {
                 return R_FALSE;
             }, this);
             Rwidget_focus(input);
+            thread_rename_input_ = input;
+            thread_rename_shown_ = thread.id;
             continue;
         }
         // The title and the chat's state or age; a running or failed chat reads without opening it.
@@ -2048,6 +2083,7 @@ void App::refresh_threads() {
         }, this);
         // A right click anywhere on the row opens the same menu at the pointer.
         Rwidget_set_event_callback(open, [](Rid button, const REvent* event, void* user) -> int {
+            if (event->type == R_EVENT_KEY_DOWN) return thread_row_key(button, event, user);
             if (event->type != R_EVENT_MOUSE_DOWN || event->button != R_MOUSE_RIGHT) return R_FALSE;
             auto& app = *static_cast<App*>(user);
             const auto at = static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button)));
@@ -2067,7 +2103,7 @@ void App::refresh_threads() {
         Rslot_set_halign(more, R_HALIGN_RIGHT);
         Rslot_set_valign(more, R_VALIGN_CENTER);
         Rslot_set_padding(more, 0.0f, 0.0f, 4.0f, 0.0f);
-        Rwidget_set_tooltip(more, show_archived_ ? "Restore" : "Rename or archive (or right-click the chat)");
+        Rwidget_set_tooltip(more, show_archived_ ? "Restore (or press the Menu key on the chat)" : "Rename or archive (or right-click the chat, or press the Menu key)");
         Rwidget_set_accessible_name(more, ("Actions for " + thread.title).c_str());
         Rwidget_set_user_handle(more, handle(row));
         Rwidget_set_visibility(more, R_HIDDEN);
@@ -2076,13 +2112,40 @@ void App::refresh_threads() {
             const auto at = static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button)));
             if (at < app.thread_rows_.size()) app.pending_thread_menu_ = app.thread_rows_[at];
         }, this);
+        Rwidget_set_event_callback(more, thread_row_key, this);
         thread_row_widgets_.push_back({open, more, age});
+        if (thread.id == focused_thread) {
+            // Hidden dots cannot take the focus, so they are shown first.
+            if (focused_more) Rwidget_set_visibility(more, R_VISIBLE), Rwidget_set_opacity(age, 0.0f);
+            Rwidget_focus(focused_more ? more : open);
+        }
     }
     const bool empty = thread_rows_.empty();
     const auto empty_text = !query.empty() ? "No matching chats" : show_archived_ ? "No archived chats" : "No chats yet";
     Rlabel_set_text(id("threads.empty"), empty_text);
     Rwidget_set_visibility(id("threads.empty"), empty ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("threads"), empty ? R_COLLAPSED : R_VISIBLE);
+}
+
+// The keyboard's way to a chat row's actions: the Menu key or Shift+F10 opens the row's menu under
+// its dots, and F2 starts Rename. Set on the row and on its dots.
+int App::thread_row_key(Rid widget, const REvent* event, void* user) {
+    if (event->type != R_EVENT_KEY_DOWN) return R_FALSE;
+    auto& app = *static_cast<App*>(user);
+    const auto at = static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(widget)));
+    if (at >= app.thread_rows_.size()) return R_FALSE;
+    const bool plain = !(event->modifiers & (R_MOD_CTRL | R_MOD_ALT | R_MOD_SUPER));
+    if (event->key == R_KEY_MENU || (event->key == R_KEY_F10 && (event->modifiers & R_MOD_SHIFT) && plain)) {
+        app.pending_thread_menu_ = app.thread_rows_[at];
+        app.thread_menu_at_pointer_ = false;
+        return R_TRUE;
+    }
+    if (event->key == R_KEY_F2 && plain && !(event->modifiers & R_MOD_SHIFT) && !app.show_archived_) {
+        app.renaming_thread_ = app.thread_rows_[at];
+        app.threads_dirty_ = true;
+        return R_TRUE;
+    }
+    return R_FALSE;
 }
 
 // What a row's buttons asked for, carried out after the click has returned.
@@ -2092,7 +2155,9 @@ void App::pump_threads() {
     for (size_t row = 0; row < thread_row_widgets_.size() && row < thread_rows_.size(); ++row) {
         const auto& widgets = thread_row_widgets_[row];
         if (!Rwidget_is_valid(widgets.more)) continue;
-        const bool show = hovered == widgets.open || hovered == widgets.more || thread_rows_[row] == thread_menu_thread_;
+        // Keyboard focus on the row counts as the pointer does, so Tab reaches the dots.
+        const bool show = hovered == widgets.open || hovered == widgets.more || thread_rows_[row] == thread_menu_thread_ ||
+            Rwidget_is_focused(widgets.open) || Rwidget_is_focused(widgets.more);
         if ((Rwidget_get_visibility(widgets.more) == R_VISIBLE) == show) continue;
         Rwidget_set_visibility(widgets.more, show ? R_VISIBLE : R_HIDDEN);
         Rwidget_set_opacity(widgets.age, show ? 0.0f : 1.0f);
@@ -2757,6 +2822,7 @@ void App::toggle_appearance() {
 }
 
 void App::open_theme_gallery() {
+    remember_overlay_focus();
     Rwidget_set_visibility(id("run.setup"), R_COLLAPSED);
     Rwidget_set_visibility(id("recall.palette"), R_COLLAPSED);
     Rwidget_set_visibility(id("command.palette"), R_COLLAPSED);
@@ -2769,7 +2835,7 @@ void App::open_theme_gallery() {
 
 void App::close_theme_gallery() {
     Rwidget_set_visibility(id("theme.gallery"), R_COLLAPSED);
-    Rwidget_focus(id("theme.current"));
+    if (!restore_overlay_focus()) Rwidget_focus(id("theme.current"));
 }
 
 void App::move_theme_gallery(int delta) {
@@ -7858,10 +7924,13 @@ int App::window_event(Rid window, const REvent* event, void* user) {
         }
     }
     if (app.capture_shortcut(event)) return R_TRUE;
+    if (event->key == R_KEY_TAB && !(event->modifiers & (R_MOD_CTRL | R_MOD_ALT | R_MOD_SUPER))) {
+        app.overlay_tab_ = (event->modifiers & R_MOD_SHIFT) ? -1 : 1;
+    }
     if (event->key == R_KEY_ESCAPE && Rwidget_get_visibility(app.id("run.setup")) == R_VISIBLE) {
         Rwidget_set_visibility(app.id("run.setup"), R_COLLAPSED);
         app.set_active_view(app.id("center.tabs"), app.run_setup_return_tab_);
-        Rwidget_focus(app.id(app.run_setup_return_tab_ == 5 ? "tesseract.composer" : "composer"));
+        if (!app.restore_overlay_focus()) Rwidget_focus(app.id(app.run_setup_return_tab_ == 5 ? "tesseract.composer" : "composer"));
         return R_TRUE;
     }
     if (event->key == R_KEY_ESCAPE && Rwidget_get_visibility(app.id("recall.palette")) == R_VISIBLE) {
@@ -7932,6 +8001,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "composer.submit") app.submit_composer();
     else if (name == "run.setup.toggle") {
         const bool open = Rwidget_get_visibility(app.id("run.setup")) != R_VISIBLE;
+        if (open) app.remember_overlay_focus();
         Rwidget_set_visibility(app.id("recall.palette"), R_COLLAPSED);
         Rwidget_set_visibility(app.id("command.palette"), R_COLLAPSED);
         Rwidget_set_visibility(app.id("theme.gallery"), R_COLLAPSED);
@@ -7941,13 +8011,13 @@ void App::action(Rid sender, const char* action_name, void* user) {
             Rwidget_focus(app.id("model.select"));
         } else {
             app.set_active_view(app.id("center.tabs"), app.run_setup_return_tab_);
-            Rwidget_focus(app.id(app.run_setup_return_tab_ == 5 ? "tesseract.composer" : "composer"));
+            if (!app.restore_overlay_focus()) Rwidget_focus(app.id(app.run_setup_return_tab_ == 5 ? "tesseract.composer" : "composer"));
         }
     }
     else if (name == "run.setup.close") {
         Rwidget_set_visibility(app.id("run.setup"), R_COLLAPSED);
         app.set_active_view(app.id("center.tabs"), app.run_setup_return_tab_);
-        Rwidget_focus(app.id(app.run_setup_return_tab_ == 5 ? "tesseract.composer" : "composer"));
+        if (!app.restore_overlay_focus()) Rwidget_focus(app.id(app.run_setup_return_tab_ == 5 ? "tesseract.composer" : "composer"));
     }
     else if (name == "composer.focus") {
         app.set_active_view(app.id("center.tabs"), 0);
@@ -8366,6 +8436,85 @@ bool App::has_animation_frames() const {
         (active_view(id("center.tabs")) == 5 && tesseract_.empty());
 }
 
+// Tab in a prompt editor moves on instead of indenting, so the keyboard is never held there. While
+// the completion list is open the key still belongs to it.
+bool App::composer_tab_key(Rid editor, const REvent* event) {
+    if (event->type != R_EVENT_KEY_DOWN || event->key != R_KEY_TAB) return false;
+    if (event->modifiers & (R_MOD_CTRL | R_MOD_ALT | R_MOD_SUPER)) return false;
+    if (Rwindow_has_popup(window_)) return false;
+    composer_tab_ = (event->modifiers & R_MOD_SHIFT) ? -1 : 1;
+    composer_tab_editor_ = editor;
+    return true;
+}
+
+Rid App::open_overlay() const {
+    for (const char* name : {"command.palette", "recall.palette", "run.setup", "theme.gallery"}) {
+        if (Rwidget_get_visibility(id(name)) == R_VISIBLE) return id(name);
+    }
+    return R_INVALID_ID;
+}
+
+// Overlays hand the keyboard back to the control that had it when they opened.
+void App::remember_overlay_focus() {
+    if (Rwidget_is_valid(open_overlay())) return;  // one overlay replacing another keeps the first return point
+    overlay_return_focus_ = Rwindow_get_focused_widget(window_);
+    overlay_return_tab_ = active_view(id("center.tabs"));
+}
+
+bool App::restore_overlay_focus() {
+    const auto widget = std::exchange(overlay_return_focus_, R_INVALID_ID);
+    if (!Rwidget_is_valid(widget) || active_view(id("center.tabs")) != overlay_return_tab_) return false;
+    for (auto at = widget; Rwidget_is_valid(at); at = Rwidget_get_parent(at)) {
+        if (Rwidget_get_visibility(at) != R_VISIBLE || !Rwidget_is_enabled(at)) return false;
+    }
+    Rwidget_focus(widget);
+    return true;
+}
+
+void App::pump_keyboard() {
+    if (const int direction = std::exchange(composer_tab_, 0); direction != 0 && Rwidget_is_focused(composer_tab_editor_)) {
+        // The control after the editor is known by name; the toolkit cannot be asked for the one
+        // before it. So the editor steps out of the Tab order, the focus goes to its neighbour, and
+        // an injected Shift+Tab lands on the control before the editor. Going forward a second
+        // injected Tab comes back to the neighbour: only a real Tab makes the toolkit draw the
+        // focus ring, a focus set from code does not.
+        const bool chat = composer_tab_editor_ == id("composer");
+        const auto next = id(!chat ? "tesseract.setup" : Rwidget_get_visibility(id("context.bar")) == R_VISIBLE ? "context.files" : "run.setup.toggle");
+        Rwidget_set_focusable(composer_tab_editor_, R_FALSE);
+        Rwidget_focus(next);
+        Rwindow_inject_key(window_, R_KEY_TAB, R_TRUE, R_MOD_SHIFT);
+        Rwindow_inject_key(window_, R_KEY_TAB, R_FALSE, R_MOD_SHIFT);
+        if (direction > 0) {
+            Rwindow_inject_key(window_, R_KEY_TAB, R_TRUE, 0);
+            Rwindow_inject_key(window_, R_KEY_TAB, R_FALSE, 0);
+            if (!Rwidget_is_focused(next)) Rwidget_focus(next);
+        }
+        Rwidget_set_focusable(composer_tab_editor_, R_TRUE);
+    }
+    // An overlay is not modal for the toolkit: Tab past its last control would reach the screen
+    // behind it. The focus wraps inside the overlay instead.
+    if (const int direction = std::exchange(overlay_tab_, 0); direction != 0 && !Rwindow_has_popup(window_)) {
+        const auto overlay = open_overlay();
+        if (!Rwidget_is_valid(overlay)) return;
+        auto at = Rwindow_get_focused_widget(window_);
+        while (Rwidget_is_valid(at) && at != overlay) at = Rwidget_get_parent(at);
+        if (at == overlay) return;
+        const char* first = "palette.search";
+        const char* last = "palette.search";
+        if (overlay == id("recall.palette")) {
+            first = "recall.close";
+            last = Rwidget_is_enabled(id("recall.erase")) ? "recall.erase" : "recall.search";
+        } else if (overlay == id("run.setup")) {
+            first = "run.setup.done";
+            last = "run.mode";
+        } else if (overlay == id("theme.gallery")) {
+            first = "theme.gallery.close";
+            last = "theme.gallery.next";
+        }
+        Rwidget_focus(id(direction > 0 ? first : last));
+    }
+}
+
 void App::frame(double delta, void* user) {
     auto& app = *static_cast<App*>(user);
     app.pump();
@@ -8373,6 +8522,7 @@ void App::frame(double delta, void* user) {
     app.pump_autosave();
     app.pump_recovery();
     app.pump_palette();
+    app.pump_keyboard();
     app.pump_verification();
     if (app.active_view(app.id("center.tabs")) == 5) {
         if (app.tesseract_.reload_if_changed()) Rwidget_invalidate(app.id("tesseract.canvas"));

@@ -28,7 +28,7 @@
     <VBox Name="app.shell">
         <HeaderBar Name="app.header" Title="" Height="44" Buttons="All">
             <Overlay Width="30" Height="28">
-                <Button Name="sidebar.left" Text="" Width="30" Height="28" Style="Flat" Class="header-action" OnClicked="sidebar.left" Tooltip="Show or fold navigation (Ctrl+B)" AccessibleName="Navigation" AccessibleDescription="Show or fold workspace navigation"/>
+                <Button Name="sidebar.left" Text="" Width="30" Height="28" Style="Flat" Class="header-action" OnClicked="sidebar.left" Tooltip="Show or fold navigation (Ctrl+B)" AccessibleName="Show or fold navigation" AccessibleDescription="Shows or folds the workspace navigation on the left"/>
                 <Image Source="icons/files.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
             </Overlay>
             <Label Text="STELLAR" TextSize="13" Slot.Padding="3,0,14,0" Slot.VAlign="Center"/>
@@ -1061,7 +1061,7 @@
         <VBox Spacing="12">
             <HBox>
                 <Label Text="Run setup" TextSize="16" Slot.Fill="1" Slot.VAlign="Center"/>
-                <Button Text="Done" Style="Flat" OnClicked="run.setup.close" Slot.VAlign="Center"/>
+                <Button Name="run.setup.done" Text="Done" Style="Flat" OnClicked="run.setup.close" Slot.VAlign="Center"/>
             </HBox>
             <HBox Spacing="12">
                 <Label Text="Harness" Class="muted" MinWidth="70" Slot.VAlign="Center"/>
@@ -1090,7 +1090,7 @@
                     <Label Text="Recall" TextSize="17"/>
                     <Label Text="Your prompts, ready to reuse." Class="muted" TextSize="11"/>
                 </VBox>
-                <Button Text="Close" Style="Flat" OnClicked="recall.close" Slot.VAlign="Center"/>
+                <Button Name="recall.close" Text="Close" Style="Flat" OnClicked="recall.close" Slot.VAlign="Center"/>
             </HBox>
             <Overlay>
                 <TextInput Name="recall.search" Placeholder="Search your prompts…" OnChanged="recall.changed" AccessibleName="Search saved prompts"/>
