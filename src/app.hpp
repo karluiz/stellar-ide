@@ -661,6 +661,7 @@ private:
     void open_workspace_path(const std::filesystem::path& path);
     void refresh_missions();
     void create_mission();
+    void initialize_git(bool from_compare);
     void review_mission(const std::string& id);
     void apply_mission();
     void apply_mission_hunk();

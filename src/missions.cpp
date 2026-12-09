@@ -80,6 +80,39 @@ bool binary_file(const fs::path& path) {
 
 } // namespace
 
+void initialize_repository(const fs::path& folder) {
+    const auto root = fs::absolute(folder).lexically_normal();
+    const auto git = "git -C " + shell_quote(root.string()) + " ";
+    if (fs::exists(root / ".git")) throw std::runtime_error("This folder is already a Git repository");
+    // A repository created inside another one would be an untracked folder of the outer one.
+    const auto outer = run(git + "rev-parse --show-toplevel");
+    if (outer.status == 0) {
+        throw std::runtime_error("This folder is inside the Git repository at " + trimmed(outer.output) +
+            ". Open that folder as the workspace instead.");
+    }
+    try {
+        require_success(run(git + "init"), "Git could not create a repository here");
+        // Stellar's own records stay out of the first commit, as they stay out of every mission.
+        const auto exclude = root / ".git" / "info" / "exclude";
+        const auto current = fs::exists(exclude) ? read_file(exclude) : "";
+        write_file(exclude, current + (current.empty() || current.back() == '\n' ? "" : "\n") + ".stellar/\n");
+        require_success(run(git + "add -A"), "Git could not add the files in this folder");
+        // A worktree starts from a commit, so an empty folder still gets one.
+        const auto committed = run(git + "commit --allow-empty -m " + shell_quote("Initial commit"));
+        if (committed.status != 0 && (committed.output.find("tell me who you are") != std::string::npos ||
+                                      committed.output.find("empty ident") != std::string::npos)) {
+            throw std::runtime_error("Git has no name and email for the first commit. Run "
+                "git config --global user.name \"Your Name\" and git config --global user.email you@example.com, then try again.");
+        }
+        require_success(committed, "Git could not make the first commit");
+    } catch (...) {
+        // Without its first commit the repository cannot give a worktree; do not leave half of one.
+        std::error_code ignored;
+        fs::remove_all(root / ".git", ignored);
+        throw;
+    }
+}
+
 GitMissionStore::GitMissionStore(fs::path workspace)
     : root_(fs::absolute(std::move(workspace)).lexically_normal()), storage_(root_ / ".stellar" / "missions") {}
 

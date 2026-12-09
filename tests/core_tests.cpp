@@ -503,6 +503,55 @@ void hunk_review_tests() {
     std::filesystem::remove_all(root);
 }
 
+// "Initialize Git here": the folder becomes a repository a mission can start from at once.
+void initialize_repository_tests() {
+    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-git-init-tests";
+    std::filesystem::remove_all(root);
+    stellar::write_file(root / "notes.txt", "kept\n");
+    stellar::write_file(root / ".stellar" / "session.json", "{}\n");
+    // The first commit needs an author wherever the tests run.
+    for (const char* name : {"GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"}) setenv(name, "Stellar", 0);
+    for (const char* name : {"GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"}) setenv(name, "stellar@example.test", 0);
+    stellar::initialize_repository(root);
+    const auto listed = [&](const std::filesystem::path& folder, const std::string& arguments) {
+        const auto out = std::filesystem::temp_directory_path() / "stellar-ide-git-init-out.txt";
+        const auto command = "git -C \"" + folder.string() + "\" " + arguments + " > \"" + out.string() + "\" 2>/dev/null";
+        expect(std::system(command.c_str()) == 0, "Git query failed after initializing");
+        const auto text = stellar::read_file(out);
+        std::filesystem::remove(out);
+        return text;
+    };
+    const auto files = listed(root, "ls-tree -r --name-only HEAD");
+    expect(files.find("notes.txt") != std::string::npos, "first commit does not hold the workspace files");
+    expect(files.find(".stellar") == std::string::npos, "Stellar's own records were committed");
+    stellar::GitMissionStore store(root);
+    const auto mission = store.create(root, "Start from the first commit");
+    expect(std::filesystem::exists(mission.worktree / "notes.txt"), "a mission could not start from the new repository");
+    store.discard(mission.id);
+
+    const auto refused = [](const std::filesystem::path& folder, const char* expected) {
+        try {
+            stellar::initialize_repository(folder);
+        } catch (const std::exception& error) {
+            return std::string(error.what()).find(expected) != std::string::npos;
+        }
+        return false;
+    };
+    expect(refused(root, "already a Git repository"), "an existing repository was initialized again");
+    std::filesystem::create_directories(root / "inner");
+    expect(refused(root / "inner", "inside the Git repository"), "a repository was nested inside another");
+    expect(!std::filesystem::exists(root / "inner" / ".git"), "a refused folder was left changed");
+
+    // A worktree starts from a commit, so an empty folder gets one too.
+    const auto empty = std::filesystem::temp_directory_path() / "stellar-ide-git-init-empty";
+    std::filesystem::remove_all(empty);
+    std::filesystem::create_directories(empty);
+    stellar::initialize_repository(empty);
+    expect(!listed(empty, "rev-parse HEAD").empty(), "an empty folder got no first commit");
+    std::filesystem::remove_all(empty);
+    std::filesystem::remove_all(root);
+}
+
 void mission_tests() {
     const auto root = std::filesystem::temp_directory_path() / "stellar-ide-mission-tests";
     std::filesystem::remove_all(root);
@@ -1583,6 +1632,7 @@ int main() {
         verification_tests();
         checkpoint_tests();
         hunk_review_tests();
+        initialize_repository_tests();
         mission_tests();
         recovery_tests();
         notification_tests();

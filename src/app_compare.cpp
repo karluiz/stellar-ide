@@ -91,9 +91,9 @@ void App::open_compare() {
     Rcombo_box_set_selected(id("compare.repo"), repositories_.empty() ? -1 : 0);
     set_active_view(id("center.tabs"), kCompareView);
     refresh_compare();
-    Rwidget_focus(id("compare.prompt"));
-    set_status(repositories_.empty() ? "Compare needs a Git repository in this workspace"
-                                     : "Compare · one task, two agents, two worktrees");
+    // Without a repository the view has one thing to do; start on it.
+    Rwidget_focus(id(repositories_.empty() ? "compare.nogit.init" : "compare.prompt"));
+    if (!repositories_.empty()) set_status("Compare · one task, two agents, two worktrees");
 }
 
 void App::refresh_compare_history() {
@@ -121,12 +121,15 @@ void App::refresh_compare() {
     Rwidget_set_visibility(id("compare.stop"), busy ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_enabled(id("compare.history"), busy ? R_FALSE : R_TRUE);
     Rwidget_set_enabled(id("compare.discard"), run && run->status == "ready" ? R_TRUE : R_FALSE);
-    // Without a repository there is nothing to compare in: say so in the view, under the control
-    // that cannot work, and hide the drop-down that has nothing to offer.
+    // Without a repository there is nothing to compare in: one empty state replaces the task, the
+    // two panes and the footer.
     const bool has_repository = !compare_repository_rows_.empty();
     set_action_enabled("compare.start", has_repository);
-    Rwidget_set_visibility(id("compare.repo"), has_repository ? R_VISIBLE : R_COLLAPSED);
-    Rwidget_set_visibility(id("compare.blocked"), has_repository ? R_COLLAPSED : R_VISIBLE);
+    Rwidget_set_visibility(id("compare.nogit"), has_repository ? R_COLLAPSED : R_VISIBLE);
+    if (has_repository) Rwidget_set_visibility(id("compare.nogit.error"), R_COLLAPSED);
+    for (const char* part : {"compare.form", "compare.panes", "compare.footer.row"}) {
+        Rwidget_set_visibility(id(part), has_repository ? R_VISIBLE : R_COLLAPSED);
+    }
     if (!run || run->id != compare_shown_id_) {
         compare_shown_id_ = run ? run->id : "";
         compare_output_shown_ = {};
