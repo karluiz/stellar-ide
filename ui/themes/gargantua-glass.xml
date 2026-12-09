@@ -24,4 +24,6 @@
     <Style Widget="TextEditor" Class="composer-input" Material="Solid" Focus="#00000000" RowHovered="#00000000"/>
     <Style Widget="Label" Class="section" Text="#C1BBB2"/>
     <Style Widget="Label" Class="muted" Text="#C1BBB2"/>
+    <!-- The proposal card is tinted glass, which lifts its ground toward the accent: the title takes a lighter tint of the accent to keep 4.5:1 on it. -->
+    <Style Widget="Label" Class="proposal-title" Text="#FFE4B5"/>
 </Theme>
