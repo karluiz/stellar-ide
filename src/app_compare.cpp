@@ -121,6 +121,12 @@ void App::refresh_compare() {
     Rwidget_set_visibility(id("compare.stop"), busy ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_enabled(id("compare.history"), busy ? R_FALSE : R_TRUE);
     Rwidget_set_enabled(id("compare.discard"), run && run->status == "ready" ? R_TRUE : R_FALSE);
+    // Without a repository there is nothing to compare in: say so in the view, under the control
+    // that cannot work, and hide the drop-down that has nothing to offer.
+    const bool has_repository = !compare_repository_rows_.empty();
+    set_action_enabled("compare.start", has_repository);
+    Rwidget_set_visibility(id("compare.repo"), has_repository ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("compare.blocked"), has_repository ? R_COLLAPSED : R_VISIBLE);
     if (!run || run->id != compare_shown_id_) {
         compare_shown_id_ = run ? run->id : "";
         compare_output_shown_ = {};
@@ -136,7 +142,7 @@ void App::refresh_compare() {
             Rlabel_set_text(id((key + "title").c_str()), letter.c_str());
             Rlabel_set_text(id((key + "state").c_str()), "");
             Rlabel_set_text(id((key + "stats").c_str()), "Not started");
-            Rwidget_set_enabled(id((key + "keep").c_str()), R_FALSE);
+            set_action_enabled((key + "keep").c_str(), false);
             Rwidget_set_enabled(id((key + "review").c_str()), R_FALSE);
             continue;
         }
@@ -173,7 +179,7 @@ void App::refresh_compare() {
             Rtext_editor_set_text(id((key + "diff").c_str()), side.diff.c_str());
         }
         const bool decidable = run->status == "ready" && side.status == "completed";
-        Rwidget_set_enabled(id((key + "keep").c_str()), decidable ? R_TRUE : R_FALSE);
+        set_action_enabled((key + "keep").c_str(), decidable);
         Rwidget_set_enabled(id((key + "review").c_str()), run->status == "ready" ? R_TRUE : R_FALSE);
     }
 

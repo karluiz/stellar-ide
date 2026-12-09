@@ -194,6 +194,9 @@ private:
     std::map<std::string, std::chrono::steady_clock::time_point> tool_started_;
     std::map<std::string, int> activity_kinds_;
     void set_activity_status(Rid label, const std::string& text, int color);
+    void set_label_danger(Rid label, bool danger);
+    void set_action_enabled(const char* name, bool enabled);
+    void hide_error_retry();
     std::string activity_duration(const std::string& tool_id) const;
     int activity_count_ = 0;
     int activity_failed_ = 0;

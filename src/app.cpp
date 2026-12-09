@@ -784,9 +784,41 @@ void App::announce_watchdog_reports() {
                " · report saved in Alerts");
 }
 
+// Draws a label in the theme's Danger colour, or gives it back the colour of its class.
+// The colour is read from the theme on screen, so set_theme applies it again.
+void App::set_label_danger(Rid label, bool danger) {
+    if (!Rwidget_is_valid(label)) return;
+    if (!danger) {
+        Rwidget_clear_color(label, R_COLOR_TEXT);
+        return;
+    }
+    float value[4];
+    Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_DANGER, &value[0], &value[1], &value[2], &value[3]);
+    Rlabel_set_color(label, value[0], value[1], value[2], value[3]);
+}
+
+// Enables or disables the main action of a view. A disabled Primary button is still filled with
+// the accent and reads as available, so it is drawn in the Default style until it can work.
+void App::set_action_enabled(const char* name, bool enabled) {
+    const auto button = id(name);
+    Rbutton_set_style(button, enabled ? R_BUTTON_PRIMARY : R_BUTTON_DEFAULT);
+    Rwidget_set_enabled(button, enabled ? R_TRUE : R_FALSE);
+}
+
+namespace {
+
+// A message heading or run state that reports a failure: "RUN ERROR", "START ERROR", "ERROR".
+bool error_role(const char* role) {
+    const std::string text = role ? role : "";
+    return text.size() >= 5 && text.compare(text.size() - 5, 5, "ERROR") == 0;
+}
+
+} // namespace
+
 // The header and the Activity card show the same lead state; this is their only writer.
 void App::set_run_state(const char* state) {
     Rlabel_set_text(id("run.state"), state);
+    set_label_danger(id("run.state"), error_role(state));
     static const std::pair<const char*, const char*> lead_states[] = {
         {"READY", "Ready"}, {"RUNNING", "Running"}, {"COMPLETE", "Complete"}, {"ERROR", "Error"},
         {"STOPPED", "Stopped"}, {"KNOWLEDGE REVIEW", "Reviewing knowledge"}, {"KNOWLEDGE ERROR", "Knowledge review failed"},
@@ -1658,7 +1690,8 @@ void App::refresh_threads() {
         Rwidget_set_hit_testable(title, R_FALSE);
         const auto age = Rwidget_add_child(text, Rlabel_create(suffix.c_str()));
         Rlabel_set_text_size(age, 11);
-        Rwidget_set_class(age, "muted");
+        if (suffix == "failed") set_label_danger(age, true);
+        else Rwidget_set_class(age, "muted");
         Rwidget_set_hit_testable(age, R_FALSE);
         Rslot_set_valign(age, R_VALIGN_CENTER);
         Rwidget_set_tooltip(open, thread.title.c_str());
@@ -1996,6 +2029,7 @@ void App::reset_session() {
     displayed_elapsed_seconds_ = -1;
     current_action_ = "Waiting for a task";
     Rwidget_set_visibility(id("run.retry"), R_COLLAPSED);
+    hide_error_retry();
     // Nothing is running after a reset; a run left working in another tab took its Stop with it.
     Rwidget_set_visibility(id("run.stop"), R_COLLAPSED);
     Rwidget_set_visibility(id("run.timing"), R_COLLAPSED);
@@ -2300,6 +2334,9 @@ void App::select_theme(int index) {
         if (tag == reinterpret_cast<void*>(2)) continue;
         apply_message_style(card, tag != nullptr);
     }
+    // Danger is copied from the theme when it is set; copy it again from the new one.
+    set_label_danger(id("run.state"), error_role(Rlabel_get_text(id("run.state"))));
+    threads_dirty_ = true;
     float accent[4];
     float muted[4];
     Rwidget_get_color(content, R_COLOR_ACCENT, &accent[0], &accent[1], &accent[2], &accent[3]);
@@ -2957,6 +2994,15 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
             app.copied_until_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(1500);
         }, this);
     }
+    // A failed run offers Retry where the error is read, not only in the header.
+    if (!user && (role == "RUN ERROR" || role == "START ERROR") && !last_prompt_.empty()) {
+        auto retry = Rwidget_add_child(box, Rwidget_create(R_WIDGET_BUTTON));
+        Rbutton_set_text(retry, "Retry");
+        Rwidget_set_tooltip(retry, "Send the same prompt again");
+        Rwidget_set_action(retry, "run.retry");
+        Rslot_set_halign(retry, R_HALIGN_LEFT);
+        Rslot_set_padding(retry, 0, 4, 0, 0);
+    }
     // Pasted images are shown in the message itself; the [Image #N] tokens in the text refer to them.
     for (size_t index = 0; index < images.size(); ++index) {
         const auto token = image_token(index < image_numbers.size() ? image_numbers[index] : static_cast<int>(index) + 1);
@@ -3028,7 +3074,28 @@ void App::apply_message_style(Rid card, bool user) {
     const auto box = Rwidget_get_child(card, 0);
     if (Rwidget_is_valid(box)) {
         const auto heading = Rwidget_get_child(box, 0);
-        if (Rwidget_is_valid(heading)) Rlabel_set_color(heading, role[0], role[1], role[2], role[3]);
+        if (Rwidget_is_valid(heading)) {
+            // A failure is not the agent speaking: its heading takes Danger, not the agent's accent.
+            if (!user && error_role(Rlabel_get_text(heading))) set_label_danger(heading, true);
+            else Rlabel_set_color(heading, role[0], role[1], role[2], role[3]);
+        }
+    }
+}
+
+// Retry sits under the error it answers. Once a new run starts that error is history, so its
+// button goes; it is collapsed, not destroyed, because the click that starts the run comes from it.
+void App::hide_error_retry() {
+    const auto transcript = id("transcript");
+    for (int i = 0; i < Rwidget_get_child_count(transcript); ++i) {
+        const auto card = Rwidget_get_child(transcript, i);
+        if (Rwidget_get_type(card) != R_WIDGET_BORDER) continue;
+        const auto box = Rwidget_get_child(card, 0);
+        if (!Rwidget_is_valid(box)) continue;
+        for (int child = 0; child < Rwidget_get_child_count(box); ++child) {
+            const auto button = Rwidget_get_child(box, child);
+            const char* bound = Rwidget_get_type(button) == R_WIDGET_BUTTON ? Rwidget_get_action(button) : nullptr;
+            if (bound && std::strcmp(bound, "run.retry") == 0) Rwidget_set_visibility(button, R_COLLAPSED);
+        }
     }
 }
 
@@ -3517,6 +3584,7 @@ void App::start_run() {
     last_images_ = attached;
     last_run_failed_ = false;
     Rwidget_set_visibility(id("run.retry"), R_COLLAPSED);
+    hide_error_retry();
     run_started_ = std::chrono::steady_clock::now();
     run_elapsed_seconds_ = 0.0;
     displayed_elapsed_seconds_ = -1;
@@ -3942,7 +4010,10 @@ void App::handle_lead_event(const ClaudeEvent& event) {
             Rwidget_set_enabled(id("harness"), R_TRUE);
             Rwidget_set_enabled(id("run.mode"), R_TRUE); Rwidget_set_enabled(id("model.select"), R_TRUE); Rwidget_set_enabled(id("effort.select"), R_TRUE);
             add_message("RUN ERROR", event.text);
-            set_status(std::string(harness_name()) + " run failed · " + event.detail);
+            // The status bar names the problem: the first line of the error, cut to fit the bar.
+            auto reason = event.text.substr(0, event.text.find_first_of("\r\n"));
+            if (reason.find_first_not_of(" \t") == std::string::npos) reason = event.detail;
+            set_status(std::string(harness_name()) + " run failed · " + shortened(reason, 110));
         } else if (run_mode_ == RunMode::Build) {
             set_status("Run complete · preparing a knowledge review");
             start_wiki_curator();
@@ -5240,6 +5311,7 @@ void App::attach_run(DetachedRun& run) {
     Rlabel_set_text(Rwidget_get_child(Rnode_graph_get_node_content(id("graph"), lead_node_), 0), "LEAD · RUNNING");
     Rnode_graph_set_flow_visible(id("graph"), R_TRUE);
     Rwidget_set_visibility(id("run.retry"), R_COLLAPSED);
+    hide_error_retry();
     Rwidget_set_visibility(id("run.stop"), R_VISIBLE);
     lock_setup();
     set_run_state("RUNNING");
@@ -5556,7 +5628,7 @@ void App::refresh_missions() {
     const bool running = lead_process_->running() || wiki_process_->running();
     const auto* mission = mission_store_.find(selected_mission_id_);
     Rlabel_set_text(id("mission.empty"), repositories_.empty()
-        ? "No Git repository found. Missions require the workspace root or a direct child Git repository."
+        ? "No Git repository in this workspace. Worktrees need one: run git init in the workspace folder, or open a folder that is a Git repository or directly contains one."
         : mission_rows_.empty() ? "No isolated tasks yet. Use one for risky or exploratory changes: the agent works in a separate Git worktree, and nothing reaches this workspace until you review the diff and apply it."
         : "Select a mission to inspect its diff and available actions.");
     Rwidget_set_visibility(id("mission.empty"), mission ? R_COLLAPSED : R_VISIBLE);
@@ -5566,7 +5638,9 @@ void App::refresh_missions() {
     Rwidget_set_visibility(id("mission.diff"), mission ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_enabled(id("mission.repo"), active_mission_id_.empty() && !repositories_.empty());
     Rwidget_set_enabled(id("mission.title"), active_mission_id_.empty() && !repositories_.empty());
-    Rwidget_set_enabled(id("mission.create"), active_mission_id_.empty() && !repositories_.empty() && !running && run_mode_ == RunMode::Build);
+    // An empty drop-down offers nothing to choose.
+    Rwidget_set_visibility(id("mission.repo"), repositories_.empty() ? R_COLLAPSED : R_VISIBLE);
+    set_action_enabled("mission.create", active_mission_id_.empty() && !repositories_.empty() && !running && run_mode_ == RunMode::Build);
     Rwidget_set_enabled(id("mission.review"), mission && !running);
     Rwidget_set_enabled(id("mission.apply"), mission && mission->status != "applied" && !running);
     Rwidget_set_enabled(id("mission.apply_hunk"), mission && mission->status != "applied" && !running && !mission_hunk_ids_.empty());
@@ -6448,6 +6522,7 @@ void App::refresh_knowledge() {
     }
     current_knowledge_ = -1;
     Rwidget_set_enabled(id("knowledge.forget"), R_FALSE);
+    Rwidget_set_visibility(id("knowledge.forget"), R_COLLAPSED);
     Rlist_view_clear_items(id("knowledge.results"));
     for (const auto& record : knowledge_records_) {
         // The inspector column is narrow and list rows clip without an ellipsis: name first, then
@@ -6657,6 +6732,7 @@ void App::open_knowledge(int index) {
     Rlabel_set_text(id("knowledge.detail"), markdown.c_str());
     Rlist_view_set_selected(id("knowledge.results"), index);
     Rwidget_set_enabled(id("knowledge.forget"), R_TRUE);
+    Rwidget_set_visibility(id("knowledge.forget"), R_VISIBLE);
 }
 
 void App::forget_memory() {
