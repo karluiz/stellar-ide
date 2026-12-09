@@ -712,6 +712,8 @@ bool App::create() {
     Rtext_editor_set_completion_callback(id("composer"), [](Rid, const char* prefix, void* user) {
         static_cast<App*>(user)->complete_composer(prefix);
     }, this);
+    // The @ and / lists open above the whole composer, like its pickers, never over the prompt.
+    Rtext_editor_set_completion_clear_of(id("composer"), id("composer.shell"));
     Rtext_editor_set_changed_callback(id("code.editor"), [](Rid, void* user) {
         static_cast<App*>(user)->code_modified();
     }, this);

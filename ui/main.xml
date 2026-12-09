@@ -172,7 +172,7 @@
                                 <VBox Spacing="4">
                                     <!-- One small preview per pasted image, built by App::refresh_image_attachment. -->
                                     <HBox Name="composer.image.bar" Spacing="12" Visibility="Collapsed"/>
-                                    <TextEditor Name="composer" Class="composer-input" Height="40" Wrap="true" Completion="true" AutoPairs="false" Placeholder="Describe a task · @ for files" AccessibleName="Message to the selected agent"/>
+                                    <TextEditor Name="composer" Class="composer-input" Height="40" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="Describe a task · @ for files" AccessibleName="Message to the selected agent"/>
                                     <HBox Name="context.bar" Spacing="8" Visibility="Collapsed" Appear="Fade">
                                         <Image Source="icons/files.png" Width="15" Height="15" TintText="true" AccessibleHidden="true" Slot.VAlign="Center"/>
                                         <ComboBox Name="context.files" Width="290" Tooltip="Attachment token estimate" AccessibleName="Attached files"/>

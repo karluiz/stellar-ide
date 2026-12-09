@@ -157,7 +157,9 @@ std::vector<CompletionItem> ComposerIndex::files(const std::string& directory, c
         const auto remaining = file.substr(directory.size());
         if (lower(remaining).rfind(query, 0) != 0) continue;
         const auto parent = std::filesystem::path(file).parent_path().generic_string();
-        result.push_back({remaining, parent.empty() ? "Workspace root" : parent});
+        // A suggestion that already spells its folder ("wiki/Home.md") does not say it again.
+        const bool shows_folder = remaining.find('/') != std::string::npos;
+        result.push_back({remaining, shows_folder ? std::string() : parent.empty() ? "Workspace root" : parent});
         if (result.size() >= 400) break;
     }
     return result;
