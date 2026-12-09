@@ -984,15 +984,15 @@
                         </VBox>
                     </ScrollBox>
                     <VBox Slot.Title="Log" Slot.Padding="16,0,16,16" Spacing="12">
-                        <Label Text="Run results and workflow updates are saved here." Class="muted" TextSize="11" Wrap="true"/>
-                        <HBox Spacing="8">
-                            <Button Name="alerts.open" Text="Open" Style="Primary" OnClicked="alerts.open" Enabled="false" Slot.Fill="1"/>
-                            <Button Name="alerts.clear" Text="Clear" OnClicked="alerts.clear" Slot.Fill="1"/>
-                        </HBox>
                         <ListView Name="alerts.list" Slot.Fill="0.55" AccessibleName="Notification history"/>
                         <ScrollBox Slot.Fill="0.45" KeyboardScroll="true" Metric.CornerRadius="10" AccessibleName="Notification details">
                             <Label Name="alerts.detail" Text="Complete a run or workflow. Results, failures, and follow-up actions will appear here." Class="muted" Wrap="true" Slot.Padding="4"/>
                         </ScrollBox>
+                        <HBox Spacing="8">
+                            <Button Name="alerts.clear" Text="Clear" OnClicked="alerts.clear" Tooltip="Remove every event from the log"/>
+                            <Spacer Slot.Fill="1"/>
+                            <Button Name="alerts.open" Text="Open" OnClicked="alerts.open" Enabled="false" Tooltip="Open what the selected event points to"/>
+                        </HBox>
                     </VBox>
                     <ScrollBox Slot.Title="Step">
                         <VBox Slot.Padding="16,0,16,16" Spacing="12">

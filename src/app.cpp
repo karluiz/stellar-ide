@@ -4148,7 +4148,7 @@ void App::refresh_notifications() {
     if (selected >= 0) Rlist_view_set_selected(id("alerts.list"), selected);
     else {
         Rlist_view_set_selected(id("alerts.list"), -1);
-        Rwidget_set_enabled(id("alerts.open"), false);
+        set_action_enabled("alerts.open", false);
         Rlabel_set_text(id("alerts.detail"), entries.empty() ? "Complete a run or workflow. Results, failures, and follow-up actions will appear here." :
             "Select an event to inspect it and open its destination.");
     }
@@ -4160,7 +4160,7 @@ void App::select_notification(int index) {
     if (!entry) return;
     const auto detail = entry->title + "\n\n" + entry->kind + (entry->error ? " · failed" : " · recorded") + "\n\n" + entry->body;
     Rlabel_set_text(id("alerts.detail"), detail.c_str());
-    Rwidget_set_enabled(id("alerts.open"), !entry->action.empty());
+    set_action_enabled("alerts.open", !entry->action.empty());
 }
 
 void App::open_notification() {
