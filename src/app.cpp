@@ -2394,6 +2394,25 @@ void App::pump_recovery() {
     }
 }
 
+// Node headers and pin colours come from the theme on screen. An idle node takes the hovered-control tone, a raised
+// surface, so a graph of them does not compete with the view's primary action; the accent marks a running node, and
+// Success or Danger a finished one.
+static void set_node_role(Rid graph, int node, Rid themed, RColorRole role) {
+    float color[4];
+    Rwidget_get_color(themed, role, &color[0], &color[1], &color[2], &color[3]);
+    Rnode_graph_set_node_color(graph, node, color[0], color[1], color[2]);
+    if (role == R_COLOR_ACCENT) Rnode_graph_set_node_active_color(graph, node, color[0], color[1], color[2]);
+}
+
+// The role of a node from its status line: "LEAD · RUNNING", "Explore · running", "LEAD · ERROR", "… · complete".
+static RColorRole node_status_role(const char* status) {
+    const std::string text = lowercase(status ? status : "");
+    if (text.find("running") != std::string::npos) return R_COLOR_ACCENT;
+    if (text.find("error") != std::string::npos || text.find("failed") != std::string::npos) return R_COLOR_DANGER;
+    if (text.find("complete") != std::string::npos) return R_COLOR_SUCCESS;
+    return R_COLOR_CONTROL_HOVERED;
+}
+
 void App::reset_graph() {
     subagent_nodes_.clear();
     subagent_status_.clear();
@@ -2408,9 +2427,12 @@ void App::reset_graph() {
     Rnode_graph_clear(graph);
     Rnode_graph_set_read_only(graph, R_TRUE);
     Rnode_graph_set_flow_visible(graph, R_FALSE);
-    Rnode_graph_set_type_color(graph, "agent", 0.91f, 0.47f, 0.29f);
+    float accent[4];
+    Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ACCENT, &accent[0], &accent[1], &accent[2], &accent[3]);
+    Rnode_graph_set_type_color(graph, "agent", accent[0], accent[1], accent[2]);
     lead_node_ = Rnode_graph_add_node(graph, lead_agent_.empty() ? "Lead" : lead_agent_.c_str(), 70, 40);
-    Rnode_graph_set_node_color(graph, lead_node_, 0.91f, 0.47f, 0.29f);
+    set_node_role(graph, lead_node_, Rwindow_get_content(window_), R_COLOR_CONTROL_HOVERED);
+    Rnode_graph_set_node_active_color(graph, lead_node_, accent[0], accent[1], accent[2]);
     Rnode_graph_set_node_deletable(graph, lead_node_, R_FALSE);
     auto lead_content = Rwidget_create(R_WIDGET_VBOX);
     Rpanel_set_spacing(lead_content, 4);
@@ -2565,15 +2587,18 @@ void App::select_theme(int index) {
     const auto graph = id("graph");
     Rnode_graph_set_type_color(graph, "agent", accent[0], accent[1], accent[2]);
     Rnode_graph_set_type_color(id("endurance.graph"), "context", accent[0], accent[1], accent[2]);
-    if (Rnode_graph_get_node_count(graph) > lead_node_) {
-        Rnode_graph_set_node_color(graph, lead_node_, accent[0], accent[1], accent[2]);
-        Rnode_graph_set_node_active_color(graph, lead_node_, accent[0], accent[1], accent[2]);
-    }
-    for (const auto& [tool, node] : subagent_nodes_) {
-        if (Rnode_graph_get_node_count(graph) <= node) continue;
-        Rnode_graph_set_node_color(graph, node, accent[0], accent[1], accent[2]);
+    // Each node keeps the role its status line names, in the new theme's colours.
+    const auto recolor = [&](int node) {
+        const auto node_content = Rnode_graph_get_node_content(graph, node);
+        const bool has_status = Rwidget_is_valid(node_content) && Rwidget_get_child_count(node_content) > 0;
+        set_node_role(graph, node, content, node_status_role(has_status ? Rlabel_get_text(Rwidget_get_child(node_content, 0)) : ""));
         Rnode_graph_set_node_active_color(graph, node, accent[0], accent[1], accent[2]);
+    };
+    if (Rnode_graph_get_node_count(graph) > lead_node_) recolor(lead_node_);
+    for (const auto& [tool, node] : subagent_nodes_) {
+        if (Rnode_graph_get_node_count(graph) > node) recolor(node);
     }
+    refresh_endurance_node_states();
     Rwidget_invalidate(id("memory.canvas"));
     Rwidget_invalidate(id("tesseract.canvas"));
     refresh_navigation();
@@ -3849,6 +3874,7 @@ void App::start_run() {
     saw_delta_ = false;
     reset_graph();
     Rnode_graph_set_node_active(id("graph"), lead_node_, R_TRUE);
+    set_node_role(id("graph"), lead_node_, Rwindow_get_content(window_), R_COLOR_ACCENT);
     Rnode_graph_set_node_badge(id("graph"), lead_node_, "run");
     Rlabel_set_text(Rwidget_get_child(Rnode_graph_get_node_content(id("graph"), lead_node_), 0), "LEAD · RUNNING");
     Rnode_graph_set_flow_visible(id("graph"), R_TRUE);
@@ -3936,6 +3962,7 @@ void App::start_run() {
         Rwidget_set_enabled(id("run.mode"), R_TRUE); Rwidget_set_enabled(id("model.select"), R_TRUE); Rwidget_set_enabled(id("effort.select"), R_TRUE);
         set_run_state("ERROR");
         Rnode_graph_set_node_active(id("graph"), lead_node_, R_FALSE);
+        set_node_role(id("graph"), lead_node_, Rwindow_get_content(window_), R_COLOR_DANGER);
         last_run_failed_ = true;
         set_current_action("Start failed");
         notify_run_finished(true);
@@ -3958,6 +3985,7 @@ void App::stop_run() {
     finish_checkpoint("stopped");
     dismiss_pending();
     Rnode_graph_set_node_active(id("graph"), lead_node_, R_FALSE);
+    set_node_role(id("graph"), lead_node_, Rwindow_get_content(window_), R_COLOR_CONTROL_HOVERED);
     Rlabel_set_text(Rwidget_get_child(Rnode_graph_get_node_content(id("graph"), lead_node_), 0), "LEAD · STOPPED");
     Rnode_graph_set_flow_visible(id("graph"), R_FALSE);
     Rwidget_set_visibility(id("run.stop"), R_COLLAPSED);
@@ -3988,10 +4016,9 @@ void App::add_subagent(const ClaudeEvent& event) {
     const auto graph = id("graph");
     const auto title = shortened(event.detail.empty() ? event.name : event.detail, 34);
     const auto node = Rnode_graph_add_node(graph, title.c_str(), 40, 200 + index * 160);
-    Rnode_graph_set_node_color(graph, node, 0.91f, 0.47f, 0.29f);
+    set_node_role(graph, node, Rwindow_get_content(window_), R_COLOR_ACCENT);
     Rnode_graph_set_node_deletable(graph, node, R_FALSE);
     Rnode_graph_set_node_active(graph, node, R_TRUE);
-    Rnode_graph_set_node_active_color(graph, node, 0.91f, 0.47f, 0.29f);
     Rnode_graph_set_node_badge(graph, node, "run");
     auto content = Rwidget_create(R_WIDGET_VBOX);
     Rpanel_set_spacing(content, 4);
@@ -4199,6 +4226,7 @@ void App::handle_lead_event(const ClaudeEvent& event) {
         finish_checkpoint(event.is_error ? "error" : "complete");
         finish_activity(event.is_error);
         Rnode_graph_set_node_active(id("graph"), lead_node_, R_FALSE);
+        set_node_role(id("graph"), lead_node_, Rwindow_get_content(window_), event.is_error ? R_COLOR_DANGER : R_COLOR_SUCCESS);
         Rnode_graph_set_node_badge(id("graph"), lead_node_, event.is_error ? "!" : "done");
         Rlabel_set_text(Rwidget_get_child(Rnode_graph_get_node_content(id("graph"), lead_node_), 0),
                         event.is_error ? "LEAD · ERROR" : "LEAD · COMPLETE");
@@ -5518,6 +5546,7 @@ void App::attach_run(DetachedRun& run) {
     last_run_failed_ = false;
     reset_graph();
     Rnode_graph_set_node_active(id("graph"), lead_node_, R_TRUE);
+    set_node_role(id("graph"), lead_node_, Rwindow_get_content(window_), R_COLOR_ACCENT);
     Rnode_graph_set_node_badge(id("graph"), lead_node_, "run");
     Rlabel_set_text(Rwidget_get_child(Rnode_graph_get_node_content(id("graph"), lead_node_), 0), "LEAD · RUNNING");
     Rnode_graph_set_flow_visible(id("graph"), R_TRUE);

@@ -371,6 +371,14 @@ void App::refresh_endurance_node_states() {
     Rnode_graph_set_read_only(graph, endurance_.busy());
     Rnode_graph_set_flow_visible(graph, endurance_.busy());
     const auto* run = endurance_.active_run();
+    // Idle step headers are a raised surface, so five steps do not compete with "Run workflow"; the accent marks
+    // the running step, Success and Danger a finished one.
+    const auto header = [&](int node, RColorRole role) {
+        float color[4];
+        Rwidget_get_color(graph, role, &color[0], &color[1], &color[2], &color[3]);
+        Rnode_graph_set_node_color(graph, node, color[0], color[1], color[2]);
+        if (role == R_COLOR_ACCENT) Rnode_graph_set_node_active_color(graph, node, color[0], color[1], color[2]);
+    };
     for (const auto& [step_id, node] : endurance_nodes_) {
         std::string status = "Ready";
         bool active = false;
@@ -382,6 +390,7 @@ void App::refresh_endurance_node_states() {
             }
         }
         Rnode_graph_set_node_active(graph, node, active);
+        header(node, active ? R_COLOR_ACCENT : status == "failed" ? R_COLOR_DANGER : status == "succeeded" ? R_COLOR_SUCCESS : R_COLOR_CONTROL_HOVERED);
         Rnode_graph_set_node_badge(graph, node, active ? "run" : status == "failed" ? "!" : status == "succeeded" ? "done" : status == "waiting" ? "gate" : "");
         const auto content = Rnode_graph_get_node_content(graph, node);
         if (Rwidget_is_valid(content) && Rwidget_get_child_count(content) > 1) {
