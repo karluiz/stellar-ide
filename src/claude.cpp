@@ -25,6 +25,10 @@
 namespace stellar {
 namespace {
 
+// An agent can exit while a request is still being written to it. Without this the write raises SIGPIPE
+// and takes the whole application down; ignored, it fails with EPIPE and the caller reports the error.
+const bool pipe_signal_ignored = (std::signal(SIGPIPE, SIG_IGN), true);
+
 using json = nlohmann::json;
 
 std::string string_at(const json& value, const char* key) {
