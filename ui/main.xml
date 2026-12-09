@@ -779,16 +779,23 @@
                         </TabView>
                     </VBox>
                     <VBox Class="workspace" Slot.Title="Tesseract">
+                        <Border Class="tool-header" Padding="0" BorderWidth="0" CornerRadius="10" Slot.Padding="16,12,16,12">
+                            <HBox Spacing="8">
+                                <VBox Slot.Fill="1" Spacing="4">
+                                    <Label Text="Tesseract UI" TextSize="17"/>
+                                    <Label Name="tesseract.summary" Text="No frames yet" Class="muted"/>
+                                </VBox>
+                                <!-- The same stepper as Settings' zoom rows: minus, the value (which resets), plus. -->
+                                <Button Name="tesseract.zoom.out" Text="−" Width="34" OnClicked="tesseract.zoom.out" Tooltip="Zoom out (-)" AccessibleName="Zoom out" Slot.VAlign="Center"/>
+                                <Button Name="tesseract.zoom" Text="100%" MinWidth="64" OnClicked="tesseract.zoom.reset" Tooltip="Zoom to 100%" AccessibleName="Zoom to 100%, currently 100%" Slot.VAlign="Center"/>
+                                <Button Name="tesseract.zoom.in" Text="+" Width="34" OnClicked="tesseract.zoom.in" Tooltip="Zoom in (+)" AccessibleName="Zoom in" Slot.VAlign="Center"/>
+                                <Button Name="tesseract.fit" Text="Fit" OnClicked="tesseract.fit" Tooltip="Frame every interface (0)" AccessibleName="Fit every frame in view" Slot.VAlign="Center"/>
+                                <Button Name="tesseract.export" Text="Export" OnClicked="tesseract.export" Tooltip="Export to React + Tailwind · the selected frame, or every frame" AccessibleName="Export to React and Tailwind" Slot.VAlign="Center"/>
+                            </HBox>
+                        </Border>
                         <Canvas Slot.Fill="1" Clip="true">
                             <Custom Name="tesseract.canvas" Slot.Anchors="0,0,1,1" AccessibleName="Tesseract UI canvas" AccessibleDescription="Agent-generated editable interface frames. Click selects an element, double-click goes inside or edits text, Control-click (Command-click on macOS) selects the deepest element. Drag to move or reorder, drag any side or corner to resize (Shift keeps proportions, Alt resizes from the center). Page Down and Page Up select the next and previous element, starting with the first frame; Enter goes inside and Shift+Enter back out. Arrows nudge, Control+D (Command+D) duplicates, Delete removes, Control+Z (Command+Z) undoes. Space-drag pans, scroll zooms, and zero fits. Reduced motion shows the empty composition without animation."/>
                             <TextInput Name="tesseract.inline.editor" Slot.Anchors="0,0" Slot.Position="0,0" Slot.Size="160,34" Visibility="Collapsed" AccessibleName="Edit selected canvas text" Tooltip="Enter to save · Escape to cancel"/>
-                            <HBox Slot.Anchors="1,0" Slot.Alignment="1,0" Slot.Position="-16,12" Slot.Size="268,34" Spacing="4">
-                                <Button Text="−" Style="Flat" OnClicked="tesseract.zoom.out" Tooltip="Zoom out" AccessibleName="Zoom out"/>
-                                <Label Name="tesseract.zoom" Text="85%" Class="data" MinWidth="42" TextAlign="Center" Slot.VAlign="Center"/>
-                                <Button Text="+" Style="Flat" OnClicked="tesseract.zoom.in" Tooltip="Zoom in" AccessibleName="Zoom in"/>
-                                <Button Text="Fit" Style="Flat" OnClicked="tesseract.fit" Tooltip="Frame every interface (0)"/>
-                                <Button Name="tesseract.export" Text="Export" Style="Flat" OnClicked="tesseract.export" Tooltip="Export to React + Tailwind · the selected frame, or every frame" AccessibleName="Export to React and Tailwind"/>
-                            </HBox>
                             <Border Name="tesseract.composer.shell" Class="composer" Padding="12" BorderWidth="1" Slot.Anchors="1,1" Slot.Alignment="1,0" Slot.Position="-16,-136" Slot.Size="380,120">
                                 <VBox Spacing="8">
                                     <HBox Name="tesseract.activity.bar" Spacing="8" Visibility="Collapsed" Appear="Fade">
@@ -813,8 +820,10 @@
                                         <Button Text="Clear" Style="Flat" OnClicked="tesseract.selection.clear" Tooltip="Stop targeting the selected frame"/>
                                     </HBox>
                                     <HBox Name="tesseract.image.bar" Spacing="12" Visibility="Collapsed"/>
-                                    <TextEditor Name="tesseract.composer" Class="composer-input" Height="48" Wrap="true" AutoPairs="false" Placeholder="Describe an interface · paste a reference image…" AccessibleName="Tesseract prompt"/>
-                                    <HBox Spacing="8">
+                                    <!-- The editor and its action row sit 4 apart, as in the Chat composer. -->
+                                    <VBox Spacing="4">
+                                    <TextEditor Name="tesseract.composer" Class="composer-input" Height="40" Wrap="true" AutoPairs="false" Placeholder="Describe an interface · paste a reference image…" AccessibleName="Tesseract prompt"/>
+                                    <HBox Spacing="4">
                                         <Overlay Width="30" Height="30">
                                             <Button Name="tesseract.setup" Text="" Width="30" Height="30" Style="Flat" OnClicked="run.setup.toggle" Tooltip="Run setup · model, effort, harness, and mode (Ctrl+Shift+E)" AccessibleName="Run setup"/>
                                             <Image Source="icons/setup.png" Width="17" Height="17" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
@@ -826,6 +835,7 @@
                                             <Image Name="tesseract.send.stop" Source="icons/stop.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center" Visibility="Collapsed"/>
                                         </Overlay>
                                     </HBox>
+                                    </VBox>
                                 </VBox>
                             </Border>
                         </Canvas>

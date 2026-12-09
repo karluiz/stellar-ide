@@ -439,6 +439,8 @@ private:
     // The marketplace list whose row had the focus when the lists were rebuilt.
     Rid catalog_refocus_ = R_INVALID_ID;
     void paint_canvas_focus(Rid canvas, RPainter* painter, float width, float height);
+    // The zoom value last written to the Tesseract header's stepper.
+    std::string tesseract_zoom_text_;
     std::vector<std::string> recall_rows_;
     std::vector<Rid> recall_result_rows_;
     int recall_selected_ = -1;

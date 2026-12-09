@@ -496,7 +496,7 @@ bool App::create() {
         "theme.edmunds", "theme.edmunds.dark", "theme.edmunds.glass", "theme.gargantua", "theme.gargantua.light", "theme.gargantua.glass",
         "theme.browser", "theme.gallery.close", "theme.gallery.previous", "theme.gallery.next",
         "theme.gallery.dark", "theme.gallery.light", "theme.gallery.glass", "memory.open", "memory.fit", "memory.forget", "splash.skip", "splash.sound",
-        "tesseract.open", "tesseract.export", "tesseract.fit", "tesseract.zoom.in", "tesseract.zoom.out", "tesseract.selection.clear",
+        "tesseract.open", "tesseract.export", "tesseract.fit", "tesseract.zoom.in", "tesseract.zoom.out", "tesseract.zoom.reset", "tesseract.selection.clear",
         "endurance.open", "endurance.yaml.show", "endurance.step.first", "endurance.workflow", "endurance.new", "endurance.duplicate", "endurance.validate", "endurance.run", "endurance.view",
         "endurance.recurrence.toggle", "endurance.schedule.enabled", "endurance.schedule.frequency", "endurance.schedule.save",
         "endurance.graph.fit", "endurance.graph.layout", "endurance.step.add", "endurance.step.duplicate", "endurance.step.delete", "endurance.step.changed",
@@ -7774,7 +7774,16 @@ void App::finish_tesseract_text_edit(bool commit) {
 }
 
 void App::refresh_tesseract_chrome() {
-    Rlabel_set_text(id("tesseract.zoom"), (std::to_string(static_cast<int>(tesseract_.zoom_percent() + 0.5f)) + "%").c_str());
+    // The header's zoom value and frame count; this runs on every tick, so they are only set when they change.
+    const auto zoom = std::to_string(static_cast<int>(tesseract_.zoom_percent() + 0.5f)) + "%";
+    if (zoom != tesseract_zoom_text_) {
+        tesseract_zoom_text_ = zoom;
+        Rbutton_set_text(id("tesseract.zoom"), zoom.c_str());
+        Rwidget_set_accessible_name(id("tesseract.zoom"), ("Zoom to 100%, currently " + zoom).c_str());
+    }
+    const auto frames_shown = tesseract_.roots().size();
+    const auto summary = frames_shown == 0 ? std::string("No frames yet") : counted(frames_shown, "frame");
+    if (summary != Rlabel_get_text(id("tesseract.summary"))) Rlabel_set_text(id("tesseract.summary"), summary.c_str());
     const auto* selected = tesseract_.find(tesseract_.selected_id());
     const bool queued = queued_tesseract_ && !queued_prompt_.empty();
     const bool busy = lead_process_->running() || wiki_process_->running();
@@ -8470,6 +8479,11 @@ void App::action(Rid sender, const char* action_name, void* user) {
         Rwidget_invalidate(app.id("tesseract.canvas"));
         app.refresh_tesseract_chrome();
     }
+    else if (name == "tesseract.zoom.reset") {
+        app.tesseract_.zoom_by(100.0f / std::max(1.0f, app.tesseract_.zoom_percent()));
+        Rwidget_invalidate(app.id("tesseract.canvas"));
+        app.refresh_tesseract_chrome();
+    }
     else if (name == "tesseract.selection.clear") {
         app.finish_tesseract_text_edit(false);
         app.tesseract_.clear_selection();
@@ -8789,10 +8803,8 @@ void App::setup_keyboard() {
         Rwidget_set_accessible_name(id(name), label);
         Rwidget_set_accessible_description(id(name), "Left and right arrows change the tab.");
     }
-    // These are drawn without an outline, and the outline is where a list shows the focus.
-    for (const char* name : {"agents", "knowledge.results", "wiki", "endurance.run.list", "mission.list", "verification.results", "workspace.files"}) {
-        Rwidget_set_event_callback(id(name), list_focus_key, this);
-    }
+    // The themes clear the file tree's Focus colour; list_focus_key gives it back while focused.
+    Rwidget_set_event_callback(id("workspace.files"), list_focus_key, this);
     for (const char* name : {"endurance.graph", "graph"}) Rwidget_set_event_callback(id(name), step_graph_key, this);
     Rwidget_set_accessible_description(id("endurance.graph"), "Agent and approval steps. Page Down and Page Up select the next and previous step and open it in the inspector; arrows move the selected step; Delete removes it; Home frames the workflow. With the mouse, drag an output to an input to add a dependency.");
     Rwidget_set_accessible_description(id("graph"), "Orchestrator and delegated missions. Page Down and Page Up select the next and previous agent; Home frames the complete lineage.");
@@ -8860,14 +8872,14 @@ void App::paint_canvas_focus(Rid canvas, RPainter* painter, float width, float h
     Rdraw_rect_outline(painter, 0.0f, 0.0f, width, height, 10.0f, 2.0f, focus[0], focus[1], focus[2], focus[3]);
 }
 
-// A list shows the focus on its outline. The lists here have none (BorderWidth 0 in the layout),
-// and the themes clear the file tree's Focus colour, so both are given back while focused.
+// A list shows the focus on its outline, which the toolkit draws when the keyboard moved the focus
+// (not after a click or on arrival by one), even on the borderless lists here. The themes clear the
+// file tree's Focus colour, so it is given back while focused.
 int App::list_focus_key(Rid list, const REvent* event, void*) {
     if (event->type != R_EVENT_FOCUS_GAINED && event->type != R_EVENT_FOCUS_LOST) return R_FALSE;
     const bool focused = event->type == R_EVENT_FOCUS_GAINED;
-    if (Rwidget_get_type(list) != R_WIDGET_TREE_VIEW) {
-        Rwidget_set_metric(list, R_METRIC_BORDER_WIDTH, focused ? 1.5f : 0.0f);
-    } else if (focused) {
+    if (Rwidget_get_type(list) != R_WIDGET_TREE_VIEW) return R_FALSE;
+    if (focused) {
         float focus[4];
         Rwidget_get_color(Rwidget_get_parent(list), R_COLOR_FOCUS, &focus[0], &focus[1], &focus[2], &focus[3]);
         Rwidget_set_color(list, R_COLOR_FOCUS, focus[0], focus[1], focus[2], focus[3]);
