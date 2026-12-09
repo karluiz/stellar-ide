@@ -126,6 +126,9 @@ private:
     std::chrono::steady_clock::time_point recovery_save_due_;
     std::string active_mission_id_;
     std::string selected_mission_id_;
+    // The task whose diff and hunks are on screen; empty forces a reload (after a run, for one).
+    std::string mission_diff_loaded_;
+    void load_mission_diff(const std::string& mission_id);
     std::vector<std::string> mission_rows_;
     std::vector<std::string> mission_repository_rows_;
     bool loading_missions_ = false;

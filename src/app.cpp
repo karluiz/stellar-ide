@@ -3884,6 +3884,8 @@ std::string run_duration_text(double elapsed) {
 // when there is one. It is built from this run's live figures and is not saved with the thread.
 void App::add_run_close(bool stopped) {
     reveal_streaming_copy();
+    // A run may have changed the open task's worktree; its diff is read again next time it shows.
+    mission_diff_loaded_.clear();
     retire_run_close();
     run_close_stopped_ = stopped;
     const auto row = Rwidget_add_child(id("transcript"), Rwidget_create(R_WIDGET_HBOX));
@@ -6703,7 +6705,19 @@ void App::refresh_missions() {
     Rwidget_set_visibility(id("mission.empty"), mission || !has_repository || !mission_rows_.empty() ? R_COLLAPSED : R_VISIBLE);
     Rwidget_set_visibility(id("mission.selection"), mission || !has_repository || mission_rows_.empty() ? R_COLLAPSED : R_VISIBLE);
     Rwidget_set_visibility(id("mission.list"), mission_rows_.empty() || !has_repository ? R_COLLAPSED : R_VISIBLE);
-    Rwidget_set_visibility(id("mission.hunks.row"), mission ? R_VISIBLE : R_COLLAPSED);
+    // A task can be selected without Review (creating one, returning from one), so its diff is read
+    // here once nothing is running, and again after every run since the run may have changed it.
+    if (running || !mission) mission_diff_loaded_.clear();
+    else if (mission->id != mission_diff_loaded_) {
+        try {
+            load_mission_diff(mission->id);
+        } catch (const std::exception& error) {
+            set_status(error.what());
+        }
+    }
+    // With nothing left to apply there are no hunks to pick and Apply is not the call to action.
+    const bool changes = mission && !mission_hunk_ids_.empty();
+    Rwidget_set_visibility(id("mission.hunks.row"), changes ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("mission.actions.row"), mission ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("mission.diff"), mission ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_enabled(id("mission.repo"), active_mission_id_.empty() && !repositories_.empty());
@@ -6712,7 +6726,7 @@ void App::refresh_missions() {
     Rwidget_set_visibility(id("mission.repo"), repositories_.empty() ? R_COLLAPSED : R_VISIBLE);
     set_action_enabled("mission.create", active_mission_id_.empty() && !repositories_.empty() && !running && run_mode_ == RunMode::Build);
     Rwidget_set_enabled(id("mission.review"), mission && !running);
-    Rwidget_set_enabled(id("mission.apply"), mission && mission->status != "applied" && !running);
+    set_primary_live(id("mission.apply"), changes && mission->status != "applied" && !running);
     Rwidget_set_enabled(id("mission.apply_hunk"), mission && mission->status != "applied" && !running && !mission_hunk_ids_.empty());
     Rwidget_set_enabled(id("mission.discard"), mission && !running);
     // A task left with Return can be entered again while it still has work to apply.
@@ -6799,6 +6813,21 @@ void App::create_mission() {
     }
 }
 
+// Fills the diff and the hunk picker for one task. Throws what the store throws.
+void App::load_mission_diff(const std::string& mission_id) {
+    mission_diff_loaded_ = mission_id;
+    Rtext_editor_set_text(id("mission.diff"), mission_store_.diff(mission_id).c_str());
+    Rcombo_box_clear_items(id("mission.hunks"));
+    mission_hunk_ids_.clear();
+    for (const auto& file : mission_store_.hunks(mission_id)) {
+        for (const auto& hunk : file.hunks) {
+            mission_hunk_ids_.push_back(hunk.id);
+            Rcombo_box_add_item(id("mission.hunks"), hunk_label(hunk).c_str());
+        }
+    }
+    Rcombo_box_set_selected(id("mission.hunks"), mission_hunk_ids_.empty() ? -1 : 0);
+}
+
 void App::review_mission(const std::string& mission_id) {
     if (lead_process_->running() || wiki_process_->running()) {
         set_status("Finish active work before reviewing a task diff");
@@ -6809,16 +6838,7 @@ void App::review_mission(const std::string& mission_id) {
     try {
         selected_mission_id_ = mission_id;
         Rlabel_set_text(id("mission.summary"), (mission->title + " · " + mission->status).c_str());
-        Rtext_editor_set_text(id("mission.diff"), mission_store_.diff(mission_id).c_str());
-        Rcombo_box_clear_items(id("mission.hunks"));
-        mission_hunk_ids_.clear();
-        for (const auto& file : mission_store_.hunks(mission_id)) {
-            for (const auto& hunk : file.hunks) {
-                mission_hunk_ids_.push_back(hunk.id);
-                Rcombo_box_add_item(id("mission.hunks"), hunk_label(hunk).c_str());
-            }
-        }
-        Rcombo_box_set_selected(id("mission.hunks"), mission_hunk_ids_.empty() ? -1 : 0);
+        load_mission_diff(mission_id);
         set_active_view(id("more.tabs"), 3);
         set_active_view(id("center.tabs"), 3);
         refresh_missions();
