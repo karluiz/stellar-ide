@@ -233,7 +233,7 @@
                                         <Label Name="endurance.title" Text="Ship with confidence" TextSize="17"/>
                                         <Label Name="endurance.save" Text="Saved to endurance/mission-1.yaml" Class="muted" TextSize="11" Wrap="true"/>
                                     </VBox>
-                                    <Button Name="endurance.recurrence.toggle" Text="Recurrence" OnClicked="endurance.recurrence.toggle" Slot.VAlign="Center"/>
+                                    <Button Name="endurance.recurrence.toggle" Text="Schedule" OnClicked="endurance.recurrence.toggle" Slot.VAlign="Center"/>
                                     <Button Text="Validate" OnClicked="endurance.validate" Slot.VAlign="Center"/>
                                     <Button Name="endurance.run" Text="Run workflow" Style="Primary" OnClicked="endurance.run" Slot.VAlign="Center"/>
                                 </HBox>
@@ -249,22 +249,22 @@
                             <VBox Spacing="10">
                                 <HBox Spacing="10">
                                     <VBox Slot.Fill="1" Spacing="3">
-                                        <Label Text="Recurrence" TextSize="14"/>
+                                        <Label Text="Schedule" TextSize="14"/>
                                         <Label Name="endurance.schedule.next" Text="Manual trigger only" Class="muted" TextSize="11"/>
                                     </VBox>
                                     <Checkbox Name="endurance.schedule.enabled" Text="Scheduled" Style="Switch" OnChanged="endurance.schedule.enabled" Slot.VAlign="Center"/>
                                     <Button Text="Close" Style="Flat" OnClicked="endurance.recurrence.toggle" Slot.VAlign="Center"/>
                                 </HBox>
                                 <HBox Spacing="8">
-                                    <ComboBox Name="endurance.schedule.frequency" Items="Every hour|Every day|Every weekday|Every Monday|Custom cron" Selected="2" Width="170" OnChanged="endurance.schedule.frequency" AccessibleName="Recurrence frequency"/>
-                                    <TextInput Name="endurance.schedule.time" Text="09:00" Width="78" Tooltip="Local time in 24-hour HH:MM format" AccessibleName="Recurrence time"/>
-                                    <ComboBox Name="endurance.schedule.timezone" Items="Local timezone|UTC" Selected="0" Width="145" AccessibleName="Recurrence timezone"/>
-                                    <ComboBox Name="endurance.schedule.overlap" Items="Skip if running|Queue one run" Selected="0" Width="145" Tooltip="Policy when this workflow is already running" AccessibleName="Recurrence overlap policy"/>
+                                    <ComboBox Name="endurance.schedule.frequency" Items="Every hour|Every day|Every weekday|Every Monday|Custom cron" Selected="2" Width="170" OnChanged="endurance.schedule.frequency" AccessibleName="Schedule frequency"/>
+                                    <TextInput Name="endurance.schedule.time" Text="09:00" Width="78" Tooltip="Local time in 24-hour HH:MM format" AccessibleName="Schedule time"/>
+                                    <ComboBox Name="endurance.schedule.timezone" Items="Local timezone|UTC" Selected="0" Width="145" AccessibleName="Schedule timezone"/>
+                                    <ComboBox Name="endurance.schedule.overlap" Items="Skip if running|Queue one run" Selected="0" Width="145" Tooltip="Policy when this workflow is already running" AccessibleName="Schedule overlap policy"/>
                                     <ComboBox Name="endurance.schedule.missed" Items="Skip missed runs|Run once on reopen" Selected="0" Width="170" Tooltip="Policy for occurrences missed while Stellar is closed" AccessibleName="Missed run policy"/>
                                 </HBox>
                                 <HBox Spacing="9">
                                     <TextInput Name="endurance.schedule.cron" Text="0 9 * * 1-5" Placeholder="minute hour day month weekday" Slot.Fill="1" AccessibleName="Custom cron expression"/>
-                                    <Button Text="Save recurrence" Style="Primary" OnClicked="endurance.schedule.save" Slot.VAlign="Center"/>
+                                    <Button Text="Save schedule" Style="Primary" OnClicked="endurance.schedule.save" Slot.VAlign="Center"/>
                                 </HBox>
                                 <Label Name="endurance.schedule.summary" Text="Turn on Scheduled and save to run this workflow automatically." Class="muted" TextSize="11" Wrap="true"/>
                             </VBox>
@@ -457,25 +457,29 @@
                                                 <Label Text="Restyle the workspace immediately." Class="muted" TextSize="11" Wrap="true"/>
                                             </VBox>
                                             <Button Name="settings.appearance.toggle" Text="Switch to light" OnClicked="appearance.toggle" Slot.VAlign="Center"/>
-                                            <Button Name="settings.theme.gallery" Text="Choose a world" OnClicked="theme.browser" Slot.VAlign="Center"/>
+                                            <Button Name="settings.theme.gallery" Text="Browse themes" OnClicked="theme.browser" Slot.VAlign="Center"/>
                                         </HBox>
                                         <HBox Spacing="10">
                                             <VBox Slot.Fill="1" Spacing="4">
-                                                <Label Name="settings.interface.zoom" Text="Interface zoom · 115%"/>
+                                                <Label Name="settings.interface.zoom" Text="Interface zoom"/>
                                                 <Label Text="Scale the complete interface." Class="muted" TextSize="11" Wrap="true"/>
                                             </VBox>
-                                            <Button Text="Decrease" OnClicked="settings.interface.decrease" Slot.VAlign="Center"/>
-                                            <Button Text="Reset" OnClicked="settings.interface.reset" Slot.VAlign="Center"/>
-                                            <Button Text="Increase" OnClicked="settings.interface.increase" Slot.VAlign="Center"/>
+                                            <HBox Spacing="4" Slot.VAlign="Center">
+                                                <Button Name="settings.interface.decrease" Text="−" Width="34" OnClicked="settings.interface.decrease" Tooltip="Decrease interface zoom" AccessibleName="Decrease interface zoom"/>
+                                                <Button Name="settings.interface.reset" Text="115%" MinWidth="64" OnClicked="settings.interface.reset" Tooltip="Reset interface zoom to 115%" AccessibleName="Reset interface zoom, currently 115%"/>
+                                                <Button Name="settings.interface.increase" Text="+" Width="34" OnClicked="settings.interface.increase" Tooltip="Increase interface zoom" AccessibleName="Increase interface zoom"/>
+                                            </HBox>
                                         </HBox>
                                         <HBox Spacing="10">
                                             <VBox Slot.Fill="1" Spacing="4">
-                                                <Label Name="settings.editor.zoom" Text="Editor zoom · 100%"/>
+                                                <Label Name="settings.editor.zoom" Text="Editor zoom"/>
                                                 <Label Text="Scale editors without changing the workspace chrome." Class="muted" TextSize="11" Wrap="true"/>
                                             </VBox>
-                                            <Button Text="Decrease" OnClicked="settings.editor.decrease" Slot.VAlign="Center"/>
-                                            <Button Text="Reset" OnClicked="settings.editor.reset" Slot.VAlign="Center"/>
-                                            <Button Text="Increase" OnClicked="settings.editor.increase" Slot.VAlign="Center"/>
+                                            <HBox Spacing="4" Slot.VAlign="Center">
+                                                <Button Name="settings.editor.decrease" Text="−" Width="34" OnClicked="settings.editor.decrease" Tooltip="Decrease editor zoom" AccessibleName="Decrease editor zoom"/>
+                                                <Button Name="settings.editor.reset" Text="100%" MinWidth="64" OnClicked="settings.editor.reset" Tooltip="Reset editor zoom to 100%" AccessibleName="Reset editor zoom, currently 100%"/>
+                                                <Button Name="settings.editor.increase" Text="+" Width="34" OnClicked="settings.editor.increase" Tooltip="Increase editor zoom" AccessibleName="Increase editor zoom"/>
+                                            </HBox>
                                         </HBox>
                                     </VBox>
                                 </Border>
@@ -486,7 +490,7 @@
                                         <HBox Spacing="18">
                                             <VBox Slot.Fill="1" Spacing="4">
                                                 <Label Text="Agent harness"/>
-                                                <Label Text="Used for the next lead session." Class="muted" TextSize="11" Wrap="true"/>
+                                                <Label Text="The coding agent that runs your tasks: Claude Code or Kimi Code." Class="muted" TextSize="11" Wrap="true"/>
                                             </VBox>
                                             <ComboBox Name="settings.harness" Items="Claude Code|Kimi Code" Selected="0" Width="150" OnChanged="settings.harness.changed" Slot.VAlign="Center"/>
                                         </HBox>
@@ -500,7 +504,7 @@
                                     </VBox>
                                 </Border>
 
-                                <Expander Name="settings.keyboard.expander" Title="Keyboard &amp; shortcuts" Expanded="true">
+                                <Expander Name="settings.keyboard.expander" Title="Keyboard &amp; shortcuts" Expanded="false">
                                 <VBox Spacing="16">
                                 <Border Class="section-header" Padding="20,18" BorderWidth="0" CornerRadius="10">
                                     <VBox Spacing="12">
@@ -547,7 +551,7 @@
 
                                 <HBox>
                                     <Label Text="Saved automatically" Class="muted" TextSize="11" Slot.Fill="1" Slot.VAlign="Center"/>
-                                    <Button Name="settings.close" Text="Done" Style="Primary" OnClicked="settings.close" MinWidth="92"/>
+                                    <Button Name="settings.close" Text="Close" OnClicked="settings.close" MinWidth="92"/>
                                 </HBox>
                             </VBox>
                         </ScrollBox>
@@ -994,7 +998,7 @@
             </HBox>
             <HBox Spacing="12">
                 <Label Text="Harness" Class="muted" MinWidth="70" Slot.VAlign="Center"/>
-                <ComboBox Name="harness" Items="Claude Code|Kimi Code" Selected="0" Width="240" OnChanged="harness.changed" Tooltip="Harness for new lead sessions"/>
+                <ComboBox Name="harness" Items="Claude Code|Kimi Code" Selected="0" Width="240" OnChanged="harness.changed" Tooltip="The coding agent that runs your tasks: Claude Code or Kimi Code. Used for new lead sessions."/>
             </HBox>
             <HBox Spacing="12">
                 <Label Text="Model" Class="muted" MinWidth="70" Slot.VAlign="Center"/>
@@ -1038,7 +1042,13 @@
                 <Label Name="palette.title" Text="Command palette" TextSize="17" Slot.Fill="1" Slot.VAlign="Center"/>
                 <Button Text="Close" Style="Flat" OnClicked="palette.close" Slot.VAlign="Center"/>
             </HBox>
-            <TextInput Name="palette.search" Placeholder="Type a command…" AccessibleName="Command and workspace search"/>
+            <Overlay>
+                <TextInput Name="palette.search" Placeholder="Search commands…" AccessibleName="Command and workspace search"/>
+                <Label Name="palette.placeholder" Text="Search commands…" Class="muted" HitTestable="false" AccessibleHidden="true" Visibility="Collapsed" Slot.HAlign="Left" Slot.VAlign="Center" Slot.Padding="8,0,0,0"/>
+            </Overlay>
+            <ScrollBox Name="palette.command.scroller" Height="360" Visibility="Collapsed">
+                <VBox Name="palette.command.rows" Slot.HAlign="Fill"/>
+            </ScrollBox>
             <ListView Name="palette.results" Height="360" OnActivated="palette.open" Metric.BorderWidth="0" Metric.CornerRadius="10" AccessibleName="Search results"/>
             <Label Name="palette.status" Class="muted" TextSize="11" Wrap="true"/>
         </VBox>

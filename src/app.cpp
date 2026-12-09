@@ -682,14 +682,17 @@ bool App::create() {
     }, this);
     Rwidget_set_event_callback(id("palette.search"), [](Rid, const REvent* event, void* user) -> int {
         auto& app = *static_cast<App*>(user);
+        if (event->type == R_EVENT_FOCUS_GAINED || event->type == R_EVENT_FOCUS_LOST) {
+            app.update_palette_placeholder();
+            return R_FALSE;
+        }
         if (event->type != R_EVENT_KEY_DOWN) return R_FALSE;
         if (event->key == R_KEY_ESCAPE) {
             app.close_palette();
             return R_TRUE;
         }
-        if (event->key == R_KEY_DOWN && !app.palette_entries_.empty()) {
-            Rlist_view_set_selected(app.id("palette.results"), 0);
-            Rwidget_focus(app.id("palette.results"));
+        if ((event->key == R_KEY_DOWN || event->key == R_KEY_UP) && !app.palette_entries_.empty()) {
+            app.move_palette_selection(event->key == R_KEY_DOWN ? 1 : -1);
             return R_TRUE;
         }
         return R_FALSE;
@@ -1454,15 +1457,22 @@ void App::open_palette(PaletteMode mode) {
     Rwidget_set_visibility(id("theme.gallery"), R_COLLAPSED);
     Rwindow_close_popups(window_);
     static const char* titles[] = {"Command palette", "Open workspace file", "Search workspace"};
-    static const char* placeholders[] = {"Type a command…", "Filter workspace files…", "Find text in workspace files…"};
+    static const char* placeholders[] = {"Search commands…", "Search workspace files…", "Search workspace content…"};
     const auto index = static_cast<int>(palette_mode_);
     Rlabel_set_text(id("palette.title"), titles[index]);
+    Rlabel_set_text(id("palette.placeholder"), placeholders[index]);
     Rtext_input_set_placeholder(id("palette.search"), placeholders[index]);
+    float placeholder[4];
+    Rwidget_get_color(id("palette.search"), R_COLOR_TEXT_PLACEHOLDER, &placeholder[0], &placeholder[1], &placeholder[2], &placeholder[3]);
+    Rwidget_set_color(id("palette.placeholder"), R_COLOR_TEXT, placeholder[0], placeholder[1], placeholder[2], placeholder[3]);
     Rtext_input_set_text(id("palette.search"), "");
+    Rwidget_set_visibility(id("palette.command.scroller"), mode == PaletteMode::Commands ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("palette.results"), mode == PaletteMode::Commands ? R_COLLAPSED : R_VISIBLE);
     Rwidget_set_visibility(id("command.palette"), R_VISIBLE);
     refresh_palette();
     Rwidget_focus(id("palette.search"));
     Rtext_input_select_all(id("palette.search"));
+    update_palette_placeholder();
 }
 
 void App::close_palette() {
@@ -1487,6 +1497,7 @@ void App::close_palette() {
 }
 
 void App::palette_changed() {
+    update_palette_placeholder();
     if (palette_mode_ != PaletteMode::Content) {
         refresh_palette();
         return;
@@ -1496,16 +1507,132 @@ void App::palette_changed() {
     Rlabel_set_text(id("palette.status"), "Searching…");
 }
 
+void App::set_palette_selection(int index) {
+    if (palette_entries_.empty()) index = -1;
+    else index = std::clamp(index, 0, static_cast<int>(palette_entries_.size()) - 1);
+    palette_selected_ = index;
+    if (palette_mode_ != PaletteMode::Commands) {
+        Rlist_view_set_selected(id("palette.results"), index);
+        return;
+    }
+    const auto content = Rwindow_get_content(window_);
+    float selection[4], hovered[4];
+    Rwidget_get_color(content, R_COLOR_SELECTION, &selection[0], &selection[1], &selection[2], &selection[3]);
+    Rwidget_get_color(content, R_COLOR_ROW_HOVERED, &hovered[0], &hovered[1], &hovered[2], &hovered[3]);
+    for (size_t row = 0; row < palette_command_rows_.size(); ++row) {
+        const bool selected = static_cast<int>(row) == index;
+        const auto& color = selected ? selection : hovered;
+        Rwidget_set_color(palette_command_rows_[row], R_COLOR_CONTROL,
+            selected ? selection[0] : 0.0f, selected ? selection[1] : 0.0f, selected ? selection[2] : 0.0f, selected ? selection[3] : 0.0f);
+        Rwidget_set_color(palette_command_rows_[row], R_COLOR_CONTROL_HOVERED, color[0], color[1], color[2], color[3]);
+        Rwidget_set_color(palette_command_rows_[row], R_COLOR_CONTROL_BORDER, 0.0f, 0.0f, 0.0f, 0.0f);
+    }
+    if (index >= 0 && index < static_cast<int>(palette_command_rows_.size())) {
+        Rwidget_scroll_into_view(palette_command_rows_[index]);
+    }
+}
+
+void App::move_palette_selection(int delta) {
+    if (palette_entries_.empty()) return;
+    if (palette_mode_ == PaletteMode::Commands) {
+        set_palette_selection(palette_selected_ + delta);
+        Rwidget_focus(id("palette.search"));
+        return;
+    }
+    const auto current = Rlist_view_get_selected(id("palette.results"));
+    const auto next = current < 0 ? (delta > 0 ? 0 : static_cast<int>(palette_entries_.size()) - 1) : current + delta;
+    set_palette_selection(next);
+    Rwidget_focus(id("palette.results"));
+}
+
+void App::update_palette_placeholder() {
+    const auto input = id("palette.search");
+    const char* text = Rtext_input_get_text(input);
+    const bool show = Rwidget_is_focused(input) && (!text || !*text);
+    Rwidget_set_visibility(id("palette.placeholder"), show ? R_VISIBLE : R_COLLAPSED);
+}
+
 void App::refresh_palette() {
     palette_entries_.clear();
+    palette_command_rows_.clear();
+    palette_selected_ = -1;
     Rlist_view_clear_items(id("palette.results"));
+    Rwidget_clear_children(id("palette.command.rows"));
+    Rscroll_box_set_offset(id("palette.command.scroller"), 0.0f, 0.0f);
     const std::string query = Rtext_input_get_text(id("palette.search"));
     if (palette_mode_ == PaletteMode::Commands) {
         const auto needle = lowercase(query);
         for (const auto& command : palette_commands()) {
             if (!needle.empty() && lowercase(std::string(command.name) + " " + command.detail).find(needle) == std::string::npos) continue;
+            const auto row_index = palette_entries_.size();
             palette_entries_.push_back({command.action, {}, 0});
-            Rlist_view_add_item(id("palette.results"), (std::string(command.name) + " · " + command.detail).c_str());
+            std::string shortcut;
+            for (const auto& definition : shortcut_definitions()) {
+                if (std::strcmp(command.action, definition.action) != 0) continue;
+                const auto custom = profile_store_.data.shortcuts.find(definition.action);
+                shortcut = native_shortcut_text(custom == profile_store_.data.shortcuts.end() ? definition.combination : custom->second);
+                break;
+            }
+
+            // ListView rows are text-only; command rows need separate type roles and a trailing shortcut.
+            const auto row = Rwidget_add_child(id("palette.command.rows"), Rwidget_create(R_WIDGET_BUTTON));
+            palette_command_rows_.push_back(row);
+            Rbutton_set_style(row, R_BUTTON_DEFAULT);
+            Rslot_set_halign(row, R_HALIGN_FILL);
+            Rwidget_set_size(row, -1.0f, 46.0f);
+            Rwidget_set_metric(row, R_METRIC_PADDING_X, 10.0f);
+            Rwidget_set_metric(row, R_METRIC_PADDING_Y, 4.0f);
+            Rwidget_set_user_handle(row, reinterpret_cast<void*>(static_cast<std::uintptr_t>(row_index)));
+            Rwidget_set_tooltip(row, (std::string(command.name) + " · " + command.detail + (shortcut.empty() ? "" : " · " + shortcut)).c_str());
+            Rwidget_set_accessible_name(row, (std::string(command.name) + ", " + command.detail + (shortcut.empty() ? "" : ", " + shortcut)).c_str());
+
+            const auto content = Rwidget_add_child(row, Rwidget_create(R_WIDGET_HBOX));
+            Rpanel_set_spacing(content, 12.0f);
+            Rwidget_set_hit_testable(content, R_FALSE);
+            Rslot_set_halign(content, R_HALIGN_FILL);
+            Rslot_set_valign(content, R_VALIGN_CENTER);
+            const auto text = Rwidget_add_child(content, Rwidget_create(R_WIDGET_VBOX));
+            Rpanel_set_spacing(text, 2.0f);
+            Rwidget_set_hit_testable(text, R_FALSE);
+            Rslot_set_fill(text, 1.0f);
+            const auto name = Rwidget_add_child(text, Rlabel_create(command.name));
+            Rwidget_set_hit_testable(name, R_FALSE);
+            const auto detail = Rwidget_add_child(text, Rlabel_create(shortened(command.detail, 62).c_str()));
+            Rlabel_set_text_size(detail, 11.0f);
+            Rwidget_set_class(detail, "muted");
+            Rwidget_set_hit_testable(detail, R_FALSE);
+            if (!shortcut.empty()) {
+                const auto key = Rwidget_add_child(content, Rlabel_create(shortcut.c_str()));
+                Rlabel_set_font(key, Rfont_get_monospace());
+                Rlabel_set_text_size(key, 11.0f);
+                Rwidget_set_class(key, "data");
+                Rwidget_set_hit_testable(key, R_FALSE);
+                Rslot_set_valign(key, R_VALIGN_CENTER);
+            }
+            Rbutton_set_clicked_callback(row, [](Rid button, void* user) {
+                auto& app = *static_cast<App*>(user);
+                const auto at = static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button)));
+                app.set_palette_selection(static_cast<int>(at));
+                app.open_palette_result();
+            }, this);
+            Rwidget_set_event_callback(row, [](Rid button, const REvent* event, void* user) -> int {
+                auto& app = *static_cast<App*>(user);
+                const auto at = static_cast<int>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button)));
+                if (event->type == R_EVENT_FOCUS_GAINED) {
+                    app.set_palette_selection(at);
+                    return R_FALSE;
+                }
+                if (event->type != R_EVENT_KEY_DOWN) return R_FALSE;
+                if (event->key == R_KEY_ESCAPE) {
+                    app.close_palette();
+                    return R_TRUE;
+                }
+                if (event->key == R_KEY_DOWN || event->key == R_KEY_UP) {
+                    app.move_palette_selection(event->key == R_KEY_DOWN ? 1 : -1);
+                    return R_TRUE;
+                }
+                return R_FALSE;
+            }, this);
         }
     } else if (palette_mode_ == PaletteMode::Files) {
         for (const auto& file : composer_index_.search_files(query)) {
@@ -1527,14 +1654,14 @@ void App::refresh_palette() {
             Rlist_view_add_item(id("palette.results"), label.c_str());
         }
     }
-    Rlist_view_set_selected(id("palette.results"), palette_entries_.empty() ? -1 : 0);
+    set_palette_selection(palette_entries_.empty() ? -1 : 0);
     const auto status = palette_entries_.empty() ? "No matching results" :
         std::to_string(palette_entries_.size()) + " result" + (palette_entries_.size() == 1 ? "" : "s") + " · Enter to open · Esc to close";
     Rlabel_set_text(id("palette.status"), status.c_str());
 }
 
 void App::open_palette_result() {
-    const auto index = Rlist_view_get_selected(id("palette.results"));
+    const auto index = palette_mode_ == PaletteMode::Commands ? palette_selected_ : Rlist_view_get_selected(id("palette.results"));
     if (index < 0 || index >= static_cast<int>(palette_entries_.size())) return;
     const auto entry = palette_entries_[index];
     close_palette();
@@ -2602,10 +2729,7 @@ void App::open_settings() {
     set_sidebar_visibility(false, false);
     Rcombo_box_set_selected(id("settings.harness"), static_cast<int>(harness_));
     Rwidget_set_enabled(id("settings.harness"), !lead_process_->running() && !wiki_process_->running());
-    Rlabel_set_text(id("settings.interface.zoom"),
-        ("Interface zoom · " + std::to_string(static_cast<int>(interface_zoom_ * 100 + 0.5f)) + "%").c_str());
-    Rlabel_set_text(id("settings.editor.zoom"),
-        ("Editor zoom · " + std::to_string(static_cast<int>(editor_zoom_ * 100 + 0.5f)) + "%").c_str());
+    refresh_zoom_controls();
     set_active_view(id("more.tabs"), 1);
     set_active_view(id("center.tabs"), 3);
     Rwidget_focus(id("settings.close"));
@@ -2667,7 +2791,6 @@ void App::load_profile() {
 }
 
 void App::apply_profile() {
-    Rexpander_set_expanded(id("settings.keyboard.expander"), R_TRUE);
     Rset_ui_scale(interface_zoom_);
     int framebuffer_width = 0, framebuffer_height = 0;
     Rwindow_get_framebuffer_size(window_, &framebuffer_width, &framebuffer_height);
@@ -3007,6 +3130,7 @@ void App::update_interface_density() {
     Rborder_set_padding(id("theme.gallery"), compact ? 18 : 34, compact ? 14 : 26,
                         compact ? 18 : 34, compact ? 14 : 26);
     Rwidget_set_size(id("command.palette"), compact ? 500 : 640, -1);
+    Rwidget_set_size(id("palette.command.scroller"), -1, compact ? 170 : 360);
     Rwidget_set_size(id("palette.results"), -1, compact ? 170 : 360);
     Rwidget_set_size(id("recall.palette"), compact ? 500 : 680, -1);
     Rwidget_set_size(id("recall.results"), -1, compact ? 170 : 300);
@@ -6647,7 +6771,9 @@ void App::refresh_knowledge() {
     const auto entities = stats.entities - std::min(stats.entities, stats.episodes);
     const auto entity_count = std::to_string(entities) + (entities == 1 ? " entity" : " entities");
     const auto counts = counted(stats.episodes, "episode") + " · " + entity_count + " · " + counted(stats.relations, "relation");
-    Rlabel_set_text(id("knowledge.stats"), (counts + (stats.staged > 0 ? " · " + std::to_string(stats.staged) + " staged" : "")).c_str());
+    const auto run_memories = std::to_string(stats.episodes) + (stats.episodes == 1 ? " run memory" : " run memories");
+    const auto knowledge_counts = run_memories + " · " + entity_count + " · " + counted(stats.relations, "relation");
+    Rlabel_set_text(id("knowledge.stats"), (knowledge_counts + (stats.staged > 0 ? " · " + std::to_string(stats.staged) + " waiting for review" : "")).c_str());
     Rlabel_set_text(id("memory.stats"), counts.c_str());
     Rlabel_set_text(id("knowledge.detail"), "Select an entity or relation to inspect its provenance and symbolic context.");
     refresh_knowledge_empty();
@@ -7128,12 +7254,21 @@ void App::discard_proposal() {
     set_status("Knowledge proposal discarded · files were not changed");
 }
 
+void App::refresh_zoom_controls() {
+    const auto interface_percent = std::to_string(static_cast<int>(interface_zoom_ * 100 + 0.5f));
+    Rbutton_set_text(id("settings.interface.reset"), (interface_percent + "%").c_str());
+    Rwidget_set_accessible_name(id("settings.interface.reset"), ("Reset interface zoom, currently " + interface_percent + "%").c_str());
+    const auto editor_percent = std::to_string(static_cast<int>(editor_zoom_ * 100 + 0.5f));
+    Rbutton_set_text(id("settings.editor.reset"), (editor_percent + "%").c_str());
+    Rwidget_set_accessible_name(id("settings.editor.reset"), ("Reset editor zoom, currently " + editor_percent + "%").c_str());
+}
+
 void App::zoom_editors(float amount) {
     editor_zoom_ = amount == 0.0f ? 1.0f : std::clamp(editor_zoom_ + amount, 0.5f, 2.5f);
     static const char* editors[] = {"composer", "tesseract.composer", "code.editor", "agent.editor", "note.editor", "proposal.diff", "checkpoint.diff", "verification.detail"};
     for (const auto* editor : editors) Rtext_editor_set_zoom(id(editor), editor_zoom_);
     const auto percent = std::to_string(static_cast<int>(editor_zoom_ * 100 + 0.5f));
-    Rlabel_set_text(id("settings.editor.zoom"), ("Editor zoom · " + percent + "%").c_str());
+    refresh_zoom_controls();
     save_profile();
     set_status("Editor zoom · " + percent + "%");
 }
@@ -7143,7 +7278,7 @@ void App::zoom_interface(float amount) {
     Rset_ui_scale(interface_zoom_);
     update_interface_density();
     const auto percent = std::to_string(static_cast<int>(interface_zoom_ * 100 + 0.5f));
-    Rlabel_set_text(id("settings.interface.zoom"), ("Interface zoom · " + percent + "%").c_str());
+    refresh_zoom_controls();
     save_profile();
     set_status("Interface zoom · " + percent + "%");
 }
