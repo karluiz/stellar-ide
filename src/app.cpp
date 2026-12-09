@@ -3884,8 +3884,10 @@ std::string run_duration_text(double elapsed) {
 // when there is one. It is built from this run's live figures and is not saved with the thread.
 void App::add_run_close(bool stopped) {
     reveal_streaming_copy();
-    // A run may have changed the open task's worktree; its diff is read again next time it shows.
+    // A run may have changed the open task's worktree; its diff is read again next time it shows,
+    // and at once if the Worktrees page is open (see frame).
     mission_diff_loaded_.clear();
+    mission_refresh_pending_ = true;
     retire_run_close();
     run_close_stopped_ = stopped;
     const auto row = Rwidget_add_child(id("transcript"), Rwidget_create(R_WIDGET_HBOX));
@@ -4218,7 +4220,7 @@ bool App::has_run_timers() const {
     const bool background = std::any_of(detached_runs_.begin(), detached_runs_.end(), [](const auto& run) { return !run->finished; });
     return background || active_view(id("center.tabs")) == 5 || lead_process_->running() || wiki_process_->running() || endurance_.busy() || compare_.busy() || endurance_yaml_pending_ || endurance_graph_sync_pending_ ||
         code_autosave_pending_ || agent_autosave_pending_ || agent_saved_flash_ || note_autosave_pending_ || palette_search_pending_ ||
-        verification_rerun_running_ || watch_due_pending_ || recovery_save_pending_ ||
+        verification_rerun_running_ || watch_due_pending_ || recovery_save_pending_ || mission_refresh_pending_ ||
         std::any_of(endurance_workflows_.begin(), endurance_workflows_.end(), [](const auto& workflow) { return workflow.recurrence.enabled; });
 }
 
@@ -9191,6 +9193,10 @@ void App::frame(double delta, void* user) {
     // A process can still report running when its last event is handled; settle the panel once it has exited.
     app.refresh_activity_panel();
     app.pump_verification();
+    if (app.mission_refresh_pending_ && !app.lead_process_->running() && !app.wiki_process_->running()) {
+        app.mission_refresh_pending_ = false;
+        if (app.active_view(app.id("center.tabs")) == 3) app.refresh_missions();
+    }
     if (app.active_view(app.id("center.tabs")) == 5) {
         if (app.tesseract_.reload_if_changed()) Rwidget_invalidate(app.id("tesseract.canvas"));
         app.refresh_tesseract_chrome();

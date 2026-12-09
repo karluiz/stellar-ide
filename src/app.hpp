@@ -128,6 +128,8 @@ private:
     std::string selected_mission_id_;
     // The task whose diff and hunks are on screen; empty forces a reload (after a run, for one).
     std::string mission_diff_loaded_;
+    // Set when a run ends; the Worktrees page refreshes once the process has really exited.
+    bool mission_refresh_pending_ = false;
     void load_mission_diff(const std::string& mission_id);
     std::vector<std::string> mission_rows_;
     std::vector<std::string> mission_repository_rows_;
