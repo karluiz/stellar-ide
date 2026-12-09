@@ -349,6 +349,21 @@ private:
     std::vector<ThreadMessage> thread_messages_;
     std::vector<std::string> thread_rows_;
     bool show_archived_ = false;
+    // Chat rows are rebuilt from the frame callback, never inside a row's own click.
+    bool threads_dirty_ = false;
+    std::string renaming_thread_;            // the chat whose row is a text field right now
+    std::string pending_thread_open_, pending_thread_archive_, pending_thread_rename_;
+    struct ThreadRowWidgets { Rid open = R_INVALID_ID, more = R_INVALID_ID, age = R_INVALID_ID; };
+    std::vector<ThreadRowWidgets> thread_row_widgets_;
+    Rid thread_menu_ = R_INVALID_ID;
+    std::string thread_menu_thread_, thread_menu_target_, pending_thread_menu_;
+    bool thread_menu_at_pointer_ = false;    // opened by a right click, so it opens where the pointer is
+    float thread_menu_x_ = 0.0f, thread_menu_y_ = 0.0f;
+    std::map<std::string, Rid> icon_textures_;
+    Rid icon_texture(const std::string& name);
+    void archive_thread(const std::string& thread_id);
+    void rename_thread(const std::string& thread_id, const std::string& title);
+    void pump_threads();
     std::vector<std::string> recall_rows_;
     std::string active_checkpoint_id_;
     std::string selected_checkpoint_id_;

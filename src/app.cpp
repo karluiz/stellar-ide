@@ -367,9 +367,9 @@ struct PaletteCommand {
 const std::vector<PaletteCommand>& palette_commands() {
     static const std::vector<PaletteCommand> commands = {
         {"New chat", "Start an empty conversation", "thread.new"},
-        {"Archive chat", "Move the selected conversation to Archived", "thread.archive"},
+        {"Archive chat", "Move the open conversation to Archived", "thread.archive"},
+        {"Rename chat", "Give the open conversation a name of your own", "thread.rename"},
         {"Show archived chats", "Switch active and archived conversation views", "thread.view"},
-        {"Restore archived chat", "Return the selected archived conversation to active chats", "thread.archive"},
         {"Open workspace", "Open another workspace root in a new tab", "workspace.open"},
         {"Close workspace tab", "Close the current workspace and show its neighbour", "workspace.close"},
         {"Next workspace tab", "Switch to the workspace on the right", "workspace.next"},
@@ -441,7 +441,7 @@ bool App::create() {
     session_.load();
     load_profile();
     static const char* actions[] = {
-        "run.send", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.open", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
+        "run.send", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
         "wiki.new", "wiki.open", "wiki.save", "proposal.open", "proposal.accept",
         "proposal.discard", "checkpoint.review", "checkpoint.history_changed", "checkpoint.file_changed", "checkpoint.open", "checkpoint.restore", "checkpoint.restore_hunk",
         "verification.open", "verification.open_diagnostic", "verification.rerun", "verification.watch",
@@ -490,7 +490,6 @@ bool App::create() {
     update_interface_density();
 
     Rwindow_set_event_hook(window_, window_event, this);
-    Rlist_view_set_selection_changed_callback(id("threads"), list_selection, this);
     Rlist_view_set_selection_changed_callback(id("agents"), list_selection, this);
     // Scripted runs cannot type, so a screenshot of a filtered Skills list starts from this (see PRODUCT.md).
     if (const char* search = std::getenv("STELLAR_IDE_SKILL_SEARCH")) Rtext_input_set_text(id("catalog.skills.search"), search);
@@ -1572,42 +1571,237 @@ void App::refresh_lists() {
     refresh_threads();
 }
 
+// A monochrome icon from ui/icons, loaded once; drawn in the text colour by the image that shows it.
+Rid App::icon_texture(const std::string& name) {
+    if (const auto found = icon_textures_.find(name); found != icon_textures_.end()) return found->second;
+    Rid texture = R_INVALID_ID;
+    try {
+        const auto bytes = read_file(catalog_.directory().parent_path() / "icons" / (name + ".png"));
+        int width = 0, height = 0;
+        if (auto* pixels = Rimage_decode(bytes.data(), bytes.size(), &width, &height)) {
+            texture = Rtexture_create_from_pixels(pixels, width, height);
+            Rpixels_free(pixels);
+        }
+    } catch (const std::exception&) {
+    }
+    return icon_textures_[name] = texture;
+}
+
+// One row per chat: the title opens it, and each row carries its own Rename and Archive.
 void App::refresh_threads() {
-    if (!Rwidget_is_valid(id("threads"))) return;
+    threads_dirty_ = false;
+    const auto list = id("threads.rows");
+    if (!Rwidget_is_valid(list)) return;
     const auto query = lowercase(Rtext_input_get_text(id("navigation.search")));
     thread_rows_.clear();
-    Rlist_view_clear_items(id("threads"));
+    Rwidget_clear_children(list);
     // The heading is shared with Agents and Notes; it only names chats while chats are shown.
     if (active_view(id("left.tabs")) == 0) Rlabel_set_text(id("threads.section"), show_archived_ ? "Archived chats" : "Recent chats");
     Rbutton_set_text(id("threads.view"), show_archived_ ? "Active" : "Archived");
     Rwidget_set_tooltip(id("threads.view"), show_archived_ ? "Show active conversations" : "Show archived conversations");
-    Rbutton_set_text(id("threads.archive"), "");
-    const auto action_name = show_archived_ ? "Restore selected conversation" : "Archive selected conversation";
-    Rwidget_set_tooltip(id("threads.archive"), action_name);
-    Rwidget_set_accessible_name(id("threads.archive"), action_name);
-    int selected = -1;
+    const bool busy = lead_process_->running() || wiki_process_->running();
+    const auto handle = [&](size_t row) { return reinterpret_cast<void*>(static_cast<std::uintptr_t>(row)); };
+    const auto row_of = [](Rid widget) { return static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(widget))); };
+    static_cast<void>(row_of);
+    thread_row_widgets_.clear();
     for (const auto& thread : thread_store_.threads()) {
         if (thread.archived != show_archived_) continue;
         if (!query.empty() && lowercase(thread.title).find(query) == std::string::npos) continue;
-        if (thread.id == current_thread_id_) selected = static_cast<int>(thread_rows_.size());
+        const auto row = thread_rows_.size();
         thread_rows_.push_back(thread.id);
-        // Rows carry a short title plus the conversation's state or age, so a running or failed chat
-        // can be told apart without opening it. The sidebar clips without an ellipsis.
+        const bool current = thread.id == current_thread_id_;
+        const auto line = Rwidget_add_child(list, Rwidget_create(R_WIDGET_OVERLAY));
+        if (thread.id == renaming_thread_) {
+            thread_row_widgets_.push_back({});
+            const auto input = Rwidget_add_child(line, Rwidget_create(R_WIDGET_TEXT_INPUT));
+            Rslot_set_halign(input, R_HALIGN_FILL);
+            Rwidget_set_size(input, -1.0f, 32.0f);
+            Rtext_input_set_text(input, thread.title.c_str());
+            Rtext_input_select_all(input);
+            Rwidget_set_accessible_name(input, "New name for this chat");
+            Rwidget_set_tooltip(input, "Enter saves the name · Esc keeps the old one");
+            Rtext_input_set_committed_callback(input, [](Rid field, const char* text, void* user) {
+                auto& app = *static_cast<App*>(user);
+                static_cast<void>(field);
+                app.pending_thread_rename_ = text ? text : "";
+                app.threads_dirty_ = true;
+            }, this);
+            Rwidget_set_event_callback(input, [](Rid, const REvent* event, void* user) -> int {
+                auto& app = *static_cast<App*>(user);
+                if (event->type == R_EVENT_KEY_DOWN && event->key == R_KEY_ESCAPE) {
+                    app.renaming_thread_.clear();
+                    app.threads_dirty_ = true;
+                    return R_TRUE;
+                }
+                return R_FALSE;
+            }, this);
+            Rwidget_focus(input);
+            continue;
+        }
+        // The title and the chat's state or age; a running or failed chat reads without opening it.
         std::string suffix;
-        if (thread.id == current_thread_id_ && (lead_process_->running() || wiki_process_->running())) suffix = "running";
-        else if (thread.id == current_thread_id_ && last_run_failed_) suffix = "failed";
+        if (current && busy) suffix = "running";
+        else if (current && last_run_failed_) suffix = "failed";
         else suffix = relative_age(thread.updated_at);
-        const size_t width = suffix.empty() ? 30 : 30 - std::min<size_t>(suffix.size() + 3, 12);
-        Rlist_view_add_item(id("threads"), (shortened(thread.title, width) + (suffix.empty() ? "" : " · " + suffix)).c_str());
+        const auto open = Rwidget_add_child(line, Rwidget_create(R_WIDGET_BUTTON));
+        Rbutton_set_style(open, current ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
+        Rslot_set_halign(open, R_HALIGN_FILL);
+        Rwidget_set_metric(open, R_METRIC_PADDING_X, 10.0f);
+        Rwidget_set_size(open, -1.0f, 32.0f);
+        const auto text = Rwidget_add_child(open, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(text, 6);
+        Rwidget_set_hit_testable(text, R_FALSE);
+        Rslot_set_halign(text, R_HALIGN_FILL);
+        Rslot_set_valign(text, R_VALIGN_CENTER);
+        const auto title = Rwidget_add_child(text, Rlabel_create(shortened(thread.title, 26).c_str()));
+        Rslot_set_fill(title, 1);
+        Rwidget_set_hit_testable(title, R_FALSE);
+        const auto age = Rwidget_add_child(text, Rlabel_create(suffix.c_str()));
+        Rlabel_set_text_size(age, 11);
+        Rwidget_set_class(age, "muted");
+        Rwidget_set_hit_testable(age, R_FALSE);
+        Rslot_set_valign(age, R_VALIGN_CENTER);
+        Rwidget_set_tooltip(open, thread.title.c_str());
+        Rwidget_set_accessible_name(open, (thread.title + ", " + suffix).c_str());
+        Rwidget_set_user_handle(open, handle(row));
+        Rbutton_set_clicked_callback(open, [](Rid button, void* user) {
+            auto& app = *static_cast<App*>(user);
+            const auto at = static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button)));
+            if (at < app.thread_rows_.size()) app.pending_thread_open_ = app.thread_rows_[at];
+        }, this);
+        // A right click anywhere on the row opens the same menu at the pointer.
+        Rwidget_set_event_callback(open, [](Rid button, const REvent* event, void* user) -> int {
+            if (event->type != R_EVENT_MOUSE_DOWN || event->button != R_MOUSE_RIGHT) return R_FALSE;
+            auto& app = *static_cast<App*>(user);
+            const auto at = static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button)));
+            if (at < app.thread_rows_.size()) {
+                app.pending_thread_menu_ = app.thread_rows_[at];
+                app.thread_menu_at_pointer_ = true;
+                app.thread_menu_x_ = event->x;
+                app.thread_menu_y_ = event->y;
+            }
+            return R_TRUE;
+        }, this);
+        // Three dots take the age's place while the pointer is on the row; they open the row's menu.
+        const auto more = Rwidget_add_child(line, Rbutton_create("\xC2\xB7\xC2\xB7\xC2\xB7"));
+        Rbutton_set_style(more, R_BUTTON_FLAT);
+        Rwidget_set_size(more, 30.0f, 26.0f);
+        Rwidget_set_metric(more, R_METRIC_PADDING_X, 0.0f);
+        Rslot_set_halign(more, R_HALIGN_RIGHT);
+        Rslot_set_valign(more, R_VALIGN_CENTER);
+        Rslot_set_padding(more, 0.0f, 0.0f, 4.0f, 0.0f);
+        Rwidget_set_tooltip(more, show_archived_ ? "Restore" : "Rename or archive (or right-click the chat)");
+        Rwidget_set_accessible_name(more, ("Actions for " + thread.title).c_str());
+        Rwidget_set_user_handle(more, handle(row));
+        Rwidget_set_visibility(more, R_HIDDEN);
+        Rbutton_set_clicked_callback(more, [](Rid button, void* user) {
+            auto& app = *static_cast<App*>(user);
+            const auto at = static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button)));
+            if (at < app.thread_rows_.size()) app.pending_thread_menu_ = app.thread_rows_[at];
+        }, this);
+        thread_row_widgets_.push_back({open, more, age});
     }
-    if (selected < 0 && show_archived_ && !thread_rows_.empty()) selected = 0;
-    Rlist_view_set_selected(id("threads"), selected);
-    Rwidget_set_enabled(id("threads.archive"), !thread_rows_.empty());
     const bool empty = thread_rows_.empty();
     const auto empty_text = !query.empty() ? "No matching chats" : show_archived_ ? "No archived chats" : "No chats yet";
     Rlabel_set_text(id("threads.empty"), empty_text);
     Rwidget_set_visibility(id("threads.empty"), empty ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("threads"), empty ? R_COLLAPSED : R_VISIBLE);
+}
+
+// What a row's buttons asked for, carried out after the click has returned.
+void App::pump_threads() {
+    // The dots show on the row under the pointer, and stay while that row's menu is open.
+    const auto hovered = Rwindow_get_hovered_widget(window_);
+    for (size_t row = 0; row < thread_row_widgets_.size() && row < thread_rows_.size(); ++row) {
+        const auto& widgets = thread_row_widgets_[row];
+        if (!Rwidget_is_valid(widgets.more)) continue;
+        const bool show = hovered == widgets.open || hovered == widgets.more || thread_rows_[row] == thread_menu_thread_;
+        if ((Rwidget_get_visibility(widgets.more) == R_VISIBLE) == show) continue;
+        Rwidget_set_visibility(widgets.more, show ? R_VISIBLE : R_HIDDEN);
+        Rwidget_set_opacity(widgets.age, show ? 0.0f : 1.0f);
+    }
+    if (!thread_menu_thread_.empty() && Rwidget_is_valid(thread_menu_) && Rwidget_get_visibility(thread_menu_) != R_VISIBLE) thread_menu_thread_.clear();
+    if (!pending_thread_menu_.empty()) {
+        const auto thread_id = std::exchange(pending_thread_menu_, {});
+        const bool at_pointer = std::exchange(thread_menu_at_pointer_, false);
+        const auto found = std::find(thread_rows_.begin(), thread_rows_.end(), thread_id);
+        if (found != thread_rows_.end()) {
+            if (Rwidget_is_valid(thread_menu_)) Rwidget_destroy(thread_menu_);
+            thread_menu_ = Rwidget_create(R_WIDGET_MENU);
+            thread_menu_thread_ = thread_menu_target_ = thread_id;
+            // Compact rows with an icon each, so the menu reads as part of the sidebar it opens over.
+            Rwidget_set_metric(thread_menu_, R_METRIC_ROW_HEIGHT, 28.0f);
+            const auto add = [&](const char* text, const char* icon, RMenuItemClickedCallback clicked) {
+                const auto item = Rmenu_add_item(thread_menu_, text);
+                if (const auto texture = icon_texture(icon); texture != R_INVALID_ID) Rmenu_item_set_icon(item, texture, 0.0f, 0.0f, 1.0f, 1.0f, R_TRUE);
+                Rmenu_item_set_clicked_callback(item, clicked, this);
+            };
+            if (thread_id != current_thread_id_) {
+                add("Open", "nav-chat", [](Rid, void* user) {
+                    auto& app = *static_cast<App*>(user);
+                    app.pending_thread_open_ = (app.thread_menu_thread_.clear(), app.thread_menu_target_);
+                });
+            }
+            if (!show_archived_) {
+                add("Rename", "edit", [](Rid, void* user) {
+                    auto& app = *static_cast<App*>(user);
+                    app.renaming_thread_ = (app.thread_menu_thread_.clear(), app.thread_menu_target_);
+                    app.threads_dirty_ = true;
+                });
+            }
+            Rmenu_add_separator(thread_menu_);
+            add(show_archived_ ? "Restore" : "Archive", "archive", [](Rid, void* user) {
+                auto& app = *static_cast<App*>(user);
+                app.pending_thread_archive_ = (app.thread_menu_thread_.clear(), app.thread_menu_target_);
+            });
+            float x = 0.0f, y = 0.0f, width = 0.0f, height = 0.0f;
+            Rwidget_get_rect(thread_row_widgets_[static_cast<size_t>(found - thread_rows_.begin())].more, &x, &y, &width, &height);
+            // Right-aligned under the dots, so the menu stays inside the sidebar: over the sidebar's
+            // edge the resize handle below takes the click and the item never fires.
+            float menu_width = 0.0f, menu_height = 0.0f;
+            Rwidget_get_desired_size(thread_menu_, &menu_width, &menu_height);
+            if (at_pointer) Rmenu_open(thread_menu_, window_, thread_menu_x_, thread_menu_y_);
+            else Rmenu_open(thread_menu_, window_, std::max(8.0f, x + width - menu_width), y + height + 4.0f);
+        }
+    }
+    if (!pending_thread_open_.empty()) {
+        const auto thread_id = std::exchange(pending_thread_open_, {});
+        renaming_thread_.clear();
+        open_thread(thread_id);
+    }
+    if (!pending_thread_archive_.empty()) {
+        renaming_thread_.clear();
+        archive_thread(std::exchange(pending_thread_archive_, {}));
+    }
+    if (!renaming_thread_.empty() && !pending_thread_rename_.empty()) {
+        rename_thread(std::exchange(renaming_thread_, {}), std::exchange(pending_thread_rename_, {}));
+    }
+    pending_thread_rename_.clear();
+    if (threads_dirty_) refresh_threads();
+}
+
+// A name the person typed. The knowledge curator only replaces automatic titles, so it stays.
+void App::rename_thread(const std::string& thread_id, const std::string& title) {
+    std::string clean;
+    for (const char c : title) clean += c == '\n' || c == '\r' || c == '\t' ? ' ' : c;
+    const auto first = clean.find_first_not_of(' ');
+    const auto last = clean.find_last_not_of(' ');
+    clean = first == std::string::npos ? std::string() : clean.substr(first, last - first + 1);
+    if (clean.size() > 80) clean.resize(80);
+    threads_dirty_ = true;
+    if (clean.empty()) return;
+    if (thread_id == current_thread_id_) save_thread();
+    auto* thread = thread_store_.find(thread_id);
+    threads_dirty_ = true;  // saving the open chat redraws the list with the old name
+    if (!thread || thread->title == clean) return;
+    thread->title = clean;
+    thread_store_.save();
+    if (thread_id == current_thread_id_) {
+        run_title_ = clean;
+        Rlabel_set_text(id("run.title"), shortened(run_title_, 36).c_str());
+        Rwidget_set_tooltip(id("run.title"), run_title_.c_str());
+    }
+    set_status("Chat renamed · " + shortened(clean, 40));
 }
 
 void App::toggle_archived_threads() {
@@ -1621,16 +1815,23 @@ void App::archive_selected_thread() {
         set_status("Finish the current run before archiving or restoring conversations");
         return;
     }
-    const auto row = Rlist_view_get_selected(id("threads"));
-    if (row < 0 || row >= static_cast<int>(thread_rows_.size())) {
-        set_status(show_archived_ ? "Select an archived conversation to restore" : "Select a conversation to archive");
+    // From the command palette or a shortcut: the chat on screen.
+    if (current_thread_id_.empty()) {
+        set_status(show_archived_ ? "Use the restore button on an archived chat" : "Open a chat to archive it");
         return;
     }
-    const auto thread_id = thread_rows_[row];
+    archive_thread(current_thread_id_);
+}
+
+void App::archive_thread(const std::string& thread_id) {
+    if (lead_process_->running() || wiki_process_->running()) {
+        set_status("Finish the current run before archiving or restoring conversations");
+        return;
+    }
     if (thread_id == current_thread_id_) save_thread();
     auto* thread = thread_store_.find(thread_id);
     if (!thread) return;
-    if (show_archived_) {
+    if (thread->archived) {
         thread->archived = false;
         thread_store_.save();
         show_archived_ = false;
@@ -2577,7 +2778,6 @@ void App::refresh_navigation() {
     Rwidget_set_visibility(id("navigation.search.row"), chats_visible ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("navigation.list.header"), chats_visible ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("threads.view"), chats_visible ? R_VISIBLE : R_COLLAPSED);
-    Rwidget_set_visibility(id("threads.archive.slot"), chats_visible ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("agents.new"), R_COLLAPSED);
     Rwidget_set_visibility(id("notes.new"), R_COLLAPSED);
     Rlabel_set_text(id("threads.section"), show_archived_ ? "Archived chats" : "Recent chats");
@@ -3925,6 +4125,7 @@ void App::pump() {
     refresh_image_attachment(true);
     if (catalog_dirty_) refresh_catalog_lists();
     finish_composer_index(false);
+    pump_threads();
     update_agent_save_state();
     auto lead_events = lead_process_->drain();
     for (const auto& event : lead_events) {
@@ -6861,9 +7062,10 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "workspace.next") app.cycle_workspace_tab(1);
     else if (name == "workspace.previous") app.cycle_workspace_tab(-1);
     else if (name == "thread.new") app.new_thread();
-    else if (name == "thread.open") {
-        const auto row = Rlist_view_get_selected(sender);
-        if (row >= 0 && row < static_cast<int>(app.thread_rows_.size())) app.open_thread(app.thread_rows_[row]);
+    else if (name == "thread.rename") {
+        // From the command palette or a scripted run: rename the chat on screen.
+        app.renaming_thread_ = app.current_thread_id_;
+        app.threads_dirty_ = true;
     }
     else if (name == "thread.view") app.toggle_archived_threads();
     else if (name == "thread.archive") app.archive_selected_thread();
@@ -7192,9 +7394,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
 
 void App::list_selection(Rid list, int index, void* user) {
     auto& app = *static_cast<App*>(user);
-    if (list == app.id("threads")) {
-        if (index >= 0 && index < static_cast<int>(app.thread_rows_.size())) app.open_thread(app.thread_rows_[index]);
-    } else if (list == app.id("agents")) {
+    if (list == app.id("agents")) {
         if (index >= 0 && index < static_cast<int>(app.agent_rows_.size())) app.open_agent(app.agent_rows_[index]);
     } else if (list == app.id("knowledge.results")) app.open_knowledge(index);
     else if (list == app.id("verification.results")) app.open_verification(index);

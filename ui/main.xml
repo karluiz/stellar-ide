@@ -115,10 +115,6 @@
                     <Button Name="threads.view" Style="Flat" Height="28" Metric.PaddingX="8" OnClicked="thread.view" Tooltip="Show archived conversations" Slot.VAlign="Center">
                         <Label Text="Archived" TextSize="11" Slot.VAlign="Center"/>
                     </Button>
-                    <Overlay Name="threads.archive.slot" Width="28" Height="28" Slot.VAlign="Center">
-                        <Button Name="threads.archive" Text="" Width="28" Height="28" Style="Flat" OnClicked="thread.archive" Tooltip="Archive selected conversation" AccessibleName="Archive selected conversation"/>
-                        <Image Source="icons/archive.png" Width="15" Height="15" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
-                    </Overlay>
                     <Button Name="agents.new" Text="New" OnClicked="agent.new" Tooltip="Create a Markdown agent (Ctrl+Alt+A)" Visibility="Collapsed"/>
                     <Button Name="notes.new" Text="New" OnClicked="wiki.new" Tooltip="Create a Markdown note (Ctrl+Shift+N)" Visibility="Collapsed"/>
                 </HBox>
@@ -128,7 +124,9 @@
                 <Switcher Name="left.tabs" Slot.Fill="1">
                     <VBox>
                         <Label Name="threads.empty" Text="No chats yet" Class="muted" TextSize="12" Slot.Padding="18,8,18,0" Visibility="Collapsed"/>
-                        <ListView Name="threads" Class="nav-list" Slot.Fill="1" OnActivated="thread.open" Slot.Padding="8,0,8,8" Metric.BorderWidth="0" Metric.CornerRadius="10"/>
+                        <ScrollBox Name="threads" Slot.Fill="1">
+                            <VBox Name="threads.rows" Spacing="2" Slot.Padding="8,0,8,8"/>
+                        </ScrollBox>
                     </VBox>
                 </Switcher>
                 <Spacer Name="navigation.bottom.spacer" Slot.Fill="1"/>
