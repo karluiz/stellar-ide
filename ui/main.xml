@@ -886,7 +886,7 @@
                                     <Label Text="Compare runs" TextSize="17"/>
                                     <Label Name="compare.summary" Text="Send one task to two agents. Each works in its own Git worktree from the same commit; keep the better result." Class="muted" Wrap="true"/>
                                 </VBox>
-                                <ComboBox Name="compare.history" Width="300" OnChanged="compare.history" Tooltip="Earlier comparisons" AccessibleName="Earlier comparisons" Slot.VAlign="Center"/>
+                                <ComboBox Name="compare.history" Width="300" Visibility="Collapsed" OnChanged="compare.history" Tooltip="Earlier comparisons" AccessibleName="Earlier comparisons" Slot.VAlign="Center"/>
                             </HBox>
                         </Border>
                         <!-- Shown in place of everything below while the workspace has no Git repository. -->
@@ -899,7 +899,10 @@
                             <Spacer Slot.Fill="0.62"/>
                         </VBox>
                         <VBox Name="compare.form" Slot.Padding="16,0,16,12" Spacing="8">
-                            <TextEditor Name="compare.prompt" Height="64" Wrap="true" Placeholder="Describe the task both agents should solve…" AccessibleName="Task to compare"/>
+                            <!-- The editor has no outline of its own on Glass; the composer's shell gives the field its edge in every theme. -->
+                            <Border Class="composer" Padding="8" BorderWidth="1">
+                                <TextEditor Name="compare.prompt" Class="composer-input" Height="56" Wrap="true" Placeholder="Describe the task both agents should solve…" AccessibleName="Task to compare"/>
+                            </Border>
                             <HBox Spacing="8">
                                 <Label Text="A" Class="section" Slot.VAlign="Center"/>
                                 <ComboBox Name="compare.a.config" Slot.Fill="1" Tooltip="Harness and model for side A" AccessibleName="Side A configuration"/>
