@@ -11,6 +11,17 @@
 
 namespace stellar {
 
+/** Ground, cards and borders for custom canvases and workflow NodeGraphs. */
+struct CanvasPalette {
+    float ground[4]{};
+    float card[4]{};
+    float card_border[4]{};
+    float core[4]{};
+};
+
+bool canvas_uses_glass(Rid widget);
+CanvasPalette canvas_palette(Rid widget, bool glass);
+
 class MemoryUniverse {
 public:
     // Zooms by `factor` around a point in canvas coordinates (trackpad pinch).

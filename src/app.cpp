@@ -2869,8 +2869,11 @@ void App::select_theme(int index) {
     for (const auto& [tool, node] : subagent_nodes_) {
         if (Rnode_graph_get_node_count(graph) > node) recolor(node);
     }
+    update_workflow_canvas_colors();
     refresh_endurance_node_states();
     Rwidget_invalidate(id("memory.canvas"));
+    Rwidget_invalidate(id("endurance.graph"));
+    Rwidget_invalidate(id("graph"));
     Rwidget_invalidate(id("tesseract.canvas"));
     refresh_navigation();
     save_profile();
@@ -5471,6 +5474,18 @@ void App::file_tree_selected(Rid tree, Rid item, void* user) {
 
 // Folder and file glyphs are drawn in the theme's colours: the folder in the accent, the file in a
 // quieter text tone. Called again whenever the theme changes.
+void App::update_workflow_canvas_colors() {
+    for (const char* name : {"endurance.graph", "graph"}) {
+        const auto graph = id(name);
+        if (!Rwidget_is_valid(graph)) continue;
+        const auto palette = canvas_palette(graph, canvas_uses_glass(graph));
+        Rwidget_set_color(graph, R_COLOR_INPUT, palette.ground[0], palette.ground[1], palette.ground[2], palette.ground[3]);
+        Rwidget_set_color(graph, R_COLOR_POPUP, palette.card[0], palette.card[1], palette.card[2], palette.card[3]);
+        Rwidget_set_color(graph, R_COLOR_POPUP_BORDER, palette.card_border[0], palette.card_border[1], palette.card_border[2],
+                          palette.card_border[3]);
+    }
+}
+
 void App::update_file_tree_icons() {
     const auto content = Rwindow_get_content(window_);
     float accent[4] = {0.5f, 0.8f, 0.7f, 1.0f};

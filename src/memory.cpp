@@ -27,6 +27,38 @@ Color color(Rid widget, RColorRole role, float alpha = 1.0f) {
     return value;
 }
 
+Color mix(const Color& from, const Color& to, float amount, float alpha = 1.0f) {
+    return {from.r + (to.r - from.r) * amount, from.g + (to.g - from.g) * amount,
+            from.b + (to.b - from.b) * amount, alpha};
+}
+
+bool role_opaque(const Color& value) {
+    return value.a >= 0.04f && (value.r + value.g + value.b > 0.003f);
+}
+
+
+Color surface_color(Rid widget, bool glass) {
+    const auto content = Rwindow_get_content(Rwidget_get_window(widget));
+    const std::pair<Rid, RColorRole> roles[] = {
+        {widget, R_COLOR_PANEL}, {widget, R_COLOR_WINDOW}, {widget, R_COLOR_CONTROL},
+        {content, R_COLOR_PANEL}, {content, R_COLOR_WINDOW}, {content, R_COLOR_CONTROL}, {content, R_COLOR_INPUT},
+    };
+    Color surface = color(widget, R_COLOR_INPUT);
+    for (const auto& [target, role] : roles) {
+        const auto value = color(target, role);
+        if (role_opaque(value)) {
+            surface = value;
+            break;
+        }
+    }
+    if (glass) {
+        const auto accent = color(widget, R_COLOR_ACCENT);
+        const Color base{0.07f, 0.085f, 0.11f, 1.0f};
+        surface = mix(mix(base, accent, 0.32f), surface, role_opaque(surface) ? 0.4f : 0.0f);
+    }
+    return surface;
+}
+
 void circle(RPainter* painter, float x, float y, float radius, const Color& value) {
     Rdraw_circle(painter, x, y, radius, value.r, value.g, value.b, value.a);
 }
@@ -88,6 +120,31 @@ void centered_text(RPainter* painter, float x, float y, const std::string& text,
 }
 
 } // namespace
+
+bool canvas_uses_glass(Rid widget) {
+    const auto content = Rwindow_get_content(Rwidget_get_window(widget));
+    return color(content, R_COLOR_PANEL).a < 0.04f && color(content, R_COLOR_WINDOW).a < 0.04f;
+}
+
+CanvasPalette canvas_palette(Rid widget, bool glass) {
+    const auto surface = surface_color(widget, glass);
+    const auto accent = color(widget, R_COLOR_ACCENT);
+    const auto border = color(widget, R_COLOR_BORDER);
+    // A light surface is barely darkened, or the canvas reads as a grey slab on a white window; on glass
+    // the ground sits clearly below the tinted surface around it, as the editors do.
+    const bool light = surface.r * 0.2126f + surface.g * 0.7152f + surface.b * 0.0722f > 0.5f;
+    const float tint = glass ? 0.14f : light ? 0.04f : 0.08f;
+    const float ground_dark = glass ? 0.45f : light ? 0.03f : 0.15f;
+    const auto tinted = mix(surface, accent, tint);
+    const auto ground = mix(tinted, Color{0.0f, 0.0f, 0.0f, 1.0f}, ground_dark);
+    const auto card = mix(mix(surface, accent, tint * 0.9f), Color{1.0f, 1.0f, 1.0f, 1.0f}, glass ? 0.04f : 0.07f);
+    const auto card_border = mix(border, accent, glass ? 0.38f : 0.14f);
+    const auto core = mix(ground, Color{0.0f, 0.0f, 0.0f, 1.0f}, 0.58f);
+    return CanvasPalette{{ground.r, ground.g, ground.b, 1.0f},
+                         {card.r, card.g, card.b, 1.0f},
+                         {card_border.r, card_border.g, card_border.b, 1.0f},
+                         {core.r, core.g, core.b, 1.0f}};
+}
 
 void MemoryUniverse::set_data(const std::vector<GraphOperation>& entities, const std::vector<GraphOperation>& relations) {
     bodies_.clear();
@@ -233,8 +290,10 @@ void MemoryUniverse::paint(Rid widget, RPainter* painter, float width, float hei
     width_ = width;
     height_ = height;
     if (!fitted_) fit();
-    const auto content = Rwindow_get_content(Rwidget_get_window(widget));
-    const auto window = color(content, R_COLOR_WINDOW);
+    const bool glass = canvas_uses_glass(widget);
+    const auto palette = canvas_palette(widget, glass);
+    const Color ground{palette.ground[0], palette.ground[1], palette.ground[2], palette.ground[3]};
+    const Color core{palette.core[0], palette.core[1], palette.core[2], palette.core[3]};
     const auto text = color(widget, R_COLOR_TEXT);
     const auto muted = color(widget, R_COLOR_TEXT_PLACEHOLDER);
     const auto accent = color(widget, R_COLOR_ACCENT);
@@ -242,7 +301,7 @@ void MemoryUniverse::paint(Rid widget, RPainter* painter, float width, float hei
     const auto success = color(widget, R_COLOR_SUCCESS);
     const float center_x = width * 0.5f + pan_x_;
     const float center_y = height * 0.5f + pan_y_;
-    Rdraw_rect(painter, 0.0f, 0.0f, width, height, 0.0f, window.r, window.g, window.b, 1.0f);
+    Rdraw_rect(painter, 0.0f, 0.0f, width, height, 0.0f, ground.r, ground.g, ground.b, 1.0f);
 
     for (int i = 0; i < 110; ++i) {
         const uint32_t value = hash("stellar:" + std::to_string(i));
@@ -270,7 +329,7 @@ void MemoryUniverse::paint(Rid widget, RPainter* painter, float width, float hei
                color(widget, i % 2 ? R_COLOR_LINK : R_COLOR_ACCENT, 0.45f + static_cast<float>(i % 4) * 0.1f));
     }
     circle(painter, center_x + 2.0f, center_y + 3.0f, 43.0f * zoom_ * pulse, color(widget, R_COLOR_CONTROL_BORDER, 0.4f));
-    circle(painter, center_x, center_y, 37.0f * zoom_ * pulse, {0.005f, 0.008f, 0.012f, 1.0f});
+    circle(painter, center_x, center_y, 37.0f * zoom_ * pulse, core);
     ellipse(painter, center_x, center_y, 62.0f * zoom_ * pulse, 13.0f * zoom_ * pulse, disk_rotation, 2.0f,
             color(widget, R_COLOR_ACCENT, 0.9f), true);
     centered_text(painter, center_x, center_y + 51.0f * zoom_, "WORKSPACE", 11.0f, text);
@@ -327,7 +386,7 @@ void MemoryUniverse::paint(Rid widget, RPainter* painter, float width, float hei
             const float label_x = std::clamp(x - label_width * 0.5f, 8.0f, std::max(8.0f, width - label_width - 8.0f));
             const float label_y = y + radius + 8.0f;
             Rdraw_rect(painter, label_x - 4.0f, label_y - 2.0f, label_width + 8.0f, label_height + 4.0f,
-                       4.0f, window.r, window.g, window.b, 0.88f);
+                       4.0f, ground.r, ground.g, ground.b, 0.88f);
             Rdraw_text(painter, R_INVALID_ID, 11.0f, label_x, label_y, label.c_str(),
                        text.r, text.g, text.b, 1.0f);
         }
