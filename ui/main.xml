@@ -581,8 +581,8 @@
                         <Custom Name="memory.canvas" Slot.Fill="1" MinHeight="320" Slot.Padding="16,0"/>
                         <Border Name="memory.details" Class="section-header" Padding="16" BorderWidth="1" CornerRadius="14" Slot.Padding="16,12,16,16" Visibility="Collapsed" Appear="Fade">
                             <VBox Spacing="12">
-                                <ScrollBox Height="220">
-                                    <Label Name="memory.detail" Markdown="true" Wrap="true"/>
+                                <ScrollBox Height="220" KeyboardScroll="true" Metric.CornerRadius="10" AccessibleName="Memory details">
+                                    <Label Name="memory.detail" Markdown="true" Wrap="true" Slot.Padding="4,4,12,4"/>
                                 </ScrollBox>
                                 <HBox>
                                     <Spacer Slot.Fill="1"/>
@@ -759,7 +759,7 @@
                             <Button Name="proposal.empty.start" Text="New Build task" OnClicked="review.start_build" Slot.HAlign="Left"/>
                             <TabView Name="proposal.views" Class="tabs" Slot.Fill="1" Visibility="Collapsed">
                                 <ScrollBox Name="proposal.preview.scroll" Slot.Title="Preview" Slot.Fill="1" Slot.Padding="0,12,0,0" KeyboardScroll="true" Metric.CornerRadius="10" AccessibleName="Proposal preview">
-                                    <Label Name="proposal.preview" Class="muted" Wrap="true" MaxWidth="860" Slot.Padding="0,0,16,16" AccessibleName="Proposed knowledge, formatted"/>
+                                    <Label Name="proposal.preview" Class="muted" Wrap="true" MaxWidth="860" Slot.Padding="4,4,16,16" AccessibleName="Proposed knowledge, formatted"/>
                                 </ScrollBox>
                                 <TextEditor Name="proposal.diff" Language="Diff" Font="monospace" Slot.Title="Code" Slot.Fill="1" Slot.Padding="0,12,0,0" ReadOnly="true" LineNumbers="true" Wrap="true" Placeholder="A completed run can produce a knowledge proposal to review here"/>
                             </TabView>
@@ -977,7 +977,7 @@
                             <Button Name="alerts.clear" Text="Clear" OnClicked="alerts.clear" Slot.Fill="1"/>
                         </HBox>
                         <ListView Name="alerts.list" Slot.Fill="0.55" AccessibleName="Notification history"/>
-                        <ScrollBox Slot.Fill="0.45">
+                        <ScrollBox Slot.Fill="0.45" KeyboardScroll="true" Metric.CornerRadius="10" AccessibleName="Notification details">
                             <Label Name="alerts.detail" Text="Complete a run or workflow. Results, failures, and follow-up actions will appear here." Class="muted" Wrap="true" Slot.Padding="4"/>
                         </ScrollBox>
                     </VBox>
