@@ -112,7 +112,7 @@
                 <!-- One heading row for the list below, above its search field: chats, agents, or notes. -->
                 <HBox Name="navigation.list.header" Slot.Padding="18,14,8,4" Spacing="2">
                     <Label Name="threads.section" Text="Recent chats" Class="section" Slot.Fill="1" Slot.VAlign="Center"/>
-                    <Button Name="threads.view" Style="Flat" Height="28" Metric.PaddingX="8" OnClicked="thread.view" Tooltip="Show archived conversations" Slot.VAlign="Center">
+                    <Button Name="threads.view" Style="Default" Height="28" Metric.PaddingX="8" OnClicked="thread.view" Tooltip="Show archived conversations" Slot.VAlign="Center">
                         <Label Text="Archived" TextSize="11" Slot.VAlign="Center"/>
                     </Button>
                     <Button Name="agents.new" Text="New" OnClicked="agent.new" Tooltip="Create a Markdown agent (Ctrl+Alt+A)" Visibility="Collapsed"/>
@@ -1025,8 +1025,13 @@
                 </VBox>
                 <Button Text="Close" Style="Flat" OnClicked="recall.close" Slot.VAlign="Center"/>
             </HBox>
-            <TextInput Name="recall.search" Placeholder="Search saved prompts…" OnChanged="recall.changed" AccessibleName="Search saved prompts"/>
-            <ListView Name="recall.results" Height="300" OnActivated="recall.use" Metric.BorderWidth="0" Metric.CornerRadius="10" AccessibleName="Saved prompt recommendations"/>
+            <Overlay>
+                <TextInput Name="recall.search" Placeholder="Search your prompts…" OnChanged="recall.changed" AccessibleName="Search saved prompts"/>
+                <Label Name="recall.placeholder" Text="Search your prompts…" Class="muted" HitTestable="false" AccessibleHidden="true" Visibility="Collapsed" Slot.HAlign="Left" Slot.VAlign="Center" Slot.Padding="8,0,0,0"/>
+            </Overlay>
+            <ScrollBox Name="recall.results" Height="36" AccessibleName="Saved prompt recommendations">
+                <VBox Name="recall.rows" Slot.HAlign="Fill"/>
+            </ScrollBox>
             <HBox Spacing="8">
                 <Button Name="recall.pin" Text="Pin" OnClicked="recall.pin" Enabled="false"/>
                 <Button Class="danger" Name="recall.erase" Text="Forget" OnClicked="recall.erase" Enabled="false"/>
@@ -1037,16 +1042,15 @@
     <Border Name="command.palette" Class="activity" Width="640" Padding="18" BorderWidth="1" CornerRadius="16" Shadow="28,0,10"
             Slot.HAlign="Center" Slot.VAlign="Top" Slot.Padding="12,72,12,0" Visibility="Collapsed" Appear="FlyDown">
         <VBox Spacing="10">
-            <HBox Spacing="12">
-                <Image Source="icons/search.png" Width="17" Height="17" TintText="true" AccessibleHidden="true" Slot.VAlign="Center"/>
-                <Label Name="palette.title" Text="Command palette" TextSize="17" Slot.Fill="1" Slot.VAlign="Center"/>
-                <Button Text="Close" Style="Flat" OnClicked="palette.close" Slot.VAlign="Center"/>
+            <HBox Name="palette.title.row" Spacing="8" Slot.Padding="8,0,8,0" Visibility="Collapsed">
+                <Image Source="icons/search.png" Width="15" Height="15" TintText="true" AccessibleHidden="true" Slot.VAlign="Center"/>
+                <Label Name="palette.title" Text="Command palette" TextSize="13" Slot.Fill="1" Slot.VAlign="Center"/>
             </HBox>
             <Overlay>
                 <TextInput Name="palette.search" Placeholder="Search commands…" AccessibleName="Command and workspace search"/>
                 <Label Name="palette.placeholder" Text="Search commands…" Class="muted" HitTestable="false" AccessibleHidden="true" Visibility="Collapsed" Slot.HAlign="Left" Slot.VAlign="Center" Slot.Padding="8,0,0,0"/>
             </Overlay>
-            <ScrollBox Name="palette.command.scroller" Height="360" Visibility="Collapsed">
+            <ScrollBox Name="palette.command.scroller" Height="368" Visibility="Collapsed">
                 <VBox Name="palette.command.rows" Slot.HAlign="Fill"/>
             </ScrollBox>
             <ListView Name="palette.results" Height="360" OnActivated="palette.open" Metric.BorderWidth="0" Metric.CornerRadius="10" AccessibleName="Search results"/>

@@ -192,6 +192,7 @@ private:
     void clear_transcript();
     // The empty state of a chat with no messages (see show_chat_empty); invalid once it is gone.
     Rid chat_empty_ = R_INVALID_ID;
+    Rid chat_empty_spacer_ = R_INVALID_ID;
     Rid chat_empty_line_ = R_INVALID_ID;
     Rid chat_empty_examples_ = R_INVALID_ID;
     void show_chat_empty();
@@ -211,6 +212,7 @@ private:
     int activity_failed_ = 0;
     bool saw_delta_ = false;
     float reading_pane_width_ = 0.0f;
+    float reading_pane_height_ = 0.0f;
     int transcript_follow_frames_ = 0;
     std::string status_destination_;
     std::string rendered_proposal_key_;
@@ -377,6 +379,8 @@ private:
     void rename_thread(const std::string& thread_id, const std::string& title);
     void pump_threads();
     std::vector<std::string> recall_rows_;
+    std::vector<Rid> recall_result_rows_;
+    int recall_selected_ = -1;
     std::string active_checkpoint_id_;
     std::string selected_checkpoint_id_;
     std::vector<std::string> checkpoint_rows_;
@@ -466,6 +470,8 @@ private:
     void open_recall();
     void close_recall();
     void refresh_recall();
+    void update_recall_placeholder();
+    void set_recall_selection(int index);
     void use_recall();
     void toggle_recall_pin();
     void erase_recall();

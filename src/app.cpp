@@ -498,7 +498,6 @@ bool App::create() {
     Rlist_view_set_selection_changed_callback(id("verification.results"), list_selection, this);
     Rlist_view_set_selection_changed_callback(id("mission.list"), list_selection, this);
     Rlist_view_set_selection_changed_callback(id("alerts.list"), list_selection, this);
-    Rlist_view_set_selection_changed_callback(id("recall.results"), list_selection, this);
     Rtree_view_set_selection_changed_callback(id("workspace.files"), file_tree_selected, this);
     update_file_tree_icons();
     Rnode_graph_set_selection_callback(id("graph"), [](Rid graph, int node, void* user) {
@@ -699,14 +698,18 @@ bool App::create() {
     }, this);
     Rwidget_set_event_callback(id("recall.search"), [](Rid, const REvent* event, void* user) -> int {
         auto& app = *static_cast<App*>(user);
+        if (event->type == R_EVENT_FOCUS_GAINED || event->type == R_EVENT_FOCUS_LOST) {
+            app.update_recall_placeholder();
+            return R_FALSE;
+        }
         if (event->type != R_EVENT_KEY_DOWN) return R_FALSE;
         if (event->key == R_KEY_ESCAPE) {
             app.close_recall();
             return R_TRUE;
         }
-        if (event->key == R_KEY_DOWN && !app.recall_rows_.empty()) {
-            Rlist_view_set_selected(app.id("recall.results"), 0);
-            Rwidget_focus(app.id("recall.results"));
+        if (event->key == R_KEY_DOWN && !app.recall_result_rows_.empty()) {
+            app.set_recall_selection(0);
+            Rwidget_focus(app.recall_result_rows_.front());
             return R_TRUE;
         }
         return R_FALSE;
@@ -1086,16 +1089,18 @@ std::vector<App::ImageAttachment> App::sent_images(bool tesseract, const std::st
 
 void App::clear_transcript() {
     Rwidget_clear_children(id("transcript"));
-    chat_empty_ = chat_empty_line_ = chat_empty_examples_ = R_INVALID_ID;
+    chat_empty_ = chat_empty_spacer_ = chat_empty_line_ = chat_empty_examples_ = R_INVALID_ID;
     for (const auto texture : transcript_textures_) if (Rtexture_is_valid(texture)) Rtexture_destroy(texture);
     transcript_textures_.clear();
 }
 
 // What a chat with no messages shows: one line saying who answers and what they will do here, and
-// up to three example tasks. An example only fills the composer; nothing is sent. add_message
-// removes it, so it is gone as soon as the chat has a message.
+// up to three example tasks, held just above the composer by a flexible spacer. An example only
+// fills the composer; nothing is sent. add_message removes it as soon as the chat has a message.
 void App::show_chat_empty() {
     hide_chat_empty();
+    chat_empty_spacer_ = Rwidget_add_child(id("transcript"), Rwidget_create(R_WIDGET_SPACER));
+    Rslot_set_fill(chat_empty_spacer_, 1.0f);
     chat_empty_ = Rwidget_add_child(id("transcript"), Rwidget_create(R_WIDGET_VBOX));
     Rpanel_set_spacing(chat_empty_, 4);
     Rslot_set_padding(chat_empty_, 4, 0, 4, 0);
@@ -1111,7 +1116,8 @@ void App::show_chat_empty() {
 
 void App::hide_chat_empty() {
     if (Rwidget_is_valid(chat_empty_)) Rwidget_destroy(chat_empty_);
-    chat_empty_ = chat_empty_line_ = chat_empty_examples_ = R_INVALID_ID;
+    if (Rwidget_is_valid(chat_empty_spacer_)) Rwidget_destroy(chat_empty_spacer_);
+    chat_empty_ = chat_empty_spacer_ = chat_empty_line_ = chat_empty_examples_ = R_INVALID_ID;
 }
 
 // The line and the examples follow the chat's agent, the workspace and the mode: Ask and Review
@@ -1378,6 +1384,7 @@ void App::open_recall() {
     refresh_recall();
     Rwidget_set_visibility(id("recall.palette"), R_VISIBLE);
     Rwidget_focus(id("recall.search"));
+    update_recall_placeholder();
 }
 
 void App::close_recall() {
@@ -1387,11 +1394,14 @@ void App::close_recall() {
 }
 
 void App::refresh_recall() {
-    const auto selected = Rlist_view_get_selected(id("recall.results"));
-    const std::string selected_id = selected >= 0 && selected < static_cast<int>(recall_rows_.size()) ? recall_rows_[selected] : "";
+    update_recall_placeholder();
+    const std::string selected_id = recall_selected_ >= 0 && recall_selected_ < static_cast<int>(recall_rows_.size()) ? recall_rows_[recall_selected_] : "";
     const auto prompts = recall_store_.recommend(Rtext_input_get_text(id("recall.search")));
     recall_rows_.clear();
-    Rlist_view_clear_items(id("recall.results"));
+    recall_result_rows_.clear();
+    recall_selected_ = -1;
+    Rwidget_clear_children(id("recall.rows"));
+    Rscroll_box_set_offset(id("recall.results"), 0.0f, 0.0f);
     int selection = prompts.empty() ? -1 : 0;
     for (std::size_t i = 0; i < prompts.size(); ++i) {
         const auto* prompt = prompts[i];
@@ -1399,18 +1409,67 @@ void App::refresh_recall() {
         if (prompt->id == selected_id) selection = static_cast<int>(i);
         auto preview = prompt->text;
         std::replace(preview.begin(), preview.end(), '\n', ' ');
-        // The prompt leads; pin state and reuse count follow, and a single use is not worth a label.
-        std::string meta;
-        if (prompt->pinned) meta = "pinned";
-        if (prompt->uses > 1) meta += (meta.empty() ? "" : " · ") + std::to_string(prompt->uses) + " uses";
-        const auto label = shortened(preview, 100) + (meta.empty() ? "" : "  ·  " + meta);
-        Rlist_view_add_item(id("recall.results"), label.c_str());
+
+        const auto row = Rwidget_add_child(id("recall.rows"), Rwidget_create(R_WIDGET_BUTTON));
+        recall_result_rows_.push_back(row);
+        Rbutton_set_style(row, R_BUTTON_DEFAULT);
+        Rslot_set_halign(row, R_HALIGN_FILL);
+        Rwidget_set_size(row, -1.0f, 36.0f);
+        Rwidget_set_metric(row, R_METRIC_PADDING_X, 10.0f);
+        Rwidget_set_metric(row, R_METRIC_CORNER_RADIUS, 10.0f);
+        Rwidget_set_user_handle(row, reinterpret_cast<void*>(static_cast<std::uintptr_t>(i)));
+        Rwidget_set_tooltip(row, prompt->text.c_str());
+        Rwidget_set_accessible_name(row, preview.c_str());
+
+        const auto content = Rwidget_add_child(row, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(content, 12.0f);
+        Rwidget_set_hit_testable(content, R_FALSE);
+        Rslot_set_halign(content, R_HALIGN_FILL);
+        Rslot_set_valign(content, R_VALIGN_CENTER);
+        const auto text = Rwidget_add_child(content, Rlabel_create(shortened(preview, compact_interface_ ? 46 : 72).c_str()));
+        Rlabel_set_text_size(text, 13.0f);
+        Rwidget_set_hit_testable(text, R_FALSE);
+        Rwidget_set_clipping(text, R_TRUE);
+        Rslot_set_fill(text, 1.0f);
+        Rslot_set_valign(text, R_VALIGN_CENTER);
+        const auto meta = prompt->pinned ? std::string("pinned") : relative_age(prompt->last_used);
+        if (!meta.empty()) {
+            const auto age = Rwidget_add_child(content, Rlabel_create(meta.c_str()));
+            Rlabel_set_text_size(age, 11.0f);
+            Rwidget_set_class(age, "muted");
+            Rwidget_set_hit_testable(age, R_FALSE);
+            Rslot_set_valign(age, R_VALIGN_CENTER);
+        }
+        Rbutton_set_clicked_callback(row, [](Rid button, void* user) {
+            auto& app = *static_cast<App*>(user);
+            app.set_recall_selection(static_cast<int>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button))));
+            app.use_recall();
+        }, this);
+        Rwidget_set_event_callback(row, [](Rid button, const REvent* event, void* user) -> int {
+            auto& app = *static_cast<App*>(user);
+            const auto at = static_cast<int>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button)));
+            if (event->type == R_EVENT_FOCUS_GAINED) {
+                app.set_recall_selection(at);
+                return R_FALSE;
+            }
+            if (event->type != R_EVENT_KEY_DOWN) return R_FALSE;
+            if (event->key == R_KEY_ESCAPE) {
+                app.close_recall();
+                return R_TRUE;
+            }
+            if (event->key == R_KEY_DOWN || event->key == R_KEY_UP) {
+                const auto next = std::clamp(at + (event->key == R_KEY_DOWN ? 1 : -1), 0, static_cast<int>(app.recall_result_rows_.size()) - 1);
+                app.set_recall_selection(next);
+                Rwidget_focus(app.recall_result_rows_[next]);
+                return R_TRUE;
+            }
+            return R_FALSE;
+        }, this);
     }
-    Rlist_view_set_selected(id("recall.results"), selection);
-    const auto* current = selection >= 0 ? prompts[selection] : nullptr;
-    Rwidget_set_enabled(id("recall.pin"), current != nullptr);
-    Rwidget_set_enabled(id("recall.erase"), current != nullptr);
-    Rbutton_set_text(id("recall.pin"), current && current->pinned ? "Unpin" : "Pin");
+    Rwidget_set_visibility(id("recall.results"), prompts.empty() ? R_COLLAPSED : R_VISIBLE);
+    const float maximum = compact_interface_ ? 144.0f : 288.0f;
+    Rwidget_set_size(id("recall.results"), -1.0f, std::min(maximum, static_cast<float>(prompts.size()) * 36.0f));
+    set_recall_selection(selection);
     const auto status = recall_store_.entries().empty()
         ? std::string("Run a prompt once and it will appear here. Pin favorites to keep them first.")
         : prompts.empty() ? std::string("No saved prompts match this search.")
@@ -1418,8 +1477,38 @@ void App::refresh_recall() {
     Rlabel_set_text(id("recall.status"), status.c_str());
 }
 
+void App::update_recall_placeholder() {
+    const auto input = id("recall.search");
+    const char* text = Rtext_input_get_text(input);
+    const bool show = Rwidget_is_focused(input) && (!text || !*text);
+    Rwidget_set_visibility(id("recall.placeholder"), show ? R_VISIBLE : R_COLLAPSED);
+}
+
+void App::set_recall_selection(int index) {
+    if (recall_rows_.empty()) index = -1;
+    else index = std::clamp(index, 0, static_cast<int>(recall_rows_.size()) - 1);
+    recall_selected_ = index;
+    const auto content = Rwindow_get_content(window_);
+    float selection[4], hovered[4];
+    Rwidget_get_color(content, R_COLOR_SELECTION, &selection[0], &selection[1], &selection[2], &selection[3]);
+    Rwidget_get_color(content, R_COLOR_ROW_HOVERED, &hovered[0], &hovered[1], &hovered[2], &hovered[3]);
+    for (size_t row = 0; row < recall_result_rows_.size(); ++row) {
+        const bool selected = static_cast<int>(row) == index;
+        const auto& color = selected ? selection : hovered;
+        Rwidget_set_color(recall_result_rows_[row], R_COLOR_CONTROL,
+            selected ? selection[0] : 0.0f, selected ? selection[1] : 0.0f, selected ? selection[2] : 0.0f, selected ? selection[3] : 0.0f);
+        Rwidget_set_color(recall_result_rows_[row], R_COLOR_CONTROL_HOVERED, color[0], color[1], color[2], color[3]);
+        Rwidget_set_color(recall_result_rows_[row], R_COLOR_CONTROL_BORDER, 0.0f, 0.0f, 0.0f, 0.0f);
+    }
+    if (index >= 0) Rwidget_scroll_into_view(recall_result_rows_[index]);
+    const auto* current = index >= 0 ? recall_store_.find(recall_rows_[index]) : nullptr;
+    Rwidget_set_enabled(id("recall.pin"), current != nullptr);
+    Rwidget_set_enabled(id("recall.erase"), current != nullptr);
+    Rbutton_set_text(id("recall.pin"), current && current->pinned ? "Unpin" : "Pin");
+}
+
 void App::use_recall() {
-    const auto selected = Rlist_view_get_selected(id("recall.results"));
+    const auto selected = recall_selected_;
     if (selected < 0 || selected >= static_cast<int>(recall_rows_.size())) return;
     const auto* prompt = recall_store_.find(recall_rows_[selected]);
     if (!prompt) return;
@@ -1430,7 +1519,7 @@ void App::use_recall() {
 }
 
 void App::toggle_recall_pin() {
-    const auto selected = Rlist_view_get_selected(id("recall.results"));
+    const auto selected = recall_selected_;
     if (selected < 0 || selected >= static_cast<int>(recall_rows_.size())) return;
     const auto pinned = recall_store_.toggle_pin(recall_rows_[selected]);
     refresh_recall();
@@ -1438,7 +1527,7 @@ void App::toggle_recall_pin() {
 }
 
 void App::erase_recall() {
-    const auto selected = Rlist_view_get_selected(id("recall.results"));
+    const auto selected = recall_selected_;
     if (selected < 0 || selected >= static_cast<int>(recall_rows_.size())) return;
     const auto* prompt = recall_store_.find(recall_rows_[selected]);
     if (!prompt) return;
@@ -1460,6 +1549,7 @@ void App::open_palette(PaletteMode mode) {
     static const char* placeholders[] = {"Search commands…", "Search workspace files…", "Search workspace content…"};
     const auto index = static_cast<int>(palette_mode_);
     Rlabel_set_text(id("palette.title"), titles[index]);
+    Rwidget_set_visibility(id("palette.title.row"), mode == PaletteMode::Commands ? R_COLLAPSED : R_VISIBLE);
     Rlabel_set_text(id("palette.placeholder"), placeholders[index]);
     Rtext_input_set_placeholder(id("palette.search"), placeholders[index]);
     float placeholder[4];
@@ -2733,7 +2823,7 @@ void App::open_settings() {
     set_active_view(id("more.tabs"), 1);
     set_active_view(id("center.tabs"), 3);
     Rwidget_focus(id("settings.close"));
-    set_status("Settings · changes apply immediately");
+    if (!lead_process_->running() && !wiki_process_->running()) set_status("");
 }
 
 void App::close_settings() {
@@ -3032,23 +3122,7 @@ void App::refresh_navigation() {
     if (selected != status_destination_) {
         const bool first = status_destination_.empty();
         status_destination_ = selected;
-        if (!first && !lead_process_->running() && !wiki_process_->running()) {
-            static const std::pair<const char*, const char*> defaults[] = {
-                {"workflows", "Workflows · build, run, and review multi-agent missions"},
-                {"files", "Files · open a file from the workspace tree"},
-                {"agents", "Agents · edit shared agent definitions"},
-                {"review", "Review · code changes and knowledge proposals"},
-                {"knowledge", "Knowledge · reviewed entities, relations, and memory"},
-                {"worktrees", "Worktrees · isolated Git tasks you apply after review"},
-                {"settings", "Settings · changes apply immediately"},
-                {"canvas", "Tesseract · describe an interface and watch it take shape"}
-            };
-            std::string text = workspace_summary();
-            for (const auto& [name, message] : defaults) {
-                if (selected == name) text = message;
-            }
-            set_status(text);
-        }
+        if (!first && !lead_process_->running() && !wiki_process_->running()) set_status("");
     }
 }
 
@@ -3130,10 +3204,10 @@ void App::update_interface_density() {
     Rborder_set_padding(id("theme.gallery"), compact ? 18 : 34, compact ? 14 : 26,
                         compact ? 18 : 34, compact ? 14 : 26);
     Rwidget_set_size(id("command.palette"), compact ? 500 : 640, -1);
-    Rwidget_set_size(id("palette.command.scroller"), -1, compact ? 170 : 360);
-    Rwidget_set_size(id("palette.results"), -1, compact ? 170 : 360);
+    Rwidget_set_size(id("palette.command.scroller"), -1, compact ? 184 : 368);
+    Rwidget_set_size(id("palette.results"), -1, compact ? 180 : 360);
     Rwidget_set_size(id("recall.palette"), compact ? 500 : 680, -1);
-    Rwidget_set_size(id("recall.results"), -1, compact ? 170 : 300);
+    if (Rwidget_get_visibility(id("recall.palette")) == R_VISIBLE) refresh_recall();
 }
 
 Rid App::add_message(const std::string& role, const std::string& text, bool user,
@@ -4790,10 +4864,14 @@ void App::update_file_tree_icons() {
 // Centers the transcript, queue bar and composer in the 860px reading column. A filling slot in a
 // box panel ignores MaxWidth and cannot center what a maximum leaves over, so wide windows stretched
 // prose and the composer across the whole center pane. The side padding is recomputed whenever the
-// pane's width changes.
+// pane's width changes. Its minimum height lets the empty state use the viewport instead of scrolling to the top.
 void App::update_reading_column() {
     float x = 0.0f, y = 0.0f, width = 0.0f, height = 0.0f;
     Rwidget_get_rect(id("transcript.scroll"), &x, &y, &width, &height);
+    if (height > 0.0f && height != reading_pane_height_) {
+        reading_pane_height_ = height;
+        Rwidget_set_min_size(id("transcript.row"), -1.0f, std::max(0.0f, height - 60.0f));
+    }
     if (width > 0.0f && width != reading_pane_width_) {
         reading_pane_width_ = width;
         const float column = 860.0f;
