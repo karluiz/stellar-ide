@@ -569,6 +569,12 @@ private:
     void change_model(int index);
     void change_effort(int index);
     void refresh_model_controls();
+    void refresh_run_setup_summary();
+    Rid make_chip(Rid button, bool quiet);
+    Rid lead_agent_label_ = R_INVALID_ID;
+    Rid run_setup_summary_ = R_INVALID_ID;
+    void place_run_setup(const char* anchor, const char* shell);
+    void dismiss_overlay_outside(float x, float y);
     std::string current_model() const;
     std::string current_effort() const;
     void toggle_appearance();

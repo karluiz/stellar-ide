@@ -596,6 +596,8 @@ bool App::create() {
         return handled;
     }, this);
     Rwidget_set_focusable(tesseract_canvas, R_TRUE);
+    lead_agent_label_ = make_chip(id("lead.agent"), false);
+    run_setup_summary_ = make_chip(id("run.setup.toggle"), true);
     Rtext_input_set_committed_callback(id("tesseract.inline.editor"), [](Rid, const char*, void* user) {
         static_cast<App*>(user)->finish_tesseract_text_edit(true);
     }, this);
@@ -1534,7 +1536,7 @@ void App::refresh_recall() {
     const auto status = recall_store_.entries().empty()
         ? std::string("Run a prompt once and it will appear here. Pin favorites to keep them first.")
         : prompts.empty() ? std::string("No saved prompts match this search.")
-        : std::to_string(prompts.size()) + " saved prompt" + (prompts.size() == 1 ? "" : "s") + " · Enter to reuse";
+        : std::to_string(prompts.size()) + " saved prompt" + (prompts.size() == 1 ? "" : "s") + " · Enter to reuse · Esc to close";
     Rlabel_set_text(id("recall.status"), status.c_str());
 }
 
@@ -1855,7 +1857,7 @@ void App::refresh_lead_agent() {
     const auto* lead = lead_agent();
     lead_agent_ = lead ? lead->name : std::string();
     const auto picker = id("lead.agent");
-    Rbutton_set_text(picker, lead ? lead->name.c_str() : "No agent");
+    Rlabel_set_text(lead_agent_label_, lead ? lead->name.c_str() : "No agent");
     const bool team = lead && lead->orchestrator;
     Rwidget_set_tooltip(picker, !lead ? "No agent definitions in this workspace"
         : team ? ("Chatting with " + lead->name + " · an orchestrator, it can delegate to the other agents · click to change").c_str()
@@ -1875,7 +1877,8 @@ void App::open_lead_agent_menu() {
         bool any = false;
         for (const auto& agent : agents_) {
             if (agent.orchestrator != orchestrators) continue;
-            const auto item = Rmenu_add_item(lead_agent_menu_, (agent.name + (agent.orchestrator ? "   leads a team" : "")).c_str());
+            const auto item = Rmenu_add_item(lead_agent_menu_, agent.name.c_str());
+            if (agent.orchestrator) Rmenu_item_set_detail(item, "Leads a team");
             if (agent.name == lead_agent_) {
                 Rmenu_item_set_checkable(item, R_TRUE);
                 Rmenu_item_set_checked(item, R_TRUE);
@@ -2954,6 +2957,62 @@ void App::refresh_model_controls() {
     const auto effort = std::find(efforts.begin(), efforts.end(), current_effort());
     Rcombo_box_set_selected(id("model.select"), model == models.end() ? 0 : static_cast<int>(std::distance(models.begin(), model)));
     Rcombo_box_set_selected(id("effort.select"), effort == efforts.end() ? 0 : static_cast<int>(std::distance(efforts.begin(), effort)));
+    refresh_run_setup_summary();
+}
+
+// A composer control that says its current choice and opens a picker: the choice, then a small chevron.
+Rid App::make_chip(Rid button, bool quiet) {
+    const auto content = Rwidget_add_child(button, Rwidget_create(R_WIDGET_HBOX));
+    Rpanel_set_spacing(content, 6.0f);
+    Rwidget_set_hit_testable(content, R_FALSE);
+    Rslot_set_valign(content, R_VALIGN_CENTER);
+    const auto label = Rwidget_add_child(content, Rlabel_create(""));
+    if (quiet) Rwidget_set_class(label, "muted");
+    Rwidget_set_hit_testable(label, R_FALSE);
+    Rslot_set_valign(label, R_VALIGN_CENTER);
+    const auto chevron = Rwidget_add_child(content, Rwidget_create(R_WIDGET_IMAGE));
+    Rwidget_set_size(chevron, 11.0f, 11.0f);
+    Rwidget_set_hit_testable(chevron, R_FALSE);
+    Rwidget_set_accessible_hidden(chevron, R_TRUE);
+    Rimage_set_tint_text(chevron, R_TRUE);
+    Rwidget_set_opacity(chevron, 0.5f);
+    Rslot_set_valign(chevron, R_VALIGN_CENTER);
+    if (const auto texture = icon_texture("chevron"); texture != R_INVALID_ID) Rimage_set_texture(chevron, texture);
+    return label;
+}
+
+// What the next run will use, in the words of the pickers: the model (or the harness while the
+// model is its default), then the effort and the mode only when they are not the defaults.
+void App::refresh_run_setup_summary() {
+    const auto chosen = [&](const char* name) -> std::string {
+        const int index = Rcombo_box_get_selected(id(name));
+        const char* text = index > 0 ? Rcombo_box_get_item_text(id(name), index) : nullptr;
+        std::string label = text ? text : "";
+        // "K3.1 Pro Highspeed · 2x usage": the note after the name belongs to the list, not here.
+        if (const auto note = label.find(" \xC2\xB7 "); note != std::string::npos) label.erase(note);
+        return label;
+    };
+    std::string summary = chosen("model.select");
+    if (summary.empty()) summary = harness_name();
+    if (const auto effort = chosen("effort.select"); !effort.empty()) summary += " \xC2\xB7 " + effort;
+    if (run_mode_ != RunMode::Build) summary += run_mode_ == RunMode::Ask ? " \xC2\xB7 Ask" : " \xC2\xB7 Review";
+    Rlabel_set_text(run_setup_summary_, summary.c_str());
+    Rwidget_set_accessible_name(id("run.setup.toggle"), ("Run setup: " + summary).c_str());
+}
+
+// The setup opens above the control that asked for it, inside the window.
+void App::place_run_setup(const char* anchor, const char* shell) {
+    const auto panel = id("run.setup");
+    float x = 0.0f, y = 0.0f, width = 0.0f, height = 0.0f;
+    float px = 0.0f, py = 0.0f, pw = 0.0f, ph = 0.0f;
+    float ignored = 0.0f;
+    Rwidget_get_rect(id(anchor), &x, &ignored, &width, &height);
+    // Clear of the whole composer, so the prompt being written stays in sight.
+    Rwidget_get_rect(id(shell), &ignored, &y, &ignored, &ignored);
+    Rwidget_get_rect(Rwidget_get_parent(panel), &px, &py, &pw, &ph);
+    if (width <= 0.0f || pw <= 0.0f) return;
+    const float left = std::clamp(x - px, 12.0f, std::max(12.0f, pw - 320.0f - 12.0f));
+    Rslot_set_padding(panel, left, 0.0f, 12.0f, std::max(12.0f, py + ph - y + 8.0f));
 }
 
 void App::change_model(int index) {
@@ -4029,7 +4088,7 @@ void App::refresh_send_button(bool tesseract) {
     } else if (busy) {
         placeholder = tesseract ? "Enter queues a refinement after knowledge review" : "Write a follow-up · Enter queues it until knowledge review finishes";
     } else if (!tesseract) {
-        placeholder = harness_ == Harness::KimiCode ? "Describe a task · / skills · @ files · paste an image…" : "Describe a task · @ files · paste an image…";
+        placeholder = harness_ == Harness::KimiCode ? "Describe a task · / for skills · @ for files" : "Describe a task · @ for files";
     }
     // Idle, the Tesseract placeholder follows the selection: refresh_tesseract_chrome writes it.
     if (placeholder) Rtext_editor_set_placeholder(id(tesseract ? "tesseract.composer" : "composer"), placeholder);
@@ -8259,6 +8318,7 @@ void App::zoom_interface(float amount) {
 int App::window_event(Rid window, const REvent* event, void* user) {
     (void)window;
     if (static_cast<App*>(user)->drag_panes(event)) return R_TRUE;
+    if (event->type == R_EVENT_MOUSE_DOWN) static_cast<App*>(user)->dismiss_overlay_outside(event->x, event->y);
     if (event->type != R_EVENT_KEY_DOWN) return R_FALSE;
     auto& app = *static_cast<App*>(user);
     if (app.splash_.active()) {
@@ -8361,6 +8421,8 @@ void App::action(Rid sender, const char* action_name, void* user) {
         Rwidget_set_visibility(app.id("run.setup"), open ? R_VISIBLE : R_COLLAPSED);
         if (open) {
             app.run_setup_return_tab_ = app.active_view(app.id("center.tabs"));
+            if (app.run_setup_return_tab_ == 5) app.place_run_setup("tesseract.setup", "tesseract.composer.shell");
+            else app.place_run_setup("run.setup.toggle", "composer.shell");
             Rwidget_focus(app.id("model.select"));
         } else {
             app.set_active_view(app.id("center.tabs"), app.run_setup_return_tab_);
@@ -8471,12 +8533,12 @@ void App::action(Rid sender, const char* action_name, void* user) {
         app.set_active_view(app.id("wiki.tabs"), 1);
         app.update_preview();
     }
-    else if (name == "harness.changed") app.change_harness(Rcombo_box_get_selected(sender));
-    else if (name == "run.mode.changed") app.change_run_mode(Rcombo_box_get_selected(sender));
-    else if (name == "model.changed") app.change_model(Rcombo_box_get_selected(sender));
+    else if (name == "harness.changed") { app.change_harness(Rcombo_box_get_selected(sender)); app.refresh_run_setup_summary(); }
+    else if (name == "run.mode.changed") { app.change_run_mode(Rcombo_box_get_selected(sender)); app.refresh_run_setup_summary(); }
+    else if (name == "model.changed") { app.change_model(Rcombo_box_get_selected(sender)); app.refresh_run_setup_summary(); }
     else if (name == "lead.agent.open") app.open_lead_agent_menu();
     else if (name == "agent.docs.toggle") app.toggle_agent_docs();
-    else if (name == "effort.changed") app.change_effort(Rcombo_box_get_selected(sender));
+    else if (name == "effort.changed") { app.change_effort(Rcombo_box_get_selected(sender)); app.refresh_run_setup_summary(); }
     else if (name == "mode.build") app.change_run_mode(0);
     else if (name == "mode.ask") app.change_run_mode(1);
     else if (name == "mode.review") app.change_run_mode(2);
@@ -8848,6 +8910,31 @@ bool App::restore_overlay_focus() {
     return true;
 }
 
+// Run setup and Recall have no Close button: a press anywhere else puts them away, and the press
+// still does what it was aimed at. Their own lists (a picker's menu) are popups and count as inside.
+void App::dismiss_overlay_outside(float x, float y) {
+    if (Rwindow_has_popup(window_)) return;
+    const auto inside = [&](const char* name) {
+        float left = 0.0f, top = 0.0f, width = 0.0f, height = 0.0f;
+        Rwidget_get_rect(id(name), &left, &top, &width, &height);
+        return x >= left && x < left + width && y >= top && y < top + height;
+    };
+    // The focus does not stay behind in a control that is no longer shown.
+    const auto put_away = [&](const char* name, const char* back) {
+        const auto overlay = id(name);
+        auto at = Rwindow_get_focused_widget(window_);
+        while (Rwidget_is_valid(at) && at != overlay) at = Rwidget_get_parent(at);
+        Rwidget_set_visibility(overlay, R_COLLAPSED);
+        if (at == overlay) Rwidget_focus(id(back));
+    };
+    if (Rwidget_get_visibility(id("run.setup")) == R_VISIBLE && !inside("run.setup") && !inside("run.setup.toggle") && !inside("tesseract.setup")) {
+        put_away("run.setup", run_setup_return_tab_ == 5 ? "tesseract.composer" : "composer");
+    }
+    if (Rwidget_get_visibility(id("recall.palette")) == R_VISIBLE && !inside("recall.palette") && !inside("recall.open")) {
+        put_away("recall.palette", "composer");
+    }
+}
+
 void App::pump_keyboard() {
     // The editor keeps Tab from the toolkit (it would indent), so the focus is moved here, the way
     // the toolkit moves it for Tab and Shift+Tab: to the neighbour in the Tab order, ring shown.
@@ -8865,10 +8952,10 @@ void App::pump_keyboard() {
         const char* first = "palette.search";
         const char* last = "palette.search";
         if (overlay == id("recall.palette")) {
-            first = "recall.close";
+            first = "recall.search";
             last = Rwidget_is_enabled(id("recall.erase")) ? "recall.erase" : "recall.search";
         } else if (overlay == id("run.setup")) {
-            first = "run.setup.done";
+            first = "harness";
             last = "run.mode";
         } else if (overlay == id("theme.gallery")) {
             first = "theme.gallery.close";

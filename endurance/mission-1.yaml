@@ -14,7 +14,7 @@ steps:
     type: agent
     agent: orchestrator
     mode: ask
-    position: [1, -66]
+    position: [132, -100]
     prompt: "Investigate this task and report the relevant implementation context:\n${{ inputs.task }}"
   - id: review
     type: agent

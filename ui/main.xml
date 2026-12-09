@@ -172,7 +172,7 @@
                                 <VBox Spacing="4">
                                     <!-- One small preview per pasted image, built by App::refresh_image_attachment. -->
                                     <HBox Name="composer.image.bar" Spacing="12" Visibility="Collapsed"/>
-                                    <TextEditor Name="composer" Class="composer-input" Height="40" Wrap="true" Completion="true" AutoPairs="false" Placeholder="Describe a task · / skills · @ files · paste an image…" AccessibleName="Message to the selected agent"/>
+                                    <TextEditor Name="composer" Class="composer-input" Height="40" Wrap="true" Completion="true" AutoPairs="false" Placeholder="Describe a task · @ for files" AccessibleName="Message to the selected agent"/>
                                     <HBox Name="context.bar" Spacing="8" Visibility="Collapsed" Appear="Fade">
                                         <Image Source="icons/files.png" Width="15" Height="15" TintText="true" AccessibleHidden="true" Slot.VAlign="Center"/>
                                         <ComboBox Name="context.files" Width="290" Tooltip="Attachment token estimate" AccessibleName="Attached files"/>
@@ -180,18 +180,17 @@
                                         <Button Text="Remove" Style="Flat" OnClicked="context.remove" Tooltip="Remove the selected attachment" Slot.VAlign="Center"/>
                                         <Button Text="Clear" Style="Flat" OnClicked="context.clear" Tooltip="Remove workspace file attachments from this prompt" Slot.VAlign="Center"/>
                                     </HBox>
-                                    <HBox Spacing="4">
-                                        <Overlay Width="30" Height="30">
-                                            <Button Name="run.setup.toggle" Text="" Width="30" Height="30" Style="Flat" OnClicked="run.setup.toggle" Tooltip="Run setup · model, effort, harness, and mode (Ctrl+Shift+E)" AccessibleName="Run setup"/>
-                                            <Image Source="icons/setup.png" Width="17" Height="17" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
-                                        </Overlay>
-                                        <Overlay Width="30" Height="30">
+                                    <!-- Who answers and with what, said in words: each opens its own picker. Recall and Send sit at the far end. -->
+                                    <HBox Spacing="2">
+                                        <!-- App::make_chip gives each a label and a chevron (lead.agent.label, run.setup.summary). -->
+                                        <Button Name="lead.agent" Text="" Height="30" Style="Flat" Class="header-action" OnClicked="lead.agent.open" Tooltip="Who this chat is with" AccessibleName="Agent for this chat" Slot.VAlign="Center"/>
+                                        <Button Name="run.setup.toggle" Text="" Height="30" Style="Flat" Class="header-action" OnClicked="run.setup.toggle" Tooltip="Run setup · model, effort, harness, and mode (Ctrl+Shift+E)" AccessibleName="Run setup" Slot.VAlign="Center"/>
+                                        <Button Name="context.compact" Text="Compact" OnClicked="context.compact" Tooltip="Keep the task and recent messages for the next session" Visibility="Collapsed" Slot.VAlign="Center"/>
+                                        <Spacer Slot.Fill="1"/>
+                                        <Overlay Width="30" Height="30" Slot.Padding="0,0,4,0">
                                             <Button Name="recall.open" Text="" Width="30" Height="30" Style="Flat" OnClicked="recall.open" Tooltip="Recall saved prompts (Ctrl+R)" AccessibleName="Recall saved prompts"/>
                                             <Image Source="icons/recall.png" Width="17" Height="17" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                         </Overlay>
-                                        <Button Name="lead.agent" Text="orchestrator" Height="30" Style="Flat" Class="header-action" OnClicked="lead.agent.open" Tooltip="Who this chat is with" AccessibleName="Agent for this chat" Slot.VAlign="Center" Slot.Padding="4,0,0,0"/>
-                                        <Button Name="context.compact" Text="Compact" OnClicked="context.compact" Tooltip="Keep the task and recent messages for the next session" Visibility="Collapsed" Slot.VAlign="Center"/>
-                                        <Spacer Slot.Fill="1"/>
                                         <Overlay Width="30" Height="30">
                                             <!-- Send, or Stop while a run is active and the editor is empty: App::refresh_send_button. -->
                                             <Button Name="run.send" Text="" Width="30" Height="30" Class="send-button" OnClicked="composer.submit" Tooltip="Send (Enter)" AccessibleName="Send to the selected agent"/>
@@ -1143,42 +1142,32 @@
             </HBox>
         </VBox>
     </Border>
-    <Border Name="run.setup" Class="activity" Width="390" Padding="16" BorderWidth="1" CornerRadius="16" Shadow="28,0,10"
-            Slot.HAlign="Center" Slot.VAlign="Bottom" Slot.Padding="12,0,12,92" Visibility="Collapsed" Appear="FlyUp">
-        <VBox Spacing="12">
-            <HBox>
-                <Label Text="Run setup" TextSize="16" Slot.Fill="1" Slot.VAlign="Center"/>
-                <Button Name="run.setup.done" Text="Done" Style="Flat" OnClicked="run.setup.close" Slot.VAlign="Center"/>
+    <!-- Opens above the control that asked for it: App::place_run_setup moves it there. Escape or a click outside closes it. -->
+    <Border Name="run.setup" Class="activity" Width="320" Padding="12" BorderWidth="1" CornerRadius="14" Shadow="24,0,8"
+            Slot.HAlign="Left" Slot.VAlign="Bottom" Slot.Padding="12,0,12,92" Visibility="Collapsed" Appear="FlyUp" AccessibleName="Run setup">
+        <VBox Spacing="8">
+            <HBox Spacing="12">
+                <Label Text="Harness" Class="muted" TextSize="12" MinWidth="58" Slot.VAlign="Center"/>
+                <ComboBox Name="harness" Items="Claude Code|Kimi Code" Selected="0" Slot.Fill="1" OnChanged="harness.changed" Tooltip="The coding agent that runs your tasks: Claude Code or Kimi Code. Used for new lead sessions." AccessibleName="Harness"/>
             </HBox>
             <HBox Spacing="12">
-                <Label Text="Harness" Class="muted" MinWidth="70" Slot.VAlign="Center"/>
-                <ComboBox Name="harness" Items="Claude Code|Kimi Code" Selected="0" Slot.Fill="1" OnChanged="harness.changed" Tooltip="The coding agent that runs your tasks: Claude Code or Kimi Code. Used for new lead sessions."/>
-            </HBox>
-            <HBox Spacing="12">
-                <Label Text="Model" Class="muted" MinWidth="70" Slot.VAlign="Center"/>
+                <Label Text="Model" Class="muted" TextSize="12" MinWidth="58" Slot.VAlign="Center"/>
                 <ComboBox Name="model.select" Items="Default model|Sonnet|Opus|Haiku" Selected="0" Slot.Fill="1" OnChanged="model.changed" Tooltip="Model for the next lead run" AccessibleName="Model"/>
             </HBox>
             <HBox Spacing="12">
-                <Label Text="Effort" Class="muted" MinWidth="70" Slot.VAlign="Center"/>
+                <Label Text="Effort" Class="muted" TextSize="12" MinWidth="58" Slot.VAlign="Center"/>
                 <ComboBox Name="effort.select" Items="Default effort|Low|Medium|High|XHigh|Max" Selected="0" Slot.Fill="1" OnChanged="effort.changed" Tooltip="Reasoning effort for the next lead run" AccessibleName="Reasoning effort"/>
             </HBox>
             <HBox Spacing="12">
-                <Label Text="Mode" Class="muted" MinWidth="70" Slot.VAlign="Center"/>
+                <Label Text="Mode" Class="muted" TextSize="12" MinWidth="58" Slot.VAlign="Center"/>
                 <ComboBox Name="run.mode" Items="Build|Ask|Review" Selected="0" Slot.Fill="1" OnChanged="run.mode.changed" Tooltip="Build changes code; Ask and Review are read-only" AccessibleName="Run mode"/>
             </HBox>
         </VBox>
     </Border>
-    <Border Name="recall.palette" Class="activity" Width="680" Padding="16" BorderWidth="1" CornerRadius="16" Shadow="28,0,10"
-            Slot.HAlign="Center" Slot.VAlign="Bottom" Slot.Padding="12,0,12,92" Visibility="Collapsed" Appear="FlyUp">
+    <!-- The same shape as the command palette: a search field, the rows, one quiet line of status and actions. -->
+    <Border Name="recall.palette" Class="activity" Width="640" Padding="16" BorderWidth="1" CornerRadius="16" Shadow="28,0,10"
+            Slot.HAlign="Center" Slot.VAlign="Bottom" Slot.Padding="12,0,12,92" Visibility="Collapsed" Appear="FlyUp" AccessibleName="Recall saved prompts">
         <VBox Spacing="12">
-            <HBox Spacing="8">
-                <Image Source="icons/recall.png" Width="18" Height="18" TintText="true" AccessibleHidden="true" Slot.VAlign="Center"/>
-                <VBox Slot.Fill="1" Spacing="4">
-                    <Label Text="Recall" TextSize="17"/>
-                    <Label Text="Your prompts, ready to reuse." Class="muted" TextSize="11"/>
-                </VBox>
-                <Button Name="recall.close" Text="Close" Style="Flat" OnClicked="recall.close" Slot.VAlign="Center"/>
-            </HBox>
             <Overlay>
                 <TextInput Name="recall.search" Placeholder="Search your prompts…" OnChanged="recall.changed" AccessibleName="Search saved prompts"/>
                 <Label Name="recall.placeholder" Text="Search your prompts…" Class="muted" HitTestable="false" AccessibleHidden="true" Visibility="Collapsed" Slot.HAlign="Left" Slot.VAlign="Center" Slot.Padding="8,0,0,0"/>
@@ -1186,10 +1175,10 @@
             <ScrollBox Name="recall.results" Height="36" AccessibleName="Saved prompt recommendations">
                 <VBox Name="recall.rows" Slot.HAlign="Fill"/>
             </ScrollBox>
-            <HBox Spacing="8">
-                <Button Name="recall.pin" Text="Pin" OnClicked="recall.pin" Enabled="false"/>
-                <Button Class="danger" Name="recall.erase" Text="Forget" OnClicked="recall.erase" Enabled="false"/>
-                <Label Name="recall.status" Class="muted" TextSize="11" Wrap="true" Slot.Fill="1" Slot.VAlign="Center" Slot.HAlign="Right"/>
+            <HBox Spacing="4" Slot.Padding="8,0,0,0">
+                <Label Name="recall.status" Class="muted" TextSize="11" Wrap="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                <Button Name="recall.pin" Text="Pin" Style="Flat" OnClicked="recall.pin" Enabled="false" Tooltip="Keep this prompt first"/>
+                <Button Class="danger" Name="recall.erase" Text="Forget" Style="Flat" OnClicked="recall.erase" Enabled="false" Tooltip="Remove this prompt from Recall"/>
             </HBox>
         </VBox>
     </Border>
