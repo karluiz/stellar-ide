@@ -209,6 +209,18 @@ private:
     std::string activity_duration(const std::string& tool_id) const;
     int activity_count_ = 0;
     int activity_failed_ = 0;
+    Rid activity_failed_label_ = R_INVALID_ID;
+    // The closing line under a finished run's answer: its figures and next steps.
+    Rid run_close_figures_ = R_INVALID_ID;
+    Rid run_close_failed_ = R_INVALID_ID;
+    Rid run_close_usage_ = R_INVALID_ID;
+    Rid run_close_changes_ = R_INVALID_ID;
+    Rid run_close_knowledge_ = R_INVALID_ID;
+    size_t run_changed_files_ = 0;
+    void add_run_close();
+    void update_run_close_figures();
+    void update_run_close_actions();
+    void retire_run_close();
     bool saw_delta_ = false;
     float reading_pane_width_ = 0.0f;
     int transcript_follow_frames_ = 0;

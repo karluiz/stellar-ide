@@ -2256,6 +2256,8 @@ void App::reset_session() {
     current_message_ = R_INVALID_ID;
     pending_message_ = R_INVALID_ID;
     activity_expander_ = R_INVALID_ID;
+    activity_failed_label_ = R_INVALID_ID;
+    retire_run_close();
     activity_rows_ = R_INVALID_ID;
     current_text_.clear();
     tool_activity_status_.clear();
@@ -2548,6 +2550,8 @@ void App::select_theme(int index) {
     }
     // Danger is copied from the theme when it is set; copy it again from the new one.
     set_label_danger(id("run.state"), error_role(Rlabel_get_text(id("run.state"))));
+    set_label_danger(activity_failed_label_, true);
+    set_label_danger(run_close_failed_, true);
     threads_dirty_ = true;
     float accent[4];
     float muted[4];
@@ -3312,9 +3316,24 @@ void App::hide_error_retry() {
 
 void App::add_tool_activity(const ClaudeEvent& event) {
     if (!Rwidget_is_valid(activity_expander_)) {
-        activity_expander_ = Rwidget_add_child(id("transcript"), Rwidget_create(R_WIDGET_EXPANDER));
+        // The expander's title is one string in one colour. The failure count is a label laid over
+        // the right end of the header so it can take Danger; clicks pass through it to the header.
+        const auto frame = Rwidget_add_child(id("transcript"), Rwidget_create(R_WIDGET_OVERLAY));
+        Rwidget_set_user_handle(frame, reinterpret_cast<void*>(2));
+        activity_expander_ = Rwidget_add_child(frame, Rwidget_create(R_WIDGET_EXPANDER));
+        Rslot_set_halign(activity_expander_, R_HALIGN_FILL);
         Rwidget_set_class(activity_expander_, "activity");
-        Rwidget_set_user_handle(activity_expander_, reinterpret_cast<void*>(2));
+        const auto header = Rwidget_add_child(frame, Rwidget_create(R_WIDGET_HBOX));
+        Rwidget_set_size(header, -1.0f, Rwidget_get_metric(activity_expander_, R_METRIC_ROW_HEIGHT) + 4.0f);
+        Rslot_set_halign(header, R_HALIGN_RIGHT);
+        Rslot_set_valign(header, R_VALIGN_TOP);
+        Rslot_set_padding(header, 0, 0, 12, 0);
+        Rwidget_set_hit_testable(header, R_FALSE);
+        activity_failed_label_ = Rwidget_add_child(header, Rlabel_create(""));
+        Rlabel_set_text_size(activity_failed_label_, 11);
+        Rslot_set_valign(activity_failed_label_, R_VALIGN_CENTER);
+        Rwidget_set_hit_testable(activity_failed_label_, R_FALSE);
+        Rwidget_set_visibility(activity_failed_label_, R_COLLAPSED);
         Rwidget_set_accessible_name(activity_expander_, "Work activity");
         Rwidget_set_accessible_description(activity_expander_, "Collapsed tool activity for this run. Expand to inspect individual steps.");
         Rwidget_set_tooltip(activity_expander_, "Expand to inspect the tools used in this run");
@@ -3456,9 +3475,112 @@ void App::finish_activity(bool error) {
         breakdown += " · " + std::to_string(kinds[index].second) + " " + noun + (kinds[index].second == 1 ? "" : sibilant ? "es" : "s");
     }
     const auto steps = std::to_string(activity_count_) + (activity_count_ == 1 ? " step" : " steps");
-    const auto title = (error ? "Run failed · " : "Work activity · ") + steps + breakdown +
-        (activity_failed_ > 0 ? " · " + std::to_string(activity_failed_) + " failed" : "");
+    const auto title = (error ? "Run failed · " : "Work activity · ") + steps + breakdown;
     Rexpander_set_title(activity_expander_, title.c_str());
+    if (Rwidget_is_valid(activity_failed_label_) && activity_failed_ > 0) {
+        Rlabel_set_text(activity_failed_label_, (std::to_string(activity_failed_) + " failed").c_str());
+        set_label_danger(activity_failed_label_, true);
+        Rwidget_set_visibility(activity_failed_label_, R_VISIBLE);
+        Rwidget_set_accessible_description(activity_expander_,
+            (counted(static_cast<size_t>(activity_failed_), "step") + " failed. Expand to inspect individual steps.").c_str());
+    }
+}
+
+namespace {
+
+// "9s", "2m 05s", "1h 04m": a run's length as it is said, not as a clock.
+std::string run_duration_text(double elapsed) {
+    const auto seconds = static_cast<long long>(std::max(0.0, elapsed) + 0.5);
+    char text[32];
+    if (seconds < 60) std::snprintf(text, sizeof text, "%llds", seconds);
+    else if (seconds < 3600) std::snprintf(text, sizeof text, "%lldm %02llds", seconds / 60, seconds % 60);
+    else std::snprintf(text, sizeof text, "%lldh %02lldm", seconds / 3600, seconds / 60 % 60);
+    return text;
+}
+
+} // namespace
+
+// A finished run closes with one quiet line under its answer: what it took, and the next step
+// when there is one. It is built from this run's live figures and is not saved with the thread.
+void App::add_run_close() {
+    retire_run_close();
+    const auto row = Rwidget_add_child(id("transcript"), Rwidget_create(R_WIDGET_HBOX));
+    Rwidget_set_user_handle(row, reinterpret_cast<void*>(2));
+    Rpanel_set_spacing(row, 4);
+    Rslot_set_padding(row, 4, 0, 4, 0);
+    Rwidget_set_accessible_name(row, "Run summary");
+    const auto figure = [&](const char* style) {
+        const auto label = Rwidget_add_child(row, Rlabel_create(""));
+        Rlabel_set_text_size(label, 11);
+        if (style) Rwidget_set_class(label, style);
+        Rslot_set_valign(label, R_VALIGN_CENTER);
+        return label;
+    };
+    run_close_figures_ = figure("muted");
+    run_close_failed_ = figure(nullptr);
+    run_close_usage_ = figure("data");
+    const auto action = [&](const char* text, const char* name, const char* tooltip) {
+        const auto button = Rwidget_add_child(row, Rwidget_create(R_WIDGET_BUTTON));
+        Rbutton_set_text(button, text);
+        Rbutton_set_style(button, R_BUTTON_DEFAULT);
+        Rwidget_set_action(button, name);
+        Rwidget_set_tooltip(button, tooltip);
+        Rslot_set_valign(button, R_VALIGN_CENTER);
+        Rslot_set_padding(button, 8, 0, 0, 0);
+        return button;
+    };
+    run_close_changes_ = action("Review changes", "checkpoint.review", "Open this run's checkpoint in Review");
+    run_close_knowledge_ = action("Review knowledge", "proposal.open", "Open the knowledge proposal in Review");
+    update_run_close_figures();
+    update_run_close_actions();
+    Rscroll_box_scroll_to_end(id("transcript.scroll"));
+}
+
+void App::update_run_close_figures() {
+    if (!Rwidget_is_valid(run_close_figures_)) return;
+    const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - run_started_).count();
+    auto figures = "Finished in " + run_duration_text(elapsed);
+    if (activity_count_ > 0) figures += " · " + counted(static_cast<size_t>(activity_count_), "step");
+    if (run_changed_files_ > 0) figures += " · " + counted(run_changed_files_, "changed file");
+    // Cost and tokens only as the harness reported them; nothing is estimated (see PRODUCT.md).
+    std::string usage;
+    if (run_usage_reported_) {
+        if (run_cost_usd_ >= 0.0) {
+            std::ostringstream cost;
+            cost << "$" << std::fixed << std::setprecision(run_cost_usd_ < 1.0 ? 4 : 2) << run_cost_usd_;
+            usage = cost.str();
+        }
+        if (run_input_tokens_ > 0 || run_output_tokens_ > 0) {
+            usage += (usage.empty() ? "" : " · ") + std::to_string(run_input_tokens_) + " in / " + std::to_string(run_output_tokens_) + " out";
+        }
+    }
+    // The separators stay in the muted label, so only the failure count itself is in Danger.
+    if (activity_failed_ > 0) figures += " ·";
+    Rlabel_set_text(run_close_figures_, figures.c_str());
+    Rlabel_set_text(run_close_failed_, (std::to_string(activity_failed_) + " failed").c_str());
+    set_label_danger(run_close_failed_, true);
+    Rwidget_set_visibility(run_close_failed_, activity_failed_ > 0 ? R_VISIBLE : R_COLLAPSED);
+    Rlabel_set_text(run_close_usage_, ("· " + usage).c_str());
+    Rwidget_set_visibility(run_close_usage_, usage.empty() ? R_COLLAPSED : R_VISIBLE);
+}
+
+void App::update_run_close_actions() {
+    if (Rwidget_is_valid(run_close_changes_)) {
+        Rwidget_set_visibility(run_close_changes_, run_changed_files_ > 0 ? R_VISIBLE : R_COLLAPSED);
+    }
+    if (Rwidget_is_valid(run_close_knowledge_)) {
+        Rwidget_set_visibility(run_close_knowledge_, proposal_ ? R_VISIBLE : R_COLLAPSED);
+    }
+}
+
+// The figures of an earlier run stay true and stay in the transcript. Its buttons would open the
+// newest checkpoint and proposal, not that run's, so they go when the next run starts.
+void App::retire_run_close() {
+    for (const auto button : {run_close_changes_, run_close_knowledge_}) {
+        if (Rwidget_is_valid(button)) Rwidget_set_visibility(button, R_COLLAPSED);
+    }
+    run_close_figures_ = run_close_failed_ = run_close_usage_ = R_INVALID_ID;
+    run_close_changes_ = run_close_knowledge_ = R_INVALID_ID;
 }
 
 void App::update_queue() {
@@ -3777,7 +3899,7 @@ void App::start_run() {
             : "Follow-up queued · waiting for the current run");
         return;
     }
-    // A pending knowledge proposal stays available in Activity and Review; the next run's
+    // A pending knowledge proposal stays available under Review, Knowledge; the next run's
     // curator folds its own findings into it instead of the proposal blocking new work.
     if (!flush_autosave()) {
         set_status("Resolve the autosave error before starting the agent");
@@ -3838,6 +3960,8 @@ void App::start_run() {
     current_message_ = R_INVALID_ID;
     pending_message_ = R_INVALID_ID;
     activity_expander_ = R_INVALID_ID;
+    activity_failed_label_ = R_INVALID_ID;
+    retire_run_close();
     activity_rows_ = R_INVALID_ID;
     current_text_.clear();
     tool_activity_status_.clear();
@@ -4196,8 +4320,11 @@ void App::handle_lead_event(const ClaudeEvent& event) {
             saw_delta_ = false;
         }
         save_thread();
+        run_changed_files_ = 0;
         finish_checkpoint(event.is_error ? "error" : "complete");
         finish_activity(event.is_error);
+        // A failure is closed by its error and Retry instead.
+        if (!event.is_error) add_run_close();
         Rnode_graph_set_node_active(id("graph"), lead_node_, R_FALSE);
         Rnode_graph_set_node_badge(id("graph"), lead_node_, event.is_error ? "!" : "done");
         Rlabel_set_text(Rwidget_get_child(Rnode_graph_get_node_content(id("graph"), lead_node_), 0),
@@ -4336,6 +4463,8 @@ void App::handle_wiki_event(const ClaudeEvent& event) {
     Rwidget_set_enabled(id("harness"), R_TRUE);
     Rwidget_set_enabled(id("run.mode"), R_TRUE); Rwidget_set_enabled(id("model.select"), R_TRUE); Rwidget_set_enabled(id("effort.select"), R_TRUE);
     set_current_action(event.is_error ? "Knowledge review failed" : "Knowledge review complete");
+    // The closing line now covers the knowledge review too: its time and its reported usage.
+    update_run_close_figures();
     update_queue();
     set_run_state(event.is_error ? "KNOWLEDGE ERROR" : "COMPLETE");
     if (event.is_error) {
@@ -4385,11 +4514,12 @@ void App::handle_wiki_event(const ClaudeEvent& event) {
         proposal_ = workspace_.validate_proposal(data.value("summary", "Suggested wiki updates"), edits, graph);
         Rlabel_set_text(id("proposal.summary"), shortened(proposal_->summary, 140).c_str());  // full text in Review
         Rwidget_set_visibility(id("proposal.bar"), R_VISIBLE);
+        update_run_close_actions();
         refresh_knowledge_empty();
         update_queue();
         set_status(skipped_operations > 0
-            ? "Knowledge review ready · " + counted(static_cast<size_t>(skipped_operations), "invalid graph operation") + " left out"
-            : "Knowledge review ready · review it from Activity whenever you like");
+            ? "Knowledge review ready · " + counted(static_cast<size_t>(skipped_operations), "invalid graph operation") + " left out · open it under Review, Knowledge tab"
+            : "Knowledge review ready · open it under Review, Knowledge tab");
         notify_event("Stellar · Knowledge review ready", proposal_->summary, false, "knowledge", "proposal");
     } catch (const std::exception& error) {
         set_status(std::string("Run complete · invalid knowledge proposal: ") + error.what());
@@ -4828,6 +4958,7 @@ void App::finish_checkpoint(const std::string& status) {
     try {
         const auto checkpoint = checkpoint_store_.finish(id, status, active_checks_);
         active_checks_.clear();
+        run_changed_files_ = checkpoint.changes.size();
         refresh_checkpoint_history(checkpoint.changes.empty() && checkpoint.checks.empty() ? selected_checkpoint_id_ : checkpoint.id);
         const auto failed = std::count_if(checkpoint.checks.begin(), checkpoint.checks.end(), [](const auto& check) {
             return check.status == VerificationStatus::Failed;
@@ -5506,6 +5637,8 @@ void App::attach_run(DetachedRun& run) {
     current_message_ = R_INVALID_ID;
     pending_message_ = R_INVALID_ID;
     activity_expander_ = R_INVALID_ID;
+    activity_failed_label_ = R_INVALID_ID;
+    retire_run_close();
     activity_rows_ = R_INVALID_ID;
     current_text_.clear();
     tool_activity_status_.clear();
@@ -7224,6 +7357,7 @@ void App::accept_proposal() {
         const auto first_path = proposal_->edits.empty() ? std::filesystem::path{} : workspace_.wiki_root() / proposal_->edits.front().path;
         proposal_.reset();
         Rwidget_set_visibility(id("proposal.bar"), R_COLLAPSED);
+        update_run_close_actions();
         notes_ = workspace_.wiki_notes();
         refresh_lists();
         refresh_knowledge();
@@ -7247,6 +7381,7 @@ void App::discard_proposal() {
     workspace_.knowledge().clear_staged();
     refresh_knowledge();
     Rwidget_set_visibility(id("proposal.bar"), R_COLLAPSED);
+    update_run_close_actions();
     Rlabel_set_text(id("proposal.title"), "No pending proposal");
     Rlabel_set_text(id("proposal.files"), "");
     Rtext_editor_set_text(id("proposal.diff"), "");
