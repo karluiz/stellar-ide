@@ -13,7 +13,7 @@
     <Style Class="surface" Material="Solid" Panel="#081820D9" CornerRadius="0"/>
     <Style Class="workspace" Material="Solid" Window="#00000000" Panel="#00000000" CornerRadius="0"/>
     <Style Class="gallery-backdrop" Material="Solid" Window="#041018" Panel="#041018" CornerRadius="0"/>
-    <Style Class="wiki-chrome" Material="Solid" Panel="#00000000" Border="#00000000" CornerRadius="0"/>
+    <Style Class="wiki-chrome" Material="Solid" Panel="#00000000" Border="#00000000" CornerRadius="10"/>
     <Style Class="tabs" Material="Solid" Header="#00000000" TabActive="#00000000" HeaderHovered="#6FE7F214" CornerRadius="0"/>
     <Style Class="composer" Material="FrostedGlass" Panel="#0C222D"/>
     <Style Class="activity" Material="FrostedGlass" Panel="#0B202B"/>
