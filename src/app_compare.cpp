@@ -120,10 +120,9 @@ void App::refresh_compare() {
     Rwidget_set_visibility(id("compare.stop"), busy ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_enabled(id("compare.history"), busy ? R_FALSE : R_TRUE);
     Rwidget_set_enabled(id("compare.discard"), run && run->status == "ready" ? R_TRUE : R_FALSE);
-    // Before a comparison starts there is nothing to keep, review or discard, so those actions wait
-    // out of sight instead of standing there disabled.
+    // Before a comparison starts there is nothing to discard, so the action waits out of sight
+    // instead of standing there disabled. Each side's own actions follow the same rule below.
     Rwidget_set_visibility(id("compare.discard"), run ? R_VISIBLE : R_COLLAPSED);
-    for (const char* row : {"compare.a.actions", "compare.b.actions"}) Rwidget_set_visibility(id(row), run ? R_VISIBLE : R_COLLAPSED);
     // Without a repository there is nothing to compare in: one empty state replaces the task, the
     // two panes and the footer.
     const bool has_repository = !compare_repository_rows_.empty();
@@ -155,8 +154,7 @@ void App::refresh_compare() {
             set_label_danger(id((key + "state").c_str()), false);
             Rlabel_set_text(id((key + "stats").c_str()), "Not started");
             Rwidget_set_visibility(id((key + "empty").c_str()), R_VISIBLE);
-            set_action_enabled((key + "keep").c_str(), false);
-            Rwidget_set_enabled(id((key + "review").c_str()), R_FALSE);
+            Rwidget_set_visibility(id((key + "actions").c_str()), R_COLLAPSED);
             continue;
         }
         const auto& side = run->sides[index];
@@ -180,8 +178,12 @@ void App::refresh_compare() {
             Rtext_editor_set_text(id((key + "diff").c_str()), side.diff.c_str());
         }
         const bool decidable = run->status == "ready" && side.status == "completed";
+        const bool reviewable = compare_side_can_review(*run, index);
+        // A side's Review and Keep appear once it has something to review or keep: not while it runs,
+        // and not for a side that failed or could not start.
+        Rwidget_set_visibility(id((key + "actions").c_str()), decidable || reviewable ? R_VISIBLE : R_COLLAPSED);
         set_action_enabled((key + "keep").c_str(), decidable);
-        Rwidget_set_enabled(id((key + "review").c_str()), compare_side_can_review(*run, index) ? R_TRUE : R_FALSE);
+        Rwidget_set_enabled(id((key + "review").c_str()), reviewable ? R_TRUE : R_FALSE);
     }
 
     Rlabel_set_text(id("compare.footer"), compare_footer_message(run, busy).c_str());
