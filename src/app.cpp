@@ -2835,6 +2835,8 @@ void App::select_theme(int index) {
         auto card = Rwidget_get_child(transcript, i);
         const auto tag = Rwidget_get_user_handle(card);
         if (tag == reinterpret_cast<void*>(2)) continue;
+        // The transcript also holds the empty state, activity rows and frames; only message cards are Borders.
+        if (Rwidget_get_type(card) != R_WIDGET_BORDER) continue;
         apply_message_style(card, tag != nullptr);
     }
     // Danger is copied from the theme when it is set; copy it again from the new one.
