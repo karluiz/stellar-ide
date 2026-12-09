@@ -560,7 +560,7 @@ void App::update_endurance_schedule_controls() {
     Rtext_input_set_text(id("endurance.schedule.cron"), recurrence.expression.c_str());
     Rwidget_set_visibility(id("endurance.schedule.time"), frequency == 0 || frequency == 4 ? R_COLLAPSED : R_VISIBLE);
     Rwidget_set_visibility(id("endurance.schedule.cron"), frequency == 4 ? R_VISIBLE : R_COLLAPSED);
-    Rbutton_set_text(id("endurance.recurrence.toggle"), recurrence.enabled ? "Scheduled" : "Recurrence");
+    Rbutton_set_text(id("endurance.recurrence.toggle"), recurrence.enabled ? "Scheduled" : "Schedule");
     const auto* schedule = endurance_.schedule(workflow->path);
     Rlabel_set_text(id("endurance.schedule.next"), schedule ? ("Next run · " + time_label(schedule->next_at, recurrence.timezone)).c_str() : "Manual trigger only");
     Rlabel_set_text(id("endurance.schedule.summary"), recurrence.enabled
@@ -580,7 +580,7 @@ void App::save_endurance_recurrence() {
     const auto time = std::string(Rtext_input_get_text(id("endurance.schedule.time")));
     const std::regex time_pattern("([01][0-9]|2[0-3]):([0-5][0-9])");
     if (frequency > 0 && frequency < 4 && !std::regex_match(time, time_pattern)) {
-        set_status("Recurrence time must use 24-hour HH:MM format");
+        set_status("Schedule time must use 24-hour HH:MM format");
         return;
     }
     int hour = 9, minute = 0;
@@ -599,9 +599,9 @@ void App::save_endurance_recurrence() {
         endurance_.update_schedule(*workflow);
         Rwidget_set_visibility(id("endurance.schedule"), R_COLLAPSED);
         update_endurance_schedule_controls();
-        set_status(recurrence.enabled ? "Recurrence saved · " + time_label(endurance_.schedule(workflow->path)->next_at, recurrence.timezone) : "Recurrence disabled · manual trigger retained");
+        set_status(recurrence.enabled ? "Schedule saved · " + time_label(endurance_.schedule(workflow->path)->next_at, recurrence.timezone) : "Schedule disabled · manual trigger retained");
     } catch (const std::exception& error) {
-        set_status(std::string("Recurrence could not be saved · ") + error.what());
+        set_status(std::string("Schedule could not be saved · ") + error.what());
     }
 }
 

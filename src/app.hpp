@@ -389,6 +389,8 @@ private:
     };
     PaletteMode palette_mode_ = PaletteMode::Commands;
     std::vector<PaletteEntry> palette_entries_;
+    std::vector<Rid> palette_command_rows_;
+    int palette_selected_ = -1;
     bool palette_search_pending_ = false;
     int palette_return_tab_ = 0;
     std::chrono::steady_clock::time_point palette_search_due_;
@@ -459,6 +461,9 @@ private:
     void close_palette();
     void palette_changed();
     void refresh_palette();
+    void set_palette_selection(int index);
+    void move_palette_selection(int delta);
+    void update_palette_placeholder();
     void open_palette_result();
     void pump_palette();
     void reset_session();
@@ -644,6 +649,7 @@ private:
     void set_sidebar_visibility(bool left, bool visible);
     void toggle_sidebar(bool left);
     void update_interface_density();
+    void refresh_zoom_controls();
     void zoom_editors(float amount);
     void zoom_interface(float amount);
 
