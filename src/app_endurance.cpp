@@ -674,7 +674,7 @@ void App::refresh_endurance_runs() {
     for (const auto& run : endurance_.runs()) {
         endurance_run_rows_.push_back(run.id);
         if (run.id == previous) selected = static_cast<int>(endurance_run_rows_.size()) - 1;
-        Rlist_view_add_item(id("endurance.run.list"), ("#" + run.id.substr(run.id.size() - 6) + " · " + run.status + " · " + short_text(run.workflow_name, 22)).c_str());
+        Rlist_view_add_item(id("endurance.run.list"), ("#" + run.id.substr(run.id.size() - 6) + " · " + run.status + " · " + short_text(run.workflow_name, 12)).c_str());
         Rcombo_box_add_item(id("endurance.run.select"), (run.id + " · " + run.status + " · " + short_text(run.workflow_name, 36)).c_str());
     }
     if (selected < 0 && endurance_.active_run()) {

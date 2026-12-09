@@ -1062,7 +1062,8 @@ void TesseractCanvas::paint(Rid widget, RPainter* painter, float width, float he
         Rdraw_text(painter, Rfont_get_default(), 11.0f, 16.0f, 34.0f, summary.c_str(), muted.r, muted.g, muted.b, 1.0f);
     }
     if (!error_.empty()) {
-        const float error_y = height - 146.0f;
+        // Below the title and zoom controls, clear of both composer placements.
+        const float error_y = 60.0f;
         Rdraw_rect(painter, 16.0f, error_y - 8.0f, width - 32.0f, 42.0f, 10.0f, window.r, window.g, window.b, 0.96f);
         Rdraw_text(painter, Rfont_get_default(), 11.0f, 28.0f, error_y, "Document not updated · fix the JSON to recover.", danger.r, danger.g, danger.b, 1.0f);
         Rdraw_text(painter, Rfont_get_default(), 10.0f, 28.0f, error_y + 18.0f, error_.c_str(), muted.r, muted.g, muted.b, 1.0f);
