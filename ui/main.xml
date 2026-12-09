@@ -387,7 +387,7 @@
                                                     <Label Text="Agent reference" TextSize="15" Slot.Fill="1" Slot.VAlign="Center"/>
                                                     <Button Text="Close" Style="Flat" OnClicked="agent.docs.toggle" Slot.VAlign="Center"/>
                                                 </HBox>
-                                                <ScrollBox Slot.Fill="1">
+                                                <ScrollBox Name="agent.docs.scroll" Slot.Fill="1" KeyboardScroll="true" Metric.CornerRadius="10" AccessibleName="Agent reference">
                                                     <Label Name="agent.docs.text" Text="" Wrap="true" MaxWidth="320" Slot.Padding="0,0,12,8"/>
                                                 </ScrollBox>
                                             </VBox>
@@ -411,7 +411,7 @@
                                             <Button Name="catalog.agent.add" Text="Add to workspace" Style="Primary" OnClicked="catalog.agent.add" Tooltip="Create this agent with its skills attached" Slot.VAlign="Center"/>
                                         </HBox>
                                         <Separator/>
-                                        <ScrollBox Slot.Fill="1">
+                                        <ScrollBox Name="catalog.agent.scroll" Slot.Fill="1" KeyboardScroll="true" Metric.CornerRadius="10" AccessibleName="Agent template preview">
                                             <Label Name="catalog.agent.preview" Text="" Wrap="true" MaxWidth="760" Slot.Padding="4,12,16,16"/>
                                         </ScrollBox>
                                     </VBox>
@@ -439,7 +439,7 @@
                                             <Button Name="catalog.skill.attach" Text="Attach to agent" Style="Primary" OnClicked="catalog.skill.attach" Slot.VAlign="Center"/>
                                         </HBox>
                                         <Separator/>
-                                        <ScrollBox Slot.Fill="1">
+                                        <ScrollBox Name="catalog.skill.scroll" Slot.Fill="1" KeyboardScroll="true" Metric.CornerRadius="10" AccessibleName="Skill preview">
                                             <Label Name="catalog.skill.preview" Text="" Wrap="true" MaxWidth="760" Slot.Padding="4,12,16,16"/>
                                         </ScrollBox>
                                     </VBox>
@@ -653,7 +653,7 @@
                                 <HBox Name="knowledge.body" Slot.Fill="1" Slot.Padding="0,0,0,16" Spacing="16">
                                     <ListView Name="knowledge.results" Class="nav-list" Width="360" OnActivated="knowledge.open" Metric.BorderWidth="0" Metric.CornerRadius="10" AccessibleName="Accepted knowledge records"/>
                                     <VBox Slot.Fill="1" Spacing="8">
-                                        <ScrollBox Name="knowledge.detail.scroll" Slot.Fill="1">
+                                        <ScrollBox Name="knowledge.detail.scroll" Slot.Fill="1" KeyboardScroll="true" Metric.CornerRadius="10" AccessibleName="Knowledge record">
                                             <Label Name="knowledge.detail" Text="Select an entity or relation to inspect its provenance." Markdown="true" Wrap="true" Class="muted" MaxWidth="860" Slot.Padding="0,0,16,16"/>
                                         </ScrollBox>
                                         <HBox>
@@ -690,7 +690,7 @@
                                         </Border>
                                         <TabView Name="wiki.tabs" Class="tabs" Slot.Fill="1">
                                             <TextEditor Name="note.editor" Slot.Title="Edit" Markdown="true" Wrap="true" Metric.BorderWidth="0" Metric.CornerRadius="10" Placeholder="Select or create a workspace note"/>
-                                            <ScrollBox Slot.Title="Preview">
+                                            <ScrollBox Name="note.preview.scroll" Slot.Title="Preview" KeyboardScroll="true" Metric.CornerRadius="10" AccessibleName="Note preview">
                                                 <Label Name="note.preview" Markdown="true" Wrap="true" Slot.Padding="16"/>
                                             </ScrollBox>
                                         </TabView>
@@ -758,7 +758,7 @@
                             </Border>
                             <Button Name="proposal.empty.start" Text="New Build task" OnClicked="review.start_build" Slot.HAlign="Left"/>
                             <TabView Name="proposal.views" Class="tabs" Slot.Fill="1" Visibility="Collapsed">
-                                <ScrollBox Slot.Title="Preview" Slot.Fill="1" Slot.Padding="0,12,0,0">
+                                <ScrollBox Name="proposal.preview.scroll" Slot.Title="Preview" Slot.Fill="1" Slot.Padding="0,12,0,0" KeyboardScroll="true" Metric.CornerRadius="10" AccessibleName="Proposal preview">
                                     <Label Name="proposal.preview" Class="muted" Wrap="true" MaxWidth="860" Slot.Padding="0,0,16,16" AccessibleName="Proposed knowledge, formatted"/>
                                 </ScrollBox>
                                 <TextEditor Name="proposal.diff" Font="monospace" Slot.Title="Code" Slot.Fill="1" Slot.Padding="0,12,0,0" ReadOnly="true" LineNumbers="true" Wrap="true" Placeholder="A completed run can produce a knowledge proposal to review here"/>

@@ -553,7 +553,6 @@ bool App::create() {
     }, this);
     Rwidget_set_event_callback(memory_canvas, [](Rid widget, const REvent* event, void* user) -> int {
         auto& app = *static_cast<App*>(user);
-        app.note_canvas_focus(widget, event);
         const int handled = app.memory_.event(widget, event);
         if (event->type == R_EVENT_MOUSE_UP || event->type == R_EVENT_KEY_DOWN) app.refresh_memory_details();
         return handled;
@@ -568,7 +567,6 @@ bool App::create() {
     }, this);
     Rwidget_set_event_callback(tesseract_canvas, [](Rid widget, const REvent* event, void* user) -> int {
         auto& app = *static_cast<App*>(user);
-        app.note_canvas_focus(widget, event);
         if (event->type == R_EVENT_MOUSE_DOWN && Rwidget_get_visibility(app.id("tesseract.inline.editor")) == R_VISIBLE) {
             app.finish_tesseract_text_edit(true);
         }
@@ -8636,24 +8634,10 @@ bool App::restore_overlay_focus() {
 }
 
 void App::pump_keyboard() {
+    // The editor keeps Tab from the toolkit (it would indent), so the focus is moved here, the way
+    // the toolkit moves it for Tab and Shift+Tab: to the neighbour in the Tab order, ring shown.
     if (const int direction = std::exchange(composer_tab_, 0); direction != 0 && Rwidget_is_focused(composer_tab_editor_)) {
-        // The control after the editor is known by name; the toolkit cannot be asked for the one
-        // before it. So the editor steps out of the Tab order, the focus goes to its neighbour, and
-        // an injected Shift+Tab lands on the control before the editor. Going forward a second
-        // injected Tab comes back to the neighbour: only a real Tab makes the toolkit draw the
-        // focus ring, a focus set from code does not.
-        const bool chat = composer_tab_editor_ == id("composer");
-        const auto next = id(!chat ? "tesseract.setup" : Rwidget_get_visibility(id("context.bar")) == R_VISIBLE ? "context.files" : "run.setup.toggle");
-        Rwidget_set_focusable(composer_tab_editor_, R_FALSE);
-        Rwidget_focus(next);
-        Rwindow_inject_key(window_, R_KEY_TAB, R_TRUE, R_MOD_SHIFT);
-        Rwindow_inject_key(window_, R_KEY_TAB, R_FALSE, R_MOD_SHIFT);
-        if (direction > 0) {
-            Rwindow_inject_key(window_, R_KEY_TAB, R_TRUE, 0);
-            Rwindow_inject_key(window_, R_KEY_TAB, R_FALSE, 0);
-            if (!Rwidget_is_focused(next)) Rwidget_focus(next);
-        }
-        Rwidget_set_focusable(composer_tab_editor_, R_TRUE);
+        Rwindow_focus_next(window_, direction);
     }
     // An overlay is not modal for the toolkit: Tab past its last control would reach the screen
     // behind it. The focus wraps inside the overlay instead.
@@ -8706,14 +8690,13 @@ void App::setup_keyboard() {
     }
     // Short prompts: Tab always moves on, as it does in the chat composer.
     for (const char* name : {"compare.prompt", "endurance.step.prompt"}) Rwidget_set_event_callback(id(name), editor_tab_key, this);
-    // The toolkit's tab strip takes neither the focus nor the keyboard: here it takes both.
+    // The toolkit makes a tab strip one Tab stop, changes the tab with the arrows, Home and End,
+    // and draws the ring on the active tab; a screen reader still needs to be told which strip.
     for (const auto& [name, label] : {std::pair{"endurance.views", "Workflow views"}, std::pair{"agents.views", "Agent views"},
                                       std::pair{"knowledge.tabs", "Knowledge views"}, std::pair{"wiki.tabs", "Note views"},
                                       std::pair{"review.tabs", "Review views"}, std::pair{"checkpoint.content.tabs", "Code change views"},
                                       std::pair{"proposal.views", "Proposal views"}, std::pair{"compare.a.tabs", "Side A views"},
                                       std::pair{"compare.b.tabs", "Side B views"}}) {
-        Rwidget_set_focusable(id(name), R_TRUE);
-        Rwidget_set_event_callback(id(name), tab_strip_key, this);
         Rwidget_set_accessible_name(id(name), label);
         Rwidget_set_accessible_description(id(name), "Left and right arrows change the tab.");
     }
@@ -8779,51 +8762,13 @@ int App::editor_tab_key(Rid editor, const REvent* event, void* user) {
     return R_FALSE;
 }
 
-// Only a focus that Tab brought is drawn, as the toolkit does for its own widgets: not one a click
-// or opening the view gave. overlay_tab_ is set from the Tab press until the frame after it.
-void App::note_canvas_focus(Rid canvas, const REvent* event) {
-    const auto before = canvas_keyboard_focus_;
-    if (event->type == R_EVENT_FOCUS_GAINED && overlay_tab_ != 0) canvas_keyboard_focus_ = canvas;
-    else if ((event->type == R_EVENT_FOCUS_LOST || event->type == R_EVENT_MOUSE_DOWN) && canvas_keyboard_focus_ == canvas) canvas_keyboard_focus_ = R_INVALID_ID;
-    if (before != canvas_keyboard_focus_) Rwidget_invalidate(canvas);
-}
-
+// A canvas the app paints gets the ring when the toolkit would draw one on its own widgets: the
+// keyboard moved the focus, not a click.
 void App::paint_canvas_focus(Rid canvas, RPainter* painter, float width, float height) {
-    if (canvas_keyboard_focus_ != canvas || !Rwidget_is_focused(canvas)) return;
+    if (!Rwidget_is_focus_visible(canvas)) return;
     float focus[4];
     Rwidget_get_color(canvas, R_COLOR_FOCUS, &focus[0], &focus[1], &focus[2], &focus[3]);
     Rdraw_rect_outline(painter, 0.0f, 0.0f, width, height, 10.0f, 2.0f, focus[0], focus[1], focus[2], focus[3]);
-}
-
-// A tab strip as one Tab stop: Left and Right change the tab, Home and End go to the first and
-// last. The toolkit draws no focus ring on a tab strip, so the active tab is filled with the Focus
-// colour while the keyboard is on it.
-int App::tab_strip_key(Rid tabs, const REvent* event, void* user) {
-    if (event->type == R_EVENT_MOUSE_DOWN || event->type == R_EVENT_FOCUS_LOST) {
-        Rwidget_clear_color(tabs, R_COLOR_TAB_ACTIVE);
-        return R_FALSE;
-    }
-    if (event->target != tabs) return R_FALSE;  // a key from a control inside the tab's page
-    // Only for a focus that Tab brought (overlay_tab_ is set while a Tab press is handled).
-    if (event->type == R_EVENT_FOCUS_GAINED && static_cast<App*>(user)->overlay_tab_ != 0) {
-        float focus[4];
-        Rwidget_get_color(tabs, R_COLOR_FOCUS, &focus[0], &focus[1], &focus[2], &focus[3]);
-        Rwidget_set_color(tabs, R_COLOR_TAB_ACTIVE, focus[0], focus[1], focus[2], focus[3] * 0.45f);
-        return R_FALSE;
-    }
-    if (event->type != R_EVENT_KEY_DOWN || (event->modifiers & (R_MOD_CTRL | R_MOD_ALT | R_MOD_SUPER | R_MOD_SHIFT))) return R_FALSE;
-    const int count = Rtab_view_get_tab_count(tabs);
-    const int at = Rtab_view_get_active(tabs);
-    int to = at;
-    if (event->key == R_KEY_LEFT) to = at - 1;
-    else if (event->key == R_KEY_RIGHT) to = at + 1;
-    else if (event->key == R_KEY_HOME) to = 0;
-    else if (event->key == R_KEY_END) to = count - 1;
-    else return R_FALSE;
-    to = std::clamp(to, 0, std::max(0, count - 1));
-    // show_tab tells the view's own listeners, as a click on the tab does.
-    if (to != at) Rtab_view_show_tab(tabs, Rtab_view_get_tab(tabs, to));
-    return R_TRUE;
 }
 
 // A list shows the focus on its outline. The lists here have none (BorderWidth 0 in the layout),
