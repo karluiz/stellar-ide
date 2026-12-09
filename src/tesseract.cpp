@@ -859,6 +859,15 @@ bool TesseractCanvas::advance(double delta, bool reduce_motion) {
     return true;
 }
 
+float TesseractCanvas::empty_scale() const {
+    return std::clamp(std::min(width_ / 760.0f, height_ / 640.0f), 0.55f, 1.35f);
+}
+
+float TesseractCanvas::intro_bottom() const {
+    // The last intro line is 12px text drawn from its top at 223 (scaled) under the hypercube.
+    return height_ * 0.34f + 223.0f * empty_scale() + 16.0f;
+}
+
 void TesseractCanvas::paint_empty(Rid widget, RPainter* painter) {
     const auto content = Rwindow_get_content(Rwidget_get_window(widget));
     const auto text = theme_color(widget, R_COLOR_TEXT);
@@ -866,7 +875,7 @@ void TesseractCanvas::paint_empty(Rid widget, RPainter* painter) {
     const auto accent = theme_color(widget, R_COLOR_ACCENT);
     const auto link = theme_color(widget, R_COLOR_LINK);
     const auto success = theme_color(widget, R_COLOR_SUCCESS);
-    const float scale = std::clamp(std::min(width_ / 760.0f, height_ / 640.0f), 0.55f, 1.35f);
+    const float scale = empty_scale();
     const float center_x = width_ * 0.5f;
     const float center_y = height_ * 0.34f;
     const float clock = static_cast<float>(time_);
