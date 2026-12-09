@@ -209,8 +209,9 @@ std::string compare_footer_message(const CompareRun* run, bool busy) {
     const bool b_ok = side_completed(b);
     if (a_ok && b_ok) {
         std::string footer = "Both finished · ";
-        if (a.cost_usd >= 0.0 && b.cost_usd >= 0.0) {
-            footer += std::string(a.cost_usd <= b.cost_usd ? "A" : "B") + " was cheaper · ";
+        // A tie names no winner: equal costs used to read "A was cheaper".
+        if (a.cost_usd >= 0.0 && b.cost_usd >= 0.0 && a.cost_usd != b.cost_usd) {
+            footer += std::string(a.cost_usd < b.cost_usd ? "A" : "B") + " was cheaper · ";
         }
         if (a.finished_at > 0 && b.finished_at > 0) {
             const auto a_seconds = a.finished_at - a.started_at;

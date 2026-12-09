@@ -1689,6 +1689,10 @@ void compare_presentation_tests() {
     expect(no_changes.find("Both finished") != std::string::npos && no_changes.find("keep one") != std::string::npos,
            "both completed runs lost the decision line");
     expect(no_changes.find("faster") != std::string::npos, "both completed runs lost the timing line");
+    expect(no_changes.find("cheaper") == std::string::npos, "equal costs named a cheaper side");
+    run.sides[1].cost_usd = 0.05;
+    expect(stellar::compare_footer_message(&run, false).find("A was cheaper") != std::string::npos,
+           "the cheaper side was not named");
 
     run.sides[0].status = "failed";
     run.sides[0].error = "simulated";
