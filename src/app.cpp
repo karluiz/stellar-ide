@@ -1198,6 +1198,10 @@ std::vector<App::ImageAttachment> App::sent_images(bool tesseract, const std::st
 
 void App::clear_transcript() {
     Rwidget_clear_children(id("transcript"));
+    turn_widgets_.clear();
+    turn_coloured_labels_.clear();
+    latest_turn_ = {};
+    run_close_figures_ = run_close_failed_ = run_close_usage_ = run_close_changes_ = run_close_knowledge_ = R_INVALID_ID;
     chat_empty_ = chat_empty_spacer_ = chat_empty_line_ = chat_empty_examples_ = R_INVALID_ID;
     for (const auto texture : transcript_textures_) if (Rtexture_is_valid(texture)) Rtexture_destroy(texture);
     transcript_textures_.clear();
@@ -1458,6 +1462,7 @@ void App::compact_context() {
     }
     const auto recent_start = thread_messages_.size() > 6 ? thread_messages_.size() - 6 : 0;
     for (size_t i = recent_start; i < thread_messages_.size(); ++i) {
+        if (thread_messages_[i].has_close) continue;
         if (retained.empty() || thread_messages_[i].text != retained.front().text) retained.push_back(thread_messages_[i]);
     }
     transcript_text_ = "CONTEXT COMPACTED LOCALLY: original task and recent messages retained.\n";
@@ -2610,8 +2615,8 @@ void App::open_thread(const std::string& thread_id) {
     Rcombo_box_set_selected(id("harness"), static_cast<int>(harness_));
     Rcombo_box_set_selected(id("settings.harness"), static_cast<int>(harness_));
     clear_transcript();
-    for (const auto& message : thread_messages_) add_message(message.role, message.text, message.user, message.images, message.image_numbers);
-    if (thread.has_last_run_close) restore_thread_run_close(thread.last_run_close);
+    latest_close_index_ = static_cast<size_t>(-1);
+    render_thread_messages(&thread);
     // Message heights are only final after the next layout, so scroll to the end again then.
     transcript_follow_frames_ = 3;
     update_context_summary();
@@ -3008,6 +3013,13 @@ void App::select_theme(int index) {
     set_label_danger(id("run.state"), error_role(Rlabel_get_text(id("run.state"))));
     set_label_danger(activity_failed_label_, true);
     set_label_danger(run_close_failed_, true);
+    for (const auto& [label, role] : turn_coloured_labels_) {
+        if (!Rwidget_is_valid(label)) continue;
+        float value[4];
+        Rwidget_get_color(content, static_cast<RColorRole>(role), &value[0], &value[1], &value[2], &value[3]);
+        Rlabel_set_color(label, value[0], value[1], value[2], value[3]);
+    }
+    for (const auto& [index, widgets] : turn_widgets_) set_label_danger(widgets.failed, true);
     threads_dirty_ = true;
     float accent[4];
     float muted[4];
@@ -3996,8 +4008,132 @@ std::string run_duration_text(double elapsed) {
 
 } // namespace
 
-// A finished run closes with one quiet line under its answer: what it took, and the next step
-// when there is one. It is built from this run's live figures and is not saved with the thread.
+namespace {
+
+// "1.3M", "48k", "7.8k", "512": token counts as they are read at a glance.
+std::string compact_count(std::uint64_t value) {
+    char buffer[32];
+    if (value >= 1'000'000) std::snprintf(buffer, sizeof buffer, "%.1fM", static_cast<double>(value) / 1e6);
+    else if (value >= 10'000) std::snprintf(buffer, sizeof buffer, "%.0fk", static_cast<double>(value) / 1e3);
+    else if (value >= 1'000) std::snprintf(buffer, sizeof buffer, "%.1fk", static_cast<double>(value) / 1e3);
+    else std::snprintf(buffer, sizeof buffer, "%llu", static_cast<unsigned long long>(value));
+    return buffer;
+}
+
+std::string command_output(const std::string& command) {
+    std::string output;
+    FILE* pipe = popen((command + " 2>/dev/null").c_str(), "r");
+    if (!pipe) return output;
+    char buffer[4096];
+    while (const size_t read = std::fread(buffer, 1, sizeof buffer, pipe)) output.append(buffer, read);
+    pclose(pipe);
+    return output;
+}
+
+std::string trimmed(std::string text) {
+    const auto first = text.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) return {};
+    const auto last = text.find_last_not_of(" \t\r\n");
+    return text.substr(first, last - first + 1);
+}
+
+// Counts the added and removed lines of a unified diff, headers excluded.
+void count_turn_diff(const std::string& diff, int& added, int& removed) {
+    std::istringstream lines(diff);
+    std::string line;
+    while (std::getline(lines, line)) {
+        if (line.rfind("+++", 0) == 0 || line.rfind("---", 0) == 0) continue;
+        if (!line.empty() && line.front() == '+') ++added;
+        else if (!line.empty() && line.front() == '-') ++removed;
+    }
+}
+
+} // namespace
+
+std::string App::take_team_note(std::string& text) {
+    return split_team_note(text);
+}
+
+void App::reset_turn_record() {
+    run_turn_files_.clear();
+    run_turn_commits_.clear();
+    run_team_note_.clear();
+    run_cache_tokens_ = 0;
+    latest_close_index_ = static_cast<size_t>(-1);
+    run_git_head_ = trimmed(command_output("git -C " + shell_quote(workspace_.root().string()) + " rev-parse HEAD"));
+}
+
+// The commits this run added on top of the HEAD it started from, oldest first.
+void App::collect_turn_commits() {
+    run_turn_commits_.clear();
+    if (run_git_head_.empty()) return;
+    const auto log = command_output("git -C " + shell_quote(workspace_.root().string()) +
+        " log --reverse --no-color --format=%x1e%h%x1f%s --numstat " + shell_quote(run_git_head_) + "..HEAD");
+    std::istringstream records(log);
+    std::string record;
+    while (std::getline(records, record, '\x1e')) {
+        std::istringstream lines(record);
+        std::string header;
+        if (!std::getline(lines, header)) continue;
+        const auto separator = header.find('\x1f');
+        if (separator == std::string::npos) continue;
+        TurnCommit commit;
+        commit.sha = header.substr(0, separator);
+        commit.subject = header.substr(separator + 1);
+        std::string line;
+        while (std::getline(lines, line)) {
+            int added = 0, removed = 0;
+            if (std::sscanf(line.c_str(), "%d\t%d", &added, &removed) == 2) {
+                commit.added += added;
+                commit.removed += removed;
+            }
+        }
+        run_turn_commits_.push_back(std::move(commit));
+    }
+}
+
+ThreadRunClose App::live_run_close() const {
+    ThreadRunClose close;
+    close.stopped = run_close_stopped_;
+    close.elapsed_seconds = run_elapsed_seconds_ > 0 ? run_elapsed_seconds_
+        : std::chrono::duration<double>(std::chrono::steady_clock::now() - run_started_).count();
+    close.steps = activity_count_;
+    close.changed_files = static_cast<int>(run_turn_files_.size());
+    close.failed_steps = activity_failed_;
+    close.usage_reported = run_usage_reported_;
+    close.cost_usd = run_cost_usd_;
+    close.input_tokens = static_cast<int>(run_input_tokens_);
+    close.output_tokens = static_cast<int>(run_output_tokens_);
+    close.cache_tokens = static_cast<int>(run_cache_tokens_);
+    close.checkpoint_id = last_finished_checkpoint_id_;
+    close.files = run_turn_files_;
+    close.commits = run_turn_commits_;
+    close.team_note = run_team_note_;
+    close.transcript_end = transcript_text_.size();
+    return close;
+}
+
+// Each run leaves a "RUN CLOSE" entry in the chat, so every turn keeps its figures, changes and note.
+size_t App::upsert_run_close_message(const ThreadRunClose& close) {
+    if (latest_close_index_ < thread_messages_.size() && thread_messages_[latest_close_index_].has_close) {
+        auto& entry = thread_messages_[latest_close_index_].close;
+        const auto rating = entry.rating;
+        const auto feedback = entry.feedback;
+        entry = close;
+        entry.rating = rating;
+        entry.feedback = feedback;
+        return latest_close_index_;
+    }
+    ThreadMessage entry{"RUN CLOSE", "", false, {}, {}};
+    entry.has_close = true;
+    entry.close = close;
+    thread_messages_.push_back(std::move(entry));
+    latest_close_index_ = thread_messages_.size() - 1;
+    return latest_close_index_;
+}
+
+// A finished run closes with its turn: what it changed, the agent's note for the team, and one
+// quiet line of figures and actions. The latest turn keeps live labels for figures that arrive late.
 void App::add_run_close(bool stopped) {
     reveal_streaming_copy();
     // A run may have changed the open task's worktree; its diff is read again next time it shows,
@@ -4006,85 +4142,335 @@ void App::add_run_close(bool stopped) {
     mission_refresh_pending_ = true;
     retire_run_close();
     run_close_stopped_ = stopped;
-    const auto row = Rwidget_add_child(id("transcript"), Rwidget_create(R_WIDGET_HBOX));
-    Rwidget_set_user_handle(row, reinterpret_cast<void*>(2));
-    Rpanel_set_spacing(row, 4);
-    Rslot_set_padding(row, 4, 0, 4, 0);
-    Rwidget_set_accessible_name(row, "Run summary");
-    const auto figure = [&](const char* style) {
-        const auto label = Rwidget_add_child(row, Rlabel_create(""));
-        Rlabel_set_text_size(label, 11);
-        if (style) Rwidget_set_class(label, style);
-        Rslot_set_valign(label, R_VALIGN_CENTER);
-        return label;
-    };
-    run_close_figures_ = figure("muted");
-    run_close_failed_ = figure(nullptr);
-    run_close_usage_ = figure("muted");
-    const auto action = [&](const char* text, const char* name, const char* tooltip) {
-        const auto button = Rwidget_add_child(row, Rwidget_create(R_WIDGET_BUTTON));
-        Rbutton_set_text(button, text);
-        Rbutton_set_style(button, R_BUTTON_DEFAULT);
-        Rwidget_set_action(button, name);
-        Rwidget_set_tooltip(button, tooltip);
-        Rslot_set_valign(button, R_VALIGN_CENTER);
-        Rslot_set_padding(button, 8, 0, 0, 0);
-        return button;
-    };
-    // Inside an isolated task the changes are reviewed where they can be applied or discarded.
-    run_close_changes_ = active_mission_id_.empty()
-        ? action("Review changes", "checkpoint.review", "Open this run's checkpoint in Review")
-        : action("Review changes", "mission.review.active", "Open this task's diff in Worktrees, to apply or discard it");
-    run_close_knowledge_ = action("Review knowledge", "proposal.open", "Open the knowledge proposal in Review");
+    ThreadRunClose close;
+    size_t index = static_cast<size_t>(-1);
+    if (run_close_from_storage_ && stored_run_close_) {
+        close = *stored_run_close_;
+        index = latest_close_index_;
+    } else {
+        collect_turn_commits();
+        close = live_run_close();
+        index = upsert_run_close_message(close);
+    }
+    render_run_close(close, index, true);
     update_run_close_figures();
     update_run_close_actions();
     Rscroll_box_scroll_to_end(id("transcript.scroll"));
 }
 
-void App::update_run_close_figures() {
-    if (!Rwidget_is_valid(run_close_figures_)) return;
-    const ThreadRunClose* stored = run_close_from_storage_ && stored_run_close_ ? &*stored_run_close_ : nullptr;
-    const double elapsed = stored ? stored->elapsed_seconds
-        : run_elapsed_seconds_ > 0 ? run_elapsed_seconds_
-        : std::chrono::duration<double>(std::chrono::steady_clock::now() - run_started_).count();
-    const int steps = stored ? stored->steps : activity_count_;
-    const int changed_files = stored ? stored->changed_files : static_cast<int>(run_changed_files_);
-    const int failed_steps = stored ? stored->failed_steps : activity_failed_;
-    auto figures = (run_close_stopped_ ? "Stopped after " : "Finished in ") + run_duration_text(elapsed);
-    if (steps > 0) figures += " · " + counted(static_cast<size_t>(steps), "step");
-    if (changed_files > 0) figures += " · " + counted(static_cast<size_t>(changed_files), "changed file");
-    // Cost and tokens only as the harness reported them; nothing is estimated (see PRODUCT.md).
-    std::string usage, usage_detail;
-    const bool usage_reported = stored ? stored->usage_reported : run_usage_reported_;
-    const double cost_usd = stored ? stored->cost_usd : run_cost_usd_;
-    const int input_tokens = stored ? stored->input_tokens : run_input_tokens_;
-    const int output_tokens = stored ? stored->output_tokens : run_output_tokens_;
-    if (usage_reported) {
-        // Cents are enough to read at a glance; the exact cost and the token counts are in the tooltip.
-        if (cost_usd >= 0.0) {
-            std::ostringstream cost;
-            if (cost_usd > 0.0 && cost_usd < 0.005) cost << "<$0.01";
-            else cost << "$" << std::fixed << std::setprecision(2) << cost_usd;
-            usage = cost.str();
-            std::ostringstream exact;
-            exact << "$" << std::fixed << std::setprecision(4) << cost_usd;
-            usage_detail = exact.str();
-        }
-        if (input_tokens > 0 || output_tokens > 0) {
-            const auto tokens = std::to_string(input_tokens) + " input tokens · " + std::to_string(output_tokens) + " output tokens";
-            usage_detail += (usage_detail.empty() ? "" : " · ") + tokens;
-            if (usage.empty()) usage = std::to_string(input_tokens + output_tokens) + " tokens";
+Rid App::add_turn_icon_button(Rid parent, const char* icon, const char* tooltip, size_t index,
+                              void (*clicked)(Rid, void*)) {
+    const auto button = Rwidget_add_child(parent, Rwidget_create(R_WIDGET_BUTTON));
+    Rbutton_set_style(button, R_BUTTON_FLAT);
+    Rwidget_set_size(button, 28.0f, 28.0f);
+    Rwidget_set_metric(button, R_METRIC_PADDING_X, 0.0f);
+    Rwidget_set_metric(button, R_METRIC_PADDING_Y, 0.0f);
+    Rwidget_set_tooltip(button, tooltip);
+    Rwidget_set_accessible_name(button, tooltip);
+    Rslot_set_valign(button, R_VALIGN_CENTER);
+    const auto glyph = Rwidget_add_child(button, Rwidget_create(R_WIDGET_IMAGE));
+    Rwidget_set_size(glyph, 15.0f, 15.0f);
+    Rwidget_set_hit_testable(glyph, R_FALSE);
+    Rwidget_set_accessible_hidden(glyph, R_TRUE);
+    Rimage_set_tint_text(glyph, R_TRUE);
+    Rwidget_set_opacity(glyph, 0.62f);
+    Rslot_set_halign(glyph, R_HALIGN_CENTER);
+    Rslot_set_valign(glyph, R_VALIGN_CENTER);
+    if (const auto texture = icon_texture(icon); Rtexture_is_valid(texture)) Rimage_set_texture(glyph, texture);
+    Rwidget_set_user_handle(button, reinterpret_cast<void*>(static_cast<std::uintptr_t>(index)));
+    Rbutton_set_clicked_callback(button, clicked, this);
+    return button;
+}
+
+void App::colour_turn_label(Rid label, int role) {
+    float value[4];
+    Rwidget_get_color(Rwindow_get_content(window_), static_cast<RColorRole>(role), &value[0], &value[1], &value[2], &value[3]);
+    Rlabel_set_color(label, value[0], value[1], value[2], value[3]);
+    turn_coloured_labels_.emplace_back(label, role);
+}
+
+void App::render_run_close(const ThreadRunClose& close, size_t index, bool latest) {
+    const auto content = Rwindow_get_content(window_);
+    const auto turn = Rwidget_add_child(id("transcript"), Rwidget_create(R_WIDGET_VBOX));
+    Rwidget_set_user_handle(turn, reinterpret_cast<void*>(2));
+    Rpanel_set_spacing(turn, 10);
+    Rwidget_set_accessible_name(turn, "Run summary");
+    TurnWidgets widgets;
+    const auto small_label = [&](Rid parent, const std::string& text, float size, const char* style) {
+        const auto label = Rwidget_add_child(parent, Rlabel_create(text.c_str()));
+        Rlabel_set_text_size(label, size);
+        if (style) Rwidget_set_class(label, style);
+        Rslot_set_valign(label, R_VALIGN_CENTER);
+        return label;
+    };
+    const auto diff_counts = [&](Rid parent, int added, int removed, float size) {
+        if (added > 0 || removed == 0) colour_turn_label(small_label(parent, "+" + std::to_string(added), size, nullptr), R_COLOR_SUCCESS);
+        if (removed > 0) colour_turn_label(small_label(parent, "−" + std::to_string(removed), size, nullptr), R_COLOR_DANGER);
+    };
+
+    // The answer's copy action moves into this turn's footer, next to the other actions.
+    if (index < thread_messages_.size()) {
+        const auto transcript = id("transcript");
+        for (int i = Rwidget_get_child_count(transcript) - 2; i >= 0; --i) {
+            const auto card = Rwidget_get_child(transcript, i);
+            if (Rwidget_get_user_handle(card) == reinterpret_cast<void*>(1)) break;
+            if (Rwidget_get_type(card) != R_WIDGET_BORDER || Rwidget_get_user_handle(card) != nullptr) continue;
+            const auto box = Rwidget_get_child(card, 0);
+            for (int child = 0; Rwidget_is_valid(box) && child < Rwidget_get_child_count(box); ++child) {
+                const auto button = Rwidget_get_child(box, child);
+                const char* bound = Rwidget_get_type(button) == R_WIDGET_BUTTON ? Rwidget_get_action(button) : "-";
+                if (!bound || !*bound) Rwidget_set_visibility(button, R_COLLAPSED);
+            }
+            break;
         }
     }
+
+    // What the run changed: its commits and files, with their line counts, folded into one card.
+    if (!close.files.empty() || !close.commits.empty()) {
+        int added = 0, removed = 0;
+        for (const auto& file : close.files) { added += file.added; removed += file.removed; }
+        if (close.files.empty()) for (const auto& commit : close.commits) { added += commit.added; removed += commit.removed; }
+        std::string title = close.files.empty()
+            ? counted(close.commits.size(), "commit") + " this turn"
+            : counted(close.files.size(), "file") + " changed this turn";
+        if (!close.files.empty() && !close.commits.empty()) title += " · " + counted(close.commits.size(), "commit");
+        const auto frame = Rwidget_add_child(turn, Rwidget_create(R_WIDGET_OVERLAY));
+        const auto expander = Rwidget_add_child(frame, Rwidget_create(R_WIDGET_EXPANDER));
+        Rslot_set_halign(expander, R_HALIGN_FILL);
+        Rwidget_set_class(expander, "activity");
+        Rexpander_set_title(expander, title.c_str());
+        Rwidget_set_accessible_name(expander, title.c_str());
+        const auto header = Rwidget_add_child(frame, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(header, 8);
+        Rwidget_set_size(header, -1.0f, Rwidget_get_metric(expander, R_METRIC_ROW_HEIGHT) + 4.0f);
+        Rslot_set_halign(header, R_HALIGN_RIGHT);
+        Rslot_set_valign(header, R_VALIGN_TOP);
+        Rslot_set_padding(header, 0, 0, 8, 0);
+        diff_counts(header, added, removed, 12);
+        const auto* checkpoint = checkpoint_store_.find(close.checkpoint_id);
+        if (checkpoint && !checkpoint->changes.empty()) {
+            const auto review = Rwidget_add_child(header, Rwidget_create(R_WIDGET_BUTTON));
+            Rbutton_set_text(review, "Review");
+            Rbutton_set_style(review, R_BUTTON_FLAT);
+            Rwidget_set_tooltip(review, latest && !active_mission_id_.empty()
+                ? "Open this task's diff in Worktrees, to apply or discard it" : "Open this run's checkpoint in Review");
+            Rslot_set_valign(review, R_VALIGN_CENTER);
+            Rwidget_set_user_handle(review, reinterpret_cast<void*>(static_cast<std::uintptr_t>(index)));
+            Rbutton_set_clicked_callback(review, [](Rid button, void* user) {
+                auto& app = *static_cast<App*>(user);
+                const auto at = static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button)));
+                if (at == app.latest_close_index_ && !app.active_mission_id_.empty()) {
+                    Raction_fire("mission.review.active", button);
+                    return;
+                }
+                const auto checkpoint = at < app.thread_messages_.size() ? app.thread_messages_[at].close.checkpoint_id
+                    : app.stored_run_close_ ? app.stored_run_close_->checkpoint_id : std::string{};
+                if (checkpoint.empty()) return;
+                app.run_close_checkpoint_id_ = checkpoint;
+                Raction_fire("checkpoint.review", button);
+            }, this);
+        }
+        const auto rows = Rwidget_add_child(expander, Rwidget_create(R_WIDGET_VBOX));
+        Rpanel_set_spacing(rows, 6);
+        Rslot_set_padding(rows, 29, 4, 12, 12);
+        for (const auto& commit : close.commits) {
+            const auto row = Rwidget_add_child(rows, Rwidget_create(R_WIDGET_HBOX));
+            Rpanel_set_spacing(row, 12);
+            const auto sha = small_label(row, commit.sha, 11, "muted");
+            Rlabel_set_font(sha, Rfont_get_monospace());
+            const auto subject = small_label(row, commit.subject, 13, nullptr);
+            Rslot_set_fill(subject, 1);
+            diff_counts(row, commit.added, commit.removed, 11);
+        }
+        for (const auto& file : close.files) {
+            const auto row = Rwidget_add_child(rows, Rwidget_create(R_WIDGET_HBOX));
+            Rpanel_set_spacing(row, 12);
+            const auto kind = small_label(row, std::string(1, file.kind), 11, "muted");
+            Rlabel_set_font(kind, Rfont_get_monospace());
+            Rwidget_set_size(kind, 10.0f, -1.0f);
+            const std::filesystem::path path(file.path);
+            small_label(row, path.filename().string(), 13, nullptr);
+            const auto folder = small_label(row, path.parent_path().generic_string(), 11, "muted");
+            Rslot_set_fill(folder, 1);
+            diff_counts(row, file.added, file.removed, 11);
+        }
+        Rexpander_set_expanded(expander, close.files.size() + close.commits.size() <= 6 ? R_TRUE : R_FALSE);
+    }
+
+    // The agent's own account of the turn, for teammates who were not watching.
+    if (!close.team_note.empty()) {
+        const auto row = Rwidget_add_child(turn, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(row, 8);
+        Rslot_set_padding(row, 4, 0, 4, 0);
+        const auto arrow = Rwidget_add_child(row, Rwidget_create(R_WIDGET_IMAGE));
+        Rwidget_set_size(arrow, 14.0f, 14.0f);
+        Rimage_set_tint_text(arrow, R_TRUE);
+        Rwidget_set_opacity(arrow, 0.5f);
+        Rwidget_set_accessible_hidden(arrow, R_TRUE);
+        Rslot_set_valign(arrow, R_VALIGN_TOP);
+        Rslot_set_padding(arrow, 0, 2, 0, 0);
+        if (const auto texture = icon_texture("team"); Rtexture_is_valid(texture)) Rimage_set_texture(arrow, texture);
+        const auto heading = small_label(row, "For the team", 13, "muted");
+        Rslot_set_valign(heading, R_VALIGN_TOP);
+        const auto note = small_label(row, close.team_note, 13, nullptr);
+        Rlabel_set_wrap(note, R_TRUE);
+        Rlabel_set_markdown(note, R_TRUE);
+        Rslot_set_fill(note, 1);
+        Rslot_set_valign(note, R_VALIGN_TOP);
+    }
+
+    // One quiet line: rate it, what it took, then what can be done with the answer.
+    const auto row = Rwidget_add_child(turn, Rwidget_create(R_WIDGET_HBOX));
+    Rpanel_set_spacing(row, 2);
+    Rslot_set_padding(row, 0, 0, 0, 0);
+    const bool stored_turn = index < thread_messages_.size() && thread_messages_[index].has_close;
+    if (stored_turn) {
+        widgets.up = add_turn_icon_button(row, "thumb-up", "Helpful", index, [](Rid button, void* user) {
+            static_cast<App*>(user)->rate_turn(static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button))), 1);
+        });
+        widgets.down = add_turn_icon_button(row, "thumb-down", "Not helpful · tell the agent why", index, [](Rid button, void* user) {
+            static_cast<App*>(user)->rate_turn(static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button))), -1);
+        });
+        Rslot_set_padding(widgets.down, 0, 0, 8, 0);
+    }
+    widgets.figures = small_label(row, "", 11, "muted");
+    widgets.failed = small_label(row, "", 11, nullptr);
+    widgets.cost = small_label(row, "", 11, "muted");
+    for (const auto& [icon, slot] : {std::pair{"tokens-in", &widgets.input}, {"tokens-out", &widgets.output}, {"cache", &widgets.cache}}) {
+        const auto chip = Rwidget_add_child(row, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(chip, 4);
+        Rslot_set_padding(chip, 12, 0, 0, 0);
+        Rslot_set_valign(chip, R_VALIGN_CENTER);
+        const auto glyph = Rwidget_add_child(chip, Rwidget_create(R_WIDGET_IMAGE));
+        Rwidget_set_size(glyph, 12.0f, 12.0f);
+        Rimage_set_tint_text(glyph, R_TRUE);
+        Rwidget_set_opacity(glyph, 0.55f);
+        Rwidget_set_accessible_hidden(glyph, R_TRUE);
+        Rslot_set_valign(glyph, R_VALIGN_CENTER);
+        if (const auto texture = icon_texture(icon); Rtexture_is_valid(texture)) Rimage_set_texture(glyph, texture);
+        small_label(chip, "", 11, "muted");
+        *slot = chip;
+    }
+    if (latest) {
+        // Without a changes card (a legacy turn), the changes are still one click away.
+        const auto action = [&](const char* text, const char* name, const char* tooltip) {
+            const auto button = Rwidget_add_child(row, Rwidget_create(R_WIDGET_BUTTON));
+            Rbutton_set_text(button, text);
+            Rbutton_set_style(button, R_BUTTON_DEFAULT);
+            Rwidget_set_action(button, name);
+            Rwidget_set_tooltip(button, tooltip);
+            Rslot_set_valign(button, R_VALIGN_CENTER);
+            Rslot_set_padding(button, 12, 0, 0, 0);
+            return button;
+        };
+        run_close_changes_ = close.files.empty() && close.commits.empty()
+            ? (active_mission_id_.empty()
+                ? action("Review changes", "checkpoint.review", "Open this run's checkpoint in Review")
+                : action("Review changes", "mission.review.active", "Open this task's diff in Worktrees, to apply or discard it"))
+            : R_INVALID_ID;
+        run_close_knowledge_ = action("Review knowledge", "proposal.open", "Open the knowledge proposal in Review");
+    }
+    const auto spacer = Rwidget_add_child(row, Rwidget_create(R_WIDGET_SPACER));
+    Rslot_set_fill(spacer, 1);
+    if (stored_turn && !turn_answer(index).empty()) {
+        add_turn_icon_button(row, "copy", "Copy this answer", index, [](Rid button, void* user) {
+            auto& app = *static_cast<App*>(user);
+            const auto text = app.turn_answer(static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button))));
+            if (text.empty()) return;
+            Rclipboard_set_text(text.c_str());
+            app.set_status("Answer copied to the clipboard");
+            if (Rwidget_is_valid(app.copied_image_) && Rtexture_is_valid(app.copy_icon_)) Rimage_set_texture(app.copied_image_, app.copy_icon_);
+            app.copied_image_ = Rwidget_get_child(button, 0);
+            if (Rtexture_is_valid(app.copied_icon_)) Rimage_set_texture(app.copied_image_, app.copied_icon_);
+            app.copied_until_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(1500);
+        });
+        add_turn_icon_button(row, "fork", "Fork a new chat from here", index, [](Rid button, void* user) {
+            static_cast<App*>(user)->fork_thread_at(static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button))));
+        });
+        add_turn_icon_button(row, "quote", "Quote in the composer", index, [](Rid button, void* user) {
+            static_cast<App*>(user)->quote_turn(static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button))));
+        });
+        add_turn_icon_button(row, "note-add", "Save as a wiki note", index, [](Rid button, void* user) {
+            static_cast<App*>(user)->save_turn_as_note(static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button))));
+        });
+    }
+
+    // Not helpful asks why, in a line under the footer; the reason goes to the knowledge proposal.
+    if (stored_turn) {
+        widgets.feedback = Rwidget_add_child(turn, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(widgets.feedback, 8);
+        Rwidget_set_visibility(widgets.feedback, R_COLLAPSED);
+        widgets.reason = Rwidget_add_child(widgets.feedback, Rwidget_create(R_WIDGET_TEXT_INPUT));
+        Rtext_input_set_placeholder(widgets.reason, "What was missing or wrong? The agent will remember it");
+        Rslot_set_fill(widgets.reason, 1);
+        Rwidget_set_user_handle(widgets.reason, reinterpret_cast<void*>(static_cast<std::uintptr_t>(index)));
+        Rtext_input_set_committed_callback(widgets.reason, [](Rid input, const char*, void* user) {
+            static_cast<App*>(user)->send_turn_feedback(static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(input))));
+        }, this);
+        const auto send = Rwidget_add_child(widgets.feedback, Rwidget_create(R_WIDGET_BUTTON));
+        Rbutton_set_text(send, "Remember");
+        Rwidget_set_tooltip(send, "Add this to the knowledge proposal, to review and keep");
+        Rwidget_set_user_handle(send, reinterpret_cast<void*>(static_cast<std::uintptr_t>(index)));
+        Rbutton_set_clicked_callback(send, [](Rid button, void* user) {
+            static_cast<App*>(user)->send_turn_feedback(static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button))));
+        }, this);
+    }
+    (void)content;
+
+    if (latest) {
+        run_close_figures_ = widgets.figures;
+        run_close_failed_ = widgets.failed;
+        run_close_usage_ = widgets.cost;
+        latest_turn_ = widgets;
+    }
+    apply_turn_figures(widgets, close);
+    if (stored_turn) {
+        turn_widgets_[index] = widgets;
+        refresh_turn_rating(index);
+    }
+}
+
+// Writes a turn's figures: time, steps, failures and cost, then its token counts.
+void App::apply_turn_figures(const TurnWidgets& widgets, const ThreadRunClose& close) {
+    if (!Rwidget_is_valid(widgets.figures)) return;
+    auto figures = (close.stopped ? "Stopped after " : "Finished in ") + run_duration_text(close.elapsed_seconds);
+    if (close.steps > 0) figures += " · " + counted(static_cast<size_t>(close.steps), "step");
     // The separators stay in the muted label, so only the failure count itself is in Danger.
-    if (failed_steps > 0) figures += " ·";
-    Rlabel_set_text(run_close_figures_, figures.c_str());
-    Rlabel_set_text(run_close_failed_, (std::to_string(failed_steps) + " failed").c_str());
-    set_label_danger(run_close_failed_, true);
-    Rwidget_set_visibility(run_close_failed_, failed_steps > 0 ? R_VISIBLE : R_COLLAPSED);
-    Rlabel_set_text(run_close_usage_, ("· " + usage).c_str());
-    Rwidget_set_tooltip(run_close_usage_, usage_detail.c_str());
-    Rwidget_set_visibility(run_close_usage_, usage.empty() ? R_COLLAPSED : R_VISIBLE);
+    if (close.failed_steps > 0) figures += " ·";
+    Rlabel_set_text(widgets.figures, figures.c_str());
+    Rlabel_set_text(widgets.failed, (std::to_string(close.failed_steps) + " failed").c_str());
+    set_label_danger(widgets.failed, true);
+    Rwidget_set_visibility(widgets.failed, close.failed_steps > 0 ? R_VISIBLE : R_COLLAPSED);
+    // Cost and tokens only as the harness reported them; nothing is estimated (see PRODUCT.md).
+    // Cents are enough at a glance; the exact cost is in the tooltip.
+    std::string cost;
+    if (close.usage_reported && close.cost_usd >= 0.0) {
+        std::ostringstream text, exact;
+        if (close.cost_usd > 0.0 && close.cost_usd < 0.005) text << "<$0.01";
+        else text << "$" << std::fixed << std::setprecision(2) << close.cost_usd;
+        exact << "Reported cost $" << std::fixed << std::setprecision(4) << close.cost_usd;
+        cost = text.str();
+        Rwidget_set_tooltip(widgets.cost, exact.str().c_str());
+    }
+    Rlabel_set_text(widgets.cost, ("· " + cost).c_str());
+    Rwidget_set_visibility(widgets.cost, cost.empty() ? R_COLLAPSED : R_VISIBLE);
+    const auto chip = [&](Rid box, int value, const std::string& suffix, const std::string& tooltip) {
+        if (!Rwidget_is_valid(box)) return;
+        const bool shown = close.usage_reported && value > 0;
+        Rwidget_set_visibility(box, shown ? R_VISIBLE : R_COLLAPSED);
+        if (!shown) return;
+        Rlabel_set_text(Rwidget_get_child(box, 1), (compact_count(static_cast<std::uint64_t>(value)) + suffix).c_str());
+        Rwidget_set_tooltip(box, (std::to_string(value) + " " + tooltip).c_str());
+    };
+    chip(widgets.input, close.input_tokens, " in", "input tokens, cached ones included");
+    chip(widgets.output, close.output_tokens, " out", "output tokens");
+    chip(widgets.cache, close.cache_tokens, " cached", "input tokens read from the prompt cache");
+}
+
+void App::update_run_close_figures() {
+    if (!Rwidget_is_valid(run_close_figures_)) return;
+    const auto close = run_close_from_storage_ && stored_run_close_ ? *stored_run_close_ : live_run_close();
+    apply_turn_figures(latest_turn_, close);
 }
 
 void App::update_run_close_actions() {
@@ -4107,26 +4493,17 @@ void App::update_run_close_actions() {
 void App::capture_thread_run_close() {
     if (!Rwidget_is_valid(run_close_figures_)) return;
     run_close_from_storage_ = false;
-    ThreadRunClose close;
-    close.stopped = run_close_stopped_;
-    close.elapsed_seconds = run_elapsed_seconds_ > 0 ? run_elapsed_seconds_
-        : std::chrono::duration<double>(std::chrono::steady_clock::now() - run_started_).count();
-    close.steps = activity_count_;
-    close.changed_files = static_cast<int>(run_changed_files_);
-    close.failed_steps = activity_failed_;
-    close.usage_reported = run_usage_reported_;
-    close.cost_usd = run_cost_usd_;
-    close.input_tokens = run_input_tokens_;
-    close.output_tokens = run_output_tokens_;
-    close.checkpoint_id = last_finished_checkpoint_id_;
-    stored_run_close_ = close;
+    auto close = live_run_close();
+    const auto index = upsert_run_close_message(close);
+    stored_run_close_ = thread_messages_[index].close;
     thread_run_error_.clear();
 }
 
-void App::restore_thread_run_close(const ThreadRunClose& close) {
+void App::restore_thread_run_close(const ThreadRunClose& close, size_t index) {
     stored_run_close_ = close;
     run_close_from_storage_ = true;
     run_close_stopped_ = close.stopped;
+    latest_close_index_ = index;
     run_close_checkpoint_id_.clear();
     if (!close.checkpoint_id.empty()) {
         if (const auto* checkpoint = checkpoint_store_.find(close.checkpoint_id)) {
@@ -4139,6 +4516,30 @@ void App::restore_thread_run_close(const ThreadRunClose& close) {
     add_run_close(close.stopped);
 }
 
+// Draws a chat's saved messages; each run's close entry becomes its turn, the last one live.
+void App::render_thread_messages(const ConversationThread* thread) {
+    size_t last_close = static_cast<size_t>(-1);
+    for (size_t i = 0; i < thread_messages_.size(); ++i) if (thread_messages_[i].has_close) last_close = i;
+    for (size_t i = 0; i < thread_messages_.size(); ++i) {
+        const auto& message = thread_messages_[i];
+        if (!message.has_close) {
+            add_message(message.role, message.text, message.user, message.images, message.image_numbers);
+        } else if (i == last_close) {
+            // A later failed run has no close: its error closes the chat instead.
+            const bool closes_chat = thread && thread->has_last_run_close &&
+                thread->last_run_close.checkpoint_id == message.close.checkpoint_id;
+            if (closes_chat) restore_thread_run_close(message.close, i);
+            else render_run_close(message.close, i, false);
+        } else {
+            render_run_close(message.close, i, false);
+        }
+    }
+    // Chats saved before turns were kept show only their last run's close, as before.
+    if (last_close == static_cast<size_t>(-1) && thread && thread->has_last_run_close) {
+        restore_thread_run_close(thread->last_run_close, static_cast<size_t>(-1));
+    }
+}
+
 // The figures of an earlier run stay true and stay in the transcript. Its buttons would open the
 // newest checkpoint and proposal, not that run's, so they go when the next run starts.
 void App::retire_run_close() {
@@ -4147,6 +4548,180 @@ void App::retire_run_close() {
     }
     run_close_figures_ = run_close_failed_ = run_close_usage_ = R_INVALID_ID;
     run_close_changes_ = run_close_knowledge_ = R_INVALID_ID;
+    latest_turn_ = {};
+}
+
+// The last answer of the turn that ends at `index`: what Copy, Quote and Save as note use.
+std::string App::turn_answer(size_t index) const {
+    if (index > thread_messages_.size()) return {};
+    for (size_t i = index; i-- > 0;) {
+        const auto& message = thread_messages_[i];
+        if (message.user) break;
+        if (message.has_close || error_role(message.role.c_str())) continue;
+        return message.text;
+    }
+    return {};
+}
+
+std::string App::turn_prompt(size_t index) const {
+    for (size_t i = std::min(index, thread_messages_.size()); i-- > 0;) {
+        if (thread_messages_[i].user) return thread_messages_[i].text;
+    }
+    return {};
+}
+
+void App::refresh_turn_rating(size_t index) {
+    const auto found = turn_widgets_.find(index);
+    if (found == turn_widgets_.end() || index >= thread_messages_.size()) return;
+    const auto rating = thread_messages_[index].close.rating;
+    const auto mark = [](Rid button, bool on) {
+        if (!Rwidget_is_valid(button)) return;
+        Rwidget_set_opacity(Rwidget_get_child(button, 0), on ? 1.0f : 0.62f);
+    };
+    mark(found->second.up, rating > 0);
+    mark(found->second.down, rating < 0);
+    if (Rwidget_is_valid(found->second.up)) Rwidget_set_tooltip(found->second.up, rating > 0 ? "Marked helpful · click to clear" : "Helpful");
+    if (Rwidget_is_valid(found->second.down)) {
+        Rwidget_set_tooltip(found->second.down, rating < 0
+            ? (thread_messages_[index].close.feedback.empty() ? "Marked not helpful · click to clear"
+                : ("Not helpful · " + thread_messages_[index].close.feedback).c_str())
+            : "Not helpful · tell the agent why");
+    }
+}
+
+void App::rate_turn(size_t index, int rating) {
+    if (index >= thread_messages_.size() || !thread_messages_[index].has_close) return;
+    auto& close = thread_messages_[index].close;
+    close.rating = close.rating == rating ? 0 : rating;
+    if (index == latest_close_index_ && stored_run_close_) stored_run_close_->rating = close.rating;
+    save_thread();
+    refresh_turn_rating(index);
+    const auto found = turn_widgets_.find(index);
+    const bool ask = close.rating < 0 && close.feedback.empty();
+    if (found != turn_widgets_.end() && Rwidget_is_valid(found->second.feedback)) {
+        Rwidget_set_visibility(found->second.feedback, ask ? R_VISIBLE : R_COLLAPSED);
+        if (ask) Rwidget_focus(found->second.reason);
+    }
+    set_status(close.rating > 0 ? "Marked helpful"
+        : close.rating < 0 ? (ask ? "Say what was missing, and the agent will remember it" : "Marked not helpful")
+        : "Rating cleared");
+}
+
+void App::send_turn_feedback(size_t index) {
+    const auto found = turn_widgets_.find(index);
+    if (found == turn_widgets_.end() || index >= thread_messages_.size()) return;
+    const auto reason = trimmed(Rtext_input_get_text(found->second.reason));
+    if (reason.empty()) {
+        Rwidget_focus(found->second.reason);
+        return;
+    }
+    auto& close = thread_messages_[index].close;
+    close.feedback = reason;
+    if (index == latest_close_index_ && stored_run_close_) stored_run_close_->feedback = reason;
+    GraphOperation operation;
+    operation.kind = GraphOpKind::UpsertEntity;
+    operation.id = "feedback:" + (current_thread_id_.empty() ? std::string("chat") : current_thread_id_) + "-" + std::to_string(index);
+    operation.entity_type = "feedback";
+    operation.name = shortened(reason, 80);
+    operation.source = "run:" + (session_id_.empty() ? current_thread_id_ : session_id_);
+    operation.confidence = 1.0;
+    operation.properties = {{"rating", "not helpful"}, {"reason", reason},
+                            {"task", shortened(turn_prompt(index), 400)}, {"answer", shortened(turn_answer(index), 600)}};
+    try {
+        KnowledgeGraph::validate(operation);
+        workspace_.knowledge().stage(operation);
+        if (proposal_) {
+            auto& graph = proposal_->graph;
+            graph.erase(std::remove_if(graph.begin(), graph.end(), [&](const auto& item) { return item.id == operation.id; }), graph.end());
+            graph.push_back(operation);
+        } else {
+            proposal_ = workspace_.validate_proposal("Feedback on an answer", {}, {operation});
+        }
+        refresh_proposal_bar();
+        update_run_close_actions();
+        refresh_knowledge_empty();
+        set_status("Feedback added to the knowledge proposal · accept it in Review to keep it");
+    } catch (const std::exception& error) {
+        set_status(std::string("Feedback could not be staged · ") + error.what());
+    }
+    save_thread();
+    Rtext_input_set_text(found->second.reason, "");
+    Rwidget_set_visibility(found->second.feedback, R_COLLAPSED);
+    refresh_turn_rating(index);
+}
+
+// A fork is a new chat holding the conversation up to this turn. It starts a fresh agent session,
+// and its first run is given that conversation as context (see start_run).
+void App::fork_thread_at(size_t index) {
+    if (index >= thread_messages_.size() || !thread_messages_[index].has_close) return;
+    if (lead_process_->running() || wiki_process_->running()) {
+        set_status("Finish the current run before forking this chat");
+        return;
+    }
+    std::vector<ThreadMessage> messages(thread_messages_.begin(), thread_messages_.begin() + static_cast<long>(index) + 1);
+    const auto end = thread_messages_[index].close.transcript_end;
+    auto transcript = end > 0 && end <= transcript_text_.size() ? transcript_text_.substr(0, end) : transcript_text_;
+    const auto title = shortened((run_title_.empty() ? std::string("Conversation") : run_title_) + " · fork", 48);
+    save_thread();
+    ConversationThread fork;
+    static int sequence = 0;
+    fork.id = "thread-" + std::to_string(std::time(nullptr)) + "-fork" + std::to_string(++sequence);
+    fork.title = title;
+    fork.transcript = std::move(transcript);
+    fork.harness = harness_;
+    fork.agent = lead_agent_;
+    fork.updated_at = std::time(nullptr);
+    fork.messages = std::move(messages);
+    fork.last_run_close = fork.messages.back().close;
+    fork.has_last_run_close = true;
+    thread_store_.upsert(std::move(fork));
+    thread_store_.save();
+    const auto id_copy = thread_store_.threads().front().id;
+    open_thread(id_copy);
+    set_status("Forked into a new chat · the next prompt starts a fresh session with this conversation as context");
+}
+
+void App::quote_turn(size_t index) {
+    auto answer = turn_answer(index);
+    if (answer.empty()) return;
+    if (answer.size() > 1200) answer = answer.substr(0, 1200) + "…";
+    std::string quoted;
+    std::istringstream lines(answer);
+    std::string line;
+    while (std::getline(lines, line)) quoted += "> " + line + "\n";
+    const auto composer = id("composer");
+    std::string text = Rtext_editor_get_text(composer) ? Rtext_editor_get_text(composer) : "";
+    text = trimmed(text);
+    text = (text.empty() ? "" : text + "\n\n") + quoted + "\n";
+    Rtext_editor_set_text(composer, text.c_str());
+    set_active_view(id("center.tabs"), 0);
+    Rwidget_focus(composer);
+    set_status("Quoted in the composer");
+}
+
+void App::save_turn_as_note(size_t index) {
+    const auto answer = turn_answer(index);
+    if (answer.empty() || !flush_autosave()) return;
+    try {
+        auto base = conversation_title(turn_prompt(index));
+        for (auto& c : base) if (c == '/' || c == '\\' || c == ':') c = '-';
+        base = trimmed(shortened(base, 60));
+        if (base.empty()) base = "Answer";
+        std::string title = base;
+        int suffix = 2;
+        while (std::filesystem::exists(workspace_.wiki_root() / (title + ".md"))) title = base + " " + std::to_string(suffix++);
+        auto note = workspace_.create_note(title);
+        std::string content = "# " + title + "\n\n" + answer + "\n";
+        if (index < thread_messages_.size() && !thread_messages_[index].close.team_note.empty()) {
+            content += "\n## For the team\n\n" + thread_messages_[index].close.team_note + "\n";
+        }
+        workspace_.save_note(note, content);
+        notes_ = workspace_.wiki_notes();
+        refresh_lists();
+        set_status("Saved as " + note.path.filename().string() + " · open it in Knowledge > Wiki");
+    } catch (const std::exception& error) {
+        set_status(std::string("The note could not be saved · ") + error.what());
+    }
 }
 
 void App::update_queue() {
@@ -4554,6 +5129,7 @@ void App::update_run_usage(const ClaudeEvent* event, bool accumulate) {
         run_cost_usd_ = -1.0;
         run_input_tokens_ = 0;
         run_output_tokens_ = 0;
+        run_cache_tokens_ = 0;
         run_usage_reported_ = false;
         run_receipt_active_ = false;
         run_receipt_unrecorded_ = false;
@@ -4566,10 +5142,12 @@ void App::update_run_usage(const ClaudeEvent* event, bool accumulate) {
             if (event->cost_usd >= 0.0) run_cost_usd_ = run_cost_usd_ >= 0.0 ? run_cost_usd_ + event->cost_usd : event->cost_usd;
             run_input_tokens_ += event->input_tokens;
             run_output_tokens_ += event->output_tokens;
+            run_cache_tokens_ += event->cache_tokens;
         } else {
             run_cost_usd_ = event->cost_usd;
             run_input_tokens_ = event->input_tokens;
             run_output_tokens_ = event->output_tokens;
+            run_cache_tokens_ = event->cache_tokens;
         }
         run_usage_reported_ = true;
     }
@@ -4707,6 +5285,9 @@ void App::start_run() {
     if (thread_messages_.empty()) clear_transcript();
     add_message("YOU", displayed_prompt, true, image_paths, image_numbers);
     Rwindow_close_popups(window_);
+    // A forked or compacted chat has a conversation but no agent session to resume: its first run is
+    // given the conversation so far, so the fresh session starts where the chat left off.
+    const auto prior_conversation = session_id_.empty() ? transcript_text_ : std::string{};
     transcript_text_ += "\n\nUSER:\n" + prompt;
     for (const auto& image : attached) transcript_text_ += "\n" + image_token(image.number) + ": " + image.path.string();
     thread_messages_.push_back({"YOU", displayed_prompt, true, image_paths, image_numbers});
@@ -4752,6 +5333,7 @@ void App::start_run() {
     run_cost_usd_ = -1.0;
     run_input_tokens_ = 0;
     run_output_tokens_ = 0;
+    reset_turn_record();
     run_usage_reported_ = false;
     run_receipt_unrecorded_ = false;
     run_receipt_active_ = true;
@@ -4793,6 +5375,15 @@ void App::start_run() {
         }
         if (const auto knowledge = workspace_.knowledge_context(prompt, vector_recall_); !knowledge.empty()) {
             options.prompt += "\nRELEVANT GRAPH CONTEXT (with provenance and inference):\n" + knowledge;
+        }
+        // Stellar splits this section off the answer and shows it under the turn (take_team_note).
+        options.prompt +=
+            "\nEnd your final message with a paragraph on its own line that starts with `For the team:` followed by two or three plain sentences, in the user's language, for teammates who were not watching: what the human orchestrator asked for and where (workspace, files, branch), and what you did and verified. Do not repeat this section anywhere else.\n";
+        if (!prior_conversation.empty()) {
+            constexpr size_t limit = 24000;
+            const auto start = prior_conversation.size() > limit ? prior_conversation.size() - limit : 0;
+            options.prompt += "\nCONVERSATION SO FAR (this chat continues in a new agent session):\n" +
+                std::string(start > 0 ? "…" : "") + prior_conversation.substr(start) + "\n";
         }
         options.prompt += "\nUSER TASK:\n" + prompt;
     }
@@ -5049,13 +5640,17 @@ void App::handle_lead_event(const ClaudeEvent& event) {
     case EventKind::AssistantMessage:
         dismiss_pending();
         if (!event.parent_tool_id.empty()) break;
+    {
+        auto answer = event.text;
+        if (auto note = take_team_note(answer); !note.empty()) run_team_note_ = note;
         if (saw_delta_ && current_message_ != R_INVALID_ID) {
-            Rlabel_set_text(current_message_, event.text.c_str());
+            Rlabel_set_text(current_message_, answer.c_str());
         } else {
-            add_message("ORCHESTRATOR", event.text);
+            add_message("ORCHESTRATOR", answer);
         }
         transcript_text_ += "\n\nASSISTANT:\n" + event.text;
-        thread_messages_.push_back({"ORCHESTRATOR", event.text, false});
+        thread_messages_.push_back({"ORCHESTRATOR", answer, false});
+    }
         save_thread();
         reveal_streaming_copy();
         current_message_ = R_INVALID_ID;
@@ -5094,6 +5689,10 @@ void App::handle_lead_event(const ClaudeEvent& event) {
         dismiss_pending();
         if (saw_delta_ && current_message_ != R_INVALID_ID) {
             transcript_text_ += "\n\nASSISTANT:\n" + current_text_;
+            if (auto note = take_team_note(current_text_); !note.empty()) {
+                run_team_note_ = note;
+                Rlabel_set_text(current_message_, current_text_.c_str());
+            }
             thread_messages_.push_back({"ORCHESTRATOR", current_text_, false});
             reveal_streaming_copy();
             current_message_ = R_INVALID_ID;
@@ -5792,6 +6391,17 @@ void App::finish_checkpoint(const std::string& status) {
         active_checks_.clear();
         last_finished_checkpoint_id_ = checkpoint.id;
         run_changed_files_ = checkpoint.changes.size();
+        run_turn_files_.clear();
+        for (const auto& change : checkpoint.changes) {
+            TurnFile file;
+            file.path = change.path;
+            file.kind = change.kind == CheckpointChangeKind::Added ? 'A' : change.kind == CheckpointChangeKind::Deleted ? 'D' : 'M';
+            try {
+                count_turn_diff(checkpoint_store_.diff(checkpoint.id, change.path), file.added, file.removed);
+            } catch (const std::exception&) {
+            }
+            run_turn_files_.push_back(std::move(file));
+        }
         refresh_checkpoint_history(checkpoint.changes.empty() && checkpoint.checks.empty() ? selected_checkpoint_id_ : checkpoint.id);
         const auto failed = std::count_if(checkpoint.checks.begin(), checkpoint.checks.end(), [](const auto& check) {
             return check.status == VerificationStatus::Failed;
@@ -6473,7 +7083,8 @@ void App::attach_run(DetachedRun& run) {
     run_title_ = run.title;
     thread_messages_ = run.messages;
     clear_transcript();
-    for (const auto& message : thread_messages_) add_message(message.role, message.text, message.user, message.images, message.image_numbers);
+    latest_close_index_ = static_cast<size_t>(-1);
+    render_thread_messages(nullptr);
     transcript_follow_frames_ = 3;
     Rlabel_set_text(id("run.title"), shortened(run_title_, 36).c_str());
     Rwidget_set_tooltip(id("run.title"), run_title_.c_str());
@@ -6508,6 +7119,7 @@ void App::attach_run(DetachedRun& run) {
     run_cost_usd_ = -1.0;
     run_input_tokens_ = 0;
     run_output_tokens_ = 0;
+    reset_turn_record();
     run_usage_reported_ = false;
     run_receipt_unrecorded_ = false;
     run_receipt_active_ = true;

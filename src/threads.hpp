@@ -9,16 +9,24 @@
 
 namespace stellar {
 
-struct ThreadMessage {
-    std::string role;
-    std::string text;
-    bool user = false;
-    // Absolute paths of the images sent with a user message, in the order of their [Image #N] numbers.
-    std::vector<std::string> images;
-    std::vector<int> image_numbers;
+
+// A file a run changed, with its added and removed line counts.
+struct TurnFile {
+    std::string path;
+    char kind = 'M';    // A added, M modified, D deleted
+    int added = 0;
+    int removed = 0;
 };
 
-// Figures for the closing line of this chat's last finished or stopped run.
+// A commit a run made in the workspace repository.
+struct TurnCommit {
+    std::string sha;
+    std::string subject;
+    int added = 0;
+    int removed = 0;
+};
+
+// Figures for the closing line of a finished or stopped run.
 struct ThreadRunClose {
     bool stopped = false;
     double elapsed_seconds = 0.0;
@@ -30,6 +38,25 @@ struct ThreadRunClose {
     int input_tokens = 0;
     int output_tokens = 0;
     std::string checkpoint_id;
+    int cache_tokens = 0;   // input tokens read from the prompt cache, a part of input_tokens
+    std::vector<TurnFile> files;
+    std::vector<TurnCommit> commits;
+    std::string team_note;  // the agent's own summary for the team, split off its answer
+    int rating = 0;         // 1 helpful, -1 not helpful, 0 not rated
+    std::string feedback;   // why it was not helpful
+    size_t transcript_end = 0; // length of the chat transcript when this run ended, for forking
+};
+
+struct ThreadMessage {
+    std::string role;
+    std::string text;
+    bool user = false;
+    // Absolute paths of the images sent with a user message, in the order of their [Image #N] numbers.
+    std::vector<std::string> images;
+    std::vector<int> image_numbers;
+    // A "RUN CLOSE" entry closes a run: its figures, changes and the team note.
+    bool has_close = false;
+    ThreadRunClose close;
 };
 
 struct ConversationThread {
@@ -48,6 +75,11 @@ struct ConversationThread {
     bool has_last_run_close = false;
     std::string last_run_error; // set when failed is true and the run ended with an error message
 };
+
+// The lead ends its last message with "For the team: …", a summary for teammates who were not
+// watching. Removes that section from `text` and returns it; returns "" and leaves `text` alone
+// when there is none.
+std::string split_team_note(std::string& text);
 
 class ThreadStore {
 public:

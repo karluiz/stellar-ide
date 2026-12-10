@@ -45,6 +45,7 @@ struct ClaudeEvent {
     double cost_usd = -1.0;
     std::uint64_t input_tokens = 0;
     std::uint64_t output_tokens = 0;
+    std::uint64_t cache_tokens = 0; // read from the prompt cache; already counted in input_tokens
     bool has_usage = false;
 };
 

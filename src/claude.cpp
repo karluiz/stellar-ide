@@ -62,6 +62,7 @@ void apply_usage(ClaudeEvent& event, const json& input) {
     event.input_tokens = token_at(usage, "input_tokens") + token_at(usage, "cache_creation_input_tokens") +
         token_at(usage, "cache_read_input_tokens");
     event.output_tokens = token_at(usage, "output_tokens");
+    event.cache_tokens = token_at(usage, "cache_read_input_tokens");
     event.has_usage = true;
 }
 

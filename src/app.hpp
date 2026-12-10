@@ -237,7 +237,40 @@ private:
     void update_run_close_actions();
     void retire_run_close();
     void capture_thread_run_close();
-    void restore_thread_run_close(const ThreadRunClose& close);
+    void restore_thread_run_close(const ThreadRunClose& close, size_t index);
+    // One finished run in the transcript: its changes card, team note and footer.
+    struct TurnWidgets {
+        Rid up = R_INVALID_ID, down = R_INVALID_ID;
+        Rid figures = R_INVALID_ID, failed = R_INVALID_ID, cost = R_INVALID_ID;
+        Rid input = R_INVALID_ID, output = R_INVALID_ID, cache = R_INVALID_ID;
+        Rid feedback = R_INVALID_ID, reason = R_INVALID_ID;
+    };
+    TurnWidgets latest_turn_;
+    std::map<size_t, TurnWidgets> turn_widgets_;   // by the index of the turn's RUN CLOSE message
+    std::vector<std::pair<Rid, int>> turn_coloured_labels_;
+    size_t latest_close_index_ = static_cast<size_t>(-1);
+    std::vector<TurnFile> run_turn_files_;
+    std::vector<TurnCommit> run_turn_commits_;
+    std::string run_team_note_;
+    std::string run_git_head_;
+    static std::string take_team_note(std::string& text);
+    void reset_turn_record();
+    void collect_turn_commits();
+    ThreadRunClose live_run_close() const;
+    size_t upsert_run_close_message(const ThreadRunClose& close);
+    void render_run_close(const ThreadRunClose& close, size_t index, bool latest);
+    void render_thread_messages(const ConversationThread* thread);
+    void apply_turn_figures(const TurnWidgets& widgets, const ThreadRunClose& close);
+    Rid add_turn_icon_button(Rid parent, const char* icon, const char* tooltip, size_t index, void (*clicked)(Rid, void*));
+    void colour_turn_label(Rid label, int role);
+    std::string turn_answer(size_t index) const;
+    std::string turn_prompt(size_t index) const;
+    void refresh_turn_rating(size_t index);
+    void rate_turn(size_t index, int rating);
+    void send_turn_feedback(size_t index);
+    void fork_thread_at(size_t index);
+    void quote_turn(size_t index);
+    void save_turn_as_note(size_t index);
     std::optional<ThreadRunClose> stored_run_close_;
     bool run_close_from_storage_ = false;
     std::string thread_run_error_;
@@ -390,6 +423,7 @@ private:
     double run_cost_usd_ = -1.0;
     std::uint64_t run_input_tokens_ = 0;
     std::uint64_t run_output_tokens_ = 0;
+    std::uint64_t run_cache_tokens_ = 0;
     bool run_usage_reported_ = false;
     bool run_receipt_unrecorded_ = false;
     bool run_receipt_active_ = false;

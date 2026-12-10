@@ -252,7 +252,12 @@ Navigation, conversation, and live delegation share one working screen without e
 - Forest-black structural planes with soft-white reading text and ocean-and-forest activity accents.
 - Compact Roboto interface type, 14px transcript copy, and Roboto Mono for paths, code, and review data.
 - A unified 60px header, one plain-language left navigation, a central task switcher, and a contextual right inspector that starts folded.
-- An 860px-centered transcript and floating composer, compact user bubbles, and plain lead messages. The lead agent's name above its message is a quiet muted byline, not accent. The run close line rounds cost to cents (`<$0.01` below half a cent) and keeps the exact cost and token counts in its tooltip.
+- An 860px-centered transcript and floating composer, compact user bubbles, and plain lead messages. The lead agent's name above its message is a quiet muted byline, not accent. Every finished run closes with its turn, saved with the chat so earlier turns keep theirs:
+  - a changes card, folded like Work activity, titled "N files changed this turn · M commits", with the total +added −removed in Success and Danger and a flat Review; inside, each commit (short sha, subject, counts) and each file (A/M/D, name, muted folder, counts). It opens by itself when it lists six rows or fewer;
+  - "↳ For the team", the agent's own two or three sentences on what the human orchestrator asked, where, and what was done. The lead is asked to end with a `For the team:` paragraph and Stellar splits it off the answer;
+  - one quiet footer: helpful / not helpful, the time, steps, failures and cost in cents (exact in the tooltip), then input, output and cached tokens with small glyphs, only as the harness reported them; on the right, Copy, Fork a new chat from here, Quote in the composer and Save as a wiki note, all 15px glyphs in 28px flat buttons at 62% opacity. The answer's own copy button moves into this footer.
+  - Not helpful asks why in a line under the footer; Remember stages that reason as a `feedback` memory in the knowledge proposal, to be reviewed like any other.
+  - A fork is a new chat holding the conversation up to that turn; its first run starts a fresh agent session given the conversation so far.
 - An empty Memory Universe shows only its canvas message: no zero counts, no Fit universe and no navigation hints until there is something to frame.
 - Rounded content-bearing tools against square structural regions and one-pixel gray rules.
 - Five Interstellar appearance families with fifteen Dark, Light, and Glass variants, native frosted and tinted materials, independent zoom controls, and system reduced-motion support.

@@ -5,8 +5,108 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <string_view>
 
 namespace stellar {
+
+namespace {
+
+nlohmann::json run_close_to_json(const ThreadRunClose& close) {
+    nlohmann::json value = {
+        {"stopped", close.stopped}, {"elapsed_seconds", close.elapsed_seconds}, {"steps", close.steps},
+        {"changed_files", close.changed_files}, {"failed_steps", close.failed_steps},
+        {"usage_reported", close.usage_reported}, {"cost_usd", close.cost_usd},
+        {"input_tokens", close.input_tokens}, {"output_tokens", close.output_tokens},
+        {"checkpoint_id", close.checkpoint_id}
+    };
+    if (close.cache_tokens > 0) value["cache_tokens"] = close.cache_tokens;
+    for (const auto& file : close.files) {
+        value["files"].push_back({{"path", file.path}, {"kind", std::string(1, file.kind)},
+                                  {"added", file.added}, {"removed", file.removed}});
+    }
+    for (const auto& commit : close.commits) {
+        value["commits"].push_back({{"sha", commit.sha}, {"subject", commit.subject},
+                                    {"added", commit.added}, {"removed", commit.removed}});
+    }
+    if (!close.team_note.empty()) value["team_note"] = close.team_note;
+    if (close.rating != 0) value["rating"] = close.rating;
+    if (!close.feedback.empty()) value["feedback"] = close.feedback;
+    if (close.transcript_end > 0) value["transcript_end"] = close.transcript_end;
+    return value;
+}
+
+ThreadRunClose run_close_from_json(const nlohmann::json& value) {
+    ThreadRunClose close;
+    close.stopped = value.value("stopped", false);
+    close.elapsed_seconds = value.value("elapsed_seconds", 0.0);
+    close.steps = value.value("steps", 0);
+    close.changed_files = value.value("changed_files", 0);
+    close.failed_steps = value.value("failed_steps", 0);
+    close.usage_reported = value.value("usage_reported", false);
+    close.cost_usd = value.value("cost_usd", -1.0);
+    close.input_tokens = value.value("input_tokens", 0);
+    close.output_tokens = value.value("output_tokens", 0);
+    close.cache_tokens = value.value("cache_tokens", 0);
+    close.checkpoint_id = value.value("checkpoint_id", "");
+    if (value.contains("files") && value["files"].is_array()) {
+        for (const auto& item : value["files"]) {
+            if (!item.is_object()) continue;
+            TurnFile file;
+            file.path = item.value("path", "");
+            const auto kind = item.value("kind", "M");
+            file.kind = kind.empty() ? 'M' : kind.front();
+            file.added = item.value("added", 0);
+            file.removed = item.value("removed", 0);
+            if (!file.path.empty()) close.files.push_back(std::move(file));
+        }
+    }
+    if (value.contains("commits") && value["commits"].is_array()) {
+        for (const auto& item : value["commits"]) {
+            if (!item.is_object()) continue;
+            TurnCommit commit;
+            commit.sha = item.value("sha", "");
+            commit.subject = item.value("subject", "");
+            commit.added = item.value("added", 0);
+            commit.removed = item.value("removed", 0);
+            if (!commit.sha.empty()) close.commits.push_back(std::move(commit));
+        }
+    }
+    close.team_note = value.value("team_note", "");
+    close.rating = value.value("rating", 0);
+    close.feedback = value.value("feedback", "");
+    close.transcript_end = value.value("transcript_end", size_t{0});
+    return close;
+}
+
+std::string trimmed(const std::string& text) {
+    const auto first = text.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) return {};
+    const auto last = text.find_last_not_of(" \t\r\n");
+    return text.substr(first, last - first + 1);
+}
+
+} // namespace
+
+std::string split_team_note(std::string& text) {
+    const auto at = text.rfind("For the team");
+    if (at == std::string::npos) return {};
+    size_t start = at;
+    while (start > 0 && (text[start - 1] == '*' || text[start - 1] == '_' || text[start - 1] == '#' || text[start - 1] == ' ')) --start;
+    if (start > 0 && text[start - 1] != '\n') return {};
+    size_t after = at + std::string_view("For the team").size();
+    bool colon = false;
+    while (after < text.size() && (text[after] == '*' || text[after] == '_' || text[after] == ':' || text[after] == ' ')) {
+        colon = colon || text[after] == ':';
+        ++after;
+    }
+    if (!colon) return {};
+    auto note = trimmed(text.substr(after));
+    if (note.empty()) return {};
+    auto answer = trimmed(text.substr(0, start));
+    if (answer.size() >= 3 && answer.compare(answer.size() - 3, 3, "---") == 0) answer = trimmed(answer.substr(0, answer.size() - 3));
+    text = answer;
+    return note;
+}
 
 ThreadStore::ThreadStore(std::filesystem::path workspace)
     : path_(std::move(workspace) / ".stellar" / "threads.json") {}
@@ -29,18 +129,8 @@ void ThreadStore::load() {
         thread.failed = item.value("failed", false);
         thread.last_run_error = item.value("last_run_error", "");
         if (item.contains("last_run_close") && item["last_run_close"].is_object()) {
-            const auto& close = item["last_run_close"];
             thread.has_last_run_close = true;
-            thread.last_run_close.stopped = close.value("stopped", false);
-            thread.last_run_close.elapsed_seconds = close.value("elapsed_seconds", 0.0);
-            thread.last_run_close.steps = close.value("steps", 0);
-            thread.last_run_close.changed_files = close.value("changed_files", 0);
-            thread.last_run_close.failed_steps = close.value("failed_steps", 0);
-            thread.last_run_close.usage_reported = close.value("usage_reported", false);
-            thread.last_run_close.cost_usd = close.value("cost_usd", -1.0);
-            thread.last_run_close.input_tokens = close.value("input_tokens", 0);
-            thread.last_run_close.output_tokens = close.value("output_tokens", 0);
-            thread.last_run_close.checkpoint_id = close.value("checkpoint_id", "");
+            thread.last_run_close = run_close_from_json(item["last_run_close"]);
         }
         for (const auto& message : item.at("messages")) {
             ThreadMessage entry{message.at("role"), message.at("text"), message.value("user", false), {}, {}};
@@ -50,6 +140,10 @@ void ThreadStore::load() {
                     entry.images.push_back(image["path"].get<std::string>());
                     entry.image_numbers.push_back(image.value("number", static_cast<int>(entry.images.size())));
                 }
+            }
+            if (message.contains("close") && message["close"].is_object()) {
+                entry.has_close = true;
+                entry.close = run_close_from_json(message["close"]);
             }
             thread.messages.push_back(std::move(entry));
         }
@@ -76,18 +170,10 @@ void ThreadStore::save() const {
                 entry["images"].push_back({{"path", message.images[index]},
                     {"number", index < message.image_numbers.size() ? message.image_numbers[index] : static_cast<int>(index) + 1}});
             }
+            if (message.has_close) entry["close"] = run_close_to_json(message.close);
             item["messages"].push_back(std::move(entry));
         }
-        if (thread.has_last_run_close) {
-            const auto& close = thread.last_run_close;
-            item["last_run_close"] = {
-                {"stopped", close.stopped}, {"elapsed_seconds", close.elapsed_seconds}, {"steps", close.steps},
-                {"changed_files", close.changed_files}, {"failed_steps", close.failed_steps},
-                {"usage_reported", close.usage_reported}, {"cost_usd", close.cost_usd},
-                {"input_tokens", close.input_tokens}, {"output_tokens", close.output_tokens},
-                {"checkpoint_id", close.checkpoint_id}
-            };
-        }
+        if (thread.has_last_run_close) item["last_run_close"] = run_close_to_json(thread.last_run_close);
         if (!thread.last_run_error.empty()) item["last_run_error"] = thread.last_run_error;
         data["threads"].push_back(std::move(item));
     }

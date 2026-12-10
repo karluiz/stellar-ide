@@ -725,6 +725,43 @@ void thread_run_close_tests() {
            restored->last_run_close.output_tokens == 80 && restored->last_run_close.checkpoint_id == "checkpoint-1",
            "last run close fields did not round-trip");
 
+    stellar::ConversationThread turns;
+    turns.id = "turns";
+    turns.title = "Two turns";
+    stellar::ThreadMessage close{"RUN CLOSE", "", false, {}, {}};
+    close.has_close = true;
+    close.close.cache_tokens = 900;
+    close.close.files = {{"src/a.cpp", 'A', 27, 0}, {"docs/b.md", 'M', 3, 120}};
+    close.close.commits = {{"179024c", "Publish the pilot", 27, 120}};
+    close.close.team_note = "Built the pilot for Linux.";
+    close.close.rating = -1;
+    close.close.feedback = "It skipped the tests";
+    close.close.transcript_end = 42;
+    turns.messages = {{"YOU", "go", true}, {"ORCHESTRATOR", "done", false}, close};
+    loaded.upsert(turns);
+    loaded.save();
+    stellar::ThreadStore turns_loaded(root);
+    turns_loaded.load();
+    const auto& turn = turns_loaded.find("turns")->messages.back();
+    expect(turn.has_close && turn.close.cache_tokens == 900 && turn.close.files.size() == 2 &&
+           turn.close.files[0].kind == 'A' && turn.close.files[1].removed == 120 &&
+           turn.close.commits.size() == 1 && turn.close.commits[0].sha == "179024c" &&
+           turn.close.team_note == "Built the pilot for Linux." && turn.close.rating == -1 &&
+           turn.close.feedback == "It skipped the tests" && turn.close.transcript_end == 42 &&
+           !turns_loaded.find("turns")->messages.front().has_close,
+           "a turn's close did not round-trip");
+
+    {
+        std::string answer = "Done.\n\nFor the team: Built it and ran the tests.";
+        expect(stellar::split_team_note(answer) == "Built it and ran the tests." && answer == "Done.", "plain team note");
+        answer = "Done.\n\n---\n**For the team:** Shipped.\n";
+        expect(stellar::split_team_note(answer) == "Shipped." && answer == "Done.", "bold team note after a rule");
+        answer = "I wrote For the team: nothing here";
+        expect(stellar::split_team_note(answer).empty() && answer == "I wrote For the team: nothing here", "inline mention is not a note");
+        answer = "No note at all";
+        expect(stellar::split_team_note(answer).empty(), "no team note");
+    }
+
     stellar::ConversationThread failed;
     failed.id = "fail";
     failed.failed = true;
