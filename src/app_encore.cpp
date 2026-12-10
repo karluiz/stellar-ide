@@ -1046,6 +1046,10 @@ void App::pump_encore() {
         --encore_live_frames_;
         transcript_follow_frames_ = 0;
         encore_scroll_to(id("transcript.scroll"), encore_live_offset_);
+        // A chat opened mid-passage is not following its end; one opened at the end is.
+        transcript_following_ = encore_live_offset_ < 0.0f;
+        float x = 0.0f;
+        Rscroll_box_get_offset(id("transcript.scroll"), &x, &transcript_followed_offset_);
         Rwindow_request_redraw(window_);
         if (encore_live_frames_ == 0) {
             encore_live_offset_ = -1.0f;

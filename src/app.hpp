@@ -239,6 +239,9 @@ private:
     void update_run_close_figures();
     void update_run_close_actions();
     void retire_run_close();
+    void follow_transcript(bool always);
+    float transcript_followed_offset_ = -1.0f;   // where Stellar last put the chat at its end
+    bool transcript_following_ = true;           // the reader is at the end and new content keeps it there
     void capture_thread_run_close();
     void restore_thread_run_close(const ThreadRunClose& close, size_t index);
     // One finished run in the transcript: its changes card, team note and footer.

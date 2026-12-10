@@ -1204,6 +1204,8 @@ std::vector<App::ImageAttachment> App::sent_images(bool tesseract, const std::st
 
 void App::clear_transcript() {
     Rwidget_clear_children(id("transcript"));
+    transcript_following_ = true;
+    transcript_followed_offset_ = -1.0f;
     turn_widgets_.clear();
     turn_coloured_labels_.clear();
     latest_turn_ = {};
@@ -3801,7 +3803,8 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
     }
     Rwidget_set_transition(card, R_TRANSITION_FADE, 0.0f);
     Rwidget_add_child(id("transcript"), card);
-    Rscroll_box_scroll_to_end(id("transcript.scroll"));
+    // What the person sends always shows; anything else only follows a reader who is at the end.
+    follow_transcript(user);
     return body;
 }
 
@@ -3907,7 +3910,7 @@ void App::add_tool_activity(const ClaudeEvent& event) {
         // Screenshots of the steps need the panel open (STELLAR_IDE_EXPAND_ACTIVITY, see PRODUCT.md).
         Rexpander_set_expanded(activity_expander_, std::getenv("STELLAR_IDE_EXPAND_ACTIVITY") ? R_TRUE : R_FALSE);
         Rpanel_set_spacing(activity_rows_, 2);
-        Rscroll_box_scroll_to_end(id("transcript.scroll"));
+        follow_transcript(false);
     }
     auto detail = event.detail;
     const auto root = workspace_.root().string();
@@ -4218,7 +4221,7 @@ void App::add_run_close(bool stopped) {
     render_run_close(close, index, true);
     update_run_close_figures();
     update_run_close_actions();
-    Rscroll_box_scroll_to_end(id("transcript.scroll"));
+    follow_transcript(false);
 }
 
 Rid App::add_turn_icon_button(Rid parent, const char* icon, const char* tooltip, size_t index,
@@ -4638,6 +4641,14 @@ void App::render_thread_messages(const ConversationThread* thread) {
 
 // The figures of an earlier run stay true and stay in the transcript. Its buttons would open the
 // newest checkpoint and proposal, not that run's, so they go when the next run starts.
+// Keeps the newest entry in view while the reader is at the end of the chat (or always, for what
+// they send). A reader who scrolled up to read stays where they are while the agent writes.
+// The end is reached in update_reading_column, once the new content is measured.
+void App::follow_transcript(bool always) {
+    if (always) transcript_following_ = true;
+    if (transcript_following_) transcript_follow_frames_ = std::max(transcript_follow_frames_, 2);
+}
+
 void App::retire_run_close() {
     for (const auto button : {run_close_changes_, run_close_knowledge_}) {
         if (Rwidget_is_valid(button)) Rwidget_set_visibility(button, R_COLLAPSED);
@@ -5738,7 +5749,7 @@ void App::handle_lead_event(const ClaudeEvent& event) {
         Rlabel_set_text(current_message_, current_text_.c_str());
         set_current_action("Writing the response");
         set_status(std::string(harness_name()) + " is responding…");
-        Rscroll_box_scroll_to_end(id("transcript.scroll"));
+        follow_transcript(false);
         break;
     case EventKind::AssistantMessage:
         dismiss_pending();
@@ -6469,12 +6480,31 @@ void App::update_reading_column() {
         Rslot_set_padding(id("composer.row"), side, 0.0f, side, 16.0f);
         // Re-wrapping changes every message height. Keep following the newest entry while a reply
         // streams or a restore is still settling; otherwise leave the reader's position alone.
-        if (transcript_follow_frames_ > 0 || lead_process_->running()) transcript_follow_frames_ = 3;
+        if (transcript_follow_frames_ > 0) transcript_follow_frames_ = 3;
+        else if (lead_process_->running()) follow_transcript(false);
+    }
+    // A reader who scrolled up since Stellar last put the chat at its end stops following it until
+    // they come back down; content growing under them does not move them.
+    {
+        const auto scroll = id("transcript.scroll");
+        float ox = 0.0f, oy = 0.0f;
+        Rscroll_box_get_offset(scroll, &ox, &oy);
+        // At the end, the toolkit may clamp the offset when the view is resized: that is still the end.
+        if (transcript_following_ && encore_scroll_state(scroll) < 0.0f) transcript_followed_offset_ = oy;
+        if (transcript_following_ && transcript_followed_offset_ >= 0.0f && oy < transcript_followed_offset_ - 1.0f &&
+            encore_scroll_state(scroll) >= 0.0f) {
+            transcript_following_ = false;
+            transcript_follow_frames_ = 0;
+        } else if (!transcript_following_ && encore_scroll_state(scroll) < 0.0f) {
+            transcript_following_ = true;
+        }
     }
     // The opening screen covers the workspace; settle the scroll position once it is visible.
     if (transcript_follow_frames_ > 0 && width > 0.0f && !splash_.active()) {
         --transcript_follow_frames_;
         Rscroll_box_scroll_to_end(id("transcript.scroll"));
+        float x = 0.0f;
+        Rscroll_box_get_offset(id("transcript.scroll"), &x, &transcript_followed_offset_);
         Rwindow_request_redraw(window_);
     }
 }
