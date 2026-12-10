@@ -182,7 +182,9 @@ const std::vector<ShortcutDefinition>& shortcut_definitions() {
         {"memory.open", "Ctrl+M"}, {"theme.browser", "Ctrl+Shift+T"}, {"sidebar.left", "Ctrl+B"},
         {"sidebar.right", "Ctrl+Shift+B"}, {"settings.toggle", "Ctrl+,"},
         {"workspace.open", "Ctrl+T"}, {"workspace.close", "Ctrl+Shift+W"},
-        {"workspace.next", "Ctrl+Tab"}, {"workspace.previous", "Ctrl+Shift+Tab"}
+        {"workspace.next", "Ctrl+Tab"}, {"workspace.previous", "Ctrl+Shift+Tab"},
+        {"encore.toggle", "Ctrl+Alt+E"}, {"encore.rename", "F2"},
+        {"encore.focus.1", "Alt+1"}, {"encore.focus.2", "Alt+2"}, {"encore.focus.3", "Alt+3"}, {"encore.focus.4", "Alt+4"}
     };
     return definitions;
 }
@@ -466,6 +468,7 @@ App::~App() {
     wiki_process_->stop();
     for (auto& run : detached_runs_) finalize_detached_run(*run);
     detached_runs_.clear();
+    finalize_encore_runs({});
     for (auto& textures : image_strip_textures_) for (const auto texture : textures) if (Rtexture_is_valid(texture)) Rtexture_destroy(texture);
     for (const auto texture : transcript_textures_) if (Rtexture_is_valid(texture)) Rtexture_destroy(texture);
     if (Rtexture_is_valid(folder_icon_)) Rtexture_destroy(folder_icon_);
@@ -507,7 +510,9 @@ bool App::create() {
         "endurance.open", "endurance.yaml.show", "endurance.step.first", "endurance.workflow", "endurance.new", "endurance.duplicate", "endurance.validate", "endurance.run", "endurance.view",
         "endurance.recurrence.toggle", "endurance.schedule.enabled", "endurance.schedule.frequency", "endurance.schedule.save",
         "endurance.graph.fit", "endurance.graph.layout", "endurance.step.add", "endurance.step.duplicate", "endurance.step.delete", "endurance.step.changed",
-        "endurance.run.open", "endurance.run.select", "endurance.run.stop", "endurance.run.resume", "endurance.approval.accept", "endurance.approval.reject"
+        "endurance.run.open", "endurance.run.select", "endurance.run.stop", "endurance.run.resume", "endurance.approval.accept", "endurance.approval.reject",
+        "encore.toggle", "encore.group.new", "encore.selection.open", "encore.selection.stack", "encore.rename",
+        "encore.focus.1", "encore.focus.2", "encore.focus.3", "encore.focus.4"
     };
     for (const auto* name : actions) Raction_bind(name, action, this);
 
@@ -814,6 +819,7 @@ bool App::create() {
             recover();
             set_status(workspace_summary());
         }
+        load_encore();
     } catch (const std::exception& error) {
         std::fprintf(stderr, "Cannot open workspace: %s\n", error.what());
         set_status(error.what());
@@ -2220,13 +2226,25 @@ void App::refresh_threads() {
         }
         // The title and the chat's state or age; a running or failed chat reads without opening it.
         std::string suffix;
+        const auto* background = encore_run(thread.id);
         if (current && busy) suffix = "running";
+        else if (background && !background->finished) suffix = "running";
+        else if (background) suffix = background->failed ? "failed" : "done";
         else if (current ? last_run_failed_ : thread.failed) suffix = "failed";
         else suffix = relative_age(thread.updated_at);
         const auto open = Rwidget_add_child(line, Rwidget_create(R_WIDGET_BUTTON));
         // The open chat carries a quiet fill and no outline: the destination above keeps the one
         // strong selection in the rail. Rows are rebuilt when the theme changes.
-        Rbutton_set_style(open, current ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
+        const bool selected = thread_selected(thread.id);
+        Rbutton_set_style(open, current || selected ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
+        if (selected && !current) {
+            float fill[4];
+            Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_SELECTION, &fill[0], &fill[1], &fill[2], &fill[3]);
+            Rwidget_set_color(open, R_COLOR_CONTROL, fill[0], fill[1], fill[2], fill[3]);
+            Rwidget_set_color(open, R_COLOR_CONTROL_HOVERED, fill[0], fill[1], fill[2], fill[3]);
+            Rwidget_set_color(open, R_COLOR_CONTROL_BORDER, 0.0f, 0.0f, 0.0f, 0.0f);
+            Rwidget_set_metric(open, R_METRIC_BORDER_WIDTH, 0.0f);
+        }
         if (current) {
             float fill[4];
             Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ROW_HOVERED, &fill[0], &fill[1], &fill[2], &fill[3]);
@@ -2263,11 +2281,17 @@ void App::refresh_threads() {
             if (at < app.thread_rows_.size()) app.pending_thread_open_ = app.thread_rows_[at];
         }, this);
         // A right click anywhere on the row opens the same menu at the pointer.
+        // A left drag takes the chat to Encore; Ctrl+click selects it (thread_row_drag).
         Rwidget_set_event_callback(open, [](Rid button, const REvent* event, void* user) -> int {
             if (event->type == R_EVENT_KEY_DOWN) return thread_row_key(button, event, user);
-            if (event->type != R_EVENT_MOUSE_DOWN || event->button != R_MOUSE_RIGHT) return R_FALSE;
             auto& app = *static_cast<App*>(user);
             const auto at = static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button)));
+            if (event->button != R_MOUSE_RIGHT || event->type != R_EVENT_MOUSE_DOWN) {
+                if (at >= app.thread_rows_.size()) return R_FALSE;
+                const auto& thread = app.thread_rows_[at];
+                const auto* saved = app.thread_store_.find(thread);
+                return app.thread_row_drag(button, event, thread, saved ? saved->title : std::string("Chat"));
+            }
             if (at < app.thread_rows_.size()) {
                 app.pending_thread_menu_ = app.thread_rows_[at];
                 app.thread_menu_at_pointer_ = true;
@@ -2366,6 +2390,17 @@ void App::pump_threads() {
                 });
             }
             if (!show_archived_) {
+                add("Open in Encore", "encore", [](Rid, void* user) {
+                    auto& app = *static_cast<App*>(user);
+                    const auto thread = (app.thread_menu_thread_.clear(), app.thread_menu_target_);
+                    app.encore_pending_.push_back([&app, thread] {
+                        auto* group = app.encore_.active_group();
+                        if (app.encore_.on && group && encore_show(*group, thread)) app.encore_focus(group->focus, -1);
+                        else app.encore_drop(thread, -1);
+                    });
+                });
+            }
+            if (!show_archived_) {
                 add("Rename", "edit", [](Rid, void* user) {
                     auto& app = *static_cast<App*>(user);
                     app.renaming_thread_ = (app.thread_menu_thread_.clear(), app.thread_menu_target_);
@@ -2390,7 +2425,22 @@ void App::pump_threads() {
     if (!pending_thread_open_.empty()) {
         const auto thread_id = std::exchange(pending_thread_open_, {});
         renaming_thread_.clear();
-        open_thread(thread_id);
+        if (!encore_thread_selection_.empty()) {
+            encore_thread_selection_.clear();
+            refresh_thread_selection();
+        }
+        // In Encore a chat opens in the focused place (where it is, if it has one); outside it, a
+        // chat that is working moves to the background instead of blocking the switch.
+        auto* group = encore_.active_group();
+        if (encore_.on && group) {
+            if (encore_show(*group, thread_id)) encore_focus(group->focus, -1);
+            else encore_drop(thread_id, group->focus);
+        } else if (lead_process_->running() || wiki_process_->running() || encore_run(thread_id)) {
+            switch_chat(thread_id);
+            if (current_thread_id_ == thread_id) set_status("Opened · the chat you left keeps working; its row shows when it finishes");
+        } else {
+            open_thread(thread_id);
+        }
     }
     if (!pending_thread_archive_.empty()) {
         renaming_thread_.clear();
@@ -3020,6 +3070,8 @@ void App::select_theme(int index) {
         Rlabel_set_color(label, value[0], value[1], value[2], value[3]);
     }
     for (const auto& [index, widgets] : turn_widgets_) set_label_danger(widgets.failed, true);
+    encore_layout();
+    refresh_encore_sidebar();
     threads_dirty_ = true;
     float accent[4];
     float muted[4];
@@ -4475,9 +4527,17 @@ void App::apply_turn_figures(const TurnWidgets& widgets, const ThreadRunClose& c
     }
     Rlabel_set_text(widgets.cost, ("· " + cost).c_str());
     Rwidget_set_visibility(widgets.cost, cost.empty() ? R_COLLAPSED : R_VISIBLE);
+    // In a narrow Encore place the token counts move into the figures' tooltip.
+    if (turn_compact_ && close.usage_reported && (close.input_tokens > 0 || close.output_tokens > 0)) {
+        std::string tokens = std::to_string(close.input_tokens) + " input tokens · " + std::to_string(close.output_tokens) + " output tokens";
+        if (close.cache_tokens > 0) tokens += " · " + std::to_string(close.cache_tokens) + " cached";
+        Rwidget_set_tooltip(widgets.figures, tokens.c_str());
+    } else {
+        Rwidget_set_tooltip(widgets.figures, "");
+    }
     const auto chip = [&](Rid box, int value, const std::string& suffix, const std::string& tooltip) {
         if (!Rwidget_is_valid(box)) return;
-        const bool shown = close.usage_reported && value > 0;
+        const bool shown = close.usage_reported && value > 0 && !turn_compact_;
         Rwidget_set_visibility(box, shown ? R_VISIBLE : R_COLLAPSED);
         if (!shown) return;
         Rlabel_set_text(Rwidget_get_child(box, 1), (compact_count(static_cast<std::uint64_t>(value)) + suffix).c_str());
@@ -4938,7 +4998,7 @@ void App::update_run_timer() {
 
 bool App::has_run_timers() const {
     const bool background = std::any_of(detached_runs_.begin(), detached_runs_.end(), [](const auto& run) { return !run->finished; });
-    return background || active_view(id("center.tabs")) == 5 || lead_process_->running() || wiki_process_->running() || endurance_.busy() || compare_.busy() || endurance_yaml_pending_ || endurance_graph_sync_pending_ ||
+    return background || encore_busy() || active_view(id("center.tabs")) == 5 || lead_process_->running() || wiki_process_->running() || endurance_.busy() || compare_.busy() || endurance_yaml_pending_ || endurance_graph_sync_pending_ ||
         code_autosave_pending_ || agent_autosave_pending_ || agent_saved_flash_ || note_autosave_pending_ || palette_search_pending_ ||
         verification_rerun_running_ || watch_due_pending_ || recovery_save_pending_ || mission_refresh_pending_ ||
         composer_index_pending_.valid() ||
@@ -5971,6 +6031,7 @@ void App::pump() {
         handle_lead_event(event);
     }
     pump_detached_runs();
+    pump_encore();
     auto wiki_events = wiki_process_->drain();
     for (const auto& event : wiki_events) handle_wiki_event(event);
     pump_endurance();
@@ -7010,7 +7071,7 @@ App::DetachedRun* App::detached_run(const std::filesystem::path& root) {
 }
 
 // Moves the run of the workspace on screen to the background. The caller switches workspace next.
-void App::detach_run() {
+void App::detach_run(bool encore) {
     auto run = std::make_unique<DetachedRun>();
     run->root = workspace_.root();
     run->curating = !lead_process_->running();
@@ -7052,7 +7113,9 @@ void App::detach_run() {
         active_checks_.clear();
     }
     run_events_.clear();
-    detached_runs_.push_back(std::move(run));
+    // Encore keeps a chat working while another is on screen, in the same workspace.
+    if (encore) encore_runs_.push_back(std::move(run));
+    else detached_runs_.push_back(std::move(run));
 }
 
 // Brings a background run back on screen in the workspace that was just opened.
@@ -7178,7 +7241,8 @@ void App::attach_run(DetachedRun& run) {
 
 void App::pump_detached_runs() {
     const auto now = std::chrono::steady_clock::now();
-    for (auto& run : detached_runs_) {
+    for (auto* runs : {&detached_runs_, &encore_runs_})
+    for (auto& run : *runs) {
         if (run->finished) continue;
         auto& process = run->curating ? run->wiki : run->lead;
         auto& events = run->curating ? run->wiki_events : run->events;
@@ -7196,6 +7260,12 @@ void App::pump_detached_runs() {
             run->finished_at = now;
             workspace_tabs_dirty_ = true;
             const auto name = run->root.filename().string();
+            if (runs == &encore_runs_) {
+                const auto title = shortened(run->title.empty() ? std::string("A chat") : run->title, 40);
+                set_status(run->failed ? title + " failed · focus it for details" : title + " finished · focus it to review");
+                threads_dirty_ = true;
+                continue;
+            }
             set_status(run->failed ? name + " failed in the background · open its tab for details"
                 : run->curating ? name + " finished its knowledge review in the background"
                 : name + " finished in the background · open its tab to review");
@@ -7275,6 +7345,7 @@ void App::close_workspace_tab(int index) {
         return;
     }
     const auto closed = session_.tabs()[static_cast<size_t>(index)];
+    finalize_encore_runs(closed);
     if (auto* background = detached_run(closed)) {
         if (!background->finished) {
             const auto message = closed.filename().string() + " is still working in the background. Closing its tab stops the run; the answers so far and its checkpoint are kept.";
@@ -7415,6 +7486,8 @@ void App::open_workspace_path(const std::filesystem::path& path) {
         reset_session();
         if (const auto* latest = thread_store_.latest()) open_thread(latest->id);
         switch_step("open-chat");
+        load_encore();
+        switch_step("encore");
         open_agent(0);
         open_note(0);
         switch_step("open-agent+note");
@@ -9239,6 +9312,24 @@ void App::action(Rid sender, const char* action_name, void* user) {
     const std::string name = action_name;
     watchdog::note("action " + name);
     if (name == "run.send") app.start_run();
+    else if (name == "encore.toggle") app.toggle_encore();
+    else if (name == "encore.group.new") app.encore_new_group();
+    else if (name == "encore.selection.open") app.encore_open_selection(false);
+    else if (name == "encore.selection.stack") app.encore_open_selection(true);
+    else if (name == "encore.rename") {
+        if (app.encore_.on) {
+            app.encore_renaming_ = app.ensure_current_thread();
+            app.encore_header_dirty_ = true;
+        } else if (!app.current_thread_id_.empty()) {
+            app.renaming_thread_ = app.current_thread_id_;
+            app.threads_dirty_ = true;
+        }
+    }
+    else if (name.rfind("encore.focus.", 0) == 0) {
+        const int slot = name.back() - '1';
+        if (!app.encore_.on) app.set_status("Encore is off · Ctrl+Alt+E shows your chats side by side");
+        else app.encore_focus(slot, -1);
+    }
     else if (name == "composer.submit") app.submit_composer();
     else if (name == "run.setup.toggle") {
         const bool open = Rwidget_get_visibility(app.id("run.setup")) != R_VISIBLE;

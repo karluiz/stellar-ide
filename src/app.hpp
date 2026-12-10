@@ -19,6 +19,7 @@
 #include "splash.hpp"
 #include "theme_gallery.hpp"
 #include "tesseract.hpp"
+#include "encore.hpp"
 #include "pricing.hpp"
 #include "threads.hpp"
 #include "workspace.hpp"
@@ -28,6 +29,7 @@
 #include <array>
 #include <chrono>
 #include <future>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -247,6 +249,8 @@ private:
         Rid feedback = R_INVALID_ID, reason = R_INVALID_ID;
     };
     TurnWidgets latest_turn_;
+    bool turn_compact_ = false;   // narrow Encore places: token counts in the tooltip
+    void set_turn_compact(bool compact);
     std::map<size_t, TurnWidgets> turn_widgets_;   // by the index of the turn's RUN CLOSE message
     std::vector<std::pair<Rid, int>> turn_coloured_labels_;
     size_t latest_close_index_ = static_cast<size_t>(-1);
@@ -404,7 +408,72 @@ private:
     };
     std::vector<std::unique_ptr<DetachedRun>> detached_runs_;
     DetachedRun* detached_run(const std::filesystem::path& root);
-    void detach_run();
+    void detach_run(bool encore = false);
+    // Encore (app_encore.cpp): up to four chats side by side, in named groups.
+    struct EncoreState {
+        std::string text;
+        int role = 0;      // an RColorRole
+        bool running = false;
+    };
+    struct EncorePreview {
+        Rid frame = R_INVALID_ID, state = R_INVALID_ID, ask = R_INVALID_ID, answer = R_INVALID_ID, figures = R_INVALID_ID;
+        std::string thread;
+        int slot = 0;
+        bool finished = false;
+    };
+    EncoreStore encore_{std::filesystem::path{}};
+    std::vector<std::unique_ptr<DetachedRun>> encore_runs_;   // chats working while not on screen
+    std::vector<EncorePreview> encore_previews_;
+    std::vector<std::function<void()>> encore_pending_;       // run by pump_encore, outside callbacks
+    std::vector<std::string> encore_thread_selection_;
+    Rid encore_ghost_ = R_INVALID_ID;
+    Rid encore_focus_state_ = R_INVALID_ID;
+    Rid encore_group_menu_ = R_INVALID_ID;
+    bool encore_dragging_ = false;
+    bool encore_ready_ = false;
+    bool encore_header_dirty_ = false;
+    int encore_shown_second_ = -1;
+    std::string encore_renaming_;
+    std::string encore_renaming_group_;
+    std::string encore_menu_group_;
+    std::string encore_drag_thread_;
+    std::string encore_state_signature_;
+    float encore_drag_x_ = 0.0f, encore_drag_y_ = 0.0f;
+    void setup_encore();
+    void load_encore();
+    void save_encore();
+    std::string ensure_current_thread();
+    void toggle_encore();
+    void enter_encore();
+    void leave_encore();
+    DetachedRun* encore_run(const std::string& thread);
+    bool switch_chat(const std::string& thread);
+    void encore_focus(int slot, int index);
+    void encore_drop(const std::string& thread, int slot);
+    void encore_close(int slot);
+    void encore_maximize(int slot);
+    void encore_open_selection(bool stack);
+    void encore_activate_group(const std::string& group_id);
+    void encore_new_group();
+    void encore_delete_group(const std::string& group_id);
+    EncoreState encore_state(const std::string& thread) const;
+    std::string encore_title(const std::string& thread) const;
+    void colour_label(Rid label, int role);
+    Rid encore_icon_button(Rid parent, const char* icon, const char* tooltip, int slot, void (*clicked)(Rid, void*));
+    Rid build_encore_header(Rid header, int slot, bool live);
+    void style_encore_frame(Rid frame, bool focused);
+    void build_encore_preview(int slot, int column, int row);
+    void build_encore_ghost(int column, int row, bool beside);
+    void encore_layout();
+    void pump_encore();
+    bool encore_busy() const;
+    void refresh_encore_sidebar();
+    void open_encore_group_menu(const std::string& group_id, float x, float y);
+    void toggle_thread_selection(const std::string& thread);
+    void refresh_thread_selection();
+    bool thread_selected(const std::string& thread) const;
+    int thread_row_drag(Rid button, const REvent* event, const std::string& thread, const std::string& title);
+    void finalize_encore_runs(const std::filesystem::path& root);
     void attach_run(DetachedRun& run);
     void pump_detached_runs();
     // Ends a background run that will not be shown again: stops it, saves the answers it produced

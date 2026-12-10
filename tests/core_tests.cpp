@@ -19,6 +19,7 @@
 #include "theme_gallery.hpp"
 #include "tesseract.hpp"
 #include "tesseract_export.hpp"
+#include "encore.hpp"
 #include "pricing.hpp"
 #include "threads.hpp"
 #include "verification.hpp"
@@ -751,6 +752,40 @@ void thread_run_close_tests() {
            turn.close.feedback == "It skipped the tests" && turn.close.transcript_end == 42 &&
            !turns_loaded.find("turns")->messages.front().has_close,
            "a turn's close did not round-trip");
+
+    {
+        stellar::EncoreGroup group;
+        expect(stellar::encore_open(group, "a") == 0 && stellar::encore_open(group, "b") == 1, "chats open in places of their own");
+        stellar::encore_open(group, "c");
+        stellar::encore_open(group, "d");
+        expect(stellar::encore_open(group, "e") == 3 && group.slots.size() == 4 && group.slots[3].threads.size() == 2 &&
+               group.slots[3].shown() == "e", "a fifth chat stacks on the last place");
+        expect(stellar::encore_stack(group, 0, "b") == 0 && group.slots.size() == 3 && group.slots[0].shown() == "b" &&
+               stellar::encore_slot_of(group, "c") == 1, "stacking a chat moves it and closes its empty place");
+        expect(stellar::encore_show(group, "a") && group.focus == 0 && group.slots[0].shown() == "a", "showing a stacked chat");
+        group.focus = 2;
+        stellar::encore_remove(group, "d");
+        expect(group.slots[2].threads.size() == 1 && group.slots[2].shown() == "e" && group.focus == 2, "removing the shown chat of a stack");
+        stellar::encore_remove(group, "e");
+        expect(group.slots.size() == 2 && group.focus == 1 && stellar::encore_focused_thread(group) == "c", "the focus follows a removed place");
+        stellar::EncoreGroup moved;
+        moved.slots = {{{"x"}, 0}, {{"y"}, 0}, {{"z"}, 0}};
+        expect(stellar::encore_stack(moved, 2, "x") == 1 && moved.slots.size() == 2 && moved.slots[1].shown() == "x",
+               "stacking a chat from an earlier place on a later one lands on the same place");
+
+        stellar::EncoreStore store(root);
+        auto& saved = store.create_group("");
+        saved.slots = {{{"t1", "t2"}, 1}, {{"t3"}, 0}};
+        saved.focus = 1;
+        store.on = true;
+        expect(saved.name == "Encore" && store.next_name() == "Encore 2", "group names");
+        store.save();
+        stellar::EncoreStore loaded_store(root);
+        loaded_store.load();
+        const auto* back = loaded_store.active_group();
+        expect(loaded_store.on && back && back->slots.size() == 2 && back->slots[0].top == 1 && back->slots[0].shown() == "t2" &&
+               back->focus == 1, "Encore groups round-trip");
+    }
 
     {
         stellar::PriceTable prices;

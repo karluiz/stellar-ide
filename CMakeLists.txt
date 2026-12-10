@@ -35,6 +35,7 @@ add_library(stellar_ide_core
     src/claude.cpp
     src/composer.cpp
     src/diff.cpp
+    src/encore.cpp
     src/endurance.cpp
     src/endurance_controller.cpp
     src/file_tree.cpp
@@ -73,7 +74,7 @@ if(APPLE)
     target_link_libraries(stellar_ide_core PUBLIC "-framework AppKit" "-framework Carbon" "-framework CoreGraphics")
 endif()
 
-add_executable(stellar-ide src/main.cpp src/app.cpp src/app_endurance.cpp src/app_compare.cpp)
+add_executable(stellar-ide src/main.cpp src/app.cpp src/app_endurance.cpp src/app_compare.cpp src/app_encore.cpp)
 target_link_libraries(stellar-ide PRIVATE stellar_ide_core)
 # Exported symbols let the watchdog's backtraces name the functions they pass through.
 set_target_properties(stellar-ide PROPERTIES ENABLE_EXPORTS ON)
