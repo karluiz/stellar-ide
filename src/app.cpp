@@ -4252,9 +4252,13 @@ void App::colour_turn_label(Rid label, int role) {
     turn_coloured_labels_.emplace_back(label, role);
 }
 
-void App::render_run_close(const ThreadRunClose& close, size_t index, bool latest) {
+void App::render_run_close(const ThreadRunClose& close, size_t index, bool latest, Rid parent) {
+    // Into another list (an Encore place) the turn is drawn the same but does nothing: its
+    // buttons belong to the live chat, so they are inert there and nothing is registered.
+    const bool inert = parent != R_INVALID_ID;
+    if (inert) latest = false;
     const auto content = Rwindow_get_content(window_);
-    const auto turn = Rwidget_add_child(id("transcript"), Rwidget_create(R_WIDGET_VBOX));
+    const auto turn = Rwidget_add_child(inert ? parent : id("transcript"), Rwidget_create(R_WIDGET_VBOX));
     Rwidget_set_user_handle(turn, reinterpret_cast<void*>(2));
     Rpanel_set_spacing(turn, 10);
     Rwidget_set_accessible_name(turn, "Run summary");
@@ -4272,7 +4276,7 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
     };
 
     // The answer's copy action moves into this turn's footer, next to the other actions.
-    if (index < thread_messages_.size()) {
+    if (!inert && index < thread_messages_.size()) {
         const auto transcript = id("transcript");
         for (int i = Rwidget_get_child_count(transcript) - 2; i >= 0; --i) {
             const auto card = Rwidget_get_child(transcript, i);
@@ -4386,7 +4390,7 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
     const auto row = Rwidget_add_child(turn, Rwidget_create(R_WIDGET_HBOX));
     Rpanel_set_spacing(row, 2);
     Rslot_set_padding(row, 0, 0, 0, 0);
-    const bool stored_turn = index < thread_messages_.size() && thread_messages_[index].has_close;
+    const bool stored_turn = inert || (index < thread_messages_.size() && thread_messages_[index].has_close);
     if (stored_turn) {
         widgets.up = add_turn_icon_button(row, "thumb-up", "Helpful", index, [](Rid button, void* user) {
             static_cast<App*>(user)->rate_turn(static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button))), 1);
@@ -4435,7 +4439,7 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
     }
     const auto spacer = Rwidget_add_child(row, Rwidget_create(R_WIDGET_SPACER));
     Rslot_set_fill(spacer, 1);
-    if (stored_turn && !turn_answer(index).empty()) {
+    if (stored_turn && (inert || !turn_answer(index).empty())) {
         add_turn_icon_button(row, "copy", "Copy this answer", index, [](Rid button, void* user) {
             auto& app = *static_cast<App*>(user);
             const auto text = app.turn_answer(static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button))));
@@ -4487,6 +4491,17 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
         latest_turn_ = widgets;
     }
     apply_turn_figures(widgets, close);
+    if (inert) {
+        // Nothing in it takes a click: the place under it does (it becomes the live chat).
+        std::vector<Rid> stack{turn};
+        while (!stack.empty()) {
+            const auto widget = stack.back();
+            stack.pop_back();
+            if (Rwidget_get_type(widget) == R_WIDGET_BUTTON || Rwidget_get_type(widget) == R_WIDGET_EXPANDER) Rwidget_set_hit_testable(widget, R_FALSE);
+            for (int i = 0; i < Rwidget_get_child_count(widget); ++i) stack.push_back(Rwidget_get_child(widget, i));
+        }
+        return;
+    }
     if (stored_turn) {
         turn_widgets_[index] = widgets;
         refresh_turn_rating(index);

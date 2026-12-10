@@ -270,6 +270,14 @@ int main(int argc, char** argv) {
                     while (next < scripted.size() && scripted[next].first <= elapsed) Raction_fire(scripted[next++].second.c_str(), R_INVALID_ID);
                     Rwindow_request_redraw(app.window());
                     Rwait_frame(0.02);
+                    // STELLAR_IDE_CAPTURE_FROM=ms also writes every frame after that time, up to 40,
+                    // as CAPTURE.N.ppm: a transition can be checked frame by frame.
+                    static int sequence_frames = 0;
+                    if (const char* from = std::getenv("STELLAR_IDE_CAPTURE_FROM"); from && elapsed >= std::atol(from) && sequence_frames < 40) {
+                        if (const char* path = std::getenv("STELLAR_IDE_CAPTURE")) {
+                            capture(app.window(), (std::string(path) + "." + std::to_string(sequence_frames++) + ".ppm").c_str());
+                        }
+                    }
                 }
                 if (const char* path = std::getenv("STELLAR_IDE_CAPTURE")) capture(app.window(), path);
             } else {

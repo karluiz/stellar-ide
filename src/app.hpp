@@ -265,7 +265,7 @@ private:
     void collect_turn_commits();
     ThreadRunClose live_run_close() const;
     size_t upsert_run_close_message(const ThreadRunClose& close);
-    void render_run_close(const ThreadRunClose& close, size_t index, bool latest);
+    void render_run_close(const ThreadRunClose& close, size_t index, bool latest, Rid parent = R_INVALID_ID);
     void render_thread_messages(const ConversationThread* thread);
     void apply_turn_figures(const TurnWidgets& widgets, const ThreadRunClose& close);
     Rid add_turn_icon_button(Rid parent, const char* icon, const char* tooltip, size_t index, void (*clicked)(Rid, void*));
@@ -422,6 +422,9 @@ private:
         Rid header = R_INVALID_ID;
         int settle = 0;         // frames left before a new place is scrolled into position and shown
         bool stale = false;     // its chat changed: draw it again
+        Rid replaces = R_INVALID_ID;   // the old drawing of this place, removed once this one sits right
+        Rid row = R_INVALID_ID;
+        Rid composer_row = R_INVALID_ID;
         std::string thread;
         int slot = 0;
         bool finished = false;
@@ -473,7 +476,19 @@ private:
     Rid encore_icon_button(Rid parent, const char* icon, const char* tooltip, int slot, void (*clicked)(Rid, void*));
     Rid build_encore_header(Rid header, int slot, bool live);
     void style_encore_frame(Rid frame, bool focused);
-    void build_encore_preview(int slot, int column, int row);
+    void build_encore_preview(int slot, int column, int row, Rid replaces = R_INVALID_ID);
+    // A focus move in Encore, done in steps so nothing is seen empty or scrolling (encore_focus).
+    struct EncoreSwitch {
+        int stage = 0;          // 0 none, 1 drawing the place of the chat leaving, 2 rebuilding the live chat
+        std::string from, to;
+        int from_slot = -1;
+        int reveal = 0;          // frames the arriving place stays over the shown live chat
+        bool revealed = false;
+        int next_slot = -1, next_index = -1;   // a focus asked for during the move
+    };
+    EncoreSwitch encore_switch_;
+    bool encore_layout_deferred_ = false;
+    void advance_encore_switch();
     void build_encore_ghost(int column, int row, bool beside);
     void encore_layout(bool rebuild = false);
     void pump_encore();
