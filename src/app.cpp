@@ -3070,7 +3070,7 @@ void App::select_theme(int index) {
         Rlabel_set_color(label, value[0], value[1], value[2], value[3]);
     }
     for (const auto& [index, widgets] : turn_widgets_) set_label_danger(widgets.failed, true);
-    encore_layout();
+    encore_layout(true);
     refresh_encore_sidebar();
     threads_dirty_ = true;
     float accent[4];

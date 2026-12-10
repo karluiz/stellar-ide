@@ -419,6 +419,9 @@ private:
         Rid frame = R_INVALID_ID, state = R_INVALID_ID, ask = R_INVALID_ID, answer = R_INVALID_ID, figures = R_INVALID_ID, scroll = R_INVALID_ID;
         size_t messages = 0;
         float offset = -1.0f;   // the scroll position to restore; -1 follows the end
+        Rid header = R_INVALID_ID;
+        int settle = 0;         // frames left before a new place is scrolled into position and shown
+        bool stale = false;     // its chat changed: draw it again
         std::string thread;
         int slot = 0;
         bool finished = false;
@@ -472,7 +475,7 @@ private:
     void style_encore_frame(Rid frame, bool focused);
     void build_encore_preview(int slot, int column, int row);
     void build_encore_ghost(int column, int row, bool beside);
-    void encore_layout();
+    void encore_layout(bool rebuild = false);
     void pump_encore();
     bool encore_busy() const;
     void refresh_encore_sidebar();
