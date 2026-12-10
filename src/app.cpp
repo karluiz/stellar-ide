@@ -2604,7 +2604,8 @@ void App::new_thread() {
     refresh_threads();
     set_active_view(id("center.tabs"), 0);
     Rwidget_focus(id("composer"));
-    set_status("New chat · previous conversations are saved in Recent chats");
+    set_status(encore_.on ? "New chat · your other chats keep their places"
+                          : "New chat · previous conversations are saved in Recent chats");
 }
 
 void App::open_thread(const std::string& thread_id) {
@@ -9422,7 +9423,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "workspace.close") app.close_workspace_tab(app.session_.active());
     else if (name == "workspace.next") app.cycle_workspace_tab(1);
     else if (name == "workspace.previous") app.cycle_workspace_tab(-1);
-    else if (name == "thread.new") app.new_thread();
+    else if (name == "thread.new") app.encore_new_chat();  // outside Encore: new_thread
     else if (name == "thread.rename") {
         // From the command palette or a scripted run: rename the chat on screen.
         app.renaming_thread_ = app.current_thread_id_;

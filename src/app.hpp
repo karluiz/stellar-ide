@@ -473,6 +473,7 @@ private:
     void encore_open_selection(bool stack);
     void encore_activate_group(const std::string& group_id);
     void encore_new_group();
+    void encore_new_chat();
     void encore_delete_group(const std::string& group_id);
     EncoreState encore_state(const std::string& thread) const;
     std::string encore_title(const std::string& thread) const;

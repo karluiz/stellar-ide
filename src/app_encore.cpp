@@ -444,6 +444,34 @@ void App::encore_new_group() {
     set_status(group.name + " · drag chats here from Recent chats");
 }
 
+// New chat in Encore opens a place of its own beside the others, which keep their chats. With all
+// four places taken it is stacked on the focused place, where the chat it covers stays a tab away.
+void App::encore_new_chat() {
+    auto* group = encore_.active_group();
+    if (!encore_.on || !group || group->slots.empty()) {
+        new_thread();
+        return;
+    }
+    if (encore_switch_.stage != 0) return;
+    const bool running = lead_process_->running() || wiki_process_->running();
+    // An empty chat already in focus is the new chat: another would only add an empty place.
+    if (!running && thread_messages_.empty() && encore_slot_of(*group, current_thread_id_) >= 0) {
+        Rwidget_focus(id("composer"));
+        return;
+    }
+    if (running && !active_mission_id_.empty()) {
+        set_status("This chat is working in an isolated task · finish it before starting a chat beside it");
+        return;
+    }
+    static int sequence = 0;
+    const auto thread = "thread-" + std::to_string(std::time(nullptr)) + "-n" + std::to_string(++sequence);
+    const bool full = static_cast<int>(group->slots.size()) >= kEncoreMaxSlots;
+    if (full) encore_stack(*group, group->focus, thread);
+    else encore_open(*group, thread);
+    save_encore();
+    encore_focus(group->focus, -1);
+}
+
 void App::encore_delete_group(const std::string& group_id) {
     encore_.remove_group(group_id);
     save_encore();
@@ -984,6 +1012,11 @@ void App::encore_layout(bool rebuild) {
         auto preview = *found;
         kept.erase(found);
         preview.slot = slot;
+        // A kept place may change size (two places become three): it settles again so it keeps
+        // its margins and stays at the passage, or the end, it showed.
+        const auto remembered = encore_scroll_memory_.find(preview.thread);
+        preview.offset = remembered == encore_scroll_memory_.end() ? -1.0f : remembered->second;
+        preview.settle = std::max(preview.settle, 3);
         encore_set_cell(preview.frame, column, row);
         Rwidget_set_user_handle(preview.frame, reinterpret_cast<void*>(pack(slot)));
         preview.state = build_encore_header(preview.header, slot, false);
