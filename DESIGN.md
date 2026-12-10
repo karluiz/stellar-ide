@@ -252,7 +252,8 @@ Navigation, conversation, and live delegation share one working screen without e
 - Forest-black structural planes with soft-white reading text and ocean-and-forest activity accents.
 - Compact Roboto interface type, 14px transcript copy, and Roboto Mono for paths, code, and review data.
 - A unified 60px header, one plain-language left navigation, a central task switcher, and a contextual right inspector that starts folded.
-- An 860px-centered transcript and floating composer, compact user bubbles, and plain lead messages.
+- An 860px-centered transcript and floating composer, compact user bubbles, and plain lead messages. The lead agent's name above its message is a quiet muted byline, not accent. The run close line rounds cost to cents (`<$0.01` below half a cent) and keeps the exact cost and token counts in its tooltip.
+- An empty Memory Universe shows only its canvas message: no zero counts, no Fit universe and no navigation hints until there is something to frame.
 - Rounded content-bearing tools against square structural regions and one-pixel gray rules.
 - Five Interstellar appearance families with fifteen Dark, Light, and Glass variants, native frosted and tinted materials, independent zoom controls, and system reduced-motion support.
 

@@ -587,9 +587,9 @@
                                 <VBox Slot.Fill="1" Spacing="4">
                                     <Label Text="Memory Universe" TextSize="17"/>
                                     <Label Text="Reviewed run memories orbit the workspace; entities and relations form the outer systems." Class="muted" Wrap="true"/>
-                                    <Label Name="memory.stats" Text="0 run memories · 0 entities · 0 relations" Class="muted" Font="monospace" TextSize="11"/>
+                                    <Label Name="memory.stats" Class="muted" Font="monospace" TextSize="11" Visibility="Collapsed"/>
                                 </VBox>
-                                <Button Text="Fit universe" OnClicked="memory.fit" Slot.VAlign="Center" Tooltip="Frame every memory (0)"/>
+                                <Button Name="memory.fit.button" Text="Fit universe" OnClicked="memory.fit" Visibility="Collapsed" Slot.VAlign="Center" Tooltip="Frame every memory (0)"/>
                                 <Button Text="Open Knowledge" OnClicked="knowledge.open_tab" Slot.VAlign="Center"/>
                             </HBox>
                         </Border>

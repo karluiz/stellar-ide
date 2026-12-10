@@ -397,8 +397,11 @@ void MemoryUniverse::paint(Rid widget, RPainter* painter, float width, float hei
         centered_text(painter, center_x, center_y + 140.0f * zoom_, "Complete a Build run, then accept its run memory in Review > Knowledge.", 12.0f, muted);
         centered_text(painter, center_x, center_y + 160.0f * zoom_, "Accepted memories will form your workspace universe.", 12.0f, muted);
     }
-    Rdraw_text(painter, R_INVALID_ID, 11.0f, 16.0f, height - 26.0f,
-               "Drag to navigate  ·  Scroll to zoom  ·  Select a planet", muted.r, muted.g, muted.b, 1.0f);
+    // How to move around only matters once there is something to move around.
+    if (!bodies_.empty()) {
+        Rdraw_text(painter, R_INVALID_ID, 11.0f, 16.0f, height - 26.0f,
+                   "Drag to navigate  ·  Scroll to zoom  ·  Select a planet", muted.r, muted.g, muted.b, 1.0f);
+    }
 }
 
 int MemoryUniverse::event(Rid widget, const REvent* event) {

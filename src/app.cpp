@@ -3779,7 +3779,9 @@ void App::apply_message_style(Rid card, bool user) {
         const auto heading = Rwidget_get_child(box, 0);
         if (Rwidget_is_valid(heading)) {
             // A failure is not the agent speaking: its heading takes Danger, not the agent's accent.
+            // The agent's name is a quiet byline: the accent is kept for what acts.
             if (!user && error_role(Rlabel_get_text(heading))) set_label_danger(heading, true);
+            else if (!user) Rwidget_set_class(heading, "muted");
             else Rlabel_set_color(heading, role[0], role[1], role[2], role[3]);
         }
     }
@@ -4052,19 +4054,26 @@ void App::update_run_close_figures() {
     if (steps > 0) figures += " · " + counted(static_cast<size_t>(steps), "step");
     if (changed_files > 0) figures += " · " + counted(static_cast<size_t>(changed_files), "changed file");
     // Cost and tokens only as the harness reported them; nothing is estimated (see PRODUCT.md).
-    std::string usage;
+    std::string usage, usage_detail;
     const bool usage_reported = stored ? stored->usage_reported : run_usage_reported_;
     const double cost_usd = stored ? stored->cost_usd : run_cost_usd_;
     const int input_tokens = stored ? stored->input_tokens : run_input_tokens_;
     const int output_tokens = stored ? stored->output_tokens : run_output_tokens_;
     if (usage_reported) {
+        // Cents are enough to read at a glance; the exact cost and the token counts are in the tooltip.
         if (cost_usd >= 0.0) {
             std::ostringstream cost;
-            cost << "$" << std::fixed << std::setprecision(cost_usd < 1.0 ? 4 : 2) << cost_usd;
+            if (cost_usd > 0.0 && cost_usd < 0.005) cost << "<$0.01";
+            else cost << "$" << std::fixed << std::setprecision(2) << cost_usd;
             usage = cost.str();
+            std::ostringstream exact;
+            exact << "$" << std::fixed << std::setprecision(4) << cost_usd;
+            usage_detail = exact.str();
         }
         if (input_tokens > 0 || output_tokens > 0) {
-            usage += (usage.empty() ? "" : " · ") + std::to_string(input_tokens) + " in / " + std::to_string(output_tokens) + " out";
+            const auto tokens = std::to_string(input_tokens) + " input tokens · " + std::to_string(output_tokens) + " output tokens";
+            usage_detail += (usage_detail.empty() ? "" : " · ") + tokens;
+            if (usage.empty()) usage = std::to_string(input_tokens + output_tokens) + " tokens";
         }
     }
     // The separators stay in the muted label, so only the failure count itself is in Danger.
@@ -4074,6 +4083,7 @@ void App::update_run_close_figures() {
     set_label_danger(run_close_failed_, true);
     Rwidget_set_visibility(run_close_failed_, failed_steps > 0 ? R_VISIBLE : R_COLLAPSED);
     Rlabel_set_text(run_close_usage_, ("· " + usage).c_str());
+    Rwidget_set_tooltip(run_close_usage_, usage_detail.c_str());
     Rwidget_set_visibility(run_close_usage_, usage.empty() ? R_COLLAPSED : R_VISIBLE);
 }
 
@@ -7929,6 +7939,10 @@ void App::refresh_knowledge() {
     const auto counts = run_memories + " · " + entity_count + " · " + counted(stats.relations, "relation");
     Rlabel_set_text(id("knowledge.stats"), (counts + (stats.staged > 0 ? " · " + std::to_string(stats.staged) + " waiting for review" : "")).c_str());
     Rlabel_set_text(id("memory.stats"), counts.c_str());
+    // An empty universe says so on its canvas; counts of zero and a Fit with nothing to frame go.
+    const bool any_memory = stats.entities + stats.relations > 0;
+    Rwidget_set_visibility(id("memory.stats"), any_memory ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("memory.fit.button"), any_memory ? R_VISIBLE : R_COLLAPSED);
     Rlabel_set_text(id("knowledge.detail"), "Select an entity or relation to inspect its provenance and symbolic context.");
     refresh_knowledge_empty();
     // The list is rebuilt on every visit, search, and accepted proposal; the record that was open
