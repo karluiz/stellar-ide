@@ -330,8 +330,10 @@ float App::encore_scroll_state(Rid scroll) const {
 
 void App::encore_scroll_to(Rid scroll, float share) {
     if (!Rwidget_is_valid(scroll)) return;
+    // A chat put back where it was read is not a scroll to watch: it is drawn there at once.
     if (share < 0.0f) {
         Rscroll_box_scroll_to_end(scroll);
+        Rscroll_box_skip_motion(scroll);
         return;
     }
     if (Rwidget_get_child_count(scroll) == 0) return;
@@ -339,6 +341,7 @@ void App::encore_scroll_to(Rid scroll, float share) {
     Rwidget_get_rect(scroll, &x, &y, &width, &height);
     Rwidget_get_rect(Rwidget_get_child(scroll, 0), &x, &y, &content_w, &content_h);
     Rscroll_box_set_offset(scroll, 0.0f, std::max(0.0f, content_h - height) * share);
+    Rscroll_box_skip_motion(scroll);
 }
 
 // Opens a dropped chat: on a place (stacked there) or, with slot -1, in a place of its own.
@@ -1039,6 +1042,7 @@ void App::pump_encore() {
             Rwindow_request_redraw(window_);
         } else if (encore_scroll_frames_ > 0 && preview.offset < 0.0f) {
             Rscroll_box_scroll_to_end(preview.scroll);
+            Rscroll_box_skip_motion(preview.scroll);
         }
     }
     if (encore_scroll_frames_ > 0) --encore_scroll_frames_;

@@ -290,6 +290,7 @@ private:
     float reading_pane_width_ = 0.0f;
     float reading_pane_height_ = 0.0f;
     int transcript_follow_frames_ = 0;
+    bool transcript_jump_ = false;               // the follow frames place a chat just opened: no glide to its end
     std::string status_destination_;
     std::string rendered_proposal_key_;
     bool threads_busy_ = false;

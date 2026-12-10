@@ -2670,7 +2670,9 @@ void App::open_thread(const std::string& thread_id) {
     latest_close_index_ = static_cast<size_t>(-1);
     render_thread_messages(&thread);
     // Message heights are only final after the next layout, so scroll to the end again then.
+    // The chat opens at its end: the reader does not watch it scroll down from the top.
     transcript_follow_frames_ = 3;
+    transcript_jump_ = true;
     update_context_summary();
     Rlabel_set_text(id("run.title"), shortened(run_title_, 36).c_str());
     Rwidget_set_tooltip(id("run.title"), run_title_.c_str());
@@ -6503,10 +6505,12 @@ void App::update_reading_column() {
     if (transcript_follow_frames_ > 0 && width > 0.0f && !splash_.active()) {
         --transcript_follow_frames_;
         Rscroll_box_scroll_to_end(id("transcript.scroll"));
+        if (transcript_jump_) Rscroll_box_skip_motion(id("transcript.scroll"));
         float x = 0.0f;
         Rscroll_box_get_offset(id("transcript.scroll"), &x, &transcript_followed_offset_);
         Rwindow_request_redraw(window_);
     }
+    if (transcript_follow_frames_ == 0) transcript_jump_ = false;
 }
 
 void App::finish_checkpoint(const std::string& status) {
@@ -7222,6 +7226,7 @@ void App::attach_run(DetachedRun& run) {
     latest_close_index_ = static_cast<size_t>(-1);
     render_thread_messages(nullptr);
     transcript_follow_frames_ = 3;
+    transcript_jump_ = true;
     Rlabel_set_text(id("run.title"), shortened(run_title_, 36).c_str());
     Rwidget_set_tooltip(id("run.title"), run_title_.c_str());
     update_context_summary();
