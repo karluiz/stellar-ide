@@ -646,7 +646,7 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
     const auto& place = encore_.active_group()->slots[static_cast<size_t>(slot)];
     const auto thread = place.shown();
     const auto frame = Rwidget_add_child(id("encore.grid"), Rwidget_create(R_WIDGET_BORDER));
-    Rslot_set_grid(frame, column, row);
+    encore_set_cell(frame, column, row);
     style_encore_frame(frame, false);
     Rwidget_set_accessible_name(frame, encore_title(thread).c_str());
     Rwidget_set_user_handle(frame, reinterpret_cast<void*>(pack(slot)));
@@ -862,7 +862,7 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
 // An empty place shown while a chat is dragged and there is room: dropping opens it there.
 void App::build_encore_ghost(int column, int row, bool beside) {
     const auto frame = Rwidget_add_child(id("encore.grid"), Rwidget_create(R_WIDGET_BORDER));
-    Rslot_set_grid(frame, column, row);
+    encore_set_cell(frame, column, row);
     float line[4];
     Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ACCENT, &line[0], &line[1], &line[2], &line[3]);
     Rborder_set_outline(frame, 2, line[0], line[1], line[2], 0.55f);
@@ -893,8 +893,14 @@ void App::build_encore_ghost(int column, int row, bool beside) {
     encore_ghost_ = frame;
 }
 
-// Places the live chat and the previews in the grid: one place fills it, two or three sit side by
-// side, four make two rows. While a chat is dragged an empty place joins them when there is room.
+// Puts a place in its cell. The third of three places covers both lower quarters.
+void App::encore_set_cell(Rid widget, int column, int row) {
+    Rslot_set_grid(widget, column, row);
+    Rslot_set_grid_span(widget, encore_cells_ == 3 && row == 1 ? 2 : 1, 1);
+}
+
+// Places the live chat and the previews in the grid: one place fills it, two sit side by
+// side, three or four make two rows. While a chat is dragged an empty place joins them when there is room.
 void App::encore_layout(bool rebuild) {
     if (encore_switch_.stage == 0) encore_layout_deferred_ = false;
     const auto grid = id("encore.grid");
@@ -909,9 +915,12 @@ void App::encore_layout(bool rebuild) {
     const auto& move = encore_switch_;
     const int live_slot = !on ? 0 : move.stage == 1 ? std::clamp(move.from_slot, 0, slots - 1) : group->focus;
     // encore.grid is a UniformGrid: its cells share the space equally, whatever their content.
+    // Two places sit side by side; three or four use the four quarters, and a third place takes the
+    // whole lower half (encore_set_cell), so no quarter is left empty and none is a thin column.
+    encore_cells_ = cells;
     const auto cell = [&](int index, int& column, int& row) {
-        column = cells == 4 ? index % 2 : index;
-        row = cells == 4 ? index / 2 : 0;
+        column = cells >= 3 ? index % 2 : index;
+        row = cells >= 3 ? index / 2 : 0;
     };
 
     // Places that still show the same chat are kept as they are and only moved; a place that must be
@@ -947,7 +956,7 @@ void App::encore_layout(bool rebuild) {
         for (auto& [thread, old] : replace) if (Rwidget_is_valid(old)) Rwidget_destroy(old);
         for (auto& preview : kept) Rwidget_destroy(preview.frame);
         set_turn_compact(false);
-        Rslot_set_grid(frame, 0, 0);
+        encore_set_cell(frame, 0, 0);
         if (ghost) {
             style_encore_frame(frame, true);
             build_encore_ghost(1, 0, true);
@@ -959,14 +968,15 @@ void App::encore_layout(bool rebuild) {
         Rwidget_set_tooltip(id("encore.toggle"), "Show up to four chats side by side (Ctrl+Alt+E)");
         return;
     }
-    set_turn_compact(cells >= 3);
+    // A quarter is as wide as half the grid, so turns keep their full footer.
+    set_turn_compact(false);
     const auto place_preview = [&](int slot, int column, int row) {
         const auto& thread = group->slots[static_cast<size_t>(slot)].shown();
         const auto found = std::find_if(kept.begin(), kept.end(), [&](const auto& preview) { return preview.thread == thread; });
         if (found == kept.end()) {
             const auto old = replace.find(thread);
             const Rid replaces = old == replace.end() ? R_INVALID_ID : old->second;
-            if (Rwidget_is_valid(replaces)) Rslot_set_grid(replaces, column, row);
+            if (Rwidget_is_valid(replaces)) encore_set_cell(replaces, column, row);
             build_encore_preview(slot, column, row, replaces);
             if (old != replace.end()) replace.erase(old);
             return;
@@ -974,7 +984,7 @@ void App::encore_layout(bool rebuild) {
         auto preview = *found;
         kept.erase(found);
         preview.slot = slot;
-        Rslot_set_grid(preview.frame, column, row);
+        encore_set_cell(preview.frame, column, row);
         Rwidget_set_user_handle(preview.frame, reinterpret_cast<void*>(pack(slot)));
         preview.state = build_encore_header(preview.header, slot, false);
         encore_previews_.push_back(preview);
@@ -983,7 +993,7 @@ void App::encore_layout(bool rebuild) {
         int column = 0, row = 0;
         cell(slot, column, row);
         if (slot == live_slot) {
-            Rslot_set_grid(frame, column, row);
+            encore_set_cell(frame, column, row);
             style_encore_frame(frame, true);
             // During a move the live place is covered by the place of the chat leaving (step 1) or
             // arriving (step 2) until the live chat is ready under it.

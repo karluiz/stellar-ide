@@ -494,6 +494,8 @@ private:
     bool encore_layout_deferred_ = false;
     void advance_encore_switch();
     void build_encore_ghost(int column, int row, bool beside);
+    void encore_set_cell(Rid widget, int column, int row);
+    int encore_cells_ = 1;
     void encore_layout(bool rebuild = false);
     void pump_encore();
     bool encore_busy() const;
