@@ -53,17 +53,6 @@ std::string trimmed_text(const std::string& text) {
     return text.substr(first, last - first + 1);
 }
 
-// A preview shows the start of an answer: whole words, at most `limit` characters.
-std::string preview_text(std::string text, size_t limit) {
-    split_team_note(text);
-    text = trimmed_text(text);
-    for (auto& c : text) if (c == '\n' || c == '\r' || c == '\t') c = ' ';
-    if (text.size() <= limit) return text;
-    auto cut = text.rfind(' ', limit);
-    if (cut == std::string::npos || cut < limit / 2) cut = limit;
-    return text.substr(0, cut) + "…";
-}
-
 bool asks_question(const std::string& answer) {
     auto text = answer;
     split_team_note(text);
@@ -543,8 +532,9 @@ void App::style_encore_frame(Rid frame, bool focused) {
     Rborder_set_corner_radius(frame, 14, 14, 14, 14);
 }
 
-// A place that is not focused: the shown chat's last request and answer, what it is doing, and a
-// stand-in composer that focuses the place.
+// A place that is not focused shows its whole conversation, as the live chat would: the same
+// message cards, the closing line of each run, and, while its agent works in the background, the
+// answer as it is written. Only the outline and the keyboard tell the focused place apart.
 void App::build_encore_preview(int slot, int column, int row) {
     const auto& place = encore_.active_group()->slots[static_cast<size_t>(slot)];
     const auto thread = place.shown();
@@ -563,76 +553,116 @@ void App::build_encore_preview(int slot, int column, int row) {
     Rpanel_set_spacing(header, 8);
     Rslot_set_padding(header, 14, 0, 8, 0);
     preview.state = build_encore_header(header, slot, false);
-    const auto body = Rwidget_add_child(box, Rwidget_create(R_WIDGET_VBOX));
-    Rpanel_set_spacing(body, 10);
-    Rslot_set_fill(body, 1);
-    Rslot_set_padding(body, 18, 14, 18, 8);
-    Rwidget_set_clipping(body, R_TRUE);
-    // What was asked, what came back, and the figures.
-    std::string ask, answer, figures;
-    if (const auto* run = [&]() -> const DetachedRun* {
-            for (const auto& item : encore_runs_) if (item->root == workspace_.root() && item->thread_id == thread) return item.get();
-            return nullptr;
-        }()) {
-        ask = run->last_prompt;
-        const auto digest = digest_run(run->events);
-        if (!digest.messages.empty()) answer = digest.messages.back().text;
+    const auto scroll = Rwidget_add_child(box, Rwidget_create(R_WIDGET_SCROLL_BOX));
+    Rslot_set_fill(scroll, 1);
+    const auto list = Rwidget_add_child(scroll, Rwidget_create(R_WIDGET_VBOX));
+    Rpanel_set_spacing(list, 16);
+    Rslot_set_padding(list, 16, 12, 16, 24);
+    preview.scroll = scroll;
+
+    // The conversation: saved messages, or those of a run working in the background and its answers so far.
+    std::vector<ThreadMessage> messages;
+    std::string agent = "orchestrator", harness = "Claude Code";
+    const DetachedRun* run = encore_run(thread);
+    if (run) {
+        messages = run->messages;
+        auto digest = digest_run(run->events);
+        for (auto& message : digest.messages) {
+            split_team_note(message.text);
+            messages.push_back(std::move(message));
+        }
+        if (!run->agent.empty()) agent = run->agent;
+        harness = run->harness == Harness::KimiCode ? "Kimi Code" : "Claude Code";
+    } else if (const auto* saved = thread_store_.find(thread)) {
+        messages = saved->messages;
+        if (!saved->agent.empty()) agent = saved->agent;
+        harness = saved->harness == Harness::KimiCode ? "Kimi Code" : "Claude Code";
+    }
+    std::string previous_role;
+    for (const auto& message : messages) {
+        if (message.has_close) {
+            const auto& close = message.close;
+            const auto seconds = static_cast<long long>(close.elapsed_seconds + 0.5);
+            char took[32];
+            if (seconds < 60) std::snprintf(took, sizeof took, "%llds", seconds);
+            else std::snprintf(took, sizeof took, "%lldm %02llds", seconds / 60, seconds % 60);
+            std::string figures = (close.stopped ? "Stopped after " : "Finished in ") + std::string(took);
+            if (close.steps > 0) figures += " · " + counted(static_cast<size_t>(close.steps), "step");
+            if (!close.files.empty()) figures += " · " + counted(close.files.size(), "changed file");
+            if (close.usage_reported && close.cost_usd >= 0.0) {
+                char cost[32];
+                std::snprintf(cost, sizeof cost, " · $%.2f", close.cost_usd);
+                figures += cost;
+            }
+            if (!close.team_note.empty()) {
+                const auto note = Rwidget_add_child(list, Rlabel_create(("↳ For the team  " + close.team_note).c_str()));
+                Rlabel_set_text_size(note, 13);
+                Rlabel_set_wrap(note, R_TRUE);
+                Rwidget_set_class(note, "muted");
+                Rslot_set_padding(note, 4, 0, 4, 0);
+            }
+            const auto line = Rwidget_add_child(list, Rlabel_create(figures.c_str()));
+            Rlabel_set_text_size(line, 11);
+            Rwidget_set_class(line, "muted");
+            Rslot_set_padding(line, 4, 0, 4, 0);
+            previous_role.clear();
+            continue;
+        }
+        const bool user = message.user;
+        const auto card = Rwidget_add_child(list, Rwidget_create(R_WIDGET_BORDER));
+        Rwidget_set_user_handle(card, reinterpret_cast<void*>(user ? 1 : 0));
+        Rborder_set_padding(card, user ? 12 : 4, user ? 12 : 0, user ? 12 : 4, user ? 12 : 0);
+        const auto inner = Rwidget_add_child(card, Rwidget_create(R_WIDGET_VBOX));
+        Rpanel_set_spacing(inner, 8);
+        const auto heading = Rwidget_add_child(inner, Rlabel_create(message.role.c_str()));
+        Rlabel_set_text_size(heading, 10);
+        Rwidget_set_visibility(heading, user || previous_role == message.role ? R_COLLAPSED : R_VISIBLE);
+        const auto body = Rwidget_add_child(inner, Rlabel_create(message.text.c_str()));
+        Rlabel_set_text_size(body, 14);
+        Rlabel_set_markdown(body, R_TRUE);
+        Rlabel_set_wrap(body, R_TRUE);
+        apply_message_style(card, user);
+        previous_role = user ? std::string() : message.role;
+        if (!user) preview.answer = body;
+    }
+    if (messages.empty()) {
+        const auto empty = Rwidget_add_child(list, Rlabel_create("No messages yet · click to write the first one"));
+        Rwidget_set_class(empty, "muted");
+        Rlabel_set_text_size(empty, 13);
+    }
+    if (run && !run->finished) {
         const auto steps = std::count_if(run->events.begin(), run->events.end(), [](const auto& event) {
             return event.kind == EventKind::ToolStarted && event.parent_tool_id.empty();
         });
-        figures = run->finished ? "Finished in the background · " + counted(static_cast<size_t>(steps), "step") + " · focus it to review"
-            : "Working in the background · " + counted(static_cast<size_t>(steps), "step");
-        if (answer.empty() && !run->finished) answer = "Working…";
-    } else if (const auto* saved = thread_store_.find(thread)) {
-        for (auto it = saved->messages.rbegin(); it != saved->messages.rend(); ++it) {
-            if (it->user) { ask = it->text; break; }
-            if (answer.empty() && !it->has_close && it->role == "ORCHESTRATOR") answer = it->text;
-            if (figures.empty() && it->has_close) {
-                const auto& close = it->close;
-                figures = (close.stopped ? "Stopped after " : "Finished · ") + counted(static_cast<size_t>(close.steps), "step");
-                if (!close.files.empty()) figures += " · " + counted(close.files.size(), "changed file");
-            }
-        }
+        preview.figures = Rwidget_add_child(list, Rlabel_create(("Working · " + counted(static_cast<size_t>(steps), "step")).c_str()));
+        Rlabel_set_text_size(preview.figures, 11);
+        Rwidget_set_class(preview.figures, "muted");
+        Rslot_set_padding(preview.figures, 4, 0, 4, 0);
     }
-    if (!ask.empty()) {
-        const auto bubble = Rwidget_add_child(body, Rwidget_create(R_WIDGET_BORDER));
-        Rwidget_set_class(bubble, "section-header");
-        Rborder_set_padding(bubble, 12, 8, 12, 8);
-        Rborder_set_corner_radius(bubble, 10, 10, 10, 10);
-        Rslot_set_halign(bubble, R_HALIGN_RIGHT);
-        Rwidget_set_max_size(bubble, 520, -1);
-        const auto text = Rwidget_add_child(bubble, Rlabel_create(preview_text(ask, 220).c_str()));
-        Rlabel_set_text_size(text, 13);
-        Rlabel_set_wrap(text, R_TRUE);
-        preview.ask = text;
-    }
-    preview.answer = Rwidget_add_child(body, Rlabel_create(answer.empty() ? "No answer yet" : preview_text(answer, 420).c_str()));
-    Rlabel_set_text_size(preview.answer, 13);
-    Rlabel_set_wrap(preview.answer, R_TRUE);
-    if (answer.empty()) Rwidget_set_class(preview.answer, "muted");
-    preview.figures = Rwidget_add_child(body, Rlabel_create(figures.c_str()));
-    Rlabel_set_text_size(preview.figures, 11);
-    Rwidget_set_class(preview.figures, "muted");
-    Rwidget_set_visibility(preview.figures, figures.empty() ? R_COLLAPSED : R_VISIBLE);
-    // The stand-in composer: one click and the place is live, with the real composer focused.
-    const auto composer = Rwidget_add_child(box, Rwidget_create(R_WIDGET_BUTTON));
+    preview.messages = messages.size();
+    preview.finished = !run || run->finished;
+    encore_scroll_frames_ = 3;
+
+    // The composer as it looks in the live chat; one click and the place is live, its composer focused.
+    const auto composer = Rwidget_add_child(box, Rwidget_create(R_WIDGET_BORDER));
     Rwidget_set_class(composer, "composer");
     Rslot_set_padding(composer, 12, 0, 12, 12);
-    Rwidget_set_size(composer, -1.0f, 42.0f);
-    Rwidget_set_metric(composer, R_METRIC_CORNER_RADIUS, 12.0f);
-    Rwidget_set_metric(composer, R_METRIC_PADDING_X, 14.0f);
-    Rwidget_set_tooltip(composer, ("Focus this place (Ctrl+" + std::to_string(slot + 1) + ")").c_str());
-    const auto hint = Rwidget_add_child(composer, Rlabel_create(("Message " + shortened(encore_title(thread), 32) + "…").c_str()));
+    Rborder_set_padding(composer, 20, 14, 20, 14);
+    {
+        float line[4];
+        Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_BORDER, &line[0], &line[1], &line[2], &line[3]);
+        Rborder_set_outline(composer, 1, line[0], line[1], line[2], line[3]);
+    }
+    Rwidget_set_tooltip(composer, ("Write here (Alt+" + std::to_string(slot + 1) + ")").c_str());
+    const auto lines = Rwidget_add_child(composer, Rwidget_create(R_WIDGET_VBOX));
+    Rpanel_set_spacing(lines, 14);
+    Rwidget_set_hit_testable(lines, R_FALSE);
+    const auto hint = Rwidget_add_child(lines, Rlabel_create(run && !run->finished
+        ? "Write a follow-up · Enter queues it until this run finishes" : "Describe a task · @ for files"));
     Rwidget_set_class(hint, "muted");
-    Rwidget_set_hit_testable(hint, R_FALSE);
-    Rslot_set_halign(hint, R_HALIGN_LEFT);
-    Rslot_set_valign(hint, R_VALIGN_CENTER);
-    Rwidget_set_user_handle(composer, reinterpret_cast<void*>(pack(slot)));
-    Rbutton_set_clicked_callback(composer, [](Rid button, void* user) {
-        auto& app = *static_cast<App*>(user);
-        const int slot = slot_of_handle(button);
-        app.encore_pending_.push_back([&app, slot] { app.encore_focus(slot, -1); });
-    }, this);
+    const auto who = Rwidget_add_child(lines, Rlabel_create((agent + "  ·  " + harness).c_str()));
+    Rlabel_set_text_size(who, 13);
+    Rwidget_set_class(who, "muted");
     // A click anywhere in the place focuses it; a chat dropped on it is stacked there.
     Rwidget_set_event_callback(frame, [](Rid widget, const REvent* event, void* user) -> int {
         if (event->type != R_EVENT_MOUSE_DOWN || event->button != R_MOUSE_LEFT) return R_FALSE;
@@ -763,6 +793,10 @@ void App::pump_encore() {
         encore_header_dirty_ = false;
         encore_focus_state_ = build_encore_header(id("encore.header"), encore_.active_group() ? encore_.active_group()->focus : 0, true);
     }
+    if (encore_scroll_frames_ > 0) {
+        --encore_scroll_frames_;
+        for (const auto& preview : encore_previews_) if (Rwidget_is_valid(preview.scroll)) Rscroll_box_scroll_to_end(preview.scroll);
+    }
     if (!encore_.on) return;
     const int second = static_cast<int>(std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count());
     if (second == encore_shown_second_) return;
@@ -792,11 +826,22 @@ void App::pump_encore() {
         const auto* run = encore_run(preview.thread);
         if (!run) continue;
         const auto digest = digest_run(run->events);
-        const auto answer = digest.messages.empty() ? std::string(run->finished ? "No answer" : "Working…") : preview_text(digest.messages.back().text, 420);
-        if (Rwidget_is_valid(preview.answer)) Rlabel_set_text(preview.answer, answer.c_str());
-        if (run->finished != preview.finished) {
-            preview.finished = run->finished;
+        // A new message, or the end of the run, redraws the place; text being written updates in place.
+        if (run->messages.size() + digest.messages.size() != preview.messages || run->finished != preview.finished) {
             rebuild = true;
+            continue;
+        }
+        if (!digest.messages.empty() && Rwidget_is_valid(preview.answer)) {
+            auto text = digest.messages.back().text;
+            split_team_note(text);
+            Rlabel_set_text(preview.answer, text.c_str());
+            encore_scroll_frames_ = std::max(encore_scroll_frames_, 2);
+        }
+        if (Rwidget_is_valid(preview.figures)) {
+            const auto steps = std::count_if(run->events.begin(), run->events.end(), [](const auto& event) {
+                return event.kind == EventKind::ToolStarted && event.parent_tool_id.empty();
+            });
+            Rlabel_set_text(preview.figures, ("Working · " + counted(static_cast<size_t>(steps), "step")).c_str());
         }
     }
     if (rebuild) {

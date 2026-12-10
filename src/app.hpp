@@ -416,7 +416,8 @@ private:
         bool running = false;
     };
     struct EncorePreview {
-        Rid frame = R_INVALID_ID, state = R_INVALID_ID, ask = R_INVALID_ID, answer = R_INVALID_ID, figures = R_INVALID_ID;
+        Rid frame = R_INVALID_ID, state = R_INVALID_ID, ask = R_INVALID_ID, answer = R_INVALID_ID, figures = R_INVALID_ID, scroll = R_INVALID_ID;
+        size_t messages = 0;
         std::string thread;
         int slot = 0;
         bool finished = false;
@@ -433,6 +434,7 @@ private:
     bool encore_ready_ = false;
     bool encore_header_dirty_ = false;
     int encore_shown_second_ = -1;
+    int encore_scroll_frames_ = 0;
     std::string encore_renaming_;
     std::string encore_renaming_group_;
     std::string encore_menu_group_;
