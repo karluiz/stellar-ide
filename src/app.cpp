@@ -4110,6 +4110,17 @@ ThreadRunClose App::live_run_close() const {
     close.commits = run_turn_commits_;
     close.team_note = run_team_note_;
     close.transcript_end = transcript_text_.size();
+    // A harness that reports tokens but no cost (Kimi Code) gets an estimate at list prices.
+    const bool cost_reported = run_usage_reported_ && run_cost_usd_ >= 0.0;
+    if (!cost_reported && run_usage_reported_ && (run_input_tokens_ > 0 || run_output_tokens_ > 0)) {
+        if (const auto price = price_table_.find(run_harness_, run_model_)) {
+            close.estimated_cost_usd = estimate_cost(*price, run_input_tokens_, run_output_tokens_, run_cache_tokens_);
+            std::ostringstream basis;
+            basis << std::setprecision(3) << price->model << ": $" << price->input << " in · $" << price->output
+                  << " out · $" << price->cache_read << " cached per million tokens";
+            close.estimate_basis = basis.str();
+        }
+    }
     return close;
 }
 
@@ -4449,6 +4460,16 @@ void App::apply_turn_figures(const TurnWidgets& widgets, const ThreadRunClose& c
         if (close.cost_usd > 0.0 && close.cost_usd < 0.005) text << "<$0.01";
         else text << "$" << std::fixed << std::setprecision(2) << close.cost_usd;
         exact << "Reported cost $" << std::fixed << std::setprecision(4) << close.cost_usd;
+        cost = text.str();
+        Rwidget_set_tooltip(widgets.cost, exact.str().c_str());
+    }
+    if (cost.empty() && close.estimated_cost_usd >= 0.0) {
+        std::ostringstream text, exact;
+        if (close.estimated_cost_usd > 0.0 && close.estimated_cost_usd < 0.005) text << "≈ <$0.01 est.";
+        else text << "≈ $" << std::fixed << std::setprecision(2) << close.estimated_cost_usd << " est.";
+        exact << "Estimated $" << std::fixed << std::setprecision(4) << close.estimated_cost_usd
+              << " · the harness did not report a cost\nAt " << close.estimate_basis
+              << "\nPrices can be changed in " << PriceTable::default_path().string();
         cost = text.str();
         Rwidget_set_tooltip(widgets.cost, exact.str().c_str());
     }
@@ -5404,6 +5425,13 @@ void App::start_run() {
     options.knowledge_binary = knowledge_binary;
     options.model = current_model();
     options.effort = current_effort();
+    run_model_ = options.model;
+    // Read at each run, so a corrected prices.json applies without a restart.
+    price_table_ = PriceTable();
+    try {
+        price_table_.load(PriceTable::default_path());
+    } catch (const std::exception&) {
+    }
     run_harness_ = harness_;
     options.harness = run_harness_;
     if (const auto* lead = lead_agent()) {

@@ -44,6 +44,7 @@ add_library(stellar_ide_core
     src/notifications.cpp
     src/opening_audio.cpp
     src/planet_art.cpp
+    src/pricing.cpp
     src/profile.cpp
     src/recall.cpp
     src/recovery.cpp

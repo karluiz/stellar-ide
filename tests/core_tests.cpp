@@ -19,6 +19,7 @@
 #include "theme_gallery.hpp"
 #include "tesseract.hpp"
 #include "tesseract_export.hpp"
+#include "pricing.hpp"
 #include "threads.hpp"
 #include "verification.hpp"
 #include "workspace.hpp"
@@ -750,6 +751,22 @@ void thread_run_close_tests() {
            turn.close.feedback == "It skipped the tests" && turn.close.transcript_end == 42 &&
            !turns_loaded.find("turns")->messages.front().has_close,
            "a turn's close did not round-trip");
+
+    {
+        stellar::PriceTable prices;
+        const auto k3 = prices.find(stellar::Harness::KimiCode, "kimi-code/k3");
+        expect(k3 && k3->input == 3.0 && k3->output == 15.0 && k3->cache_read == 0.30, "Kimi K3 list price");
+        // 1M input of which 600k cached, 100k output: 0.4*3 + 0.6*0.3 + 0.1*15 = 2.88
+        expect(std::abs(stellar::estimate_cost(*k3, 1'000'000, 100'000, 600'000) - 2.88) < 1e-9, "estimate with cache");
+        const auto opus = prices.find(stellar::Harness::ClaudeCode, "claude-opus-5-5");
+        expect(opus && opus->output == 20.0, "a full Claude id is priced by its family");
+        expect(!prices.find(stellar::Harness::KimiCode, "unknown-model"), "an unknown model has no price");
+        const auto file = root / "prices.json";
+        stellar::write_file(file, R"({"unknown-model": {"name": "Custom", "input": 1, "output": 2}})");
+        prices.load(file);
+        const auto custom = prices.find(stellar::Harness::KimiCode, "unknown-model");
+        expect(custom && custom->model == "Custom" && custom->cache_read == 1.0, "prices.json adds a model, cache defaulting to input");
+    }
 
     {
         std::string answer = "Done.\n\nFor the team: Built it and ran the tests.";

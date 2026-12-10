@@ -19,6 +19,7 @@
 #include "splash.hpp"
 #include "theme_gallery.hpp"
 #include "tesseract.hpp"
+#include "pricing.hpp"
 #include "threads.hpp"
 #include "workspace.hpp"
 
@@ -253,6 +254,8 @@ private:
     std::vector<TurnCommit> run_turn_commits_;
     std::string run_team_note_;
     std::string run_git_head_;
+    std::string run_model_;
+    PriceTable price_table_;
     static std::string take_team_note(std::string& text);
     void reset_turn_record();
     void collect_turn_commits();

@@ -32,6 +32,10 @@ nlohmann::json run_close_to_json(const ThreadRunClose& close) {
     if (close.rating != 0) value["rating"] = close.rating;
     if (!close.feedback.empty()) value["feedback"] = close.feedback;
     if (close.transcript_end > 0) value["transcript_end"] = close.transcript_end;
+    if (close.estimated_cost_usd >= 0.0) {
+        value["estimated_cost_usd"] = close.estimated_cost_usd;
+        value["estimate_basis"] = close.estimate_basis;
+    }
     return value;
 }
 
@@ -75,6 +79,8 @@ ThreadRunClose run_close_from_json(const nlohmann::json& value) {
     close.rating = value.value("rating", 0);
     close.feedback = value.value("feedback", "");
     close.transcript_end = value.value("transcript_end", size_t{0});
+    close.estimated_cost_usd = value.value("estimated_cost_usd", -1.0);
+    close.estimate_basis = value.value("estimate_basis", "");
     return close;
 }
 

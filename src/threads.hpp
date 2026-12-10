@@ -45,6 +45,9 @@ struct ThreadRunClose {
     int rating = 0;         // 1 helpful, -1 not helpful, 0 not rated
     std::string feedback;   // why it was not helpful
     size_t transcript_end = 0; // length of the chat transcript when this run ended, for forking
+    // When the harness reported tokens but no cost: an estimate at list prices, and what it used.
+    double estimated_cost_usd = -1.0;
+    std::string estimate_basis;
 };
 
 struct ThreadMessage {
