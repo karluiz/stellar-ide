@@ -228,13 +228,55 @@ void App::encore_focus(int slot, int index) {
     group->focus = slot;
     const auto thread = place.shown();
     save_encore();
+    // Where every place is scrolled now, the live chat included, before anything is rebuilt.
+    for (const auto& preview : encore_previews_) {
+        if (Rwidget_is_valid(preview.scroll)) encore_scroll_memory_[preview.thread] = encore_scroll_state(preview.scroll);
+    }
+    if (thread != current_thread_id_ && !current_thread_id_.empty()) {
+        encore_scroll_memory_[current_thread_id_] = encore_scroll_state(id("transcript.scroll"));
+    }
+    const auto remembered = encore_scroll_memory_.find(thread);
+    const float offset = remembered == encore_scroll_memory_.end() ? -1.0f : remembered->second;
     if (!switch_chat(thread)) {
         encore_show(*group, current_thread_id_);
         save_encore();
     }
+    // The chat now live opens where its place was scrolled, not at the end.
+    if (offset >= 0.0f && current_thread_id_ == thread) {
+        transcript_follow_frames_ = 0;
+        encore_live_offset_ = offset;
+        encore_live_frames_ = 12;  // message heights settle over several layouts after a switch
+    }
     encore_layout();
     refresh_encore_sidebar();
     Rwidget_focus(id("composer"));
+}
+
+// -1 while the reader is at the end (the place keeps following it), else the offset from the top.
+float App::encore_scroll_state(Rid scroll) const {
+    if (!Rwidget_is_valid(scroll) || Rwidget_get_child_count(scroll) == 0) return -1.0f;
+    float x = 0.0f, y = 0.0f, rx = 0.0f, ry = 0.0f, width = 0.0f, height = 0.0f, content_w = 0.0f, content_h = 0.0f;
+    Rscroll_box_get_offset(scroll, &x, &y);
+    Rwidget_get_rect(scroll, &rx, &ry, &width, &height);
+    Rwidget_get_rect(Rwidget_get_child(scroll, 0), &x, &ry, &content_w, &content_h);
+    const float range = content_h - height;
+    if (range <= 0.0f || y >= range - 24.0f) return -1.0f;
+    // A share of the scrollable range: the live chat and a place draw the same messages at
+    // slightly different heights, so the same share lands on the same passage.
+    return std::clamp(y / range, 0.0f, 1.0f);
+}
+
+void App::encore_scroll_to(Rid scroll, float share) {
+    if (!Rwidget_is_valid(scroll)) return;
+    if (share < 0.0f) {
+        Rscroll_box_scroll_to_end(scroll);
+        return;
+    }
+    if (Rwidget_get_child_count(scroll) == 0) return;
+    float x = 0.0f, y = 0.0f, width = 0.0f, height = 0.0f, content_w = 0.0f, content_h = 0.0f;
+    Rwidget_get_rect(scroll, &x, &y, &width, &height);
+    Rwidget_get_rect(Rwidget_get_child(scroll, 0), &x, &y, &content_w, &content_h);
+    Rscroll_box_set_offset(scroll, 0.0f, std::max(0.0f, content_h - height) * share);
 }
 
 // Opens a dropped chat: on a place (stacked there) or, with slot -1, in a place of its own.
@@ -641,13 +683,18 @@ void App::build_encore_preview(int slot, int column, int row) {
     }
     preview.messages = messages.size();
     preview.finished = !run || run->finished;
+    // The place keeps the reader's position: the end while they were at it, else the same offset.
+    const auto remembered = encore_scroll_memory_.find(thread);
+    preview.offset = remembered == encore_scroll_memory_.end() ? -1.0f : remembered->second;
     encore_scroll_frames_ = 3;
 
     // The composer as it looks in the live chat; one click and the place is live, its composer focused.
+    // The composer, drawn to the live one's measures (composer.row and composer.shell in main.xml:
+    // 12 inside, a 40 text line, 4, a 30 row of controls), so focusing a place moves nothing.
     const auto composer = Rwidget_add_child(box, Rwidget_create(R_WIDGET_BORDER));
     Rwidget_set_class(composer, "composer");
-    Rslot_set_padding(composer, 12, 0, 12, 12);
-    Rborder_set_padding(composer, 20, 14, 20, 14);
+    Rslot_set_padding(composer, 16, 0, 16, 16);
+    Rborder_set_padding(composer, 12, 12, 12, 12);
     {
         float line[4];
         Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_BORDER, &line[0], &line[1], &line[2], &line[3]);
@@ -655,14 +702,60 @@ void App::build_encore_preview(int slot, int column, int row) {
     }
     Rwidget_set_tooltip(composer, ("Write here (Alt+" + std::to_string(slot + 1) + ")").c_str());
     const auto lines = Rwidget_add_child(composer, Rwidget_create(R_WIDGET_VBOX));
-    Rpanel_set_spacing(lines, 14);
+    Rpanel_set_spacing(lines, 4);
     Rwidget_set_hit_testable(lines, R_FALSE);
-    const auto hint = Rwidget_add_child(lines, Rlabel_create(run && !run->finished
+    const auto text_line = Rwidget_add_child(lines, Rwidget_create(R_WIDGET_HBOX));
+    Rwidget_set_size(text_line, -1.0f, 40.0f);
+    const auto hint = Rwidget_add_child(text_line, Rlabel_create(run && !run->finished
         ? "Write a follow-up · Enter queues it until this run finishes" : "Describe a task · @ for files"));
     Rwidget_set_class(hint, "muted");
-    const auto who = Rwidget_add_child(lines, Rlabel_create((agent + "  ·  " + harness).c_str()));
-    Rlabel_set_text_size(who, 13);
-    Rwidget_set_class(who, "muted");
+    Rslot_set_valign(hint, R_VALIGN_TOP);
+    Rslot_set_padding(hint, 6, 6, 0, 0);
+    const auto controls = Rwidget_add_child(lines, Rwidget_create(R_WIDGET_HBOX));
+    Rwidget_set_size(controls, -1.0f, 30.0f);
+    Rpanel_set_spacing(controls, 4);
+    const auto chip = [&](const std::string& text, bool quiet) {
+        const auto content = Rwidget_add_child(controls, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(content, 6.0f);
+        Rslot_set_valign(content, R_VALIGN_CENTER);
+        Rslot_set_padding(content, 8, 0, 12, 0);
+        const auto label = Rwidget_add_child(content, Rlabel_create(text.c_str()));
+        if (quiet) Rwidget_set_class(label, "muted");
+        Rslot_set_valign(label, R_VALIGN_CENTER);
+        const auto chevron = Rwidget_add_child(content, Rwidget_create(R_WIDGET_IMAGE));
+        Rwidget_set_size(chevron, 11.0f, 11.0f);
+        Rimage_set_tint_text(chevron, R_TRUE);
+        Rwidget_set_opacity(chevron, 0.5f);
+        Rslot_set_valign(chevron, R_VALIGN_CENTER);
+        if (const auto texture = icon_texture("chevron"); Rtexture_is_valid(texture)) Rimage_set_texture(chevron, texture);
+    };
+    chip(agent, false);
+    chip(harness, true);
+    const auto gap = Rwidget_add_child(controls, Rwidget_create(R_WIDGET_SPACER));
+    Rslot_set_fill(gap, 1);
+    const auto glyph = [&](const char* icon, bool round) {
+        const auto cell = Rwidget_add_child(controls, Rwidget_create(R_WIDGET_BORDER));
+        Rwidget_set_size(cell, 30.0f, 30.0f);
+        Rslot_set_valign(cell, R_VALIGN_CENTER);
+        if (round) {
+            float fill[4];
+            Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_CONTROL, &fill[0], &fill[1], &fill[2], &fill[3]);
+            Rborder_set_background(cell, fill[0], fill[1], fill[2], fill[3]);
+            Rborder_set_corner_radius(cell, 15, 15, 15, 15);
+            Rslot_set_padding(cell, 0, 0, 0, 0);
+        } else {
+            Rslot_set_padding(cell, 0, 0, 4, 0);
+        }
+        const auto image = Rwidget_add_child(cell, Rwidget_create(R_WIDGET_IMAGE));
+        Rwidget_set_size(image, 16.0f, 16.0f);
+        Rimage_set_tint_text(image, R_TRUE);
+        Rwidget_set_opacity(image, round ? 0.45f : 0.8f);
+        Rslot_set_halign(image, R_HALIGN_CENTER);
+        Rslot_set_valign(image, R_VALIGN_CENTER);
+        if (const auto texture = icon_texture(icon); Rtexture_is_valid(texture)) Rimage_set_texture(image, texture);
+    };
+    glyph("recall", false);
+    glyph("send", true);
     // A click anywhere in the place focuses it; a chat dropped on it is stacked there.
     Rwidget_set_event_callback(frame, [](Rid widget, const REvent* event, void* user) -> int {
         if (event->type != R_EVENT_MOUSE_DOWN || event->button != R_MOUSE_LEFT) return R_FALSE;
@@ -725,7 +818,10 @@ void App::build_encore_ghost(int column, int row, bool beside) {
 void App::encore_layout() {
     const auto grid = id("encore.grid");
     const auto frame = id("chat.frame");
-    for (const auto& preview : encore_previews_) if (Rwidget_is_valid(preview.frame)) Rwidget_destroy(preview.frame);
+    for (const auto& preview : encore_previews_) {
+        if (Rwidget_is_valid(preview.scroll)) encore_scroll_memory_[preview.thread] = encore_scroll_state(preview.scroll);
+        if (Rwidget_is_valid(preview.frame)) Rwidget_destroy(preview.frame);
+    }
     encore_previews_.clear();
     if (Rwidget_is_valid(encore_ghost_)) Rwidget_destroy(encore_ghost_);
     encore_ghost_ = R_INVALID_ID;
@@ -795,7 +891,17 @@ void App::pump_encore() {
     }
     if (encore_scroll_frames_ > 0) {
         --encore_scroll_frames_;
-        for (const auto& preview : encore_previews_) if (Rwidget_is_valid(preview.scroll)) Rscroll_box_scroll_to_end(preview.scroll);
+        for (const auto& preview : encore_previews_) {
+            if (!Rwidget_is_valid(preview.scroll)) continue;
+            encore_scroll_to(preview.scroll, preview.offset);
+        }
+    }
+    if (encore_live_frames_ > 0) {
+        --encore_live_frames_;
+        transcript_follow_frames_ = 0;
+        encore_scroll_to(id("transcript.scroll"), encore_live_offset_);
+        Rwindow_request_redraw(window_);
+        if (encore_live_frames_ == 0) encore_live_offset_ = -1.0f;
     }
     if (!encore_.on) return;
     const int second = static_cast<int>(std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count());
@@ -835,7 +941,10 @@ void App::pump_encore() {
             auto text = digest.messages.back().text;
             split_team_note(text);
             Rlabel_set_text(preview.answer, text.c_str());
-            encore_scroll_frames_ = std::max(encore_scroll_frames_, 2);
+            if (encore_scroll_state(preview.scroll) < 0.0f) {
+                preview.offset = -1.0f;
+                encore_scroll_frames_ = std::max(encore_scroll_frames_, 2);
+            }
         }
         if (Rwidget_is_valid(preview.figures)) {
             const auto steps = std::count_if(run->events.begin(), run->events.end(), [](const auto& event) {

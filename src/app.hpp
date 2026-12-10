@@ -418,6 +418,7 @@ private:
     struct EncorePreview {
         Rid frame = R_INVALID_ID, state = R_INVALID_ID, ask = R_INVALID_ID, answer = R_INVALID_ID, figures = R_INVALID_ID, scroll = R_INVALID_ID;
         size_t messages = 0;
+        float offset = -1.0f;   // the scroll position to restore; -1 follows the end
         std::string thread;
         int slot = 0;
         bool finished = false;
@@ -435,6 +436,11 @@ private:
     bool encore_header_dirty_ = false;
     int encore_shown_second_ = -1;
     int encore_scroll_frames_ = 0;
+    float encore_live_offset_ = -1.0f;
+    int encore_live_frames_ = 0;
+    std::map<std::string, float> encore_scroll_memory_;   // thread → offset, -1 at the end
+    float encore_scroll_state(Rid scroll) const;
+    void encore_scroll_to(Rid scroll, float share);
     std::string encore_renaming_;
     std::string encore_renaming_group_;
     std::string encore_menu_group_;
