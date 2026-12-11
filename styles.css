@@ -196,12 +196,15 @@ code {
 }
 
 .brand-mark {
-  width: 36px;
-  height: 36px;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--ink);
-  border-radius: 50%;
+  width: 30px;
+  height: 30px;
+  overflow: hidden;
+  border-radius: 7px;
+}
+
+.brand-mark img {
+  width: 100%;
+  height: 100%;
 }
 
 .main-nav {
@@ -2053,10 +2056,6 @@ h1 span {
 
 .footer-brand {
   color: var(--paper);
-}
-
-.footer-brand .brand-mark {
-  border-color: var(--paper);
 }
 
 .footer-main p {
