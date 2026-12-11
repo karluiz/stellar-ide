@@ -1408,6 +1408,11 @@ h1 span {
   color: #d6dfd8;
 }
 
+.workspace-image-link {
+  display: block;
+  cursor: zoom-in;
+}
+
 .workspace-shot img {
   width: 100%;
   height: auto;
@@ -2666,9 +2671,8 @@ h1 span {
   }
 
   .workspace-shot img {
-    min-height: 240px;
-    object-fit: cover;
-    object-position: center;
+    min-height: 0;
+    object-fit: contain;
   }
 
   .shot-topline {
