@@ -4376,12 +4376,19 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
         const auto expander = Rwidget_add_child(turn, Rwidget_create(R_WIDGET_EXPANDER));
         Rslot_set_halign(expander, R_HALIGN_FILL);
         Rexpander_set_title(expander, "Crew log");
+        // A plain line, not a band: no header fill, at rest or under the pointer, and the size of
+        // the footer beside it, so it reads as a quiet note rather than another card.
+        Rwidget_set_color(expander, R_COLOR_HEADER, 0.0f, 0.0f, 0.0f, 0.0f);
+        Rwidget_set_color(expander, R_COLOR_HEADER_HOVERED, 0.0f, 0.0f, 0.0f, 0.0f);
+        Rwidget_set_metric(expander, R_METRIC_FONT_SIZE, 13.0f);
+        Rwidget_set_metric(expander, R_METRIC_ROW_HEIGHT, 28.0f);
+        Rwidget_set_opacity(expander, 0.72f);
         Rwidget_set_accessible_name(expander, "Crew log · the agent's summary for the team");
         Rwidget_set_tooltip(expander, "What was asked, where, and what was done, for teammates who were not watching");
         const auto note = small_label(expander, close.team_note, 13, nullptr);
         Rlabel_set_wrap(note, R_TRUE);
         Rlabel_set_markdown(note, R_TRUE);
-        Rslot_set_padding(note, 24, 4, 12, 8);
+        Rslot_set_padding(note, 28, 2, 12, 8);  // under the title, past the chevron
         Rexpander_set_expanded(expander, R_FALSE);
     }
 
