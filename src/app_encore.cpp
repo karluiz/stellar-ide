@@ -108,6 +108,10 @@ void App::load_encore() {
     } catch (const std::exception&) {
         encore_ = EncoreStore(workspace_.root());
     }
+    // Groups still carrying the default name from when the mode was called Encore take the new one.
+    for (auto& group : encore_.groups) {
+        if (group.name == "Encore" || group.name.rfind("Encore ", 0) == 0) group.name = "Endurance" + group.name.substr(6);
+    }
     // Places whose chats were deleted or archived since are dropped.
     for (auto& group : encore_.groups) {
         std::vector<std::string> gone;
@@ -139,7 +143,7 @@ void App::save_encore() {
     try {
         encore_.save();
     } catch (const std::exception& error) {
-        set_status(std::string("Encore could not be saved · ") + error.what());
+        set_status(std::string("Endurance could not be saved · ") + error.what());
     }
 }
 
@@ -170,7 +174,7 @@ void App::enter_encore() {
     set_active_view(id("center.tabs"), 0);
     encore_layout();
     refresh_encore_sidebar();
-    set_status("Encore · drag chats from the sidebar, or Ctrl+click several and open them");
+    set_status("Endurance · drag chats from the sidebar, or Ctrl+click several and open them");
 }
 
 void App::leave_encore() {
@@ -178,7 +182,7 @@ void App::leave_encore() {
     save_encore();
     encore_layout();
     refresh_encore_sidebar();
-    set_status("Encore closed · its chats keep working; reopen it with Ctrl+Alt+E");
+    set_status("Endurance closed · its chats keep working; reopen it with Ctrl+Alt+E");
 }
 
 App::DetachedRun* App::encore_run(const std::string& thread) {
@@ -377,7 +381,7 @@ void App::encore_close(int slot) {
         encore_layout();
         refresh_encore_sidebar();
     }
-    set_status("Taken out of Encore · the chat stays in Recent chats");
+    set_status("Taken out of Endurance · the chat stays in Recent chats");
 }
 
 // Fills the screen with one chat: Encore closes on it, the others keep their places for later.
@@ -649,7 +653,7 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
         const int slot = slot_of_handle(button);
         app.encore_pending_.push_back([&app, slot] { app.encore_maximize(slot); });
     });
-    encore_icon_button(header, "close", "Take this chat out of Encore", slot, [](Rid button, void* user) {
+    encore_icon_button(header, "close", "Take this chat out of Endurance", slot, [](Rid button, void* user) {
         auto& app = *static_cast<App*>(user);
         const int slot = slot_of_handle(button);
         app.encore_pending_.push_back([&app, slot] { app.encore_close(slot); });
@@ -905,7 +909,7 @@ void App::build_encore_ghost(int column, int row, bool beside) {
         : ("Drop to open it as chat " + std::to_string(next)).c_str()));
     Rlabel_set_text_size(title, 14);
     Rslot_set_halign(title, R_HALIGN_CENTER);
-    const auto detail = Rwidget_add_child(box, Rlabel_create("Encore holds four places · drop on a chat to stack it there"));
+    const auto detail = Rwidget_add_child(box, Rlabel_create("Endurance holds four places · drop on a chat to stack it there"));
     Rlabel_set_text_size(detail, 12);
     Rwidget_set_class(detail, "muted");
     Rslot_set_halign(detail, R_HALIGN_CENTER);
@@ -992,7 +996,7 @@ void App::encore_layout(bool rebuild) {
             Rborder_set_background(frame, 0, 0, 0, 0);
             Rborder_set_outline(frame, 0, 0, 0, 0, 0);
         }
-        Rbutton_set_text(id("encore.toggle"), "Encore");
+        Rbutton_set_text(id("encore.toggle"), "Endurance");
         Rwidget_set_tooltip(id("encore.toggle"), "Show up to four chats side by side (Ctrl+Alt+E)");
         return;
     }
@@ -1045,7 +1049,7 @@ void App::encore_layout(bool rebuild) {
     // The live chat's header names the place it sits in, which during a move is still the old one.
     encore_focus_state_ = build_encore_header(id("encore.header"), live_slot, true);
     encore_header_dirty_ = false;
-    Rbutton_set_text(id("encore.toggle"), "Leave Encore");
+    Rbutton_set_text(id("encore.toggle"), "Leave Endurance");
     Rwidget_set_tooltip(id("encore.toggle"), "Back to one chat; every chat keeps its place (Ctrl+Alt+E)");
 }
 

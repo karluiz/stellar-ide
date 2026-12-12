@@ -45,7 +45,7 @@
             <Button Name="mission.header.return" Text="Return to workspace" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="mission.return" Slot.HAlign="Right" Visibility="Collapsed"/>
             <Button Name="run.retry" Text="Retry" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="run.retry" Slot.HAlign="Right" Visibility="Collapsed" Appear="Fade"/>
             <Button Name="run.stop" Text="Stop" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="run.stop" Slot.HAlign="Right" Visibility="Collapsed" Appear="Fade"/>
-            <Button Name="encore.toggle" Text="Encore" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="encore.toggle" Tooltip="Show up to four chats side by side (Ctrl+Alt+E)" Slot.HAlign="Right"/>
+            <Button Name="encore.toggle" Text="Endurance" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="encore.toggle" Tooltip="Show up to four chats side by side (Ctrl+Alt+E)" Slot.HAlign="Right"/>
             <Button Text="New chat" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="thread.new" Tooltip="Start a new conversation (Ctrl+N)" Slot.HAlign="Right"/>
             <Button Text="Activity" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="activity.open" Tooltip="Show live agent activity" Slot.HAlign="Right"/>
             <Overlay Width="30" Height="28" Slot.HAlign="Right">
@@ -118,7 +118,7 @@
                 <!-- Encore groups (App::refresh_encore_sidebar): each a named set of up to four places. -->
                 <VBox Name="encore.groups" Slot.Padding="8,12,8,0" Spacing="2" Visibility="Collapsed">
                     <HBox Slot.Padding="8,0,0,4" Spacing="4">
-                        <Label Text="Encore" Class="section" Slot.Fill="1" Slot.VAlign="Center"/>
+                        <Label Text="Endurance" Class="section" Slot.Fill="1" Slot.VAlign="Center"/>
                         <Button Name="encore.group.new" Style="Flat" Height="28" Metric.PaddingX="8" OnClicked="encore.group.new" Tooltip="Start another group of chats" Slot.VAlign="Center">
                             <Label Text="New group" TextSize="11" Slot.VAlign="Center"/>
                         </Button>
@@ -148,7 +148,7 @@
                             <HBox Spacing="6">
                                 <Label Name="threads.selection.count" Class="muted" TextSize="12" Slot.Fill="1" Slot.VAlign="Center"/>
                                 <Button Text="Stack" OnClicked="encore.selection.stack" Tooltip="Stack the selected chats in the focused place" Slot.VAlign="Center"/>
-                                <Button Text="Open in Encore" Style="Primary" OnClicked="encore.selection.open" Tooltip="Give each selected chat a place of its own" Slot.VAlign="Center"/>
+                                <Button Text="Open in Endurance" Style="Primary" OnClicked="encore.selection.open" Tooltip="Give each selected chat a place of its own" Slot.VAlign="Center"/>
                             </HBox>
                         </Border>
                     </VBox>

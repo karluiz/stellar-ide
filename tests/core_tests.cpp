@@ -778,7 +778,7 @@ void thread_run_close_tests() {
         saved.slots = {{{"t1", "t2"}, 1}, {{"t3"}, 0}};
         saved.focus = 1;
         store.on = true;
-        expect(saved.name == "Encore" && store.next_name() == "Encore 2", "group names");
+        expect(saved.name == "Endurance" && store.next_name() == "Endurance 2", "group names");
         store.save();
         stellar::EncoreStore loaded_store(root);
         loaded_store.load();

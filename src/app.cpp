@@ -2392,7 +2392,7 @@ void App::pump_threads() {
                 });
             }
             if (!show_archived_) {
-                add("Open in Encore", "encore", [](Rid, void* user) {
+                add("Open in Endurance", "encore", [](Rid, void* user) {
                     auto& app = *static_cast<App*>(user);
                     const auto thread = (app.thread_menu_thread_.clear(), app.thread_menu_target_);
                     app.encore_pending_.push_back([&app, thread] {
@@ -4370,26 +4370,19 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
         Rexpander_set_expanded(expander, close.files.size() + close.commits.size() <= 6 ? R_TRUE : R_FALSE);
     }
 
-    // The agent's own account of the turn, for teammates who were not watching.
+    // The agent's own account of the turn, for teammates who were not watching: the crew log. It
+    // stays folded, a line to open when it is wanted, so the answer above it keeps the eye.
     if (!close.team_note.empty()) {
-        const auto row = Rwidget_add_child(turn, Rwidget_create(R_WIDGET_HBOX));
-        Rpanel_set_spacing(row, 8);
-        Rslot_set_padding(row, 4, 0, 4, 0);
-        const auto arrow = Rwidget_add_child(row, Rwidget_create(R_WIDGET_IMAGE));
-        Rwidget_set_size(arrow, 14.0f, 14.0f);
-        Rimage_set_tint_text(arrow, R_TRUE);
-        Rwidget_set_opacity(arrow, 0.5f);
-        Rwidget_set_accessible_hidden(arrow, R_TRUE);
-        Rslot_set_valign(arrow, R_VALIGN_TOP);
-        Rslot_set_padding(arrow, 0, 2, 0, 0);
-        if (const auto texture = icon_texture("team"); Rtexture_is_valid(texture)) Rimage_set_texture(arrow, texture);
-        const auto heading = small_label(row, "For the team", 13, "muted");
-        Rslot_set_valign(heading, R_VALIGN_TOP);
-        const auto note = small_label(row, close.team_note, 13, nullptr);
+        const auto expander = Rwidget_add_child(turn, Rwidget_create(R_WIDGET_EXPANDER));
+        Rslot_set_halign(expander, R_HALIGN_FILL);
+        Rexpander_set_title(expander, "Crew log");
+        Rwidget_set_accessible_name(expander, "Crew log · the agent's summary for the team");
+        Rwidget_set_tooltip(expander, "What was asked, where, and what was done, for teammates who were not watching");
+        const auto note = small_label(expander, close.team_note, 13, nullptr);
         Rlabel_set_wrap(note, R_TRUE);
         Rlabel_set_markdown(note, R_TRUE);
-        Rslot_set_fill(note, 1);
-        Rslot_set_valign(note, R_VALIGN_TOP);
+        Rslot_set_padding(note, 24, 4, 12, 8);
+        Rexpander_set_expanded(expander, R_FALSE);
     }
 
     // One quiet line: rate it, what it took, then what can be done with the answer.
@@ -4823,7 +4816,7 @@ void App::save_turn_as_note(size_t index) {
         auto note = workspace_.create_note(title);
         std::string content = "# " + title + "\n\n" + answer + "\n";
         if (index < thread_messages_.size() && !thread_messages_[index].close.team_note.empty()) {
-            content += "\n## For the team\n\n" + thread_messages_[index].close.team_note + "\n";
+            content += "\n## Crew log\n\n" + thread_messages_[index].close.team_note + "\n";
         }
         workspace_.save_note(note, content);
         notes_ = workspace_.wiki_notes();
@@ -9378,7 +9371,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     }
     else if (name.rfind("encore.focus.", 0) == 0) {
         const int slot = name.back() - '1';
-        if (!app.encore_.on) app.set_status("Encore is off · Ctrl+Alt+E shows your chats side by side");
+        if (!app.encore_.on) app.set_status("Endurance is off · Ctrl+Alt+E shows your chats side by side");
         else app.encore_focus(slot, -1);
     }
     else if (name == "composer.submit") app.submit_composer();

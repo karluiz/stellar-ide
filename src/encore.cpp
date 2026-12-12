@@ -151,7 +151,7 @@ void EncoreStore::remove_group(const std::string& id) {
 
 std::string EncoreStore::next_name() const {
     for (int n = 1;; ++n) {
-        const auto name = n == 1 ? std::string("Encore") : "Encore " + std::to_string(n);
+        const auto name = n == 1 ? std::string("Endurance") : "Endurance " + std::to_string(n);
         if (std::none_of(groups.begin(), groups.end(), [&](const auto& group) { return group.name == name; })) return name;
     }
 }
