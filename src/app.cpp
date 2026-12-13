@@ -3883,6 +3883,9 @@ void App::add_tool_activity(const ClaudeEvent& event) {
         activity_expander_ = Rwidget_add_child(frame, Rwidget_create(R_WIDGET_EXPANDER));
         Rslot_set_halign(activity_expander_, R_HALIGN_FILL);
         Rwidget_set_class(activity_expander_, "activity");
+        // A plain line, not a band: no header fill, at rest or under the pointer.
+        Rwidget_set_color(activity_expander_, R_COLOR_HEADER, 0.0f, 0.0f, 0.0f, 0.0f);
+        Rwidget_set_color(activity_expander_, R_COLOR_HEADER_HOVERED, 0.0f, 0.0f, 0.0f, 0.0f);
         const auto header = Rwidget_add_child(frame, Rwidget_create(R_WIDGET_HBOX));
         Rwidget_set_size(header, -1.0f, Rwidget_get_metric(activity_expander_, R_METRIC_ROW_HEIGHT) + 4.0f);
         Rslot_set_halign(header, R_HALIGN_RIGHT);
