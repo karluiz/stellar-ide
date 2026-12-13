@@ -497,7 +497,7 @@ bool App::create() {
         "files.column.toggle", "agents.column.toggle", "nav.chat", "nav.canvas", "nav.workflows", "nav.compare", "nav.files", "nav.agents", "nav.review", "review.start_build", "nav.knowledge", "nav.worktrees", "nav.settings", "activity.open", "alerts.view", "context.close",
         "compare.start", "compare.stop", "compare.discard", "compare.history", "compare.a.keep", "compare.b.keep", "compare.a.review", "compare.b.review", "compare.git.init",
         "mission.create", "mission.review", "mission.apply", "mission.apply_hunk", "mission.discard", "mission.return", "mission.enter", "mission.review.active", "mission.open", "mission.git.init",
-        "settings.toggle", "settings.close", "settings.harness.changed", "settings.vector", "settings.chatter", "activity.live", "appearance.toggle",
+        "settings.toggle", "settings.close", "settings.harness.changed", "settings.vector", "settings.chatter", "activity.live", "compare.a.show.answer", "compare.a.show.diff", "compare.b.show.answer", "compare.b.show.diff", "appearance.toggle",
         "settings.interface.decrease", "settings.interface.reset", "settings.interface.increase",
         "settings.editor.decrease", "settings.editor.reset", "settings.editor.increase",
         "alerts.open", "alerts.clear",
@@ -9905,6 +9905,14 @@ void App::action(Rid sender, const char* action_name, void* user) {
     }
     else if (name == "compare.discard") app.discard_compare();
     else if (name == "compare.a.keep" || name == "compare.b.keep") app.keep_compare(name == "compare.a.keep" ? 0 : 1);
+    else if (name.rfind("compare.", 0) == 0 && name.find(".show.") != std::string::npos) {
+        // A lane's Answer | Diff switch.
+        const std::string side = name.substr(8, 1);
+        const bool diff = name.substr(name.size() - 4) == "diff";
+        app.set_active_view(app.id(("compare." + side + ".view").c_str()), diff ? 1 : 0);
+        Rbutton_set_style(app.id(("compare." + side + ".show.answer").c_str()), diff ? R_BUTTON_FLAT : R_BUTTON_DEFAULT);
+        Rbutton_set_style(app.id(("compare." + side + ".show.diff").c_str()), diff ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
+    }
     else if (name == "compare.a.review" || name == "compare.b.review") app.review_compare(name == "compare.a.review" ? 0 : 1);
     else if (name == "compare.history") {
         const auto index = Rcombo_box_get_selected(app.id("compare.history"));

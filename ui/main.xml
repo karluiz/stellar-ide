@@ -953,74 +953,133 @@
                             <Label Name="compare.nogit.error" Text="" TextSize="12" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center" Slot.Padding="0,8,0,0" Visibility="Collapsed"/>
                             <Spacer Slot.Fill="0.62"/>
                         </VBox>
-                        <VBox Name="compare.form" Slot.Padding="16,4,16,24" Spacing="12">
-                            <!-- The editor has no outline of its own on Glass; the composer's shell gives the field its edge in every theme. -->
-                            <Border Class="composer" Padding="8" BorderWidth="1">
-                                <TextEditor Name="compare.prompt" Class="composer-input" Height="56" Wrap="true" Placeholder="Describe the task both agents should solve…" AccessibleName="Task to compare"/>
-                            </Border>
-                            <!-- Each letter sits tight against its side; the sides and the run controls are set apart. -->
-                            <HBox Spacing="20">
-                                <HBox Spacing="8" Slot.Fill="1">
-                                    <Label Text="A" Class="section" Slot.VAlign="Center"/>
-                                    <ComboBox Name="compare.a.config" Slot.Fill="1" Tooltip="Harness and model for side A" AccessibleName="Side A configuration"/>
-                                </HBox>
-                                <HBox Spacing="8" Slot.Fill="1">
-                                    <Label Text="B" Class="section" Slot.VAlign="Center"/>
-                                    <ComboBox Name="compare.b.config" Slot.Fill="1" Tooltip="Harness and model for side B" AccessibleName="Side B configuration"/>
-                                </HBox>
-                                <HBox Spacing="8">
-                                    <ComboBox Name="compare.repo" Width="200" Tooltip="Repository both worktrees start from" AccessibleName="Comparison repository"/>
-                                    <Button Name="compare.start" Text="Compare" OnClicked="compare.start" Tooltip="Start both agents" Enabled="false"/>
-                                    <Button Name="compare.stop" Text="Stop" OnClicked="compare.stop" Visibility="Collapsed" Tooltip="Stop both agents"/>
-                                </HBox>
-                            </HBox>
-                        </VBox>
-                        <HBox Name="compare.panes" Slot.Fill="1" Slot.Padding="16,0,16,16" Spacing="24">
-                            <Border Class="tool-header" Padding="0" BorderWidth="0" CornerRadius="10" Slot.Fill="1">
-                                <VBox Spacing="0">
-                                    <HBox Spacing="8">
-                                        <Label Name="compare.a.title" Text="A" TextSize="15" Slot.Fill="1" Slot.VAlign="Center"/>
-                                        <Label Name="compare.a.state" Text="" Class="muted" Slot.VAlign="Center"/>
-                                    </HBox>
-                                    <Label Name="compare.a.stats" Text="" Class="muted" TextSize="11" Wrap="true" Slot.Padding="0,2,0,0"/>
-                                    <TabView Name="compare.a.tabs" Class="tabs" Slot.Fill="1" Slot.Padding="0,12,0,0">
-                                        <Overlay Slot.Title="Answer">
-                                            <TextEditor Name="compare.a.output" ReadOnly="true" Markdown="true" Wrap="true" AccessibleName="Answer from side A"/>
-                                            <Label Name="compare.a.empty" Text="The agent's answer appears here as it works" Class="muted" TextSize="12" Wrap="true" TextAlign="Center" MaxWidth="360" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"/>
-                                        </Overlay>
-                                        <TextEditor Name="compare.a.diff" Language="Diff" Slot.Title="Diff" Font="monospace" ReadOnly="true" LineNumbers="false" Wrap="false" Placeholder="The diff appears when this side finishes" AccessibleName="Diff from side A"/>
-                                    </TabView>
-                                    <HBox Name="compare.a.actions" Spacing="8" Slot.Padding="0,12,0,0" Visibility="Collapsed">
-                                        <Button Name="compare.a.review" Text="Review in Worktrees" OnClicked="compare.a.review" Tooltip="Open this side's worktree diff hunk by hunk" Enabled="false"/>
-                                        <Spacer Slot.Fill="1"/>
-                                        <Button Name="compare.a.keep" Text="Keep A" OnClicked="compare.a.keep" Tooltip="Apply side A to the workspace and discard the other" Enabled="false"/>
+                        <!-- One brief card, built like the chat composer: the task, A vs B, where, and Compare. -->
+                        <VBox Name="compare.form" Slot.Padding="16,4,16,16">
+                            <Border Class="composer" Padding="14,12,14,12" BorderWidth="1">
+                                <VBox Spacing="8">
+                                    <TextEditor Name="compare.prompt" Class="composer-input" Height="48" Wrap="true" Placeholder="Describe the task both agents should solve…" AccessibleName="Task to compare"/>
+                                    <HBox Spacing="6">
+                                        <Label Text="A" Class="muted" TextSize="11" Slot.VAlign="Center"/>
+                                        <ComboBox Name="compare.a.config" Width="210" Tooltip="Harness and model for side A" AccessibleName="Side A configuration" Slot.VAlign="Center"/>
+                                        <Label Text="vs" Class="muted" TextSize="12" Slot.Padding="6,0,6,0" Slot.VAlign="Center"/>
+                                        <Label Text="B" Class="muted" TextSize="11" Slot.VAlign="Center"/>
+                                        <ComboBox Name="compare.b.config" Width="210" Tooltip="Harness and model for side B" AccessibleName="Side B configuration" Slot.VAlign="Center"/>
+                                        <Separator Orientation="Vertical" Height="18" Slot.Padding="8,0,8,0" Slot.VAlign="Center" AccessibleHidden="true"/>
+                                        <ComboBox Name="compare.repo" Width="180" Tooltip="Repository both worktrees start from" AccessibleName="Comparison repository" Slot.VAlign="Center"/>
+                                        <Label Name="compare.footer" Text="" Class="muted" TextSize="12" Ellipsis="true" TextAlign="Right" Slot.Fill="1" Slot.Padding="12,0,10,0" Slot.VAlign="Center"/>
+                                        <Button Name="compare.start" Text="Compare" Style="Primary" OnClicked="compare.start" Tooltip="Start both agents" Enabled="false" Slot.VAlign="Center"/>
+                                        <Button Name="compare.stop" Text="Stop both" OnClicked="compare.stop" Visibility="Collapsed" Tooltip="Stop both agents" Slot.VAlign="Center"/>
                                     </HBox>
                                 </VBox>
                             </Border>
-                            <Border Class="tool-header" Padding="0" BorderWidth="0" CornerRadius="10" Slot.Fill="1">
-                                <VBox Spacing="0">
-                                    <HBox Spacing="8">
-                                        <Label Name="compare.b.title" Text="B" TextSize="15" Slot.Fill="1" Slot.VAlign="Center"/>
-                                        <Label Name="compare.b.state" Text="" Class="muted" Slot.VAlign="Center"/>
+                        </VBox>
+                        <!-- Before a run: what will happen, instead of two empty boxes. -->
+                        <HBox Name="compare.intro" Slot.Padding="16,0,16,16" Spacing="14">
+                            <Border Class="activity" Padding="16" BorderWidth="1" CornerRadius="14" Slot.Fill="1">
+                                <HBox Spacing="12">
+                                    <Image Name="compare.intro.new-chat" Source="icons/new-chat.png" Width="20" Height="20" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Top"/>
+                                    <VBox Spacing="4" Slot.Fill="1">
+                                        <Label Text="One brief" TextSize="14"/>
+                                        <Label Text="Write the task once. Both agents get the same words." Class="muted" TextSize="12" Wrap="true"/>
+                                    </VBox>
+                                </HBox>
+                            </Border>
+                            <Border Class="activity" Padding="16" BorderWidth="1" CornerRadius="14" Slot.Fill="1">
+                                <HBox Spacing="12">
+                                    <Image Name="compare.intro.nav-worktrees" Source="icons/nav-worktrees.png" Width="20" Height="20" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Top"/>
+                                    <VBox Spacing="4" Slot.Fill="1">
+                                        <Label Text="Two worktrees" TextSize="14"/>
+                                        <Label Text="Each works on its own copy from the same commit, side by side." Class="muted" TextSize="12" Wrap="true"/>
+                                    </VBox>
+                                </HBox>
+                            </Border>
+                            <Border Class="activity" Padding="16" BorderWidth="1" CornerRadius="14" Slot.Fill="1">
+                                <HBox Spacing="12">
+                                    <Image Name="compare.intro.nav-review" Source="icons/nav-review.png" Width="20" Height="20" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Top"/>
+                                    <VBox Spacing="4" Slot.Fill="1">
+                                        <Label Text="Keep one" TextSize="14"/>
+                                        <Label Text="Read both answers and diffs, then keep the better side. The other is discarded." Class="muted" TextSize="12" Wrap="true"/>
+                                    </VBox>
+                                </HBox>
+                            </Border>
+                        </HBox>
+                        <!-- During and after a run: each side is one lane that holds everything about it. -->
+                        <HBox Name="compare.panes" Slot.Fill="1" Slot.Padding="16,0,16,12" Spacing="16" Visibility="Collapsed">
+                            <Border Class="activity" Padding="0" BorderWidth="1" CornerRadius="14" Slot.Fill="1">
+                                <VBox>
+                                    <HBox Spacing="12" Slot.Padding="14,12,12,12">
+                                        <Border Name="compare.a.badge" Width="26" Height="26" Padding="0" BorderWidth="0" CornerRadius="8" Slot.VAlign="Center">
+                                            <Label Name="compare.a.badge.letter" Text="A" TextSize="13" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                        </Border>
+                                        <VBox Spacing="2" Slot.Fill="1" Slot.VAlign="Center">
+                                            <Label Name="compare.a.title" Text="A" TextSize="14" Ellipsis="true"/>
+                                            <Label Name="compare.a.stats" Text="" Class="muted" TextSize="11" Ellipsis="true"/>
+                                        </VBox>
+                                        <Label Name="compare.a.state" Text="" Class="muted" TextSize="11" Slot.VAlign="Center"/>
+                                        <Border Padding="2" BorderWidth="1" CornerRadius="8" Slot.VAlign="Center">
+                                            <HBox Spacing="2">
+                                                <Button Name="compare.a.show.answer" Text="Answer" Style="Default" Height="24" Metric.PaddingX="10" Metric.CornerRadius="6" OnClicked="compare.a.show.answer" Tooltip="What the agent answered"/>
+                                                <Button Name="compare.a.show.diff" Text="Diff" Style="Flat" Height="24" Metric.PaddingX="10" Metric.CornerRadius="6" OnClicked="compare.a.show.diff" Tooltip="What it changed"/>
+                                            </HBox>
+                                        </Border>
                                     </HBox>
-                                    <Label Name="compare.b.stats" Text="" Class="muted" TextSize="11" Wrap="true" Slot.Padding="0,2,0,0"/>
-                                    <TabView Name="compare.b.tabs" Class="tabs" Slot.Fill="1" Slot.Padding="0,12,0,0">
-                                        <Overlay Slot.Title="Answer">
-                                            <TextEditor Name="compare.b.output" ReadOnly="true" Markdown="true" Wrap="true" AccessibleName="Answer from side B"/>
+                                    <Separator AccessibleHidden="true"/>
+                                    <Switcher Name="compare.a.view" Slot.Fill="1">
+                                        <Overlay>
+                                            <TextEditor Name="compare.a.output" ReadOnly="true" Markdown="true" Wrap="true" Metric.BorderWidth="0" AccessibleName="Answer from side A"/>
+                                            <Label Name="compare.a.empty" Text="The agent's answer appears here as it works" Class="muted" TextSize="12" Wrap="true" TextAlign="Center" MaxWidth="360" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                        </Overlay>
+                                        <TextEditor Name="compare.a.diff" Language="Diff" Font="monospace" ReadOnly="true" LineNumbers="false" Wrap="false" Metric.BorderWidth="0" Placeholder="The diff appears when this side finishes" AccessibleName="Diff from side A"/>
+                                    </Switcher>
+                                    <VBox Name="compare.a.actions" Visibility="Collapsed">
+                                        <Separator AccessibleHidden="true"/>
+                                        <HBox Spacing="8" Slot.Padding="12,10,12,10">
+                                            <Button Name="compare.a.review" Text="Review in Worktrees" OnClicked="compare.a.review" Tooltip="Open this side's worktree diff hunk by hunk" Enabled="false"/>
+                                            <Spacer Slot.Fill="1"/>
+                                            <Button Name="compare.a.keep" Text="Keep A" Style="Primary" OnClicked="compare.a.keep" Tooltip="Apply side A to the workspace and discard the other" Enabled="false"/>
+                                        </HBox>
+                                    </VBox>
+                                </VBox>
+                            </Border>
+                            <Border Class="activity" Padding="0" BorderWidth="1" CornerRadius="14" Slot.Fill="1">
+                                <VBox>
+                                    <HBox Spacing="12" Slot.Padding="14,12,12,12">
+                                        <Border Name="compare.b.badge" Width="26" Height="26" Padding="0" BorderWidth="0" CornerRadius="8" Slot.VAlign="Center">
+                                            <Label Name="compare.b.badge.letter" Text="B" TextSize="13" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                        </Border>
+                                        <VBox Spacing="2" Slot.Fill="1" Slot.VAlign="Center">
+                                            <Label Name="compare.b.title" Text="B" TextSize="14" Ellipsis="true"/>
+                                            <Label Name="compare.b.stats" Text="" Class="muted" TextSize="11" Ellipsis="true"/>
+                                        </VBox>
+                                        <Label Name="compare.b.state" Text="" Class="muted" TextSize="11" Slot.VAlign="Center"/>
+                                        <Border Padding="2" BorderWidth="1" CornerRadius="8" Slot.VAlign="Center">
+                                            <HBox Spacing="2">
+                                                <Button Name="compare.b.show.answer" Text="Answer" Style="Default" Height="24" Metric.PaddingX="10" Metric.CornerRadius="6" OnClicked="compare.b.show.answer" Tooltip="What the agent answered"/>
+                                                <Button Name="compare.b.show.diff" Text="Diff" Style="Flat" Height="24" Metric.PaddingX="10" Metric.CornerRadius="6" OnClicked="compare.b.show.diff" Tooltip="What it changed"/>
+                                            </HBox>
+                                        </Border>
+                                    </HBox>
+                                    <Separator AccessibleHidden="true"/>
+                                    <Switcher Name="compare.b.view" Slot.Fill="1">
+                                        <Overlay>
+                                            <TextEditor Name="compare.b.output" ReadOnly="true" Markdown="true" Wrap="true" Metric.BorderWidth="0" AccessibleName="Answer from side B"/>
                                             <Label Name="compare.b.empty" Text="The agent's answer appears here as it works" Class="muted" TextSize="12" Wrap="true" TextAlign="Center" MaxWidth="360" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                         </Overlay>
-                                        <TextEditor Name="compare.b.diff" Language="Diff" Slot.Title="Diff" Font="monospace" ReadOnly="true" LineNumbers="false" Wrap="false" Placeholder="The diff appears when this side finishes" AccessibleName="Diff from side B"/>
-                                    </TabView>
-                                    <HBox Name="compare.b.actions" Spacing="8" Slot.Padding="0,12,0,0" Visibility="Collapsed">
-                                        <Button Name="compare.b.review" Text="Review in Worktrees" OnClicked="compare.b.review" Tooltip="Open this side's worktree diff hunk by hunk" Enabled="false"/>
-                                        <Spacer Slot.Fill="1"/>
-                                        <Button Name="compare.b.keep" Text="Keep B" OnClicked="compare.b.keep" Tooltip="Apply side B to the workspace and discard the other" Enabled="false"/>
-                                    </HBox>
+                                        <TextEditor Name="compare.b.diff" Language="Diff" Font="monospace" ReadOnly="true" LineNumbers="false" Wrap="false" Metric.BorderWidth="0" Placeholder="The diff appears when this side finishes" AccessibleName="Diff from side B"/>
+                                    </Switcher>
+                                    <VBox Name="compare.b.actions" Visibility="Collapsed">
+                                        <Separator AccessibleHidden="true"/>
+                                        <HBox Spacing="8" Slot.Padding="12,10,12,10">
+                                            <Button Name="compare.b.review" Text="Review in Worktrees" OnClicked="compare.b.review" Tooltip="Open this side's worktree diff hunk by hunk" Enabled="false"/>
+                                            <Spacer Slot.Fill="1"/>
+                                            <Button Name="compare.b.keep" Text="Keep B" Style="Primary" OnClicked="compare.b.keep" Tooltip="Apply side B to the workspace and discard the other" Enabled="false"/>
+                                        </HBox>
+                                    </VBox>
                                 </VBox>
                             </Border>
                         </HBox>
                         <HBox Name="compare.footer.row" Slot.Padding="16,0,16,14" Spacing="8">
-                            <Label Name="compare.footer" Text="" Class="muted" Slot.Fill="1" Wrap="true" Slot.VAlign="Center"/>
+                            <Spacer Slot.Fill="1"/>
                             <Button Class="danger" Name="compare.discard" Text="Discard both" OnClicked="compare.discard" Tooltip="Remove both worktrees without applying anything" Enabled="false" Visibility="Collapsed"/>
                         </HBox>
                     </VBox>

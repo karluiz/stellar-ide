@@ -435,6 +435,11 @@ Every button is one of three variants, 30px tall with 7px corners and 12×5px pa
 - **Agent kinds:** each `category:` (Build, Data, Design, Operations, Quality, Research, Security, Workflow, Writing) has one sign, and a lead agent reuses Team. The signs appear only where an agent is chosen: once per category heading in the marketplace (12px), before each row of the definitions list and the composer's agent picker (14px at 75% opacity, room kept on every row so names line up), and before the category in the marketplace detail. Transcript labels, Work activity and the header keep their words.
 - **How to add one:** `ui/icons/README.md` has the rules, the meaning of every icon in the set, and the steps (`ui/icons/render.sh --preview NAME` renders the PNG and the 16px check).
 
+### Compare
+- **One brief card,** built like the chat composer: the task, then one row with A ⌄ vs B ⌄, the repository, the live footer message (ellipsized at the right) and Compare (Stop both while it runs).
+- **Before a run,** three step cards (One brief, Two worktrees, Keep one, signs in the accent) stand where the empty panes were.
+- **Lanes.** Each side is one card: a header with its letter on a Selection-filled badge in the accent, the agent and its figures, the state, and an Answer | Diff segmented switch; the answer or diff fills the body; Review in Worktrees and Keep (Primary) sit at its foot once there is something to decide. Discard both stays under the lanes.
+
 ### Activity panel
 - **One order, three questions.** Top to bottom: what needs me ("Ready for you": Code changes and Knowledge as action rows, each with its sign in the accent, a one-line count and the panel's only Primary Review button; the curator's summary is cut to 180 characters with "Read the whole summary"), who is working ("Crew": the lead and each delegated agent as a row with its kind sign and state), and what the run cost (the receipt, label and right-aligned monospace value, titled "This run" while it works and "Last run" after).
 - **Now.** While a run works, a card repeats the mission chatter verb and pulsar with the literal current action.

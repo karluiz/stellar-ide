@@ -129,8 +129,25 @@ void App::refresh_compare() {
     set_action_enabled("compare.start", has_repository);
     Rwidget_set_visibility(id("compare.nogit"), has_repository ? R_COLLAPSED : R_VISIBLE);
     if (has_repository) Rwidget_set_visibility(id("compare.nogit.error"), R_COLLAPSED);
-    for (const char* part : {"compare.form", "compare.panes", "compare.footer.row"}) {
+    for (const char* part : {"compare.form", "compare.footer.row"}) {
         Rwidget_set_visibility(id(part), has_repository ? R_VISIBLE : R_COLLAPSED);
+    }
+    // Before a run, what will happen; once there is one, its two lanes.
+    Rwidget_set_visibility(id("compare.intro"), has_repository && !run ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("compare.panes"), has_repository && run ? R_VISIBLE : R_COLLAPSED);
+    {
+        float accent[4];
+        Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ACCENT, &accent[0], &accent[1], &accent[2], &accent[3]);
+        float selection[4];
+        Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_SELECTION, &selection[0], &selection[1], &selection[2], &selection[3]);
+        for (const char* side : {"a", "b"}) {
+            Rborder_set_background(id((std::string("compare.") + side + ".badge").c_str()), selection[0], selection[1], selection[2], selection[3]);
+            Rlabel_set_color(id((std::string("compare.") + side + ".badge.letter").c_str()), accent[0], accent[1], accent[2], accent[3]);
+        }
+        for (const char* name : {"compare.intro.new-chat", "compare.intro.nav-worktrees", "compare.intro.nav-review"}) {
+            Rimage_set_tint_text(id(name), R_FALSE);
+            Rimage_set_tint_color(id(name), accent[0], accent[1], accent[2], accent[3]);
+        }
     }
     if (!run || run->id != compare_shown_id_) {
         compare_shown_id_ = run ? run->id : "";
