@@ -442,6 +442,9 @@ Every button is one of three variants, 30px tall with 7px corners and 12×5px pa
 - **Lane chatter.** A working side shows its own mission chatter line under its header (a verb true to its latest step, the clock, the action); a finished one shows "● Landed in 4s" in Success, a stopped one "● Aborted".
 - **Lanes.** Each side is one card: a header with its letter on a Selection-filled badge in the accent, the agent and its figures, the state, and an Answer | Diff segmented switch; the answer or diff fills the body; Review in Worktrees and Keep (Primary) sit at its foot once there is something to decide. Discard both stays under the lanes.
 
+### Scrollbars
+- **Only while scrolling.** Every scrollbar is an overlay (Raven's `Rset_overlay_scrollbars`): a thin capsule over the content that appears while the content moves or the pointer is on it, and fades out 0.8s after. Scroll boxes reserve no room for it, so text never re-wraps when it comes and goes.
+
 ### Activity panel
 - **One order, three questions.** Top to bottom: what needs me ("Ready for you": Code changes and Knowledge as action rows, each with its sign in the accent, a one-line count and the panel's only Primary Review button; the curator's summary is cut to 180 characters with "Read the whole summary"), who is working ("Crew": the lead and each delegated agent as a row with its kind sign and state), and what the run cost (the receipt, label and right-aligned monospace value, titled "This run" while it works and "Last run" after).
 - **Now.** While a run works, a card repeats the mission chatter verb and pulsar with the literal current action.

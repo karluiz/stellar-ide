@@ -181,6 +181,8 @@ int main(int argc, char** argv) {
         std::cerr << "Cannot start Stellar. Check the display (Wayland or X11) and the Vulkan driver.\n";
         return 1;
     }
+    // Scrollbars show only while the content moves, over it: nothing re-wraps when they come and go.
+    Rset_overlay_scrollbars(R_TRUE);
     RAccessibilitySettings accessibility;
     Raccessibility_get_system_settings(&accessibility);
     Raccessibility_set_reduce_motion(accessibility.reduce_motion);
