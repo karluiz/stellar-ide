@@ -490,17 +490,17 @@ App::EncoreState App::encore_state(const std::string& thread) const {
     if (thread == current_thread_id_) {
         if (lead_process_->running()) {
             const auto seconds = static_cast<int>(std::chrono::duration<double>(std::chrono::steady_clock::now() - run_started_).count());
-            return {"RUNNING  " + clock_label(seconds), R_COLOR_ACCENT, true};
+            return {"Running · " + clock_label(seconds), R_COLOR_ACCENT, true};
         }
-        if (wiki_process_->running()) return {"REVIEWING", R_COLOR_ACCENT, true};
-        if (last_run_failed_) return {"FAILED", R_COLOR_DANGER, false};
+        if (wiki_process_->running()) return {"Reviewing knowledge", R_COLOR_ACCENT, true};
+        if (last_run_failed_) return {"● Lost signal", R_COLOR_DANGER, false};
         for (auto it = thread_messages_.rbegin(); it != thread_messages_.rend(); ++it) {
             if (it->user) break;
             if (it->has_close || it->role != "ORCHESTRATOR") continue;
-            if (asks_question(it->text)) return {"NEEDS YOU", R_COLOR_WARNING, false};
+            if (asks_question(it->text)) return {"● Needs you", R_COLOR_WARNING, false};
             break;
         }
-        return thread_messages_.empty() ? EncoreState{"NEW", R_COLOR_TEXT_PLACEHOLDER, false} : EncoreState{"COMPLETE", R_COLOR_SUCCESS, false};
+        return thread_messages_.empty() ? EncoreState{"New", R_COLOR_TEXT_PLACEHOLDER, false} : EncoreState{"● Landed", R_COLOR_SUCCESS, false};
     }
     const auto run = std::find_if(encore_runs_.begin(), encore_runs_.end(), [&](const auto& item) {
         return item->root == workspace_.root() && item->thread_id == thread;
@@ -509,23 +509,23 @@ App::EncoreState App::encore_state(const std::string& thread) const {
         const auto& background = **run;
         if (!background.finished) {
             const auto seconds = static_cast<int>(std::chrono::duration<double>(std::chrono::steady_clock::now() - background.started).count());
-            return {(background.curating ? "REVIEWING  " : "RUNNING  ") + clock_label(seconds), R_COLOR_ACCENT, true};
+            return {(background.curating ? "Reviewing · " : "Running · ") + clock_label(seconds), R_COLOR_ACCENT, true};
         }
-        if (background.failed) return {"FAILED", R_COLOR_DANGER, false};
+        if (background.failed) return {"● Lost signal", R_COLOR_DANGER, false};
         const auto digest = digest_run(background.events);
-        if (!digest.messages.empty() && asks_question(digest.messages.back().text)) return {"NEEDS YOU", R_COLOR_WARNING, false};
-        return {"DONE · NEW", R_COLOR_SUCCESS, false};
+        if (!digest.messages.empty() && asks_question(digest.messages.back().text)) return {"● Needs you", R_COLOR_WARNING, false};
+        return {"● Landed · unread", R_COLOR_SUCCESS, false};
     }
     const auto* saved = thread_store_.find(thread);
-    if (!saved || saved->messages.empty()) return {"NEW", R_COLOR_TEXT_PLACEHOLDER, false};
-    if (saved->failed) return {"FAILED", R_COLOR_DANGER, false};
+    if (!saved || saved->messages.empty()) return {"New", R_COLOR_TEXT_PLACEHOLDER, false};
+    if (saved->failed) return {"● Lost signal", R_COLOR_DANGER, false};
     for (auto it = saved->messages.rbegin(); it != saved->messages.rend(); ++it) {
         if (it->user) break;
         if (it->has_close || it->role != "ORCHESTRATOR") continue;
-        if (asks_question(it->text)) return {"NEEDS YOU", R_COLOR_WARNING, false};
+        if (asks_question(it->text)) return {"● Needs you", R_COLOR_WARNING, false};
         break;
     }
-    return {"COMPLETE", R_COLOR_SUCCESS, false};
+    return {"● Landed", R_COLOR_SUCCESS, false};
 }
 
 std::string App::encore_title(const std::string& thread) const {
@@ -571,12 +571,24 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
     const auto* group = encore_.active_group();
     if (!group || slot >= static_cast<int>(group->slots.size())) return R_INVALID_ID;
     const auto& place = group->slots[static_cast<size_t>(slot)];
-    const auto key = Rwidget_add_child(header, Rlabel_create(std::to_string(slot + 1).c_str()));
+    // The place's key on a small badge, filled in the accent's ground on the live place.
+    const auto badge = Rwidget_add_child(header, Rwidget_create(R_WIDGET_BORDER));
+    Rwidget_set_size(badge, 22.0f, 22.0f);
+    Rborder_set_corner_radius(badge, 6, 6, 6, 6);
+    Rslot_set_valign(badge, R_VALIGN_CENTER);
+    Rwidget_set_tooltip(badge, ("Alt+" + std::to_string(slot + 1) + " focuses this place").c_str());
+    {
+        float ground[4];
+        Rwidget_get_color(Rwindow_get_content(window_), live ? R_COLOR_SELECTION : R_COLOR_CONTROL, &ground[0], &ground[1], &ground[2], &ground[3]);
+        Rborder_set_background(badge, ground[0], ground[1], ground[2], ground[3]);
+    }
+    const auto key = Rwidget_add_child(badge, Rlabel_create(std::to_string(slot + 1).c_str()));
     Rlabel_set_font(key, Rfont_get_monospace());
     Rlabel_set_text_size(key, 11);
-    Rwidget_set_class(key, "muted");
+    Rslot_set_halign(key, R_HALIGN_CENTER);
     Rslot_set_valign(key, R_VALIGN_CENTER);
-    Rwidget_set_tooltip(key, ("Alt+" + std::to_string(slot + 1) + " focuses this place").c_str());
+    if (live) colour_label(key, R_COLOR_ACCENT);
+    else Rwidget_set_class(key, "muted");
     const auto tabs = Rwidget_add_child(header, Rwidget_create(R_WIDGET_HBOX));
     Rpanel_set_spacing(tabs, 2);
     Rslot_set_fill(tabs, 1);
@@ -641,10 +653,26 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
             }, this);
         }
     }
+    // Who the shown chat is with, quietly after its title, when the place holds one chat.
+    if (place.threads.size() == 1) {
+        std::string who;
+        if (place.shown() == current_thread_id_) who = (lead_agent_.empty() ? std::string("orchestrator") : lead_agent_) + " · " + harness_name();
+        else if (const auto* saved = thread_store_.find(place.shown())) {
+            who = (saved->agent.empty() ? std::string("orchestrator") : saved->agent) + " · " + (saved->harness == Harness::KimiCode ? "Kimi Code" : "Claude Code");
+        }
+        if (!who.empty()) {
+            const auto agent = Rwidget_add_child(tabs, Rlabel_create(who.c_str()));
+            Rlabel_set_text_size(agent, 12);
+            Rwidget_set_class(agent, "muted");
+            Rlabel_set_ellipsis(agent, R_TRUE);
+            Rslot_set_fill(agent, 1);
+            Rslot_set_valign(agent, R_VALIGN_CENTER);
+            Rslot_set_padding(agent, 2, 0, 0, 0);
+        }
+    }
     const auto state = encore_state(place.shown());
     const auto label = Rwidget_add_child(header, Rlabel_create(state.text.c_str()));
-    Rlabel_set_font(label, Rfont_get_monospace());
-    Rlabel_set_text_size(label, 10.5f);
+    Rlabel_set_text_size(label, 12);
     Rslot_set_valign(label, R_VALIGN_CENTER);
     Rslot_set_padding(label, 8, 0, 4, 0);
     colour_label(label, state.role);
@@ -689,11 +717,13 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
     preview.replaces = replaces;
     const auto box = Rwidget_add_child(frame, Rwidget_create(R_WIDGET_VBOX));
     const auto header = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
-    Rwidget_set_size(header, -1.0f, 44.0f);
-    Rpanel_set_spacing(header, 8);
-    Rslot_set_padding(header, 14, 0, 8, 0);
+    Rwidget_set_size(header, -1.0f, 46.0f);
+    Rpanel_set_spacing(header, 10);
+    Rslot_set_padding(header, 12, 0, 8, 0);
     preview.header = header;
     preview.state = build_encore_header(header, slot, false);
+    // The conversation scrolls under a line, never under the header itself.
+    Rwidget_set_accessible_hidden(Rwidget_add_child(box, Rwidget_create(R_WIDGET_SEPARATOR)), R_TRUE);
     // The same nesting and measures as transcript.scroll / transcript.row / transcript in main.xml.
     const auto scroll = Rwidget_add_child(box, Rwidget_create(R_WIDGET_SCROLL_BOX));
     Rslot_set_fill(scroll, 1);
@@ -984,6 +1014,7 @@ void App::encore_layout(bool rebuild) {
     encore_focus_state_ = R_INVALID_ID;
     Rslot_set_padding(grid, on || ghost ? 12 : 0, on || ghost ? 12 : 0, on || ghost ? 12 : 0, on || ghost ? 12 : 0);
     Rwidget_set_visibility(id("encore.header"), on ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("encore.header.line"), on ? R_VISIBLE : R_COLLAPSED);
     if (!on) {
         for (auto& [thread, old] : replace) if (Rwidget_is_valid(old)) Rwidget_destroy(old);
         for (auto& preview : kept) Rwidget_destroy(preview.frame);

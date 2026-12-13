@@ -189,7 +189,8 @@
                         <UniformGrid Name="encore.grid" Slot.Fill="1" Spacing="10">
                             <Border Name="chat.frame" Padding="0" CornerRadius="14" Slot.Column="0" Slot.Row="0">
                                 <VBox Name="chat.pane">
-                                    <HBox Name="encore.header" Height="44" Spacing="8" Slot.Padding="14,0,8,0" Visibility="Collapsed"/>
+                                    <HBox Name="encore.header" Height="46" Spacing="10" Slot.Padding="12,0,8,0" Visibility="Collapsed"/>
+                                    <Separator Name="encore.header.line" Visibility="Collapsed" AccessibleHidden="true"/>
                                     <ScrollBox Name="transcript.scroll" Slot.Fill="1">
                                         <HBox Name="transcript.row" Slot.Padding="16,12,16,24">
                                             <VBox Name="transcript" MaxWidth="860" Slot.Fill="1" Spacing="16"/>
