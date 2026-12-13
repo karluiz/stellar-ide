@@ -327,12 +327,13 @@ float App::encore_scroll_state(Rid scroll) const {
     Rwidget_get_rect(Rwidget_get_child(scroll, 0), &x, &ry, &content_w, &content_h);
     const float range = content_h - height;
     if (range <= 0.0f || y >= range - 24.0f) return -1.0f;
-    // A share of the scrollable range: the live chat and a place draw the same messages at
-    // slightly different heights, so the same share lands on the same passage.
-    return std::clamp(y / range, 0.0f, 1.0f);
+    // The offset from the top, in pixels: a place and the live chat draw the same messages with
+    // the same pieces, so the same offset is the same line. (A share of the range drifted by a
+    // few pixels whenever the two totals differed below what was being read.)
+    return std::max(0.0f, y);
 }
 
-void App::encore_scroll_to(Rid scroll, float share) {
+void App::encore_scroll_to(Rid scroll, float share) {  // share: the offset from encore_scroll_state, or -1 for the end
     if (!Rwidget_is_valid(scroll)) return;
     // A chat put back where it was read is not a scroll to watch: it is drawn there at once.
     if (share < 0.0f) {
@@ -344,7 +345,7 @@ void App::encore_scroll_to(Rid scroll, float share) {
     float x = 0.0f, y = 0.0f, width = 0.0f, height = 0.0f, content_w = 0.0f, content_h = 0.0f;
     Rwidget_get_rect(scroll, &x, &y, &width, &height);
     Rwidget_get_rect(Rwidget_get_child(scroll, 0), &x, &y, &content_w, &content_h);
-    Rscroll_box_set_offset(scroll, 0.0f, std::max(0.0f, content_h - height) * share);
+    Rscroll_box_set_offset(scroll, 0.0f, std::clamp(share, 0.0f, std::max(0.0f, content_h - height)));
     Rscroll_box_skip_motion(scroll);
 }
 

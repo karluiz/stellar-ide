@@ -4549,6 +4549,9 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
             const auto button = Rwidget_add_child(row, Rwidget_create(R_WIDGET_BUTTON));
             Rbutton_set_text(button, text);
             Rbutton_set_style(button, R_BUTTON_DEFAULT);
+            // 28, as the footer's icon buttons: the line keeps one height with or without it, so a
+            // place and the live chat (which shows it) measure the same and do not jump on focus.
+            Rwidget_set_size(button, -1.0f, 28.0f);
             Rwidget_set_action(button, name);
             Rwidget_set_tooltip(button, tooltip);
             Rslot_set_valign(button, R_VALIGN_CENTER);
