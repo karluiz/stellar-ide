@@ -858,7 +858,11 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
     // The composer, drawn to the live one's measures (composer.row and composer.shell in main.xml:
     // 12 inside, a 40 text line, 4, a 30 row of controls), so focusing a place moves nothing.
     // composer.row: below the queue row's 8, centred in the same 860 column as the transcript.
-    Rwidget_set_accessible_hidden(Rwidget_add_child(box, Rwidget_create(R_WIDGET_SEPARATOR)), R_TRUE);
+    // queue.row keeps 8 under it even while its bar is hidden; the live line sits below that, so
+    // this one does too, or the conversation above would be 8 taller here and jump on focus.
+    const auto dock_line = Rwidget_add_child(box, Rwidget_create(R_WIDGET_SEPARATOR));
+    Rwidget_set_accessible_hidden(dock_line, R_TRUE);
+    Rslot_set_padding(dock_line, 0, 8, 0, 0);
     const auto composer_row = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
     Rslot_set_padding(composer_row, 0, 0, 0, 0);
     preview.composer_row = composer_row;
