@@ -4,6 +4,9 @@ What is done, what is next. Newest first in each section.
 
 ## Done
 
+- **2026-12-13 · Endurance tiles like a multiplexer.** Places fill the room with 6px gutters and
+  small corners, the text keeps 24px of air inside, the live place's header is tinted, and each
+  place's composer is docked at its foot instead of floating as a card.
 - **2026-12-13 · Endurance place header.** Each place's header holds its key on a badge (accent
   on the live place), the chat's title, who it is with, and its state in plain words (Running ·
   02:13, ● Landed, ● Needs you, ● Lost signal). The conversation scrolls under a line, not under

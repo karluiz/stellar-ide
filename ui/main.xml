@@ -186,10 +186,12 @@
                     <VBox Class="workspace" Slot.Title="Agent">
                         <!-- Encore (App::encore_layout) shows up to four chats in this grid: the live chat sits in the
                              focused place inside chat.frame, the others are previews built in code. -->
-                        <UniformGrid Name="encore.grid" Slot.Fill="1" Spacing="10">
+                        <UniformGrid Name="encore.grid" Slot.Fill="1" Spacing="6">
                             <Border Name="chat.frame" Padding="0" CornerRadius="14" Slot.Column="0" Slot.Row="0">
                                 <VBox Name="chat.pane">
-                                    <HBox Name="encore.header" Height="46" Spacing="10" Slot.Padding="12,0,8,0" Visibility="Collapsed"/>
+                                    <Border Name="encore.header.band" Padding="0" BorderWidth="0" Visibility="Collapsed">
+                                        <HBox Name="encore.header" Height="36" Spacing="10" Slot.Padding="10,0,6,0"/>
+                                    </Border>
                                     <Separator Name="encore.header.line" Visibility="Collapsed" AccessibleHidden="true"/>
                                     <ScrollBox Name="transcript.scroll" Slot.Fill="1">
                                         <HBox Name="transcript.row" Slot.Padding="16,12,16,24">
@@ -208,6 +210,7 @@
                                             </HBox>
                                         </Border>
                                     </HBox>
+                                    <Separator Name="composer.dock.line" Visibility="Collapsed" AccessibleHidden="true"/>
                                     <HBox Name="composer.row" Slot.Padding="16,0,16,16">
                                         <!-- A Border draws an outline only when it has its own BorderWidth; the colour comes from the composer class. -->
                                         <Border Name="composer.shell" Class="composer" Padding="12" BorderWidth="1" MaxWidth="860" Slot.Fill="1">

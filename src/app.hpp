@@ -480,6 +480,8 @@ private:
     std::string encore_title(const std::string& thread) const;
     void colour_label(Rid label, int role);
     Rid encore_icon_button(Rid parent, const char* icon, const char* tooltip, int slot, void (*clicked)(Rid, void*));
+    void style_encore_band(Rid band, bool live);
+    void dock_composer(Rid shell, Rid line, bool docked);
     Rid build_encore_header(Rid header, int slot, bool live);
     void style_encore_frame(Rid frame, bool focused);
     void build_encore_preview(int slot, int column, int row, Rid replaces = R_INVALID_ID);

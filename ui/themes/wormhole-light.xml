@@ -33,6 +33,8 @@
     <Style Class="section-header" Panel="#F6F6F6" Border="#E2E2E2" CornerRadius="0"/>
     <Style Class="tool-header" Panel="#00000000" Border="#00000000" CornerRadius="10"/>
     <Style Class="composer" Panel="#FFFFFF" Border="#D2D2D2" CornerRadius="14"/>
+    <!-- In an Endurance place the composer is docked at its foot: flat on the place, no card. -->
+    <Style Class="composer-docked" Panel="#00000000" CornerRadius="0"/>
     <Style Class="activity" Panel="#FFFFFF" Border="#D2D2D2" CornerRadius="14"/>
     <Style Class="statusbar" Panel="#F3F3F3" Border="#E2E2E2" CornerRadius="0"/>
     <Style Class="proposal" Panel="#F0F5FC" Border="#B9CDEA" CornerRadius="10"/>

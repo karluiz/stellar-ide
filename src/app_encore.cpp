@@ -696,7 +696,26 @@ void App::style_encore_frame(Rid frame, bool focused) {
     Rwidget_get_color(content, focused ? R_COLOR_ACCENT : R_COLOR_BORDER, &line[0], &line[1], &line[2], &line[3]);
     Rborder_set_background(frame, fill[0], fill[1], fill[2], std::min(fill[3], 0.62f));
     Rborder_set_outline(frame, 1, line[0], line[1], line[2], focused ? 0.7f : line[3]);
-    Rborder_set_corner_radius(frame, 14, 14, 14, 14);
+    Rborder_set_corner_radius(frame, 6, 6, 6, 6);
+}
+
+// A place's header band: a faint accent ground on the live place, as a multiplexer marks its
+// active pane; plain on the others.
+void App::style_encore_band(Rid band, bool live) {
+    float tint[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    if (live) {
+        Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ACCENT, &tint[0], &tint[1], &tint[2], &tint[3]);
+        tint[3] = 0.08f;
+    }
+    Rborder_set_background(band, tint[0], tint[1], tint[2], tint[3]);
+    Rborder_set_corner_radius(band, 6, 6, 0, 0);
+}
+
+// In a place the composer is docked at its foot under a line: flat, no card, the place's width.
+void App::dock_composer(Rid shell, Rid line, bool docked) {
+    Rwidget_set_class(shell, docked ? "composer composer-docked" : "composer");
+    Rwidget_set_attribute(shell, "BorderWidth", docked ? "0" : "1");
+    if (Rwidget_is_valid(line)) Rwidget_set_visibility(line, docked ? R_VISIBLE : R_COLLAPSED);
 }
 
 // A place that is not focused shows its whole conversation, as the live chat would: the same
@@ -716,10 +735,12 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
     preview.slot = slot;
     preview.replaces = replaces;
     const auto box = Rwidget_add_child(frame, Rwidget_create(R_WIDGET_VBOX));
-    const auto header = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
-    Rwidget_set_size(header, -1.0f, 46.0f);
+    const auto band = Rwidget_add_child(box, Rwidget_create(R_WIDGET_BORDER));
+    style_encore_band(band, false);
+    const auto header = Rwidget_add_child(band, Rwidget_create(R_WIDGET_HBOX));
+    Rwidget_set_size(header, -1.0f, 36.0f);
     Rpanel_set_spacing(header, 10);
-    Rslot_set_padding(header, 12, 0, 8, 0);
+    Rslot_set_padding(header, 10, 0, 6, 0);
     preview.header = header;
     preview.state = build_encore_header(header, slot, false);
     // The conversation scrolls under a line, never under the header itself.
@@ -837,17 +858,15 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
     // The composer, drawn to the live one's measures (composer.row and composer.shell in main.xml:
     // 12 inside, a 40 text line, 4, a 30 row of controls), so focusing a place moves nothing.
     // composer.row: below the queue row's 8, centred in the same 860 column as the transcript.
+    Rwidget_set_accessible_hidden(Rwidget_add_child(box, Rwidget_create(R_WIDGET_SEPARATOR)), R_TRUE);
     const auto composer_row = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
-    Rslot_set_padding(composer_row, 16, 8, 16, 16);
+    Rslot_set_padding(composer_row, 0, 0, 0, 0);
     preview.composer_row = composer_row;
     const auto composer = Rwidget_add_child(composer_row, Rwidget_create(R_WIDGET_BORDER));
-    Rwidget_set_class(composer, "composer");
-    Rwidget_set_max_size(composer, 860, -1);
     Rslot_set_fill(composer, 1);
-    Rborder_set_padding(composer, 12, 12, 12, 12);
-    // BorderWidth="1" in main.xml: the outline takes the composer class colour, as the real one
-    // does while it is not focused, and so does its opacity on glass (update_composer_focus).
-    Rwidget_set_attribute(composer, "BorderWidth", "1");
+    Rborder_set_padding(composer, 24, 10, 24, 12);
+    // Docked as the live one is in a place (dock_composer): flat on the place, under the line.
+    dock_composer(composer, R_INVALID_ID, true);
     const bool glass = (theme_index_ >= 14 && theme_index_ <= 18) || theme_index_ == 21;
     Rwidget_set_opacity(composer, glass ? 0.82f : 1.0f);
     Rwidget_set_tooltip(composer, ("Write here (Alt+" + std::to_string(slot + 1) + ")").c_str());
@@ -1012,9 +1031,12 @@ void App::encore_layout(bool rebuild) {
     if (Rwidget_is_valid(encore_ghost_)) Rwidget_destroy(encore_ghost_);
     encore_ghost_ = R_INVALID_ID;
     encore_focus_state_ = R_INVALID_ID;
-    Rslot_set_padding(grid, on || ghost ? 12 : 0, on || ghost ? 12 : 0, on || ghost ? 12 : 0, on || ghost ? 12 : 0);
-    Rwidget_set_visibility(id("encore.header"), on ? R_VISIBLE : R_COLLAPSED);
+    // Places tile the room, as in a multiplexer: 6 around and between them; the air is inside.
+    Rslot_set_padding(grid, on || ghost ? 6 : 0, on || ghost ? 6 : 0, on || ghost ? 6 : 0, on || ghost ? 6 : 0);
+    Rwidget_set_visibility(id("encore.header.band"), on ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("encore.header.line"), on ? R_VISIBLE : R_COLLAPSED);
+    dock_composer(id("composer.shell"), id("composer.dock.line"), on);
+    reading_pane_width_ = 0.0f;  // the live chat's margins follow at the next frame
     if (!on) {
         for (auto& [thread, old] : replace) if (Rwidget_is_valid(old)) Rwidget_destroy(old);
         for (auto& preview : kept) Rwidget_destroy(preview.frame);
@@ -1080,6 +1102,7 @@ void App::encore_layout(bool rebuild) {
     }
     // The live chat's header names the place it sits in, which during a move is still the old one.
     encore_focus_state_ = build_encore_header(id("encore.header"), live_slot, true);
+    style_encore_band(id("encore.header.band"), true);
     encore_header_dirty_ = false;
     Rlabel_set_text(id("encore.toggle.label"), "Leave Endurance");
     Rwidget_set_accessible_name(id("encore.toggle"), "Leave Endurance");
@@ -1101,6 +1124,7 @@ void App::pump_encore() {
         const auto* group = encore_.active_group();
         const int live = group ? std::max(0, encore_slot_of(*group, current_thread_id_)) : 0;
         encore_focus_state_ = build_encore_header(id("encore.header"), live, true);
+        style_encore_band(id("encore.header.band"), true);
     }
     for (auto& preview : encore_previews_) {
         if (!Rwidget_is_valid(preview.scroll)) continue;
@@ -1109,9 +1133,9 @@ void App::pump_encore() {
             float x = 0.0f, y = 0.0f, width = 0.0f, height = 0.0f;
             Rwidget_get_rect(preview.scroll, &x, &y, &width, &height);
             if (width > 0.0f) {
-                const float side = std::max(16.0f, (width - 860.0f) / 2.0f);
+                const float side = std::max(24.0f, (width - 860.0f) / 2.0f);
                 Rslot_set_padding(preview.row, side, 12.0f, side, 24.0f);
-                Rslot_set_padding(preview.composer_row, side, 8.0f, side, 16.0f);
+                Rborder_set_padding(Rwidget_get_child(preview.composer_row, 0), side, 10.0f, side, 12.0f);
             }
             encore_scroll_to(preview.scroll, preview.offset);
             if (--preview.settle == 0) {
