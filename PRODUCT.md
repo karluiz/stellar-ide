@@ -8,7 +8,7 @@ adaptive
 
 ## Stack
 
-Native desktop application written in C++20 with the Raven C/C++ GUI library and CMake. Claude Code CLI and Kimi Code CLI are the supported agent harnesses. The initial target is Linux/X11; Raven retains Windows and macOS support.
+Native desktop application written in C++20 with the Raven C/C++ GUI library and CMake. Claude Code CLI and Kimi Code CLI are the supported agent harnesses. The initial target is Linux/X11; on a Wayland session Stellar runs through XWayland unless `RAVEN_WINDOW_SYSTEM=wayland` asks for native Wayland, where pasting an image does not work yet. Raven retains Windows and macOS support.
 
 ## Users
 

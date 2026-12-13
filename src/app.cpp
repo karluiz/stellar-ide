@@ -1358,8 +1358,12 @@ void App::refresh_image_attachment(bool tesseract) {
 }
 
 bool App::paste_image(bool tesseract) {
+    // The encoded bytes, not decoded pixels: the attachment is saved as the file that was copied.
     size_t size = 0;
-    auto* data = Rclipboard_get_image(&size);
+    char* data = nullptr;
+    for (const char* mime : {"image/png", "image/jpeg", "image/bmp", "image/tga"}) {
+        if ((data = Rclipboard_get_data(mime, &size))) break;
+    }
     if (!data) return false;
     if (size > 20 * 1024 * 1024) {
         Rmemory_free(data);
