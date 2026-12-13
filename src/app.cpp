@@ -3233,6 +3233,20 @@ Rid App::make_chip(Rid button, bool quiet) {
 
 // What the next run will use, in the words of the pickers: the model (or the harness while the
 // model is its default), then the effort and the mode only when they are not the defaults.
+Rid App::harness_mark(Harness harness) {
+    return icon_texture(harness == Harness::KimiCode ? "third-party/kimi" : "third-party/claude");
+}
+
+void App::refresh_harness_marks() {
+    const auto mark = harness_mark(harness_);
+    for (const auto image : {run_setup_mark_, id("harness.mark")}) {
+        if (Rwidget_is_valid(image) && Rtexture_is_valid(mark)) Rimage_set_texture(image, mark);
+    }
+    const auto setting = Rcombo_box_get_selected(id("settings.harness"));
+    const auto settings_mark = harness_mark(setting == 1 ? Harness::KimiCode : Harness::ClaudeCode);
+    if (Rtexture_is_valid(settings_mark)) Rimage_set_texture(id("settings.harness.mark"), settings_mark);
+}
+
 void App::refresh_run_setup_summary() {
     const auto chosen = [&](const char* name) -> std::string {
         const int index = Rcombo_box_get_selected(id(name));
@@ -3248,6 +3262,16 @@ void App::refresh_run_setup_summary() {
     if (run_mode_ != RunMode::Build) summary += run_mode_ == RunMode::Ask ? " \xC2\xB7 Ask" : " \xC2\xB7 Review";
     Rlabel_set_text(run_setup_summary_, summary.c_str());
     Rwidget_set_accessible_name(id("run.setup.toggle"), ("Run setup: " + summary).c_str());
+    // The harness's mark leads the chip, before the model or harness name.
+    if (!Rwidget_is_valid(run_setup_mark_) && Rwidget_is_valid(run_setup_summary_)) {
+        run_setup_mark_ = Rwidget_create(R_WIDGET_IMAGE);
+        Rwidget_set_size(run_setup_mark_, 14.0f, 14.0f);
+        Rwidget_set_hit_testable(run_setup_mark_, R_FALSE);
+        Rwidget_set_accessible_hidden(run_setup_mark_, R_TRUE);
+        Rslot_set_valign(run_setup_mark_, R_VALIGN_CENTER);
+        Rwidget_insert_child(Rwidget_get_parent(run_setup_summary_), run_setup_mark_, 0);
+    }
+    refresh_harness_marks();
 }
 
 void App::change_model(int index) {

@@ -442,6 +442,9 @@ Every button is one of three variants, 30px tall with 7px corners and 12×5px pa
 - **Lane chatter.** A working side shows its own mission chatter line under its header (a verb true to its latest step, the clock, the action); a finished one shows "● Landed in 4s" in Success, a stopped one "● Aborted".
 - **Lanes.** Each side is one card: a header with its letter on a Selection-filled badge in the accent, the agent and its figures, the state, and an Answer | Diff segmented switch; the answer or diff fills the body; Review in Worktrees and Keep (Primary) sit at its foot once there is something to decide. Discard both stays under the lanes.
 
+### Harness marks
+- The Claude and Kimi marks (`ui/icons/third-party`, the products' own published files, unmodified and in their own colours) lead the composer's run setup chip and the Harness pickers of Run setup and Settings, at 14px before the name. They only name the tool; nowhere else.
+
 ### Fonts
 - **Interface font,** Figtree by default (Inter, Geist, IBM Plex Sans or Raven's Roboto in Settings › Appearance), and **code font**, Roboto Mono by default (JetBrains Mono, Geist Mono, IBM Plex Mono): saved in the workspace profile. The shipped families live in `ui/fonts` as static Regular and Bold files cut from Google Fonts' variable fonts, each under the SIL Open Font License (`ui/fonts/licenses`). Raven's Roboto stands behind each for characters a family lacks. Both change live: the interface font is the theme's (set again after every theme switch), the code font is Raven's monospace (`Rfont_set_monospace`), which re-dresses everything that wore the previous one.
 

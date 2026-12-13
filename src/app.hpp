@@ -791,6 +791,10 @@ private:
     void toggle_settings();
     void toggle_vector_recall();
     void toggle_mission_chatter();
+    // The harness's own mark (ui/icons/third-party) in the run setup chip and the Harness pickers.
+    Rid run_setup_mark_ = R_INVALID_ID;
+    Rid harness_mark(Harness harness);
+    void refresh_harness_marks();
     // Fonts (ui/fonts, OFL): the interface font (the theme's) and the code font (Raven's monospace).
     std::string interface_font_ = "Figtree";
     std::string code_font_ = "Roboto Mono";

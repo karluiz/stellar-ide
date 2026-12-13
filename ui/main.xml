@@ -579,7 +579,10 @@
                                                 <Label Text="Agent harness"/>
                                                 <Label Text="The coding agent that runs your tasks: Claude Code or Kimi Code." Class="muted" TextSize="11" Wrap="true"/>
                                             </VBox>
-                                            <ComboBox Name="settings.harness" Items="Claude Code|Kimi Code" Selected="0" Width="150" OnChanged="settings.harness.changed" Slot.VAlign="Center"/>
+                                            <Overlay Width="170" Slot.VAlign="Center">
+                                                <ComboBox Name="settings.harness" Items="Claude Code|Kimi Code" Selected="0" Metric.PaddingX="30" OnChanged="settings.harness.changed" AccessibleName="Agent harness"/>
+                                                <Image Name="settings.harness.mark" Width="14" Height="14" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Left" Slot.VAlign="Center" Slot.Padding="10,0,0,0"/>
+                                            </Overlay>
                                         </HBox>
                                         <HBox Spacing="16">
                                             <VBox Slot.Fill="1" Spacing="4">
@@ -1359,7 +1362,11 @@
         <VBox Spacing="8">
             <HBox Spacing="12">
                 <Label Text="Harness" Class="muted" TextSize="12" MinWidth="58" Slot.VAlign="Center"/>
-                <ComboBox Name="harness" Items="Claude Code|Kimi Code" Selected="0" Slot.Fill="1" OnChanged="harness.changed" Tooltip="The coding agent that runs your tasks: Claude Code or Kimi Code. Used for new lead sessions." AccessibleName="Harness"/>
+                <Overlay Slot.Fill="1">
+                    <ComboBox Name="harness" Items="Claude Code|Kimi Code" Selected="0" Metric.PaddingX="30" OnChanged="harness.changed" Tooltip="The coding agent that runs your tasks: Claude Code or Kimi Code. Used for new lead sessions." AccessibleName="Harness"/>
+                    <!-- The harness's own mark (ui/icons/third-party), before its name. -->
+                    <Image Name="harness.mark" Width="14" Height="14" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Left" Slot.VAlign="Center" Slot.Padding="10,0,0,0"/>
+                </Overlay>
             </HBox>
             <HBox Spacing="12">
                 <Label Text="Model" Class="muted" TextSize="12" MinWidth="58" Slot.VAlign="Center"/>

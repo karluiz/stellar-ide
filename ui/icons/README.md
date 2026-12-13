@@ -39,6 +39,13 @@ before you add or change one.
 An action icon you have to look at twice costs people time on every click. Keep the orbit for
 places and identity.
 
+### Third-party marks
+
+`ui/icons/third-party/` holds the Claude and Kimi marks that name the harness in the run setup chip
+and the Harness pickers. They are the one exception to rule 6: each product's own published mark,
+unmodified and in its own colours, used only to name the tool. Their sources and the rules for
+touching them are in `third-party/README.md`.
+
 ## The set
 
 | File | Used for | Idea |
