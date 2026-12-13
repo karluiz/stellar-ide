@@ -800,7 +800,7 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
         Rborder_set_padding(card, user ? 12 : 4, user ? 12 : 0, user ? 12 : 4, user ? 12 : 0);
         const auto inner = Rwidget_add_child(card, Rwidget_create(R_WIDGET_VBOX));
         Rpanel_set_spacing(inner, 8);
-        const auto heading = Rwidget_add_child(inner, Rlabel_create(message.role.c_str()));
+        const auto heading = Rwidget_add_child(inner, Rlabel_create(role_heading(message.role, thread_agent(thread)).c_str()));
         Rlabel_set_text_size(heading, 10);
         Rwidget_set_visibility(heading, user || previous_role == message.role ? R_COLLAPSED : R_VISIBLE);
         const auto body = Rwidget_add_child(inner, Rlabel_create(message.text.c_str()));

@@ -3737,6 +3737,19 @@ void App::update_interface_density() {
     if (Rwidget_get_visibility(id("recall.palette")) == R_VISIBLE) refresh_recall();
 }
 
+std::string App::role_heading(const std::string& role, const std::string& agent) const {
+    if (role != "ORCHESTRATOR") return role;
+    auto name = agent.empty() ? std::string("orchestrator") : agent;
+    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    return name;
+}
+
+std::string App::thread_agent(const std::string& thread) const {
+    if (thread.empty() || thread == current_thread_id_) return lead_agent_;
+    const auto* saved = thread_store_.find(thread);
+    return saved ? saved->agent : std::string();
+}
+
 Rid App::add_message(const std::string& role, const std::string& text, bool user,
                      const std::vector<std::string>& images, const std::vector<int>& image_numbers) {
     hide_chat_empty();
@@ -3758,10 +3771,10 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
             const auto previous_box = Rwidget_get_child(previous, 0);
             const auto previous_heading = Rwidget_is_valid(previous_box) ? Rwidget_get_child(previous_box, 0) : R_INVALID_ID;
             const char* previous_role = Rwidget_is_valid(previous_heading) ? Rlabel_get_text(previous_heading) : nullptr;
-            repeated_role = previous_role && role == previous_role;
+            repeated_role = previous_role && role_heading(role, lead_agent_) == previous_role;
         }
     }
-    auto heading = Rwidget_add_child(box, Rlabel_create(role.c_str()));
+    auto heading = Rwidget_add_child(box, Rlabel_create(role_heading(role, lead_agent_).c_str()));
     Rlabel_set_text_size(heading, 10);
     Rwidget_set_visibility(heading, user || repeated_role ? R_COLLAPSED : R_VISIBLE);
     auto body = Rwidget_add_child(box, Rlabel_create(text.c_str()));

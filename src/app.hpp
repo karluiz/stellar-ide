@@ -482,6 +482,10 @@ private:
     Rid encore_icon_button(Rid parent, const char* icon, const char* tooltip, int slot, void (*clicked)(Rid, void*));
     void style_encore_band(Rid band, bool live);
     void dock_composer(Rid shell, Rid line, bool docked);
+    // The heading over a message: the lead's answers are stored as "ORCHESTRATOR" but read under
+    // the name of the agent the chat is with ("ELENTARI"); other roles show as they are.
+    std::string role_heading(const std::string& role, const std::string& agent) const;
+    std::string thread_agent(const std::string& thread) const;
     Rid build_encore_header(Rid header, int slot, bool live);
     void style_encore_frame(Rid frame, bool focused);
     void build_encore_preview(int slot, int column, int row, Rid replaces = R_INVALID_ID);
