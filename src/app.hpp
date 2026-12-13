@@ -785,6 +785,19 @@ private:
     void toggle_settings();
     void toggle_vector_recall();
     void toggle_mission_chatter();
+    // Back and forward, as in a browser: the places visited (a destination, its tab, the chat, the
+    // open file), stepped through with the mouse's side buttons, a trackpad swipe or Alt+arrows.
+    struct NavPlace {
+        int center = -1, more = -1, agents = -1, endurance = -1, knowledge = -1, review = -1;
+        std::string thread;
+        std::string file;
+        bool operator==(const NavPlace&) const = default;
+    };
+    std::vector<NavPlace> nav_history_;
+    std::size_t nav_cursor_ = 0;
+    NavPlace nav_place() const;
+    void track_navigation();
+    void navigate_history(int direction);
     // A finished turn's Work activity and Crew log: toggles on one row, one drawer open at a time.
     struct TurnDrawer {
         Rid row = R_INVALID_ID;

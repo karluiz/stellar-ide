@@ -5198,6 +5198,89 @@ void App::remove_chatter() {
     chatter_row_ = chatter_glyph_ = chatter_verb_ = chatter_detail_ = R_INVALID_ID;
 }
 
+App::NavPlace App::nav_place() const {
+    NavPlace place;
+    place.center = active_view(id("center.tabs"));
+    place.more = active_view(id("more.tabs"));
+    place.agents = active_view(id("agents.views"));
+    place.endurance = active_view(id("endurance.views"));
+    place.knowledge = active_view(id("knowledge.tabs"));
+    place.review = active_view(id("review.tabs"));
+    place.thread = current_thread_id_;
+    place.file = current_code_path_.string();
+    return place;
+}
+
+// A new place, once things have settled on it, becomes a step; steps ahead of the current one go,
+// as in a browser. Checked each frame: an action's intermediate states never show up as steps.
+void App::track_navigation() {
+    if (splash_.active() || !Rwidget_is_valid(id("center.tabs"))) return;
+    const auto place = nav_place();
+    if (nav_history_.empty()) {
+        nav_history_.push_back(place);
+        nav_cursor_ = 0;
+        return;
+    }
+    if (place == nav_history_[nav_cursor_]) return;
+    nav_history_.resize(nav_cursor_ + 1);
+    nav_history_.push_back(place);
+    constexpr std::size_t keep = 100;
+    if (nav_history_.size() > keep) nav_history_.erase(nav_history_.begin(), nav_history_.end() - keep);
+    nav_cursor_ = nav_history_.size() - 1;
+}
+
+void App::navigate_history(int direction) {
+    track_navigation();
+    if (nav_history_.empty()) return;
+    const auto target = static_cast<long long>(nav_cursor_) + direction;
+    if (target < 0 || target >= static_cast<long long>(nav_history_.size())) return;
+    nav_cursor_ = static_cast<std::size_t>(target);
+    const auto place = nav_history_[nav_cursor_];
+    // The chat: in Endurance, the place that holds it is focused; otherwise the chat opens (not during a run).
+    if (place.thread != current_thread_id_ && !place.thread.empty()) {
+        auto* group = encore_.on ? encore_.active_group() : nullptr;
+        const int slot = group ? encore_slot_of(*group, place.thread) : -1;
+        if (slot >= 0) {
+            const auto& threads = group->slots[static_cast<std::size_t>(slot)].threads;
+            const auto at = std::find(threads.begin(), threads.end(), place.thread);
+            encore_focus(slot, static_cast<int>(at - threads.begin()));
+        } else if (thread_store_.find(place.thread)) {
+            open_thread(place.thread);
+        }
+    }
+    if (!place.file.empty() && place.file != current_code_path_.string() && std::filesystem::exists(place.file)) {
+        open_code_file(place.file, 0);
+    }
+    // The destination opens as its sidebar button opens it (lists refreshed, panels folded), then its tab.
+    const char* destination = nullptr;
+    switch (place.center) {
+    case 0: destination = "nav.chat"; break;
+    case 1: destination = "nav.files"; break;
+    case 2: destination = "nav.workflows"; break;
+    case 4: destination = "nav.review"; break;
+    case 5: destination = "nav.canvas"; break;
+    case 3:
+        destination = place.more == 0 ? "nav.agents" : place.more == 1 ? "nav.settings" : place.more == 3 ? "nav.worktrees" :
+                      place.more == 4 ? "nav.knowledge" : nullptr;
+        break;
+    case 6: destination = "nav.compare"; break;  // kCompareView (app_compare.cpp)
+    default: break;
+    }
+    if (destination) {
+        action(R_INVALID_ID, destination, this);
+    } else {
+        if (place.more >= 0) set_active_view(id("more.tabs"), place.more);
+        if (place.center >= 0) set_active_view(id("center.tabs"), place.center);
+    }
+    if (place.agents >= 0) set_active_view(id("agents.views"), place.agents);
+    if (place.endurance >= 0) set_active_view(id("endurance.views"), place.endurance);
+    if (place.knowledge >= 0) set_active_view(id("knowledge.tabs"), place.knowledge);
+    if (place.review >= 0) set_active_view(id("review.tabs"), place.review);
+    // Where it really landed (a chat cannot change during a run): the step is that, so the next
+    // check does not mistake it for a new place and drop the steps ahead.
+    nav_history_[nav_cursor_] = nav_place();
+}
+
 bool App::has_run_timers() const {
     const bool background = std::any_of(detached_runs_.begin(), detached_runs_.end(), [](const auto& run) { return !run->finished; });
     return background || encore_busy() || active_view(id("center.tabs")) == 5 || lead_process_->running() || wiki_process_->running() || endurance_.busy() || compare_.busy() || endurance_yaml_pending_ || endurance_graph_sync_pending_ ||
@@ -9484,6 +9567,16 @@ void App::zoom_interface(float amount) {
 int App::window_event(Rid window, const REvent* event, void* user) {
     (void)window;
     if (static_cast<App*>(user)->drag_panes(event)) return R_TRUE;
+    // The mouse's side buttons (and a three-finger swipe, which Raven reports as them) go back and forward.
+    if (event->type == R_EVENT_MOUSE_DOWN && (event->button == R_MOUSE_X1 || event->button == R_MOUSE_X2)) {
+        static_cast<App*>(user)->navigate_history(event->button == R_MOUSE_X1 ? -1 : 1);
+        return R_TRUE;
+    }
+    if (event->type == R_EVENT_KEY_DOWN && (event->key == R_KEY_LEFT || event->key == R_KEY_RIGHT) &&
+        (event->modifiers & (R_MOD_ALT | R_MOD_CTRL | R_MOD_SHIFT | R_MOD_SUPER)) == R_MOD_ALT) {
+        static_cast<App*>(user)->navigate_history(event->key == R_KEY_LEFT ? -1 : 1);
+        return R_TRUE;
+    }
     if (event->type == R_EVENT_MOUSE_DOWN) static_cast<App*>(user)->dismiss_overlay_outside(event->x, event->y);
     if (event->type != R_EVENT_KEY_DOWN) return R_FALSE;
     auto& app = *static_cast<App*>(user);
@@ -10324,6 +10417,7 @@ void App::frame(double delta, void* user) {
     auto& app = *static_cast<App*>(user);
     app.pump();
     app.update_run_timer();
+    app.track_navigation();
     app.pump_autosave();
     app.pump_recovery();
     app.pump_palette();
