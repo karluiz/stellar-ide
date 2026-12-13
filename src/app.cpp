@@ -537,6 +537,13 @@ bool App::create() {
 
     Rwindow_set_event_hook(window_, window_event, this);
     Rlist_view_set_selection_changed_callback(id("agents"), list_selection, this);
+    // Each definition leads with the sign of its kind, quiet: the name stays the loudest thing.
+    Rlist_view_set_item_icon_callback(id("agents"), [](Rid, int index, void* user) -> Rid {
+        auto& app = *static_cast<App*>(user);
+        if (index < 0 || index >= static_cast<int>(app.agent_rows_.size())) return R_INVALID_ID;
+        const auto& agent = app.agents_[static_cast<std::size_t>(app.agent_rows_[static_cast<std::size_t>(index)])];
+        return app.agent_kind_icon(agent.orchestrator, agent.category);
+    }, 14.0f, 0.75f, this);
     // Scripted runs cannot type, so a screenshot of a filtered Skills list starts from this (see PRODUCT.md).
     if (const char* search = std::getenv("STELLAR_IDE_SKILL_SEARCH")) Rtext_input_set_text(id("catalog.skills.search"), search);
     Rlist_view_set_selection_changed_callback(id("wiki"), list_selection, this);
@@ -1949,7 +1956,7 @@ void App::open_lead_agent_menu() {
     agent_picker_rows_.clear();
     lead_agent_menu_names_.clear();
     Rid current = R_INVALID_ID;
-    const auto add_row = [&](const std::string& name, const char* note, bool selected) {
+    const auto add_row = [&](const std::string& name, const char* note, bool selected, Rid sign = R_INVALID_ID) {
         const auto row = Rwidget_add_child(rows, Rwidget_create(R_WIDGET_BUTTON));
         Rbutton_set_style(row, selected ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
         Rslot_set_halign(row, R_HALIGN_FILL);
@@ -1971,6 +1978,17 @@ void App::open_lead_agent_menu() {
         Rwidget_set_hit_testable(content, R_FALSE);
         Rslot_set_halign(content, R_HALIGN_FILL);
         Rslot_set_valign(content, R_VALIGN_CENTER);
+        if (!name.empty()) {
+            // Every agent row keeps the sign's room, so the names line up with or without one.
+            const auto glyph = Rwidget_add_child(content, Rwidget_create(R_WIDGET_IMAGE));
+            Rwidget_set_size(glyph, 14.0f, 14.0f);
+            if (Rtexture_is_valid(sign)) Rimage_set_texture(glyph, sign);
+            Rimage_set_tint_text(glyph, R_TRUE);
+            Rwidget_set_opacity(glyph, 0.75f);
+            Rwidget_set_hit_testable(glyph, R_FALSE);
+            Rwidget_set_accessible_hidden(glyph, R_TRUE);
+            Rslot_set_valign(glyph, R_VALIGN_CENTER);
+        }
         const auto label = Rwidget_add_child(content, Rlabel_create(name.empty() ? "Manage agents…" : name.c_str()));
         Rlabel_set_text_size(label, 13.0f);
         if (name.empty()) Rwidget_set_class(label, "muted");
@@ -2022,7 +2040,8 @@ void App::open_lead_agent_menu() {
     for (const bool orchestrators : {true, false}) {
         for (const auto& agent : agents_) {
             if (agent.orchestrator != orchestrators) continue;
-            add_row(agent.name, agent.orchestrator ? "Leads a team" : nullptr, agent.name == lead_agent_);
+            add_row(agent.name, agent.orchestrator ? "Leads a team" : nullptr, agent.name == lead_agent_,
+                    agent_kind_icon(agent.orchestrator, agent.category));
         }
     }
     Rwidget_add_child(rows, Rwidget_create(R_WIDGET_SEPARATOR));
@@ -2151,6 +2170,11 @@ void App::refresh_lists() {
 }
 
 // A monochrome icon from ui/icons, loaded once; drawn in the text colour by the image that shows it.
+Rid App::agent_kind_icon(bool orchestrator, const std::string& category) {
+    if (orchestrator) return icon_texture("team");
+    return category.empty() ? R_INVALID_ID : icon_texture("kind-" + lowercase(category));
+}
+
 Rid App::icon_texture(const std::string& name) {
     if (const auto found = icon_textures_.find(name); found != icon_textures_.end()) return found->second;
     Rid texture = R_INVALID_ID;
@@ -8324,11 +8348,24 @@ void App::refresh_catalog_lists() {
     const auto focused = Rwindow_get_focused_widget(window_);
     catalog_refocus_ = Rwidget_is_valid(focused) ? Rwidget_get_parent(focused) : R_INVALID_ID;
     update_agent_skills();
-    const auto heading = [&](Rid parent, const std::string& text, bool first) {
-        const auto label = Rwidget_add_child(parent, Rlabel_create(spaced_caps(text).c_str()));
+    // A heading names a category; an agent category also shows its sign, once for the group.
+    const auto heading = [&](Rid parent, const std::string& text, bool first, Rid sign = R_INVALID_ID) {
+        const auto line = Rwidget_add_child(parent, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(line, 6);
+        Rslot_set_padding(line, 12, first ? 4 : 12, 0, 4);
+        if (Rtexture_is_valid(sign)) {
+            const auto glyph = Rwidget_add_child(line, Rwidget_create(R_WIDGET_IMAGE));
+            Rwidget_set_size(glyph, 12.0f, 12.0f);
+            Rimage_set_texture(glyph, sign);
+            Rimage_set_tint_text(glyph, R_TRUE);
+            Rwidget_set_opacity(glyph, 0.7f);
+            Rwidget_set_accessible_hidden(glyph, R_TRUE);
+            Rslot_set_valign(glyph, R_VALIGN_CENTER);
+        }
+        const auto label = Rwidget_add_child(line, Rlabel_create(spaced_caps(text).c_str()));
         Rlabel_set_text_size(label, 10);
         Rwidget_set_class(label, "muted");
-        Rslot_set_padding(label, 12, first ? 4 : 12, 0, 4);
+        Rslot_set_valign(label, R_VALIGN_CENTER);
     };
     const auto empty = [&](Rid parent, const std::string& text) {
         const auto label = Rwidget_add_child(parent, Rlabel_create(text.c_str()));
@@ -8347,7 +8384,7 @@ void App::refresh_catalog_lists() {
         const auto& agent = catalog_.agents()[index];
         if (!agent_query.empty() && lowercase(agent.name + " " + agent.description + " " + agent.category).find(agent_query) == std::string::npos) continue;
         if (agent.category != section) {
-            heading(agent_list, agent.category, catalog_agent_rows_.empty());
+            heading(agent_list, agent.category, catalog_agent_rows_.empty(), agent_kind_icon(false, agent.category));
             section = agent.category;
         }
         const bool present = std::filesystem::exists(workspace_.agents_root() / (agent.name + ".md"));
@@ -8445,6 +8482,7 @@ void App::show_catalog_agent() {
         // The page header already names the marketplace; the empty pane only says what to do next.
         Rlabel_set_text(id("catalog.agent.title"), "Choose an agent");
         Rlabel_set_text(id("catalog.agent.meta"), "Pick one from the list to read what it does and which skills it comes with.");
+        Rwidget_set_visibility(id("catalog.agent.kind"), R_COLLAPSED);
         Rlabel_set_markdown(id("catalog.agent.preview"), R_FALSE);
         Rlabel_set_text(id("catalog.agent.preview"), "");
         Rwidget_set_visibility(id("catalog.agent.add"), R_COLLAPSED);
@@ -8456,6 +8494,9 @@ void App::show_catalog_agent() {
     const bool present = std::filesystem::exists(workspace_.agents_root() / (agent.name + ".md"));
     Rlabel_set_text(id("catalog.agent.title"), agent.name.c_str());
     Rlabel_set_text(id("catalog.agent.meta"), (agent.category + " · " + agent.description).c_str());
+    const auto sign = agent_kind_icon(false, agent.category);
+    if (Rtexture_is_valid(sign)) Rimage_set_texture(id("catalog.agent.kind"), sign);
+    Rwidget_set_visibility(id("catalog.agent.kind"), Rtexture_is_valid(sign) ? R_VISIBLE : R_COLLAPSED);
     std::string text;
     if (!agent.skills.empty()) {
         text += "### Comes with " + counted(agent.skills.size(), "skill") + "\n\n";

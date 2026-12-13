@@ -24,6 +24,7 @@ You are the lead agent for this multi-repository workspace. Understand the reque
 constexpr const char* reviewer_agent = R"AGENT(---
 name: code-reviewer
 description: Independent read-only implementation and verification review
+category: Quality
 tools: Read, Grep, Glob, Bash
 ---
 Inspect the relevant implementation and evidence without editing, creating, deleting, or staging files. Report only actionable findings ordered by severity, with workspace paths and line references and a concrete failure scenario for each. Check whether the claimed build and test evidence covers the change. If there are no material findings, say so plainly and identify residual test gaps. Never modify wiki/graph.jsonl directly.
@@ -32,6 +33,7 @@ Inspect the relevant implementation and evidence without editing, creating, dele
 constexpr const char* curator_agent = R"AGENT(---
 name: wiki-curator
 description: Proposes reviewed Markdown knowledge updates after agent runs
+category: Writing
 tools: Read, Grep, Glob
 ---
 You maintain the workspace wiki as a durable, linked knowledge base. Read existing notes before proposing changes. Prefer updating existing pages over creating near-duplicates. Record settled architecture, decisions, commands, and hard-won findings; do not record transient task progress, secrets, or speculation. Return only the requested structured proposal. Every edit must contain the complete replacement Markdown file, use workspace-wiki-relative paths ending in .md, and use [[Wiki Links]] where they help navigation.
@@ -173,6 +175,7 @@ std::vector<AgentCompletion> agent_completions(const std::string& content, int l
             {"tools: ", "what it may use · leave out to allow all"},
             {"disallowedTools: ", "everything except these"},
             {"orchestrator: true", "team lead · may delegate to the other agents"},
+            {"category: ", "its kind · picks its sign in the lists"},
         };
         std::vector<AgentCompletion> missing;
         for (const auto& key : keys) {
@@ -188,6 +191,11 @@ std::vector<AgentCompletion> agent_completions(const std::string& content, int l
     const auto key = trim(head.substr(0, colon));
     if (key == "orchestrator") {
         return {{"true", "team lead · may delegate to the other agents"}, {"false", "works alone"}};
+    }
+    if (key == "category") {
+        return {{"Build", "makes and fixes things"}, {"Data", "schemas, queries, migrations"}, {"Design", "interfaces and APIs"},
+                {"Operations", "CI, releases, dependencies"}, {"Quality", "reviews, tests, performance"}, {"Research", "explores and explains"},
+                {"Security", "audits for vulnerabilities"}, {"Workflow", "commits and pull requests"}, {"Writing", "docs and knowledge"}};
     }
     if (key == "tools" || key == "disallowedTools") {
         const std::vector<AgentCompletion> tools = {
@@ -219,6 +227,7 @@ std::vector<AgentDefinition> Workspace::agents() const {
         // Definitions written before the attribute existed: the file named orchestrator keeps its role.
         const auto role = lower(frontmatter_value(agent.content, "orchestrator"));
         agent.orchestrator = role.empty() ? agent.path.stem() == "orchestrator" : role == "true" || role == "yes";
+        agent.category = frontmatter_value(agent.content, "category");
         result.push_back(std::move(agent));
     }
     std::sort(result.begin(), result.end(), [](const auto& a, const auto& b) { return a.name < b.name; });

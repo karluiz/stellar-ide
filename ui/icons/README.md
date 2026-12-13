@@ -60,6 +60,33 @@ places and identity.
 | `recall` | Recall | An orbit coming back around to where it started |
 | `nav-settings` | Settings | Sliders whose knobs are planets, one solid |
 
+### Agent kinds
+
+One sign per `category:` an agent can have, named `kind-<category in lower case>`. A lead agent
+(`orchestrator: true`) reuses `team`.
+
+| File | Category | Idea |
+|---|---|---|
+| `kind-build` | Build | A module docking into the gap of a ring |
+| `kind-data` | Data | A tilted stack of rings, the top one solid: a database in orbit |
+| `kind-design` | Design | Starlight split by a prism |
+| `kind-operations` | Operations | A relay satellite with its two panels |
+| `kind-quality` | Quality | A calibration reticle holding a star |
+| `kind-research` | Research | A radio dish listening |
+| `kind-writing` | Writing | A comet whose tail writes a line |
+| `kind-security` | Security | A planet held inside its shield |
+| `kind-workflow` | Workflow | A capsule delivered along its orbit |
+
+They appear only where people choose an agent, small and muted so the names stay loudest: once
+per category heading in the marketplace, before each row of the definitions list and the
+composer's agent picker (14px, 75% opacity), and before the category in the marketplace's
+detail. Never in the transcript, Work activity or the header. An agent without a category shows
+no sign, never a placeholder (`App::agent_kind_icon`).
+
+**A new category** needs its sign: draw `kind-<name>.svg` by the rules above, render it, add it
+to the completions of `category:` in `src/workspace.cpp` and to this table. Until then, agents of
+that category show no sign.
+
 The concept boards live in the "Stellar icon concepts" design canvas (ask the team for the link).
 
 ## Adding or changing an icon

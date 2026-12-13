@@ -555,6 +555,8 @@ private:
     float thread_menu_x_ = 0.0f, thread_menu_y_ = 0.0f;
     std::map<std::string, Rid> icon_textures_;
     Rid icon_texture(const std::string& name);
+    // The sign of an agent's kind (ui/icons/kind-*.png, Team for a lead), or R_INVALID_ID: none.
+    Rid agent_kind_icon(bool orchestrator, const std::string& category);
     void archive_thread(const std::string& thread_id);
     void rename_thread(const std::string& thread_id, const std::string& title);
     void pump_threads();

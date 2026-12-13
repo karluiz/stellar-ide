@@ -17,6 +17,8 @@ struct AgentDefinition {
     std::string content;
     // `orchestrator: true` in the frontmatter: this agent leads a team and may delegate to the others.
     bool orchestrator = false;
+    // `category:` in the frontmatter (Build, Quality, Writing…): picks the agent's sign, ui/icons/kind-*.
+    std::string category;
 };
 
 struct AgentCompletion {
