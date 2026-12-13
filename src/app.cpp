@@ -4558,25 +4558,43 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
     }
     if (latest) {
         // Without a changes card (a legacy turn), the changes are still one click away.
-        const auto action = [&](const char* text, const char* name, const char* tooltip) {
+        // Reviewing is optional: a quiet item of the footer (flat, 12px, the figures' opacity, its
+        // sign first), not a button that calls for attention. 28 high, as the footer's icon buttons,
+        // so the line keeps one height with or without it and a place does not jump on focus.
+        const auto action = [&](const char* text, const char* name, const char* tooltip, const char* icon) {
             const auto button = Rwidget_add_child(row, Rwidget_create(R_WIDGET_BUTTON));
-            Rbutton_set_text(button, text);
-            Rbutton_set_style(button, R_BUTTON_DEFAULT);
-            // 28, as the footer's icon buttons: the line keeps one height with or without it, so a
-            // place and the live chat (which shows it) measure the same and do not jump on focus.
+            Rbutton_set_style(button, R_BUTTON_FLAT);
             Rwidget_set_size(button, -1.0f, 28.0f);
+            Rwidget_set_metric(button, R_METRIC_PADDING_X, 6.0f);
+            Rwidget_set_opacity(button, 0.72f);
             Rwidget_set_action(button, name);
             Rwidget_set_tooltip(button, tooltip);
+            Rwidget_set_accessible_name(button, text);
             Rslot_set_valign(button, R_VALIGN_CENTER);
-            Rslot_set_padding(button, 12, 0, 0, 0);
+            Rslot_set_padding(button, 8, 0, 0, 0);
+            const auto content = Rwidget_add_child(button, Rwidget_create(R_WIDGET_HBOX));
+            Rpanel_set_spacing(content, 6);
+            Rwidget_set_hit_testable(content, R_FALSE);
+            Rslot_set_valign(content, R_VALIGN_CENTER);
+            const auto glyph = Rwidget_add_child(content, Rwidget_create(R_WIDGET_IMAGE));
+            Rwidget_set_size(glyph, 13.0f, 13.0f);
+            Rimage_set_tint_text(glyph, R_TRUE);
+            Rwidget_set_hit_testable(glyph, R_FALSE);
+            Rwidget_set_accessible_hidden(glyph, R_TRUE);
+            Rslot_set_valign(glyph, R_VALIGN_CENTER);
+            if (const auto texture = icon_texture(icon); Rtexture_is_valid(texture)) Rimage_set_texture(glyph, texture);
+            const auto label = Rwidget_add_child(content, Rlabel_create(text));
+            Rlabel_set_text_size(label, 12);
+            Rwidget_set_hit_testable(label, R_FALSE);
+            Rslot_set_valign(label, R_VALIGN_CENTER);
             return button;
         };
         run_close_changes_ = close.files.empty() && close.commits.empty()
             ? (active_mission_id_.empty()
-                ? action("Review changes", "checkpoint.review", "Open this run's checkpoint in Review")
-                : action("Review changes", "mission.review.active", "Open this task's diff in Worktrees, to apply or discard it"))
+                ? action("Review changes", "checkpoint.review", "Open this run's checkpoint in Review", "nav-review")
+                : action("Review changes", "mission.review.active", "Open this task's diff in Worktrees, to apply or discard it", "nav-worktrees"))
             : R_INVALID_ID;
-        run_close_knowledge_ = action("Review knowledge", "proposal.open", "Open the knowledge proposal in Review");
+        run_close_knowledge_ = action("Review knowledge", "proposal.open", "Open the knowledge proposal in Review", "nav-knowledge");
     }
     const auto spacer = Rwidget_add_child(row, Rwidget_create(R_WIDGET_SPACER));
     Rslot_set_fill(spacer, 1);
