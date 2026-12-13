@@ -3416,6 +3416,7 @@ void App::apply_profile() {
     }
     static const char* editors[] = {"composer", "tesseract.composer", "code.editor", "agent.editor", "note.editor", "proposal.diff", "checkpoint.diff", "verification.detail"};
     for (const auto* editor : editors) Rtext_editor_set_zoom(id(editor), editor_zoom_);
+    refresh_zoom_controls();
     Rcombo_box_set_selected(id("harness"), static_cast<int>(harness_));
     Rcombo_box_set_selected(id("settings.harness"), static_cast<int>(harness_));
     Rcombo_box_set_selected(id("run.mode"), static_cast<int>(run_mode_));
@@ -9445,6 +9446,15 @@ void App::refresh_zoom_controls() {
     const auto editor_percent = std::to_string(static_cast<int>(editor_zoom_ * 100 + 0.5f));
     Rbutton_set_text(id("settings.editor.reset"), (editor_percent + "%").c_str());
     Rwidget_set_accessible_name(id("settings.editor.reset"), ("Reset editor zoom, currently " + editor_percent + "%").c_str());
+    // The status bar shows each zoom while it is not the default, as IDEs do; a click resets it.
+    const bool interface_changed = std::abs(interface_zoom_ - 1.15f) > 0.004f;
+    const bool editor_changed = std::abs(editor_zoom_ - 1.0f) > 0.004f;
+    Rlabel_set_text(id("zoom.interface.chip.label"), ("Interface " + interface_percent + "%").c_str());
+    Rwidget_set_accessible_name(id("zoom.interface.chip"), ("Interface zoom " + interface_percent + "%, reset to 115%").c_str());
+    Rwidget_set_visibility(id("zoom.interface.chip"), interface_changed ? R_VISIBLE : R_COLLAPSED);
+    Rlabel_set_text(id("zoom.editor.chip.label"), ("Editor " + editor_percent + "%").c_str());
+    Rwidget_set_accessible_name(id("zoom.editor.chip"), ("Editor zoom " + editor_percent + "%, reset to 100%").c_str());
+    Rwidget_set_visibility(id("zoom.editor.chip"), editor_changed ? R_VISIBLE : R_COLLAPSED);
 }
 
 void App::zoom_editors(float amount) {
