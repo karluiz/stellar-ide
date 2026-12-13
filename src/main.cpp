@@ -178,7 +178,7 @@ int main(int argc, char** argv) {
     desc.backend = R_BACKEND_VULKAN;
     desc.app_name = "Stellar";
     if (!Rinit_ex(&desc)) {
-        std::cerr << "Cannot start Stellar. Check the X11 display and Vulkan driver.\n";
+        std::cerr << "Cannot start Stellar. Check the display (Wayland or X11) and the Vulkan driver.\n";
         return 1;
     }
     RAccessibilitySettings accessibility;

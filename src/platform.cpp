@@ -465,14 +465,9 @@ void fit_main_window_to_display() {
 
 namespace stellar::platform {
 
-// Raven chooses native Wayland by itself on a Wayland session. Stellar stays on X11 (XWayland
-// there) until it is checked on Wayland: Raven's Wayland platform cannot read a picture from the
-// clipboard yet, which pasting an image needs. RAVEN_WINDOW_SYSTEM=wayland still opts in.
-void prepare_windowing() {
-#if defined(__linux__) || defined(__FreeBSD__)
-    setenv("RAVEN_WINDOW_SYSTEM", "x11", 0);
-#endif
-}
+// Linux is Wayland first: Raven chooses native Wayland on a Wayland session and X11 elsewhere.
+// RAVEN_WINDOW_SYSTEM=x11 still asks for XWayland.
+void prepare_windowing() {}
 void fit_main_window_to_display() {}
 PinchGesture take_pinch() { return {}; }
 bool precise_scrolling() { return false; }

@@ -6423,8 +6423,9 @@ void App::sync_accessibility() {
 }
 
 // Window chrome and shortcut notation follow the host: macOS puts the close, minimize and zoom
-// buttons on the left as round colored buttons and writes shortcuts with symbols (⇧⌘P), while
-// Windows and Linux keep minimize, maximize and close on the right and write Ctrl+Shift+P.
+// buttons on the left as round colored buttons and writes shortcuts with symbols (⇧⌘P); Windows
+// keeps minimize, maximize and close on the right and writes Ctrl+Shift+P. Linux is Wayland first:
+// the compositor tiles, maximizes and minimizes, so the header keeps only Close.
 void App::apply_platform_conventions() {
 #ifdef __APPLE__
     Rheader_bar_set_button_side(id("app.header"), R_HALIGN_LEFT);
@@ -6432,6 +6433,9 @@ void App::apply_platform_conventions() {
     Rlabel_set_text(id("shortcut.rebind.hint"), "Select an action, then Rebind. ⌘ or ⌥ is required.");
 #else
     Rheader_bar_set_button_side(id("app.header"), R_HALIGN_RIGHT);
+#endif
+#if defined(__linux__) || defined(__FreeBSD__)
+    Rheader_bar_set_buttons(id("app.header"), R_HEADER_CLOSE);
 #endif
     // Tooltips and shortcut labels in the layout are written the portable way.
     std::vector<Rid> pending{Rwindow_get_content(window_)};
