@@ -1028,78 +1028,109 @@
             </VBox>
 
             <VBox Name="right.sidebar" Class="surface" Slot.Fill="0.21" MinWidth="300" MaxWidth="380" Appear="SlideLeft" Visibility="Collapsed">
-                <HBox Slot.Padding="16,12,16,12" Spacing="8">
+                <!-- Activity answers three questions, top to bottom: what needs me, who is working, what the run cost. -->
+                <HBox Slot.Padding="16,12,10,8" Spacing="8">
                     <Label Name="context.title" Text="Activity" TextSize="17" Slot.Fill="1" Slot.VAlign="Center"/>
-                    <Button Name="context.alerts" Text="Alerts" Style="Flat" OnClicked="alerts.view" Tooltip="Open notification history" Slot.VAlign="Center"/>
-                    <Button Text="Close" Style="Flat" OnClicked="context.close" Tooltip="Close this panel" Slot.VAlign="Center"/>
+                    <Border Name="context.switch" Padding="2" BorderWidth="1" CornerRadius="8" Slot.VAlign="Center">
+                        <HBox Spacing="2">
+                            <Button Name="context.live" Text="Live" Style="Default" Height="24" Metric.PaddingX="10" Metric.CornerRadius="6" OnClicked="activity.live" Tooltip="Agents at work and what waits for you"/>
+                            <Button Name="context.alerts" Text="Alerts" Style="Flat" Height="24" Metric.PaddingX="10" Metric.CornerRadius="6" OnClicked="alerts.view" Tooltip="Open notification history"/>
+                        </HBox>
+                    </Border>
+                    <Overlay Width="28" Height="28" Slot.VAlign="Center">
+                        <Button Name="context.close" Text="" Style="Flat" Width="28" Height="28" OnClicked="context.close" Tooltip="Close this panel" AccessibleName="Close this panel"/>
+                        <Image Source="icons/close.png" Width="14" Height="14" TintText="true" Opacity="0.7" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                    </Overlay>
                 </HBox>
                 <Switcher Name="right.tabs" Slot.Fill="1">
                     <ScrollBox>
-                        <VBox Slot.Padding="16,0,16,16" Spacing="12">
-                            <Border Class="activity" Padding="12" BorderWidth="1" CornerRadius="14">
-                                <VBox Spacing="8">
-                                    <HBox>
-                                        <Label Text="Orchestrator" TextSize="15" Slot.Fill="1"/>
-                                        <Label Name="activity.lead" Text="Ready" Class="muted" TextSize="11" Slot.VAlign="Center"/>
-                                    </HBox>
-                                    <Label Name="activity.harness" Text="Claude Code · workspace session" Class="muted" TextSize="11" Wrap="true"/>
-                                    <Label Name="activity.action" Text="Starting the agent" TextSize="11" Wrap="true" Visibility="Collapsed"/>
-                                    <VBox Name="run.receipt" Spacing="4" Visibility="Collapsed">
-                                        <Label Text="Receipt" Class="section" TextSize="11"/>
-                                        <HBox Spacing="8">
-                                            <Label Text="Model" Class="muted" TextSize="11" MinWidth="76" Wrap="true"/>
-                                            <Label Name="run.receipt.model" Text="—" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true"/>
-                                        </HBox>
-                                        <HBox Spacing="8">
-                                            <Label Text="Effort" Class="muted" TextSize="11" MinWidth="76" Wrap="true"/>
-                                            <Label Name="run.receipt.effort" Text="—" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true"/>
-                                        </HBox>
-                                        <HBox Spacing="8">
-                                            <Label Text="Mode" Class="muted" TextSize="11" MinWidth="76" Wrap="true"/>
-                                            <Label Name="run.receipt.mode" Text="—" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true"/>
-                                        </HBox>
-                                        <HBox Spacing="8">
-                                            <Label Text="Duration" Class="muted" TextSize="11" MinWidth="76" Wrap="true"/>
-                                            <Label Name="run.receipt.duration" Text="—" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true"/>
-                                        </HBox>
-                                        <HBox Spacing="8">
-                                            <Label Text="Input" Class="muted" TextSize="11" MinWidth="76" Wrap="true" Tooltip="Input tokens, including cached ones"/>
-                                            <Label Name="run.receipt.input" Text="—" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true"/>
-                                        </HBox>
-                                        <HBox Spacing="8">
-                                            <Label Text="Output" Class="muted" TextSize="11" MinWidth="76" Wrap="true"/>
-                                            <Label Name="run.receipt.output" Text="—" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true"/>
-                                        </HBox>
-                                        <HBox Spacing="8">
-                                            <Label Text="Cost" Class="muted" TextSize="11" MinWidth="76" Wrap="true"/>
-                                            <Label Name="run.receipt.cost" Text="—" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true"/>
-                                        </HBox>
+                        <VBox Slot.Padding="12,0,12,16" Spacing="6">
+                            <Label Name="activity.ready.title" Text="READY FOR YOU" Class="section" TextSize="11" Slot.Padding="4,8,0,2" Visibility="Collapsed"/>
+                            <Border Name="checkpoint.bar" Class="activity" Padding="12" CornerRadius="12" Visibility="Collapsed" BorderWidth="1" Appear="Fade">
+                                <HBox Spacing="10">
+                                    <Image Name="activity.ready.code.icon" Source="icons/nav-review.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                    <VBox Spacing="2" Slot.Fill="1" Slot.VAlign="Center">
+                                        <Label Name="checkpoint.notice.title" Text="Code changes ready" TextSize="13"/>
+                                        <Label Name="checkpoint.notice" Class="muted" TextSize="11" Wrap="true"/>
                                     </VBox>
-                                    <Separator Name="activity.divider" Visibility="Collapsed"/>
-                                    <Label Name="graph.summary" Text="Lineage · no subagents" Class="section" TextSize="11" Visibility="Collapsed"/>
-                                    <Label Name="activity.empty" Text="Delegated work appears here." Class="muted" TextSize="11" Wrap="true"/>
-                                    <VBox Name="activity.rows" Spacing="8"/>
-                                    <Button Name="graph.toggle" Text="Open mission control" OnClicked="graph.toggle" Visibility="Collapsed" Slot.HAlign="Right"/>
-                                </VBox>
+                                    <Button Text="Review" Style="Primary" Height="28" OnClicked="checkpoint.review" Tooltip="Open the changes in Review" Slot.VAlign="Center"/>
+                                </HBox>
                             </Border>
-                            <Border Name="checkpoint.bar" Class="activity" Padding="12" CornerRadius="10" Visibility="Collapsed" BorderWidth="1" Appear="Fade">
+                            <Border Name="proposal.bar" Class="proposal" Padding="12" CornerRadius="12" Visibility="Collapsed" BorderWidth="1" Appear="Fade">
                                 <VBox Spacing="8">
-                                    <HBox Spacing="8">
-                                        <Label Name="checkpoint.notice.title" Text="Code changes ready" Class="section" Slot.Fill="1" Slot.VAlign="Center"/>
-                                        <Button Text="Review" OnClicked="checkpoint.review" Tooltip="Open the changes in Review" Slot.VAlign="Center"/>
+                                    <HBox Spacing="10">
+                                        <Image Name="activity.ready.knowledge.icon" Source="icons/nav-knowledge.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                        <VBox Spacing="2" Slot.Fill="1" Slot.VAlign="Center">
+                                            <Label Text="Knowledge" TextSize="13"/>
+                                            <Label Name="proposal.counts" Class="muted" TextSize="11" Wrap="true"/>
+                                        </VBox>
+                                        <Button Text="Review" Style="Primary" Height="28" OnClicked="proposal.open" Tooltip="Review the proposed knowledge changes" Slot.VAlign="Center"/>
                                     </HBox>
-                                    <Label Name="checkpoint.notice" Class="muted" TextSize="12" Wrap="true"/>
+                                    <Label Name="proposal.summary" TextSize="12" Wrap="true" Class="muted" Visibility="Collapsed"/>
+                                    <Button Name="proposal.more" Text="Read the whole summary" Style="Flat" Height="24" Metric.PaddingX="0" OnClicked="proposal.open" Visibility="Collapsed" Slot.HAlign="Left" Tooltip="Open the proposal to read all of it"/>
                                 </VBox>
                             </Border>
-                            <Border Name="proposal.bar" Class="proposal" Padding="12" Visibility="Collapsed" BorderWidth="1" Appear="Fade">
-                                <VBox Spacing="8">
+                            <VBox Name="activity.crew" Spacing="6">
+                                <Label Text="CREW" Class="section" TextSize="11" Slot.Padding="4,10,0,2"/>
+                                <HBox Spacing="10" Slot.Padding="4,2,4,2">
+                                    <Image Source="icons/team.png" Width="16" Height="16" TintText="true" Opacity="0.85" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                    <VBox Spacing="2" Slot.Fill="1" Slot.VAlign="Center">
+                                        <Label Name="activity.lead.name" Text="Orchestrator" TextSize="13"/>
+                                        <Label Name="activity.harness" Text="Claude Code · workspace session" Class="muted" TextSize="11" Wrap="true"/>
+                                    </VBox>
+                                    <Label Name="activity.lead" Text="Ready" Class="muted" TextSize="11" Slot.VAlign="Center"/>
+                                </HBox>
+                                <Label Name="activity.empty" Text="Delegated work appears here." Class="muted" TextSize="11" Wrap="true" Slot.Padding="30,0,0,0"/>
+                                <VBox Name="activity.rows" Spacing="8" Slot.Padding="4,2,4,0"/>
+                                <Label Name="graph.summary" Text="Lineage · no subagents" Class="section" TextSize="11" Visibility="Collapsed" Slot.Padding="4,4,0,0"/>
+                                <Button Name="graph.toggle" Text="Open mission control" OnClicked="graph.toggle" Visibility="Collapsed" Slot.HAlign="Right"/>
+                            </VBox>
+                            <Border Name="activity.now" Class="activity" Padding="12" CornerRadius="12" BorderWidth="1" Visibility="Collapsed" Slot.Padding="0,6,0,0">
+                                <VBox Spacing="6">
                                     <HBox Spacing="8">
-                                        <Label Text="Knowledge review ready" Class="section proposal-title" Slot.Fill="1" Slot.VAlign="Center"/>
-                                        <Button Text="Review" OnClicked="proposal.open" Tooltip="Review the proposed knowledge changes" Slot.VAlign="Center"/>
+                                        <Image Name="activity.now.glyph" Source="icons/activity.png" Width="13" Height="13" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                        <Label Name="activity.now.verb" Text="Working…" Font="monospace" TextSize="12" Slot.Fill="1" Slot.VAlign="Center"/>
                                     </HBox>
-                                    <Label Name="proposal.summary" TextSize="12" Wrap="true"/>
+                                    <Label Name="activity.action" Text="Starting the agent" Class="muted" Font="monospace" TextSize="11" Wrap="true" Visibility="Collapsed"/>
                                 </VBox>
                             </Border>
+                            <Separator Name="activity.divider" Visibility="Collapsed" Slot.Padding="0,8,0,0"/>
+                            <VBox Name="run.receipt" Spacing="4" Visibility="Collapsed" Slot.Padding="4,0,4,0">
+                                <Label Name="run.receipt.title" Text="THIS RUN" Class="section" TextSize="11" Slot.Padding="0,6,0,4"/>
+                                <HBox Spacing="8">
+                                    <Label Text="Model" Class="muted" TextSize="11" MinWidth="76" Wrap="true"/>
+                                    <Label Name="run.receipt.model" Text="—" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true" TextAlign="Right"/>
+                                </HBox>
+                                <HBox Spacing="8">
+                                    <Label Text="Effort" Class="muted" TextSize="11" MinWidth="76" Wrap="true"/>
+                                    <Label Name="run.receipt.effort" Text="—" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true" TextAlign="Right"/>
+                                </HBox>
+                                <HBox Spacing="8">
+                                    <Label Text="Mode" Class="muted" TextSize="11" MinWidth="76" Wrap="true"/>
+                                    <Label Name="run.receipt.mode" Text="—" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true" TextAlign="Right"/>
+                                </HBox>
+                                <HBox Spacing="8">
+                                    <Label Text="Duration" Class="muted" TextSize="11" MinWidth="76" Wrap="true"/>
+                                    <Label Name="run.receipt.duration" Text="—" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true" TextAlign="Right"/>
+                                </HBox>
+                                <HBox Spacing="8">
+                                    <Label Text="Input" Class="muted" TextSize="11" MinWidth="76" Wrap="true" Tooltip="Input tokens, including cached ones"/>
+                                    <Label Name="run.receipt.input" Text="—" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true" TextAlign="Right"/>
+                                </HBox>
+                                <HBox Spacing="8">
+                                    <Label Text="Output" Class="muted" TextSize="11" MinWidth="76" Wrap="true"/>
+                                    <Label Name="run.receipt.output" Text="—" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true" TextAlign="Right"/>
+                                </HBox>
+                                <HBox Spacing="8">
+                                    <Label Text="Cost" Class="muted" TextSize="11" MinWidth="76" Wrap="true"/>
+                                    <Label Name="run.receipt.cost" Text="—" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true" TextAlign="Right"/>
+                                </HBox>
+                            </VBox>
+                            <VBox Name="activity.idle" Spacing="10" Visibility="Collapsed" Slot.Padding="16,48,16,24">
+                                <Image Source="icons/activity.png" Width="40" Height="40" TintText="true" Opacity="0.55" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center"/>
+                                <Label Text="Quiet orbit" TextSize="15" TextAlign="Center" Slot.HAlign="Center"/>
+                                <Label Text="Nothing is running and nothing waits for review. Send a task and the crew shows here as it works." Class="muted" TextSize="12" Wrap="true" TextAlign="Center" MaxWidth="250" Slot.HAlign="Center"/>
+                            </VBox>
                         </VBox>
                     </ScrollBox>
                     <VBox Slot.Title="Log" Slot.Padding="16,0,16,16" Spacing="12">

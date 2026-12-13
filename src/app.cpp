@@ -497,7 +497,7 @@ bool App::create() {
         "files.column.toggle", "agents.column.toggle", "nav.chat", "nav.canvas", "nav.workflows", "nav.compare", "nav.files", "nav.agents", "nav.review", "review.start_build", "nav.knowledge", "nav.worktrees", "nav.settings", "activity.open", "alerts.view", "context.close",
         "compare.start", "compare.stop", "compare.discard", "compare.history", "compare.a.keep", "compare.b.keep", "compare.a.review", "compare.b.review", "compare.git.init",
         "mission.create", "mission.review", "mission.apply", "mission.apply_hunk", "mission.discard", "mission.return", "mission.enter", "mission.review.active", "mission.open", "mission.git.init",
-        "settings.toggle", "settings.close", "settings.harness.changed", "settings.vector", "settings.chatter", "appearance.toggle",
+        "settings.toggle", "settings.close", "settings.harness.changed", "settings.vector", "settings.chatter", "activity.live", "appearance.toggle",
         "settings.interface.decrease", "settings.interface.reset", "settings.interface.increase",
         "settings.editor.decrease", "settings.editor.reset", "settings.editor.increase",
         "alerts.open", "alerts.clear",
@@ -3663,7 +3663,10 @@ void App::show_context(int index) {
     }
     set_active_view(id("right.tabs"), selected > 2 ? selected - 2 : selected);
     Rlabel_set_text(id("context.title"), titles[selected]);
-    Rwidget_set_visibility(id("context.alerts"), selected == 3 ? R_COLLAPSED : R_VISIBLE);
+    // Live and Alerts are one switch; a workflow step has neither.
+    Rwidget_set_visibility(id("context.switch"), selected == 4 ? R_COLLAPSED : R_VISIBLE);
+    Rbutton_set_style(id("context.live"), selected == 0 ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
+    Rbutton_set_style(id("context.alerts"), selected == 3 ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
     set_sidebar_visibility(false, true);
     refresh_navigation();
 }
@@ -5186,10 +5189,15 @@ void App::update_chatter() {
     if (verb != Rlabel_get_text(chatter_verb_)) Rlabel_set_text(chatter_verb_, verb.c_str());
     const auto detail = chatter_detail(static_cast<int>(run_elapsed_seconds_), chatter_chars_ / 4, current_action_);
     if (detail != Rlabel_get_text(chatter_detail_)) Rlabel_set_text(chatter_detail_, detail.c_str());
+    // The Activity panel's Now card says the same.
+    if (verb != Rlabel_get_text(id("activity.now.verb"))) Rlabel_set_text(id("activity.now.verb"), verb.c_str());
     const int pulse = mission_chatter_ && !Raccessibility_get_reduce_motion() ? static_cast<int>(run_elapsed_seconds_ / 0.8) % 2 : 0;
     if (pulse != chatter_pulse_) {
         chatter_pulse_ = pulse;
-        if (const auto texture = icon_texture(pulse ? "activity-dim" : "activity"); Rtexture_is_valid(texture)) Rimage_set_texture(chatter_glyph_, texture);
+        if (const auto texture = icon_texture(pulse ? "activity-dim" : "activity"); Rtexture_is_valid(texture)) {
+            Rimage_set_texture(chatter_glyph_, texture);
+            Rimage_set_texture(id("activity.now.glyph"), texture);
+        }
     }
 }
 
@@ -5461,10 +5469,28 @@ void App::refresh_run_receipt() {
 
 void App::refresh_activity_panel() {
     const bool running = lead_process_->running() || wiki_process_->running();
+    const bool code_ready = Rwidget_get_visibility(id("checkpoint.bar")) == R_VISIBLE;
+    const bool knowledge_ready = Rwidget_get_visibility(id("proposal.bar")) == R_VISIBLE;
+    // What needs you first, then the crew, then the run; idle, a quiet line and the last run.
+    const bool idle = !running && !code_ready && !knowledge_ready && subagent_nodes_.empty();
+    Rwidget_set_visibility(id("activity.ready.title"), code_ready || knowledge_ready ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("activity.crew"), idle ? R_COLLAPSED : R_VISIBLE);
+    Rwidget_set_visibility(id("activity.idle"), idle ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("activity.now"), running ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("activity.action"), running ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("activity.empty"), running && subagent_nodes_.empty() ? R_VISIBLE : R_COLLAPSED);
-    // The divider separates the receipt from delegation; with neither a hint nor rows below it, it would close on nothing.
-    Rwidget_set_visibility(id("activity.divider"), running || !subagent_nodes_.empty() ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("activity.divider"), Rwidget_get_visibility(id("run.receipt")) == R_VISIBLE ? R_VISIBLE : R_COLLAPSED);
+    Rlabel_set_text(id("run.receipt.title"), running ? "THIS RUN" : "LAST RUN");
+    const auto lead_name = lead_agent_.empty() ? std::string("orchestrator") : lead_agent_;
+    if (lead_name != Rlabel_get_text(id("activity.lead.name"))) Rlabel_set_text(id("activity.lead.name"), lead_name.c_str());
+    // The signs of what waits for you, and of the live line, take the accent.
+    float accent[4];
+    Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ACCENT, &accent[0], &accent[1], &accent[2], &accent[3]);
+    for (const char* name : {"activity.ready.code.icon", "activity.ready.knowledge.icon", "activity.now.glyph"}) {
+        Rimage_set_tint_text(id(name), R_FALSE);
+        Rimage_set_tint_color(id(name), accent[0], accent[1], accent[2], accent[3]);
+    }
+    Rlabel_set_color(id("activity.now.verb"), accent[0], accent[1], accent[2], accent[3]);
 }
 
 std::string App::proposal_inspector_summary() const {
@@ -5487,7 +5513,19 @@ std::string App::proposal_inspector_summary() const {
 void App::refresh_proposal_bar() {
     const bool show = proposal_.has_value() && (!proposal_->edits.empty() || !proposal_->graph.empty());
     Rwidget_set_visibility(id("proposal.bar"), show ? R_VISIBLE : R_COLLAPSED);
-    if (show) Rlabel_set_text(id("proposal.summary"), proposal_inspector_summary().c_str());
+    if (show) {
+        // The counts on one line; the curator's account, cut to a few lines, with the rest one click away.
+        std::string counts;
+        if (!proposal_->edits.empty()) counts = counted(proposal_->edits.size(), "note");
+        if (!proposal_->graph.empty()) counts += (counts.empty() ? "" : " · ") + counted(proposal_->graph.size(), "graph change");
+        Rlabel_set_text(id("proposal.counts"), counts.c_str());
+        const bool has_summary = !curator_placeholder_summary(proposal_->summary) && !proposal_->summary.empty();
+        const auto summary = has_summary ? shortened(proposal_->summary, 180) : std::string();
+        Rlabel_set_text(id("proposal.summary"), summary.c_str());
+        Rwidget_set_visibility(id("proposal.summary"), has_summary ? R_VISIBLE : R_COLLAPSED);
+        Rwidget_set_visibility(id("proposal.more"), has_summary && summary.size() < proposal_->summary.size() ? R_VISIBLE : R_COLLAPSED);
+    }
+    refresh_activity_panel();
 }
 
 void App::update_run_usage(const ClaudeEvent* event, bool accumulate) {
@@ -5874,6 +5912,18 @@ void App::add_subagent(const ClaudeEvent& event) {
 
     auto row = Rwidget_add_child(id("activity.rows"), Rwidget_create(R_WIDGET_HBOX));
     Rpanel_set_spacing(row, 8);
+    // The agent's sign, as in the definitions list, when it is one of the workspace's agents.
+    {
+        const auto glyph = Rwidget_add_child(row, Rwidget_create(R_WIDGET_IMAGE));
+        Rwidget_set_size(glyph, 16.0f, 16.0f);
+        Rimage_set_tint_text(glyph, R_TRUE);
+        Rwidget_set_opacity(glyph, 0.85f);
+        Rwidget_set_accessible_hidden(glyph, R_TRUE);
+        Rslot_set_valign(glyph, R_VALIGN_CENTER);
+        const auto agent = std::find_if(agents_.begin(), agents_.end(), [&](const auto& item) { return item.name == event.name; });
+        const auto sign = agent == agents_.end() ? icon_texture("delegate") : agent_kind_icon(agent->orchestrator, agent->category);
+        if (Rtexture_is_valid(sign)) Rimage_set_texture(glyph, sign);
+    }
     auto marker = Rwidget_add_child(row, Rwidget_create(R_WIDGET_BORDER));
     Rwidget_set_size(marker, 7, 7);
     Rslot_set_valign(marker, R_VALIGN_CENTER);
@@ -10059,6 +10109,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "settings.harness.changed") app.change_harness(Rcombo_box_get_selected(sender));
     else if (name == "settings.vector") app.toggle_vector_recall();
     else if (name == "settings.chatter") app.toggle_mission_chatter();
+    else if (name == "activity.live") app.show_context(0);
     else if (name == "settings.interface.decrease") app.zoom_interface(-0.1f);
     else if (name == "settings.interface.reset") app.zoom_interface(0.0f);
     else if (name == "settings.interface.increase") app.zoom_interface(0.1f);
