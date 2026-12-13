@@ -1,4 +1,5 @@
 #include "file_tree.hpp"
+#include "chatter.hpp"
 #include "shortcut_text.hpp"
 #include "checkpoints.hpp"
 #include "claude.hpp"
@@ -1825,9 +1826,41 @@ void compare_presentation_tests() {
            "failed side kept the answer placeholder");
 }
 
+void chatter_tests() {
+    using stellar::Chatter;
+    using stellar::ChatterKind;
+    expect(stellar::chatter_kind("read") == ChatterKind::Read && stellar::chatter_kind("command") == ChatterKind::Run &&
+           stellar::chatter_kind("delegation") == ChatterKind::Delegate && stellar::chatter_kind("plan update") == ChatterKind::Think,
+           "activity nouns map to the wrong kind of chatter");
+    expect(stellar::chatter_world(14) == "earth" && stellar::chatter_world(16) == "mann" && stellar::chatter_world(99).empty(),
+           "theme indexes map to the wrong world");
+    expect(stellar::chatter_clock(22) == "T+00:22" && stellar::chatter_clock(3729) == "T+1:02:09", "the mission clock is misformatted");
+    expect(stellar::chatter_detail(22, 1100, "Read · notes.txt") == "T+00:22 · ↓ ≈1.1k tokens · Read · notes.txt" &&
+           stellar::chatter_detail(5, 0, "") == "T+00:05", "the chatter figures are misformatted");
+
+    // A new kind of work shows a word of its own kind at once, even inside the 8-second hold.
+    const std::vector<std::string> read = {"Surveying the terrain", "Reading the star charts", "Combing the archives", "Studying the landing site"};
+    Chatter chatter;
+    chatter.start(7);
+    chatter.advance(0.0, "miller");
+    chatter.set_kind(ChatterKind::Read);
+    expect(chatter.advance(1.0, "miller"), "a new kind of work did not change the verb");
+    expect(std::find(read.begin(), read.end(), chatter.verb()) != read.end(), "reading did not use a reading verb");
+    // The same work keeps its word for 8 seconds, then changes it, never to the same word.
+    const auto held = chatter.verb();
+    expect(!chatter.advance(5.0, "miller") && chatter.verb() == held, "the verb changed before 8 seconds of the same work");
+    for (double t = 10.0; t < 100.0; t += 9.0) {
+        const auto before = chatter.verb();
+        chatter.advance(t, "miller");
+        expect(chatter.verb() != before, "the same verb was picked twice in a row");
+        expect(std::find(read.begin(), read.end(), chatter.verb()) != read.end(), "a short reading stretch strayed from reading verbs");
+    }
+}
+
 int main() {
     try {
         workspace_tests();
+        chatter_tests();
         agent_definition_tests();
         knowledge_tests();
         memory_tests();

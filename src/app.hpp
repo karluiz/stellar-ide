@@ -1,5 +1,6 @@
 #pragma once
 
+#include "chatter.hpp"
 #include "checkpoints.hpp"
 #include "claude.hpp"
 #include "composer.hpp"
@@ -609,6 +610,15 @@ private:
     bool verification_rerun_running_ = false;
     bool watch_checks_ = false;
     bool vector_recall_ = true;
+    // Mission chatter: the live line under a working run (src/chatter.hpp). Off shows "Working".
+    bool mission_chatter_ = true;
+    Chatter chatter_;
+    Rid chatter_row_ = R_INVALID_ID;
+    Rid chatter_glyph_ = R_INVALID_ID;
+    Rid chatter_verb_ = R_INVALID_ID;
+    Rid chatter_detail_ = R_INVALID_ID;
+    std::size_t chatter_chars_ = 0;
+    int chatter_pulse_ = -1;
     bool watch_due_pending_ = false;
     std::chrono::steady_clock::time_point watch_due_;
     std::string rerun_checkpoint_id_;
@@ -774,6 +784,9 @@ private:
     void close_settings();
     void toggle_settings();
     void toggle_vector_recall();
+    void toggle_mission_chatter();
+    void update_chatter();
+    void remove_chatter();
     void load_profile();
     void apply_profile();
     void save_profile();

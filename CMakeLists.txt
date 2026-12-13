@@ -51,6 +51,7 @@ add_library(stellar_ide_core
     src/recovery.cpp
     src/run_digest.cpp
     src/catalog.cpp
+    src/chatter.cpp
     src/session.cpp
     src/shortcut_text.cpp
     src/splash.cpp

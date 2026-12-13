@@ -569,6 +569,13 @@
                                             </VBox>
                                             <Checkbox Name="settings.vector" Text="Enabled" Style="Switch" Checked="true" OnChanged="settings.vector" Slot.VAlign="Center"/>
                                         </HBox>
+                                        <HBox Spacing="16">
+                                            <VBox Slot.Fill="1" Spacing="4">
+                                                <Label Text="Mission chatter"/>
+                                                <Label Text="While a run works, the crew narrates it: Surveying the terrain, Firing thrusters. Off shows Working with the same figures." Class="muted" TextSize="11" Wrap="true"/>
+                                            </VBox>
+                                            <Checkbox Name="settings.chatter" Text="Enabled" Style="Switch" Checked="true" OnChanged="settings.chatter" Slot.VAlign="Center"/>
+                                        </HBox>
                                     </VBox>
                                 </Border>
 

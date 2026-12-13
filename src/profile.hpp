@@ -22,6 +22,7 @@ struct WorkspaceProfile {
     bool vector_recall = true;
     bool watch_checks = false;
     bool opening_sound = true;
+    bool mission_chatter = true;
     std::map<std::string, std::string> shortcuts;
 };
 

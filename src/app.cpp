@@ -497,7 +497,7 @@ bool App::create() {
         "files.column.toggle", "agents.column.toggle", "nav.chat", "nav.canvas", "nav.workflows", "nav.compare", "nav.files", "nav.agents", "nav.review", "review.start_build", "nav.knowledge", "nav.worktrees", "nav.settings", "activity.open", "alerts.view", "context.close",
         "compare.start", "compare.stop", "compare.discard", "compare.history", "compare.a.keep", "compare.b.keep", "compare.a.review", "compare.b.review", "compare.git.init",
         "mission.create", "mission.review", "mission.apply", "mission.apply_hunk", "mission.discard", "mission.return", "mission.enter", "mission.review.active", "mission.open", "mission.git.init",
-        "settings.toggle", "settings.close", "settings.harness.changed", "settings.vector", "appearance.toggle",
+        "settings.toggle", "settings.close", "settings.harness.changed", "settings.vector", "settings.chatter", "appearance.toggle",
         "settings.interface.decrease", "settings.interface.reset", "settings.interface.increase",
         "settings.editor.decrease", "settings.editor.reset", "settings.editor.increase",
         "alerts.open", "alerts.clear",
@@ -3360,6 +3360,13 @@ void App::toggle_settings() {
     else open_settings();
 }
 
+void App::toggle_mission_chatter() {
+    mission_chatter_ = Rcheckbox_is_checked(id("settings.chatter"));
+    save_profile();
+    chatter_pulse_ = -1;
+    set_status(mission_chatter_ ? "Mission chatter on · the crew narrates the run" : "Mission chatter off · a working run says Working");
+}
+
 void App::toggle_vector_recall() {
     vector_recall_ = Rcheckbox_is_checked(id("settings.vector"));
     save_profile();
@@ -3391,6 +3398,7 @@ void App::load_profile() {
     vector_recall_ = profile.vector_recall;
     watch_checks_ = profile.watch_checks;
     opening_sound_ = profile.opening_sound;
+    mission_chatter_ = profile.mission_chatter;
 }
 
 void App::apply_profile() {
@@ -3413,6 +3421,7 @@ void App::apply_profile() {
     Rcombo_box_set_selected(id("run.mode"), static_cast<int>(run_mode_));
     refresh_model_controls();
     Rcheckbox_set_checked(id("settings.vector"), vector_recall_);
+    Rcheckbox_set_checked(id("settings.chatter"), mission_chatter_);
     select_watch_checks(watch_checks_);
     select_theme(theme_index_);
     set_sidebar_visibility(true, left_sidebar_visible_);
@@ -3440,6 +3449,7 @@ void App::save_profile() {
     profile.left_sidebar = left_sidebar_visible_;
     profile.right_sidebar = right_sidebar_visible_;
     profile.vector_recall = vector_recall_;
+    profile.mission_chatter = mission_chatter_;
     profile.watch_checks = watch_checks_;
     profile.opening_sound = opening_sound_;
     try {
@@ -3731,7 +3741,9 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
     bool repeated_role = false;
     if (!user) {
         const auto transcript = id("transcript");
-        const int count = Rwidget_get_child_count(transcript);
+        int count = Rwidget_get_child_count(transcript);
+        // (the mission chatter line stays last while a run works; the card before it is the previous one)
+        if (count > 0 && Rwidget_get_child(transcript, count - 1) == chatter_row_) --count;
         const auto previous = count > 0 ? Rwidget_get_child(transcript, count - 1) : R_INVALID_ID;
         if (Rwidget_is_valid(previous) && Rwidget_get_type(previous) == R_WIDGET_BORDER &&
             Rwidget_get_user_handle(previous) == nullptr) {
@@ -4029,7 +4041,8 @@ void App::reveal_streaming_copy() {
 void App::update_activity_summary(const std::string& current) {
     if (!Rwidget_is_valid(activity_expander_)) return;
     const auto steps = std::to_string(activity_count_) + (activity_count_ == 1 ? " step" : " steps");
-    const auto title = current.empty() ? "Working · " + steps : "Working · " + current;
+    // While the lead works, the mission chatter line under the transcript names the current action.
+    const auto title = current.empty() || lead_process_->running() ? "Working · " + steps : "Working · " + current;
     Rexpander_set_title(activity_expander_, title.c_str());
 }
 
@@ -5041,6 +5054,7 @@ void App::update_run_timer() {
     if (running) {
         run_elapsed_seconds_ = std::chrono::duration<double>(std::chrono::steady_clock::now() - run_started_).count();
     }
+    update_chatter();
     const auto seconds = static_cast<int>(run_elapsed_seconds_);
     if (seconds == displayed_elapsed_seconds_) return;
     displayed_elapsed_seconds_ = seconds;
@@ -5054,6 +5068,59 @@ void App::update_run_timer() {
     refresh_run_receipt();
     refresh_activity_panel();
     refresh_tesseract_chrome();
+}
+
+// Mission chatter: one line kept last in the transcript while the lead works. The pulsar blinks its
+// jets on the run timer (four wakeups a second, no animation-rate redraws); reduced motion stills it.
+void App::update_chatter() {
+    if (!lead_process_->running()) {
+        remove_chatter();
+        return;
+    }
+    const auto transcript = id("transcript");
+    if (!Rwidget_is_valid(chatter_row_)) {
+        chatter_row_ = Rwidget_add_child(transcript, Rwidget_create(R_WIDGET_HBOX));
+        Rwidget_set_user_handle(chatter_row_, reinterpret_cast<void*>(2));
+        Rpanel_set_spacing(chatter_row_, 10);
+        Rslot_set_padding(chatter_row_, 0, 4, 0, 4);
+        Rwidget_set_hit_testable(chatter_row_, R_FALSE);
+        chatter_glyph_ = Rwidget_add_child(chatter_row_, Rwidget_create(R_WIDGET_IMAGE));
+        Rwidget_set_size(chatter_glyph_, 15.0f, 15.0f);
+        Rwidget_set_accessible_hidden(chatter_glyph_, R_TRUE);
+        Rslot_set_valign(chatter_glyph_, R_VALIGN_CENTER);
+        chatter_verb_ = Rwidget_add_child(chatter_row_, Rlabel_create(""));
+        chatter_detail_ = Rwidget_add_child(chatter_row_, Rlabel_create(""));
+        for (const auto label : {chatter_verb_, chatter_detail_}) {
+            Rlabel_set_font(label, Rfont_get_monospace());
+            Rlabel_set_text_size(label, 13);
+            Rslot_set_valign(label, R_VALIGN_CENTER);
+        }
+        Rwidget_set_class(chatter_detail_, "muted");
+        float accent[4];
+        Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ACCENT, &accent[0], &accent[1], &accent[2], &accent[3]);
+        Rlabel_set_color(chatter_verb_, accent[0], accent[1], accent[2], accent[3]);
+        Rimage_set_tint_color(chatter_glyph_, accent[0], accent[1], accent[2], accent[3]);
+        chatter_pulse_ = -1;
+    }
+    // Last in the transcript, under whatever the run added since.
+    const int count = Rwidget_get_child_count(transcript);
+    if (count > 0 && Rwidget_get_child(transcript, count - 1) != chatter_row_) Rwidget_add_child(transcript, chatter_row_);
+
+    chatter_.advance(run_elapsed_seconds_, chatter_world(theme_index_));
+    const auto verb = (mission_chatter_ && !chatter_.verb().empty() ? chatter_.verb() : std::string("Working")) + "…";
+    if (verb != Rlabel_get_text(chatter_verb_)) Rlabel_set_text(chatter_verb_, verb.c_str());
+    const auto detail = chatter_detail(static_cast<int>(run_elapsed_seconds_), chatter_chars_ / 4, current_action_);
+    if (detail != Rlabel_get_text(chatter_detail_)) Rlabel_set_text(chatter_detail_, detail.c_str());
+    const int pulse = mission_chatter_ && !Raccessibility_get_reduce_motion() ? static_cast<int>(run_elapsed_seconds_ / 0.8) % 2 : 0;
+    if (pulse != chatter_pulse_) {
+        chatter_pulse_ = pulse;
+        if (const auto texture = icon_texture(pulse ? "activity-dim" : "activity"); Rtexture_is_valid(texture)) Rimage_set_texture(chatter_glyph_, texture);
+    }
+}
+
+void App::remove_chatter() {
+    if (Rwidget_is_valid(chatter_row_)) Rwidget_destroy(chatter_row_);
+    chatter_row_ = chatter_glyph_ = chatter_verb_ = chatter_detail_ = R_INVALID_ID;
 }
 
 bool App::has_run_timers() const {
@@ -5399,6 +5466,9 @@ void App::start_run() {
     Rwidget_set_visibility(id("run.retry"), R_COLLAPSED);
     hide_error_retry();
     run_started_ = std::chrono::steady_clock::now();
+    remove_chatter();
+    chatter_.start(static_cast<std::uint32_t>(std::chrono::system_clock::now().time_since_epoch().count()));
+    chatter_chars_ = 0;
     run_elapsed_seconds_ = 0.0;
     displayed_elapsed_seconds_ = -1;
     if (session_id_.empty() || tesseract) {
@@ -5763,6 +5833,8 @@ void App::handle_lead_event(const ClaudeEvent& event) {
         set_status(std::string("Lead agent running · ") + harness_name() + " session " + shortened(session_id_, 18));
         break;
     case EventKind::ThoughtDelta:
+        chatter_.set_kind(ChatterKind::Think);
+        chatter_chars_ += event.text.size();
         show_pending("THINKING", std::string(harness_name()) + " is thinking · preparing the next action…");
         set_current_action("Thinking");
         set_status(std::string(harness_name()) + " is thinking…");
@@ -5779,6 +5851,8 @@ void App::handle_lead_event(const ClaudeEvent& event) {
             current_message_ = add_message("ORCHESTRATOR", "");
         }
         current_text_ += event.text;
+        chatter_.set_kind(ChatterKind::Write);
+        chatter_chars_ += event.text.size();
         saw_delta_ = true;
         Rlabel_set_text(current_message_, current_text_.c_str());
         set_current_action("Writing the response");
@@ -5808,11 +5882,13 @@ void App::handle_lead_event(const ClaudeEvent& event) {
     case EventKind::ToolStarted:
         dismiss_pending();
         add_tool_activity(event);
+        chatter_.set_kind(chatter_kind(activity_noun(event)));
         set_current_action(tool_action(event) + (event.detail.empty() ? "" : " · " + shortened(event.detail, 56)));
         set_status(tool_action(event) + " in progress…");
         break;
     case EventKind::SubagentStarted:
         dismiss_pending();
+        chatter_.set_kind(ChatterKind::Delegate);
         add_subagent(event);
         add_tool_activity(event);
         set_current_action("Delegated work · " + event.name);
@@ -5833,6 +5909,8 @@ void App::handle_lead_event(const ClaudeEvent& event) {
         }
         break;
     case EventKind::RunFinished: {
+        // The live line goes before the turn is closed: the answer and its figures take its place.
+        remove_chatter();
         update_run_usage(&event);
         dismiss_pending();
         if (saw_delta_ && current_message_ != R_INVALID_ID) {
@@ -9799,6 +9877,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "settings.close") app.close_settings();
     else if (name == "settings.harness.changed") app.change_harness(Rcombo_box_get_selected(sender));
     else if (name == "settings.vector") app.toggle_vector_recall();
+    else if (name == "settings.chatter") app.toggle_mission_chatter();
     else if (name == "settings.interface.decrease") app.zoom_interface(-0.1f);
     else if (name == "settings.interface.reset") app.zoom_interface(0.0f);
     else if (name == "settings.interface.increase") app.zoom_interface(0.1f);
