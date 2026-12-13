@@ -4,6 +4,35 @@ What is done, what is next. Newest first in each section.
 
 ## Done
 
+- **2026-12-13 · Endurance place header.** Each place's header holds its key on a badge (accent
+  on the live place), the chat's title, who it is with, and its state in plain words (Running ·
+  02:13, ● Landed, ● Needs you, ● Lost signal). The conversation scrolls under a line, not under
+  the header.
+- **2026-12-13 · Compare redesigned.** One brief card like the chat composer (task, A vs B,
+  repository, Compare); before a run, a three-step plan and the earlier comparisons; while one is
+  open, its task pinned above two solid lanes, each with its own mission chatter line, an
+  Answer | Diff switch, and Review / Keep at its foot.
+- **2026-12-13 · Activity panel redesigned.** Ready for you first (code changes and knowledge,
+  each with its Review), then the crew with their signs, a Now card with the mission chatter,
+  and the run's receipt. Live | Alerts is one switch; an idle panel says Quiet orbit.
+- **2026-12-13 · Back and forward.** The mouse's side buttons, a three-finger trackpad swipe or
+  Alt+← / Alt+→ step through the places visited: destinations, their tabs, chats and files.
+- **2026-12-13 · Theme switching fixed; Dark → Light → Glass.** Light themes no longer apply
+  halfway (a pinned window theme left the sidebar dark). The header's appearance button steps
+  the current world through Dark, Light and Glass.
+- **2026-12-13 · Zoom indicator.** While the interface or editor zoom is not its default, the
+  status bar shows it at the right ("Interface 125%", "Editor 110%"); a click resets it.
+- **2026-12-13 · Mission chatter.** While a run works, a live line names what the crew is doing
+  in its own words, true to the current step ("Surveying the terrain…", "Firing thrusters…"),
+  with the mission clock and the literal action. Settings › Mission chatter turns it off. A
+  finished turn folds Work activity and the Crew log onto one row under the answer.
+- **2026-12-13 · Agent kinds.** Nine signs, one per `category:` (Build, Data, Design,
+  Operations, Quality, Research, Security, Workflow, Writing), in the marketplace, the definitions
+  list and the agent picker. Agents added from the marketplace keep their category. Existing
+  workspaces: add `category:` to an agent's frontmatter to give it its sign.
+- **2026-12-13 · Stellar's own icons, the Orbital line.** Sixteen icons for the sidebar, the
+  header (with labels), the crew and Recall, drawn for Stellar: a tilted orbit, one solid body,
+  checked at 16px. `ui/icons/README.md` has the rules and how to add one.
 - **2026-12-13 · Wayland first.** On a Wayland session Stellar runs natively on Wayland, image
   paste included (Raven's Wayland clipboard now reads pictures). The header shows only Close on
   Linux: the compositor owns maximizing and minimizing. `RAVEN_WINDOW_SYSTEM=x11` asks for XWayland.
