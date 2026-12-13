@@ -534,6 +534,20 @@
                                         </HBox>
                                         <HBox Spacing="16">
                                             <VBox Slot.Fill="1" Spacing="4">
+                                                <Label Text="Interface font"/>
+                                                <Label Text="Menus, chat and every label. Figtree by default." Class="muted" TextSize="11" Wrap="true"/>
+                                            </VBox>
+                                            <ComboBox Name="settings.font.ui" Items="Figtree|Inter|Geist|IBM Plex Sans|Roboto" Selected="0" Width="180" OnChanged="settings.font" AccessibleName="Interface font" Slot.VAlign="Center"/>
+                                        </HBox>
+                                        <HBox Spacing="16">
+                                            <VBox Slot.Fill="1" Spacing="4">
+                                                <Label Text="Code font"/>
+                                                <Label Text="Editors, diffs, code in answers and the live run line." Class="muted" TextSize="11" Wrap="true"/>
+                                            </VBox>
+                                            <ComboBox Name="settings.font.code" Items="JetBrains Mono|Geist Mono|IBM Plex Mono|Roboto Mono" Selected="3" Width="180" OnChanged="settings.font" AccessibleName="Code font" Slot.VAlign="Center"/>
+                                        </HBox>
+                                        <HBox Spacing="16">
+                                            <VBox Slot.Fill="1" Spacing="4">
                                                 <Label Name="settings.interface.zoom" Text="Interface zoom"/>
                                                 <Label Text="Scale the complete interface." Class="muted" TextSize="11" Wrap="true"/>
                                             </VBox>

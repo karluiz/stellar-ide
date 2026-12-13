@@ -791,6 +791,13 @@ private:
     void toggle_settings();
     void toggle_vector_recall();
     void toggle_mission_chatter();
+    // Fonts (ui/fonts, OFL): the interface font (the theme's) and the code font (Raven's monospace).
+    std::string interface_font_ = "Figtree";
+    std::string code_font_ = "Roboto Mono";
+    std::map<std::string, Rid> font_cache_;
+    Rid font_family(const std::string& name);
+    void apply_fonts();
+    void change_fonts();
     // Compare: "New comparison" shows the brief again over a finished comparison; each lane has its chatter.
     bool compare_new_ = false;
     Chatter compare_chatter_[2];

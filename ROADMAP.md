@@ -4,6 +4,9 @@ What is done, what is next. Newest first in each section.
 
 ## Done
 
+- **2026-12-13 · Fonts.** Settings › Appearance picks the interface font (Figtree by default, Inter,
+  Geist, IBM Plex Sans, Roboto) and the code font (JetBrains Mono, Geist Mono, IBM Plex Mono,
+  Roboto Mono), live. Scrollbars now show only while scrolling.
 - **2026-12-13 · Endurance tiles like a multiplexer.** Places fill the room with 6px gutters and
   small corners, the text keeps 24px of air inside, the live place's header is tinted, and each
   place's composer is docked at its foot instead of floating as a card.

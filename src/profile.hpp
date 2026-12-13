@@ -23,6 +23,8 @@ struct WorkspaceProfile {
     bool watch_checks = false;
     bool opening_sound = true;
     bool mission_chatter = true;
+    std::string interface_font = "Figtree";
+    std::string code_font = "Roboto Mono";
     std::map<std::string, std::string> shortcuts;
 };
 

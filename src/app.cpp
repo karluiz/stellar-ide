@@ -497,7 +497,7 @@ bool App::create() {
         "files.column.toggle", "agents.column.toggle", "nav.chat", "nav.canvas", "nav.workflows", "nav.compare", "nav.files", "nav.agents", "nav.review", "review.start_build", "nav.knowledge", "nav.worktrees", "nav.settings", "activity.open", "alerts.view", "context.close",
         "compare.start", "compare.stop", "compare.discard", "compare.history", "compare.a.keep", "compare.b.keep", "compare.a.review", "compare.b.review", "compare.git.init",
         "mission.create", "mission.review", "mission.apply", "mission.apply_hunk", "mission.discard", "mission.return", "mission.enter", "mission.review.active", "mission.open", "mission.git.init",
-        "settings.toggle", "settings.close", "settings.harness.changed", "settings.vector", "settings.chatter", "activity.live", "compare.new", "compare.a.show.answer", "compare.a.show.diff", "compare.b.show.answer", "compare.b.show.diff", "appearance.toggle",
+        "settings.toggle", "settings.close", "settings.harness.changed", "settings.vector", "settings.chatter", "settings.font", "activity.live", "compare.new", "compare.a.show.answer", "compare.a.show.diff", "compare.b.show.answer", "compare.b.show.diff", "appearance.toggle",
         "settings.interface.decrease", "settings.interface.reset", "settings.interface.increase",
         "settings.editor.decrease", "settings.editor.reset", "settings.editor.increase",
         "alerts.open", "alerts.clear",
@@ -3056,6 +3056,7 @@ void App::select_theme(int index) {
         Rtheme_set_color(R_COLOR_TOOLTIP_TEXT, r, g, b, 1.0f);
     }
     theme_index_ = index;
+    apply_fonts();  // a theme comes with Raven's font; the chosen one goes back on
     Rwidget_set_theme(Rwindow_get_content(window_), names[index]);
     update_composer_focus();
     update_file_tree_icons();
@@ -3364,6 +3365,80 @@ void App::toggle_settings() {
     else open_settings();
 }
 
+namespace {
+
+// The fonts Stellar ships (ui/fonts, each under the SIL Open Font License, ui/fonts/licenses), with
+// a bold file for Markdown and headings. The Roboto families are Raven's own, built in.
+struct FontFamily {
+    const char* name;
+    const char* regular;
+    const char* bold;
+};
+constexpr FontFamily kInterfaceFonts[] = {
+    {"Figtree", "Figtree-Regular.ttf", "Figtree-Bold.ttf"},
+    {"Inter", "Inter-Regular.ttf", "Inter-Bold.ttf"},
+    {"Geist", "Geist-Regular.ttf", "Geist-Bold.ttf"},
+    {"IBM Plex Sans", "IBMPlexSans-Regular.ttf", "IBMPlexSans-Bold.ttf"},
+    {"Roboto", nullptr, nullptr},
+};
+constexpr FontFamily kCodeFonts[] = {
+    {"JetBrains Mono", "JetBrainsMono-Regular.ttf", "JetBrainsMono-Bold.ttf"},
+    {"Geist Mono", "GeistMono-Regular.ttf", "GeistMono-Bold.ttf"},
+    {"IBM Plex Mono", "IBMPlexMono-Regular.ttf", "IBMPlexMono-Bold.ttf"},
+    {"Roboto Mono", nullptr, nullptr},
+};
+
+const FontFamily* find_family(const std::string& name) {
+    for (const auto& family : kInterfaceFonts) if (name == family.name) return &family;
+    for (const auto& family : kCodeFonts) if (name == family.name) return &family;
+    return nullptr;
+}
+
+} // namespace
+
+// A shipped family, loaded once: its regular file with the bold one as its bold style, and Raven's
+// Roboto behind both for the characters it lacks (arrows, symbols). R_INVALID_ID for the built-in ones.
+Rid App::font_family(const std::string& name) {
+    if (const auto found = font_cache_.find(name); found != font_cache_.end()) return found->second;
+    Rid regular = R_INVALID_ID;
+    if (const auto* family = find_family(name); family && family->regular) {
+        const auto folder = catalog_.directory().parent_path() / "fonts";
+        regular = Rfont_create_from_file((folder / family->regular).string().c_str());
+        if (Rfont_is_valid(regular)) {
+            Rfont_set_fallback(regular, Rfont_get_default());
+            const auto bold = Rfont_create_from_file((folder / family->bold).string().c_str());
+            if (Rfont_is_valid(bold)) {
+                Rfont_set_fallback(bold, Rfont_get_default());
+                Rfont_set_variant(regular, R_FONT_BOLD, bold);
+            }
+        } else {
+            regular = R_INVALID_ID;
+        }
+    }
+    return font_cache_[name] = regular;
+}
+
+void App::apply_fonts() {
+    const auto interface = font_family(interface_font_);
+    Rtheme_set_font(Rfont_is_valid(interface) ? interface : Rfont_get_default());
+    const auto code = font_family(code_font_);
+    Rfont_set_monospace(Rfont_is_valid(code) ? code : R_INVALID_ID);
+}
+
+void App::change_fonts() {
+    const auto ui = Rcombo_box_get_selected(id("settings.font.ui"));
+    const auto code = Rcombo_box_get_selected(id("settings.font.code"));
+    const std::string interface = ui >= 0 && ui < static_cast<int>(std::size(kInterfaceFonts)) ? kInterfaceFonts[ui].name : interface_font_;
+    const std::string mono = code >= 0 && code < static_cast<int>(std::size(kCodeFonts)) ? kCodeFonts[code].name : code_font_;
+    // (setting the pickers from the profile lands here too: nothing changed, nothing to do)
+    if (interface == interface_font_ && mono == code_font_) return;
+    interface_font_ = interface;
+    code_font_ = mono;
+    select_theme(theme_index_);  // the theme again, with the new fonts on it: everything restyles
+    save_profile();
+    set_status("Fonts · " + interface_font_ + " for the interface, " + code_font_ + " for code");
+}
+
 void App::toggle_mission_chatter() {
     mission_chatter_ = Rcheckbox_is_checked(id("settings.chatter"));
     save_profile();
@@ -3403,6 +3478,8 @@ void App::load_profile() {
     watch_checks_ = profile.watch_checks;
     opening_sound_ = profile.opening_sound;
     mission_chatter_ = profile.mission_chatter;
+    interface_font_ = profile.interface_font;
+    code_font_ = profile.code_font;
 }
 
 void App::apply_profile() {
@@ -3427,6 +3504,8 @@ void App::apply_profile() {
     refresh_model_controls();
     Rcheckbox_set_checked(id("settings.vector"), vector_recall_);
     Rcheckbox_set_checked(id("settings.chatter"), mission_chatter_);
+    for (int i = 0; i < static_cast<int>(std::size(kInterfaceFonts)); ++i) if (interface_font_ == kInterfaceFonts[i].name) Rcombo_box_set_selected(id("settings.font.ui"), i);
+    for (int i = 0; i < static_cast<int>(std::size(kCodeFonts)); ++i) if (code_font_ == kCodeFonts[i].name) Rcombo_box_set_selected(id("settings.font.code"), i);
     select_watch_checks(watch_checks_);
     select_theme(theme_index_);
     set_sidebar_visibility(true, left_sidebar_visible_);
@@ -3455,6 +3534,8 @@ void App::save_profile() {
     profile.right_sidebar = right_sidebar_visible_;
     profile.vector_recall = vector_recall_;
     profile.mission_chatter = mission_chatter_;
+    profile.interface_font = interface_font_;
+    profile.code_font = code_font_;
     profile.watch_checks = watch_checks_;
     profile.opening_sound = opening_sound_;
     try {
@@ -10168,6 +10249,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "settings.harness.changed") app.change_harness(Rcombo_box_get_selected(sender));
     else if (name == "settings.vector") app.toggle_vector_recall();
     else if (name == "settings.chatter") app.toggle_mission_chatter();
+    else if (name == "settings.font") app.change_fonts();
     else if (name == "activity.live") app.show_context(0);
     else if (name == "settings.interface.decrease") app.zoom_interface(-0.1f);
     else if (name == "settings.interface.reset") app.zoom_interface(0.0f);
