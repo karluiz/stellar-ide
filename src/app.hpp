@@ -785,6 +785,17 @@ private:
     void toggle_settings();
     void toggle_vector_recall();
     void toggle_mission_chatter();
+    // A finished turn's Work activity and Crew log: toggles on one row, one drawer open at a time.
+    struct TurnDrawer {
+        Rid row = R_INVALID_ID;
+        Rid button = R_INVALID_ID;
+        Rid chevron = R_INVALID_ID;
+        Rid label = R_INVALID_ID;
+        Rid body = R_INVALID_ID;
+    };
+    std::vector<TurnDrawer> turn_drawers_;
+    Rid add_turn_drawer(Rid row, Rid drawers, const std::string& title, const char* tooltip, Rid body, bool open, bool inert);
+    void toggle_turn_drawer(Rid button);
     void update_chatter();
     void remove_chatter();
     void load_profile();

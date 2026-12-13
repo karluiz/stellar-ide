@@ -4302,6 +4302,60 @@ void App::colour_turn_label(Rid label, int role) {
     turn_coloured_labels_.emplace_back(label, role);
 }
 
+Rid App::add_turn_drawer(Rid row, Rid drawers, const std::string& title, const char* tooltip, Rid body, bool open, bool inert) {
+    (void)drawers;
+    const auto button = Rwidget_add_child(row, Rwidget_create(R_WIDGET_BUTTON));
+    Rbutton_set_style(button, R_BUTTON_FLAT);
+    Rwidget_set_size(button, -1.0f, 28.0f);
+    Rwidget_set_metric(button, R_METRIC_PADDING_X, 6.0f);
+    Rwidget_set_tooltip(button, tooltip);
+    Rwidget_set_accessible_name(button, title.c_str());
+    const auto content = Rwidget_add_child(button, Rwidget_create(R_WIDGET_HBOX));
+    Rpanel_set_spacing(content, 6);
+    Rwidget_set_hit_testable(content, R_FALSE);
+    Rslot_set_valign(content, R_VALIGN_CENTER);
+    const auto chevron = Rwidget_add_child(content, Rwidget_create(R_WIDGET_IMAGE));
+    Rwidget_set_size(chevron, 12.0f, 12.0f);
+    Rimage_set_tint_text(chevron, R_TRUE);
+    Rwidget_set_hit_testable(chevron, R_FALSE);
+    Rwidget_set_accessible_hidden(chevron, R_TRUE);
+    Rslot_set_valign(chevron, R_VALIGN_CENTER);
+    const auto label = Rwidget_add_child(content, Rlabel_create(title.c_str()));
+    Rlabel_set_text_size(label, 13);
+    Rwidget_set_hit_testable(label, R_FALSE);
+    Rslot_set_valign(label, R_VALIGN_CENTER);
+    TurnDrawer drawer{row, button, chevron, label, body};
+    // Old turns' drawers go with their transcript; forget them before adding.
+    turn_drawers_.erase(std::remove_if(turn_drawers_.begin(), turn_drawers_.end(), [](const TurnDrawer& item) {
+        return !Rwidget_is_valid(item.button);
+    }), turn_drawers_.end());
+    turn_drawers_.push_back(drawer);
+    Rwidget_set_visibility(body, open ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_opacity(button, open ? 1.0f : 0.72f);
+    if (const auto texture = icon_texture(open ? "chevron" : "chevron-right"); Rtexture_is_valid(texture)) Rimage_set_texture(chevron, texture);
+    if (inert) {
+        Rwidget_set_hit_testable(button, R_FALSE);
+    } else {
+        Rbutton_set_clicked_callback(button, [](Rid clicked, void* user) {
+            static_cast<App*>(user)->toggle_turn_drawer(clicked);
+        }, this);
+    }
+    return button;
+}
+
+void App::toggle_turn_drawer(Rid button) {
+    const auto found = std::find_if(turn_drawers_.begin(), turn_drawers_.end(), [&](const TurnDrawer& item) { return item.button == button; });
+    if (found == turn_drawers_.end()) return;
+    const bool opening = Rwidget_get_visibility(found->body) != R_VISIBLE;
+    for (auto& drawer : turn_drawers_) {
+        if (drawer.row != found->row || !Rwidget_is_valid(drawer.button)) continue;
+        const bool open = opening && drawer.button == button;
+        Rwidget_set_visibility(drawer.body, open ? R_VISIBLE : R_COLLAPSED);
+        Rwidget_set_opacity(drawer.button, open ? 1.0f : 0.72f);
+        if (const auto texture = icon_texture(open ? "chevron" : "chevron-right"); Rtexture_is_valid(texture)) Rimage_set_texture(drawer.chevron, texture);
+    }
+}
+
 void App::render_run_close(const ThreadRunClose& close, size_t index, bool latest, Rid parent) {
     // Into another list (an Encore place) the turn is drawn the same but does nothing: its
     // buttons belong to the live chat, so they are inert there and nothing is registered.
@@ -4414,26 +4468,39 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
         Rexpander_set_expanded(expander, close.files.size() + close.commits.size() <= 6 ? R_TRUE : R_FALSE);
     }
 
-    // The agent's own account of the turn, for teammates who were not watching: the crew log. It
-    // stays folded, a line to open when it is wanted, so the answer above it keeps the eye.
-    if (!close.team_note.empty()) {
-        const auto expander = Rwidget_add_child(turn, Rwidget_create(R_WIDGET_EXPANDER));
-        Rslot_set_halign(expander, R_HALIGN_FILL);
-        Rexpander_set_title(expander, "Crew log");
-        // A plain line, not a band: no header fill, at rest or under the pointer, and the size of
-        // the footer beside it, so it reads as a quiet note rather than another card.
-        Rwidget_set_color(expander, R_COLOR_HEADER, 0.0f, 0.0f, 0.0f, 0.0f);
-        Rwidget_set_color(expander, R_COLOR_HEADER_HOVERED, 0.0f, 0.0f, 0.0f, 0.0f);
-        Rwidget_set_metric(expander, R_METRIC_FONT_SIZE, 13.0f);
-        Rwidget_set_metric(expander, R_METRIC_ROW_HEIGHT, 28.0f);
-        Rwidget_set_opacity(expander, 0.72f);
-        Rwidget_set_accessible_name(expander, "Crew log · the agent's summary for the team");
-        Rwidget_set_tooltip(expander, "What was asked, where, and what was done, for teammates who were not watching");
-        const auto note = small_label(expander, close.team_note, 13, nullptr);
-        Rlabel_set_wrap(note, R_TRUE);
-        Rlabel_set_markdown(note, R_TRUE);
-        Rslot_set_padding(note, 28, 2, 12, 8);  // under the title, past the chevron
-        Rexpander_set_expanded(expander, R_FALSE);
+    // How the turn was done, folded under the answer on one quiet row: the Work activity (its steps
+    // move here from above the answer once the run closes) and the crew log, the agent's own account
+    // for teammates who were not watching. One drawer opens at a time, under the row.
+    Rid work_body = R_INVALID_ID;
+    std::string work_title;
+    bool work_open = false;
+    if (latest && !inert && Rwidget_is_valid(activity_expander_) && Rwidget_get_child_count(activity_expander_) > 0) {
+        work_title = Rexpander_get_title(activity_expander_);
+        if (activity_failed_ > 0) work_title += " · " + std::to_string(activity_failed_) + " failed";
+        work_open = Rexpander_is_expanded(activity_expander_) == R_TRUE;
+        work_body = Rwidget_get_child(activity_expander_, 0);
+    }
+    if (Rwidget_is_valid(work_body) || !close.team_note.empty()) {
+        const auto row = Rwidget_add_child(turn, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(row, 18);
+        const auto drawers = Rwidget_add_child(turn, Rwidget_create(R_WIDGET_VBOX));
+        if (Rwidget_is_valid(work_body)) {
+            const auto body = Rwidget_add_child(drawers, work_body);
+            Rslot_set_padding(body, 13, 6, 12, 10);  // the rail under the toggle's chevron
+            const auto frame = Rwidget_get_parent(activity_expander_);
+            Rwidget_destroy(Rwidget_is_valid(frame) && frame != id("transcript") ? frame : activity_expander_);
+            activity_expander_ = R_INVALID_ID;
+            activity_failed_label_ = R_INVALID_ID;
+            add_turn_drawer(row, drawers, work_title, "The tools this run used, step by step", body, work_open, inert);
+        }
+        if (!close.team_note.empty()) {
+            const auto body = Rwidget_add_child(drawers, Rwidget_create(R_WIDGET_VBOX));
+            const auto note = small_label(body, close.team_note, 13, nullptr);
+            Rlabel_set_wrap(note, R_TRUE);
+            Rlabel_set_markdown(note, R_TRUE);
+            Rslot_set_padding(note, 24, 4, 12, 8);
+            add_turn_drawer(row, drawers, "Crew log", "What was asked, where, and what was done, for teammates who were not watching", body, false, inert);
+        }
     }
 
     // One quiet line: rate it, what it took, then what can be done with the answer.
