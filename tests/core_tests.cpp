@@ -1618,8 +1618,9 @@ void catalog_tests() {
     expect(catalog.skills().size() >= 20, "the shipped catalog has fewer than twenty skills");
     for (const auto& agent : catalog.agents()) {
         expect(!agent.description.empty() && !agent.category.empty(), "a catalog agent lacks a description or category");
-        expect(agent.content.find("category:") == std::string::npos && agent.content.find("\nskills:") == std::string::npos,
-               "catalog-only keys leaked into an agent's Markdown");
+        expect(agent.content.find("\nskills:") == std::string::npos, "the catalog's skills key leaked into an agent's Markdown");
+        expect(agent.content.find("\ncategory: " + agent.category + "\n") != std::string::npos,
+               "an agent added from the catalog loses its category, and with it its sign");
         for (const auto& name : agent.skills) expect(catalog.skill(name) != nullptr, "a catalog agent names a skill that is not shipped");
     }
     {

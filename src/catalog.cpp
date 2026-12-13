@@ -82,7 +82,8 @@ std::vector<std::string> comma_list(const std::string& text) {
     return result;
 }
 
-// A catalog file as it should land in a workspace: the catalog's own keys are not the harness's.
+// A catalog file as it should land in a workspace. `skills` is the catalog's own key (the skills are
+// installed beside the agent); `category` stays, since it gives the agent its sign in Stellar's lists.
 CatalogItem read_item(const fs::path& path, const std::string& fallback_name) {
     CatalogItem item;
     std::vector<std::string> header;
@@ -96,7 +97,7 @@ CatalogItem read_item(const fs::path& path, const std::string& fallback_name) {
     item.content = "---\n";
     for (const auto& line : header) {
         const auto key = trimmed(line.substr(0, line.find(':')));
-        if (key != "category" && key != "skills") item.content += line + "\n";
+        if (key != "skills") item.content += line + "\n";
     }
     item.content += "---\n" + body;
     return item;
