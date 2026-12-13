@@ -974,7 +974,8 @@
                             </Border>
                         </VBox>
                         <!-- Before a run: what will happen, instead of two empty boxes. -->
-                        <HBox Name="compare.intro" Slot.Padding="16,0,16,16" Spacing="14">
+                        <VBox Name="compare.intro" Slot.Padding="16,0,16,16" Spacing="14">
+                        <HBox Spacing="14">
                             <Border Class="activity" Padding="16" BorderWidth="1" CornerRadius="14" Slot.Fill="1">
                                 <HBox Spacing="12">
                                     <Image Name="compare.intro.new-chat" Source="icons/new-chat.png" Width="20" Height="20" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Top"/>
@@ -1003,6 +1004,20 @@
                                 </HBox>
                             </Border>
                         </HBox>
+                        <VBox Name="compare.history.block" Spacing="2" Visibility="Collapsed" Slot.Padding="0,10,0,0">
+                            <Label Text="EARLIER COMPARISONS" Class="section" TextSize="11" Slot.Padding="4,0,0,6"/>
+                            <VBox Name="compare.history.rows" Spacing="2"/>
+                        </VBox>
+                        </VBox>
+                        <!-- While a comparison is open: its task pinned above the lanes. -->
+                        <Border Name="compare.task" Class="activity" Padding="14,10,10,10" BorderWidth="1" CornerRadius="12" Visibility="Collapsed" Slot.Padding="16,4,16,12">
+                            <HBox Spacing="12">
+                                <Label Name="compare.task.text" Text="" TextSize="14" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                                <Label Name="compare.task.meta" Text="" Class="muted" TextSize="12" Slot.VAlign="Center"/>
+                                <Button Name="compare.task.stop" Text="Stop both" Height="28" OnClicked="compare.stop" Tooltip="Stop both agents" Slot.VAlign="Center"/>
+                                <Button Name="compare.task.new" Text="New comparison" Height="28" OnClicked="compare.new" Tooltip="Write another task to compare" Slot.VAlign="Center"/>
+                            </HBox>
+                        </Border>
                         <!-- During and after a run: each side is one lane that holds everything about it. -->
                         <HBox Name="compare.panes" Slot.Fill="1" Slot.Padding="16,0,16,12" Spacing="16" Visibility="Collapsed">
                             <Border Class="activity" Padding="0" BorderWidth="1" CornerRadius="14" Slot.Fill="1">
@@ -1024,6 +1039,11 @@
                                         </Border>
                                     </HBox>
                                     <Separator AccessibleHidden="true"/>
+                                    <HBox Name="compare.a.live" Spacing="8" Visibility="Collapsed" Slot.Padding="14,10,14,0">
+                                        <Image Name="compare.a.live.glyph" Source="icons/activity.png" Width="13" Height="13" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                        <Label Name="compare.a.live.verb" Text="" Font="monospace" TextSize="12" Slot.VAlign="Center"/>
+                                        <Label Name="compare.a.live.detail" Text="" Class="muted" Font="monospace" TextSize="12" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                                    </HBox>
                                     <Switcher Name="compare.a.view" Slot.Fill="1">
                                         <Overlay>
                                             <TextEditor Name="compare.a.output" ReadOnly="true" Markdown="true" Wrap="true" Metric.BorderWidth="0" AccessibleName="Answer from side A"/>
@@ -1060,6 +1080,11 @@
                                         </Border>
                                     </HBox>
                                     <Separator AccessibleHidden="true"/>
+                                    <HBox Name="compare.b.live" Spacing="8" Visibility="Collapsed" Slot.Padding="14,10,14,0">
+                                        <Image Name="compare.b.live.glyph" Source="icons/activity.png" Width="13" Height="13" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                        <Label Name="compare.b.live.verb" Text="" Font="monospace" TextSize="12" Slot.VAlign="Center"/>
+                                        <Label Name="compare.b.live.detail" Text="" Class="muted" Font="monospace" TextSize="12" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                                    </HBox>
                                     <Switcher Name="compare.b.view" Slot.Fill="1">
                                         <Overlay>
                                             <TextEditor Name="compare.b.output" ReadOnly="true" Markdown="true" Wrap="true" Metric.BorderWidth="0" AccessibleName="Answer from side B"/>

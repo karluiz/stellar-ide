@@ -785,6 +785,11 @@ private:
     void toggle_settings();
     void toggle_vector_recall();
     void toggle_mission_chatter();
+    // Compare: "New comparison" shows the brief again over a finished comparison; each lane has its chatter.
+    bool compare_new_ = false;
+    Chatter compare_chatter_[2];
+    std::string compare_chatter_run_;
+    void refresh_compare_lane(const CompareRun& run, int index, std::int64_t now);
     // Back and forward, as in a browser: the places visited (a destination, its tab, the chat, the
     // open file), stepped through with the mouse's side buttons, a trackpad swipe or Alt+arrows.
     struct NavPlace {

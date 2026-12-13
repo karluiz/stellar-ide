@@ -497,7 +497,7 @@ bool App::create() {
         "files.column.toggle", "agents.column.toggle", "nav.chat", "nav.canvas", "nav.workflows", "nav.compare", "nav.files", "nav.agents", "nav.review", "review.start_build", "nav.knowledge", "nav.worktrees", "nav.settings", "activity.open", "alerts.view", "context.close",
         "compare.start", "compare.stop", "compare.discard", "compare.history", "compare.a.keep", "compare.b.keep", "compare.a.review", "compare.b.review", "compare.git.init",
         "mission.create", "mission.review", "mission.apply", "mission.apply_hunk", "mission.discard", "mission.return", "mission.enter", "mission.review.active", "mission.open", "mission.git.init",
-        "settings.toggle", "settings.close", "settings.harness.changed", "settings.vector", "settings.chatter", "activity.live", "compare.a.show.answer", "compare.a.show.diff", "compare.b.show.answer", "compare.b.show.diff", "appearance.toggle",
+        "settings.toggle", "settings.close", "settings.harness.changed", "settings.vector", "settings.chatter", "activity.live", "compare.new", "compare.a.show.answer", "compare.a.show.diff", "compare.b.show.answer", "compare.b.show.diff", "appearance.toggle",
         "settings.interface.decrease", "settings.interface.reset", "settings.interface.increase",
         "settings.editor.decrease", "settings.editor.reset", "settings.editor.increase",
         "alerts.open", "alerts.clear",
@@ -9904,6 +9904,11 @@ void App::action(Rid sender, const char* action_name, void* user) {
         app.set_status("Comparison stopped · both worktrees are kept until you discard them");
     }
     else if (name == "compare.discard") app.discard_compare();
+    else if (name == "compare.new") {
+        app.compare_new_ = true;
+        app.refresh_compare();
+        Rwidget_focus(app.id("compare.prompt"));
+    }
     else if (name == "compare.a.keep" || name == "compare.b.keep") app.keep_compare(name == "compare.a.keep" ? 0 : 1);
     else if (name.rfind("compare.", 0) == 0 && name.find(".show.") != std::string::npos) {
         // A lane's Answer | Diff switch.
@@ -9917,7 +9922,10 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "compare.history") {
         const auto index = Rcombo_box_get_selected(app.id("compare.history"));
         if (!app.loading_compare_ && index >= 0 && index < static_cast<int>(app.compare_history_rows_.size()) &&
-            app.compare_.open(app.compare_history_rows_[index])) app.refresh_compare();
+            app.compare_.open(app.compare_history_rows_[index])) {
+            app.compare_new_ = false;
+            app.refresh_compare();
+        }
     }
     else if (name == "nav.files") {
         app.set_active_view(app.id("center.tabs"), 1);

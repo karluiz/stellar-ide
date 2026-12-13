@@ -438,6 +438,8 @@ Every button is one of three variants, 30px tall with 7px corners and 12×5px pa
 ### Compare
 - **One brief card,** built like the chat composer: the task, then one row with A ⌄ vs B ⌄, the repository, the live footer message (ellipsized at the right) and Compare (Stop both while it runs).
 - **Before a run,** three step cards (One brief, Two worktrees, Keep one, signs in the accent) stand where the empty panes were.
+- **The task, pinned.** While a comparison is open, the brief gives way to one bar above the lanes: the task (ellipsized, full text in the tooltip), the repository and start time, and Stop both while it runs or New comparison once it is done, which brings back the brief, the plan and the list of earlier comparisons (the newest six; a click opens one).
+- **Lane chatter.** A working side shows its own mission chatter line under its header (a verb true to its latest step, the clock, the action); a finished one shows "● Landed in 4s" in Success, a stopped one "● Aborted".
 - **Lanes.** Each side is one card: a header with its letter on a Selection-filled badge in the accent, the agent and its figures, the state, and an Answer | Diff segmented switch; the answer or diff fills the body; Review in Worktrees and Keep (Primary) sit at its foot once there is something to decide. Discard both stays under the lanes.
 
 ### Activity panel

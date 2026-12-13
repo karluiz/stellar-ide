@@ -3,6 +3,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <ctime>
@@ -423,6 +424,8 @@ bool CompareController::tick() {
             case EventKind::AssistantDelta:
                 saw_delta_[i] = true;
                 side.output = bounded(side.output + event.text, kMaxOutput);
+                side.activity_noun = "write";
+                side.activity_action = "Writing the answer";
                 break;
             case EventKind::AssistantMessage:
                 if (saw_delta_[i]) side.output = event.text;
@@ -430,7 +433,22 @@ bool CompareController::tick() {
                 side.output = bounded(side.output, kMaxOutput);
                 saw_delta_[i] = false;
                 break;
-            case EventKind::ToolStarted: ++side.tool_calls; break;
+            case EventKind::ToolStarted: {
+                ++side.tool_calls;
+                std::string name = event.name;
+                std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                side.activity_noun = name == "read" ? "read" : name == "grep" || name == "glob" || name == "websearch" ? "search"
+                    : name == "edit" || name == "multiedit" || name == "write" ? "edit" : name == "bash" ? "command"
+                    : name == "task" || name == "agent" ? "delegation" : "tool call";
+                auto detail_text = event.detail.substr(0, event.detail.find('\n'));
+                if (detail_text.size() > 60) detail_text = detail_text.substr(0, 59) + "…";
+                side.activity_action = event.name + (detail_text.empty() ? "" : " · " + detail_text);
+                break;
+            }
+            case EventKind::SubagentStarted:
+                side.activity_noun = "delegation";
+                side.activity_action = "Delegate to " + event.name;
+                break;
             case EventKind::RunFinished:
                 finished = true;
                 failed = event.is_error;

@@ -111,6 +111,88 @@ void App::refresh_compare_history() {
     Rcombo_box_set_selected(id("compare.history"), selected);
     Rwidget_set_visibility(id("compare.history"), compare_history_rows_.empty() ? R_COLLAPSED : R_VISIBLE);
     loading_compare_ = false;
+
+    // The same comparisons as a list under the plan, the newest six: what was asked, who won, when.
+    const auto rows = id("compare.history.rows");
+    Rwidget_clear_children(rows);
+    int shown = 0;
+    for (const auto& run : compare_.history()) {
+        if (shown == 6) break;
+        const auto row = Rwidget_add_child(rows, Rwidget_create(R_WIDGET_BUTTON));
+        Rbutton_set_style(row, R_BUTTON_FLAT);
+        Rslot_set_halign(row, R_HALIGN_FILL);
+        Rwidget_set_size(row, -1.0f, 34.0f);
+        Rwidget_set_metric(row, R_METRIC_PADDING_X, 6.0f);
+        Rwidget_set_accessible_name(row, (one_line(run.prompt, 80) + ", " + compare_history_state(run)).c_str());
+        Rwidget_set_tooltip(row, "Open this comparison");
+        const auto line = Rwidget_add_child(row, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(line, 12);
+        Rwidget_set_hit_testable(line, R_FALSE);
+        Rslot_set_halign(line, R_HALIGN_FILL);
+        Rslot_set_valign(line, R_VALIGN_CENTER);
+        const auto prompt = Rwidget_add_child(line, Rlabel_create(one_line(run.prompt, 120).c_str()));
+        Rlabel_set_text_size(prompt, 13);
+        Rlabel_set_ellipsis(prompt, R_TRUE);
+        Rslot_set_fill(prompt, 1);
+        for (const auto& text : {compare_history_state(run), short_date(run.created_at)}) {
+            const auto label = Rwidget_add_child(line, Rlabel_create(text.c_str()));
+            Rlabel_set_text_size(label, 12);
+            Rwidget_set_class(label, "muted");
+            Rslot_set_valign(label, R_VALIGN_CENTER);
+        }
+        Rwidget_set_user_handle(row, reinterpret_cast<void*>(static_cast<std::uintptr_t>(shown)));
+        Rbutton_set_clicked_callback(row, [](Rid button, void* user) {
+            auto& app = *static_cast<App*>(user);
+            const auto at = static_cast<std::size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button)));
+            if (app.compare_.busy() || at >= app.compare_history_rows_.size()) return;
+            if (app.compare_.open(app.compare_history_rows_[at])) {
+                app.compare_new_ = false;
+                app.refresh_compare();
+            }
+        }, this);
+        ++shown;
+    }
+    Rwidget_set_visibility(id("compare.history.block"), shown > 0 ? R_VISIBLE : R_COLLAPSED);
+}
+
+// A lane's mission chatter: while its side works, a verb true to its latest step, the clock and the
+// action; once it finished, "Landed in …" (or "Aborted" when stopped). A failure says it in the header.
+void App::refresh_compare_lane(const CompareRun& run, int index, std::int64_t now) {
+    const std::string key = index == 0 ? "compare.a." : "compare.b.";
+    const auto& side = run.sides[static_cast<std::size_t>(index)];
+    if (compare_chatter_run_ != run.id) {
+        compare_chatter_run_ = run.id;
+        for (int i = 0; i < 2; ++i) compare_chatter_[i].start(static_cast<std::uint32_t>(std::hash<std::string>{}(run.id) + i));
+    }
+    float color[4];
+    const auto paint = [&](int role) {
+        Rwidget_get_color(Rwindow_get_content(window_), static_cast<RColorRole>(role), &color[0], &color[1], &color[2], &color[3]);
+        Rlabel_set_color(id((key + "live.verb").c_str()), color[0], color[1], color[2], color[3]);
+        Rimage_set_tint_color(id((key + "live.glyph").c_str()), color[0], color[1], color[2], color[3]);
+    };
+    const auto elapsed = side.started_at > 0 ? static_cast<int>((side.finished_at > 0 ? side.finished_at : now) - side.started_at) : 0;
+    std::string verb, detail;
+    if (side.status == "running") {
+        auto& chatter = compare_chatter_[index];
+        chatter.set_kind(chatter_kind(side.activity_noun));
+        chatter.advance(elapsed, chatter_world(theme_index_));
+        verb = (mission_chatter_ && !chatter.verb().empty() ? chatter.verb() : std::string("Working")) + "…";
+        detail = chatter_detail(elapsed, side.output.size() / 4, side.activity_action);
+        paint(R_COLOR_ACCENT);
+        const bool dim = mission_chatter_ && !Raccessibility_get_reduce_motion() && (now % 2) == 1;
+        if (const auto texture = icon_texture(dim ? "activity-dim" : "activity"); Rtexture_is_valid(texture)) Rimage_set_texture(id((key + "live.glyph").c_str()), texture);
+        Rwidget_set_visibility(id((key + "live.glyph").c_str()), R_VISIBLE);
+    } else if (side.status == "completed" || side.status == "stopped") {
+        const bool landed = side.status == "completed";
+        verb = landed ? "● Landed" : "● Aborted";
+        detail = std::string(landed ? "in " : "after ") + std::to_string(elapsed) + "s" +
+                 (side.output_tokens > 0 ? " · ↓ " + std::to_string(side.output_tokens) + " tokens" : std::string());
+        paint(landed ? R_COLOR_SUCCESS : R_COLOR_TEXT_PLACEHOLDER);
+        Rwidget_set_visibility(id((key + "live.glyph").c_str()), R_COLLAPSED);
+    }
+    Rlabel_set_text(id((key + "live.verb").c_str()), verb.c_str());
+    Rlabel_set_text(id((key + "live.detail").c_str()), detail.c_str());
+    Rwidget_set_visibility(id((key + "live").c_str()), verb.empty() ? R_COLLAPSED : R_VISIBLE);
 }
 
 void App::refresh_compare() {
@@ -129,12 +211,23 @@ void App::refresh_compare() {
     set_action_enabled("compare.start", has_repository);
     Rwidget_set_visibility(id("compare.nogit"), has_repository ? R_COLLAPSED : R_VISIBLE);
     if (has_repository) Rwidget_set_visibility(id("compare.nogit.error"), R_COLLAPSED);
-    for (const char* part : {"compare.form", "compare.footer.row"}) {
-        Rwidget_set_visibility(id(part), has_repository ? R_VISIBLE : R_COLLAPSED);
+    // Before a run (or after "New comparison"): the brief, the plan and earlier comparisons. With a
+    // comparison open: its task pinned above its two lanes.
+    if (busy) compare_new_ = false;
+    const bool briefing = !run || compare_new_;
+    Rwidget_set_visibility(id("compare.form"), has_repository && briefing ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("compare.intro"), has_repository && briefing ? R_VISIBLE : R_COLLAPSED);
+    for (const char* part : {"compare.task", "compare.panes", "compare.footer.row"}) {
+        Rwidget_set_visibility(id(part), has_repository && !briefing ? R_VISIBLE : R_COLLAPSED);
     }
-    // Before a run, what will happen; once there is one, its two lanes.
-    Rwidget_set_visibility(id("compare.intro"), has_repository && !run ? R_VISIBLE : R_COLLAPSED);
-    Rwidget_set_visibility(id("compare.panes"), has_repository && run ? R_VISIBLE : R_COLLAPSED);
+    if (run) {
+        if (one_line(run->prompt, 400) != Rlabel_get_text(id("compare.task.text"))) Rlabel_set_text(id("compare.task.text"), one_line(run->prompt, 400).c_str());
+        Rwidget_set_tooltip(id("compare.task.text"), run->prompt.c_str());
+        const auto meta = run->repository.filename().string() + " · " + short_date(run->created_at);
+        Rlabel_set_text(id("compare.task.meta"), meta.c_str());
+        Rwidget_set_visibility(id("compare.task.stop"), busy ? R_VISIBLE : R_COLLAPSED);
+        Rwidget_set_visibility(id("compare.task.new"), busy ? R_COLLAPSED : R_VISIBLE);
+    }
     {
         float accent[4];
         Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ACCENT, &accent[0], &accent[1], &accent[2], &accent[3]);
@@ -181,6 +274,7 @@ void App::refresh_compare() {
         set_label_danger(id((key + "state").c_str()), view.heading_danger);
         // A side that never ran has no figures; the row stays so both panes keep the same heights.
         Rlabel_set_text(id((key + "stats").c_str()), view.stats.empty() ? " " : view.stats.c_str());
+        refresh_compare_lane(*run, index, now);
 
         const std::string output_text = compare_side_output_text(side);
         // The placeholder covers the pane only while there is nothing to read, a failure's message included.

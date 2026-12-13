@@ -38,6 +38,10 @@ struct CompareSide {
     int additions = 0;
     int deletions = 0;
     std::string diff;  // the side's full patch against the shared base, read once it finishes
+    // What the side is doing now, for its mission chatter line (not saved): the kind of its latest
+    // step ("read", "search", "edit", "command", "delegation", "write"…) and the literal action.
+    std::string activity_noun;
+    std::string activity_action;
 };
 
 struct CompareRun {
