@@ -1,4 +1,4 @@
-<Window Title="Stellar" Width="1600" Height="960" MinWidth="1100" MinHeight="680" CustomHeader="true" Theme="EarthPlanet">
+<Window Title="Stellar" Width="1600" Height="960" MinWidth="1100" MinHeight="680" CustomHeader="true">
     <Shortcut Keys="Ctrl+Enter" Action="run.send"/>
     <Shortcut Keys="Ctrl+S" Action="file.save"/>
     <Shortcut Keys="Ctrl+N" Action="thread.new"/>
@@ -67,6 +67,7 @@
                 <Button Name="appearance.toggle" Text="" Width="30" Height="28" Style="Flat" Class="header-action" OnClicked="appearance.toggle" Tooltip="Switch to light theme" AccessibleName="Switch to light theme"/>
                 <Image Name="appearance.sun" Source="icons/sun.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                 <Image Name="appearance.moon" Source="icons/moon.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center" Visibility="Collapsed"/>
+                <Image Name="appearance.glass" Source="icons/glass.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center" Visibility="Collapsed"/>
             </Overlay>
         </HeaderBar>
 

@@ -3076,12 +3076,15 @@ void App::select_theme(int index) {
     Rbutton_set_style(id("theme.gallery.glass"), finish == 2 ? R_BUTTON_PRIMARY : R_BUTTON_FLAT);
     Rwidget_set_accessible_name(id("theme.carousel"), (family_labels[family] + std::string(" preview, ") + std::to_string(family + 1) + " of 6").c_str());
     Rwidget_invalidate(id("theme.carousel"));
-    const bool dark = index == 3 || index == 6 || index == 9 || index == 10 || index == 12 || (index >= 14 && index <= 18) || index == 19 || index == 21;
-    Rwidget_set_visibility(id("appearance.sun"), dark ? R_VISIBLE : R_COLLAPSED);
-    Rwidget_set_visibility(id("appearance.moon"), dark ? R_COLLAPSED : R_VISIBLE);
-    Rbutton_set_text(id("settings.appearance.toggle"), dark ? "Switch to light" : "Switch to dark");
-    Rwidget_set_tooltip(id("appearance.toggle"), dark ? "Switch to light theme" : "Switch to dark theme");
-    Rwidget_set_accessible_name(id("appearance.toggle"), dark ? "Switch to light theme" : "Switch to dark theme");
+    // The button shows where it goes next: a sun on Dark, glass on Light, a moon on Glass.
+    static const char* next_names[] = {"light", "glass", "dark"};
+    const auto next = next_names[finish % 3];
+    Rwidget_set_visibility(id("appearance.sun"), finish == 0 ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("appearance.glass"), finish == 1 ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("appearance.moon"), finish == 2 ? R_VISIBLE : R_COLLAPSED);
+    Rbutton_set_text(id("settings.appearance.toggle"), (std::string("Switch to ") + next).c_str());
+    Rwidget_set_tooltip(id("appearance.toggle"), (std::string("Switch to the ") + next + " theme · Dark, Light, Glass").c_str());
+    Rwidget_set_accessible_name(id("appearance.toggle"), (std::string("Switch to the ") + next + " theme").c_str());
     const auto content = Rwindow_get_content(window_);
     const auto transcript = id("transcript");
     for (int i = 0; i < Rwidget_get_child_count(transcript); ++i) {
@@ -3144,9 +3147,10 @@ void App::select_theme(int index) {
     workspace_tabs_dirty_ = true;  // tab status colours come from the theme
 }
 
+// The header's appearance button steps through the finishes of the current world: Dark, Light,
+// Glass, then Dark again. The family (Earth, Miller…) stays.
 void App::toggle_appearance() {
-    static const int partners[] = {1, 0, 7, 8, 9, 10, 11, 2, 3, 4, 5, 6, 13, 12, 13, 8, 4, 5, 11, 20, 19, 20};
-    select_theme(partners[theme_index_]);
+    select_theme(theme_index(theme_family(theme_index_), (theme_finish(theme_index_) + 1) % 3));
 }
 
 void App::open_theme_gallery() {
