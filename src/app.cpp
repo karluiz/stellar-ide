@@ -5163,6 +5163,9 @@ void App::update_chatter() {
             Rslot_set_valign(label, R_VALIGN_CENTER);
         }
         Rwidget_set_class(chatter_detail_, "muted");
+        // In a narrow place (Endurance) the figures end in "…" rather than running past the edge.
+        Rslot_set_fill(chatter_detail_, 1);
+        Rlabel_set_ellipsis(chatter_detail_, R_TRUE);
         float accent[4];
         Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ACCENT, &accent[0], &accent[1], &accent[2], &accent[3]);
         Rlabel_set_color(chatter_verb_, accent[0], accent[1], accent[2], accent[3]);
