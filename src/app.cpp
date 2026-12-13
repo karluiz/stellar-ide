@@ -6535,21 +6535,52 @@ void App::pump() {
     update_reading_column();
     apply_pinch();
     fit_tesseract_composer();
-    // Opening the step inspector, folding a sidebar, or resizing narrows the workflow canvas; the
-    // graph is framed again so the selected step and both ends of the flow stay in view. Reframing
-    // on every frame of a drag made it jump, so it waits until the width has settled.
+    // Opening the step inspector, folding a sidebar, or resizing changes the workflow canvas's
+    // width. The graph does not move: its left edge is held (the view is kept by its centre, so the
+    // centre follows half the change), the drawer only covers the right. Once the width settles, a
+    // clicked step left under the drawer glides out just enough to be seen. Fit stays a button.
     if (active_view(id("center.tabs")) == 2) {
+        const auto graph = id("endurance.graph");
         float gx = 0.0f, gy = 0.0f, gw = 0.0f, gh = 0.0f;
-        Rwidget_get_rect(id("endurance.graph"), &gx, &gy, &gw, &gh);
+        Rwidget_get_rect(graph, &gx, &gy, &gw, &gh);
         const auto now = std::chrono::steady_clock::now();
         if (gw > 0.0f && std::abs(gw - endurance_graph_width_) > 1.0f) {
             const bool first = endurance_graph_width_ == 0.0f;
+            if (!first) {
+                float cx = 0.0f, cy = 0.0f, zoom = 1.0f;
+                Rnode_graph_get_view(graph, &cx, &cy, &zoom);
+                if (zoom > 0.0f) Rnode_graph_set_view(graph, cx + (gw - endurance_graph_width_) / (2.0f * zoom), cy, zoom);
+                endurance_graph_refit_at_ = now + std::chrono::milliseconds(120);
+            }
             endurance_graph_width_ = gw;
-            if (!first) endurance_graph_refit_at_ = now + std::chrono::milliseconds(300);
         }
         if (endurance_graph_refit_at_ != std::chrono::steady_clock::time_point{} && now >= endurance_graph_refit_at_) {
             endurance_graph_refit_at_ = {};
-            fit_endurance_graph();
+            float cx = 0.0f, cy = 0.0f, zoom = 1.0f, x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+            Rnode_graph_get_view(graph, &cx, &cy, &zoom);
+            if (endurance_focus_node_ >= 0 && zoom > 0.0f) {
+                Rnode_graph_get_node_position(graph, endurance_focus_node_, &x, &y);
+                Rnode_graph_get_node_size(graph, endurance_focus_node_, &w, &h);
+                const float right_edge = cx + (gw / 2.0f - 24.0f) / zoom;
+                const float left_edge = cx - (gw / 2.0f - 24.0f) / zoom;
+                float shift = 0.0f;
+                if (x + w > right_edge) shift = x + w - right_edge;
+                else if (x < left_edge) shift = x - left_edge;
+                if (std::abs(shift) > 0.5f) {
+                    endurance_glide_from_ = cx;
+                    endurance_glide_to_ = cx + shift;
+                    endurance_glide_start_ = Raccessibility_get_reduce_motion() ? now - std::chrono::seconds(1) : now;
+                }
+            }
+        }
+        if (endurance_glide_start_ != std::chrono::steady_clock::time_point{}) {
+            const float t = std::min(1.0f, std::chrono::duration<float>(now - endurance_glide_start_).count() / 0.22f);
+            const float eased = 1.0f - (1.0f - t) * (1.0f - t) * (1.0f - t);
+            float cx = 0.0f, cy = 0.0f, zoom = 1.0f;
+            Rnode_graph_get_view(graph, &cx, &cy, &zoom);
+            Rnode_graph_set_view(graph, endurance_glide_from_ + (endurance_glide_to_ - endurance_glide_from_) * eased, cy, zoom);
+            if (t >= 1.0f) endurance_glide_start_ = {};
+            else Rwindow_request_redraw(window_);
         }
     }
     sync_accessibility();

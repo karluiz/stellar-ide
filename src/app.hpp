@@ -313,6 +313,11 @@ private:
     std::string accessibility_key_;
     float endurance_graph_width_ = 0.0f;
     std::chrono::steady_clock::time_point endurance_graph_refit_at_{};
+    // The step last clicked, kept in sight when the inspector opens over the canvas, and the
+    // short glide that brings it out from under the drawer.
+    int endurance_focus_node_ = -1;
+    float endurance_glide_from_ = 0.0f, endurance_glide_to_ = 0.0f;
+    std::chrono::steady_clock::time_point endurance_glide_start_{};
     // The sidebar divider is dragged by the app so its limits apply on the same frame (see window_event).
     int pane_drag_ = 0;
     float pane_drag_x_ = 0.0f;

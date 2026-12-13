@@ -119,6 +119,7 @@ void App::load_endurance() {
     Rnode_graph_set_type_color(graph, "context", 0.56f, 0.84f, 0.91f);
     Rnode_graph_set_selection_callback(graph, [](Rid, int node, void* user) {
         auto& app = *static_cast<App*>(user);
+        app.endurance_focus_node_ = node;
         for (const auto& [step, candidate] : app.endurance_nodes_) if (candidate == node) app.select_endurance_step(step);
         app.show_context(4);
     }, this);
