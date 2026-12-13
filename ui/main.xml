@@ -45,9 +45,24 @@
             <Button Name="mission.header.return" Text="Return to workspace" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="mission.return" Slot.HAlign="Right" Visibility="Collapsed"/>
             <Button Name="run.retry" Text="Retry" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="run.retry" Slot.HAlign="Right" Visibility="Collapsed" Appear="Fade"/>
             <Button Name="run.stop" Text="Stop" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="run.stop" Slot.HAlign="Right" Visibility="Collapsed" Appear="Fade"/>
-            <Button Name="encore.toggle" Text="Endurance" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="encore.toggle" Tooltip="Show up to four chats side by side (Ctrl+Alt+E)" Slot.HAlign="Right"/>
-            <Button Text="New chat" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="thread.new" Tooltip="Start a new conversation (Ctrl+N)" Slot.HAlign="Right"/>
-            <Button Text="Activity" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="activity.open" Tooltip="Show live agent activity" Slot.HAlign="Right"/>
+            <Button Name="encore.toggle" Style="Flat" Class="header-action" Height="28" Metric.PaddingX="9" Slot.VAlign="Center" OnClicked="encore.toggle" Tooltip="Show up to four chats side by side (Ctrl+Alt+E)" AccessibleName="Endurance" Slot.HAlign="Right">
+                <HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center">
+                    <Image Source="icons/encore.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                    <Label Name="encore.toggle.label" Text="Endurance" HitTestable="false" Slot.VAlign="Center"/>
+                </HBox>
+            </Button>
+            <Button Style="Flat" Class="header-action" Height="28" Metric.PaddingX="9" Slot.VAlign="Center" OnClicked="thread.new" Tooltip="Start a new conversation (Ctrl+N)" AccessibleName="New chat" Slot.HAlign="Right">
+                <HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center">
+                    <Image Source="icons/new-chat.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                    <Label Text="New chat" HitTestable="false" Slot.VAlign="Center"/>
+                </HBox>
+            </Button>
+            <Button Style="Flat" Class="header-action" Height="28" Metric.PaddingX="9" Slot.VAlign="Center" OnClicked="activity.open" Tooltip="Show live agent activity" AccessibleName="Activity" Slot.HAlign="Right">
+                <HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center">
+                    <Image Source="icons/activity.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                    <Label Text="Activity" HitTestable="false" Slot.VAlign="Center"/>
+                </HBox>
+            </Button>
             <Overlay Width="30" Height="28" Slot.HAlign="Right">
                 <Button Name="appearance.toggle" Text="" Width="30" Height="28" Style="Flat" Class="header-action" OnClicked="appearance.toggle" Tooltip="Switch to light theme" AccessibleName="Switch to light theme"/>
                 <Image Name="appearance.sun" Source="icons/sun.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>

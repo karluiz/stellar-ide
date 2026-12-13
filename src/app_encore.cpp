@@ -996,7 +996,8 @@ void App::encore_layout(bool rebuild) {
             Rborder_set_background(frame, 0, 0, 0, 0);
             Rborder_set_outline(frame, 0, 0, 0, 0, 0);
         }
-        Rbutton_set_text(id("encore.toggle"), "Endurance");
+        Rlabel_set_text(id("encore.toggle.label"), "Endurance");
+        Rwidget_set_accessible_name(id("encore.toggle"), "Endurance");
         Rwidget_set_tooltip(id("encore.toggle"), "Show up to four chats side by side (Ctrl+Alt+E)");
         return;
     }
@@ -1049,7 +1050,8 @@ void App::encore_layout(bool rebuild) {
     // The live chat's header names the place it sits in, which during a move is still the old one.
     encore_focus_state_ = build_encore_header(id("encore.header"), live_slot, true);
     encore_header_dirty_ = false;
-    Rbutton_set_text(id("encore.toggle"), "Leave Endurance");
+    Rlabel_set_text(id("encore.toggle.label"), "Leave Endurance");
+    Rwidget_set_accessible_name(id("encore.toggle"), "Leave Endurance");
     Rwidget_set_tooltip(id("encore.toggle"), "Back to one chat; every chat keeps its place (Ctrl+Alt+E)");
 }
 

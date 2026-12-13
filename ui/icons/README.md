@@ -1,0 +1,97 @@
+# Stellar icons: the Orbital line
+
+Stellar draws its own icons. They are not Lucide, Material or any other library, and they are
+not copied from any film, ship or logo. Each one is a small piece of a solar system. Read this
+before you add or change one.
+
+## The rules
+
+1. **Grid and stroke.** A 24×24 viewBox, `stroke-width="1.8"`, round caps and joins, no fill
+   on the root `<svg>`. Keep 2 units of margin unless a shape needs the edge.
+2. **The orbit.** When an icon has an orbit, it is an ellipse or arc tilted **20°**
+   (`transform="rotate(-20 cx cy)"`), never upright. It's the one curve the set shares.
+3. **One solid body.** Each brand icon has one filled planet, star, module or visor
+   (`fill="#E5E5E5" stroke="none"`). Endurance is the only exception, with four modules on its
+   ring. Pure-outline icons look generic.
+4. **Gaps where something passes behind.** An orbit that goes behind a body breaks there; a
+   moon riding on a line breaks the line around itself. Don't stack strokes on top of each other.
+5. **Readable at 16px.** Most icons are drawn at 16–17px, some at 14px. Every icon must pass
+   the 16px check below. Things that broke down there in the first drafts:
+   - An ellipse with a dot in its middle reads as an **eye**. Keep the centre of a ring empty,
+     or put the body on the orbit.
+   - Two crossed orbits around a core (a gyroscope or atom) turn to mush.
+   - A partial circle with a short tail reads as a **question mark**.
+   - A small orbit inside another shape (a folder) is noise. Use a plain solid body instead.
+   - Concentric arcs around a dot read as the common "broadcast" icon.
+6. **Original shapes only.** The space theme, never a recreation of a real ship, robot, logo or
+   a film prop.
+7. **Colour.** Draw in `#E5E5E5`. The app tints every icon with the text colour
+   (`TintText="true"`), so it follows each theme. Never bake a theme colour into an icon.
+
+### Which icons get the full treatment
+
+| Group | Icons | Treatment |
+|---|---|---|
+| Places and identity | sidebar destinations, header actions, crew, Recall | Full Orbital line: orbit, solid body, gaps |
+| Actions | copy, edit, send, stop, search, archive, fork, quote, read… | Same stroke and corners, at most one solid detail, no orbit |
+| Small signs | close, check, chevron, thumbs, tokens, sun/moon, sound | Leave the plain shape; match only the stroke and caps |
+
+An action icon you have to look at twice costs people time on every click. Keep the orbit for
+places and identity.
+
+## The set
+
+| File | Used for | Idea |
+|---|---|---|
+| `nav-chat` | Chat | A speech bubble drawn as an orbit, with a moon riding on it |
+| `new-chat` | New chat (header) | The same bubble, left open where a new star breaks through |
+| `encore` | Endurance (header) and Encore groups | Four modules on a station ring, one per place a chat can take |
+| `activity` | Activity (header) | A pulsar: a dense core with two jets, crossed by the front of its ring |
+| `nav-canvas` | Tesseract UI | A hypercube seen face-on with a solid cube at its heart |
+| `nav-workflows` | Workflows | A gravity assist: a path from a start point swings around a body to the next step |
+| `nav-compare` | Compare | Two worlds, one open and one decided, split by a tilted line |
+| `nav-files` | Files | A folder holding one solid body |
+| `nav-agents` | Agents | A crew helmet with a solid visor tilted 20° |
+| `team` | Crew log, teams | Two helmets, one behind the other |
+| `delegate` | A subagent starts (Work activity) | A mothership sends a probe out |
+| `nav-review` | Review | A telescope trained on a star |
+| `nav-knowledge` | Knowledge | A planet with its orbit and one moon |
+| `nav-worktrees` | Worktrees | One body, two trajectories leaving it |
+| `recall` | Recall | An orbit coming back around to where it started |
+| `nav-settings` | Settings | Sliders whose knobs are planets, one solid |
+
+The concept boards live in the "Stellar icon concepts" design canvas (ask the team for the link).
+
+## Adding or changing an icon
+
+1. **Name it.** Use lower-case words joined with `-`. Sidebar destinations start with `nav-`.
+2. **Draw it** in `ui/icons/NAME.svg`, starting from a similar icon, with one element per line:
+   ```svg
+   <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#E5E5E5" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+     <g transform="rotate(-20 12 12)">
+       <path d="M2.8 12a9.2 3.6 0 0 0 18.4 0"/>
+     </g>
+     <circle cx="12" cy="12" r="3.6" fill="#E5E5E5" stroke="none"/>
+   </svg>
+   ```
+   Only `path`, `circle`, `ellipse`, `rect`, `g` and transforms. No `<style>`, text, gradients,
+   masks or embedded images.
+3. **Render it and do the 16px check:**
+   ```bash
+   PREVIEW_DIR=/tmp ui/icons/render.sh --preview NAME
+   ```
+   This writes `ui/icons/NAME.png` (48px, the file the app loads) and `/tmp/NAME-preview.png`:
+   the icon at 96px over its 16px rendering blown up. In the bottom half it must still say what
+   it means, and must not read as one of the shapes in rule 5. Look at it next to two or three
+   icons of the set.
+4. **Use it.** In XML, as the sidebar and header buttons do:
+   ```xml
+   <Image Source="icons/NAME.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+   ```
+   In C++, `icon_texture("NAME")`, then `Rimage_set_tint_text(image, R_TRUE)`. An icon is
+   decoration: the button or row it sits in carries the accessible name.
+5. **Check it in the app**, in a dark and a light theme, with the container
+   (`.claude/skills/test-in-docker/shot.sh`), never on your desktop.
+6. **Commit both files**, the `.svg` and the `.png`, and add a row to the table above.
+
+`ui/icons/render.sh --all` re-renders every PNG. Only use it after a change that touches every icon, since it rewrites PNGs you didn't change.

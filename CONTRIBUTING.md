@@ -53,7 +53,9 @@ ctest --test-dir build --output-on-failure
 ./build/stellar-ide --workspace /path/to/a/workspace
 ```
 
-Requirements: CMake 3.20+, a C++20 compiler, SDL2, `glslangValidator`, and a Vulkan driver.
+Requirements: CMake 3.20+, a C++20 compiler, SDL2, `glslangValidator`, and a Vulkan driver. The Vulkan headers are downloaded at configure time when the system has none.
+
+Icons are drawn for Stellar, never taken from an icon library. Before adding or changing one, read `ui/icons/README.md`: it has the rules of the set, what each icon means, and `ui/icons/render.sh`, which renders the PNG and the 16px check.
 
 On macOS, install them with Homebrew. MoltenVK and the Vulkan loader provide the driver:
 
