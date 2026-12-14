@@ -5658,6 +5658,12 @@ void App::open_notification() {
     else if (entry->action == "editor") set_active_view(id("center.tabs"), 1);
     else if (entry->action == "watchdog" && !entry->target.empty()) open_code_file(entry->target);
     else if (entry->action == "compare") open_compare();
+    else if (entry->action == "nav.remote") {
+        // A remote chat or mission: the Remote view, on it when the server is connected.
+        open_remote_view();
+        if (remote_client_.connected() && entry->kind == "chat") remote_open_thread(entry->target);
+        else if (remote_client_.connected() && !entry->target.empty()) remote_open_mission(entry->target);
+    }
     else set_active_view(id("center.tabs"), 0);
     set_status("Opened notification · " + entry->title);
 }

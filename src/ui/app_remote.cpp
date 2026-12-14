@@ -374,7 +374,9 @@ void App::pump_remote() {
             continue;
         }
         if (message.method == "mission.notify") {
-            set_status(remote_server_name_ + " · " + message.params.value("title", "") + " · " + message.params.value("text", ""));
+            // Approval needed, a failure, a landing: in Alerts and as a system notification.
+            notify_event(remote_server_name_ + " · " + message.params.value("title", ""), message.params.value("text", ""),
+                         message.params.value("error", false), "mission", "nav.remote", message.params.value("key", ""));
             continue;
         }
         if (message.method == "thread.changed") {
@@ -382,6 +384,11 @@ void App::pump_remote() {
         } else if (message.method == "turn.ended" && thread_id == remote_thread_id_) {
             remote_running_ = false;
             remote_open_thread(thread_id);
+        } else if (message.method == "turn.ended") {
+            // A chat finished somewhere you are not looking.
+            std::string title = "a chat";
+            for (const auto& thread : remote_threads_) if (thread.value("id", "") == thread_id) title = thread.value("title", title);
+            notify_event(remote_server_name_ + " · Chat finished", title, false, "chat", "nav.remote", thread_id);
         } else if (message.method == "turn.event" && thread_id == remote_thread_id_ && message.params.value("parent_tool_id", "").empty()) {
             const auto kind = message.params.value("kind", "");
             if (kind == "delta") {
