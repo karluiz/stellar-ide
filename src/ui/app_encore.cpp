@@ -161,28 +161,92 @@ void App::toggle_encore() {
     else enter_encore();
 }
 
+// Endurance is a space of its own: its chats live in its places, and the chats outside it stay in
+// Chat. Entering keeps the chat you were in outside and shows Endurance's places (an empty
+// Endurance starts with a new chat); leaving brings that chat back.
+bool App::in_endurance(const std::string& thread) const {
+    if (thread.empty()) return false;
+    for (const auto& group : encore_.groups)
+        if (encore_slot_of(group, thread) >= 0) return true;
+    return false;
+}
+
 void App::enter_encore() {
+    if (!in_endurance(current_thread_id_)) encore_outside_thread_ = current_thread_id_;
     auto* group = encore_.active_group();
-    if (!group) {
-        group = &encore_.create_group("");
-        encore_open(*group, ensure_current_thread());
-    } else if (!encore_show(*group, ensure_current_thread())) {
-        encore_open(*group, current_thread_id_);
+    if (!group) group = &encore_.create_group("");
+    if (group->slots.empty()) {
+        // An empty chat you were in becomes the first place; otherwise a new chat does.
+        std::string thread;
+        if (thread_messages_.empty() && !lead_process_->running()) {
+            thread = ensure_current_thread();
+            encore_outside_thread_.clear();
+        } else {
+            static int sequence = 0;
+            thread = "thread-" + std::to_string(std::time(nullptr)) + "-n" + std::to_string(++sequence);
+        }
+        encore_open(*group, thread);
     }
     encore_.on = true;
     save_encore();
     set_active_view(id("center.tabs"), 0);
-    encore_layout();
-    refresh_encore_sidebar();
-    set_status("Endurance · drag chats from the sidebar, or Ctrl+click several and open them");
+    encore_focus(group->focus, -1);
+    threads_dirty_ = true;
+    set_status("Endurance · its own chats, side by side · drag chats from Recent chats into it");
 }
 
 void App::leave_encore() {
+    // Back to the chat you were in before Endurance; failing that, the newest chat outside it.
+    std::string back = encore_outside_thread_;
+    if (back.empty() || in_endurance(back) || !thread_store_.find(back)) {
+        back.clear();
+        for (const auto& thread : thread_store_.threads()) {
+            if (!thread.archived && !in_endurance(thread.id)) { back = thread.id; break; }
+        }
+    }
     encore_.on = false;
     save_encore();
+    if (!back.empty()) {
+        if (!switch_chat(back)) {
+            encore_.on = true;
+            save_encore();
+            return;
+        }
+    } else if (in_endurance(current_thread_id_)) {
+        if (lead_process_->running() || wiki_process_->running()) detach_run(true);
+        new_thread();
+    }
     encore_layout();
     refresh_encore_sidebar();
-    set_status("Endurance closed · its chats keep working; reopen it with Ctrl+Alt+E");
+    threads_dirty_ = true;
+    set_status("Endurance closed · its chats keep working there; reopen it with Ctrl+Alt+E");
+}
+
+// Recent chats' New: a chat outside Endurance. With Endurance on, it is left first (its chats keep
+// working there), then the new chat opens in Chat.
+void App::new_outside_chat() {
+    if (encore_.on) {
+        encore_outside_thread_.clear();
+        encore_.on = false;
+        save_encore();
+        if (lead_process_->running() || wiki_process_->running()) {
+            if (!active_mission_id_.empty()) {
+                encore_.on = true;
+                save_encore();
+                set_status("This chat is working in an isolated task · finish it before starting a chat outside Endurance");
+                return;
+            }
+            save_thread();
+            detach_run(true);
+        }
+        new_thread();
+        encore_layout();
+        refresh_encore_sidebar();
+    } else {
+        new_thread();
+    }
+    threads_dirty_ = true;
+    set_status("New chat outside Endurance · Endurance keeps its chats working");
 }
 
 App::DetachedRun* App::encore_run(const std::string& thread) {
@@ -593,6 +657,8 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
     const auto tabs = Rwidget_add_child(header, Rwidget_create(R_WIDGET_HBOX));
     Rpanel_set_spacing(tabs, 2);
     Rslot_set_fill(tabs, 1);
+    // A narrow place cuts its chats' names at the state rather than writing over it.
+    Rwidget_set_clipping(tabs, R_TRUE);
     Rslot_set_valign(tabs, R_VALIGN_CENTER);
     Rwidget_set_accessible_name(tabs, "Chats in this place");
     for (size_t i = 0; i < place.threads.size(); ++i) {
@@ -750,7 +816,7 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
     const auto scroll = Rwidget_add_child(box, Rwidget_create(R_WIDGET_SCROLL_BOX));
     Rslot_set_fill(scroll, 1);
     const auto row_box = Rwidget_add_child(scroll, Rwidget_create(R_WIDGET_HBOX));
-    Rslot_set_padding(row_box, 16, 12, 16, 24);
+    Rslot_set_padding(row_box, 16, 24, 16, 24);
     const auto list = Rwidget_add_child(row_box, Rwidget_create(R_WIDGET_VBOX));
     Rwidget_set_max_size(list, 860, -1);
     Rslot_set_fill(list, 1);
@@ -764,26 +830,32 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
     // The conversation: the live chat's own messages, saved ones, or those of a run working in the
     // background with its answers so far.
     std::vector<ThreadMessage> messages;
-    std::string agent = "orchestrator", harness = "Claude Code";
+    std::string agent = "orchestrator";
+    Harness harness = Harness::ClaudeCode;
     const DetachedRun* run = encore_run(thread);
     if (thread == current_thread_id_) {
         messages = thread_messages_;
-        if (saw_delta_ && !current_text_.empty()) messages.push_back({"ORCHESTRATOR", current_text_, false});
+        if (saw_delta_ && !reaction_open_ && !current_text_.empty()) messages.push_back({"ORCHESTRATOR", current_text_, false});
         agent = lead_agent_;
-        harness = harness_name();
+        harness = harness_;
     } else if (run) {
         messages = run->messages;
         auto digest = digest_run(run->events);
+        if (!digest.reaction.empty()) {
+            for (auto it = messages.rbegin(); it != messages.rend(); ++it) {
+                if (it->user) { it->reaction = digest.reaction; break; }
+            }
+        }
         for (auto& message : digest.messages) {
             split_team_note(message.text);
             messages.push_back(std::move(message));
         }
         if (!run->agent.empty()) agent = run->agent;
-        harness = harness_label(run->harness);
+        harness = run->harness;
     } else if (const auto* saved = thread_store_.find(thread)) {
         messages = saved->messages;
         if (!saved->agent.empty()) agent = saved->agent;
-        harness = harness_label(saved->harness);
+        harness = saved->harness;
     }
     // Cards as add_message draws them, and each run's close as render_run_close draws it.
     std::string previous_role;
@@ -798,7 +870,9 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
         const auto card = Rwidget_add_child(list, Rwidget_create(R_WIDGET_BORDER));
         Rwidget_set_user_handle(card, reinterpret_cast<void*>(user ? 1 : 0));
         Rborder_set_padding(card, user ? 12 : 4, user ? 12 : 0, user ? 12 : 4, user ? 12 : 0);
-        const auto inner = Rwidget_add_child(card, Rwidget_create(R_WIDGET_VBOX));
+        // As in the live chat, a user message holds an Overlay for the agent's reaction.
+        const auto host = user ? Rwidget_add_child(card, Rwidget_create(R_WIDGET_OVERLAY)) : card;
+        const auto inner = Rwidget_add_child(host, Rwidget_create(R_WIDGET_VBOX));
         Rpanel_set_spacing(inner, 8);
         const auto heading = Rwidget_add_child(inner, Rlabel_create(role_heading(message.role, thread_agent(thread)).c_str()));
         Rlabel_set_text_size(heading, 12);
@@ -807,6 +881,7 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
         Rlabel_set_text_size(body, 14);
         Rlabel_set_markdown(body, R_TRUE);
         Rlabel_set_wrap(body, R_TRUE);
+        Rlabel_set_code_copy(body, R_TRUE);
         // The lead's answer carries Copy under it unless its run's close follows (it moves there).
         bool closed = false;
         for (size_t next = i + 1; next < messages.size(); ++next) {
@@ -832,12 +907,14 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
             if (Rtexture_is_valid(copy_icon_)) Rimage_set_texture(glyph, copy_icon_);
         }
         apply_message_style(card, user);
+        if (user && !message.reaction.empty()) make_reaction_badge(host, message.reaction, thread_agent(thread), false);
         previous_role = user ? std::string() : message.role;
         if (!user) preview.answer = body;
     }
     if (messages.empty()) {
         const auto empty = Rwidget_add_child(list, Rlabel_create("No messages yet · click to write the first one"));
         Rwidget_set_class(empty, "muted");
+        Rlabel_set_wrap(empty, R_TRUE);
         Rlabel_set_text_size(empty, 14);
     }
     if (run && !run->finished && thread != current_thread_id_) {
@@ -858,20 +935,20 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
     // The composer as it looks in the live chat; one click and the place is live, its composer focused.
     // The composer, drawn to the live one's measures (composer.row and composer.shell in main.xml:
     // 12 inside, a 40 text line, 4, a 30 row of controls), so focusing a place moves nothing.
-    // composer.row: below the queue row's 8, centred in the same 860 column as the transcript.
-    // queue.row keeps 8 under it even while its bar is hidden; the live line sits below that, so
+    // composer.row: below the queue row's 8, centred in the same 860 column as the transcript, 16
+    // above the place's bottom edge. queue.row keeps 8 under it even while its bar is hidden, so
     // this one does too, or the conversation above would be 8 taller here and jump on focus.
-    const auto dock_line = Rwidget_add_child(box, Rwidget_create(R_WIDGET_SEPARATOR));
-    Rwidget_set_accessible_hidden(dock_line, R_TRUE);
-    Rslot_set_padding(dock_line, 0, 8, 0, 0);
+    // The same floating composer as every other place (Chat, Missions, Compare…), not a docked one.
+    const auto queue_gap = Rwidget_add_child(box, Rwidget_create(R_WIDGET_SPACER));
+    Rwidget_set_size(queue_gap, -1.0f, 8.0f);
     const auto composer_row = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
-    Rslot_set_padding(composer_row, 0, 0, 0, 0);
+    Rslot_set_padding(composer_row, 24, 0, 24, 16);
     preview.composer_row = composer_row;
     const auto composer = Rwidget_add_child(composer_row, Rwidget_create(R_WIDGET_BORDER));
     Rslot_set_fill(composer, 1);
-    Rborder_set_padding(composer, 24, 10, 24, 12);
-    // Docked as the live one is in a place (dock_composer): flat on the place, under the line.
-    dock_composer(composer, R_INVALID_ID, true);
+    Rwidget_set_max_size(composer, 860.0f, -1.0f);
+    Rborder_set_padding(composer, 12, 12, 12, 12);
+    dock_composer(composer, R_INVALID_ID, false);
     const bool glass = (theme_index_ >= 14 && theme_index_ <= 18) || theme_index_ == 21;
     Rwidget_set_opacity(composer, glass ? 0.82f : 1.0f);
     Rwidget_set_tooltip(composer, ("Write here (Alt+" + std::to_string(slot + 1) + ")").c_str());
@@ -883,24 +960,40 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
     Rwidget_set_size(editor, -1.0f, 40.0f);
     Rtext_editor_set_read_only(editor, R_TRUE);
     Rtext_editor_set_placeholder(editor, run && !run->finished && thread != current_thread_id_
-        ? "Write a follow-up · Enter queues it until this run finishes" : "Describe a task · @ for files");
+        ? "Write a follow-up · Enter queues it until this run finishes"
+        : harness == Harness::KimiCode ? "Describe a task · @ files · / skills · paste an image" : "Describe a task · @ files · paste an image");
     Rwidget_set_hit_testable(editor, R_FALSE);
     const auto controls = Rwidget_add_child(lines, Rwidget_create(R_WIDGET_HBOX));
     Rpanel_set_spacing(controls, 2);
-    const auto chip = [&](const std::string& text, bool quiet) {
+    preview.harness = harness;
+    const auto chip = [&](const std::string& text, bool quiet, bool mark) {
         const auto button = Rwidget_add_child(controls, Rwidget_create(R_WIDGET_BUTTON));
         Rbutton_set_style(button, R_BUTTON_FLAT);
         Rwidget_set_class(button, "header-action");
         Rwidget_set_size(button, -1.0f, 32.0f);
         Rslot_set_valign(button, R_VALIGN_CENTER);
         Rwidget_set_hit_testable(button, R_FALSE);
-        Rlabel_set_text(make_chip(button, quiet), text.c_str());
+        const auto label = make_chip(button, quiet);
+        Rlabel_set_text(label, text.c_str());
+        // The run setup chip leads with the harness's mark, as refresh_run_setup_summary draws it.
+        if (!mark) return;
+        preview.setup = label;
+        const auto image = Rwidget_create(R_WIDGET_IMAGE);
+        Rwidget_set_size(image, 14.0f, 14.0f);
+        Rwidget_set_hit_testable(image, R_FALSE);
+        Rwidget_set_accessible_hidden(image, R_TRUE);
+        Rslot_set_valign(image, R_VALIGN_CENTER);
+        Rwidget_insert_child(Rwidget_get_parent(label), image, 0);
+        if (const auto texture = harness_mark(harness); Rtexture_is_valid(texture)) {
+            Rimage_set_texture(image, texture);
+            Rimage_set_tint_text(image, harness == Harness::Copilot ? R_TRUE : R_FALSE);
+        }
     };
-    chip(agent, false);
-    chip(harness, true);
+    chip(agent.empty() ? std::string("orchestrator") : agent, false, false);
+    chip(run_setup_summary(harness), true, true);
     const auto gap = Rwidget_add_child(controls, Rwidget_create(R_WIDGET_SPACER));
     Rslot_set_fill(gap, 1);
-    const auto icon_button = [&](const char* icon, const char* style, float right, float size) {
+    const auto icon_button = [&](const char* icon, const char* style, float right, float size) -> Rid {
         const auto holder = Rwidget_add_child(controls, Rwidget_create(R_WIDGET_OVERLAY));
         Rwidget_set_size(holder, 32.0f, 32.0f);
         Rslot_set_padding(holder, 0, 0, right, 0);
@@ -919,8 +1012,11 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
         Rslot_set_halign(image, R_HALIGN_CENTER);
         Rslot_set_valign(image, R_VALIGN_CENTER);
         if (const auto texture = icon_texture(icon); Rtexture_is_valid(texture)) Rimage_set_texture(image, texture);
+        return holder;
     };
-    icon_button("recall", nullptr, 4.0f, 17.0f);
+    const auto recall = icon_button("recall", nullptr, 4.0f, 17.0f);
+    // As narrow as the live composer, and fitted the same way.
+    fit_row(controls, {{preview.setup}, {recall}});
     icon_button("send", "send-button", 0.0f, 16.0f);
     // A click anywhere in the place focuses it; a chat dropped on it is stacked there.
     Rwidget_set_event_callback(frame, [](Rid widget, const REvent* event, void* user) -> int {
@@ -1005,8 +1101,9 @@ void App::encore_layout(bool rebuild) {
     // whole lower half (encore_set_cell), so no quarter is left empty and none is a thin column.
     encore_cells_ = cells;
     const auto cell = [&](int index, int& column, int& row) {
-        column = cells >= 3 ? index % 2 : index;
-        row = cells >= 3 ? index / 2 : 0;
+        // In a tall window (taller than wide) two places stack, one above the other.
+        column = cells >= 3 ? index % 2 : encore_portrait_ ? 0 : index;
+        row = cells >= 3 ? index / 2 : encore_portrait_ ? index : 0;
     };
 
     // Places that still show the same chat are kept as they are and only moved; a place that must be
@@ -1040,7 +1137,8 @@ void App::encore_layout(bool rebuild) {
     Rslot_set_padding(grid, on || ghost ? 6 : 0, on || ghost ? 6 : 0, on || ghost ? 6 : 0, on || ghost ? 6 : 0);
     Rwidget_set_visibility(id("encore.header.band"), on ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("encore.header.line"), on ? R_VISIBLE : R_COLLAPSED);
-    dock_composer(id("composer.shell"), id("composer.dock.line"), on);
+    // Places keep the floating composer every other view has (it was docked flat under a line).
+    dock_composer(id("composer.shell"), id("composer.dock.line"), false);
     reading_pane_width_ = 0.0f;  // the live chat's margins follow at the next frame
     if (!on) {
         for (auto& [thread, old] : replace) if (Rwidget_is_valid(old)) Rwidget_destroy(old);
@@ -1049,7 +1147,8 @@ void App::encore_layout(bool rebuild) {
         encore_set_cell(frame, 0, 0);
         if (ghost) {
             style_encore_frame(frame, true);
-            build_encore_ghost(1, 0, true);
+            if (encore_portrait_) build_encore_ghost(0, 1, true);
+            else build_encore_ghost(1, 0, true);
         } else {
             Rborder_set_background(frame, 0, 0, 0, 0);
             Rborder_set_outline(frame, 0, 0, 0, 0, 0);
@@ -1139,8 +1238,8 @@ void App::pump_encore() {
             Rwidget_get_rect(preview.scroll, &x, &y, &width, &height);
             if (width > 0.0f) {
                 const float side = std::max(24.0f, (width - 860.0f) / 2.0f);
-                Rslot_set_padding(preview.row, side, 12.0f, side, 24.0f);
-                Rborder_set_padding(Rwidget_get_child(preview.composer_row, 0), side, 10.0f, side, 12.0f);
+                Rslot_set_padding(preview.row, side, 24.0f, side, 24.0f);
+                Rslot_set_padding(preview.composer_row, side, 0.0f, side, 16.0f);
             }
             encore_scroll_to(preview.scroll, preview.offset);
             if (--preview.settle == 0) {
@@ -1241,6 +1340,7 @@ bool App::encore_busy() const {
 
 // The Encore section of the sidebar: each group, the active one opened on its places.
 void App::refresh_encore_sidebar() {
+    threads_dirty_ = true;   // Recent chats leaves out the chats Endurance holds
     const auto section = id("encore.groups");
     const auto rows = id("encore.groups.rows");
     if (!Rwidget_is_valid(rows)) return;

@@ -474,7 +474,7 @@ bool App::create() {
     session_.load();
     load_profile();
     static const char* actions[] = {
-        "run.send", "composer.submit", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
+        "run.send", "composer.submit", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.new.outside", "selection.copy", "selection.quote", "selection.new", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
         "wiki.new", "wiki.open", "wiki.save", "proposal.open", "proposal.accept",
         "proposal.discard", "checkpoint.review", "checkpoint.history_changed", "checkpoint.file_changed", "checkpoint.open", "checkpoint.restore", "checkpoint.restore_hunk",
         "verification.open", "verification.open_diagnostic", "verification.rerun", "verification.watch",
@@ -495,7 +495,7 @@ bool App::create() {
         "theme.edmunds", "theme.edmunds.dark", "theme.edmunds.glass", "theme.gargantua", "theme.gargantua.light", "theme.gargantua.glass",
         "theme.browser", "theme.gallery.close", "theme.gallery.previous", "theme.gallery.next",
         "theme.gallery.dark", "theme.gallery.light", "theme.gallery.glass", "memory.open", "memory.fit", "memory.forget", "splash.skip", "splash.sound",
-        "tesseract.open", "tesseract.export", "tesseract.fit", "tesseract.zoom.in", "tesseract.zoom.out", "tesseract.zoom.reset", "tesseract.selection.clear",
+        "tesseract.open", "tesseract.export", "tesseract.fit", "tesseract.zoom.in", "tesseract.zoom.out", "tesseract.zoom.reset", "tesseract.selection.clear", "composer.quote.clear",
         "endurance.open", "endurance.yaml.show", "endurance.step.first", "endurance.workflow", "endurance.new", "endurance.duplicate", "endurance.validate", "endurance.run", "endurance.view",
         "endurance.recurrence.toggle", "endurance.schedule.enabled", "endurance.schedule.frequency", "endurance.schedule.save",
         "endurance.graph.fit", "endurance.graph.layout", "endurance.step.add", "endurance.step.duplicate", "endurance.step.delete", "endurance.step.changed",
@@ -610,6 +610,16 @@ bool App::create() {
     lead_agent_label_ = make_chip(id("lead.agent"), false);
     run_setup_summary_ = make_chip(id("run.setup.toggle"), true);
     setup_composers();
+    // A narrow window: the header's actions keep their glyphs and drop their words, then the
+    // chat's title goes; the composer's setup chip keeps its harness mark, then Recall goes; a
+    // flight strip drops the action, then the clock.
+    fit_row(id("app.header"), {{id("encore.toggle.label"), id("header.new.label"), id("header.activity.label")}, {id("run.title")}});
+    fit_row(id("composer.controls"), {{run_setup_summary_}, {Rwidget_get_parent(id("recall.open"))}});
+    for (const char* prefix : {"composer", "tesseract", "endurance"}) {
+        const std::string name = prefix;
+        fit_row(Rwidget_get_parent(id((name + ".strip.state").c_str())), {{id((name + ".strip.action").c_str())}, {id((name + ".strip.time").c_str())}},
+                id((name + ".strip").c_str()));
+    }
     Rtext_input_set_committed_callback(id("tesseract.inline.editor"), [](Rid, const char*, void* user) {
         static_cast<App*>(user)->finish_tesseract_text_edit(true);
     }, this);
@@ -1229,6 +1239,8 @@ std::vector<App::ImageAttachment> App::sent_images(bool tesseract, const std::st
 
 void App::clear_transcript() {
     Rwidget_clear_children(id("transcript"));
+    reaction_hosts_.clear();
+    clear_quote();   // a quote belongs to the chat it was taken from
     rail_entries_.clear();
     rail_dirty_ = true;
     hover_actions_.clear();
@@ -2278,7 +2290,7 @@ void App::refresh_threads() {
     Rwidget_clear_children(list);
     // The heading is shared with Agents and Notes; it only names chats while chats are shown.
     if (active_view(id("left.tabs")) == 0) Rlabel_set_text(id("threads.section"), show_archived_ ? "Archived chats" : "Recent chats");
-    Rbutton_set_text(id("threads.view"), show_archived_ ? "Active" : "Archived");
+    Rlabel_set_text(id("threads.view.label"), show_archived_ ? "Active" : "Archived");
     Rwidget_set_tooltip(id("threads.view"), show_archived_ ? "Show active conversations" : "Show archived conversations");
     const bool busy = lead_process_->running() || wiki_process_->running();
     const auto handle = [&](size_t row) { return reinterpret_cast<void*>(static_cast<std::uintptr_t>(row)); };
@@ -2287,6 +2299,8 @@ void App::refresh_threads() {
     thread_row_widgets_.clear();
     for (const auto& thread : thread_store_.threads()) {
         if (thread.archived != show_archived_) continue;
+        // Chats in Endurance live there (its section lists them), not in Recent chats.
+        if (in_endurance(thread.id)) continue;
         if (!query.empty() && lowercase(thread.title).find(query) == std::string::npos) continue;
         const auto row = thread_rows_.size();
         thread_rows_.push_back(thread.id);
@@ -2422,7 +2436,8 @@ void App::refresh_threads() {
         }
     }
     const bool empty = thread_rows_.empty();
-    const auto empty_text = !query.empty() ? "No matching chats" : show_archived_ ? "No archived chats" : "No chats yet";
+    const auto empty_text = !query.empty() ? "No matching chats" : show_archived_ ? "No archived chats"
+        : encore_.on ? "No chats outside Endurance · New starts one" : "No chats yet";
     Rlabel_set_text(id("threads.empty"), empty_text);
     Rwidget_set_visibility(id("threads.empty"), empty ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("threads"), empty ? R_COLLAPSED : R_VISIBLE);
@@ -2692,9 +2707,14 @@ void App::save_thread() {
 }
 
 void App::new_thread() {
+    // A run in the chat being left keeps working in the background, as when switching chats.
     if (lead_process_->running() || wiki_process_->running()) {
-        set_status("Finish the current run before starting a new chat");
-        return;
+        if (!active_mission_id_.empty()) {
+            set_status("This chat is working in an isolated task · finish it before starting a new chat");
+            return;
+        }
+        save_thread();
+        detach_run(true);
     }
     save_thread();
     current_thread_id_.clear();
@@ -3171,6 +3191,7 @@ void App::select_theme(int index) {
         if (Rwidget_get_type(card) != R_WIDGET_BORDER) continue;
         apply_message_style(card, tag != nullptr);
     }
+    refresh_reactions();
     // Danger is copied from the theme when it is set; copy it again from the new one.
     set_label_danger(id("run.state"), error_role(run_state_.c_str()));
     set_label_danger(activity_failed_label_, true);
@@ -3346,20 +3367,38 @@ void App::refresh_harness_marks() {
     apply(id("settings.harness.mark"), setting == 1 ? Harness::KimiCode : setting == 2 ? Harness::Copilot : Harness::ClaudeCode);
 }
 
-void App::refresh_run_setup_summary() {
-    const auto chosen = [&](const char* name) -> std::string {
-        const int index = Rcombo_box_get_selected(id(name));
-        const char* text = index > 0 ? Rcombo_box_get_item_text(id(name), index) : nullptr;
-        std::string label = text ? text : "";
+// The run setup chip's words for a harness, from the stored choices: a side-by-side place whose
+// chat uses another harness says that harness's model and effort, as its chip would when live.
+std::string App::run_setup_summary(Harness harness) const {
+    const auto& data = profile_store_.data;
+    const std::string model = harness == Harness::Copilot ? data.copilot_model
+        : harness == Harness::KimiCode ? data.kimi_model : data.claude_model;
+    const std::string effort = harness == Harness::Copilot ? std::string()
+        : harness == Harness::KimiCode ? data.kimi_effort : data.claude_effort;
+    const auto label_of = [](const std::vector<std::string>& values, const std::vector<std::string>& labels,
+                             const std::string& value) -> std::string {
+        const auto at = std::find(values.begin(), values.end(), value);
+        const auto index = at == values.end() ? 0 : static_cast<size_t>(std::distance(values.begin(), at));
+        if (index == 0 || index >= labels.size()) return {};
+        std::string label = labels[index];
         // "K3.1 Pro Highspeed · 2x usage": the note after the name belongs to the list, not here.
         if (const auto note = label.find(" \xC2\xB7 "); note != std::string::npos) label.erase(note);
         return label;
     };
-    std::string summary = chosen("model.select");
-    if (summary.empty()) summary = harness_name();
-    if (const auto effort = chosen("effort.select"); !effort.empty()) summary += " \xC2\xB7 " + effort;
+    std::string summary = label_of(harness_models(harness), harness_model_labels(harness), model);
+    if (summary.empty()) summary = harness_label(harness);
+    if (const auto chosen = label_of(harness_efforts(harness), harness_effort_labels(harness), effort); !chosen.empty())
+        summary += " \xC2\xB7 " + chosen;
     if (run_mode_ != RunMode::Build) summary += run_mode_ == RunMode::Ask ? " \xC2\xB7 Ask" : " \xC2\xB7 Review";
+    return summary;
+}
+
+void App::refresh_run_setup_summary() {
+    const std::string summary = run_setup_summary(harness_);
     Rlabel_set_text(run_setup_summary_, summary.c_str());
+    // Side-by-side places keep their drawing while only moved, so their chips follow here.
+    for (const auto& preview : encore_previews_)
+        if (Rwidget_is_valid(preview.setup)) Rlabel_set_text(preview.setup, run_setup_summary(preview.harness).c_str());
     Rwidget_set_accessible_name(id("run.setup.toggle"), ("Run setup: " + summary).c_str());
     // The harness's mark leads the chip, before the model or harness name.
     if (!Rwidget_is_valid(run_setup_mark_) && Rwidget_is_valid(run_setup_summary_)) {
@@ -3863,6 +3902,7 @@ void App::refresh_navigation() {
     Rwidget_set_visibility(id("navigation.search.row"), chats_visible && has_chats_ ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("navigation.list.header"), chats_visible ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("threads.view"), chats_visible && has_chats_ ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("threads.new"), chats_visible ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("agents.new"), R_COLLAPSED);
     Rwidget_set_visibility(id("notes.new"), R_COLLAPSED);
     Rlabel_set_text(id("threads.section"), show_archived_ ? "Archived chats" : "Recent chats");
@@ -3981,8 +4021,11 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
     auto card = Rwidget_create(R_WIDGET_BORDER);
     Rwidget_set_user_handle(card, reinterpret_cast<void*>(user ? 1 : 0));
     Rborder_set_padding(card, user ? 12 : 4, user ? 12 : 0, user ? 12 : 4, user ? 12 : 0);
-    auto box = Rwidget_add_child(card, Rwidget_create(R_WIDGET_VBOX));
+    // A user message's content sits in an Overlay so the agent's reaction can hang on its corner.
+    const auto host = user ? Rwidget_add_child(card, Rwidget_create(R_WIDGET_OVERLAY)) : card;
+    auto box = Rwidget_add_child(host, Rwidget_create(R_WIDGET_VBOX));
     Rpanel_set_spacing(box, 8);
+    if (user && index != static_cast<size_t>(-1)) reaction_hosts_[index] = host;
     // Consecutive lead messages from the same role share one heading.
     bool repeated_role = false;
     if (!user) {
@@ -4008,6 +4051,11 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
     Rlabel_set_markdown(body, R_TRUE);
     Rlabel_set_link_callback(body, wiki_link, this);
     Rlabel_set_wrap(body, R_TRUE);
+    // Your messages and the lead's answers can be selected, so Quote can take part of one.
+    if (user || role == "ORCHESTRATOR") {
+        Rlabel_set_selectable(body, R_TRUE);
+        Rlabel_set_code_copy(body, R_TRUE);   // a Copy in the corner of each code block, on hover
+    }
     // Transcript labels cannot be selected, so lead answers carry a small Copy action that puts the
     // whole message (as Markdown, code blocks included) on the clipboard.
     // It is the familiar copy glyph in a 26px flat button, quiet until hovered, whose glyph lines up
@@ -4092,7 +4140,10 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
     }
     Rwidget_set_transition(card, R_TRANSITION_FADE, 0.0f);
     Rwidget_add_child(id("transcript"), card);
-    if (user && index != static_cast<size_t>(-1)) add_user_message_footer(index);
+    if (user && index != static_cast<size_t>(-1)) {
+        add_user_message_footer(index);
+        if (index < thread_messages_.size() && !thread_messages_[index].reaction.empty()) show_reaction(index, false);
+    }
     // The rail marks what was said: your messages and the lead's answers, not errors or notes.
     if (user || role == "ORCHESTRATOR") note_rail_message(card, body, user);
     // What the person sends always shows; anything else only follows a reader who is at the end.
@@ -4101,6 +4152,15 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
 }
 
 void App::show_pending(const std::string& role, const std::string& text) {
+    // Starting, connected and thinking are the run's state: the composer's flight strip says it
+    // (the run is said once). Only a failure to start is a message in the transcript.
+    if (role != "START ERROR") {
+        dismiss_pending();
+        if (role == "THINKING") set_current_action("Thinking");
+        else if (role == "CONNECTED") set_current_action("Connected · waiting for the agent");
+        else set_current_action(std::string("Starting ") + harness_name());
+        return;
+    }
     if (!Rwidget_is_valid(pending_message_)) {
         pending_message_ = add_message(role, text);
         return;
@@ -4133,7 +4193,8 @@ void App::apply_message_style(Rid card, bool user) {
     Rborder_set_corner_radius(card, user ? 10 : 0, user ? 10 : 0, user ? 10 : 0, user ? 10 : 0);
     Rwidget_set_max_size(card, user ? 680 : -1, -1);
     Rslot_set_halign(card, user ? R_HALIGN_RIGHT : R_HALIGN_FILL);
-    const auto box = Rwidget_get_child(card, 0);
+    auto box = Rwidget_get_child(card, 0);
+    if (Rwidget_is_valid(box) && Rwidget_get_type(box) == R_WIDGET_OVERLAY) box = Rwidget_get_child(box, 0);
     if (Rwidget_is_valid(box)) {
         // A message without a heading (Remote's own messages) starts with its body: that keeps the text colour.
         const auto heading = Rwidget_get_child_count(box) > 1 ? Rwidget_get_child(box, 0) : R_INVALID_ID;
@@ -4291,8 +4352,8 @@ void App::reveal_streaming_copy() {
 void App::update_activity_summary(const std::string& current) {
     if (!Rwidget_is_valid(activity_expander_)) return;
     const auto steps = std::to_string(activity_count_) + (activity_count_ == 1 ? " step" : " steps");
-    // While the lead works, the mission chatter line under the transcript names the current action.
-    const auto title = current.empty() || lead_process_->running() ? "Working · " + steps : "Working · " + current;
+    // While the lead works, the composer's flight strip says what it does now: the group only counts.
+    const auto title = current.empty() || lead_process_->running() ? steps : current;
     Rexpander_set_title(activity_expander_, title.c_str());
 }
 
@@ -4379,8 +4440,10 @@ std::string trimmed(std::string text) {
 void count_turn_diff(const std::string& diff, int& added, int& removed) {
     std::istringstream lines(diff);
     std::string line;
+    bool body = false;   // the file's --- and +++ lines come before its first hunk
     while (std::getline(lines, line)) {
-        if (line.rfind("+++", 0) == 0 || line.rfind("---", 0) == 0) continue;
+        if (line.rfind("@@", 0) == 0) { body = true; continue; }
+        if (!body) continue;
         if (!line.empty() && line.front() == '+') ++added;
         else if (!line.empty() && line.front() == '-') ++removed;
     }
@@ -4758,6 +4821,8 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
         small_label(chip, "", 11, "muted");
         *slot = chip;
     }
+    // In a narrow place the token figures go first, then the cost, then the time and steps.
+    fit_row(row, {{widgets.input, widgets.output, widgets.cache}, {widgets.cost}, {widgets.figures}});
     if (latest) {
         // Without a changes card (a legacy turn), the changes are still one click away.
         // Reviewing is optional: a quiet item of the footer (flat, 12px, the figures' opacity, its
@@ -5161,24 +5226,115 @@ void App::fork_thread_at(size_t index) {
 }
 
 void App::quote_turn(size_t index) {
-    quote_text(turn_answer(index), "Quoted in the composer");
+    if (quote_selection()) return;
+    quote_text(turn_answer(index), lead_agent_.empty() ? std::string("Lead") : lead_agent_, "Quoted in the composer");
 }
 
-void App::quote_text(std::string answer, const char* what) {
-    if (answer.empty()) return;
-    if (answer.size() > 1200) answer = answer.substr(0, 1200) + "…";
-    std::string quoted;
-    std::istringstream lines(answer);
-    std::string line;
-    while (std::getline(lines, line)) quoted += "> " + line + "\n";
-    const auto composer = id("composer");
-    std::string text = Rtext_editor_get_text(composer) ? Rtext_editor_get_text(composer) : "";
-    text = trimmed(text);
-    text = (text.empty() ? "" : text + "\n\n") + quoted + "\n";
-    Rtext_editor_set_text(composer, text.c_str());
+// The floating bar over words selected in a message: Copy, Quote, New chat from here. It appears
+// where the pointer let go of the selection, above it, and goes when the selection does (unless
+// the pointer is on the bar: a click there clears the selection before the button is pressed).
+void App::refresh_selection_bar() {
+    const auto bar = id("selection.bar");
+    const bool shown = Rwidget_get_visibility(bar) == R_VISIBLE;
+    const char* selected = nullptr;
+    bool user = false;
+    if (active_view(id("center.tabs")) == 0) {
+        for (const auto& entry : rail_entries_) {
+            if (!Rwidget_is_valid(entry.body)) continue;
+            const char* text = Rlabel_get_selected_text(entry.body);
+            if (text && *text) { selected = text; user = entry.user; break; }
+        }
+    }
+    float mx = 0.0f, my = 0.0f, bx = 0.0f, by = 0.0f, bw = 0.0f, bh = 0.0f;
+    Rwindow_get_mouse_position(window_, &mx, &my);
+    Rwidget_get_rect(bar, &bx, &by, &bw, &bh);
+    const bool on_bar = shown && mx >= bx && my >= by && mx < bx + bw && my < by + bh;
+    const bool pressed = Rwindow_is_mouse_button_down(window_, R_MOUSE_LEFT);
+    if (!selected) {
+        if (shown && !on_bar && !pressed) Rwidget_set_visibility(bar, R_COLLAPSED);
+        return;
+    }
+    if (pressed) return;   // still selecting
+    if (shown && selection_bar_text_ == selected) return;
+    selection_bar_text_ = selected;
+    selection_bar_user_ = user;
+    float ox = 0.0f, oy = 0.0f, ow = 0.0f, oh = 0.0f;
+    Rwidget_get_rect(id("transcript.overlay"), &ox, &oy, &ow, &oh);
+    const float width = bw > 0.0f ? bw : 330.0f;
+    const float left = std::clamp(mx - ox - width / 2.0f, 8.0f, std::max(8.0f, ow - width - 8.0f));
+    const float top = my - oy - 52.0f >= 4.0f ? my - oy - 52.0f : my - oy + 18.0f;
+    Rslot_set_padding(bar, left, top, 0.0f, 0.0f);
+    Rwidget_set_visibility(bar, R_VISIBLE);
+}
+
+void App::selection_action(int action) {
+    Rwidget_set_visibility(id("selection.bar"), R_COLLAPSED);
+    const auto text = selection_bar_text_;
+    if (text.empty()) return;
+    const auto who = selection_bar_user_ ? std::string("You") : lead_agent_.empty() ? std::string("Lead") : lead_agent_;
+    if (action == 0) {
+        Rclipboard_set_text(text.c_str());
+        set_status("The selected words are copied");
+    } else if (action == 1) {
+        quote_text(text, who, "The selected words are quoted in the composer");
+    } else {
+        // A new chat beside this one (a new place in Endurance), its composer quoting the words.
+        // (In Endurance the new place opens over a few frames: the quote waits for it.)
+        if (encore_.on) encore_new_chat();
+        else new_thread();
+        pending_quote_ = {text, who};
+    }
+    selection_bar_text_.clear();
+}
+
+// Text selected in a message a moment ago: Quote takes just that part. The click on Quote clears
+// the selection before Quote runs, so the last selection seen is kept for a second and a half.
+void App::note_quote_selection() {
+    for (const auto& entry : rail_entries_) {
+        if (!Rwidget_is_valid(entry.body)) continue;
+        const char* selected = Rlabel_get_selected_text(entry.body);
+        if (!selected || !*selected) continue;
+        quote_selection_ = selected;
+        quote_selection_user_ = entry.user;
+        quote_selection_at_ = std::chrono::steady_clock::now();
+        return;
+    }
+}
+
+bool App::quote_selection() {
+    if (quote_selection_.empty() || std::chrono::steady_clock::now() - quote_selection_at_ > std::chrono::milliseconds(1500)) return false;
+    const auto text = std::move(quote_selection_);
+    quote_selection_.clear();
+    quote_text(text, quote_selection_user_ ? std::string("You") : lead_agent_.empty() ? std::string("Lead") : lead_agent_,
+               "The selected words are quoted in the composer");
+    return true;
+}
+
+// Quote puts the message on the composer as a cargo chip (who, then its first words) instead of
+// pasting it into the editor: the words stay yours, and the quote is set before them as a Markdown
+// quote only when the prompt is sent. One quote at a time; a new one replaces it.
+void App::quote_text(std::string text, const std::string& who, const char* what) {
+    if (trimmed(text).empty()) return;
+    quoted_text_ = std::move(text);
+    quoted_who_ = who;
+    std::string first = trimmed(quoted_text_);
+    for (auto& c : first) if (c == '\n' || c == '\r' || c == '\t') c = ' ';
+    first.erase(std::remove_if(first.begin(), first.end(), [](char c) { return c == '*' || c == '`' || c == '#'; }), first.end());
+    if (first.size() > 120) first = first.substr(0, 120) + "…";
+    Rlabel_set_text(id("composer.quote.who"), who.c_str());
+    Rlabel_set_text(id("composer.quote.text"), first.c_str());
+    quote_text_width_ = -1.0f;   // refresh_composers fits it to the room
+    Rwidget_set_tooltip(id("composer.quote.chip"), shortened(quoted_text_, 600).c_str());
+    Rwidget_set_visibility(id("composer.quote"), R_VISIBLE);
     set_active_view(id("center.tabs"), 0);
-    Rwidget_focus(composer);
+    Rwidget_focus(id("composer"));
     set_status(what);
+}
+
+void App::clear_quote() {
+    quoted_text_.clear();
+    quoted_who_.clear();
+    Rwidget_set_visibility(id("composer.quote"), R_COLLAPSED);
 }
 
 // Under one of your messages, at its right edge like the bubble: Copy, Fork a new chat from the end
@@ -5216,7 +5372,8 @@ void App::add_user_message_footer(size_t index) {
     add_turn_icon_button(row, "quote", "Quote in the composer", index, [](Rid button, void* user) {
         auto& app = *static_cast<App*>(user);
         const auto at = static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button)));
-        if (at < app.thread_messages_.size()) app.quote_text(app.thread_messages_[at].text, "Your message is quoted in the composer");
+        if (app.quote_selection()) return;
+        if (at < app.thread_messages_.size()) app.quote_text(app.thread_messages_[at].text, "You", "Your message is quoted in the composer");
     });
     add_turn_icon_button(row, "recall", "Use this prompt again", index, [](Rid button, void* user) {
         auto& app = *static_cast<App*>(user);
@@ -5491,71 +5648,57 @@ void App::update_run_timer() {
     refresh_tesseract_chrome();
 }
 
-// Mission chatter: one line kept last in the transcript while the lead works. The pulsar blinks its
-// jets on the run timer (four wakeups a second, no animation-rate redraws); reduced motion stills it.
+// Mission chatter: the crew's phrase for the run, said in the composer's flight strip (and the
+// Activity panel's Now card). The transcript keeps no line of its own: the run is said once.
 void App::update_chatter() {
     if (!lead_process_->running()) {
         remove_chatter();
         return;
     }
-    const auto transcript = id("transcript");
-    if (!Rwidget_is_valid(chatter_row_)) {
-        chatter_row_ = Rwidget_add_child(transcript, Rwidget_create(R_WIDGET_HBOX));
-        Rwidget_set_user_handle(chatter_row_, reinterpret_cast<void*>(2));
-        Rpanel_set_spacing(chatter_row_, 8);
-        Rslot_set_padding(chatter_row_, 0, 4, 0, 4);
-        Rwidget_set_hit_testable(chatter_row_, R_FALSE);
-        chatter_glyph_ = Rwidget_add_child(chatter_row_, Rwidget_create(R_WIDGET_IMAGE));
-        Rwidget_set_size(chatter_glyph_, 15.0f, 15.0f);
-        Rwidget_set_accessible_hidden(chatter_glyph_, R_TRUE);
-        Rslot_set_valign(chatter_glyph_, R_VALIGN_CENTER);
-        chatter_verb_ = Rwidget_add_child(chatter_row_, Rlabel_create(""));
-        chatter_detail_ = Rwidget_add_child(chatter_row_, Rlabel_create(""));
-        for (const auto label : {chatter_verb_, chatter_detail_}) {
-            Rlabel_set_font(label, Rfont_get_monospace());
-            Rlabel_set_text_size(label, 14);
-            Rslot_set_valign(label, R_VALIGN_CENTER);
-        }
-        Rwidget_set_class(chatter_detail_, "muted");
-        // In a narrow place (Endurance) the figures end in "…" rather than running past the edge.
-        Rslot_set_fill(chatter_detail_, 1);
-        Rlabel_set_ellipsis(chatter_detail_, R_TRUE);
-        float accent[4];
-        Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ACCENT, &accent[0], &accent[1], &accent[2], &accent[3]);
-        Rlabel_set_color(chatter_verb_, accent[0], accent[1], accent[2], accent[3]);
-        Rimage_set_tint_color(chatter_glyph_, accent[0], accent[1], accent[2], accent[3]);
-        chatter_pulse_ = -1;
-    }
-    // Last in the transcript, under whatever the run added since.
-    const int count = Rwidget_get_child_count(transcript);
-    if (count > 0 && Rwidget_get_child(transcript, count - 1) != chatter_row_) Rwidget_add_child(transcript, chatter_row_);
-
     chatter_.advance(run_elapsed_seconds_, chatter_world(theme_index_));
-    const auto verb = (mission_chatter_ && !chatter_.verb().empty() ? chatter_.verb() : std::string("Working")) + "…";
-    if (verb != Rlabel_get_text(chatter_verb_)) Rlabel_set_text(chatter_verb_, verb.c_str());
-    // The composer's flight strip says what the agent does now and keeps the clock, so the transcript
-    // line keeps only what is its own: the crew's narration and how much has come down so far.
-    std::string detail;
-    if (const auto tokens = chatter_chars_ / 4; tokens > 0) {
-        detail = chatter_detail(0, tokens, "");
-        if (const auto dot = detail.find(" · "); dot != std::string::npos) detail = detail.substr(dot + 3);
+    chatter_phrase_ = (mission_chatter_ && !chatter_.verb().empty() ? chatter_.verb() : std::string("Working")) + "…";
+    if (chatter_phrase_ != Rlabel_get_text(id("activity.now.verb"))) Rlabel_set_text(id("activity.now.verb"), chatter_phrase_.c_str());
+    // Each kind of work has its own sign and its own rhythm, stepped on the run timer (a quarter
+    // second): thinking blinks the pulsar's jets, reading scans slowly, searching sweeps fast, editing
+    // taps, a command flutters like a thruster, delegating sends a double signal, writing transmits
+    // in a ramp. Reduced motion, or chatter off, holds the sign still.
+    struct Rhythm { const char* icon; std::vector<float> steps; };
+    static const Rhythm rhythms[] = {
+        {"activity", {}},                                   // Think: the pulsar, see below
+        {"read", {1.0f, 1.0f, 0.55f, 0.55f}},
+        {"search", {1.0f, 0.5f}},
+        {"edit", {1.0f, 1.0f, 1.0f, 0.4f}},
+        {"run", {1.0f, 0.7f, 0.45f, 0.7f}},
+        {"delegate", {1.0f, 0.45f, 1.0f, 0.45f, 1.0f, 1.0f, 1.0f, 1.0f}},
+        {"write", {0.5f, 0.75f, 1.0f, 0.75f}},
+    };
+    const auto kind = static_cast<size_t>(chatter_.kind());
+    const auto& rhythm = rhythms[kind < std::size(rhythms) ? kind : 0];
+    const bool moving = mission_chatter_ && !Raccessibility_get_reduce_motion();
+    const int tick = static_cast<int>(run_elapsed_seconds_ / 0.25);
+    std::string icon = rhythm.icon;
+    float opacity = 1.0f;
+    if (rhythm.steps.empty()) {
+        if (moving && (tick / 3) % 2) icon = "activity-dim";
+    } else if (moving) {
+        opacity = rhythm.steps[static_cast<size_t>(tick) % rhythm.steps.size()];
     }
-    if (detail != Rlabel_get_text(chatter_detail_)) Rlabel_set_text(chatter_detail_, detail.c_str());
-    // The Activity panel's Now card says the same.
-    if (verb != Rlabel_get_text(id("activity.now.verb"))) Rlabel_set_text(id("activity.now.verb"), verb.c_str());
-    const int pulse = mission_chatter_ && !Raccessibility_get_reduce_motion() ? static_cast<int>(run_elapsed_seconds_ / 0.8) % 2 : 0;
+    const int pulse = static_cast<int>(kind) * 1000 + static_cast<int>(opacity * 100.0f) + (icon == "activity-dim" ? 500 : 0);
     if (pulse != chatter_pulse_) {
         chatter_pulse_ = pulse;
-        if (const auto texture = icon_texture(pulse ? "activity-dim" : "activity"); Rtexture_is_valid(texture)) {
-            Rimage_set_texture(chatter_glyph_, texture);
+        if (const auto texture = icon_texture(icon); Rtexture_is_valid(texture)) {
             Rimage_set_texture(id("activity.now.glyph"), texture);
+            Rimage_set_texture(id("composer.strip.glyph"), texture);
         }
+        Rwidget_set_opacity(id("activity.now.glyph"), opacity);
+        Rwidget_set_opacity(id("composer.strip.glyph"), opacity);
     }
 }
 
 void App::remove_chatter() {
     if (Rwidget_is_valid(chatter_row_)) Rwidget_destroy(chatter_row_);
     chatter_row_ = chatter_glyph_ = chatter_verb_ = chatter_detail_ = R_INVALID_ID;
+    chatter_phrase_.clear();
 }
 
 App::NavPlace App::nav_place() const {
@@ -5957,6 +6100,16 @@ void App::start_run() {
         Rwidget_focus(active_composer);
         return;
     }
+    // A quoted message goes first, as a Markdown quote (at most 1200 characters of it).
+    if (!tesseract && !quoted_text_.empty()) {
+        auto quote = trimmed(quoted_text_);
+        if (quote.size() > 1200) quote = quote.substr(0, 1200) + "…";
+        std::string block;
+        std::istringstream lines(quote);
+        for (std::string line; std::getline(lines, line);) block += "> " + line + "\n";
+        prompt = block + "\n" + prompt;
+        clear_quote();
+    }
     const auto attached = sent_images(tesseract, prompt);
     if (!attached.empty()) {
         // A prompt that is nothing but images still needs a request.
@@ -6060,6 +6213,7 @@ void App::start_run() {
     save_thread();
     run_events_.clear();
     run_message_base_ = thread_messages_.size();
+    reaction_open_ = true;   // the run's first answer may react to the message
     run_transcript_base_ = transcript_text_.size();
     recovery_store_.clear_draft();
     Rtext_editor_set_text(active_composer, "");
@@ -6130,6 +6284,7 @@ void App::start_run() {
         input.knowledge_tool = tool;
         input.knowledge_context = workspace_.knowledge_context(prompt, vector_recall_);
         input.prior_conversation = prior_conversation;
+        input.before_team_note = reaction_prompt();
         options.prompt = compose_run_prompt(input);
     }
     finish_composer_index(true);   // @ mentions in this prompt must resolve against the finished index
@@ -6401,7 +6556,9 @@ void App::handle_lead_event(const ClaudeEvent& event) {
         chatter_.set_kind(ChatterKind::Write);
         chatter_chars_ += event.text.size();
         saw_delta_ = true;
-        Rlabel_set_text(current_message_, current_text_.c_str());
+        // The reaction line is never shown: held back while it may still be one, then taken off.
+        if (reaction_open_ && !reaction_line_pending(current_text_)) take_reaction(current_text_);
+        Rlabel_set_text(current_message_, reaction_open_ ? "" : current_text_.c_str());
         set_current_action("Writing the response");
         follow_transcript(false);
         break;
@@ -6410,6 +6567,7 @@ void App::handle_lead_event(const ClaudeEvent& event) {
         if (!event.parent_tool_id.empty()) break;
     {
         auto answer = event.text;
+        take_reaction(answer);
         if (auto note = take_team_note(answer); !note.empty()) run_team_note_ = note;
         if (saw_delta_ && current_message_ != R_INVALID_ID) {
             Rlabel_set_text(current_message_, answer.c_str());
@@ -6459,6 +6617,11 @@ void App::handle_lead_event(const ClaudeEvent& event) {
         update_run_usage(&event);
         dismiss_pending();
         if (saw_delta_ && current_message_ != R_INVALID_ID) {
+            // (an answer that was only its reaction line ends here)
+            if (reaction_open_) {
+                take_reaction(current_text_);
+                Rlabel_set_text(current_message_, current_text_.c_str());
+            }
             if (auto note = turns::answer(thread_messages_, transcript_text_, current_text_); !note.empty()) {
                 run_team_note_ = note;
                 current_text_ = thread_messages_.back().text;
@@ -6469,6 +6632,7 @@ void App::handle_lead_event(const ClaudeEvent& event) {
             current_text_.clear();
             saw_delta_ = false;
         }
+        reaction_open_ = false;
         save_thread();
         run_changed_files_ = 0;
         finish_checkpoint(event.is_error ? "error" : "complete");
@@ -6707,6 +6871,27 @@ void App::pump() {
     refresh_composers();
     refresh_chat_rail();
     refresh_hover_actions();
+    refresh_reaction_tip();
+    refresh_fit_rows();
+    // Endurance lays two places out along the long side of the room: beside each other in a wide
+    // window, one above the other in a tall one (with a margin, so a square-ish room does not flip back and forth).
+    {
+        float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+        Rwidget_get_rect(id("encore.grid"), &x, &y, &w, &h);
+        if (w > 0.0f && h > 0.0f) {
+            const bool portrait = encore_portrait_ ? h > w * 0.9f : h > w * 1.1f;
+            if (portrait != encore_portrait_) {
+                encore_portrait_ = portrait;
+                if (encore_.on || encore_dragging_) encore_layout();
+            }
+        }
+    }
+    note_quote_selection();
+    refresh_selection_bar();
+    if (!pending_quote_.first.empty() && encore_switch_.stage == 0) {
+        quote_text(pending_quote_.first, pending_quote_.second, "New chat · it quotes the selected words");
+        pending_quote_ = {};
+    }
     if (catalog_dirty_) refresh_catalog_lists();
     finish_composer_index(false);
     pump_threads();
@@ -7172,19 +7357,13 @@ void App::update_reading_column() {
         reading_pane_width_ = width;
         const float column = 860.0f;
         // The same 16 margin as every centre view; the transcript, the queue bar and the composer share one column.
-        // In an Endurance place the text keeps 24 from the outline, and the composer is docked: the
-        // row has no margin and the shell carries the column's inset itself.
+        // In an Endurance place the text and the composer keep 24 from the outline.
         const bool docked = encore_.on && encore_.active_group() != nullptr;
         const float side = std::max(docked ? 24.0f : 16.0f, (width - column) / 2.0f);
-        Rslot_set_padding(id("transcript.row"), side, 12.0f, side, 24.0f);
+        Rslot_set_padding(id("transcript.row"), side, 24.0f, side, 24.0f);
         Rslot_set_padding(id("queue.row"), side, 0.0f, side, 8.0f);
-        if (docked) {
-            Rslot_set_padding(id("composer.row"), 0.0f, 0.0f, 0.0f, 0.0f);
-            Rborder_set_padding(id("composer.shell"), side, 10.0f, side, 12.0f);
-        } else {
-            Rslot_set_padding(id("composer.row"), side, 0.0f, side, 16.0f);
-            Rborder_set_padding(id("composer.shell"), 12.0f, 12.0f, 12.0f, 12.0f);
-        }
+        Rslot_set_padding(id("composer.row"), side, 0.0f, side, 16.0f);
+        Rborder_set_padding(id("composer.shell"), 12.0f, 12.0f, 12.0f, 12.0f);
         // Re-wrapping changes every message height. Keep following the newest entry while a reply
         // streams or a restore is still settling; otherwise leave the reader's position alone.
         if (transcript_follow_frames_ > 0) transcript_follow_frames_ = 3;
@@ -7376,7 +7555,9 @@ void App::show_checkpoint_diff(int index) {
         const auto difference = checkpoint_store_.diff(selected_checkpoint_id_, checkpoint->changes[index].path);
         Rtext_editor_set_language(id("checkpoint.diff"), "Diff");
         Rtext_editor_set_text(id("checkpoint.diff"), difference.c_str());
+        // The hunks of the file on screen, in its order (the diff above shows only them).
         for (const auto& file : checkpoint_store_.hunks(selected_checkpoint_id_)) {
+            if (file.path != checkpoint->changes[index].path) continue;
             for (const auto& hunk : file.hunks) {
                 checkpoint_hunk_ids_.push_back(hunk.id);
                 Rcombo_box_add_item(id("checkpoint.hunks"), hunk_label(hunk).c_str());
@@ -7985,6 +8166,7 @@ void App::attach_run(DetachedRun& run) {
     lead_process_ = std::move(run.lead);
     update_queue();
     run_message_base_ = thread_messages_.size();
+    reaction_open_ = true;   // the run's first answer may react to the message
     run_transcript_base_ = transcript_text_.size();
     auto events = std::move(run.events);
     if (run.finished && std::none_of(events.begin(), events.end(), [](const auto& event) { return event.kind == EventKind::RunFinished; })) {
@@ -8061,6 +8243,11 @@ void App::finalize_detached_run(DetachedRun& run) {
         thread.harness = run.harness;
         thread.agent = run.agent;
         thread.messages = run.messages;
+        if (!digest.reaction.empty()) {
+            for (auto it = thread.messages.rbegin(); it != thread.messages.rend(); ++it) {
+                if (it->user) { it->reaction = digest.reaction; break; }
+            }
+        }
         thread.messages.insert(thread.messages.end(), digest.messages.begin(), digest.messages.end());
         thread.transcript = run.transcript + digest.transcript;
         thread.updated_at = std::time(nullptr);
@@ -10166,6 +10353,10 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "workspace.close") app.close_workspace_tab(app.session_.active());
     else if (name == "workspace.next") app.cycle_workspace_tab(1);
     else if (name == "workspace.previous") app.cycle_workspace_tab(-1);
+    else if (name == "thread.new.outside") app.new_outside_chat();
+    else if (name == "selection.copy") app.selection_action(0);
+    else if (name == "selection.quote") app.selection_action(1);
+    else if (name == "selection.new") app.selection_action(2);
     else if (name == "thread.new") app.encore_new_chat();  // outside Encore: new_thread
     else if (name == "thread.rename") {
         // From the command palette or a scripted run: rename the chat on screen.
@@ -10392,6 +10583,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
         Rwidget_invalidate(app.id("tesseract.canvas"));
         app.refresh_tesseract_chrome();
     }
+    else if (name == "composer.quote.clear") { app.clear_quote(); Rwidget_focus(app.id("composer")); }
     else if (name == "tesseract.selection.clear") {
         app.finish_tesseract_text_edit(false);
         app.tesseract_.clear_selection();

@@ -357,7 +357,11 @@ std::string CheckpointStore::diff(const std::string& id, const std::string& rela
     const auto before = fs::is_regular_file(before_path) ? read_file(before_path) : "";
     const auto after = fs::is_regular_file(after_path) ? read_file(after_path) : "";
     if (binary(before) || binary(after)) return "Binary file changed; no text diff is available.\n";
-    return Workspace::diff(before, after);
+    // Only the changes, each with three lines around it: a few lines changed in a long file read
+    // as those lines, and each hunk can be restored on its own.
+    const auto from = change->kind == CheckpointChangeKind::Added ? std::string("/dev/null") : "a/" + normalized;
+    const auto to = change->kind == CheckpointChangeKind::Deleted ? std::string("/dev/null") : "b/" + normalized;
+    return "--- " + from + "\n+++ " + to + "\n" + Workspace::unified_diff(before, after);
 }
 
 void CheckpointStore::update_check(const std::string& id, const VerificationCheck& check) {
@@ -379,55 +383,11 @@ std::vector<DiffFile> CheckpointStore::hunks(const std::string& id) const {
     std::vector<DiffFile> result;
     for (const auto& change : checkpoint->changes) {
         const auto normalized = valid_relative(change.path);
-        auto difference = diff(id, normalized);
+        const auto difference = diff(id, normalized);
         if (difference.find("Binary file changed") == 0) continue;
-        if (const auto position = difference.find("--- before\n"); position != std::string::npos) {
-            difference.replace(position, 11, "--- a/" + normalized + "\n");
-        }
-        if (const auto position = difference.find("+++ proposed\n"); position != std::string::npos) {
-            difference.replace(position, 13, "+++ b/" + normalized + "\n");
-        }
-        const auto dir = directory(id);
-        const auto before_path = dir / "before" / fs::path(normalized);
-        const auto after_path = dir / "after" / fs::path(normalized);
-        const auto before = fs::is_regular_file(before_path) ? read_file(before_path) : "";
-        const auto after = fs::is_regular_file(after_path) ? read_file(after_path) : "";
-        const auto line_count = [](const std::string& content) {
-            size_t count = 0;
-            for (const char c : content) if (c == '\n') ++count;
-            if (!content.empty() && content.back() != '\n') ++count;
-            return count;
-        };
-        const auto hunk_header = "@@ -" + (before.empty() ? std::string("0,0") : "1," + std::to_string(line_count(before))) +
-            " +" + (after.empty() ? std::string("0,0") : "1," + std::to_string(line_count(after))) + " @@\n";
-        const auto marker = "+++ b/" + normalized + "\n";
-        if (const auto position = difference.find(marker); position != std::string::npos) {
-            difference.insert(position + marker.size(), hunk_header);
-        }
-        const auto normalize = [&](const std::string& from, const std::string& to) {
-            size_t position = 0;
-            while ((position = difference.find(from, position)) != std::string::npos) difference.replace(position, from.size(), to);
-        };
-        normalize("\n  ", "\n ");
-        normalize("\n+ ", "\n+");
-        normalize("\n- ", "\n-");
-        if (difference.size() >= 2 && (difference.ends_with(" \n") || difference.ends_with("+\n") || difference.ends_with("-\n"))) {
-            difference.resize(difference.size() - 2);
-        }
         std::string metadata;
-        if (change.kind == CheckpointChangeKind::Added) {
-            const auto marker = "--- a/" + normalized + "\n";
-            if (const auto position = difference.find(marker); position != std::string::npos) {
-                difference.replace(position, marker.size(), "--- /dev/null\n");
-            }
-            metadata = "new file mode 100644\n";
-        } else if (change.kind == CheckpointChangeKind::Deleted) {
-            const auto marker = "+++ b/" + normalized + "\n";
-            if (const auto position = difference.find(marker); position != std::string::npos) {
-                difference.replace(position, marker.size(), "+++ /dev/null\n");
-            }
-            metadata = "deleted file mode 100644\n";
-        }
+        if (change.kind == CheckpointChangeKind::Added) metadata = "new file mode 100644\n";
+        else if (change.kind == CheckpointChangeKind::Deleted) metadata = "deleted file mode 100644\n";
         const auto text = "diff --git a/" + normalized + " b/" + normalized + "\n" + metadata + difference;
         auto parsed = parse_unified_diff(text);
         for (auto& file : parsed) {

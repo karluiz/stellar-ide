@@ -52,6 +52,9 @@ namespace stellar {
 // folder, its installed copy otherwise.
 std::filesystem::path ui_dir();
 
+// The lead's instruction for the reaction line (app_reactions.cpp).
+std::string reaction_prompt();
+
 class App {
 public:
     App(std::filesystem::path workspace, bool demo);
@@ -473,6 +476,8 @@ private:
         Rid replaces = R_INVALID_ID;   // the old drawing of this place, removed once this one sits right
         Rid row = R_INVALID_ID;
         Rid composer_row = R_INVALID_ID;
+        Rid setup = R_INVALID_ID;   // its run setup chip's words, kept in step by refresh_run_setup_summary
+        Harness harness = Harness::ClaudeCode;
         std::string thread;
         int slot = 0;
         bool finished = false;
@@ -525,6 +530,9 @@ private:
     Rid encore_icon_button(Rid parent, const char* icon, const char* tooltip, int slot, void (*clicked)(Rid, void*));
     void style_encore_band(Rid band, bool live);
     void dock_composer(Rid shell, Rid line, bool docked);
+    bool in_endurance(const std::string& thread) const;
+    void new_outside_chat();
+    std::string encore_outside_thread_;   // the Chat chat to come back to when Endurance is left
     // The heading over a message: the lead's answers are stored as "ORCHESTRATOR" but read under
     // the name of the agent the chat is with ("ELENTARI"); other roles show as they are.
     std::string role_heading(const std::string& role, const std::string& agent) const;
@@ -547,6 +555,7 @@ private:
     void build_encore_ghost(int column, int row, bool beside);
     void encore_set_cell(Rid widget, int column, int row);
     int encore_cells_ = 1;
+    bool encore_portrait_ = false;   // the grid is taller than wide: two places stack
     void encore_layout(bool rebuild = false);
     void pump_encore();
     bool encore_busy() const;
@@ -668,6 +677,8 @@ private:
     Rid chatter_detail_ = R_INVALID_ID;
     std::size_t chatter_chars_ = 0;
     int chatter_pulse_ = -1;
+    int strip_glyph_theme_ = -1;
+    std::string chatter_phrase_;   // the crew's phrase for the run now ("Doing orbital mechanics…")
     bool watch_due_pending_ = false;
     std::chrono::steady_clock::time_point watch_due_;
     std::string rerun_checkpoint_id_;
@@ -778,6 +789,7 @@ private:
     void change_effort(int index);
     void refresh_model_controls();
     void refresh_run_setup_summary();
+    std::string run_setup_summary(Harness harness) const;
     Rid make_chip(Rid button, bool quiet);
     void reveal_streaming_copy();
     Rid streaming_copy_ = R_INVALID_ID;
@@ -929,7 +941,7 @@ private:
     void close_chip_picker();
     void paint_send(const std::string& prefix, int state, const char* send_tip, const char* stop_tip);
     void set_composer_strip(const std::string& prefix, bool shown, int tone, const std::string& state,
-                            const std::string& action, const std::string& time, bool cancel);
+                            const std::string& action, const std::string& time, bool cancel, bool flight = false);
     void submit_composer();
     void maybe_start_queued();
     void retry_run();
@@ -957,6 +969,31 @@ private:
                     size_t index = static_cast<size_t>(-1));
     // Under each of your messages: Copy, Fork, Quote, Use again and when it was sent.
     void add_user_message_footer(size_t index);
+    // Agent reactions (app_reactions.cpp): the badge on a user message, and the run's reaction line.
+    void make_reaction_badge(Rid host, const std::string& key, const std::string& agent, bool arriving);
+    void show_reaction(size_t index, bool arriving);
+    void refresh_reactions();
+    void take_reaction(std::string& text);
+    void refresh_reaction_tip();
+    // Rows that fit a narrow window (app_fit.cpp): what each sets aside first, second…
+    struct FitRow {
+        Rid row = R_INVALID_ID;
+        Rid frame = R_INVALID_ID;
+        std::vector<std::vector<Rid>> levels;
+        int level = 0;
+        float width_at_step = 0.0f;
+        std::vector<Rid> hidden;
+    };
+    std::vector<FitRow> fit_rows_;
+    void fit_row(Rid row, std::vector<std::vector<Rid>> levels, Rid frame = R_INVALID_ID);
+    bool row_overflows(Rid row) const;
+    bool header_overflows() const;
+    void refresh_fit_rows();
+    struct ReactionBadge { Rid halo; std::string key; std::string agent; };
+    std::vector<ReactionBadge> reaction_badges_;   // every badge drawn, for the tip under the pointer
+    Rid reaction_tip_ = R_INVALID_ID;
+    std::map<size_t, Rid> reaction_hosts_;   // message index → the Overlay inside its card
+    bool reaction_open_ = false;             // the run's first answer has not been read yet
     struct HoverActions {
         Rid area = R_INVALID_ID;    // the message the actions belong to
         Rid footer = R_INVALID_ID;  // the row that holds them
@@ -965,7 +1002,21 @@ private:
     };
     std::vector<HoverActions> hover_actions_;
     void refresh_hover_actions();
-    void quote_text(std::string text, const char* what);
+    void quote_text(std::string text, const std::string& who, const char* what);
+    void clear_quote();
+    void note_quote_selection();
+    void refresh_selection_bar();
+    void selection_action(int action);   // 0 copy, 1 quote, 2 new chat from here
+    std::string selection_bar_text_;
+    std::pair<std::string, std::string> pending_quote_;   // words and who, for the chat being opened
+    bool selection_bar_user_ = false;
+    bool quote_selection();
+    std::string quote_selection_;
+    bool quote_selection_user_ = false;
+    float quote_text_width_ = -1.0f;
+    std::chrono::steady_clock::time_point quote_selection_at_{};
+    std::string quoted_text_;   // the message quoted in the Chat composer, sent before the words
+    std::string quoted_who_;
     // The message rail (src/app_chat_rail.cpp): one tick per message, vertically centred at the left
     // of the chat; hovering shows who and the first lines, a click scrolls to the message.
     struct RailEntry {

@@ -25,6 +25,7 @@ std::string compose_run_prompt(const RunPromptInput& input) {
         prompt += "\nRELEVANT GRAPH CONTEXT (with provenance and inference):\n" + knowledge;
     }
     // Stellar splits this section off the answer and shows it under the turn (take_team_note).
+    prompt += input.before_team_note;
     prompt +=
         "\nEnd your final message with a paragraph on its own line that starts with `For the team:` followed by two or three plain sentences, in the user's language, for teammates who were not watching: what the human orchestrator asked for and where (workspace, files, branch), and what you did and verified. Do not repeat this section anywhere else.\n";
     if (!input.prior_conversation.empty()) {

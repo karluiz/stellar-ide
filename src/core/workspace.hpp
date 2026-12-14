@@ -87,6 +87,8 @@ public:
     static std::vector<std::string> extract_links(const std::string& markdown);
     static std::string expand_wiki_links(const std::string& markdown);
     static std::string diff(const std::string& before, const std::string& after);
+    // Unified diff hunks ("@@ -a,b +c,d @@" and their lines), with `context` lines around each change.
+    static std::string unified_diff(const std::string& before, const std::string& after, size_t context = 3);
     static std::string slugify(const std::string& value);
 
 private:

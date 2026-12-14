@@ -57,13 +57,13 @@
             <Button Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="thread.new" Tooltip="Start a new conversation (Ctrl+N)" AccessibleName="New chat" Slot.HAlign="Right">
                 <HBox Spacing="8" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center">
                     <Image Source="icons/new-chat.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
-                    <Label Text="New chat" HitTestable="false" Slot.VAlign="Center"/>
+                    <Label Name="header.new.label" Text="New chat" HitTestable="false" Slot.VAlign="Center"/>
                 </HBox>
             </Button>
             <Button Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="activity.open" Tooltip="Show live agent activity" AccessibleName="Activity" Slot.HAlign="Right">
                 <HBox Spacing="8" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center">
                     <Image Source="icons/activity.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
-                    <Label Text="Activity" HitTestable="false" Slot.VAlign="Center"/>
+                    <Label Name="header.activity.label" Text="Activity" HitTestable="false" Slot.VAlign="Center"/>
                 </HBox>
             </Button>
             <Overlay Width="32" Height="28" Slot.HAlign="Right">
@@ -144,8 +144,11 @@
                 <VBox Name="encore.groups" Slot.Padding="8,12,8,0" Spacing="2" Visibility="Collapsed">
                     <HBox Slot.Padding="8,0,0,4" Spacing="4">
                         <Label Text="Endurance" Class="section" Slot.Fill="1" Slot.VAlign="Center"/>
-                        <Button Name="encore.group.new" Style="Flat" Height="28" OnClicked="encore.group.new" Tooltip="Start another group of chats" Slot.VAlign="Center">
-                            <Label Text="New group" TextSize="12" Slot.VAlign="Center"/>
+                        <Button Name="encore.group.new" Style="Flat" Height="28" Metric.PaddingX="8" OnClicked="encore.group.new" Tooltip="Start another group of chats" Slot.VAlign="Center">
+                            <HBox Spacing="4" HitTestable="false" Slot.VAlign="Center">
+                                <Image Source="icons/group-new.png" Width="13" Height="13" TintText="true" Opacity="0.75" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                <Label Text="New group" TextSize="12" Slot.VAlign="Center"/>
+                            </HBox>
                         </Button>
                     </HBox>
                     <VBox Name="encore.groups.rows" Spacing="2"/>
@@ -153,8 +156,18 @@
                 <!-- One heading row for the list below, above its search field: chats, agents, or notes. -->
                 <HBox Name="navigation.list.header" Slot.Padding="16,12,8,4" Spacing="4">
                     <Label Name="threads.section" Text="Recent chats" Class="section" Slot.Fill="1" Slot.VAlign="Center"/>
-                    <Button Name="threads.view" Style="Flat" Height="28" OnClicked="thread.view" Tooltip="Show archived conversations" Slot.VAlign="Center">
-                        <Label Text="Archived" TextSize="12" Slot.VAlign="Center"/>
+                    <Button Name="threads.view" Style="Flat" Height="28" Metric.PaddingX="8" OnClicked="thread.view" Tooltip="Show archived conversations" Slot.VAlign="Center">
+                        <HBox Spacing="4" HitTestable="false" Slot.VAlign="Center">
+                                <Image Source="icons/chats-archived.png" Width="13" Height="13" TintText="true" Opacity="0.75" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                <Label Name="threads.view.label" Text="Archived" TextSize="12" Slot.VAlign="Center"/>
+                            </HBox>
+                    </Button>
+                    <!-- A new chat outside Endurance: it leaves Endurance first when it is on (App::new_outside_chat). -->
+                    <Button Name="threads.new" Style="Flat" Height="28" Metric.PaddingX="8" OnClicked="thread.new.outside" Tooltip="New chat outside Endurance" AccessibleName="New chat outside Endurance" Slot.VAlign="Center">
+                        <HBox Spacing="4" HitTestable="false" Slot.VAlign="Center">
+                                <Image Source="icons/chat-outside.png" Width="13" Height="13" TintText="true" Opacity="0.75" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                <Label Text="New" TextSize="12" Slot.VAlign="Center"/>
+                            </HBox>
                     </Button>
                     <Button Name="agents.new" Text="New" OnClicked="agent.new" Tooltip="Create a Markdown agent (Ctrl+Alt+A)" Visibility="Collapsed"/>
                     <Button Name="notes.new" Text="New" OnClicked="wiki.new" Tooltip="Create a Markdown note (Ctrl+Shift+N)" Visibility="Collapsed"/>
@@ -164,7 +177,7 @@
                 </HBox>
                 <Switcher Name="left.tabs" Slot.Fill="1">
                     <VBox>
-                        <Label Name="threads.empty" Text="No chats yet" Class="muted" TextSize="12" Slot.Padding="16,8,16,0" Visibility="Collapsed"/>
+                        <Label Name="threads.empty" Text="No chats yet" Class="muted" TextSize="12" Wrap="true" Slot.Padding="16,8,16,0" Visibility="Collapsed"/>
                         <ScrollBox Name="threads" Slot.Fill="1">
                             <VBox Name="threads.rows" Spacing="2" Slot.Padding="8,0,8,8"/>
                         </ScrollBox>
@@ -204,7 +217,7 @@
                                     <Separator Name="encore.header.line" Visibility="Collapsed" AccessibleHidden="true"/>
                                     <Overlay Name="transcript.overlay" Slot.Fill="1">
                                     <ScrollBox Name="transcript.scroll" Slot.Fill="1">
-                                        <HBox Name="transcript.row" Slot.Padding="16,12,16,24">
+                                        <HBox Name="transcript.row" Slot.Padding="16,24,16,24">
                                             <VBox Name="transcript" MaxWidth="860" Slot.Fill="1" Spacing="16"/>
                                         </HBox>
                                     </ScrollBox>
@@ -219,6 +232,36 @@
                                             <Label Name="chat.rail.preview.text" TextSize="14" Wrap="true"/>
                                         </VBox>
                                     </Border>
+                                    <!-- Over text selected in a message (App::refresh_selection_bar): copy it, quote it, or start a chat with it. -->
+                                    <Border Name="selection.bar" Class="activity" Padding="4" BorderWidth="1" CornerRadius="10" Visibility="Collapsed" Appear="Fade" Slot.HAlign="Left" Slot.VAlign="Top">
+                                        <HBox Spacing="2">
+                                            <Button Name="selection.copy" Style="Flat" Height="30" Metric.PaddingX="8" OnClicked="selection.copy" Tooltip="Copy the selected words" AccessibleName="Copy the selected words">
+                                                <HBox Spacing="6" HitTestable="false">
+                                                    <Image Source="icons/copy.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                                    <Label Text="Copy" TextSize="12" Slot.VAlign="Center"/>
+                                                </HBox>
+                                            </Button>
+                                            <Button Name="selection.quote" Style="Flat" Height="30" Metric.PaddingX="8" OnClicked="selection.quote" Tooltip="Quote the selected words in the composer" AccessibleName="Quote the selected words in the composer">
+                                                <HBox Spacing="6" HitTestable="false">
+                                                    <Image Source="icons/quote.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                                    <Label Text="Quote" TextSize="12" Slot.VAlign="Center"/>
+                                                </HBox>
+                                            </Button>
+                                            <Button Name="selection.new" Style="Flat" Height="30" Metric.PaddingX="8" OnClicked="selection.new" Tooltip="Start a new chat that quotes the selected words" AccessibleName="Start a new chat that quotes the selected words">
+                                                <HBox Spacing="6" HitTestable="false">
+                                                    <Image Source="icons/new-chat.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                                    <Label Text="New chat from here" TextSize="12" Slot.VAlign="Center"/>
+                                                </HBox>
+                                            </Button>
+                                        </HBox>
+                                    </Border>
+                                    <!-- The word under the pointer's reaction badge (App::refresh_reaction_tip). -->
+                                    <Border Name="reaction.tip" Class="activity" Padding="10,6,10,6" BorderWidth="1" CornerRadius="8" Visibility="Collapsed" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Left" Slot.VAlign="Top">
+                                        <HBox Spacing="6">
+                                            <Label Name="reaction.tip.name" TextSize="12" Slot.VAlign="Center"/>
+                                            <Label Name="reaction.tip.text" Class="muted" TextSize="12" Slot.VAlign="Center"/>
+                                        </HBox>
+                                    </Border>
                                     </Overlay>
                                     <!-- Kept empty: its 8px under the transcript is part of the layout Encore places copy. -->
                                     <HBox Name="queue.row" Slot.Padding="16,0,16,8"/>
@@ -227,18 +270,35 @@
                                         <!-- A Border draws an outline only when it has its own BorderWidth; the colour comes from the composer class. -->
                                         <Border Name="composer.shell" Class="composer" Padding="12" BorderWidth="1" MaxWidth="860" Slot.Fill="1">
                                             <VBox Spacing="4">
-                                                <!-- The flight strip (App::set_composer_strip): only while a run works or a follow-up waits. -->
+                                                <!-- The flight strip (App::set_composer_strip), one line: the state (in Chat, the crew's phrase), what is done now, the steps and the clock. Only while a run works or a follow-up waits. -->
                                                 <HBox Name="composer.strip" Spacing="8" Visibility="Collapsed" Appear="Fade" Slot.Padding="2,0,0,0">
                                                     <Border Name="composer.strip.dot" Width="8" Height="8" Padding="0" BorderWidth="0" CornerRadius="4" AccessibleHidden="true" Slot.VAlign="Center"/>
-                                                    <VBox Spacing="2" Slot.Fill="1" Slot.VAlign="Center">
-                                                        <Label Name="composer.strip.state" TextSize="14" Ellipsis="true"/>
-                                                        <Label Name="composer.strip.action" Class="muted" TextSize="12" Ellipsis="true"/>
-                                                    </VBox>
+                                                    <!-- The crew's pulsar, in place of the dot while the lead works (App::update_chatter blinks it). -->
+                                                    <Image Name="composer.strip.glyph" Source="icons/activity.png" Width="15" Height="15" Visibility="Collapsed" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                                    <HBox Spacing="8" Slot.Fill="1" Slot.VAlign="Center">
+                                                        <Label Name="composer.strip.state" TextSize="14" Slot.VAlign="Center"/>
+                                                        <Label Name="composer.strip.action" Class="muted" TextSize="12" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                                                    </HBox>
                                                     <Label Name="composer.strip.time" Class="data" Font="monospace" TextSize="12" Slot.VAlign="Center"/>
                                                     <Button Name="composer.strip.cancel" Text="Cancel" Style="Flat" Height="26" OnClicked="queue.cancel" Visibility="Collapsed" Tooltip="Remove the queued follow-up" Slot.VAlign="Center"/>
                                                 </HBox>
                                                 <Separator Name="composer.strip.line" Visibility="Collapsed" AccessibleHidden="true" Slot.Padding="0,4,0,4"/>
                                                 <!-- One small preview per pasted image, built by App::refresh_image_attachment. -->
+                                                <!-- Cargo: a quoted message rides along as a chip, like Tesseract's frame (App::quote_text);
+                                                     it is set before the words only when the prompt is sent. -->
+                                                <HBox Name="composer.quote" Spacing="6" Visibility="Collapsed" Appear="Fade">
+                                                    <Border Name="composer.quote.chip" Padding="8,0,3,0" BorderWidth="1" CornerRadius="8" Height="26">
+                                                        <HBox Spacing="6">
+                                                            <Image Source="icons/quote.png" Width="12" Height="12" TintText="true" Opacity="0.7" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                                            <Label Name="composer.quote.who" Text="Quote" Class="muted" TextSize="12" Slot.VAlign="Center"/>
+                                                            <Label Name="composer.quote.text" TextSize="12" Ellipsis="true" Slot.VAlign="Center"/>
+                                                            <Overlay Width="20" Height="20" Slot.VAlign="Center">
+                                                                <Button Name="composer.quote.clear" Text="" Width="20" Height="20" Style="Flat" Metric.CornerRadius="6" OnClicked="composer.quote.clear" Tooltip="Leave the quote out" AccessibleName="Remove the quote"/>
+                                                                <Image Source="icons/close.png" Width="10" Height="10" TintText="true" Opacity="0.7" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                                            </Overlay>
+                                                        </HBox>
+                                                    </Border>
+                                                </HBox>
                                                 <HBox Name="composer.image.bar" Spacing="12" Visibility="Collapsed"/>
                                                 <TextEditor Name="composer" Class="composer-input" Height="44" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="Describe a task · @ files · paste an image" AccessibleName="Message to the selected agent"/>
                                                 <!-- One chip per file mentioned with @, its × takes the mention out of the prompt
@@ -250,7 +310,7 @@
                                                     <Button Name="context.clear" Text="Clear" Style="Flat" OnClicked="context.clear" Tooltip="Take every file mention out of this prompt" Visibility="Collapsed" Slot.VAlign="Center"/>
                                                 </HBox>
                                                 <!-- Who answers and with what, said in words: each opens its own picker. Recall and Send sit at the far end. -->
-                                                <HBox Spacing="2">
+                                                <HBox Name="composer.controls" Spacing="2">
                                                     <!-- App::make_chip gives each a label and a chevron (lead.agent.label, run.setup.summary). -->
                                                     <Button Name="lead.agent" Text="" Height="32" Style="Flat" Class="header-action" OnClicked="lead.agent.open" Tooltip="Who this chat is with" AccessibleName="Agent for this chat" Slot.VAlign="Center"/>
                                                     <Button Name="run.setup.toggle" Text="" Height="32" Style="Flat" Class="header-action" OnClicked="run.setup.toggle" Tooltip="Run setup · model, effort, harness, and mode (Ctrl+Shift+E)" AccessibleName="Run setup" Slot.VAlign="Center"/>
@@ -326,10 +386,10 @@
                                 <VBox Spacing="4">
                                     <HBox Name="endurance.strip" Spacing="8" Visibility="Collapsed" Appear="Fade" Slot.Padding="2,0,0,0">
                                                     <Border Name="endurance.strip.dot" Width="8" Height="8" Padding="0" BorderWidth="0" CornerRadius="4" AccessibleHidden="true" Slot.VAlign="Center"/>
-                                                    <VBox Spacing="2" Slot.Fill="1" Slot.VAlign="Center">
-                                                        <Label Name="endurance.strip.state" TextSize="14" Ellipsis="true"/>
-                                                        <Label Name="endurance.strip.action" Class="muted" TextSize="12" Ellipsis="true"/>
-                                                    </VBox>
+                                                    <HBox Spacing="8" Slot.Fill="1" Slot.VAlign="Center">
+                                                        <Label Name="endurance.strip.state" TextSize="14" Slot.VAlign="Center"/>
+                                                        <Label Name="endurance.strip.action" Class="muted" TextSize="12" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                                                    </HBox>
                                                     <Label Name="endurance.strip.time" Class="data" Font="monospace" TextSize="12" Slot.VAlign="Center"/>
                                                     <Button Name="endurance.strip.cancel" Text="Cancel" Style="Flat" Height="26" OnClicked="queue.cancel" Visibility="Collapsed" Tooltip="" Slot.VAlign="Center"/>
                                                 </HBox>
@@ -1190,10 +1250,10 @@
                                 <VBox Spacing="4">
                                                 <HBox Name="tesseract.strip" Spacing="8" Visibility="Collapsed" Appear="Fade" Slot.Padding="2,0,0,0">
                                                     <Border Name="tesseract.strip.dot" Width="8" Height="8" Padding="0" BorderWidth="0" CornerRadius="4" AccessibleHidden="true" Slot.VAlign="Center"/>
-                                                    <VBox Spacing="2" Slot.Fill="1" Slot.VAlign="Center">
-                                                        <Label Name="tesseract.strip.state" TextSize="14" Ellipsis="true"/>
-                                                        <Label Name="tesseract.strip.action" Class="muted" TextSize="12" Ellipsis="true"/>
-                                                    </VBox>
+                                                    <HBox Spacing="8" Slot.Fill="1" Slot.VAlign="Center">
+                                                        <Label Name="tesseract.strip.state" TextSize="14" Slot.VAlign="Center"/>
+                                                        <Label Name="tesseract.strip.action" Class="muted" TextSize="12" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                                                    </HBox>
                                                     <Label Name="tesseract.strip.time" Class="data" Font="monospace" TextSize="12" Slot.VAlign="Center"/>
                                                     <Button Name="tesseract.strip.cancel" Text="Cancel" Style="Flat" Height="26" OnClicked="queue.cancel" Visibility="Collapsed" Tooltip="Remove the queued UI refinement" Slot.VAlign="Center"/>
                                                 </HBox>

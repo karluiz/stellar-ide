@@ -341,7 +341,7 @@ void App::paint_send(const std::string& prefix, int state, const char* send_tip,
 
 // The flight strip of a composer. tone: 0 working (Accent), 1 waiting (Warning), 2 landed (Success), 3 failed (Danger).
 void App::set_composer_strip(const std::string& prefix, bool shown, int tone, const std::string& state,
-                             const std::string& action, const std::string& time, bool cancel) {
+                             const std::string& action, const std::string& time, bool cancel, bool flight) {
     const auto strip = id((prefix + ".strip").c_str());
     if (!Rwidget_is_valid(strip)) return;
     const bool was = Rwidget_get_visibility(strip) == R_VISIBLE;
@@ -351,11 +351,13 @@ void App::set_composer_strip(const std::string& prefix, bool shown, int tone, co
     }
     if (!shown) return;
     set_label(id((prefix + ".strip.state").c_str()), state);
-    set_label(id((prefix + ".strip.action").c_str()), one_line_of(action, 140));
+    // One line: the state, then what is done now after a dot.
+    const auto now = one_line_of(action, 140);
+    set_label(id((prefix + ".strip.action").c_str()), now.empty() ? std::string() : "· " + now);
     set_label(id((prefix + ".strip.time").c_str()), time);
     const auto cancel_button = id((prefix + ".strip.cancel").c_str());
     if ((Rwidget_get_visibility(cancel_button) == R_VISIBLE) != cancel) Rwidget_set_visibility(cancel_button, cancel ? R_VISIBLE : R_COLLAPSED);
-    const std::string key = std::to_string(tone) + "|" + std::to_string(theme_index_);
+    const std::string key = std::to_string(tone) + "|" + std::to_string(theme_index_) + (flight ? "|f" : "");
     auto& painted = strip_paint_[prefix];
     if (painted == key) return;
     painted = key;
@@ -363,6 +365,16 @@ void App::set_composer_strip(const std::string& prefix, bool shown, int tone, co
     float c[4];
     Rwidget_get_color(Rwindow_get_content(window_), roles[std::clamp(tone, 0, 3)], &c[0], &c[1], &c[2], &c[3]);
     Rwidget_set_color(id((prefix + ".strip.dot").c_str()), R_COLOR_PANEL, c[0], c[1], c[2], 1.0f);
+    // The crew's phrase keeps the mission chatter's voice: monospace, in the accent.
+    const auto state_label = id((prefix + ".strip.state").c_str());
+    Rlabel_set_font(state_label, flight ? Rfont_get_monospace() : R_INVALID_ID);
+    if (flight) {
+        Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ACCENT, &c[0], &c[1], &c[2], &c[3]);
+        Rlabel_set_color(state_label, c[0], c[1], c[2], c[3]);
+    } else {
+        Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_TEXT, &c[0], &c[1], &c[2], &c[3]);
+        Rlabel_set_color(state_label, c[0], c[1], c[2], c[3]);
+    }
 }
 
 // Every frame: chips say their lists' choices, editors grow with their lines, the round buttons and
@@ -397,12 +409,29 @@ void App::refresh_composers() {
     // Cargo chips sit on the composer as small raised tiles: the control fill and the quiet border.
     if (cargo_theme_ != theme_index_) {
         cargo_theme_ = theme_index_;
-        const auto chip = id("tesseract.selection.chip");
-        float c[4];
-        Rwidget_get_color(chip, R_COLOR_CONTROL, &c[0], &c[1], &c[2], &c[3]);
-        Rwidget_set_color(chip, R_COLOR_PANEL, c[0], c[1], c[2], c[3]);
-        Rwidget_get_color(chip, R_COLOR_SEPARATOR, &c[0], &c[1], &c[2], &c[3]);
-        Rwidget_set_color(chip, R_COLOR_BORDER, c[0], c[1], c[2], c[3]);
+        for (const char* name : {"tesseract.selection.chip", "composer.quote.chip"}) {
+            const auto chip = id(name);
+            float c[4];
+            Rwidget_get_color(chip, R_COLOR_CONTROL, &c[0], &c[1], &c[2], &c[3]);
+            Rwidget_set_color(chip, R_COLOR_PANEL, c[0], c[1], c[2], c[3]);
+            Rwidget_get_color(chip, R_COLOR_SEPARATOR, &c[0], &c[1], &c[2], &c[3]);
+            Rwidget_set_color(chip, R_COLOR_BORDER, c[0], c[1], c[2], c[3]);
+        }
+    }
+    // The quote chip's words end in "…" within the composer: their width is set from the room left
+    // (an ellipsis label without a width of its own would shrink to the "…" alone).
+    if (Rwidget_get_visibility(id("composer.quote")) == R_VISIBLE) {
+        float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+        Rwidget_get_rect(id("composer.shell"), &x, &y, &w, &h);
+        const char* text = Rlabel_get_text(id("composer.quote.text"));
+        const char* who = Rlabel_get_text(id("composer.quote.who"));
+        const float natural = 6.6f * static_cast<float>(text ? std::string_view(text).size() : 0);
+        const float room = std::max(80.0f, std::min(560.0f, w - 24.0f - 86.0f - 6.6f * static_cast<float>(who ? std::string_view(who).size() : 0)));
+        const float width = std::round(std::min(natural, room));
+        if (std::abs(width - quote_text_width_) > 0.5f) {
+            quote_text_width_ = width;
+            Rwidget_set_size(id("composer.quote.text"), width, -1.0f);
+        }
     }
     for (const char* name : {"compare.prompt", "endurance.input", "mission.title"}) {
         const auto editor = id(name);
@@ -444,12 +473,33 @@ void App::refresh_composers() {
         const bool queue_here = queued && !queued_tesseract_;
         const bool failed = mine && last_run_failed_ && !lead_running && !wiki_running && !last_prompt_.empty();
         const bool shown = (mine && (lead_running || wiki_running)) || queue_here || failed;
-        std::string state = wiki_running ? "Reviewing knowledge" : "Working";
+        // While the lead works the state is the crew's phrase ("Doing orbital mechanics…"): the run is
+        // said here once, so the transcript keeps no chatter line of its own.
+        const bool flight = lead_running && !failed && !queue_here;
+        std::string state = wiki_running ? "Reviewing knowledge" : chatter_phrase_.empty() ? "Working…" : chatter_phrase_;
         if (failed) state = queue_here ? "Run failed · follow-up paused" : "Run failed";
         else if (!lead_running && !wiki_running && queue_here) state = "Follow-up queued";
-        else if (queue_here) state += " · 1 queued";
-        const std::string action = queue_here ? next : current_action_;
-        set_composer_strip("composer", shown, failed ? 3 : queue_here ? 1 : 0, state, action, clock, queue_here);
+        else if (queue_here) state = (wiki_running ? "Reviewing knowledge" : "Working") + std::string(" · 1 queued");
+        std::string action = queue_here ? next : current_action_;
+        // Paths read from the workspace, not from the root of the disk.
+        if (const auto root = workspace_.root().string() + "/"; root.size() > 1) {
+            for (auto at = action.find(root); at != std::string::npos; at = action.find(root)) action.erase(at, root.size());
+        }
+        const auto steps = std::to_string(activity_count_) + (activity_count_ == 1 ? " step · " : " steps · ");
+        set_composer_strip("composer", shown, failed ? 3 : queue_here ? 1 : 0, state, action,
+                           lead_running && activity_count_ > 0 ? steps + clock : clock, queue_here, flight);
+        // In flight the crew's pulsar stands where the dot is, in the accent, blinking with the phrase.
+        const auto glyph = id("composer.strip.glyph");
+        if ((Rwidget_get_visibility(glyph) == R_VISIBLE) != flight) {
+            Rwidget_set_visibility(glyph, flight ? R_VISIBLE : R_COLLAPSED);
+            Rwidget_set_visibility(id("composer.strip.dot"), flight ? R_COLLAPSED : R_VISIBLE);
+        }
+        if (flight && strip_glyph_theme_ != theme_index_) {
+            strip_glyph_theme_ = theme_index_;
+            float c[4];
+            Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ACCENT, &c[0], &c[1], &c[2], &c[3]);
+            Rimage_set_tint_color(glyph, c[0], c[1], c[2], c[3]);
+        }
     }
     {
         // Tesseract keeps its last result in the strip until the next prompt.

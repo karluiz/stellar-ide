@@ -16,6 +16,9 @@ struct RunPromptInput {
     // The conversation so far, for a chat that continues in a fresh agent session (forked or
     // compacted, or resumed on another machine); empty when the agent session resumes.
     std::string prior_conversation;
+    // Guidance placed just before the team-note instruction, such as the desktop's reaction line
+    // (reaction_prompt); empty for runs that do not take it (a remote turn).
+    std::string before_team_note;
 };
 
 // The prompt a chat run sends to its agent: the mode's working rules, the knowledge layer, the

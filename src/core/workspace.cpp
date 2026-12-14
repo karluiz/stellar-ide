@@ -469,31 +469,161 @@ std::string Workspace::expand_wiki_links(const std::string& markdown) {
     return result;
 }
 
+namespace {
+
+enum class EditOp { Same, Removed, Added };
+struct LineEdit {
+    EditOp op;
+    size_t a;   // index in before (Same, Removed)
+    size_t b;   // index in after (Same, Added)
+};
+
+// Myers' O((N+M)·D) diff, after the lines both sides share at the start and the end are set aside,
+// so a few changed lines in a file of ten thousand cost almost nothing. A middle so different that
+// tracing it would take too much memory is said as removed then added.
+std::vector<LineEdit> line_edits(const std::vector<std::string>& a, const std::vector<std::string>& b) {
+    std::vector<LineEdit> edits;
+    size_t prefix = 0;
+    while (prefix < a.size() && prefix < b.size() && a[prefix] == b[prefix]) ++prefix;
+    size_t suffix = 0;
+    while (suffix < a.size() - prefix && suffix < b.size() - prefix && a[a.size() - 1 - suffix] == b[b.size() - 1 - suffix]) ++suffix;
+    for (size_t i = 0; i < prefix; ++i) edits.push_back({EditOp::Same, i, i});
+    const int n = static_cast<int>(a.size() - prefix - suffix);
+    const int m = static_cast<int>(b.size() - prefix - suffix);
+    const auto A = [&](int x) -> const std::string& { return a[prefix + static_cast<size_t>(x)]; };
+    const auto B = [&](int y) -> const std::string& { return b[prefix + static_cast<size_t>(y)]; };
+    std::vector<LineEdit> middle;
+    const auto plain = [&] {
+        middle.clear();
+        for (int x = 0; x < n; ++x) middle.push_back({EditOp::Removed, prefix + static_cast<size_t>(x), 0});
+        for (int y = 0; y < m; ++y) middle.push_back({EditOp::Added, 0, prefix + static_cast<size_t>(y)});
+    };
+    if (n == 0 || m == 0) {
+        plain();
+    } else {
+        const int max = n + m;
+        const int offset = max;
+        const size_t width = static_cast<size_t>(2 * max + 2);
+        const size_t limit = std::max<size_t>(64, 40'000'000 / width);
+        std::vector<int> v(width, 0);
+        std::vector<std::vector<int>> trace;
+        int found = -1;
+        for (int d = 0; d <= max && found < 0; ++d) {
+            if (static_cast<size_t>(d) > limit) break;
+            trace.push_back(v);
+            for (int k = -d; k <= d; k += 2) {
+                int x = (k == -d || (k != d && v[static_cast<size_t>(offset + k - 1)] < v[static_cast<size_t>(offset + k + 1)]))
+                    ? v[static_cast<size_t>(offset + k + 1)] : v[static_cast<size_t>(offset + k - 1)] + 1;
+                int y = x - k;
+                while (x < n && y < m && A(x) == B(y)) ++x, ++y;
+                v[static_cast<size_t>(offset + k)] = x;
+                if (x >= n && y >= m) { found = d; break; }
+            }
+        }
+        if (found < 0) {
+            plain();
+        } else {
+            int x = n, y = m;
+            for (int d = found; d > 0; --d) {
+                const auto& w = trace[static_cast<size_t>(d)];
+                const int k = x - y;
+                const int previous_k = (k == -d || (k != d && w[static_cast<size_t>(offset + k - 1)] < w[static_cast<size_t>(offset + k + 1)])) ? k + 1 : k - 1;
+                const int previous_x = w[static_cast<size_t>(offset + previous_k)];
+                const int previous_y = previous_x - previous_k;
+                while (x > previous_x && y > previous_y) {
+                    --x, --y;
+                    middle.push_back({EditOp::Same, prefix + static_cast<size_t>(x), prefix + static_cast<size_t>(y)});
+                }
+                if (x == previous_x) middle.push_back({EditOp::Added, 0, prefix + static_cast<size_t>(--y)});
+                else middle.push_back({EditOp::Removed, prefix + static_cast<size_t>(--x), 0});
+            }
+            while (x > 0 && y > 0) {
+                --x, --y;
+                middle.push_back({EditOp::Same, prefix + static_cast<size_t>(x), prefix + static_cast<size_t>(y)});
+            }
+            std::reverse(middle.begin(), middle.end());
+        }
+    }
+    edits.insert(edits.end(), middle.begin(), middle.end());
+    for (size_t i = suffix; i-- > 0;) edits.push_back({EditOp::Same, a.size() - 1 - i, b.size() - 1 - i});
+    return edits;
+}
+
+// The file's lines as git counts them: a final newline ends the last line rather than adding one.
+std::vector<std::string> file_lines(const std::string& value) {
+    std::vector<std::string> result;
+    size_t begin = 0;
+    while (begin < value.size()) {
+        const auto end = value.find('\n', begin);
+        result.push_back(value.substr(begin, end == std::string::npos ? std::string::npos : end - begin));
+        if (end == std::string::npos) break;
+        begin = end + 1;
+    }
+    return result;
+}
+
+} // namespace
+
 std::string Workspace::diff(const std::string& before, const std::string& after) {
     if (before == after) return "No content changes\n";
     const auto a = lines(before);
     const auto b = lines(after);
     std::string output = "--- before\n+++ proposed\n";
-    if (a.size() * b.size() > 4'000'000) {
-        for (const auto& line : a) output += "- " + line + "\n";
-        for (const auto& line : b) output += "+ " + line + "\n";
-        return output;
+    for (const auto& edit : line_edits(a, b)) {
+        if (edit.op == EditOp::Same) output += "  " + a[edit.a] + "\n";
+        else if (edit.op == EditOp::Removed) output += "- " + a[edit.a] + "\n";
+        else output += "+ " + b[edit.b] + "\n";
     }
-    std::vector<int> table((a.size() + 1) * (b.size() + 1), 0);
-    const auto at = [&](size_t i, size_t j) -> int& { return table[i * (b.size() + 1) + j]; };
-    for (size_t i = a.size(); i-- > 0;) {
-        for (size_t j = b.size(); j-- > 0;) {
-            at(i, j) = a[i] == b[j] ? at(i + 1, j + 1) + 1 : std::max(at(i + 1, j), at(i, j + 1));
+    return output;
+}
+
+std::string Workspace::unified_diff(const std::string& before, const std::string& after, size_t context) {
+    const auto a = file_lines(before);
+    const auto b = file_lines(after);
+    const auto edits = line_edits(a, b);
+    const bool a_open = !before.empty() && before.back() != '\n';
+    const bool b_open = !after.empty() && after.back() != '\n';
+    std::string output;
+    size_t i = 0;
+    while (i < edits.size()) {
+        if (edits[i].op == EditOp::Same) { ++i; continue; }
+        // A hunk: the change, its neighbours within twice the context, and the context around.
+        const size_t start = i > context ? i - context : 0;
+        size_t last = i, j = i;
+        while (j < edits.size()) {
+            if (edits[j].op != EditOp::Same) last = j;
+            else if (j - last > 2 * context) break;
+            ++j;
         }
+        const size_t end = std::min(edits.size(), last + context + 1);
+        size_t old_start = 0, new_start = 0, old_count = 0, new_count = 0;
+        for (size_t e = 0; e < start; ++e) {
+            if (edits[e].op != EditOp::Added) ++old_start;
+            if (edits[e].op != EditOp::Removed) ++new_start;
+        }
+        std::string body;
+        for (size_t e = start; e < end; ++e) {
+            const auto& edit = edits[e];
+            if (edit.op == EditOp::Same) {
+                ++old_count, ++new_count;
+                body += " " + a[edit.a] + "\n";
+                if (edit.a + 1 == a.size() && a_open) body += "\\ No newline at end of file\n";
+            } else if (edit.op == EditOp::Removed) {
+                ++old_count;
+                body += "-" + a[edit.a] + "\n";
+                if (edit.a + 1 == a.size() && a_open) body += "\\ No newline at end of file\n";
+            } else {
+                ++new_count;
+                body += "+" + b[edit.b] + "\n";
+                if (edit.b + 1 == b.size() && b_open) body += "\\ No newline at end of file\n";
+            }
+        }
+        const auto range = [](size_t first, size_t count) {
+            return std::to_string(count == 0 ? first : first + 1) + "," + std::to_string(count);
+        };
+        output += "@@ -" + range(old_start, old_count) + " +" + range(new_start, new_count) + " @@\n" + body;
+        i = end;
     }
-    size_t i = 0, j = 0;
-    while (i < a.size() && j < b.size()) {
-        if (a[i] == b[j]) output += "  " + a[i] + "\n", ++i, ++j;
-        else if (at(i + 1, j) >= at(i, j + 1)) output += "- " + a[i] + "\n", ++i;
-        else output += "+ " + b[j] + "\n", ++j;
-    }
-    while (i < a.size()) output += "- " + a[i++] + "\n";
-    while (j < b.size()) output += "+ " + b[j++] + "\n";
     return output;
 }
 

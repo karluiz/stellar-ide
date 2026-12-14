@@ -61,6 +61,7 @@ struct ThreadMessage {
     bool has_close = false;
     ThreadRunClose close;
     std::int64_t at = 0;  // when a user message was sent (Unix seconds); 0 for older chats
+    std::string reaction;  // how the agent reacted to a user message (a reaction_keys() word), if it did
 };
 
 struct ConversationThread {
@@ -84,6 +85,12 @@ struct ConversationThread {
 // watching. Removes that section from `text` and returns it; returns "" and leaves `text` alone
 // when there is none.
 std::string split_team_note(std::string& text);
+// Agent reactions: the answer may open with a line "Reaction: copy". split_reaction takes that line
+// off the text and returns its word when it is one of reaction_keys() ("" otherwise, the line still
+// taken off). reaction_line_pending says the text so far may still become that line.
+const std::vector<std::string>& reaction_keys();
+std::string split_reaction(std::string& text);
+bool reaction_line_pending(const std::string& text);
 
 class ThreadStore {
 public:
