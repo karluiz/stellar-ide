@@ -2230,7 +2230,7 @@ void App::refresh_threads() {
     Rwidget_clear_children(list);
     // The heading is shared with Agents and Notes; it only names chats while chats are shown.
     if (active_view(id("left.tabs")) == 0) Rlabel_set_text(id("threads.section"), show_archived_ ? "Archived chats" : "Recent chats");
-    Rbutton_set_text(id("threads.view"), show_archived_ ? "Active" : "Archived");
+    Rlabel_set_text(id("threads.view.label"), show_archived_ ? "Active" : "Archived");
     Rwidget_set_tooltip(id("threads.view"), show_archived_ ? "Show active conversations" : "Show archived conversations");
     const bool busy = lead_process_->running() || wiki_process_->running();
     const auto handle = [&](size_t row) { return reinterpret_cast<void*>(static_cast<std::uintptr_t>(row)); };

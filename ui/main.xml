@@ -136,7 +136,10 @@
                     <HBox Slot.Padding="8,0,0,4" Spacing="4">
                         <Label Text="Endurance" Class="section" Slot.Fill="1" Slot.VAlign="Center"/>
                         <Button Name="encore.group.new" Style="Flat" Height="28" Metric.PaddingX="8" OnClicked="encore.group.new" Tooltip="Start another group of chats" Slot.VAlign="Center">
-                            <Label Text="New group" TextSize="11" Slot.VAlign="Center"/>
+                            <HBox Spacing="5" HitTestable="false" Slot.VAlign="Center">
+                                <Image Source="icons/group-new.png" Width="13" Height="13" TintText="true" Opacity="0.75" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                <Label Text="New group" TextSize="11" Slot.VAlign="Center"/>
+                            </HBox>
                         </Button>
                     </HBox>
                     <VBox Name="encore.groups.rows" Spacing="2"/>
@@ -145,11 +148,17 @@
                 <HBox Name="navigation.list.header" Slot.Padding="16,12,8,4" Spacing="4">
                     <Label Name="threads.section" Text="Recent chats" Class="section" Slot.Fill="1" Slot.VAlign="Center"/>
                     <Button Name="threads.view" Style="Flat" Height="28" Metric.PaddingX="8" OnClicked="thread.view" Tooltip="Show archived conversations" Slot.VAlign="Center">
-                        <Label Text="Archived" TextSize="11" Slot.VAlign="Center"/>
+                        <HBox Spacing="5" HitTestable="false" Slot.VAlign="Center">
+                                <Image Source="icons/chats-archived.png" Width="13" Height="13" TintText="true" Opacity="0.75" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                <Label Name="threads.view.label" Text="Archived" TextSize="11" Slot.VAlign="Center"/>
+                            </HBox>
                     </Button>
                     <!-- A new chat outside Endurance: it leaves Endurance first when it is on (App::new_outside_chat). -->
                     <Button Name="threads.new" Style="Flat" Height="28" Metric.PaddingX="8" OnClicked="thread.new.outside" Tooltip="New chat outside Endurance" AccessibleName="New chat outside Endurance" Slot.VAlign="Center">
-                        <Label Text="New" TextSize="11" Slot.VAlign="Center"/>
+                        <HBox Spacing="5" HitTestable="false" Slot.VAlign="Center">
+                                <Image Source="icons/chat-outside.png" Width="13" Height="13" TintText="true" Opacity="0.75" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                <Label Text="New" TextSize="11" Slot.VAlign="Center"/>
+                            </HBox>
                     </Button>
                     <Button Name="agents.new" Text="New" OnClicked="agent.new" Tooltip="Create a Markdown agent (Ctrl+Alt+A)" Visibility="Collapsed"/>
                     <Button Name="notes.new" Text="New" OnClicked="wiki.new" Tooltip="Create a Markdown note (Ctrl+Shift+N)" Visibility="Collapsed"/>
