@@ -51,17 +51,20 @@ add_library(stellar_ide_core
     src/core/profile.cpp
     src/core/recall.cpp
     src/core/recovery.cpp
+    src/core/remote.cpp
     src/core/run_digest.cpp
     src/core/run_prompt.cpp
     src/core/search_path.cpp
     src/core/service.cpp
     src/core/session.cpp
     src/core/shortcut_text.cpp
+    src/core/tailscale.cpp
     src/core/tesseract_document.cpp
     src/core/tesseract_export.cpp
     src/core/threads.cpp
     src/core/verification.cpp
     src/core/wake.cpp
+    src/core/websocket.cpp
     src/core/workspace.cpp
 )
 target_include_directories(stellar_ide_core PUBLIC src/core third_party)
@@ -108,6 +111,15 @@ install(FILES assets/stellar-ide.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/
 install(DIRECTORY assets/icons/ DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor)
 install(FILES packaging/stellar-ide.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 
+# Stellar's core served to paired clients, with no window and no toolkit (see src/core/remote.hpp).
+add_executable(stellar-ide-server src/core/server_main.cpp)
+target_link_libraries(stellar-ide-server PRIVATE stellar_ide_core)
+target_compile_definitions(stellar-ide-server PRIVATE
+    STELLAR_IDE_KNOWLEDGE_BIN="${CMAKE_BINARY_DIR}/stellar-ide-knowledge"
+    STELLAR_IDE_INSTALLED_KNOWLEDGE_BIN="${CMAKE_INSTALL_FULL_BINDIR}/stellar-ide-knowledge"
+)
+install(TARGETS stellar-ide-server RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+
 add_executable(stellar-ide-knowledge src/core/knowledge_main.cpp)
 target_link_libraries(stellar-ide-knowledge PRIVATE stellar_ide_core)
 install(TARGETS stellar-ide-knowledge RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
@@ -121,6 +133,9 @@ target_compile_definitions(stellar-ide-core-tests PRIVATE STELLAR_IDE_UI_DIR="${
     add_executable(stellar-ide-service-tests tests/service_tests.cpp)
     target_link_libraries(stellar-ide-service-tests PRIVATE stellar_ide_core)
     add_test(NAME stellar-ide-service-tests COMMAND stellar-ide-service-tests)
+    add_executable(stellar-ide-remote-tests tests/remote_tests.cpp)
+    target_link_libraries(stellar-ide-remote-tests PRIVATE stellar_ide_core)
+    add_test(NAME stellar-ide-remote-tests COMMAND stellar-ide-remote-tests)
     add_executable(stellar-ide-ui-tests tests/ui_tests.cpp)
     target_link_libraries(stellar-ide-ui-tests PRIVATE stellar_ide_ui)
     add_test(NAME stellar-ide-ui-tests COMMAND stellar-ide-ui-tests)

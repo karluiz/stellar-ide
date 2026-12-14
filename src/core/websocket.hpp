@@ -1,0 +1,57 @@
+#pragma once
+
+#include <string>
+#include <string_view>
+#include <vector>
+
+// A small WebSocket (RFC 6455) layer over POSIX sockets: enough for Stellar's server and its
+// remote clients to exchange JSON text messages. No TLS: Stellar listens on loopback or on a
+// Tailscale address, where the tailnet already encrypts and authenticates the machines.
+namespace stellar::ws {
+
+// The 20-byte SHA-1 digest of `data`.
+std::string sha1(std::string_view data);
+// The Sec-WebSocket-Accept value for a client's Sec-WebSocket-Key.
+std::string accept_key(const std::string& key);
+
+// A listening TCP socket on `address` ("0.0.0.0", "127.0.0.1", a Tailscale IP) and `port`
+// (0: any free port); -1 with `error` on failure. `bound_port` receives the port in use.
+int listen_tcp(const std::string& address, int port, int& bound_port, std::string& error);
+// A connected TCP socket to `host`:`port`, waiting at most `timeout_ms`; -1 with `error`.
+int connect_tcp(const std::string& host, int port, int timeout_ms, std::string& error);
+// The peer's numeric address, e.g. "100.101.102.103".
+std::string peer_address(int fd);
+
+// Reads the client's HTTP upgrade request on a freshly accepted socket and answers it. `target`
+// receives the request target ("/rpc?token=…"). On a refusal, `status` is sent instead (for
+// example "401 Unauthorized") when `accept` returns false for the target.
+bool server_handshake(int fd, std::string& target, std::string& error, bool (*accept)(const std::string& target, void* user), void* user);
+// Sends the upgrade request for `target` to `host` and checks the server's answer.
+bool client_handshake(int fd, const std::string& host, const std::string& target, std::string& error);
+
+// One end of an open WebSocket. The client side masks its frames, as the protocol requires.
+class Connection {
+public:
+    Connection(int fd, bool client);
+    ~Connection();
+    Connection(const Connection&) = delete;
+    Connection& operator=(const Connection&) = delete;
+
+    int fd() const { return fd_; }
+    bool open() const { return open_; }
+    bool send_text(const std::string& text);
+    // Reads what the socket has (without waiting) and appends every complete text message.
+    // Returns false once the connection is closed.
+    bool read(std::vector<std::string>& messages);
+    void close();
+
+private:
+    int fd_ = -1;
+    bool client_ = false;
+    bool open_ = true;
+    std::string buffer_;
+    std::string fragments_;
+    bool send_frame(int opcode, std::string_view payload);
+};
+
+} // namespace stellar::ws

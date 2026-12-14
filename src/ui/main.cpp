@@ -1,6 +1,7 @@
 #include "session.hpp"
 #include "app.hpp"
 #include "platform.hpp"
+#include "remote.hpp"
 #include "search_path.hpp"
 #include "wake.hpp"
 #include "watchdog.hpp"
@@ -80,6 +81,13 @@ void handle_termination_signals() {
 } // namespace
 
 int main(int argc, char** argv) {
+    // `stellar-ide serve …` runs the core for a workspace without a window (see remote.hpp).
+    if (argc > 1 && std::string(argv[1]) == "serve") {
+        std::error_code error;
+        const std::filesystem::path installed = STELLAR_IDE_INSTALLED_KNOWLEDGE_BIN;
+        return stellar::serve_main(argc - 2, argv + 2,
+            std::filesystem::exists(installed, error) ? installed : std::filesystem::path(STELLAR_IDE_KNOWLEDGE_BIN));
+    }
     std::filesystem::path workspace = std::filesystem::current_path();
     bool workspace_given = false;
     std::string prompt;
