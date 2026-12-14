@@ -764,13 +764,14 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
     // The conversation: the live chat's own messages, saved ones, or those of a run working in the
     // background with its answers so far.
     std::vector<ThreadMessage> messages;
-    std::string agent = "orchestrator", harness = "Claude Code";
+    std::string agent = "orchestrator";
+    Harness harness = Harness::ClaudeCode;
     const DetachedRun* run = encore_run(thread);
     if (thread == current_thread_id_) {
         messages = thread_messages_;
         if (saw_delta_ && !current_text_.empty()) messages.push_back({"ORCHESTRATOR", current_text_, false});
         agent = lead_agent_;
-        harness = harness_name();
+        harness = harness_;
     } else if (run) {
         messages = run->messages;
         auto digest = digest_run(run->events);
@@ -779,11 +780,11 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
             messages.push_back(std::move(message));
         }
         if (!run->agent.empty()) agent = run->agent;
-        harness = harness_label(run->harness);
+        harness = run->harness;
     } else if (const auto* saved = thread_store_.find(thread)) {
         messages = saved->messages;
         if (!saved->agent.empty()) agent = saved->agent;
-        harness = harness_label(saved->harness);
+        harness = saved->harness;
     }
     // Cards as add_message draws them, and each run's close as render_run_close draws it.
     std::string previous_role;
@@ -883,21 +884,35 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
     Rwidget_set_size(editor, -1.0f, 40.0f);
     Rtext_editor_set_read_only(editor, R_TRUE);
     Rtext_editor_set_placeholder(editor, run && !run->finished && thread != current_thread_id_
-        ? "Write a follow-up · Enter queues it until this run finishes" : "Describe a task · @ for files");
+        ? "Write a follow-up · Enter queues it until this run finishes"
+        : harness == Harness::KimiCode ? "Describe a task · @ files · / skills · paste an image" : "Describe a task · @ files · paste an image");
     Rwidget_set_hit_testable(editor, R_FALSE);
     const auto controls = Rwidget_add_child(lines, Rwidget_create(R_WIDGET_HBOX));
     Rpanel_set_spacing(controls, 2);
-    const auto chip = [&](const std::string& text, bool quiet) {
+    const auto chip = [&](const std::string& text, bool quiet, bool mark) {
         const auto button = Rwidget_add_child(controls, Rwidget_create(R_WIDGET_BUTTON));
         Rbutton_set_style(button, R_BUTTON_FLAT);
         Rwidget_set_class(button, "header-action");
         Rwidget_set_size(button, -1.0f, 30.0f);
         Rslot_set_valign(button, R_VALIGN_CENTER);
         Rwidget_set_hit_testable(button, R_FALSE);
-        Rlabel_set_text(make_chip(button, quiet), text.c_str());
+        const auto label = make_chip(button, quiet);
+        Rlabel_set_text(label, text.c_str());
+        // The run setup chip leads with the harness's mark, as refresh_run_setup_summary draws it.
+        if (!mark) return;
+        const auto image = Rwidget_create(R_WIDGET_IMAGE);
+        Rwidget_set_size(image, 14.0f, 14.0f);
+        Rwidget_set_hit_testable(image, R_FALSE);
+        Rwidget_set_accessible_hidden(image, R_TRUE);
+        Rslot_set_valign(image, R_VALIGN_CENTER);
+        Rwidget_insert_child(Rwidget_get_parent(label), image, 0);
+        if (const auto texture = harness_mark(harness); Rtexture_is_valid(texture)) {
+            Rimage_set_texture(image, texture);
+            Rimage_set_tint_text(image, harness == Harness::Copilot ? R_TRUE : R_FALSE);
+        }
     };
-    chip(agent, false);
-    chip(harness, true);
+    chip(agent.empty() ? std::string("orchestrator") : agent, false, false);
+    chip(run_setup_summary(harness), true, true);
     const auto gap = Rwidget_add_child(controls, Rwidget_create(R_WIDGET_SPACER));
     Rslot_set_fill(gap, 1);
     const auto icon_button = [&](const char* icon, const char* style, float right, float size) {

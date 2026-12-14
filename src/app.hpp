@@ -758,6 +758,7 @@ private:
     void change_effort(int index);
     void refresh_model_controls();
     void refresh_run_setup_summary();
+    std::string run_setup_summary(Harness harness) const;
     Rid make_chip(Rid button, bool quiet);
     void reveal_streaming_copy();
     Rid streaming_copy_ = R_INVALID_ID;

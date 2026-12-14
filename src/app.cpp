@@ -3290,19 +3290,34 @@ void App::refresh_harness_marks() {
     apply(id("settings.harness.mark"), setting == 1 ? Harness::KimiCode : setting == 2 ? Harness::Copilot : Harness::ClaudeCode);
 }
 
-void App::refresh_run_setup_summary() {
-    const auto chosen = [&](const char* name) -> std::string {
-        const int index = Rcombo_box_get_selected(id(name));
-        const char* text = index > 0 ? Rcombo_box_get_item_text(id(name), index) : nullptr;
-        std::string label = text ? text : "";
+// The run setup chip's words for a harness, from the stored choices: a side-by-side place whose
+// chat uses another harness says that harness's model and effort, as its chip would when live.
+std::string App::run_setup_summary(Harness harness) const {
+    const auto& data = profile_store_.data;
+    const std::string model = harness == Harness::Copilot ? data.copilot_model
+        : harness == Harness::KimiCode ? data.kimi_model : data.claude_model;
+    const std::string effort = harness == Harness::Copilot ? std::string()
+        : harness == Harness::KimiCode ? data.kimi_effort : data.claude_effort;
+    const auto label_of = [](const std::vector<std::string>& values, const std::vector<std::string>& labels,
+                             const std::string& value) -> std::string {
+        const auto at = std::find(values.begin(), values.end(), value);
+        const auto index = at == values.end() ? 0 : static_cast<size_t>(std::distance(values.begin(), at));
+        if (index == 0 || index >= labels.size()) return {};
+        std::string label = labels[index];
         // "K3.1 Pro Highspeed · 2x usage": the note after the name belongs to the list, not here.
         if (const auto note = label.find(" \xC2\xB7 "); note != std::string::npos) label.erase(note);
         return label;
     };
-    std::string summary = chosen("model.select");
-    if (summary.empty()) summary = harness_name();
-    if (const auto effort = chosen("effort.select"); !effort.empty()) summary += " \xC2\xB7 " + effort;
+    std::string summary = label_of(harness_models(harness), harness_model_labels(harness), model);
+    if (summary.empty()) summary = harness_label(harness);
+    if (const auto chosen = label_of(harness_efforts(harness), harness_effort_labels(harness), effort); !chosen.empty())
+        summary += " \xC2\xB7 " + chosen;
     if (run_mode_ != RunMode::Build) summary += run_mode_ == RunMode::Ask ? " \xC2\xB7 Ask" : " \xC2\xB7 Review";
+    return summary;
+}
+
+void App::refresh_run_setup_summary() {
+    const std::string summary = run_setup_summary(harness_);
     Rlabel_set_text(run_setup_summary_, summary.c_str());
     Rwidget_set_accessible_name(id("run.setup.toggle"), ("Run setup: " + summary).c_str());
     // The harness's mark leads the chip, before the model or harness name.
