@@ -229,7 +229,8 @@ void App::select_endurance_workflow(int index) {
     endurance_loading_ = true;
     Rcombo_box_set_selected(id("endurance.workflow"), index);
     Rlabel_set_text(id("endurance.title"), workflow->name.c_str());
-    Rlabel_set_text(id("endurance.save"), ("Saved to endurance/" + workflow->path.generic_string()).c_str());
+    Rlabel_set_text(id("endurance.save"), ("Saved · " + workflow->path.filename().string()).c_str());
+    Rwidget_set_tooltip(id("endurance.save"), ("Mission file: endurance/" + workflow->path.generic_string()).c_str());
     Rlabel_set_text(id("endurance.yaml.path"), ("endurance/" + workflow->path.generic_string()).c_str());
     Rtext_editor_set_text(id("endurance.yaml"), endurance_workflow_yaml(*workflow).c_str());
     Rtext_editor_set_text(id("endurance.input"), workflow->input_default.c_str());
@@ -256,7 +257,8 @@ void App::save_endurance_workflow() {
         Rtext_editor_set_text(id("endurance.yaml"), endurance_workflow_yaml(*workflow).c_str());
         endurance_loading_ = false;
         endurance_yaml_pending_ = false;
-        Rlabel_set_text(id("endurance.save"), ("Saved to endurance/" + workflow->path.generic_string()).c_str());
+        Rlabel_set_text(id("endurance.save"), ("Saved · " + workflow->path.filename().string()).c_str());
+        Rwidget_set_tooltip(id("endurance.save"), ("Mission file: endurance/" + workflow->path.generic_string()).c_str());
         Rlabel_set_text(id("endurance.yaml.status"), "Valid mission · no cycles");
     } catch (const std::exception& error) {
         endurance_loading_ = false;

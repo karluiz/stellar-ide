@@ -504,6 +504,9 @@ Endurance puts up to four chats of a workspace on screen at once, so several age
 - **One placeholder grammar:** what to write, then what can go along: "Describe a task · @ files · paste an image" (with "/ skills" for Kimi Code), "Describe an interface · @ files · paste an image", "Refine the selection · @ files · paste an image".
 - **Words are not figures:** in Activity's This run, the model, effort and mode are set in the interface face; monospace stays for durations, tokens and cost, which show "—" until the run reports them.
 
+- **Settled state stays home:** the header's READY or COMPLETE belongs to the chat and shows only in Chat; RUNNING, a failure, a stop or a knowledge review shows from every view.
+- **One name per thing:** Endurance is the side-by-side chats; Missions never says it. A mission's header reads "Saved · mission-1.yaml", with the file's place (`endurance/…`) in its tooltip and in the YAML tab.
+
 ### Message rail and your messages
 - **Message rail:** from three messages on, a column of ticks stands in the margin just left of the reading column, vertically centred: one tick per message, longer for yours, shorter and dimmer for the lead's answers, 10px apart (closer in long chats, down to 3px, within 60% of the height), drawn in the text colour (70% for yours, 35% for answers) so they read on light grounds too. Hovering a tick shows an activity card beside it: who, "n of N" in monospace, then the first lines. A click scrolls to that message and stops following the end. Hidden in Endurance places.
 - **Under your messages:** at the bubble's right edge, Copy, Fork a new chat from this turn, Quote in the composer and Use this prompt again (15px glyphs in 28px flat buttons, as under answers), then when it was sent: the time today, otherwise the date, the full date in its tooltip. Older chats saved before the time was kept show no date.

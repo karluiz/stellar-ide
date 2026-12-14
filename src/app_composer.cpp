@@ -377,6 +377,15 @@ void App::refresh_composers() {
         set_label(chip.label, text ? text : "");
         if ((Rwidget_is_enabled(chip.button) != 0) != enabled) Rwidget_set_enabled(chip.button, enabled ? R_TRUE : R_FALSE);
     }
+    // The header's run state is news while something runs, waits or failed. A settled READY or
+    // COMPLETE is only the chat's own state: it shows in Chat, not over Files, Agents or Knowledge.
+    {
+        const auto state = id("run.state");
+        const std::string_view text = Rlabel_get_text(state) ? Rlabel_get_text(state) : "";
+        const bool settled = text == "READY" || text == "COMPLETE";
+        const bool shown = !settled || active_view(id("center.tabs")) == 0;
+        if ((Rwidget_get_visibility(state) == R_VISIBLE) != shown) Rwidget_set_visibility(state, shown ? R_VISIBLE : R_COLLAPSED);
+    }
     // Cargo chips sit on the composer as small raised tiles: the control fill and the quiet border.
     if (cargo_theme_ != theme_index_) {
         cargo_theme_ = theme_index_;
