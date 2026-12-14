@@ -1233,7 +1233,7 @@ void App::clear_transcript() {
     turn_coloured_labels_.clear();
     latest_turn_ = {};
     run_close_figures_ = run_close_failed_ = run_close_usage_ = run_close_changes_ = run_close_knowledge_ = R_INVALID_ID;
-    chat_empty_ = chat_empty_spacer_ = chat_empty_line_ = chat_empty_examples_ = R_INVALID_ID;
+    chat_empty_ = chat_empty_spacer_ = chat_empty_after_ = chat_empty_title_ = chat_empty_line_ = chat_empty_examples_ = R_INVALID_ID;
     for (const auto texture : transcript_textures_) if (Rtexture_is_valid(texture)) Rtexture_destroy(texture);
     transcript_textures_.clear();
 }
@@ -1245,23 +1245,31 @@ void App::show_chat_empty() {
     hide_chat_empty();
     chat_empty_spacer_ = Rwidget_add_child(id("transcript"), Rwidget_create(R_WIDGET_SPACER));
     Rslot_set_fill(chat_empty_spacer_, 1.0f);
+    // A title, the line at a reading width, then the examples as cards: one column of 560, centred
+    // a little above the middle of the space over the composer.
     chat_empty_ = Rwidget_add_child(id("transcript"), Rwidget_create(R_WIDGET_VBOX));
     Rpanel_set_spacing(chat_empty_, 4);
-    Rslot_set_padding(chat_empty_, 4, 0, 4, 0);
+    Rwidget_set_max_size(chat_empty_, 560.0f, -1.0f);
+    Rslot_set_halign(chat_empty_, R_HALIGN_CENTER);
+    chat_empty_title_ = Rwidget_add_child(chat_empty_, Rlabel_create(""));
+    Rlabel_set_text_size(chat_empty_title_, 18.0f);
+    Rlabel_set_wrap(chat_empty_title_, R_TRUE);
     chat_empty_line_ = Rwidget_add_child(chat_empty_, Rlabel_create(""));
+    Rwidget_set_class(chat_empty_line_, "muted");
     Rlabel_set_wrap(chat_empty_line_, R_TRUE);
-    Rslot_set_padding(chat_empty_line_, 0, 0, 0, 12);
-    const auto heading = Rwidget_add_child(chat_empty_, Rlabel_create("Try"));
-    Rwidget_set_class(heading, "section");
+    Rslot_set_padding(chat_empty_line_, 0, 0, 0, 16);
     chat_empty_examples_ = Rwidget_add_child(chat_empty_, Rwidget_create(R_WIDGET_VBOX));
-    Rpanel_set_spacing(chat_empty_examples_, 0);
+    Rpanel_set_spacing(chat_empty_examples_, 8);
+    chat_empty_after_ = Rwidget_add_child(id("transcript"), Rwidget_create(R_WIDGET_SPACER));
+    Rslot_set_fill(chat_empty_after_, 1.4f);
     refresh_chat_empty();
 }
 
 void App::hide_chat_empty() {
     if (Rwidget_is_valid(chat_empty_)) Rwidget_destroy(chat_empty_);
     if (Rwidget_is_valid(chat_empty_spacer_)) Rwidget_destroy(chat_empty_spacer_);
-    chat_empty_ = chat_empty_spacer_ = chat_empty_line_ = chat_empty_examples_ = R_INVALID_ID;
+    if (Rwidget_is_valid(chat_empty_after_)) Rwidget_destroy(chat_empty_after_);
+    chat_empty_ = chat_empty_spacer_ = chat_empty_after_ = chat_empty_title_ = chat_empty_line_ = chat_empty_examples_ = R_INVALID_ID;
 }
 
 // The line and the examples follow the chat's agent, the workspace and the mode: Ask and Review
@@ -1272,19 +1280,24 @@ void App::refresh_chat_empty() {
     const auto workspace = shortened(root.filename().empty() ? root.string() : root.filename().string(), 40);
     const auto* lead = lead_agent();
     const auto who = lead ? lead->name : std::string("the agent");
-    std::string line;
+    std::string title, line;
     switch (run_mode_) {
     case RunMode::Build:
-        line = "Tell " + who + " what to change in " + workspace + ". It reads the code, makes the change, and runs the checks"
+        title = "What should change in " + workspace + "?";
+        line = who + " reads the code, makes the change, and runs the checks"
             + (lead && lead->orchestrator ? ", handing parts to other agents when that helps." : ".");
         break;
     case RunMode::Ask:
-        line = "Ask " + who + " about the code in " + workspace + ". It reads and answers; Ask mode changes no files.";
+        title = "What do you want to know about " + workspace + "?";
+        line = who + " reads the code and answers. Ask mode changes no files.";
         break;
     case RunMode::Review:
-        line = "Ask " + who + " to review code in " + workspace + ". It reads and reports findings; Review mode changes no files.";
+        title = "What should " + who + " review in " + workspace + "?";
+        line = who + " reads the code and reports findings. Review mode changes no files.";
         break;
     }
+    if (!line.empty()) line[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(line[0])));
+    Rlabel_set_text(chat_empty_title_, title.c_str());
     Rlabel_set_text(chat_empty_line_, line.c_str());
 
     static const char* build[] = {
@@ -1305,16 +1318,14 @@ void App::refresh_chat_empty() {
     const auto* examples = run_mode_ == RunMode::Build ? build : run_mode_ == RunMode::Ask ? ask : review;
     Rwidget_clear_children(chat_empty_examples_);
     for (int index = 0; index < 3; ++index) {
+        // A card: a Secondary button the width of the column, so it reads as something to press.
         const auto row = Rwidget_add_child(chat_empty_examples_, Rwidget_create(R_WIDGET_BUTTON));
-        Rbutton_set_style(row, R_BUTTON_FLAT);
-        Rwidget_set_size(row, -1.0f, 32.0f);
-        Rwidget_set_metric(row, R_METRIC_PADDING_X, 8.0f);
+        Rwidget_set_size(row, -1.0f, 44.0f);
+        Rwidget_set_metric(row, R_METRIC_PADDING_X, 16.0f);
         Rslot_set_halign(row, R_HALIGN_FILL);
-        Rslot_set_padding(row, -8, 0, 0, 0);  // the text lines up with the line above
         Rwidget_set_tooltip(row, "Put this in the message box without sending");
         Rwidget_set_accessible_name(row, (std::string("Example task: ") + examples[index]).c_str());
         const auto text = Rwidget_add_child(row, Rlabel_create(examples[index]));
-        Rwidget_set_class(text, "muted");
         Rwidget_set_hit_testable(text, R_FALSE);
         Rslot_set_halign(text, R_HALIGN_LEFT);
         Rslot_set_valign(text, R_VALIGN_CENTER);
@@ -2386,6 +2397,12 @@ void App::refresh_threads() {
     Rlabel_set_text(id("threads.empty"), empty_text);
     Rwidget_set_visibility(id("threads.empty"), empty ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("threads"), empty ? R_COLLAPSED : R_VISIBLE);
+    // Search and Archived wait for a first chat: with none (archived ones included) they find nothing.
+    const bool any = !thread_store_.threads().empty();
+    if (any != has_chats_) {
+        has_chats_ = any;
+        refresh_navigation();
+    }
 }
 
 // The keyboard's way to a chat row's actions: the Menu key or Shift+F10 opens the row's menu under
@@ -3771,8 +3788,12 @@ void App::refresh_navigation() {
     }
 
     const auto content = Rwindow_get_content(window_);
-    float selection[4], hovered[4], pressed[4], text[4];
+    // The destination you are on is a soft tint with full-strength text; the others are quieter
+    // (the theme's secondary text, which clears 4.5:1), so the work in the centre leads.
+    float selection[4], hovered[4], pressed[4], text[4], quiet[4];
     Rwidget_get_color(content, R_COLOR_SELECTION, &selection[0], &selection[1], &selection[2], &selection[3]);
+    selection[3] *= 0.55f;
+    Rwidget_get_color(content, R_COLOR_TEXT_DISABLED, &quiet[0], &quiet[1], &quiet[2], &quiet[3]);
     Rwidget_get_color(content, R_COLOR_ROW_HOVERED, &hovered[0], &hovered[1], &hovered[2], &hovered[3]);
     Rwidget_get_color(content, R_COLOR_CONTROL_PRESSED, &pressed[0], &pressed[1], &pressed[2], &pressed[3]);
     Rwidget_get_color(content, R_COLOR_TEXT, &text[0], &text[1], &text[2], &text[3]);
@@ -3785,7 +3806,8 @@ void App::refresh_navigation() {
         Rwidget_set_color(button, R_COLOR_CONTROL_HOVERED, hovered[0], hovered[1], hovered[2], hovered[3]);
         Rwidget_set_color(button, R_COLOR_CONTROL_PRESSED, pressed[0], pressed[1], pressed[2], pressed[3]);
         Rwidget_set_color(button, R_COLOR_CONTROL_BORDER, 0.0f, 0.0f, 0.0f, 0.0f);
-        Rwidget_set_color(button, R_COLOR_TEXT, text[0], text[1], text[2], text[3]);
+        const float* ink = active ? text : quiet;
+        Rwidget_set_color(button, R_COLOR_TEXT, ink[0], ink[1], ink[2], ink[3]);
         Rwidget_set_metric(button, R_METRIC_BORDER_WIDTH, 0.0f);
         Rwidget_set_metric(button, R_METRIC_CORNER_RADIUS, 10.0f);
         Rwidget_set_metric(button, R_METRIC_PADDING_X, 8.0f);
@@ -3793,9 +3815,9 @@ void App::refresh_navigation() {
     const bool chats_visible = center == 0;
     Rwidget_set_visibility(id("left.tabs"), chats_visible ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("navigation.bottom.spacer"), chats_visible ? R_COLLAPSED : R_VISIBLE);
-    Rwidget_set_visibility(id("navigation.search.row"), chats_visible ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("navigation.search.row"), chats_visible && has_chats_ ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("navigation.list.header"), chats_visible ? R_VISIBLE : R_COLLAPSED);
-    Rwidget_set_visibility(id("threads.view"), chats_visible ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("threads.view"), chats_visible && has_chats_ ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("agents.new"), R_COLLAPSED);
     Rwidget_set_visibility(id("notes.new"), R_COLLAPSED);
     Rlabel_set_text(id("threads.section"), show_archived_ ? "Archived chats" : "Recent chats");
@@ -5299,6 +5321,12 @@ void App::refresh_send_button(bool tesseract) {
         set_action_enabled(name, state != 0);
         Rwidget_get_color(button, state != 0 ? R_COLOR_ACCENT_TEXT : R_COLOR_TEXT_DISABLED, &tint[0], &tint[1], &tint[2], &tint[3]);
         Rwidget_set_color(send_icon, R_COLOR_TEXT, tint[0], tint[1], tint[2], tint[3]);
+        // With nothing to send the circle is still a control you can find: its edge takes the
+        // secondary text colour (3:1 or more) instead of fading into the composer.
+        float edge[4];
+        Rwidget_get_color(button, state != 0 ? R_COLOR_ACCENT : R_COLOR_TEXT_DISABLED, &edge[0], &edge[1], &edge[2], &edge[3]);
+        Rwidget_set_color(button, R_COLOR_CONTROL_BORDER, edge[0], edge[1], edge[2], edge[3]);
+        Rwidget_set_metric(button, R_METRIC_BORDER_WIDTH, 1.0f);
         if (tesseract) {
             Rwidget_set_tooltip(button, busy ? "Queue a UI refinement (Enter)" : "Create with agent (Enter)");
             Rwidget_set_accessible_name(button, busy ? "Queue a UI refinement" : "Create with agent");
@@ -7677,7 +7705,7 @@ void App::refresh_workspace_tabs() {
         Rwidget_set_class(close, "header-action");
         Rwidget_set_opacity(close, active ? 1.0f : 0.62f);
         Rslot_set_valign(close, R_VALIGN_CENTER);
-        Rslot_set_padding(close, 0, 0, 4, 0);
+        Rslot_set_padding(close, -4, 0, 8, 0);  // close to its own tab, apart from the next one
         Rwidget_set_tooltip(close, active ? "Close this workspace tab (Ctrl+Shift+W)" : "Close this workspace tab");
         Rwidget_set_accessible_name(close, ("Close " + label(root, 64)).c_str());
         Rwidget_set_user_handle(close, handle);
@@ -7685,7 +7713,6 @@ void App::refresh_workspace_tabs() {
             static_cast<App*>(user)->close_workspace_tab(static_cast<int>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button))));
         }, this);
     }
-    Rwidget_set_visibility(id("run.title"), (workspace_tab_layout_ & 2) != 0 ? R_COLLAPSED : R_VISIBLE);
     Rwidget_set_tooltip(id("workspace.add"), collapsed && count > 1 ? "Switch or open a workspace (Ctrl+T opens a folder)" : "Open another workspace (Ctrl+T)");
     Rwindow_request_redraw(window_);
 }

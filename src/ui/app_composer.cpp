@@ -377,14 +377,18 @@ void App::refresh_composers() {
         set_label(chip.label, text ? text : "");
         if ((Rwidget_is_enabled(chip.button) != 0) != enabled) Rwidget_set_enabled(chip.button, enabled ? R_TRUE : R_FALSE);
     }
-    // The header's run state is news while something runs, waits or failed. A settled READY or
-    // COMPLETE is only the chat's own state: it shows in Chat, not over Files, Agents or Knowledge.
+    // The header's run state is news while something runs, waits or failed. COMPLETE is only the
+    // chat's own state: it shows in Chat, not over Files, Agents or Knowledge. READY is no news at
+    // all, and an empty chat's title ("New chat") would only repeat the New chat action beside it.
     {
         const auto state = id("run.state");
         const std::string_view text = Rlabel_get_text(state) ? Rlabel_get_text(state) : "";
-        const bool settled = text == "READY" || text == "COMPLETE";
-        const bool shown = !settled || active_view(id("center.tabs")) == 0;
+        const bool shown = text != "READY" && (text != "COMPLETE" || active_view(id("center.tabs")) == 0);
         if ((Rwidget_get_visibility(state) == R_VISIBLE) != shown) Rwidget_set_visibility(state, shown ? R_VISIBLE : R_COLLAPSED);
+        const auto title = id("run.title");
+        const std::string_view name = Rlabel_get_text(title) ? Rlabel_get_text(title) : "";
+        const bool titled = (workspace_tab_layout_ & 2) == 0 && name != "New chat";
+        if ((Rwidget_get_visibility(title) == R_VISIBLE) != titled) Rwidget_set_visibility(title, titled ? R_VISIBLE : R_COLLAPSED);
     }
     // Cargo chips sit on the composer as small raised tiles: the control fill and the quiet border.
     if (cargo_theme_ != theme_index_) {

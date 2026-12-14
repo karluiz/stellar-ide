@@ -108,6 +108,7 @@ public:
 private:
     Workspace workspace_;
     ThreadStore thread_store_;
+    bool has_chats_ = true;  // any chat at all, archived included (search and Archived wait for one)
     RecallStore recall_store_;
     CheckpointStore checkpoint_store_;
     GitMissionStore mission_store_;
@@ -219,6 +220,8 @@ private:
     Rid chat_empty_ = R_INVALID_ID;
     Rid chat_empty_spacer_ = R_INVALID_ID;
     Rid chat_empty_line_ = R_INVALID_ID;
+    Rid chat_empty_title_ = R_INVALID_ID;   // the empty chat's question
+    Rid chat_empty_after_ = R_INVALID_ID;   // the spacer under it, so it sits above the middle
     Rid chat_empty_examples_ = R_INVALID_ID;
     void show_chat_empty();
     void hide_chat_empty();
