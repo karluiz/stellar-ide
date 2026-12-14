@@ -46,19 +46,19 @@
             <Button Name="run.retry" Text="Retry" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="run.retry" Slot.HAlign="Right" Visibility="Collapsed" Appear="Fade"/>
             <Button Name="run.stop" Text="Stop" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="run.stop" Slot.HAlign="Right" Visibility="Collapsed" Appear="Fade"/>
             <Button Name="encore.toggle" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="encore.toggle" Tooltip="Show up to four chats side by side (Ctrl+Alt+E)" AccessibleName="Endurance" Slot.HAlign="Right">
-                <HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center">
+                <HBox Spacing="8" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center">
                     <Image Source="icons/encore.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                     <Label Name="encore.toggle.label" Text="Endurance" HitTestable="false" Slot.VAlign="Center"/>
                 </HBox>
             </Button>
             <Button Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="thread.new" Tooltip="Start a new conversation (Ctrl+N)" AccessibleName="New chat" Slot.HAlign="Right">
-                <HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center">
+                <HBox Spacing="8" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center">
                     <Image Source="icons/new-chat.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                     <Label Text="New chat" HitTestable="false" Slot.VAlign="Center"/>
                 </HBox>
             </Button>
             <Button Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="activity.open" Tooltip="Show live agent activity" AccessibleName="Activity" Slot.HAlign="Right">
-                <HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center">
+                <HBox Spacing="8" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center">
                     <Image Source="icons/activity.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                     <Label Text="Activity" HitTestable="false" Slot.VAlign="Center"/>
                 </HBox>
@@ -167,7 +167,7 @@
                         </ScrollBox>
                         <!-- Ctrl+click selects chats; App::refresh_thread_selection. -->
                         <Border Name="threads.selection" Class="activity" Padding="10" CornerRadius="12" Slot.Padding="8,4,8,8" Visibility="Collapsed" Appear="Fade">
-                            <HBox Spacing="6">
+                            <HBox Spacing="8">
                                 <Label Name="threads.selection.count" Class="muted" TextSize="12" Slot.Fill="1" Slot.VAlign="Center"/>
                                 <Button Text="Stack" OnClicked="encore.selection.stack" Tooltip="Stack the selected chats in the focused place" Slot.VAlign="Center"/>
                                 <Button Text="Open in Endurance" Style="Primary" OnClicked="encore.selection.open" Tooltip="Give each selected chat a place of its own" Slot.VAlign="Center"/>
@@ -192,11 +192,11 @@
                     <VBox Class="workspace" Slot.Title="Agent">
                         <!-- Encore (App::encore_layout) shows up to four chats in this grid: the live chat sits in the
                              focused place inside chat.frame, the others are previews built in code. -->
-                        <UniformGrid Name="encore.grid" Slot.Fill="1" Spacing="6">
+                        <UniformGrid Name="encore.grid" Slot.Fill="1" Spacing="8">
                             <Border Name="chat.frame" Padding="0" CornerRadius="14" Slot.Column="0" Slot.Row="0">
                                 <VBox Name="chat.pane">
                                     <Border Name="encore.header.band" Padding="0" BorderWidth="0" Visibility="Collapsed">
-                                        <HBox Name="encore.header" Height="36" Spacing="10" Slot.Padding="10,0,6,0"/>
+                                        <HBox Name="encore.header" Height="36" Spacing="8" Slot.Padding="10,0,6,0"/>
                                     </Border>
                                     <Separator Name="encore.header.line" Visibility="Collapsed" AccessibleHidden="true"/>
                                     <Overlay Name="transcript.overlay" Slot.Fill="1">
@@ -209,7 +209,7 @@
                                     <VBox Name="chat.rail" Spacing="0" Visibility="Collapsed" AccessibleName="Messages in this chat" Slot.HAlign="Left" Slot.VAlign="Center" Slot.Padding="10,0,0,0"/>
                                     <Border Name="chat.rail.preview" Class="activity" Padding="12,10,12,10" BorderWidth="1" CornerRadius="10" Width="320" Visibility="Collapsed" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Left" Slot.VAlign="Top">
                                         <VBox Spacing="4">
-                                            <HBox Spacing="6">
+                                            <HBox Spacing="8">
                                                 <Label Name="chat.rail.preview.who" TextSize="13" Slot.VAlign="Center"/>
                                                 <Label Name="chat.rail.preview.count" Class="muted" Font="monospace" TextSize="11" Slot.VAlign="Center"/>
                                             </HBox>
@@ -225,7 +225,7 @@
                                         <Border Name="composer.shell" Class="composer" Padding="12" BorderWidth="1" MaxWidth="860" Slot.Fill="1">
                                             <VBox Spacing="4">
                                                 <!-- The flight strip (App::set_composer_strip): only while a run works or a follow-up waits. -->
-                                                <HBox Name="composer.strip" Spacing="10" Visibility="Collapsed" Appear="Fade" Slot.Padding="2,0,0,0">
+                                                <HBox Name="composer.strip" Spacing="8" Visibility="Collapsed" Appear="Fade" Slot.Padding="2,0,0,0">
                                                     <Border Name="composer.strip.dot" Width="8" Height="8" Padding="0" BorderWidth="0" CornerRadius="4" AccessibleHidden="true" Slot.VAlign="Center"/>
                                                     <VBox Spacing="2" Slot.Fill="1" Slot.VAlign="Center">
                                                         <Label Name="composer.strip.state" TextSize="13" Ellipsis="true"/>
@@ -240,8 +240,8 @@
                                                 <TextEditor Name="composer" Class="composer-input" Height="40" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="Describe a task · @ files · paste an image" AccessibleName="Message to the selected agent"/>
                                                 <!-- One chip per file mentioned with @, its × takes the mention out of the prompt
                                                      (App::update_context_summary). The token estimate sits at the far end. -->
-                                                <HBox Name="context.bar" Spacing="6" Visibility="Collapsed" Appear="Fade">
-                                                    <HBox Name="context.chips" Spacing="6" Slot.VAlign="Center" AccessibleName="Attached files"/>
+                                                <HBox Name="context.bar" Spacing="8" Visibility="Collapsed" Appear="Fade">
+                                                    <HBox Name="context.chips" Spacing="8" Slot.VAlign="Center" AccessibleName="Attached files"/>
                                                     <Spacer Slot.Fill="1"/>
                                                     <Label Name="context.summary" Class="muted" TextSize="11" Slot.VAlign="Center"/>
                                                     <Button Name="context.clear" Text="Clear" Style="Flat" OnClicked="context.clear" Tooltip="Take every file mention out of this prompt" Visibility="Collapsed" Slot.VAlign="Center"/>
@@ -321,7 +321,7 @@
                         <HBox Slot.Padding="16,0,16,12">
                             <Border Name="endurance.composer.shell" Class="composer" Padding="12" BorderWidth="1" Slot.Fill="1">
                                 <VBox Spacing="4">
-                                    <HBox Name="endurance.strip" Spacing="10" Visibility="Collapsed" Appear="Fade" Slot.Padding="2,0,0,0">
+                                    <HBox Name="endurance.strip" Spacing="8" Visibility="Collapsed" Appear="Fade" Slot.Padding="2,0,0,0">
                                                     <Border Name="endurance.strip.dot" Width="8" Height="8" Padding="0" BorderWidth="0" CornerRadius="4" AccessibleHidden="true" Slot.VAlign="Center"/>
                                                     <VBox Spacing="2" Slot.Fill="1" Slot.VAlign="Center">
                                                         <Label Name="endurance.strip.state" TextSize="13" Ellipsis="true"/>
@@ -382,7 +382,7 @@
                                     <Label Name="endurance.summary" Text="5 steps · 2 agents · 1 write step" Class="muted" TextSize="10" Slot.HAlign="Right" Slot.VAlign="Center"/>
                                 </HBox>
                                 <NodeGraph Name="endurance.graph" Slot.Fill="1" MinHeight="320" Metric.CornerRadius="14" ReadOnly="false" AccessibleName="Mission flight plan" AccessibleDescription="Agent and approval steps. Select a node to edit it; drag output to input to add dependencies. Delete removes the selected step."/>
-                                <VBox Name="endurance.clock" Spacing="6" Slot.Padding="0,10,0,0" Visibility="Collapsed">
+                                <VBox Name="endurance.clock" Spacing="8" Slot.Padding="0,10,0,0" Visibility="Collapsed">
                                     <HBox>
                                         <Label Text="Mission clock" Class="muted" TextSize="11" Slot.Fill="1"/>
                                         <Label Name="endurance.clock.figures" Text="" Class="data" TextSize="11"/>
@@ -390,11 +390,11 @@
                                     <HBox Name="endurance.clock.legs" Spacing="4" Height="22"/>
                                 </VBox>
                                 <Label Name="endurance.canvas.status" Text="Select a step to inspect it, or connect outputs to downstream inputs." Class="muted" TextSize="11" Wrap="true" Slot.Padding="4,8,4,8"/>
-                                <VBox Name="endurance.log" Spacing="6" Visibility="Collapsed" Slot.Padding="0,0,0,12">
+                                <VBox Name="endurance.log" Spacing="8" Visibility="Collapsed" Slot.Padding="0,0,0,12">
                                     <HBox Spacing="8">
                                         <Label Text="Flight log" TextSize="13" Slot.VAlign="Center"/>
                                         <Label Name="endurance.log.live" Text="● live" Class="data" TextSize="10" Slot.VAlign="Center"/>
-                                        <HBox Name="endurance.log.filters" Spacing="6" Slot.Padding="8,0,0,0" Slot.VAlign="Center"/>
+                                        <HBox Name="endurance.log.filters" Spacing="8" Slot.Padding="8,0,0,0" Slot.VAlign="Center"/>
                                         <Spacer Slot.Fill="1"/>
                                         <Label Name="endurance.log.count" Text="" Class="muted" TextSize="11" Slot.VAlign="Center"/>
                                         <Button Name="endurance.log.toggle" Text="Hide" Style="Flat" OnClicked="endurance.log.toggle" Slot.VAlign="Center" Tooltip="Show or hide the flight log"/>
@@ -523,7 +523,7 @@
                                         <HBox Spacing="8" Slot.Padding="4,0,0,12">
                                             <VBox Slot.Fill="1" Spacing="4" Slot.VAlign="Center">
                                                 <Label Name="catalog.agent.title" Text="Choose an agent" TextSize="20"/>
-                                                <HBox Spacing="6">
+                                                <HBox Spacing="8">
                                                     <Image Name="catalog.agent.kind" Width="14" Height="14" TintText="true" Opacity="0.8" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Top" Slot.Padding="0,2,0,0" Visibility="Collapsed"/>
                                                     <Label Name="catalog.agent.meta" Text="Curated agents, ready to add and edit" Class="muted" Wrap="true" Slot.Fill="1"/>
                                                 </HBox>
@@ -1133,7 +1133,7 @@
                             <TextInput Name="tesseract.inline.editor" Slot.Anchors="0,0" Slot.Position="0,0" Slot.Size="160,34" Visibility="Collapsed" AccessibleName="Edit selected canvas text" Tooltip="Enter to save · Escape to cancel"/>
                             <Border Name="tesseract.composer.shell" Class="composer" Padding="12" BorderWidth="1" Slot.Anchors="1,1" Slot.Alignment="1,0" Slot.Position="-16,-136" Slot.Size="380,120">
                                 <VBox Spacing="4">
-                                                <HBox Name="tesseract.strip" Spacing="10" Visibility="Collapsed" Appear="Fade" Slot.Padding="2,0,0,0">
+                                                <HBox Name="tesseract.strip" Spacing="8" Visibility="Collapsed" Appear="Fade" Slot.Padding="2,0,0,0">
                                                     <Border Name="tesseract.strip.dot" Width="8" Height="8" Padding="0" BorderWidth="0" CornerRadius="4" AccessibleHidden="true" Slot.VAlign="Center"/>
                                                     <VBox Spacing="2" Slot.Fill="1" Slot.VAlign="Center">
                                                         <Label Name="tesseract.strip.state" TextSize="13" Ellipsis="true"/>
@@ -1144,10 +1144,10 @@
                                                 </HBox>
                                                 <Separator Name="tesseract.strip.line" Visibility="Collapsed" AccessibleHidden="true" Slot.Padding="0,4,0,4"/>
                                     <!-- Cargo: the selected frame and pasted images go along with the words. -->
-                                    <HBox Name="tesseract.cargo" Spacing="6" Visibility="Collapsed">
+                                    <HBox Name="tesseract.cargo" Spacing="8" Visibility="Collapsed">
                                         <!-- A cargo chip: the canvas glyph, what kind of thing goes along, its name, and a small ✕ to leave it behind. -->
                                         <Border Name="tesseract.selection.chip" Padding="8,0,3,0" BorderWidth="1" CornerRadius="8" Height="26">
-                                            <HBox Spacing="6">
+                                            <HBox Spacing="8">
                                                 <Image Source="icons/nav-canvas.png" Width="12" Height="12" TintText="true" Opacity="0.7" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                                                 <Label Text="Frame" Class="muted" TextSize="11" Slot.VAlign="Center"/>
                                                 <Label Name="tesseract.selection" TextSize="12" Clip="true" MaxWidth="200" Slot.VAlign="Center"/>
@@ -1238,8 +1238,8 @@
                             </VBox>
                         </HBox>
                         <!-- Before a run: what will happen, instead of two empty boxes. -->
-                        <VBox Name="compare.intro" Slot.Padding="16,0,16,16" Spacing="14">
-                        <HBox Spacing="14">
+                        <VBox Name="compare.intro" Slot.Padding="16,0,16,16" Spacing="16">
+                        <HBox Spacing="16">
                             <Border Class="activity" Padding="16" BorderWidth="1" CornerRadius="14" Slot.Fill="1">
                                 <HBox Spacing="12">
                                     <Image Name="compare.intro.new-chat" Source="icons/new-chat.png" Width="20" Height="20" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Top"/>
@@ -1392,10 +1392,10 @@
                 </HBox>
                 <Switcher Name="right.tabs" Slot.Fill="1">
                     <ScrollBox>
-                        <VBox Slot.Padding="12,0,12,16" Spacing="6">
+                        <VBox Slot.Padding="12,0,12,16" Spacing="8">
                             <Label Name="activity.ready.title" Text="READY FOR YOU" Class="section" TextSize="11" Slot.Padding="4,8,0,2" Visibility="Collapsed"/>
                             <Border Name="checkpoint.bar" Class="activity" Padding="12" CornerRadius="12" Visibility="Collapsed" BorderWidth="1" Appear="Fade">
-                                <HBox Spacing="10">
+                                <HBox Spacing="8">
                                     <Image Name="activity.ready.code.icon" Source="icons/nav-review.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                                     <VBox Spacing="2" Slot.Fill="1" Slot.VAlign="Center">
                                         <Label Name="checkpoint.notice.title" Text="Code changes ready" TextSize="13"/>
@@ -1406,7 +1406,7 @@
                             </Border>
                             <Border Name="proposal.bar" Class="proposal" Padding="12" CornerRadius="12" Visibility="Collapsed" BorderWidth="1" Appear="Fade">
                                 <VBox Spacing="8">
-                                    <HBox Spacing="10">
+                                    <HBox Spacing="8">
                                         <Image Name="activity.ready.knowledge.icon" Source="icons/nav-knowledge.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                                         <VBox Spacing="2" Slot.Fill="1" Slot.VAlign="Center">
                                             <Label Text="Knowledge" TextSize="13"/>
@@ -1418,9 +1418,9 @@
                                     <Button Name="proposal.more" Text="Read the whole summary" Style="Flat" Height="26" Metric.PaddingX="0" OnClicked="proposal.open" Visibility="Collapsed" Slot.HAlign="Left" Tooltip="Open the proposal to read all of it"/>
                                 </VBox>
                             </Border>
-                            <VBox Name="activity.crew" Spacing="6">
+                            <VBox Name="activity.crew" Spacing="8">
                                 <Label Text="CREW" Class="section" TextSize="11" Slot.Padding="4,10,0,2"/>
-                                <HBox Spacing="10" Slot.Padding="4,2,4,2">
+                                <HBox Spacing="8" Slot.Padding="4,2,4,2">
                                     <Image Source="icons/team.png" Width="16" Height="16" TintText="true" Opacity="0.85" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                                     <VBox Spacing="2" Slot.Fill="1" Slot.VAlign="Center">
                                         <Label Name="activity.lead.name" Text="Orchestrator" TextSize="13"/>
@@ -1434,7 +1434,7 @@
                                 <Button Name="graph.toggle" Text="Open the crew map" OnClicked="graph.toggle" Visibility="Collapsed" Slot.HAlign="Right"/>
                             </VBox>
                             <Border Name="activity.now" Class="activity" Padding="12" CornerRadius="12" BorderWidth="1" Visibility="Collapsed" Slot.Padding="0,6,0,0">
-                                <VBox Spacing="6">
+                                <VBox Spacing="8">
                                     <HBox Spacing="8">
                                         <Image Name="activity.now.glyph" Source="icons/activity.png" Width="13" Height="13" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                                         <Label Name="activity.now.verb" Text="Working…" Font="monospace" TextSize="12" Slot.Fill="1" Slot.VAlign="Center"/>
@@ -1474,7 +1474,7 @@
                                     <Label Name="run.receipt.cost" Text="—" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true" TextAlign="Right"/>
                                 </HBox>
                             </VBox>
-                            <VBox Name="activity.idle" Spacing="10" Visibility="Collapsed" Slot.Padding="16,48,16,24">
+                            <VBox Name="activity.idle" Spacing="12" Visibility="Collapsed" Slot.Padding="16,48,16,24">
                                 <Image Source="icons/activity.png" Width="40" Height="40" TintText="true" Opacity="0.55" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center"/>
                                 <Label Text="Quiet orbit" TextSize="15" TextAlign="Center" Slot.HAlign="Center"/>
                                 <Label Text="Nothing is running and nothing waits for review. Send a task and the crew shows here as it works." Class="muted" TextSize="12" Wrap="true" TextAlign="Center" MaxWidth="250" Slot.HAlign="Center"/>
@@ -1504,7 +1504,7 @@
                                 </VBox>
                             </Border>
                             <VBox Spacing="4">
-                                <Label Name="endurance.step.title" Text="Select a step" TextSize="16"/>
+                                <Label Name="endurance.step.title" Text="Select a step" TextSize="17"/>
                                 <Label Name="endurance.step.description" Text="Choose a node on the Endurance canvas to edit its execution contract." Class="muted" TextSize="11" Wrap="true"/>
                             </VBox>
                             <Separator/>
@@ -1565,13 +1565,13 @@
                 <Label Name="status" Text="Opening workspace…" Class="muted" TextSize="11" Slot.Fill="1" Slot.VAlign="Center"/>
                 <!-- Each zoom shows here while it is not the default; a click resets it. -->
                 <Button Name="zoom.interface.chip" Style="Flat" OnClicked="settings.interface.reset" Height="26" Slot.HAlign="Right" Slot.VAlign="Center" Visibility="Collapsed" Tooltip="Interface zoom · click to reset to 115% (Ctrl+Shift+0)">
-                    <HBox Spacing="6" HitTestable="false" Slot.VAlign="Center">
+                    <HBox Spacing="8" HitTestable="false" Slot.VAlign="Center">
                         <Image Source="icons/search.png" Width="12" Height="12" TintText="true" Opacity="0.7" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                         <Label Name="zoom.interface.chip.label" Text="Interface 115%" TextSize="11" HitTestable="false" Slot.VAlign="Center"/>
                     </HBox>
                 </Button>
                 <Button Name="zoom.editor.chip" Style="Flat" OnClicked="settings.editor.reset" Height="26" Slot.HAlign="Right" Slot.VAlign="Center" Visibility="Collapsed" Tooltip="Editor zoom · click to reset to 100% (Ctrl+0)">
-                    <HBox Spacing="6" HitTestable="false" Slot.VAlign="Center">
+                    <HBox Spacing="8" HitTestable="false" Slot.VAlign="Center">
                         <Image Source="icons/search.png" Width="12" Height="12" TintText="true" Opacity="0.7" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                         <Label Name="zoom.editor.chip.label" Text="Editor 100%" TextSize="11" HitTestable="false" Slot.VAlign="Center"/>
                     </HBox>

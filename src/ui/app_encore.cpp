@@ -740,7 +740,7 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
     style_encore_band(band, false);
     const auto header = Rwidget_add_child(band, Rwidget_create(R_WIDGET_HBOX));
     Rwidget_set_size(header, -1.0f, 36.0f);
-    Rpanel_set_spacing(header, 10);
+    Rpanel_set_spacing(header, 8);
     Rslot_set_padding(header, 10, 0, 6, 0);
     preview.header = header;
     preview.state = build_encore_header(header, slot, false);
@@ -954,7 +954,7 @@ void App::build_encore_ghost(int column, int row, bool beside) {
     Rborder_set_outline(frame, 2, line[0], line[1], line[2], 0.55f);
     Rborder_set_corner_radius(frame, 14, 14, 14, 14);
     const auto box = Rwidget_add_child(frame, Rwidget_create(R_WIDGET_VBOX));
-    Rpanel_set_spacing(box, 6);
+    Rpanel_set_spacing(box, 8);
     Rslot_set_halign(box, R_HALIGN_CENTER);
     Rslot_set_valign(box, R_VALIGN_CENTER);
     const auto* group = encore_.active_group();
@@ -1290,7 +1290,7 @@ void App::refresh_encore_sidebar() {
         Rslot_set_valign(name, R_VALIGN_CENTER);
         if (role >= 0) {
             const auto dot = Rwidget_add_child(line, Rlabel_create("●"));
-            Rlabel_set_text_size(dot, 9);
+            Rlabel_set_text_size(dot, 10);
             Rslot_set_valign(dot, R_VALIGN_CENTER);
             colour_label(dot, role);
         }
@@ -1374,7 +1374,7 @@ void App::refresh_encore_sidebar() {
                 if (shown) {
                     const auto key = Rwidget_add_child(text, Rlabel_create(std::to_string(s + 1).c_str()));
                     Rlabel_set_font(key, Rfont_get_monospace());
-                    Rlabel_set_text_size(key, 10.5f);
+                    Rlabel_set_text_size(key, 11);
                     Rwidget_set_class(key, "muted");
                     Rslot_set_valign(key, R_VALIGN_CENTER);
                 }
@@ -1386,7 +1386,7 @@ void App::refresh_encore_sidebar() {
                 if (shown) {
                     const auto state = encore_state(slot.threads[t]);
                     const auto dot = Rwidget_add_child(text, Rlabel_create("●"));
-                    Rlabel_set_text_size(dot, 9);
+                    Rlabel_set_text_size(dot, 10);
                     Rslot_set_valign(dot, R_VALIGN_CENTER);
                     colour_label(dot, state.role);
                     Rwidget_set_tooltip(member, (encore_title(slot.threads[t]) + " · " + trimmed_text(state.text)).c_str());

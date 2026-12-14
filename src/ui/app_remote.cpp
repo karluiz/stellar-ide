@@ -210,7 +210,7 @@ Rid App::remote_add_message(const std::string& role, const std::string& text, bo
     auto card = Rwidget_create(R_WIDGET_BORDER);
     Rborder_set_padding(card, user ? 12 : 4, user ? 12 : 0, user ? 12 : 4, user ? 12 : 0);
     auto box = Rwidget_add_child(card, Rwidget_create(R_WIDGET_VBOX));
-    Rpanel_set_spacing(box, 6);
+    Rpanel_set_spacing(box, 8);
     if (!user) {
         auto heading = Rwidget_add_child(box, Rlabel_create(role == "RUN ERROR" ? "RUN ERROR" : "AGENT"));
         Rlabel_set_text_size(heading, 10);
@@ -489,12 +489,6 @@ void App::remote_open_mission(const std::string& requested) {
     const auto steps = id("remote.mission.steps");
     Rwidget_clear_children(steps);
     if (!run.is_object()) return;
-    const auto content = Rwindow_get_content(window_);
-    const auto tone = [&](Rid label, RColorRole role) {
-        float c[4];
-        Rwidget_get_color(content, role, &c[0], &c[1], &c[2], &c[3]);
-        Rlabel_set_color(label, c[0], c[1], c[2], c[3]);
-    };
     for (const auto& step : run.value("steps", json::array())) {
         const auto status = step.value("status", "");
         // One card per step: a status dot, the step and who runs it, the status, then what it said.
@@ -506,13 +500,7 @@ void App::remote_open_mission(const std::string& requested) {
         Rpanel_set_spacing(box, 4);
         auto line = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
         Rpanel_set_spacing(line, 8);
-        auto dot = Rwidget_add_child(line, Rlabel_create("\xE2\x97\x8F"));
-        Rlabel_set_text_size(dot, 10);
-        Rslot_set_valign(dot, R_VALIGN_CENTER);
-        if (status == "failed" || status == "stopped") tone(dot, R_COLOR_DANGER);
-        else if (status == "running" || status == "waiting") tone(dot, R_COLOR_ACCENT);
-        else if (status == "succeeded") tone(dot, R_COLOR_SUCCESS);
-        else Rwidget_set_class(dot, "muted");
+        Rwidget_add_child(line, controls::status_dot(window_, status));
         auto name = Rwidget_add_child(line, Rlabel_create(step.value("id", "").c_str()));
         Rlabel_set_text_size(name, 13);
         Rslot_set_valign(name, R_VALIGN_CENTER);

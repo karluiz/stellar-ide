@@ -4481,7 +4481,7 @@ Rid App::add_turn_drawer(Rid row, Rid drawers, const std::string& title, const c
     Rwidget_set_tooltip(button, tooltip);
     Rwidget_set_accessible_name(button, title.c_str());
     const auto content = Rwidget_add_child(button, Rwidget_create(R_WIDGET_HBOX));
-    Rpanel_set_spacing(content, 6);
+    Rpanel_set_spacing(content, 8);
     Rwidget_set_hit_testable(content, R_FALSE);
     Rslot_set_valign(content, R_VALIGN_CENTER);
     const auto chevron = Rwidget_add_child(content, Rwidget_create(R_WIDGET_IMAGE));
@@ -4534,7 +4534,7 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
     const auto content = Rwindow_get_content(window_);
     const auto turn = Rwidget_add_child(inert ? parent : id("transcript"), Rwidget_create(R_WIDGET_VBOX));
     Rwidget_set_user_handle(turn, reinterpret_cast<void*>(2));
-    Rpanel_set_spacing(turn, 10);
+    Rpanel_set_spacing(turn, 8);
     Rwidget_set_accessible_name(turn, "Run summary");
     TurnWidgets widgets;
     const auto small_label = [&](Rid parent, const std::string& text, float size, const char* style) {
@@ -4612,7 +4612,7 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
             }, this);
         }
         const auto rows = Rwidget_add_child(expander, Rwidget_create(R_WIDGET_VBOX));
-        Rpanel_set_spacing(rows, 6);
+        Rpanel_set_spacing(rows, 8);
         Rslot_set_padding(rows, 29, 4, 12, 12);
         for (const auto& commit : close.commits) {
             const auto row = Rwidget_add_child(rows, Rwidget_create(R_WIDGET_HBOX));
@@ -4722,7 +4722,7 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
             Rslot_set_valign(button, R_VALIGN_CENTER);
             Rslot_set_padding(button, 8, 0, 0, 0);
             const auto content = Rwidget_add_child(button, Rwidget_create(R_WIDGET_HBOX));
-            Rpanel_set_spacing(content, 6);
+            Rpanel_set_spacing(content, 8);
             Rwidget_set_hit_testable(content, R_FALSE);
             Rslot_set_valign(content, R_VALIGN_CENTER);
             const auto glyph = Rwidget_add_child(content, Rwidget_create(R_WIDGET_IMAGE));
@@ -5443,7 +5443,7 @@ void App::update_chatter() {
     if (!Rwidget_is_valid(chatter_row_)) {
         chatter_row_ = Rwidget_add_child(transcript, Rwidget_create(R_WIDGET_HBOX));
         Rwidget_set_user_handle(chatter_row_, reinterpret_cast<void*>(2));
-        Rpanel_set_spacing(chatter_row_, 10);
+        Rpanel_set_spacing(chatter_row_, 8);
         Rslot_set_padding(chatter_row_, 0, 4, 0, 4);
         Rwidget_set_hit_testable(chatter_row_, R_FALSE);
         chatter_glyph_ = Rwidget_add_child(chatter_row_, Rwidget_create(R_WIDGET_IMAGE));
@@ -8964,7 +8964,7 @@ void App::refresh_catalog_lists() {
     // A heading names a category; an agent category also shows its sign, once for the group.
     const auto heading = [&](Rid parent, const std::string& text, bool first, Rid sign = R_INVALID_ID) {
         const auto line = Rwidget_add_child(parent, Rwidget_create(R_WIDGET_HBOX));
-        Rpanel_set_spacing(line, 6);
+        Rpanel_set_spacing(line, 8);
         Rslot_set_padding(line, 12, first ? 4 : 12, 0, 4);
         if (Rtexture_is_valid(sign)) {
             const auto glyph = Rwidget_add_child(line, Rwidget_create(R_WIDGET_IMAGE));

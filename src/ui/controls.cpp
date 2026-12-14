@@ -82,4 +82,24 @@ Rid list_row(Rid window, const std::string& title, const std::string& detail, bo
     return row;
 }
 
+Rid status_dot(Rid window, const std::string& state) {
+    const auto dot = Rlabel_create("\xE2\x97\x8F");
+    Rlabel_set_text_size(dot, 10);
+    Rslot_set_valign(dot, R_VALIGN_CENTER);
+    Rwidget_set_hit_testable(dot, R_FALSE);
+    Rwidget_set_accessible_hidden(dot, R_TRUE);
+    RColorRole role;
+    if (state == "failed" || state == "stopped" || state == "error") role = R_COLOR_DANGER;
+    else if (state == "running" || state == "waiting" || state == "flying") role = R_COLOR_ACCENT;
+    else if (state == "succeeded" || state == "complete" || state == "landed") role = R_COLOR_SUCCESS;
+    else {
+        Rwidget_set_class(dot, "muted");
+        return dot;
+    }
+    float c[4];
+    Rwidget_get_color(Rwindow_get_content(window), role, &c[0], &c[1], &c[2], &c[3]);
+    Rlabel_set_color(dot, c[0], c[1], c[2], c[3]);
+    return dot;
+}
+
 } // namespace stellar::controls

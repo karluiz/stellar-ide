@@ -690,7 +690,7 @@ void App::fill_endurance_log(Rid rows, const EnduranceRun& run, const std::strin
         if (!filter.empty() && entry.step != filter) continue;
         ++shown;
         auto row = Rwidget_add_child(rows, Rwidget_create(R_WIDGET_HBOX));
-        Rpanel_set_spacing(row, 14);
+        Rpanel_set_spacing(row, 16);
         Rslot_set_padding(row, 0.0f, 3.0f, 0.0f, 3.0f);
         const auto tone = entry.kind == "landed" || entry.kind == "approved" || (entry.kind == "finished" && entry.text.rfind("Every", 0) == 0) ? accent
             : entry.kind == "docked" || entry.kind == "retry" ? warning
