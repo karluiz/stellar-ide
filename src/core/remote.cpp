@@ -252,6 +252,7 @@ struct Server::Impl {
     int port = 0;
     std::unique_ptr<CoreService> service;
     std::vector<std::unique_ptr<ws::Connection>> clients;
+    std::atomic<std::size_t> client_count{0};  // read from other threads (the desktop share)
 
     ~Impl() {
         clients.clear();
@@ -362,6 +363,7 @@ struct Server::Impl {
             }
         }
         std::erase_if(clients, [](const auto& client) { return !client->open(); });
+        client_count = clients.size();
         for (const auto& event : service->poll()) {
             if (event.kind == ServiceEvent::Kind::ThreadChanged) {
                 broadcast("thread.changed", {{"thread_id", event.thread_id}});
@@ -407,7 +409,7 @@ void Server::run(const std::atomic<bool>& stop) {
 
 int Server::port() const { return impl_->port; }
 const ServerOptions& Server::options() const { return impl_->options; }
-std::size_t Server::clients() const { return impl_->clients.size(); }
+std::size_t Server::clients() const { return impl_->client_count.load(); }
 
 int serve_main(int argc, char** argv, const std::filesystem::path& knowledge_binary) {
     ServerOptions options;

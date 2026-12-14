@@ -130,6 +130,12 @@
                             <Label Text="Worktrees" Slot.VAlign="Center"/>
                         </HBox>
                     </Button>
+                    <Button Class="instant-hover" Name="nav.remote" Height="32" Metric.PaddingX="8" OnClicked="nav.remote" Tooltip="Chats on a paired Stellar server, over Tailscale">
+                        <HBox Spacing="8" HitTestable="false" Slot.HAlign="Left" Slot.VAlign="Center">
+                            <Image Source="icons/nav-remote.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                            <Label Text="Remote" Slot.VAlign="Center"/>
+                        </HBox>
+                    </Button>
                 </VBox>
                 <!-- Encore groups (App::refresh_encore_sidebar): each a named set of up to four places. -->
                 <VBox Name="encore.groups" Slot.Padding="8,12,8,0" Spacing="2" Visibility="Collapsed">
@@ -649,6 +655,33 @@
                                         </HBox>
                                     </VBox>
                                 </Border>
+                                <!-- Remote servers (app_remote.cpp): this computer's share and the servers paired with it. -->
+                                <Border Class="section-header" Padding="16" BorderWidth="0" CornerRadius="14">
+                                    <VBox Spacing="16">
+                                        <Label Text="REMOTE SERVERS" Class="section" Font="monospace"/>
+                                        <HBox Spacing="16">
+                                            <VBox Slot.Fill="1" Spacing="4">
+                                                <Label Text="Share this computer"/>
+                                                <Label Name="share.status" Text="Let your other devices run chats in this workspace, over your Tailscale tailnet." Class="muted" TextSize="11" Wrap="true"/>
+                                            </VBox>
+                                            <Button Name="share.toggle" Text="Share over Tailscale" OnClicked="share.toggle" Tooltip="Serve this workspace to paired devices on your tailnet" Slot.VAlign="Center"/>
+                                        </HBox>
+                                        <HBox Name="share.link.row" Spacing="8" Visibility="Collapsed">
+                                            <TextInput Name="share.link" AccessibleName="Pairing link for this computer" Slot.Fill="1"/>
+                                            <Button Text="Copy link" OnClicked="share.copy" Tooltip="Copy the pairing link; paste it on the other device under Remote" Slot.VAlign="Center"/>
+                                        </HBox>
+                                        <HBox Spacing="16">
+                                            <VBox Slot.Fill="1" Spacing="4">
+                                                <Label Text="Add a server"/>
+                                                <Label Text="Paste the stellar:// link another computer shows when it shares, or that stellar-ide serve prints." Class="muted" TextSize="11" Wrap="true"/>
+                                            </VBox>
+                                        </HBox>
+                                        <HBox Spacing="8">
+                                            <TextInput Name="settings.pair.link" Placeholder="stellar://…" AccessibleName="Pairing link to add" Slot.Fill="1"/>
+                                            <Button Text="Add server" OnClicked="settings.pair" Tooltip="Pair with the server this link names" Slot.VAlign="Center"/>
+                                        </HBox>
+                                    </VBox>
+                                </Border>
 
                                 <Expander Name="settings.keyboard.expander" Title="Keyboard &amp; shortcuts" Expanded="false">
                                 <VBox Spacing="24" Slot.Padding="0,12,0,0">
@@ -891,6 +924,62 @@
                         </Border>
                         <NodeGraph Name="graph" Slot.Fill="1" MinHeight="320" Metric.CornerRadius="14" ReadOnly="true" AccessibleName="Live agent lineage" AccessibleDescription="The lead and the agents it handed work to. Select a node for details; Fit graph frames the complete lineage."/>
                         <Label Name="graph.selection" Text="Select an agent to see its role and status" Class="muted" TextSize="11" Wrap="true" Slot.Padding="4,8,4,16"/>
+                    </VBox>
+                    <!-- Remote: chats that run on a paired Stellar server (App::refresh_remote, app_remote.cpp). -->
+                    <VBox Class="workspace" Slot.Title="Remote">
+                        <Border Class="tool-header" Padding="0" BorderWidth="0" CornerRadius="10" Slot.Padding="16,12,16,12">
+                            <HBox Spacing="8">
+                                <VBox Slot.Fill="1" Spacing="4">
+                                    <Label Text="Remote" TextSize="17"/>
+                                    <Label Name="remote.summary" Text="Chats that run on a paired Stellar server. Its agents keep working while this computer sleeps." Class="muted" Wrap="true"/>
+                                </VBox>
+                                <ComboBox Name="remote.server" Width="240" OnChanged="remote.server" AccessibleName="Paired server" Slot.VAlign="Center"/>
+                                <Button Name="remote.connect" Text="Connect" OnClicked="remote.connect" Tooltip="Connect to the selected server" Slot.VAlign="Center"/>
+                                <Button Name="remote.forget" Text="Forget" Style="Flat" OnClicked="remote.forget" Tooltip="Remove this server from the paired list" Slot.VAlign="Center"/>
+                            </HBox>
+                        </Border>
+                        <!-- Shown instead of the chats while no server is paired. -->
+                        <VBox Name="remote.empty" Slot.Fill="1" Slot.Padding="24,0,24,16" Spacing="4" Visibility="Collapsed">
+                            <Spacer Slot.Fill="0.38"/>
+                            <Label Text="No paired servers yet" TextSize="15" Wrap="true" TextAlign="Center" Slot.HAlign="Center"/>
+                            <Label Text="On the other computer, open Settings and choose Share over Tailscale, or run stellar-ide serve --tailscale there. Then paste its stellar:// link here." Class="muted" TextSize="12" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
+                            <HBox Spacing="8" MaxWidth="560" Slot.HAlign="Center" Slot.Padding="0,8,0,0">
+                                <TextInput Name="remote.pair.link" Placeholder="stellar://…" AccessibleName="Pairing link" Slot.Fill="1"/>
+                                <Button Text="Pair" Style="Primary" OnClicked="remote.pair" Tooltip="Add the server this link names"/>
+                            </HBox>
+                            <Spacer Slot.Fill="0.62"/>
+                        </VBox>
+                        <HBox Name="remote.body" Slot.Fill="1" Slot.Padding="16,0,16,16" Spacing="16">
+                            <VBox Width="260" Spacing="8">
+                                <HBox Spacing="8">
+                                    <Label Text="Chats" Class="section" Slot.Fill="1" Slot.VAlign="Center"/>
+                                    <Button Name="remote.new" Text="New chat" Style="Flat" OnClicked="remote.new" Tooltip="Start a new chat on the server"/>
+                                </HBox>
+                                <Label Name="remote.threads.empty" Text="Connect to see the server's chats" Class="muted" TextSize="12" Wrap="true"/>
+                                <ScrollBox Slot.Fill="1">
+                                    <VBox Name="remote.threads" Spacing="2"/>
+                                </ScrollBox>
+                            </VBox>
+                            <VBox Slot.Fill="1" Spacing="8">
+                                <Label Name="remote.thread.title" Text="New chat" TextSize="15"/>
+                                <ScrollBox Name="remote.transcript.scroll" Slot.Fill="1" KeyboardScroll="true" AccessibleName="Remote conversation">
+                                    <VBox Name="remote.transcript" Spacing="12" Slot.Padding="0,0,8,0"/>
+                                </ScrollBox>
+                                <Label Name="remote.state" Class="muted" TextSize="12" Wrap="true"/>
+                                <Border Name="remote.shell" Class="composer" Padding="12" BorderWidth="1">
+                                    <VBox Spacing="4">
+                                        <TextEditor Name="remote.prompt" Class="composer-input" Height="60" Wrap="true" AutoPairs="false" Placeholder="Ask the agent on the server" AccessibleName="Remote prompt"/>
+                                        <HBox Spacing="8">
+                                            <ComboBox Name="remote.harness" Items="Claude Code|Kimi Code|GitHub Copilot" Selected="0" Width="160" AccessibleName="Harness on the server" Slot.VAlign="Center"/>
+                                            <ComboBox Name="remote.mode" Items="Build|Ask|Review" Selected="0" Width="110" AccessibleName="Run mode" Slot.VAlign="Center"/>
+                                            <Spacer Slot.Fill="1"/>
+                                            <Button Name="remote.stop" Text="Stop" OnClicked="remote.stop" Visibility="Collapsed" Tooltip="Stop the agent on the server" Slot.VAlign="Center"/>
+                                            <Button Name="remote.send" Text="Send" Style="Primary" OnClicked="remote.send" Tooltip="Run this on the server" Slot.VAlign="Center"/>
+                                        </HBox>
+                                    </VBox>
+                                </Border>
+                            </VBox>
+                        </HBox>
                     </VBox>
                     </Switcher>
                     <VBox Class="workspace" Slot.Title="Review">

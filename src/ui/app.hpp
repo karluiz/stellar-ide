@@ -14,6 +14,7 @@
 #include "profile.hpp"
 #include "recall.hpp"
 #include "recovery.hpp"
+#include "remote.hpp"
 #include "run_digest.hpp"
 #include "catalog.hpp"
 #include "session.hpp"
@@ -29,6 +30,8 @@
 #include <Raven.h>
 
 #include <array>
+#include <atomic>
+#include <thread>
 #include <chrono>
 #include <future>
 #include <functional>
@@ -1060,6 +1063,44 @@ private:
     void refresh_zoom_controls();
     void zoom_editors(float amount);
     void zoom_interface(float amount);
+
+    // Remote (app_remote.cpp): chats on a paired Stellar server, and this computer's share.
+    static constexpr int kRemoteView = 6;  // the Remote destination in more.tabs
+    // This computer's share: a Server for the open workspace, served on its own thread.
+    struct Share {
+        Server server;
+        std::atomic<bool> stop{false};
+        std::thread thread;
+        RemoteServer link;
+        ~Share() {
+            stop = true;
+            if (thread.joinable()) thread.join();
+        }
+    };
+    std::unique_ptr<Share> share_;
+    RemoteStore remote_store_;
+    RemoteClient remote_client_;
+    std::string remote_server_name_;        // the server remote_client_ is connected to
+    std::string remote_thread_id_;          // the chat on screen; empty: a new chat
+    std::vector<nlohmann::json> remote_threads_;
+    std::map<int, std::string> remote_calls_;  // request id → what it asked for
+    std::string remote_streamed_;
+    Rid remote_stream_label_ = R_INVALID_ID;
+    bool remote_running_ = false;
+    bool remote_action(const std::string& name);
+    void open_remote_view();
+    void refresh_remote_servers();
+    void refresh_remote();
+    void remote_connect();
+    void remote_pair(const char* input);
+    void remote_open_thread(const std::string& id);
+    void remote_render_thread(const nlohmann::json& thread);
+    void remote_render_threads();
+    Rid remote_add_message(const std::string& role, const std::string& text, bool user);
+    void remote_send();
+    void pump_remote();
+    void toggle_share();
+    void refresh_share();
 
     static void action(Rid sender, const char* action, void* user);
     static void list_selection(Rid list, int index, void* user);

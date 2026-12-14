@@ -492,7 +492,9 @@ bool App::create() {
         "endurance.graph.fit", "endurance.graph.layout", "endurance.step.add", "endurance.step.duplicate", "endurance.step.delete", "endurance.step.changed",
         "endurance.run.open", "endurance.run.select", "endurance.run.stop", "endurance.run.resume", "endurance.approval.accept", "endurance.approval.reject", "endurance.log.toggle",
         "encore.toggle", "encore.group.new", "encore.selection.open", "encore.selection.stack", "encore.rename",
-        "encore.focus.1", "encore.focus.2", "encore.focus.3", "encore.focus.4"
+        "encore.focus.1", "encore.focus.2", "encore.focus.3", "encore.focus.4",
+        "nav.remote", "remote.server", "remote.connect", "remote.forget", "remote.pair", "remote.new", "remote.send", "remote.stop",
+        "share.toggle", "share.copy", "settings.pair"
     };
     for (const auto* name : actions) Raction_bind(name, action, this);
 
@@ -615,12 +617,12 @@ bool App::create() {
     }, this);
     // The left navigation reads as a list: Up and Down move between destinations as Tab does, and
     // Enter or Space opens the focused one (the button's own behaviour).
-    for (const char* name : {"nav.chat", "nav.canvas", "nav.workflows", "nav.compare", "nav.files", "nav.agents", "nav.review", "nav.knowledge", "nav.worktrees"}) {
+    for (const char* name : {"nav.chat", "nav.canvas", "nav.workflows", "nav.compare", "nav.files", "nav.agents", "nav.review", "nav.knowledge", "nav.worktrees", "nav.remote"}) {
         Rwidget_set_event_callback(id(name), [](Rid button, const REvent* event, void* user) -> int {
             if (event->type != R_EVENT_KEY_DOWN || (event->key != R_KEY_DOWN && event->key != R_KEY_UP)) return R_FALSE;
             if (event->modifiers & (R_MOD_CTRL | R_MOD_ALT | R_MOD_SUPER | R_MOD_SHIFT)) return R_FALSE;
             auto& app = *static_cast<App*>(user);
-            static const char* order[] = {"nav.chat", "nav.canvas", "nav.workflows", "nav.compare", "nav.files", "nav.agents", "nav.review", "nav.knowledge", "nav.worktrees"};
+            static const char* order[] = {"nav.chat", "nav.canvas", "nav.workflows", "nav.compare", "nav.files", "nav.agents", "nav.review", "nav.knowledge", "nav.worktrees", "nav.remote"};
             const int count = static_cast<int>(std::size(order));
             int at = 0;
             while (at < count && app.id(order[at]) != button) ++at;
@@ -3759,6 +3761,7 @@ void App::refresh_navigation() {
         else if (more == 1) selected = "settings";
         else if (more == 2 || more == 4) selected = "knowledge";  // Memory Universe opens from Knowledge
         else if (more == 3) selected = "worktrees";
+        else if (more == kRemoteView) selected = "remote";
         // (more == 5, the crew map, belongs to the chat it maps)
     }
 
@@ -3768,7 +3771,7 @@ void App::refresh_navigation() {
     Rwidget_get_color(content, R_COLOR_ROW_HOVERED, &hovered[0], &hovered[1], &hovered[2], &hovered[3]);
     Rwidget_get_color(content, R_COLOR_CONTROL_PRESSED, &pressed[0], &pressed[1], &pressed[2], &pressed[3]);
     Rwidget_get_color(content, R_COLOR_TEXT, &text[0], &text[1], &text[2], &text[3]);
-    static const char* names[] = {"chat", "canvas", "workflows", "compare", "files", "agents", "review", "knowledge", "worktrees", "settings"};
+    static const char* names[] = {"chat", "canvas", "workflows", "compare", "files", "agents", "review", "knowledge", "worktrees", "remote", "settings"};
     for (const auto* name : names) {
         const auto button = id((std::string("nav.") + name).c_str());
         const bool active = selected == name;
@@ -5566,7 +5569,7 @@ void App::navigate_history(int direction) {
     case 5: destination = "nav.canvas"; break;
     case 3:
         destination = place.more == 0 ? "nav.agents" : place.more == 1 ? "nav.settings" : place.more == 3 ? "nav.worktrees" :
-                      place.more == 4 ? "nav.knowledge" : nullptr;
+                      place.more == 4 ? "nav.knowledge" : place.more == kRemoteView ? "nav.remote" : nullptr;
         break;
     case 6: destination = "nav.compare"; break;  // kCompareView (app_compare.cpp)
     default: break;
@@ -6633,6 +6636,7 @@ void App::handle_wiki_event(const ClaudeEvent& event) {
 
 void App::pump() {
     platform::run_deferred_accessibility_actions();
+    pump_remote();
     // Resizing the window can fold or unfold the tab strip.
     if (workspace_tabs_dirty_ || workspace_tab_layout() != workspace_tab_layout_) refresh_workspace_tabs();
     if (pending_image_removal_ >= 0) {
@@ -10266,6 +10270,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "compare.git.init") app.initialize_git(true);
     else if (name == "mission.git.init") app.initialize_git(false);
     else if (name == "nav.settings") app.open_settings();
+    else if (app.remote_action(name)) {}
     else if (name == "activity.open") {
         if (app.right_sidebar_visible_ && app.active_view(app.id("right.tabs")) == 0) app.set_sidebar_visibility(false, false);
         else app.show_context(0);

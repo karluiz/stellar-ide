@@ -5,6 +5,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <map>
 #include <string_view>
 
 namespace stellar {
@@ -184,6 +185,28 @@ void ThreadStore::save() const {
         if (thread.has_last_run_close) item["last_run_close"] = run_close_to_json(thread.last_run_close);
         if (!thread.last_run_error.empty()) item["last_run_error"] = thread.last_run_error;
         data["threads"].push_back(std::move(item));
+    }
+    // Another process may share this workspace's chats (a `stellar-ide serve` running here, or a
+    // second window): keep the chats it added since this store loaded, and its version of a chat
+    // it changed more recently than this one did.
+    std::error_code missing;
+    if (std::filesystem::is_regular_file(path_, missing)) {
+        try {
+            const auto disk = nlohmann::json::parse(read_file(path_));
+            std::map<std::string, std::size_t> mine;
+            for (std::size_t i = 0; i < data["threads"].size(); ++i) mine[data["threads"][i]["id"].get<std::string>()] = i;
+            for (const auto& item : disk.value("threads", nlohmann::json::array())) {
+                if (!item.is_object() || !item.contains("id") || !item["id"].is_string()) continue;
+                const auto found = mine.find(item["id"].get<std::string>());
+                if (found == mine.end()) {
+                    data["threads"].push_back(item);
+                } else if (item.value("updated_at", std::int64_t{0}) > data["threads"][found->second].value("updated_at", std::int64_t{0})) {
+                    data["threads"][found->second] = item;
+                }
+            }
+        } catch (const std::exception&) {
+            // An unreadable file is replaced, as before.
+        }
     }
     write_file(path_, data.dump(2) + "\n");
 }

@@ -82,6 +82,31 @@ int main() {
         thread = service.thread(thread_id);
         expect(thread->failed && thread->messages.back().role == "RUN ERROR", "a start failure was not recorded");
 
+        // The desktop app's store, loaded before the service added its chat, must not drop it on save.
+        {
+            stellar::ThreadStore stale(workspace);
+            stale.load();
+            const auto before = stale.threads().size();
+            setenv("PATH", path.c_str(), 1);
+            request = {};
+            request.prompt = "A chat the desktop app has not seen";
+            std::string other;
+            expect(service.start_turn(request, other, error), "a second chat did not start");
+            settle(service);
+            stellar::ConversationThread mine;
+            mine.id = "thread-desktop";
+            mine.title = "Desktop chat";
+            mine.updated_at = 1;
+            stale.upsert(mine);
+            stale.save();
+            stellar::ThreadStore fresh(workspace);
+            fresh.load();
+            expect(fresh.threads().size() == before + 2 && fresh.find(other) && fresh.find("thread-desktop"),
+                   "saving a stale store dropped a chat another process added");
+            expect(fresh.find(thread_id)->messages.size() == service.thread(thread_id)->messages.size(),
+                   "saving a stale store replaced a newer chat");
+        }
+
         std::filesystem::remove_all(root);
         std::cout << "All service tests passed\n";
         return 0;
