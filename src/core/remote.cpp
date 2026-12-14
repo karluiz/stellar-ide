@@ -497,6 +497,12 @@ struct Server::Impl {
     std::map<const ws::Connection*, std::string> device_of;  // which paired device each client is
     std::unique_ptr<DeviceRegistry> registry;
     std::string accepted_device;  // set by accept_target for the connection being accepted
+    struct Failures {
+        int count = 0;
+        std::chrono::steady_clock::time_point window{};   // when the counting minute started
+        std::chrono::steady_clock::time_point blocked{};  // refused until then
+    };
+    std::map<std::string, Failures> failures;
     std::chrono::steady_clock::time_point next_device_check{};
     std::atomic<std::size_t> client_count{0};  // read from other threads (the desktop share)
 
@@ -532,11 +538,34 @@ struct Server::Impl {
             ::close(fd);
             return;
         }
+        // An address that keeps failing the handshake (a guessed token) waits out a minute unheard.
+        const auto now = std::chrono::steady_clock::now();
+        if (auto found = failures.find(address); found != failures.end() && now < found->second.blocked) {
+            ::close(fd);
+            return;
+        }
+        if (clients.size() >= options.max_clients) {
+            static const char busy[] = "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+            [[maybe_unused]] const auto sent = ::send(fd, busy, sizeof(busy) - 1, 0);
+            std::cerr << "Refused " << address << ": " << clients.size() << " clients already connected\n";
+            ::close(fd);
+            return;
+        }
         std::string target, error;
         bool served = false;
         if (!ws::server_handshake(fd, target, error, &Impl::accept_target, this, web_client_page(), &served)) {
-            if (served) std::cerr << "Served the web client to " << address << "\n";
-            else std::cerr << "Refused " << address << ": " << error << "\n";
+            if (served) {
+                std::cerr << "Served the web client to " << address << "\n";
+            } else {
+                std::cerr << "Refused " << address << ": " << error << "\n";
+                auto& record = failures[address];
+                if (now - record.window > std::chrono::minutes(1)) record = {0, now, {}};
+                if (++record.count >= options.max_failures_per_minute) {
+                    record.blocked = now + std::chrono::minutes(1);
+                    std::cerr << "Blocking " << address << " for a minute after " << record.count << " failed handshakes\n";
+                }
+                if (failures.size() > 4096) failures.clear();  // a flood of addresses cannot grow it without end
+            }
             ::close(fd);
             return;
         }

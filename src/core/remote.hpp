@@ -138,6 +138,10 @@ struct ServerOptions {
     // Run missions and fire their schedules (when this process holds the workspace's scheduler
     // lock). The desktop app's own share leaves them to the app, which runs them already.
     bool missions = true;
+    // Abuse limits: connections served at once, and failed handshakes an address may make in a
+    // minute before it is refused, without a handshake, for the next minute.
+    std::size_t max_clients = 32;
+    int max_failures_per_minute = 5;
 };
 
 // The server loop. start() listens; run() serves until `stop` is set. It owns a CoreService for

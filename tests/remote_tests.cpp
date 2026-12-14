@@ -341,6 +341,48 @@ void device_tests(const std::filesystem::path& root) {
     expect(seen.devices().size() == 2 && seen.devices()[0].last_seen > 0, "connecting did not record when a device was last seen");
 }
 
+void abuse_tests(const std::filesystem::path& root) {
+    const auto workspace = root / "abuse-workspace";
+    std::filesystem::create_directories(workspace);
+    stellar::ServerOptions options;
+    options.workspace = workspace;
+    options.port = 0;
+    options.token = "abuse-token-0123456789abcdef";
+    options.devices = root / "abuse-devices.json";
+    options.missions = false;
+    options.max_clients = 2;
+    options.max_failures_per_minute = 3;
+    stellar::Server server;
+    std::string error;
+    expect(server.start(options, error), "the abuse server did not start");
+    std::atomic<bool> stop{false};
+    std::thread serving([&] { server.run(stop); });
+    struct Join {
+        std::atomic<bool>& stop;
+        std::thread& thread;
+        ~Join() { stop = true; if (thread.joinable()) thread.join(); }
+    } join{stop, serving};
+    const stellar::RemoteServer good{"S", "127.0.0.1", server.port(), options.token};
+    stellar::RemoteClient a, b, c;
+    expect(a.connect(good, error) && b.connect(good, error), "two clients could not connect");
+    expect(!c.connect(good, error), "a client past the connection limit was served");
+    a.disconnect();
+    std::this_thread::sleep_for(std::chrono::milliseconds(400));
+    expect(c.connect(good, error), "a freed slot was not offered again");
+    c.disconnect();
+    b.disconnect();
+    std::this_thread::sleep_for(std::chrono::milliseconds(400));
+    // Three wrong tokens block the address, even for the right token, for a minute.
+    stellar::RemoteServer wrong = good;
+    wrong.token = "wrong-token-0123456789abcdef";
+    for (int i = 0; i < 3; ++i) {
+        stellar::RemoteClient guess;
+        expect(!guess.connect(wrong, error), "a wrong token was accepted");
+    }
+    stellar::RemoteClient late;
+    expect(!late.connect(good, error, 1500), "an address that kept failing was still heard");
+}
+
 void link_and_service_tests() {
     stellar::RemoteServer server{"Dev box", "dev.tail1234.ts.net", 47821, "abc0123456789abcdef"};
     expect(stellar::web_link(server) == "http://dev.tail1234.ts.net:47821/#token=abc0123456789abcdef&name=Dev%20box",
@@ -368,6 +410,7 @@ int main() {
         scheduler_lock_tests(root);
         mission_tests(root);
         device_tests(root);
+        abuse_tests(root);
         link_and_service_tests();
         std::filesystem::remove_all(root);
         std::cout << "All remote tests passed\n";
