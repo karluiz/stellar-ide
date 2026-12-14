@@ -750,7 +750,7 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
     const auto scroll = Rwidget_add_child(box, Rwidget_create(R_WIDGET_SCROLL_BOX));
     Rslot_set_fill(scroll, 1);
     const auto row_box = Rwidget_add_child(scroll, Rwidget_create(R_WIDGET_HBOX));
-    Rslot_set_padding(row_box, 16, 12, 16, 24);
+    Rslot_set_padding(row_box, 16, 24, 16, 24);
     const auto list = Rwidget_add_child(row_box, Rwidget_create(R_WIDGET_VBOX));
     Rwidget_set_max_size(list, 860, -1);
     Rslot_set_fill(list, 1);
@@ -769,12 +769,17 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
     const DetachedRun* run = encore_run(thread);
     if (thread == current_thread_id_) {
         messages = thread_messages_;
-        if (saw_delta_ && !current_text_.empty()) messages.push_back({"ORCHESTRATOR", current_text_, false});
+        if (saw_delta_ && !reaction_open_ && !current_text_.empty()) messages.push_back({"ORCHESTRATOR", current_text_, false});
         agent = lead_agent_;
         harness = harness_;
     } else if (run) {
         messages = run->messages;
         auto digest = digest_run(run->events);
+        if (!digest.reaction.empty()) {
+            for (auto it = messages.rbegin(); it != messages.rend(); ++it) {
+                if (it->user) { it->reaction = digest.reaction; break; }
+            }
+        }
         for (auto& message : digest.messages) {
             split_team_note(message.text);
             messages.push_back(std::move(message));
@@ -799,7 +804,9 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
         const auto card = Rwidget_add_child(list, Rwidget_create(R_WIDGET_BORDER));
         Rwidget_set_user_handle(card, reinterpret_cast<void*>(user ? 1 : 0));
         Rborder_set_padding(card, user ? 12 : 4, user ? 12 : 0, user ? 12 : 4, user ? 12 : 0);
-        const auto inner = Rwidget_add_child(card, Rwidget_create(R_WIDGET_VBOX));
+        // As in the live chat, a user message holds an Overlay for the agent's reaction.
+        const auto host = user ? Rwidget_add_child(card, Rwidget_create(R_WIDGET_OVERLAY)) : card;
+        const auto inner = Rwidget_add_child(host, Rwidget_create(R_WIDGET_VBOX));
         Rpanel_set_spacing(inner, 8);
         const auto heading = Rwidget_add_child(inner, Rlabel_create(role_heading(message.role, thread_agent(thread)).c_str()));
         Rlabel_set_text_size(heading, 10);
@@ -833,6 +840,7 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
             if (Rtexture_is_valid(copy_icon_)) Rimage_set_texture(glyph, copy_icon_);
         }
         apply_message_style(card, user);
+        if (user && !message.reaction.empty()) make_reaction_badge(host, message.reaction, thread_agent(thread), false);
         previous_role = user ? std::string() : message.role;
         if (!user) preview.answer = body;
     }
@@ -1156,7 +1164,7 @@ void App::pump_encore() {
             Rwidget_get_rect(preview.scroll, &x, &y, &width, &height);
             if (width > 0.0f) {
                 const float side = std::max(24.0f, (width - 860.0f) / 2.0f);
-                Rslot_set_padding(preview.row, side, 12.0f, side, 24.0f);
+                Rslot_set_padding(preview.row, side, 24.0f, side, 24.0f);
                 Rborder_set_padding(Rwidget_get_child(preview.composer_row, 0), side, 10.0f, side, 12.0f);
             }
             encore_scroll_to(preview.scroll, preview.offset);

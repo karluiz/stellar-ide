@@ -1210,6 +1210,7 @@ std::vector<App::ImageAttachment> App::sent_images(bool tesseract, const std::st
 
 void App::clear_transcript() {
     Rwidget_clear_children(id("transcript"));
+    reaction_hosts_.clear();
     rail_entries_.clear();
     rail_dirty_ = true;
     hover_actions_.clear();
@@ -3115,6 +3116,7 @@ void App::select_theme(int index) {
         if (Rwidget_get_type(card) != R_WIDGET_BORDER) continue;
         apply_message_style(card, tag != nullptr);
     }
+    refresh_reactions();
     // Danger is copied from the theme when it is set; copy it again from the new one.
     set_label_danger(id("run.state"), error_role(Rlabel_get_text(id("run.state"))));
     set_label_danger(activity_failed_label_, true);
@@ -3921,8 +3923,11 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
     auto card = Rwidget_create(R_WIDGET_BORDER);
     Rwidget_set_user_handle(card, reinterpret_cast<void*>(user ? 1 : 0));
     Rborder_set_padding(card, user ? 12 : 4, user ? 12 : 0, user ? 12 : 4, user ? 12 : 0);
-    auto box = Rwidget_add_child(card, Rwidget_create(R_WIDGET_VBOX));
+    // A user message's content sits in an Overlay so the agent's reaction can hang on its corner.
+    const auto host = user ? Rwidget_add_child(card, Rwidget_create(R_WIDGET_OVERLAY)) : card;
+    auto box = Rwidget_add_child(host, Rwidget_create(R_WIDGET_VBOX));
     Rpanel_set_spacing(box, 8);
+    if (user && index != static_cast<size_t>(-1)) reaction_hosts_[index] = host;
     // Consecutive lead messages from the same role share one heading.
     bool repeated_role = false;
     if (!user) {
@@ -4032,7 +4037,10 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
     }
     Rwidget_set_transition(card, R_TRANSITION_FADE, 0.0f);
     Rwidget_add_child(id("transcript"), card);
-    if (user && index != static_cast<size_t>(-1)) add_user_message_footer(index);
+    if (user && index != static_cast<size_t>(-1)) {
+        add_user_message_footer(index);
+        if (index < thread_messages_.size() && !thread_messages_[index].reaction.empty()) show_reaction(index, false);
+    }
     // The rail marks what was said: your messages and the lead's answers, not errors or notes.
     if (user || role == "ORCHESTRATOR") note_rail_message(card, body, user);
     // What the person sends always shows; anything else only follows a reader who is at the end.
@@ -4073,7 +4081,8 @@ void App::apply_message_style(Rid card, bool user) {
     Rborder_set_corner_radius(card, user ? 10 : 0, user ? 10 : 0, user ? 10 : 0, user ? 10 : 0);
     Rwidget_set_max_size(card, user ? 680 : -1, -1);
     Rslot_set_halign(card, user ? R_HALIGN_RIGHT : R_HALIGN_FILL);
-    const auto box = Rwidget_get_child(card, 0);
+    auto box = Rwidget_get_child(card, 0);
+    if (Rwidget_is_valid(box) && Rwidget_get_type(box) == R_WIDGET_OVERLAY) box = Rwidget_get_child(box, 0);
     if (Rwidget_is_valid(box)) {
         const auto heading = Rwidget_get_child(box, 0);
         if (Rwidget_is_valid(heading)) {
@@ -6015,6 +6024,7 @@ void App::start_run() {
     save_thread();
     run_events_.clear();
     run_message_base_ = thread_messages_.size();
+    reaction_open_ = true;   // the run's first answer may react to the message
     run_transcript_base_ = transcript_text_.size();
     recovery_store_.clear_draft();
     Rtext_editor_set_text(active_composer, "");
@@ -6099,6 +6109,7 @@ void App::start_run() {
         }
         // Stellar splits this section off the answer and shows it under the turn (take_team_note).
         options.prompt +=
+            reaction_prompt() +
             "\nEnd your final message with a paragraph on its own line that starts with `For the team:` followed by two or three plain sentences, in the user's language, for teammates who were not watching: what the human orchestrator asked for and where (workspace, files, branch), and what you did and verified. Do not repeat this section anywhere else.\n";
         if (!prior_conversation.empty()) {
             constexpr size_t limit = 24000;
@@ -6376,7 +6387,9 @@ void App::handle_lead_event(const ClaudeEvent& event) {
         chatter_.set_kind(ChatterKind::Write);
         chatter_chars_ += event.text.size();
         saw_delta_ = true;
-        Rlabel_set_text(current_message_, current_text_.c_str());
+        // The reaction line is never shown: held back while it may still be one, then taken off.
+        if (reaction_open_ && !reaction_line_pending(current_text_)) take_reaction(current_text_);
+        Rlabel_set_text(current_message_, reaction_open_ ? "" : current_text_.c_str());
         set_current_action("Writing the response");
         follow_transcript(false);
         break;
@@ -6385,6 +6398,7 @@ void App::handle_lead_event(const ClaudeEvent& event) {
         if (!event.parent_tool_id.empty()) break;
     {
         auto answer = event.text;
+        take_reaction(answer);
         if (auto note = take_team_note(answer); !note.empty()) run_team_note_ = note;
         if (saw_delta_ && current_message_ != R_INVALID_ID) {
             Rlabel_set_text(current_message_, answer.c_str());
@@ -6435,6 +6449,11 @@ void App::handle_lead_event(const ClaudeEvent& event) {
         update_run_usage(&event);
         dismiss_pending();
         if (saw_delta_ && current_message_ != R_INVALID_ID) {
+            // (an answer that was only its reaction line ends here)
+            if (reaction_open_) {
+                take_reaction(current_text_);
+                Rlabel_set_text(current_message_, current_text_.c_str());
+            }
             transcript_text_ += "\n\nASSISTANT:\n" + current_text_;
             if (auto note = take_team_note(current_text_); !note.empty()) {
                 run_team_note_ = note;
@@ -6446,6 +6465,7 @@ void App::handle_lead_event(const ClaudeEvent& event) {
             current_text_.clear();
             saw_delta_ = false;
         }
+        reaction_open_ = false;
         save_thread();
         run_changed_files_ = 0;
         finish_checkpoint(event.is_error ? "error" : "complete");
@@ -6682,6 +6702,7 @@ void App::pump() {
     refresh_composers();
     refresh_chat_rail();
     refresh_hover_actions();
+    refresh_reaction_tip();
     if (catalog_dirty_) refresh_catalog_lists();
     finish_composer_index(false);
     pump_threads();
@@ -7151,7 +7172,7 @@ void App::update_reading_column() {
         // row has no margin and the shell carries the column's inset itself.
         const bool docked = encore_.on && encore_.active_group() != nullptr;
         const float side = std::max(docked ? 24.0f : 16.0f, (width - column) / 2.0f);
-        Rslot_set_padding(id("transcript.row"), side, 12.0f, side, 24.0f);
+        Rslot_set_padding(id("transcript.row"), side, 24.0f, side, 24.0f);
         Rslot_set_padding(id("queue.row"), side, 0.0f, side, 8.0f);
         if (docked) {
             Rslot_set_padding(id("composer.row"), 0.0f, 0.0f, 0.0f, 0.0f);
@@ -7950,6 +7971,7 @@ void App::attach_run(DetachedRun& run) {
     lead_process_ = std::move(run.lead);
     update_queue();
     run_message_base_ = thread_messages_.size();
+    reaction_open_ = true;   // the run's first answer may react to the message
     run_transcript_base_ = transcript_text_.size();
     auto events = std::move(run.events);
     if (run.finished && std::none_of(events.begin(), events.end(), [](const auto& event) { return event.kind == EventKind::RunFinished; })) {
@@ -8026,6 +8048,11 @@ void App::finalize_detached_run(DetachedRun& run) {
         thread.harness = run.harness;
         thread.agent = run.agent;
         thread.messages = run.messages;
+        if (!digest.reaction.empty()) {
+            for (auto it = thread.messages.rbegin(); it != thread.messages.rend(); ++it) {
+                if (it->user) { it->reaction = digest.reaction; break; }
+            }
+        }
         thread.messages.insert(thread.messages.end(), digest.messages.begin(), digest.messages.end());
         thread.transcript = run.transcript + digest.transcript;
         thread.updated_at = std::time(nullptr);

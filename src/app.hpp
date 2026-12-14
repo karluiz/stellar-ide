@@ -45,6 +45,9 @@ namespace stellar {
 // folder, its installed copy otherwise.
 std::filesystem::path ui_dir();
 
+// The lead's instruction for the reaction line (app_reactions.cpp).
+std::string reaction_prompt();
+
 class App {
 public:
     App(std::filesystem::path workspace, bool demo);
@@ -938,6 +941,17 @@ private:
                     size_t index = static_cast<size_t>(-1));
     // Under each of your messages: Copy, Fork, Quote, Use again and when it was sent.
     void add_user_message_footer(size_t index);
+    // Agent reactions (app_reactions.cpp): the badge on a user message, and the run's reaction line.
+    void make_reaction_badge(Rid host, const std::string& key, const std::string& agent, bool arriving);
+    void show_reaction(size_t index, bool arriving);
+    void refresh_reactions();
+    void take_reaction(std::string& text);
+    void refresh_reaction_tip();
+    struct ReactionBadge { Rid halo; std::string key; std::string agent; };
+    std::vector<ReactionBadge> reaction_badges_;   // every badge drawn, for the tip under the pointer
+    Rid reaction_tip_ = R_INVALID_ID;
+    std::map<size_t, Rid> reaction_hosts_;   // message index → the Overlay inside its card
+    bool reaction_open_ = false;             // the run's first answer has not been read yet
     struct HoverActions {
         Rid area = R_INVALID_ID;    // the message the actions belong to
         Rid footer = R_INVALID_ID;  // the row that holds them

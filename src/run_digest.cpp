@@ -6,7 +6,18 @@ RunDigest digest_run(const std::vector<ClaudeEvent>& events) {
     RunDigest digest;
     // Text streamed for the answer in progress; a complete message replaces it.
     std::string streaming;
-    const auto add = [&digest](const std::string& text) {
+    bool first = true;
+    const auto add = [&digest, &first](std::string text) {
+        // The run's first answer may open with the reaction line: it is taken off, its word kept.
+        if (first) {
+            first = false;
+            std::string rest = text;
+            const auto key = split_reaction(rest);
+            if (rest != text) {
+                text = rest;
+                digest.reaction = key;
+            }
+        }
         digest.messages.push_back({"ORCHESTRATOR", text, false});
         digest.transcript += "\n\nASSISTANT:\n" + text;
     };

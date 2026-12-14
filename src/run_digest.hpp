@@ -14,6 +14,7 @@ namespace stellar {
 struct RunDigest {
     std::vector<ThreadMessage> messages;  // lead answers, in order
     std::string transcript;               // the same answers as "\n\nASSISTANT:\n…" transcript text
+    std::string reaction;                 // the run's reaction to the message that started it, if any
     std::string session_id;               // empty until the harness reports one
     bool finished = false;
     bool failed = false;

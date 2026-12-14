@@ -831,6 +831,22 @@ void thread_run_close_tests() {
         expect(stellar::split_team_note(answer).empty(), "no team note");
     }
 
+    {
+        std::string answer = "Reaction: copy\nOn it.";
+        expect(stellar::split_reaction(answer) == "copy" && answer == "On it.", "reaction line taken off");
+        answer = "**Reaction:** Turbulence\n\nCareful here.";
+        expect(stellar::split_reaction(answer) == "turbulence" && answer == "Careful here.", "bold reaction, any case");
+        answer = "Reaction: wave\nHi.";
+        expect(stellar::split_reaction(answer).empty() && answer == "Hi.", "unknown word: line still taken off");
+        answer = "The Reaction: copy is in the middle";
+        expect(stellar::split_reaction(answer).empty() && answer == "The Reaction: copy is in the middle", "only an opening line");
+        answer = "Reaction: correct";
+        expect(stellar::split_reaction(answer) == "correct" && answer.empty(), "answer that is only the line");
+        expect(stellar::reaction_line_pending("") && stellar::reaction_line_pending("Reac") &&
+               stellar::reaction_line_pending("Reaction: co") && !stellar::reaction_line_pending("Reaction: copy\nOn") &&
+               !stellar::reaction_line_pending("Hello"), "pending while it may still be the line");
+    }
+
     stellar::ConversationThread failed;
     failed.id = "fail";
     failed.failed = true;

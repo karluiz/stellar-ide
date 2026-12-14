@@ -5,6 +5,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cctype>
 #include <string_view>
 
 namespace stellar {
@@ -114,6 +115,44 @@ std::string split_team_note(std::string& text) {
     return note;
 }
 
+namespace {
+
+constexpr std::string_view kReactionWord = "Reaction:";
+
+// "  **Reaction:** copy": where the word starts once blanks and Markdown markers are skipped.
+size_t reaction_start(const std::string& text) {
+    size_t at = 0;
+    while (at < text.size() && (text[at] == ' ' || text[at] == '\n' || text[at] == '\r' || text[at] == '\t' ||
+                                text[at] == '*' || text[at] == '_' || text[at] == '`')) ++at;
+    return at;
+}
+
+} // namespace
+
+const std::vector<std::string>& reaction_keys() {
+    static const std::vector<std::string> keys = {"copy", "course", "haul", "star", "turbulence", "coordinates", "correct"};
+    return keys;
+}
+
+bool reaction_line_pending(const std::string& text) {
+    const auto at = reaction_start(text);
+    const auto rest = std::string_view(text).substr(at);
+    if (rest.size() < kReactionWord.size()) return kReactionWord.substr(0, rest.size()) == rest;
+    return rest.substr(0, kReactionWord.size()) == kReactionWord && rest.find('\n') == std::string_view::npos;
+}
+
+std::string split_reaction(std::string& text) {
+    const auto at = reaction_start(text);
+    if (text.compare(at, kReactionWord.size(), kReactionWord) != 0) return {};
+    const auto end = text.find('\n', at);
+    std::string word = text.substr(at + kReactionWord.size(), end == std::string::npos ? std::string::npos : end - at - kReactionWord.size());
+    std::string key;
+    for (const char c : word) if (std::isalpha(static_cast<unsigned char>(c))) key += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    text = end == std::string::npos ? std::string() : trimmed(text.substr(end + 1));
+    const auto& keys = reaction_keys();
+    return std::find(keys.begin(), keys.end(), key) != keys.end() ? key : std::string();
+}
+
 ThreadStore::ThreadStore(std::filesystem::path workspace)
     : path_(std::move(workspace) / ".stellar" / "threads.json") {}
 
@@ -148,6 +187,7 @@ void ThreadStore::load() {
                 }
             }
             entry.at = message.value("at", static_cast<std::int64_t>(0));
+            entry.reaction = message.value("reaction", "");
             if (message.contains("close") && message["close"].is_object()) {
                 entry.has_close = true;
                 entry.close = run_close_from_json(message["close"]);
@@ -179,6 +219,7 @@ void ThreadStore::save() const {
             }
             if (message.has_close) entry["close"] = run_close_to_json(message.close);
             if (message.at > 0) entry["at"] = message.at;
+            if (!message.reaction.empty()) entry["reaction"] = message.reaction;
             item["messages"].push_back(std::move(entry));
         }
         if (thread.has_last_run_close) item["last_run_close"] = run_close_to_json(thread.last_run_close);
