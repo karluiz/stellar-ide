@@ -4049,6 +4049,15 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
 }
 
 void App::show_pending(const std::string& role, const std::string& text) {
+    // Starting, connected and thinking are the run's state: the composer's flight strip says it
+    // (the run is said once). Only a failure to start is a message in the transcript.
+    if (role != "START ERROR") {
+        dismiss_pending();
+        if (role == "THINKING") set_current_action("Thinking");
+        else if (role == "CONNECTED") set_current_action("Connected · waiting for the agent");
+        else set_current_action(std::string("Starting ") + harness_name());
+        return;
+    }
     if (!Rwidget_is_valid(pending_message_)) {
         pending_message_ = add_message(role, text);
         return;
