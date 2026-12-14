@@ -448,10 +448,80 @@ void liveness_tests(const std::filesystem::path& root) {
     ::close(mute);
 }
 
+// A device that connects while a turn streams gets the rest of it whole (frames sent with the
+// handshake's answer included), up to the turn's end.
+void midstream_tests(const std::filesystem::path& root) {
+    const auto bin = root / "stream-bin";
+    const auto workspace = root / "stream-workspace";
+    std::filesystem::create_directories(bin);
+    std::filesystem::create_directories(workspace);
+    std::string script = "#!/bin/sh\ncat >/dev/null\necho '{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"s\"}'\n";
+    for (int i = 0; i < 40; ++i) {
+        script += "echo '{\"type\":\"stream_event\",\"event\":{\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"" +
+                  std::string(200, static_cast<char>('a' + i % 26)) + "\"}}}'\nsleep 0.03\n";
+    }
+    script += "echo '{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"done\",\"is_error\":false}'\n";
+    stellar::write_file(bin / "claude", script);
+    std::filesystem::permissions(bin / "claude", std::filesystem::perms::owner_all);
+    const std::string old_path = std::getenv("PATH") ? std::getenv("PATH") : "";
+    setenv("PATH", (bin.string() + ":" + old_path).c_str(), 1);
+
+    stellar::ServerOptions options;
+    options.workspace = workspace;
+    options.port = 0;
+    options.token = "stream-token-0123456789abcdef";
+    options.devices = root / "stream-devices.json";
+    options.missions = false;
+    stellar::Server server;
+    std::string error;
+    expect(server.start(options, error), "the stream server did not start");
+    std::atomic<bool> stop{false};
+    std::thread serving([&] { server.run(stop); });
+    struct Join {
+        std::atomic<bool>& stop;
+        std::thread& thread;
+        ~Join() { stop = true; if (thread.joinable()) thread.join(); }
+    } join{stop, serving};
+    const stellar::RemoteServer remote{"S", "127.0.0.1", server.port(), options.token};
+    stellar::RemoteClient starter, late;
+    expect(starter.connect(remote, error), "the starter could not connect");
+    auto started = starter.wait(starter.call("turn.start", {{"prompt", "Stream a lot"}, {"mode", "ask"}, {"harness", "claude"}}), 3000);
+    expect(started && started->error.empty(), "the streaming turn did not start");
+    std::this_thread::sleep_for(std::chrono::milliseconds(400));
+    expect(late.connect(remote, error), "a device could not connect mid-stream");
+    int deltas = 0;
+    bool ended = false;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (!ended && std::chrono::steady_clock::now() < deadline) {
+        for (const auto& message : late.drain()) {
+            if (message.method == "turn.event" && message.params.value("kind", "") == "delta") {
+                expect(message.params.value("text", "").size() == 200, "a delta arrived damaged");
+                ++deltas;
+            }
+            if (message.method == "turn.ended") ended = true;
+            expect(message.method != "connection.closed", "the mid-stream connection broke");
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    expect(ended && deltas > 0, "a device that joined mid-stream did not follow the turn to its end");
+    setenv("PATH", old_path.c_str(), 1);
+}
+
 void link_and_service_tests() {
     stellar::RemoteServer server{"Dev box", "dev.tail1234.ts.net", 47821, "abc0123456789abcdef"};
     expect(stellar::web_link(server) == "http://dev.tail1234.ts.net:47821/#token=abc0123456789abcdef&name=Dev%20box",
            "the web link is not in the documented form");
+    // The service's command keeps every option's value (it lost them once and restarted in a loop).
+    stellar::ServerOptions parsed;
+    parsed.port = 9000;
+    parsed.name = "Dev box";
+    const auto tailnet = stellar::service_command("/opt/stellar/stellar-ide", "/Users/me/My Project", parsed, true, "dev.ts.net");
+    expect(tailnet == std::vector<std::string>{"/opt/stellar/stellar-ide", "serve", "--workspace", "/Users/me/My Project", "--port", "9000",
+                                               "--tailscale", "--name", "Dev box"}, "the tailnet service command");
+    parsed.bind = "0.0.0.0";
+    const auto lan = stellar::service_command("/usr/bin/stellar-ide-server", "/srv/p", parsed, false, "box.local");
+    expect(lan == std::vector<std::string>{"/usr/bin/stellar-ide-server", "--workspace", "/srv/p", "--port", "9000", "--bind", "0.0.0.0",
+                                           "--pairing-address", "box.local", "--name", "Dev box"}, "the bound service command");
     const std::vector<std::string> command{"/opt/stellar/stellar-ide", "serve", "--workspace", "/Users/me/My Project", "--tailscale"};
     const auto mac = stellar::service_definition(command, "/Users/me/My Project", true);
     expect(mac.label.rfind("dev.stellar.serve.my-project-", 0) == 0, "the service label does not name the workspace");
@@ -477,6 +547,7 @@ int main() {
         device_tests(root);
         abuse_tests(root);
         liveness_tests(root);
+        midstream_tests(root);
         link_and_service_tests();
         std::filesystem::remove_all(root);
         std::cout << "All remote tests passed\n";

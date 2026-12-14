@@ -246,6 +246,18 @@ std::string systemd_quote(const std::string& value) {
 }
 } // namespace
 
+std::vector<std::string> service_command(const std::filesystem::path& executable, const std::filesystem::path& workspace,
+                                         const ServerOptions& options, bool tailscale, const std::string& pairing_address) {
+    std::vector<std::string> command{executable.string()};
+    if (executable.filename() != "stellar-ide-server") command.push_back("serve");
+    command.insert(command.end(), {"--workspace", workspace.string(), "--port", std::to_string(options.port)});
+    if (tailscale) command.push_back("--tailscale");
+    else command.insert(command.end(), {"--bind", options.bind});
+    if (!pairing_address.empty() && !tailscale) command.insert(command.end(), {"--pairing-address", pairing_address});
+    if (!options.name.empty()) command.insert(command.end(), {"--name", options.name});
+    return command;
+}
+
 ServiceDefinition service_definition(const std::vector<std::string>& arguments, const std::filesystem::path& workspace, bool macos) {
     auto slug = Workspace::slugify(workspace.filename().string());
     if (slug.empty()) slug = "workspace";
@@ -1028,13 +1040,7 @@ int serve_main(int argc, char** argv, const std::filesystem::path& knowledge_bin
     const auto workspace_path = std::filesystem::absolute(options.workspace);
     if (install_service || uninstall_service) {
         // The service starts with the options parsed here, values included.
-        std::vector<std::string> command{current_executable().string()};
-        if (std::filesystem::path(command[0]).filename() != "stellar-ide-server") command.push_back("serve");
-        command.insert(command.end(), {"--workspace", workspace_path.string(), "--port", std::to_string(options.port)});
-        if (tailscale) command.push_back("--tailscale");
-        else command.insert(command.end(), {"--bind", options.bind});
-        if (!pairing_address.empty() && !tailscale) command.insert(command.end(), {"--pairing-address", pairing_address});
-        if (!options.name.empty()) command.insert(command.end(), {"--name", options.name});
+        const auto command = service_command(current_executable(), workspace_path, options, tailscale, pairing_address);
         const auto service = service_definition(command, workspace_path, macos);
         const auto uid = std::to_string(::getuid());
         if (uninstall_service) {

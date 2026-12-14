@@ -151,6 +151,11 @@ struct ServerOptions {
     int max_failures_per_minute = 5;
 };
 
+// The command line a login service starts: `executable` (stellar-ide gets "serve"), then the
+// workspace, port and listening choice with their values; --tailscale finds its address at start.
+std::vector<std::string> service_command(const std::filesystem::path& executable, const std::filesystem::path& workspace,
+                                         const ServerOptions& options, bool tailscale, const std::string& pairing_address);
+
 // The server loop. start() listens; run() serves until `stop` is set. It owns a CoreService for
 // the workspace and runs it on the serving thread.
 class Server {
