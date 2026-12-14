@@ -511,6 +511,7 @@ private:
     void style_encore_band(Rid band, bool live);
     void dock_composer(Rid shell, Rid line, bool docked);
     bool in_endurance(const std::string& thread) const;
+    void new_outside_chat();
     std::string encore_outside_thread_;   // the Chat chat to come back to when Endurance is left
     // The heading over a message: the lead's answers are stored as "ORCHESTRATOR" but read under
     // the name of the agent the chat is with ("ELENTARI"); other roles show as they are.

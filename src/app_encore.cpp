@@ -222,6 +222,33 @@ void App::leave_encore() {
     set_status("Endurance closed · its chats keep working there; reopen it with Ctrl+Alt+E");
 }
 
+// Recent chats' New: a chat outside Endurance. With Endurance on, it is left first (its chats keep
+// working there), then the new chat opens in Chat.
+void App::new_outside_chat() {
+    if (encore_.on) {
+        encore_outside_thread_.clear();
+        encore_.on = false;
+        save_encore();
+        if (lead_process_->running() || wiki_process_->running()) {
+            if (!active_mission_id_.empty()) {
+                encore_.on = true;
+                save_encore();
+                set_status("This chat is working in an isolated task · finish it before starting a chat outside Endurance");
+                return;
+            }
+            save_thread();
+            detach_run(true);
+        }
+        new_thread();
+        encore_layout();
+        refresh_encore_sidebar();
+    } else {
+        new_thread();
+    }
+    threads_dirty_ = true;
+    set_status("New chat outside Endurance · Endurance keeps its chats working");
+}
+
 App::DetachedRun* App::encore_run(const std::string& thread) {
     const auto found = std::find_if(encore_runs_.begin(), encore_runs_.end(), [&](const auto& run) {
         return run->root == workspace_.root() && run->thread_id == thread;

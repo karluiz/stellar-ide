@@ -485,7 +485,7 @@ bool App::create() {
     session_.load();
     load_profile();
     static const char* actions[] = {
-        "run.send", "composer.submit", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
+        "run.send", "composer.submit", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.new.outside", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
         "wiki.new", "wiki.open", "wiki.save", "proposal.open", "proposal.accept",
         "proposal.discard", "checkpoint.review", "checkpoint.history_changed", "checkpoint.file_changed", "checkpoint.open", "checkpoint.restore", "checkpoint.restore_hunk",
         "verification.open", "verification.open_diagnostic", "verification.rerun", "verification.watch",
@@ -2377,7 +2377,8 @@ void App::refresh_threads() {
         }
     }
     const bool empty = thread_rows_.empty();
-    const auto empty_text = !query.empty() ? "No matching chats" : show_archived_ ? "No archived chats" : "No chats yet";
+    const auto empty_text = !query.empty() ? "No matching chats" : show_archived_ ? "No archived chats"
+        : encore_.on ? "No chats outside Endurance · New starts one" : "No chats yet";
     Rlabel_set_text(id("threads.empty"), empty_text);
     Rwidget_set_visibility(id("threads.empty"), empty ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("threads"), empty ? R_COLLAPSED : R_VISIBLE);
@@ -3813,6 +3814,7 @@ void App::refresh_navigation() {
     Rwidget_set_visibility(id("navigation.search.row"), chats_visible ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("navigation.list.header"), chats_visible ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("threads.view"), chats_visible ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("threads.new"), chats_visible ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("agents.new"), R_COLLAPSED);
     Rwidget_set_visibility(id("notes.new"), R_COLLAPSED);
     Rlabel_set_text(id("threads.section"), show_archived_ ? "Archived chats" : "Recent chats");
@@ -10163,6 +10165,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "workspace.close") app.close_workspace_tab(app.session_.active());
     else if (name == "workspace.next") app.cycle_workspace_tab(1);
     else if (name == "workspace.previous") app.cycle_workspace_tab(-1);
+    else if (name == "thread.new.outside") app.new_outside_chat();
     else if (name == "thread.new") app.encore_new_chat();  // outside Encore: new_thread
     else if (name == "thread.rename") {
         // From the command palette or a scripted run: rename the chat on screen.
