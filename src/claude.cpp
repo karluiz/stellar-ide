@@ -84,6 +84,14 @@ void apply_usage(ClaudeEvent& event, const json& input) {
     }
     if (!input.contains("usage") || !input["usage"].is_object()) return;
     const auto& usage = input["usage"];
+    // ACP's usage (Copilot) is camelCase, and its inputTokens already include the cached ones.
+    if (usage.contains("inputTokens") || usage.contains("outputTokens")) {
+        event.input_tokens = token_at(usage, "inputTokens");
+        event.output_tokens = token_at(usage, "outputTokens") + token_at(usage, "thoughtTokens");
+        event.cache_tokens = token_at(usage, "cachedReadTokens");
+        event.has_usage = true;
+        return;
+    }
     event.input_tokens = token_at(usage, "input_tokens") + token_at(usage, "cache_creation_input_tokens") +
         token_at(usage, "cache_read_input_tokens");
     event.output_tokens = token_at(usage, "output_tokens");
@@ -719,6 +727,10 @@ bool ClaudeProcess::run_acp(int output_fd, int input_fd, const RunOptions& optio
     std::string answer;
     // While a loaded session replays its history, the updates are not news: they are not shown.
     bool replaying = false;
+    // Copilot opens an answer with notices about its own setup ("Warning: 24 of 42 skills exceeded
+    // the skill prompt budget…", "Warning: Run /login again to use Connectors…"). They are about the
+    // user's Copilot, not the task: until the answer itself starts, they go to diagnostics.
+    bool answer_started = false;
     KimiAcpEventParser parser;
     std::string buffer;
     std::string diagnostics;
@@ -797,6 +809,17 @@ bool ClaudeProcess::run_acp(int output_fd, int input_fd, const RunOptions& optio
             if (replaying) continue;
             try {
                 auto events = parser.parse(line);
+                if (options.harness == Harness::Copilot && !answer_started) {
+                    std::erase_if(events, [&](const ClaudeEvent& event) {
+                        if (event.kind != EventKind::AssistantDelta) return false;
+                        if (event.text.rfind("Warning: ", 0) == 0) {
+                            if (std::getenv("STELLAR_IDE_DEBUG")) std::fprintf(stderr, "[Copilot] %s\n", event.text.c_str());
+                            return true;
+                        }
+                        answer_started = true;
+                        return false;
+                    });
+                }
                 if (options.wiki_schema) {
                     for (const auto& event : events) if (event.kind == EventKind::AssistantDelta) answer += event.text;
                 }

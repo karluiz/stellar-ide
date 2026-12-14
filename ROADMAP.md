@@ -7,8 +7,9 @@ What is done, what is next. Newest first in each section.
 - **2026-12-13 · GitHub Copilot harness.** A third harness beside Claude Code and Kimi Code,
   driven over ACP (`copilot --acp --stdio`, a preview on GitHub's side): chat, Compare, Endurance
   steps (`harness: copilot`), the knowledge curator and `--harness copilot`. Read-only modes deny
-  writes and shell at launch, since Copilot's ACP mode approves tools itself. Not yet run against a
-  real Copilot account in CI; the container uses a fake ACP Copilot.
+  writes and shell at launch, since Copilot's ACP mode approves tools itself. Checked against a real
+  Copilot CLI 1.0.125 (read-only denials hold, Build writes, follow-ups keep context); the
+  container uses a fake ACP Copilot.
 - **2026-12-13 · Fonts.** Settings › Appearance picks the interface font (Figtree by default, Inter,
   Geist, IBM Plex Sans, Roboto) and the code font (JetBrains Mono, Geist Mono, IBM Plex Mono,
   Roboto Mono), live. Scrollbars now show only while scrolling.
