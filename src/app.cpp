@@ -2239,6 +2239,8 @@ void App::refresh_threads() {
     thread_row_widgets_.clear();
     for (const auto& thread : thread_store_.threads()) {
         if (thread.archived != show_archived_) continue;
+        // Chats in Endurance live there (its section lists them), not in Recent chats.
+        if (in_endurance(thread.id)) continue;
         if (!query.empty() && lowercase(thread.title).find(query) == std::string::npos) continue;
         const auto row = thread_rows_.size();
         thread_rows_.push_back(thread.id);

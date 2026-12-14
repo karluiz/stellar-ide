@@ -161,28 +161,65 @@ void App::toggle_encore() {
     else enter_encore();
 }
 
+// Endurance is a space of its own: its chats live in its places, and the chats outside it stay in
+// Chat. Entering keeps the chat you were in outside and shows Endurance's places (an empty
+// Endurance starts with a new chat); leaving brings that chat back.
+bool App::in_endurance(const std::string& thread) const {
+    if (thread.empty()) return false;
+    for (const auto& group : encore_.groups)
+        if (encore_slot_of(group, thread) >= 0) return true;
+    return false;
+}
+
 void App::enter_encore() {
+    if (!in_endurance(current_thread_id_)) encore_outside_thread_ = current_thread_id_;
     auto* group = encore_.active_group();
-    if (!group) {
-        group = &encore_.create_group("");
-        encore_open(*group, ensure_current_thread());
-    } else if (!encore_show(*group, ensure_current_thread())) {
-        encore_open(*group, current_thread_id_);
+    if (!group) group = &encore_.create_group("");
+    if (group->slots.empty()) {
+        // An empty chat you were in becomes the first place; otherwise a new chat does.
+        std::string thread;
+        if (thread_messages_.empty() && !lead_process_->running()) {
+            thread = ensure_current_thread();
+            encore_outside_thread_.clear();
+        } else {
+            static int sequence = 0;
+            thread = "thread-" + std::to_string(std::time(nullptr)) + "-n" + std::to_string(++sequence);
+        }
+        encore_open(*group, thread);
     }
     encore_.on = true;
     save_encore();
     set_active_view(id("center.tabs"), 0);
-    encore_layout();
-    refresh_encore_sidebar();
-    set_status("Endurance · drag chats from the sidebar, or Ctrl+click several and open them");
+    encore_focus(group->focus, -1);
+    threads_dirty_ = true;
+    set_status("Endurance · its own chats, side by side · drag chats from Recent chats into it");
 }
 
 void App::leave_encore() {
+    // Back to the chat you were in before Endurance; failing that, the newest chat outside it.
+    std::string back = encore_outside_thread_;
+    if (back.empty() || in_endurance(back) || !thread_store_.find(back)) {
+        back.clear();
+        for (const auto& thread : thread_store_.threads()) {
+            if (!thread.archived && !in_endurance(thread.id)) { back = thread.id; break; }
+        }
+    }
     encore_.on = false;
     save_encore();
+    if (!back.empty()) {
+        if (!switch_chat(back)) {
+            encore_.on = true;
+            save_encore();
+            return;
+        }
+    } else if (in_endurance(current_thread_id_)) {
+        if (lead_process_->running() || wiki_process_->running()) detach_run(true);
+        new_thread();
+    }
     encore_layout();
     refresh_encore_sidebar();
-    set_status("Endurance closed · its chats keep working; reopen it with Ctrl+Alt+E");
+    threads_dirty_ = true;
+    set_status("Endurance closed · its chats keep working there; reopen it with Ctrl+Alt+E");
 }
 
 App::DetachedRun* App::encore_run(const std::string& thread) {
@@ -1267,6 +1304,7 @@ bool App::encore_busy() const {
 
 // The Encore section of the sidebar: each group, the active one opened on its places.
 void App::refresh_encore_sidebar() {
+    threads_dirty_ = true;   // Recent chats leaves out the chats Endurance holds
     const auto section = id("encore.groups");
     const auto rows = id("encore.groups.rows");
     if (!Rwidget_is_valid(rows)) return;
