@@ -161,7 +161,7 @@ const std::vector<ShortcutDefinition>& shortcut_definitions() {
         {"sidebar.right", "Ctrl+Shift+B"}, {"settings.toggle", "Ctrl+,"},
         {"workspace.open", "Ctrl+T"}, {"workspace.close", "Ctrl+Shift+W"},
         {"workspace.next", "Ctrl+Tab"}, {"workspace.previous", "Ctrl+Shift+Tab"},
-        {"encore.toggle", "Ctrl+Alt+E"}, {"encore.rename", "F2"},
+        {"encore.toggle", "Ctrl+Alt+E"}, {"encore.rename", "F2"}, {"nav.remote", "Ctrl+Alt+R"},
         {"encore.focus.1", "Alt+1"}, {"encore.focus.2", "Alt+2"}, {"encore.focus.3", "Alt+3"}, {"encore.focus.4", "Alt+4"}
     };
     return definitions;
@@ -408,6 +408,9 @@ const std::vector<PaletteCommand>& palette_commands() {
         {"Memory Universe", "Inspect reviewed run memories", "memory.open"},
         {"Tesseract UI", "Create and refine interfaces with the agent", "tesseract.open"},
         {"Compare runs", "Run one task through two agents and keep the better result", "nav.compare"},
+        {"Remote servers", "Chats and missions on a paired Stellar server", "nav.remote"},
+        {"Share this computer over Tailscale", "Serve this workspace to your paired devices, or stop", "share.toggle"},
+        {"Pair a device", "Name a device and copy its link (sharing first)", "nav.settings"},
         {"Export Tesseract to React", "React + Tailwind code for the selected frame, or every frame", "tesseract.export"},
         {"Missions", "Plan and launch recurring multi-agent missions", "endurance.open"},
         {"Knowledge", "Browse accepted entities, relations, and run memories", "knowledge.open_tab"},

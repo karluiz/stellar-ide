@@ -130,7 +130,7 @@
                             <Label Text="Worktrees" Slot.VAlign="Center"/>
                         </HBox>
                     </Button>
-                    <Button Class="instant-hover" Name="nav.remote" Height="32" Metric.PaddingX="8" OnClicked="nav.remote" Tooltip="Chats on a paired Stellar server, over Tailscale">
+                    <Button Class="instant-hover" Name="nav.remote" Height="32" Metric.PaddingX="8" OnClicked="nav.remote" Tooltip="Chats and missions on a paired Stellar server, over Tailscale (Ctrl+Alt+R)">
                         <HBox Spacing="8" HitTestable="false" Slot.HAlign="Left" Slot.VAlign="Center">
                             <Image Source="icons/nav-remote.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                             <Label Text="Remote" Slot.VAlign="Center"/>
