@@ -58,22 +58,22 @@ void App::make_reaction_badge(Rid host, const std::string& key, const std::strin
     Rwidget_get_color(content, R_COLOR_WINDOW, &ground[0], &ground[1], &ground[2], &ground[3]);
     Rwidget_get_color(content, R_COLOR_CONTROL, &plate[0], &plate[1], &plate[2], &plate[3]);
     Rwidget_get_color(content, reaction->color, &ink[0], &ink[1], &ink[2], &ink[3]);
-    // A 3px halo in the transcript's ground lifts the badge off the bubble's outline.
+    // A 2px halo in the transcript's ground lifts the badge off the bubble's outline.
     const auto halo = Rwidget_add_child(host, Rwidget_create(R_WIDGET_BORDER));
-    Rwidget_set_size(halo, 34.0f, 34.0f);
-    Rborder_set_padding(halo, 3, 3, 3, 3);
-    Rborder_set_corner_radius(halo, 17, 17, 17, 17);
+    Rwidget_set_size(halo, 24.0f, 24.0f);
+    Rborder_set_padding(halo, 2, 2, 2, 2);
+    Rborder_set_corner_radius(halo, 12, 12, 12, 12);
     Rborder_set_background(halo, ground[0], ground[1], ground[2], ground[3] > 0.0f ? 1.0f : 0.0f);
     Rslot_set_halign(halo, R_HALIGN_LEFT);
     Rslot_set_valign(halo, R_VALIGN_TOP);
-    // The host sits inside the card's 12 of padding: the badge hangs 13 past the bubble's corner.
-    Rslot_set_padding(halo, -28.0f, -28.0f, 0.0f, 0.0f);
+    // The host sits inside the card's 12 of padding: the badge hangs 9 past the bubble's corner.
+    Rslot_set_padding(halo, -23.0f, -23.0f, 0.0f, 0.0f);
     const auto badge = Rwidget_add_child(halo, Rwidget_create(R_WIDGET_BORDER));
-    Rborder_set_corner_radius(badge, 14, 14, 14, 14);
+    Rborder_set_corner_radius(badge, 10, 10, 10, 10);
     Rborder_set_background(badge, plate[0], plate[1], plate[2], 1.0f);
-    Rborder_set_outline(badge, 1, ink[0], ink[1], ink[2], 0.45f);
+    Rborder_set_outline(badge, 1, ink[0], ink[1], ink[2], 0.35f);
     const auto glyph = Rwidget_add_child(badge, Rwidget_create(R_WIDGET_IMAGE));
-    Rwidget_set_size(glyph, 16.0f, 16.0f);
+    Rwidget_set_size(glyph, 12.0f, 12.0f);
     Rwidget_set_hit_testable(glyph, R_FALSE);
     Rslot_set_halign(glyph, R_HALIGN_CENTER);
     Rslot_set_valign(glyph, R_VALIGN_CENTER);
@@ -151,9 +151,9 @@ void App::refresh_reaction_tip() {
     Rlabel_set_color(id("reaction.tip.name"), ink[0], ink[1], ink[2], 1.0f);
     Rlabel_set_text(id("reaction.tip.text"), ("· " + hovered->agent + " · " + reaction->meaning).c_str());
     // Above the badge, its left edge on the badge's; at the top of the chat, beside it on the left.
-    if (by - oy >= 40.0f) {
+    if (by - oy >= 36.0f) {
         Rslot_set_halign(tip, R_HALIGN_LEFT);
-        Rslot_set_padding(tip, std::max(0.0f, bx - ox), by - oy - 36.0f, 0.0f, 0.0f);
+        Rslot_set_padding(tip, std::max(0.0f, bx - ox), by - oy - 34.0f, 0.0f, 0.0f);
     } else {
         Rslot_set_halign(tip, R_HALIGN_RIGHT);
         Rslot_set_padding(tip, 0.0f, std::max(0.0f, by - oy + 2.0f), std::max(0.0f, ox + ow - bx + 6.0f), 0.0f);
