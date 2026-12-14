@@ -431,7 +431,7 @@ const std::vector<PaletteCommand>& palette_commands() {
         {"Tesseract UI", "Create and refine interfaces with the agent", "tesseract.open"},
         {"Compare runs", "Run one task through two agents and keep the better result", "nav.compare"},
         {"Export Tesseract to React", "React + Tailwind code for the selected frame, or every frame", "tesseract.export"},
-        {"Workflows · Endurance", "Orchestrate recurring multi-agent workflows", "endurance.open"},
+        {"Missions", "Plan and launch recurring multi-agent missions", "endurance.open"},
         {"Knowledge", "Browse accepted entities, relations, and run memories", "knowledge.open_tab"},
         {"Activity", "Inspect live agent work and run details", "activity.open"},
         {"Alerts", "Open notification history", "alerts.view"},
@@ -2932,7 +2932,7 @@ void App::reset_graph() {
     subagent_kinds_.clear();
     Rwidget_clear_children(id("activity.rows"));
     update_run_usage();
-    Rbutton_set_text(id("graph.toggle"), "Open mission control");
+    Rbutton_set_text(id("graph.toggle"), "Open the crew map");
     Rlabel_set_text(id("activity.harness"), (std::string(harness_name()) + " · workspace session").c_str());
     auto graph = id("graph");
     Rnode_graph_clear(graph);
@@ -3782,7 +3782,7 @@ void App::refresh_navigation() {
 // destination, so those numbers open it and the pages after them sit two places earlier in the
 // switcher.
 void App::show_context(int index) {
-    static const char* titles[] = {"Activity", "", "", "Alerts", "Workflow step"};
+    static const char* titles[] = {"Activity", "", "", "Alerts", "Mission step"};
     const int selected = std::clamp(index, 0, 4);
     if (selected == 1 || selected == 2) {
         open_knowledge_view(selected == 1 ? 1 : 0);
@@ -5492,7 +5492,7 @@ void App::refresh_notifications() {
     else {
         Rlist_view_set_selected(id("alerts.list"), -1);
         set_action_enabled("alerts.open", false);
-        Rlabel_set_text(id("alerts.detail"), entries.empty() ? "Complete a run or workflow to see results, failures, and follow-up actions here." :
+        Rlabel_set_text(id("alerts.detail"), entries.empty() ? "Complete a run or mission to see results, failures, and follow-up actions here." :
             "Select an event to inspect it and open its destination.");
     }
 }
@@ -6061,7 +6061,7 @@ void App::add_subagent(const ClaudeEvent& event) {
     Rwidget_set_min_size(content, 180, 0);
     auto node_status = Rwidget_add_child(content, Rlabel_create((event.name + " · running").c_str()));
     Rlabel_set_text_size(node_status, 11);
-    auto node_detail = Rwidget_add_child(content, Rlabel_create("Delegated mission"));
+    auto node_detail = Rwidget_add_child(content, Rlabel_create("Delegated task"));
     Rlabel_set_text_size(node_detail, 10);
     float node_muted[4];
     Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_TEXT_DISABLED, &node_muted[0], &node_muted[1], &node_muted[2], &node_muted[3]);
@@ -6185,9 +6185,9 @@ void App::update_graph_summary() {
         Rwidget_get_color(Rwindow_get_content(window_), active ? R_COLOR_ACCENT : R_COLOR_TEXT_PLACEHOLDER, &c[0], &c[1], &c[2], &c[3]);
         Rlabel_set_color(id("graph.state"), c[0], c[1], c[2], c[3]);
     }
-    Rlabel_set_text(id("graph.caption"), !active && count == 0 ? "No delegated work yet · send a task in Chat or run a workflow"
+    Rlabel_set_text(id("graph.caption"), !active && count == 0 ? "No delegated work yet · send a task in Chat or launch a mission"
         : running > 0 ? (std::to_string(running) + " active · execution flow is live").c_str()
-        : count > 0 ? (std::to_string(count) + " delegated mission" + (count == 1 ? "" : "s") + " recorded").c_str()
+        : count > 0 ? (std::to_string(count) + " delegated task" + (count == 1 ? "" : "s") + " recorded").c_str()
         : "Lead active · awaiting delegation");
 }
 
@@ -7607,7 +7607,7 @@ bool App::show_workspace(const std::filesystem::path& root) {
         return false;
     }
     if (endurance_.busy() && endurance_store_.root() != root) {
-        set_status("A workflow is running · stop it or wait before switching workspace");
+        set_status("A mission is in flight · stop it or wait before switching workspace");
         return false;
     }
     if (!can_discard_code() || !flush_autosave()) return false;
@@ -8004,7 +8004,7 @@ void App::open_workspace_path(const std::filesystem::path& path) {
     // they follow a tab change and stay put when a mission moves into or out of its worktree.
     const bool rebind = switching_workspace_tab_ && endurance_store_.root() != std::filesystem::absolute(path).lexically_normal();
     if (rebind && endurance_.busy()) {
-        set_status("A workflow is running · stop it or wait before switching workspace");
+        set_status("A mission is in flight · stop it or wait before switching workspace");
         return;
     }
     if (!can_discard_code() || !flush_autosave()) return;
@@ -10268,7 +10268,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "endurance.schedule.save") app.save_endurance_recurrence();
     else if (name == "endurance.schedule.enabled") {
         Rlabel_set_text(app.id("endurance.schedule.summary"), Rcheckbox_is_checked(app.id("endurance.schedule.enabled"))
-            ? "Scheduled recurrence will be saved with this workflow." : "Turn on Scheduled and save to run this workflow automatically.");
+            ? "Scheduled recurrence will be saved with this mission." : "Turn on Scheduled and save to launch this mission automatically.");
     }
     else if (name == "endurance.schedule.frequency") {
         const int frequency = Rcombo_box_get_selected(app.id("endurance.schedule.frequency"));
@@ -10546,7 +10546,7 @@ void App::setup_keyboard() {
     // Tab indents in these four; Escape, then Tab or Shift+Tab, leaves them.
     static const char* leave = "Tab indents. Press Escape, then Tab or Shift+Tab, to leave the editor.";
     for (const auto& [name, label] : {std::pair{"code.editor", "File editor"}, std::pair{"agent.editor", "Agent definition editor"},
-                                      std::pair{"endurance.yaml", "Endurance YAML editor"}, std::pair{"note.editor", "Note editor"}}) {
+                                      std::pair{"endurance.yaml", "Mission YAML editor"}, std::pair{"note.editor", "Note editor"}}) {
         Rwidget_set_event_callback(id(name), editor_tab_key, this);
         Rwidget_set_accessible_name(id(name), label);
         Rwidget_set_accessible_description(id(name), leave);
@@ -10555,7 +10555,7 @@ void App::setup_keyboard() {
     for (const char* name : {"compare.prompt", "endurance.step.prompt"}) Rwidget_set_event_callback(id(name), editor_tab_key, this);
     // The toolkit makes a tab strip one Tab stop, changes the tab with the arrows, Home and End,
     // and draws the ring on the active tab; a screen reader still needs to be told which strip.
-    for (const auto& [name, label] : {std::pair{"endurance.views", "Workflow views"}, std::pair{"agents.views", "Agent views"},
+    for (const auto& [name, label] : {std::pair{"endurance.views", "Mission views"}, std::pair{"agents.views", "Agent views"},
                                       std::pair{"knowledge.tabs", "Knowledge views"}, std::pair{"wiki.tabs", "Note views"},
                                       std::pair{"review.tabs", "Review views"}, std::pair{"checkpoint.content.tabs", "Code change views"},
                                       std::pair{"proposal.views", "Proposal views"}, std::pair{"compare.a.tabs", "Side A views"},
@@ -10566,13 +10566,13 @@ void App::setup_keyboard() {
     // The themes clear the file tree's Focus colour; list_focus_key gives it back while focused.
     Rwidget_set_event_callback(id("workspace.files"), list_focus_key, this);
     for (const char* name : {"endurance.graph", "graph"}) Rwidget_set_event_callback(id(name), step_graph_key, this);
-    Rwidget_set_accessible_description(id("endurance.graph"), "Agent and approval steps. Page Down and Page Up select the next and previous step and open it in the inspector; arrows move the selected step; Delete removes it; Home frames the workflow. With the mouse, drag an output to an input to add a dependency.");
-    Rwidget_set_accessible_description(id("graph"), "Orchestrator and delegated missions. Page Down and Page Up select the next and previous agent; Home frames the complete lineage.");
+    Rwidget_set_accessible_description(id("endurance.graph"), "Agent and approval steps. Page Down and Page Up select the next and previous step and open it in the inspector; arrows move the selected step; Delete removes it; Home frames the mission. With the mouse, drag an output to an input to add a dependency.");
+    Rwidget_set_accessible_description(id("graph"), "The lead and the agents it handed work to. Page Down and Page Up select the next and previous agent; Home frames the complete lineage.");
     // Fields named only by a placeholder, which a screen reader does not read once there is text.
     for (const auto& [name, label] : {std::pair{"agent.search", "Search agents"}, std::pair{"catalog.agents.search", "Search agent templates"},
                                       std::pair{"catalog.skills.search", "Search skills"}, std::pair{"notes.search", "Search notes"},
                                       std::pair{"mission.title", "Isolated task"}, std::pair{"agents", "Agent definitions"},
-                                      std::pair{"mission.diff", "Mission diff"}, std::pair{"checkpoint.diff", "Task diff"},
+                                      std::pair{"mission.diff", "Worktree diff"}, std::pair{"checkpoint.diff", "Task diff"},
                                       std::pair{"verification.detail", "Check output"}, std::pair{"proposal.diff", "Proposed knowledge, as text"}}) {
         Rwidget_set_accessible_name(id(name), label);
     }

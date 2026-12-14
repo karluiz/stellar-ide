@@ -129,7 +129,7 @@ bool EnduranceController::start(const EnduranceWorkflow& workflow, const std::st
         return false;
     }
     if (workflow.input_required && input.empty()) {
-        error = "A task input is required for this workflow";
+        error = "This mission needs a task to launch";
         return false;
     }
     if (const auto errors = endurance_validate(workflow); !errors.empty()) {
@@ -179,7 +179,7 @@ bool EnduranceController::launch(const EnduranceStep& step, std::string& error) 
     saw_delta_[step.id] = false;
     if (step.mode == "build" && step.isolation == "workspace") {
         try {
-            result.checkpoint_id = checkpoints_.begin("Endurance · " + active_run_->workflow_name + " · " + step.id);
+            result.checkpoint_id = checkpoints_.begin("Mission · " + active_run_->workflow_name + " · " + step.id);
         } catch (const std::exception& checkpoint_error) {
             if (notify_) notify_("Checkpoint unavailable", checkpoint_error.what(), true, active_run_->id);
         }
@@ -245,7 +245,7 @@ void EnduranceController::schedule_ready() {
             result.status = "waiting";
             active_run_->status = "waiting";
             record("approval-requested:" + current.id);
-            if (notify_) notify_("Endurance approval required", active_run_->workflow_name + "\n" + current.prompt, false, active_run_->id);
+            if (notify_) notify_("Mission docked · approval needed", active_run_->workflow_name + "\n" + current.prompt, false, active_run_->id);
             continue;
         }
         if (processes_.size() >= static_cast<size_t>(active_run_->snapshot.concurrency)) continue;
@@ -475,7 +475,7 @@ void EnduranceController::tick_schedule(const std::vector<EnduranceWorkflow>& wo
                 state.last_at = now;
                 state.queued = false;
             } else if (notify_) {
-                notify_("Scheduled Endurance run could not start", workflow.name + "\n" + error, true, key);
+                notify_("Scheduled mission could not launch", workflow.name + "\n" + error, true, key);
             }
         }
         state.next_at = endurance_next_cron(workflow.recurrence.expression, now, workflow.recurrence.timezone);
@@ -489,7 +489,9 @@ void EnduranceController::finish_run(const std::string& status) {
     active_run_->status = status;
     active_run_->finished_at = endurance_now();
     record("run-" + status);
-    if (notify_) notify_("Endurance " + status, active_run_->workflow_name, status == "failed", active_run_->id);
+    // ("Mission landed", "Mission lost signal", "Mission stopped")
+    const std::string said = status == "succeeded" ? "landed" : status == "failed" ? "lost signal" : status;
+    if (notify_) notify_("Mission " + said, active_run_->workflow_name, status == "failed", active_run_->id);
     if (status == "succeeded") {
         try {
             workspace_.stage_run_episode(active_run_->id, active_run_->workflow_name, "Endurance", transcript(), "completed");

@@ -4,6 +4,9 @@ What is done, what is next. Newest first in each section.
 
 ## Done
 
+- **2026-12-13 · Workflows are now Missions.** Launch a mission, watch its flight on the flight
+  plan, find past flights under Flights. A chat's agent graph is the Crew map and handed-off work
+  is a delegated task, so "mission" means one thing. Files stay in `endurance/`.
 - **2026-12-13 · Workflows as a flight plan.** Steps are waypoints on a starfield (dashed ahead,
   a moon circling the one in flight, filled once landed, a docking ring at a gate that needs you,
   broken on lost signal); legs turn solid once flown and pulse into the running step. A mission

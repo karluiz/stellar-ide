@@ -237,7 +237,7 @@ EnduranceWorkflow endurance_parse_workflow(const std::string& source, const fs::
     workflow.path = path;
     const auto root = YAML::Load(source);
     allowed_keys(root, {"version", "name", "description", "defaults", "concurrency", "trigger", "inputs", "steps"}, "Workflow");
-    if (value(root, "version", 0) != 1) throw std::runtime_error("Workflow version must be 1");
+    if (value(root, "version", 0) != 1) throw std::runtime_error("Mission version must be 1");
     workflow.name = value(root, "name", workflow.name);
     workflow.description = value(root, "description", "");
     if (root["defaults"]) {
@@ -262,7 +262,7 @@ EnduranceWorkflow endurance_parse_workflow(const std::string& source, const fs::
         workflow.input_required = value(task, "required", true);
         workflow.input_default = value(task, "default", "");
     }
-    if (!root["steps"] || !root["steps"].IsSequence()) throw std::runtime_error("Workflow steps must be a sequence");
+    if (!root["steps"] || !root["steps"].IsSequence()) throw std::runtime_error("Mission steps must be a sequence");
     const int default_timeout = root["defaults"] ? value(root["defaults"], "timeout_seconds", 900) : 900;
     const int default_retries = root["defaults"] ? value(root["defaults"], "retries", 0) : 0;
     for (const auto& item : root["steps"]) {
@@ -298,16 +298,16 @@ EnduranceWorkflow endurance_parse_workflow(const std::string& source, const fs::
 
 std::vector<std::string> endurance_validate(const EnduranceWorkflow& workflow) {
     std::vector<std::string> errors;
-    if (trim(workflow.name).empty()) errors.push_back("Workflow name is required");
+    if (trim(workflow.name).empty()) errors.push_back("Mission name is required");
     if (workflow.default_harness != "kimi" && workflow.default_harness != "claude" && workflow.default_harness != "copilot") errors.push_back("Default harness must be kimi, claude or copilot");
     if (workflow.concurrency < 1 || workflow.concurrency > 4) errors.push_back("Concurrency must be between 1 and 4");
     if (workflow.steps.empty()) errors.push_back("At least one step is required");
-    if (workflow.steps.size() > 100) errors.push_back("Workflow is limited to 100 steps");
+    if (workflow.steps.size() > 100) errors.push_back("A mission is limited to 100 steps");
     if (workflow.recurrence.timezone != "local" && workflow.recurrence.timezone != "UTC") errors.push_back("Trigger timezone must be local or UTC");
     if (workflow.recurrence.overlap != "skip" && workflow.recurrence.overlap != "queue") errors.push_back("Trigger overlap must be skip or queue");
     if (workflow.recurrence.missed_runs != "skip" && workflow.recurrence.missed_runs != "run_once") errors.push_back("Trigger missed_runs must be skip or run_once");
     if (workflow.recurrence.enabled) {
-        if (workflow.input_required && trim(workflow.input_default).empty()) errors.push_back("Recurring workflows require a default task input");
+        if (workflow.input_required && trim(workflow.input_default).empty()) errors.push_back("Recurring missions need a default task input");
         try {
             (void)endurance_next_cron(workflow.recurrence.expression, endurance_now(), workflow.recurrence.timezone);
         } catch (const std::exception& error) {
@@ -350,7 +350,7 @@ std::vector<std::string> endurance_validate(const EnduranceWorkflow& workflow) {
             visiting.erase(id);
             visited.insert(id);
         };
-        try { visit(step.id); } catch (...) { errors.push_back("Workflow contains a dependency cycle involving " + step.id); break; }
+        try { visit(step.id); } catch (...) { errors.push_back("Mission contains a dependency cycle involving " + step.id); break; }
     }
     for (size_t first = 0; first < workflow.steps.size(); ++first) {
         if (workflow.steps[first].mode != "build") continue;
@@ -470,7 +470,7 @@ std::vector<EnduranceWorkflow> EnduranceStore::load_workflows() const {
 void EnduranceStore::save_workflow(const EnduranceWorkflow& workflow) const {
     const auto extension = workflow.path.extension();
     if (workflow.path.empty() || workflow.path.filename() != workflow.path || (extension != ".yaml" && extension != ".yml")) {
-        throw std::runtime_error("Workflow path must be a .yaml or .yml filename inside endurance/");
+        throw std::runtime_error("Mission path must be a .yaml or .yml filename inside endurance/");
     }
     write_file(workflows_root_ / workflow.path, endurance_workflow_yaml(workflow));
 }

@@ -107,11 +107,11 @@ void App::load_endurance() {
             try {
                 const auto staged = workspace_.knowledge().staged();
                 if (staged.empty()) return;
-                proposal_ = workspace_.validate_proposal("Review Endurance memory · " + run.workflow_name, {}, staged);
+                proposal_ = workspace_.validate_proposal("Review mission memory · " + run.workflow_name, {}, staged);
                 refresh_proposal_bar();
-                notify_event("Stellar · Endurance memory ready", proposal_->summary, false, "knowledge", "proposal");
+                notify_event("Stellar · Mission memory ready", proposal_->summary, false, "knowledge", "proposal");
             } catch (const std::exception& error) {
-                set_status(std::string("Endurance completed · memory proposal unavailable: ") + error.what());
+                set_status(std::string("Mission landed · memory proposal unavailable: ") + error.what());
             }
         });
     endurance_.load();
@@ -229,7 +229,7 @@ void App::select_endurance_workflow(int index) {
     Rlabel_set_text(id("endurance.yaml.path"), ("endurance/" + workflow->path.generic_string()).c_str());
     Rtext_editor_set_text(id("endurance.yaml"), endurance_workflow_yaml(*workflow).c_str());
     Rtext_input_set_text(id("endurance.input"), workflow->input_default.c_str());
-    Rlabel_set_text(id("endurance.yaml.status"), "Valid workflow · no cycles");
+    Rlabel_set_text(id("endurance.yaml.status"), "Valid mission · no cycles");
     endurance_yaml_pending_ = false;
     update_endurance_schedule_controls();
     rebuild_endurance_graph();
@@ -253,10 +253,10 @@ void App::save_endurance_workflow() {
         endurance_loading_ = false;
         endurance_yaml_pending_ = false;
         Rlabel_set_text(id("endurance.save"), ("Saved to endurance/" + workflow->path.generic_string()).c_str());
-        Rlabel_set_text(id("endurance.yaml.status"), "Valid workflow · no cycles");
+        Rlabel_set_text(id("endurance.yaml.status"), "Valid mission · no cycles");
     } catch (const std::exception& error) {
         endurance_loading_ = false;
-        set_status(std::string("Workflow could not be saved · ") + error.what());
+        set_status(std::string("Mission could not be saved · ") + error.what());
     }
 }
 
@@ -270,7 +270,7 @@ bool App::validate_endurance_yaml(bool apply) {
                     : "Agent not found for step " + step.id + ": " + step.agent);
             }
         }
-        Rlabel_set_text(id("endurance.yaml.status"), ("Valid workflow · " + std::to_string(candidate.steps.size()) + (candidate.steps.size() == 1 ? " step" : " steps") + " · no cycles").c_str());
+        Rlabel_set_text(id("endurance.yaml.status"), ("Valid mission · " + std::to_string(candidate.steps.size()) + (candidate.steps.size() == 1 ? " step" : " steps") + " · no cycles").c_str());
         if (apply) {
             const auto selected = endurance_step_index_ >= 0 && endurance_step_index_ < static_cast<int>(candidate.steps.size())
                 ? candidate.steps[endurance_step_index_].id : std::string();
@@ -284,7 +284,7 @@ bool App::validate_endurance_yaml(bool apply) {
         return true;
     } catch (const std::exception& error) {
         Rlabel_set_text(id("endurance.yaml.status"), error.what());
-        set_status(std::string("Endurance YAML is invalid · ") + error.what());
+        set_status(std::string("Mission YAML is invalid · ") + error.what());
         return false;
     }
 }
@@ -776,7 +776,7 @@ void App::update_endurance_schedule_controls() {
     Rlabel_set_text(id("endurance.schedule.next"), schedule ? ("Next run · " + time_label(schedule->next_at, recurrence.timezone)).c_str() : "Manual trigger only");
     Rlabel_set_text(id("endurance.schedule.summary"), recurrence.enabled
         ? (recurrence.expression + " · " + recurrence.timezone + " · overlap " + recurrence.overlap + " · missed " + recurrence.missed_runs).c_str()
-        : "Turn on Scheduled and save to run this workflow automatically.");  // the header already says "Manual trigger only"
+        : "Turn on Scheduled and save to launch this mission automatically.");  // the header already says "Manual trigger only"
 }
 
 void App::save_endurance_recurrence() {
@@ -822,7 +822,7 @@ void App::start_endurance_run() {
     auto* workflow = current_endurance_workflow();
     if (!workflow) return;
     if (endurance_.busy()) {
-        set_status("Finish or stop the active Endurance run before starting another");
+        set_status("Land or stop the mission in flight before launching another");
         set_active_view(id("endurance.views"), 2);
         return;
     }
@@ -835,13 +835,13 @@ void App::start_endurance_run() {
     // The flight plan shows the run as it flies; Runs keeps its log.
     set_active_view(id("endurance.views"), 0);
     refresh_endurance_runs();
-    set_status("Endurance started · " + workflow->name);
+    set_status("Mission launched · " + workflow->name);
 }
 
 void App::stop_endurance_run() {
     endurance_.stop();
     refresh_endurance_runs();
-    set_status("Endurance stopped · resume is available");
+    set_status("Mission stopped · resume is available");
 }
 
 void App::resume_endurance_run() {
@@ -854,7 +854,7 @@ void App::resume_endurance_run() {
     }
     set_active_view(id("endurance.views"), 2);
     refresh_endurance_runs();
-    set_status("Endurance resumed");
+    set_status("Mission resumed");
 }
 
 void App::approve_endurance_run(bool approved) {
@@ -911,7 +911,7 @@ void App::refresh_endurance_run_details() {
     Rwidget_clear_children(id("endurance.run.steps"));
     if (!run) {
         Rlabel_set_text(id("endurance.run.title"), "No runs yet");
-        Rlabel_set_text(id("endurance.run.subtitle"), "Run this workflow to see each step and its results here.");
+        Rlabel_set_text(id("endurance.run.subtitle"), "Launch this mission to see each step and its results here.");
         Rwidget_set_visibility(id("endurance.approval"), R_COLLAPSED);
         Rwidget_set_visibility(id("endurance.run.stop"), R_COLLAPSED);
         Rwidget_set_visibility(id("endurance.run.resume"), R_COLLAPSED);

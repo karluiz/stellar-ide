@@ -87,10 +87,10 @@
                             <Label Text="Tesseract UI" Slot.VAlign="Center"/>
                         </HBox>
                     </Button>
-                    <Button Class="instant-hover" Name="nav.workflows" Height="32" Metric.PaddingX="8" OnClicked="nav.workflows" Tooltip="Build and run multi-agent workflows in Endurance">
+                    <Button Class="instant-hover" Name="nav.workflows" Height="32" Metric.PaddingX="8" OnClicked="nav.workflows" Tooltip="Plan and launch multi-agent missions">
                         <HBox Spacing="8" HitTestable="false" Slot.HAlign="Left" Slot.VAlign="Center">
                             <Image Source="icons/nav-workflows.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
-                            <Label Text="Workflows" Slot.VAlign="Center"/>
+                            <Label Text="Missions" Slot.VAlign="Center"/>
                         </HBox>
                     </Button>
                     <Button Class="instant-hover" Name="nav.compare" Height="32" Metric.PaddingX="8" OnClicked="nav.compare" Tooltip="Run one task through two agents and keep the better result">
@@ -292,13 +292,13 @@
                                     <Label Name="endurance.clock.time" Text="T+00:00" Class="data" TextSize="13" Visibility="Collapsed" Slot.VAlign="Center" Slot.Padding="0,0,8,0" Tooltip="Mission clock: time since this run launched"/>
                                     <Button Name="endurance.recurrence.toggle" Text="Schedule" OnClicked="endurance.recurrence.toggle" Slot.VAlign="Center"/>
                                     <Button Text="Validate" OnClicked="endurance.validate" Slot.VAlign="Center"/>
-                                    <Button Name="endurance.run" Text="Run workflow" Style="Primary" OnClicked="endurance.run" Slot.VAlign="Center"/>
+                                    <Button Name="endurance.run" Text="Launch mission" Style="Primary" OnClicked="endurance.run" Slot.VAlign="Center"/>
                                 </HBox>
                                 <HBox Spacing="8">
-                                    <ComboBox Name="endurance.workflow" Width="230" OnChanged="endurance.workflow" Tooltip="Workflows stored in endurance/*.yaml" AccessibleName="Endurance workflow"/>
-                                    <Button Text="New" OnClicked="endurance.new" Tooltip="Create a workflow"/>
-                                    <Button Text="Duplicate" OnClicked="endurance.duplicate" Tooltip="Duplicate this workflow"/>
-                                    <TextInput Name="endurance.input" Placeholder="Task for this manual run…" Slot.Fill="1" AccessibleName="Manual workflow task"/>
+                                    <ComboBox Name="endurance.workflow" Width="230" OnChanged="endurance.workflow" Tooltip="Missions stored in endurance/*.yaml" AccessibleName="Mission"/>
+                                    <Button Text="New" OnClicked="endurance.new" Tooltip="Create a mission"/>
+                                    <Button Text="Duplicate" OnClicked="endurance.duplicate" Tooltip="Duplicate this mission"/>
+                                    <TextInput Name="endurance.input" Placeholder="Task for this launch…" Slot.Fill="1" AccessibleName="Task for this launch"/>
                                 </HBox>
                             </VBox>
                         </Border>
@@ -316,14 +316,14 @@
                                     <ComboBox Name="endurance.schedule.frequency" Items="Every hour|Every day|Every weekday|Every Monday|Custom cron" Selected="2" Width="170" OnChanged="endurance.schedule.frequency" AccessibleName="Schedule frequency"/>
                                     <TextInput Name="endurance.schedule.time" Text="09:00" Width="78" Tooltip="Local time in 24-hour HH:MM format" AccessibleName="Schedule time"/>
                                     <ComboBox Name="endurance.schedule.timezone" Items="Local timezone|UTC" Selected="0" Width="145" AccessibleName="Schedule timezone"/>
-                                    <ComboBox Name="endurance.schedule.overlap" Items="Skip if running|Queue one run" Selected="0" Width="145" Tooltip="Policy when this workflow is already running" AccessibleName="Schedule overlap policy"/>
+                                    <ComboBox Name="endurance.schedule.overlap" Items="Skip if running|Queue one run" Selected="0" Width="145" Tooltip="Policy when this mission is already in flight" AccessibleName="Schedule overlap policy"/>
                                     <ComboBox Name="endurance.schedule.missed" Items="Skip missed runs|Run once on reopen" Selected="0" Width="170" Tooltip="Policy for occurrences missed while Stellar is closed" AccessibleName="Missed run policy"/>
                                 </HBox>
                                 <HBox Spacing="8">
                                     <TextInput Name="endurance.schedule.cron" Text="0 9 * * 1-5" Placeholder="minute hour day month weekday" Slot.Fill="1" AccessibleName="Custom cron expression"/>
                                     <Button Text="Save schedule" Style="Primary" OnClicked="endurance.schedule.save" Slot.VAlign="Center"/>
                                 </HBox>
-                                <Label Name="endurance.schedule.summary" Text="Turn on Scheduled and save to run this workflow automatically." Class="muted" TextSize="11" Wrap="true"/>
+                                <Label Name="endurance.schedule.summary" Text="Turn on Scheduled and save to launch this mission automatically." Class="muted" TextSize="11" Wrap="true"/>
                             </VBox>
                         </Border>
                         <TabView Name="endurance.views" Slot.Padding="16,0,16,0" Class="tabs" Slot.Fill="1" OnChanged="endurance.view">
@@ -334,7 +334,7 @@
                                     <Button Text="Auto layout" OnClicked="endurance.graph.layout"/>
                                     <Label Name="endurance.summary" Text="5 steps · 2 agents · 1 write step" Class="muted" TextSize="10" Slot.HAlign="Right" Slot.VAlign="Center"/>
                                 </HBox>
-                                <NodeGraph Name="endurance.graph" Slot.Fill="1" MinHeight="320" Metric.CornerRadius="14" ReadOnly="false" AccessibleName="Endurance workflow canvas" AccessibleDescription="Agent and approval steps. Select a node to edit it; drag output to input to add dependencies. Delete removes the selected step."/>
+                                <NodeGraph Name="endurance.graph" Slot.Fill="1" MinHeight="320" Metric.CornerRadius="14" ReadOnly="false" AccessibleName="Mission flight plan" AccessibleDescription="Agent and approval steps. Select a node to edit it; drag output to input to add dependencies. Delete removes the selected step."/>
                                 <VBox Name="endurance.clock" Spacing="6" Slot.Padding="0,10,0,0" Visibility="Collapsed">
                                     <HBox>
                                         <Label Text="Mission clock" Class="muted" TextSize="11" Slot.Fill="1"/>
@@ -347,11 +347,11 @@
                             <VBox Slot.Title="YAML">
                                 <HBox Slot.Padding="0,12,0,8" Spacing="8">
                                     <Label Name="endurance.yaml.path" Text="endurance/mission-1.yaml" Class="data" TextSize="10" Slot.Fill="1" Slot.VAlign="Center"/>
-                                    <Label Name="endurance.yaml.status" Text="Valid workflow · no cycles" Class="muted" TextSize="11" Slot.VAlign="Center"/>
+                                    <Label Name="endurance.yaml.status" Text="Valid mission · no cycles" Class="muted" TextSize="11" Slot.VAlign="Center"/>
                                 </HBox>
                                 <TextEditor Name="endurance.yaml" Font="monospace" Slot.Fill="1" Slot.Padding="0,0,0,16" LineNumbers="true" Wrap="false" Placeholder="version: 1" AccessibleName="Endurance YAML editor"/>
                             </VBox>
-                            <VBox Slot.Title="Runs">
+                            <VBox Slot.Title="Flights">
                                 <HBox Slot.Fill="1" Spacing="16">
                                     <VBox Name="endurance.run.history" Width="230">
                                         <Label Text="Run history" Class="section" Slot.Padding="0,12,0,8"/>
@@ -372,7 +372,7 @@
                                         <VBox Name="endurance.run.empty" Slot.Fill="1" Slot.Padding="24,12,24,16" Spacing="4">
                                             <Spacer Slot.Fill="0.38"/>
                                             <Label Name="endurance.run.title" Text="No runs yet" TextSize="15" Slot.HAlign="Center"/>
-                                            <Label Name="endurance.run.subtitle" Text="Run this workflow to see each step and its results here." Class="muted" TextSize="12" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
+                                            <Label Name="endurance.run.subtitle" Text="Launch this mission to see each step and its results here." Class="muted" TextSize="12" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
                                             <Spacer Slot.Fill="0.62"/>
                                         </VBox>
                                         <Border Name="endurance.approval" Class="proposal" Padding="16,12" BorderWidth="1" Slot.Padding="0,12,0,0" Visibility="Collapsed" Appear="Fade">
@@ -395,14 +395,14 @@
                                 <Border Class="tool-header" Padding="0" BorderWidth="0" CornerRadius="10" Slot.Padding="0,12,0,12">
                                     <HBox Spacing="12">
                                         <VBox Slot.Fill="1" Spacing="4">
-                                            <Label Text="Mission control" TextSize="17"/>
-                                            <Label Name="graph.caption" Text="No delegated work yet · send a task in Chat or run a workflow" Class="muted" Wrap="true"/>
+                                            <Label Text="Crew map" TextSize="17"/>
+                                            <Label Name="graph.caption" Text="No delegated work yet · send a task in Chat or launch a mission" Class="muted" Wrap="true"/>
                                         </VBox>
                                         <Label Name="graph.state" Text="STANDBY" Class="section" TextSize="10" Slot.VAlign="Center"/>
                                         <Button Text="Fit graph" OnClicked="graph.fit" Slot.VAlign="Center" Tooltip="Frame the complete lineage"/>
                                     </HBox>
                                 </Border>
-                                <NodeGraph Name="graph" Slot.Fill="1" MinHeight="320" Metric.CornerRadius="14" ReadOnly="true" AccessibleName="Live agent lineage" AccessibleDescription="Orchestrator and delegated missions. Select a node for details; Fit graph frames the complete lineage."/>
+                                <NodeGraph Name="graph" Slot.Fill="1" MinHeight="320" Metric.CornerRadius="14" ReadOnly="true" AccessibleName="Live agent lineage" AccessibleDescription="The lead and the agents it handed work to. Select a node for details; Fit graph frames the complete lineage."/>
                                 <Label Name="graph.selection" Text="Select an agent to see its role and status" Class="muted" TextSize="11" Wrap="true" Slot.Padding="4,8,4,16"/>
                             </VBox>
                         </TabView>
@@ -632,7 +632,7 @@
                                         <HBox><Label Text="Esc" Class="data" Font="monospace" MinWidth="132"/><Label Text="Return from Settings" Slot.Fill="1"/></HBox>
                                         <HBox><Label Text="Esc, then Tab" Class="data" Font="monospace" MinWidth="132"/><Label Text="Leave a file, agent, YAML, or note editor (Tab alone indents there)" Slot.Fill="1"/></HBox>
                                         <HBox><Label Text="Left, Right" Class="data" Font="monospace" MinWidth="132"/><Label Text="Change the tab when a row of tabs has the focus" Slot.Fill="1"/></HBox>
-                                        <HBox><Label Text="Page Down, Page Up" Class="data" Font="monospace" MinWidth="132"/><Label Text="Select the next or previous workflow step, planet, or canvas element" Slot.Fill="1"/></HBox>
+                                        <HBox><Label Text="Page Down, Page Up" Class="data" Font="monospace" MinWidth="132"/><Label Text="Select the next or previous mission step, planet, or canvas element" Slot.Fill="1"/></HBox>
                                         <HBox><Label Text="Ctrl+Enter" Class="data" Font="monospace" MinWidth="132"/><Label Text="Send to lead" Slot.Fill="1"/></HBox>
                                         <HBox><Label Text="Ctrl+L" Class="data" Font="monospace" MinWidth="132"/><Label Text="Focus the lead composer" Slot.Fill="1"/></HBox>
                                         <HBox><Label Text="Ctrl+R" Class="data" Font="monospace" MinWidth="132"/><Label Text="Recall saved prompts" Slot.Fill="1"/></HBox>
@@ -1196,7 +1196,7 @@
                                 <Label Name="activity.empty" Text="Delegated work appears here." Class="muted" TextSize="11" Wrap="true" Slot.Padding="30,0,0,0"/>
                                 <VBox Name="activity.rows" Spacing="8" Slot.Padding="4,2,4,0"/>
                                 <Label Name="graph.summary" Text="Lineage · no subagents" Class="section" TextSize="11" Visibility="Collapsed" Slot.Padding="4,4,0,0"/>
-                                <Button Name="graph.toggle" Text="Open mission control" OnClicked="graph.toggle" Visibility="Collapsed" Slot.HAlign="Right"/>
+                                <Button Name="graph.toggle" Text="Open the crew map" OnClicked="graph.toggle" Visibility="Collapsed" Slot.HAlign="Right"/>
                             </VBox>
                             <Border Name="activity.now" Class="activity" Padding="12" CornerRadius="12" BorderWidth="1" Visibility="Collapsed" Slot.Padding="0,6,0,0">
                                 <VBox Spacing="6">
@@ -1249,7 +1249,7 @@
                     <VBox Slot.Title="Log" Slot.Padding="16,0,16,16" Spacing="12">
                         <ListView Name="alerts.list" Slot.Fill="0.55" AccessibleName="Notification history"/>
                         <ScrollBox Slot.Fill="0.45" KeyboardScroll="true" Metric.CornerRadius="10" AccessibleName="Notification details">
-                            <Label Name="alerts.detail" Text="Complete a run or workflow to see results, failures, and follow-up actions here." Class="muted" TextSize="12" Wrap="true" Slot.Padding="4"/>
+                            <Label Name="alerts.detail" Text="Complete a run or mission to see results, failures, and follow-up actions here." Class="muted" TextSize="12" Wrap="true" Slot.Padding="4"/>
                         </ScrollBox>
                         <HBox Spacing="8">
                             <Button Name="alerts.clear" Text="Clear" OnClicked="alerts.clear" Tooltip="Remove every event from the log"/>
