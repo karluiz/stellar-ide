@@ -4,6 +4,9 @@
 #include <cctype>
 #include <cstdint>
 #include <fstream>
+#include <unistd.h>
+#include <thread>
+#include <atomic>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -98,7 +101,11 @@ std::string read_file(const fs::path& path) {
 
 void write_file(const fs::path& path, const std::string& content) {
     fs::create_directories(path.parent_path());
-    const auto temporary = path.parent_path() / ("." + path.filename().string() + ".stellar-tmp");
+    // A temporary name of its own per writer: two processes (the desktop app and a `stellar-ide
+    // serve`) or two threads saving the same file must not share one, or a rename finds it gone.
+    static std::atomic<unsigned> sequence{0};
+    const auto temporary = path.parent_path() / ("." + path.filename().string() + "." + std::to_string(::getpid()) + "-" +
+        std::to_string(std::hash<std::thread::id>{}(std::this_thread::get_id()) % 100000) + "-" + std::to_string(++sequence) + ".stellar-tmp");
     {
         std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
         if (!output) throw std::runtime_error("Cannot write " + path.string());

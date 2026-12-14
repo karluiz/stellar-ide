@@ -13,13 +13,19 @@
 #include <chrono>
 #include <condition_variable>
 #include <csignal>
+#include <ctime>
 #include <cstdlib>
 #include <iostream>
 #include <poll.h>
+#include <sys/file.h>
+#include <fcntl.h>
 #include <random>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 
 namespace stellar {
 namespace {
@@ -142,6 +148,18 @@ json run_summary(const EnduranceRun& run) {
             {"steps", steps}, {"approval", approval}};
 }
 
+std::filesystem::path current_executable() {
+#ifdef __APPLE__
+    char buffer[4096];
+    std::uint32_t size = sizeof(buffer);
+    if (_NSGetExecutablePath(buffer, &size) == 0) return std::filesystem::weakly_canonical(buffer);
+#else
+    std::error_code error;
+    if (auto path = std::filesystem::read_symlink("/proc/self/exe", error); !error) return path;
+#endif
+    return "stellar-ide-server";
+}
+
 std::atomic<bool>* interrupt_flag = nullptr;
 void on_interrupt(int) {
     if (interrupt_flag) interrupt_flag->store(true);
@@ -153,6 +171,75 @@ std::string pairing_link(const RemoteServer& server) {
     const bool ipv6 = server.host.find(':') != std::string::npos;
     return "stellar://" + (ipv6 ? "[" + server.host + "]" : server.host) + ":" + std::to_string(server.port) +
         "/?token=" + percent_encode(server.token) + "&name=" + percent_encode(server.name);
+}
+
+std::string web_link(const RemoteServer& server) {
+    const bool ipv6 = server.host.find(':') != std::string::npos;
+    return "http://" + (ipv6 ? "[" + server.host + "]" : server.host) + ":" + std::to_string(server.port) +
+        "/#token=" + percent_encode(server.token) + "&name=" + percent_encode(server.name);
+}
+
+namespace {
+std::string xml_escape(const std::string& value) {
+    std::string out;
+    for (const char c : value) {
+        if (c == '&') out += "&amp;";
+        else if (c == '<') out += "&lt;";
+        else if (c == '>') out += "&gt;";
+        else if (c == '"') out += "&quot;";
+        else out.push_back(c);
+    }
+    return out;
+}
+std::string systemd_quote(const std::string& value) {
+    std::string out = "\"";
+    for (const char c : value) {
+        if (c == '"' || c == '\\') out.push_back('\\');
+        if (c == '%') out.push_back('%');
+        out.push_back(c);
+    }
+    return out + "\"";
+}
+} // namespace
+
+ServiceDefinition service_definition(const std::vector<std::string>& arguments, const std::filesystem::path& workspace, bool macos) {
+    auto slug = Workspace::slugify(workspace.filename().string());
+    if (slug.empty()) slug = "workspace";
+    std::uint32_t hash = 2166136261u;
+    for (const unsigned char c : workspace.string()) { hash ^= c; hash *= 16777619u; }
+    char suffix[9];
+    std::snprintf(suffix, sizeof(suffix), "%08x", hash);
+    ServiceDefinition service;
+    service.label = "dev.stellar.serve." + slug + "-" + std::string(suffix).substr(0, 6);
+    const char* home = std::getenv("HOME");
+    const std::filesystem::path root = home ? home : "/tmp";
+    const auto log = stellar_config_folder() / "logs" / (service.label + ".log");
+    if (macos) {
+        service.file = root / "Library" / "LaunchAgents" / (service.label + ".plist");
+        std::string args;
+        for (const auto& argument : arguments) args += "        <string>" + xml_escape(argument) + "</string>\n";
+        service.content =
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+            "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
+            "<plist version=\"1.0\">\n<dict>\n"
+            "    <key>Label</key>\n    <string>" + service.label + "</string>\n"
+            "    <key>ProgramArguments</key>\n    <array>\n" + args + "    </array>\n"
+            "    <key>WorkingDirectory</key>\n    <string>" + xml_escape(workspace.string()) + "</string>\n"
+            "    <key>RunAtLoad</key>\n    <true/>\n"
+            "    <key>KeepAlive</key>\n    <true/>\n"
+            "    <key>StandardOutPath</key>\n    <string>" + xml_escape(log.string()) + "</string>\n"
+            "    <key>StandardErrorPath</key>\n    <string>" + xml_escape(log.string()) + "</string>\n"
+            "</dict>\n</plist>\n";
+    } else {
+        service.file = root / ".config" / "systemd" / "user" / (service.label + ".service");
+        std::string command;
+        for (const auto& argument : arguments) command += (command.empty() ? "" : " ") + systemd_quote(argument);
+        service.content =
+            "[Unit]\nDescription=Stellar serving " + workspace.filename().string() + "\nAfter=network-online.target\n\n"
+            "[Service]\nExecStart=" + command + "\nWorkingDirectory=" + workspace.string() + "\n"
+            "Restart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=default.target\n";
+    }
+    return service;
 }
 
 std::optional<RemoteServer> parse_pairing_link(const std::string& raw) {
@@ -229,24 +316,89 @@ void RemoteStore::remove(const std::string& host, int port) {
     std::erase_if(servers_, [&](const auto& server) { return server.host == host && server.port == port; });
 }
 
-ShareSettings load_share_settings(bool new_token) {
-    const auto file = stellar_config_folder() / "server.json";
-    ShareSettings settings;
+DeviceRegistry::DeviceRegistry(std::filesystem::path file) : file_(std::move(file)) {}
+
+void DeviceRegistry::load() {
+    devices_.clear();
+    port_ = default_server_port;
     std::error_code error;
-    if (std::filesystem::is_regular_file(file, error)) {
-        try {
-            const auto data = json::parse(read_file(file));
-            settings.token = data.value("token", "");
-            settings.port = data.value("port", default_server_port);
-        } catch (const std::exception&) {
+    if (!std::filesystem::is_regular_file(file_, error)) return;
+    try {
+        const auto data = json::parse(read_file(file_));
+        port_ = data.value("port", default_server_port);
+        for (const auto& item : data.value("devices", json::array())) {
+            PairedDevice device{item.value("name", ""), item.value("token", ""), item.value("created_at", std::int64_t{0}),
+                                item.value("last_seen", std::int64_t{0})};
+            if (!device.name.empty() && device.token.size() >= 16) devices_.push_back(device);
         }
+        // server.json from before devices: one shared token.
+        if (const auto legacy = data.value("token", ""); legacy.size() >= 16 && devices_.empty()) {
+            devices_.push_back({"First device", legacy, 0, 0});
+        }
+    } catch (const std::exception&) {
     }
-    if (settings.token.empty() || new_token) {
-        settings.token = random_token();
-        write_file(file, json{{"token", settings.token}, {"port", settings.port}}.dump(2) + "\n");
-        ::chmod(file.c_str(), 0600);
+}
+
+void DeviceRegistry::save() const {
+    json devices = json::array();
+    for (const auto& device : devices_) {
+        devices.push_back({{"name", device.name}, {"token", device.token}, {"created_at", device.created_at}, {"last_seen", device.last_seen}});
     }
-    return settings;
+    write_file(file_, json{{"port", port_}, {"devices", devices}}.dump(2) + "\n");
+    ::chmod(file_.c_str(), 0600);
+}
+
+template <typename Change>
+void DeviceRegistry::change(Change change) {
+    std::filesystem::create_directories(file_.parent_path());
+    const auto lock_path = file_.string() + ".lock";
+    const int lock = ::open(lock_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+    if (lock >= 0) ::flock(lock, LOCK_EX);
+    try {
+        load();
+        change();
+        save();
+    } catch (...) {
+        if (lock >= 0) ::close(lock);
+        throw;
+    }
+    if (lock >= 0) ::close(lock);  // closing releases the flock
+}
+
+PairedDevice DeviceRegistry::pair(const std::string& requested) {
+    PairedDevice device;
+    change([&] {
+    auto name = requested.empty() ? std::string("Device") : requested;
+    const auto taken = [&](const std::string& candidate) {
+        return std::any_of(devices_.begin(), devices_.end(), [&](const auto& device) { return device.name == candidate; });
+    };
+    for (int n = 2; taken(name); ++n) name = (requested.empty() ? std::string("Device") : requested) + " " + std::to_string(n);
+    device = {name, random_token(), static_cast<std::int64_t>(std::time(nullptr)), 0};
+    devices_.push_back(device);
+    });
+    return device;
+}
+
+bool DeviceRegistry::unpair(const std::string& name) {
+    bool removed = false;
+    change([&] {
+        const auto before = devices_.size();
+        std::erase_if(devices_, [&](const auto& device) { return device.name == name; });
+        removed = devices_.size() != before;
+    });
+    return removed;
+}
+
+const PairedDevice* DeviceRegistry::match(const std::string& token) const {
+    const PairedDevice* found = nullptr;
+    for (const auto& device : devices_) if (same_secret(token, device.token)) found = &device;  // no early exit
+    return found;
+}
+
+void DeviceRegistry::touch(const std::string& name) {
+    change([&] {
+        for (auto& device : devices_) if (device.name == name) device.last_seen = static_cast<std::int64_t>(std::time(nullptr));
+    });
 }
 
 bool tailnet_or_loopback(const std::string& address) {
@@ -281,6 +433,10 @@ struct Server::Impl {
     std::chrono::steady_clock::time_point next_mission_broadcast{};
     bool missions_dirty = false;
     std::vector<std::unique_ptr<ws::Connection>> clients;
+    std::map<const ws::Connection*, std::string> device_of;  // which paired device each client is
+    std::unique_ptr<DeviceRegistry> registry;
+    std::string accepted_device;  // set by accept_target for the connection being accepted
+    std::chrono::steady_clock::time_point next_device_check{};
     std::atomic<std::size_t> client_count{0};  // read from other threads (the desktop share)
 
     ~Impl() {
@@ -293,7 +449,17 @@ struct Server::Impl {
         const auto query_at = target.find('?');
         const auto path = target.substr(0, query_at);
         if (path != "/rpc" && path != "/") return false;
-        return same_secret(query_value(query_at == std::string::npos ? "" : target.substr(query_at + 1), "token"), self->options.token);
+        const auto token = query_value(query_at == std::string::npos ? "" : target.substr(query_at + 1), "token");
+        auto* mutable_self = static_cast<Impl*>(user);
+        mutable_self->accepted_device.clear();
+        if (!self->options.token.empty() && same_secret(token, self->options.token)) return true;
+        // Pairings made or removed since the server started count at once.
+        mutable_self->registry->load();
+        if (const auto* device = mutable_self->registry->match(token)) {
+            mutable_self->accepted_device = device->name;
+            return true;
+        }
+        return false;
     }
 
     void accept_client() {
@@ -313,6 +479,11 @@ struct Server::Impl {
         }
         std::cerr << "Paired client connected from " << address << "\n";
         clients.push_back(std::make_unique<ws::Connection>(fd, false));
+        device_of[clients.back().get()] = accepted_device;
+        if (!accepted_device.empty()) {
+            std::cerr << "  device: " << accepted_device << "\n";
+            registry->touch(accepted_device);
+        }
     }
 
     json handle(const std::string& method, const json& params) {
@@ -489,7 +660,26 @@ struct Server::Impl {
                 for (const auto& message : messages) respond(client, message);
             }
         }
-        std::erase_if(clients, [](const auto& client) { return !client->open(); });
+        // An unpaired device loses its connection within a few seconds.
+        if (const auto now = std::chrono::steady_clock::now(); now >= next_device_check) {
+            next_device_check = now + std::chrono::seconds(3);
+            registry->load();
+            for (auto& client : clients) {
+                const auto& device = device_of[client.get()];
+                if (device.empty()) continue;
+                const bool paired = std::any_of(registry->devices().begin(), registry->devices().end(),
+                                                [&](const auto& item) { return item.name == device; });
+                if (!paired) {
+                    std::cerr << "Unpaired " << device << ": closing its connection\n";
+                    client->close();
+                }
+            }
+        }
+        std::erase_if(clients, [this](const auto& client) {
+            if (client->open()) return false;
+            device_of.erase(client.get());
+            return true;
+        });
         client_count = clients.size();
         if (missions) tick_missions();
         for (const auto& event : service->poll()) {
@@ -514,10 +704,12 @@ Server::~Server() = default;
 bool Server::start(const ServerOptions& options, std::string& error) {
     impl_->options = options;
     if (impl_->options.name.empty()) impl_->options.name = host_name();
-    if (impl_->options.token.size() < 16) {
-        error = "The pairing token is missing or too short";
+    if (!impl_->options.token.empty() && impl_->options.token.size() < 16) {
+        error = "The pairing token is too short";
         return false;
     }
+    impl_->registry = std::make_unique<DeviceRegistry>(options.devices);
+    impl_->registry->load();
     std::error_code exists;
     if (!std::filesystem::is_directory(options.workspace, exists)) {
         error = "No workspace folder at " + options.workspace.string();
@@ -546,10 +738,20 @@ int serve_main(int argc, char** argv, const std::filesystem::path& knowledge_bin
     options.knowledge_binary = knowledge_binary;
     std::string pairing_address;
     bool tailscale = false;
-    bool new_token = false;
+    std::string pair_name;
+    std::string unpair_name;
+    bool list_devices = false;
+    bool install_service = false;
+    bool uninstall_service = false;
+    std::vector<std::string> forwarded;  // the options a login service is started with
     bool port_given = false;
     for (int i = 0; i < argc; ++i) {
         const std::string argument = argv[i];
+        if (argument != "--install-service" && argument != "--uninstall-service" && argument != "--pair" &&
+            (i == 0 || std::string(argv[i - 1]) != "--pair")) {
+            forwarded.push_back(argument == "--workspace" || (i > 0 && std::string(argv[i - 1]) == "--workspace")
+                ? (argument == "--workspace" ? argument : std::filesystem::absolute(argument).string()) : argument);
+        }
         const auto value = [&]() -> std::string {
             if (i + 1 >= argc) throw std::runtime_error(argument + " needs a value");
             return argv[++i];
@@ -561,17 +763,26 @@ int serve_main(int argc, char** argv, const std::filesystem::path& knowledge_bin
             else if (argument == "--pairing-address") pairing_address = value();
             else if (argument == "--name") options.name = value();
             else if (argument == "--tailscale") tailscale = true;
-            else if (argument == "--new-token") new_token = true;
+            else if (argument == "--pair") pair_name = value();
+            else if (argument == "--unpair") unpair_name = value();
+            else if (argument == "--devices") list_devices = true;
+            else if (argument == "--install-service") install_service = true;
+            else if (argument == "--uninstall-service") uninstall_service = true;
             else if (argument == "--help" || argument == "-h") {
                 std::cout <<
                     "Usage: stellar-ide serve [--workspace PATH] [--tailscale | --bind ADDRESS] [--port N]\n"
-                    "                         [--pairing-address HOST] [--name NAME] [--new-token]\n\n"
+                    "                         [--pairing-address HOST] [--name NAME] [--pair DEVICE]\n"
+                    "       stellar-ide serve --devices | --unpair DEVICE\n"
+                    "       stellar-ide serve --install-service [same options] | --uninstall-service\n\n"
                     "Runs Stellar's core for a workspace without a window. Paired clients (Settings, Remote\n"
                     "servers, Add server) start and follow chats on it.\n\n"
                     "  --tailscale         pair over Tailscale: accept only tailnet peers (and this machine)\n"
                     "  --bind ADDRESS      listen on ADDRESS (default 127.0.0.1)\n"
                     "  --pairing-address   the host name or IP clients should dial, if not the bound address\n"
-                    "  --new-token         replace the pairing token, unpairing every client\n";
+                    "  --pair DEVICE       pair a new device and print its links (the first start pairs one)\n"
+                    "  --devices           list the paired devices\n"
+                    "  --unpair DEVICE     unpair one device; the others stay paired\n"
+                    "  --install-service   keep this server running after logout (launchd on macOS, systemd on Linux)\n";
                 return 0;
             } else {
                 std::cerr << "Unknown option " << argument << " · see stellar-ide serve --help\n";
@@ -583,9 +794,27 @@ int serve_main(int argc, char** argv, const std::filesystem::path& knowledge_bin
         }
     }
     extend_search_path();
-    auto settings = load_share_settings(new_token);
-    options.token = settings.token;
-    if (!port_given) options.port = settings.port;
+    DeviceRegistry registry(options.devices);
+    registry.load();
+    if (list_devices) {
+        if (registry.devices().empty()) std::cout << "No paired devices.\n";
+        for (const auto& device : registry.devices()) {
+            std::cout << device.name << (device.last_seen ? "  · last seen " + std::to_string((std::time(nullptr) - device.last_seen) / 60) + " min ago" : "  · never connected") << "\n";
+        }
+        return 0;
+    }
+    if (!unpair_name.empty()) {
+        if (!registry.unpair(unpair_name)) {
+            std::cerr << "No paired device named " << unpair_name << "\n";
+            return 1;
+        }
+        std::cout << "Unpaired " << unpair_name << ". A running server closes its connection within seconds.\n";
+        return 0;
+    }
+    if (!port_given) options.port = registry.port();
+    // The first start pairs a device, so there is always a link to print.
+    std::optional<PairedDevice> fresh;
+    if (!pair_name.empty() || registry.devices().empty()) fresh = registry.pair(pair_name.empty() ? "First device" : pair_name);
     if (tailscale) {
         const auto status = tailscale_status();
         if (!status.running || status.ipv4.empty()) {
@@ -598,18 +827,61 @@ int serve_main(int argc, char** argv, const std::filesystem::path& knowledge_bin
         options.tailnet_only = true;
         if (pairing_address.empty()) pairing_address = tailscale_address(status);
     }
+#ifdef __APPLE__
+    constexpr bool macos = true;
+#else
+    constexpr bool macos = false;
+#endif
+    const auto workspace_path = std::filesystem::absolute(options.workspace);
+    if (install_service || uninstall_service) {
+        std::vector<std::string> command{current_executable().string()};
+        if (std::filesystem::path(command[0]).filename() != "stellar-ide-server") command.push_back("serve");
+        if (std::find(forwarded.begin(), forwarded.end(), "--workspace") == forwarded.end()) {
+            forwarded.insert(forwarded.begin(), {"--workspace", workspace_path.string()});
+        }
+        command.insert(command.end(), forwarded.begin(), forwarded.end());
+        const auto service = service_definition(command, workspace_path, macos);
+        const auto uid = std::to_string(::getuid());
+        if (uninstall_service) {
+            const auto stop = macos ? "launchctl bootout gui/" + uid + "/" + service.label + " 2>/dev/null"
+                                    : "systemctl --user disable --now " + service.label + ".service 2>/dev/null";
+            [[maybe_unused]] const int stopped = std::system(stop.c_str());
+            std::error_code removed;
+            std::filesystem::remove(service.file, removed);
+            std::cout << "Removed the login service " << service.label << ".\n";
+            return 0;
+        }
+        write_file(service.file, service.content);
+        std::filesystem::create_directories(stellar_config_folder() / "logs");
+        const auto start = macos ? "launchctl bootout gui/" + uid + "/" + service.label + " 2>/dev/null; launchctl bootstrap gui/" + uid + " '" + service.file.string() + "'"
+                                 : "systemctl --user daemon-reload && systemctl --user enable --now " + service.label + ".service";
+        if (std::system(start.c_str()) != 0) {
+            std::cerr << "Wrote " << service.file.string() << " but could not start it; start it by hand.\n";
+            return 1;
+        }
+        RemoteServer share{options.name.empty() ? host_name() : options.name,
+                           pairing_address.empty() ? (options.bind == "0.0.0.0" ? host_name() : options.bind) : pairing_address,
+                           options.port, fresh ? fresh->token : ""};
+        std::cout << "Stellar now serves " << workspace_path.string() << " as the login service " << service.label
+                  << ": it starts at login and restarts if it stops.\nLog: " << (stellar_config_folder() / "logs" / (service.label + ".log")).string() << "\n";
+        if (fresh) std::cout << "\nPair " << fresh->name << " with:\n  " << pairing_link(share) << "\nor in a browser:\n  " << web_link(share) << "\n";
+        std::cout << "Remove it with: stellar-ide serve --workspace '" << workspace_path.string() << "' --uninstall-service\n";
+        return 0;
+    }
     Server server;
     std::string error;
     if (!server.start(options, error)) {
         std::cerr << error << "\n";
         return 1;
     }
-    RemoteServer share{server.options().name, pairing_address.empty() ? options.bind : pairing_address, server.port(), options.token};
+    RemoteServer share{server.options().name, pairing_address.empty() ? options.bind : pairing_address, server.port(), fresh ? fresh->token : ""};
     if (share.host == "0.0.0.0" || share.host == "::") share.host = host_name();
     std::cout << "Stellar is serving " << std::filesystem::absolute(options.workspace).string() << "\n"
               << "Listening on " << (options.tailnet_only ? "port " + std::to_string(server.port()) + ", tailnet and this machine only"
                                                      : options.bind + ":" + std::to_string(server.port())) << "\n\n"
-              << "Pair a client with this link (Settings, Remote servers, Add server):\n  " << pairing_link(share) << "\n\n"
+              << (fresh ? "Pair " + fresh->name + " with this link (Settings, Remote servers, Add server):\n  " + pairing_link(share) +
+                              "\nor open it in a browser on the device:\n  " + web_link(share) + "\n\n"
+                        : std::to_string(registry.devices().size()) + " paired device(s). Pair another with --pair NAME.\n\n")
               << "Press Ctrl+C to stop.\n" << std::flush;
     std::atomic<bool> stop{false};
     interrupt_flag = &stop;

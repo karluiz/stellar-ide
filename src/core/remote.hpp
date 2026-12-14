@@ -46,6 +46,19 @@ constexpr int default_server_port = 47821;
 // stellar://HOST:PORT/?token=TOKEN&name=NAME, the link a server shows to pair a client.
 std::string pairing_link(const RemoteServer& server);
 std::optional<RemoteServer> parse_pairing_link(const std::string& link);
+// http://HOST:PORT/#token=TOKEN&name=NAME: the same pairing for a browser. The token rides in the
+// fragment, which the browser never sends to the server or its logs; the page reads it there.
+std::string web_link(const RemoteServer& server);
+
+// A login service that keeps `stellar-ide serve` running after logout and restarts it: a launchd
+// agent on macOS, a systemd user unit on Linux. `arguments` is the full command line.
+struct ServiceDefinition {
+    std::filesystem::path file;  // where the definition is written
+    std::string label;           // dev.stellar.serve.<workspace>
+    std::string content;
+};
+ServiceDefinition service_definition(const std::vector<std::string>& arguments, const std::filesystem::path& workspace,
+                                     bool macos);
 
 // ~/.config/stellar/ (or $XDG_CONFIG_HOME/stellar/).
 std::filesystem::path stellar_config_folder();
@@ -66,20 +79,50 @@ private:
     std::vector<RemoteServer> servers_;
 };
 
-// This machine's share: the pairing token and port, created once and kept in server.json, so a
-// paired client keeps working across restarts. A new token unpairs every client.
-struct ShareSettings {
+// A device paired with this machine's server, with its own secret: unpairing one device leaves
+// the others paired.
+struct PairedDevice {
+    std::string name;
     std::string token;
-    int port = default_server_port;
+    std::int64_t created_at = 0;
+    std::int64_t last_seen = 0;
 };
-ShareSettings load_share_settings(bool new_token = false);
+
+// This machine's share: its port and its paired devices, kept in server.json (0600). A server
+// reads it again on every connection, so pairing or unpairing from the desktop app or the command
+// line takes effect without a restart. A server.json from before devices (one shared token) keeps
+// working: that token becomes the device "First device".
+class DeviceRegistry {
+public:
+    explicit DeviceRegistry(std::filesystem::path file = stellar_config_folder() / "server.json");
+    void load();
+    void save() const;
+    int port() const { return port_; }
+    const std::vector<PairedDevice>& devices() const { return devices_; }
+    // Pairs a new device under `name` (made unique) with a fresh token, saves, and returns it.
+    PairedDevice pair(const std::string& name);
+    bool unpair(const std::string& name);
+    // The device holding `token`, compared in constant time; null when none does.
+    const PairedDevice* match(const std::string& token) const;
+    void touch(const std::string& name);
+
+private:
+    std::filesystem::path file_;
+    int port_ = default_server_port;
+    std::vector<PairedDevice> devices_;
+    // Reads, changes and saves under an flock on server.json.lock: the desktop app, a server and the
+    // command line all change this file, and none may drop what another just wrote.
+    template <typename Change>
+    void change(Change change);
+};
 
 struct ServerOptions {
     std::filesystem::path workspace;
     std::filesystem::path knowledge_binary;
     std::string bind = "127.0.0.1";  // the address to listen on: loopback, a Tailscale IP, 0.0.0.0
     int port = default_server_port;
-    std::string token;
+    std::string token;               // one more accepted secret besides the paired devices (tests)
+    std::filesystem::path devices = stellar_config_folder() / "server.json";
     std::string name;                // shown to clients; defaults to the host name
     bool tailnet_only = false;       // accept only loopback and Tailscale (100.64.0.0/10, fd7a:115c:a1e0::/48) peers
     // Run missions and fire their schedules (when this process holds the workspace's scheduler

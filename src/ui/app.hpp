@@ -1072,7 +1072,8 @@ private:
         Server server;
         std::atomic<bool> stop{false};
         std::thread thread;
-        RemoteServer link;
+        RemoteServer link;                 // the device paired last, whose links are on screen
+        std::string devices_shown;         // what the device list was drawn from
         ~Share() {
             stop = true;
             if (thread.joinable()) thread.join();
@@ -1092,6 +1093,13 @@ private:
     std::string remote_streamed_;
     Rid remote_stream_label_ = R_INVALID_ID;
     bool remote_running_ = false;
+    // Connecting happens off the interface thread; a dropped connection is retried with backoff.
+    std::future<std::string> remote_connecting_;   // "" on success, else the error
+    RemoteServer remote_target_;
+    bool remote_retrying_ = false;
+    int remote_retry_delay_ = 2;
+    std::chrono::steady_clock::time_point remote_retry_at_{};
+    void remote_connected();
     bool remote_action(const std::string& name);
     void open_remote_view();
     void refresh_remote_servers();
@@ -1110,6 +1118,7 @@ private:
     void pump_remote();
     void toggle_share();
     void refresh_share();
+    void share_pair_device();
 
     static void action(Rid sender, const char* action, void* user);
     static void list_selection(Rid list, int index, void* user);

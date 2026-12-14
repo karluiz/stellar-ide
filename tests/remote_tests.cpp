@@ -230,6 +230,79 @@ void mission_tests(const std::filesystem::path& root) {
     expect(fired, "the due scheduled mission did not fire on the headless server");
 }
 
+
+void device_tests(const std::filesystem::path& root) {
+    // An old server.json (one shared token) keeps its pairing as a device.
+    const auto legacy_file = root / "legacy-server.json";
+    stellar::write_file(legacy_file, R"({"token":"legacy-token-0123456789abcdef","port":47821})");
+    stellar::DeviceRegistry legacy(legacy_file);
+    legacy.load();
+    expect(legacy.devices().size() == 1 && legacy.match("legacy-token-0123456789abcdef"), "the shared token was not kept as a device");
+
+    const auto file = root / "devices.json";
+    stellar::DeviceRegistry registry(file);
+    const auto phone = registry.pair("Phone");
+    const auto laptop = registry.pair("Phone");  // a taken name gets a number
+    expect(laptop.name == "Phone 2" && phone.token != laptop.token, "a second device did not get its own name and token");
+    expect(registry.match(phone.token)->name == "Phone" && !registry.match("nope-0123456789abcdef"), "a device token did not match");
+
+    const auto workspace = root / "devices-workspace";
+    std::filesystem::create_directories(workspace);
+    stellar::ServerOptions options;
+    options.workspace = workspace;
+    options.port = 0;
+    options.devices = file;
+    options.missions = false;
+    stellar::Server server;
+    std::string error;
+    expect(server.start(options, error), "the device server did not start");
+    std::atomic<bool> stop{false};
+    std::thread serving([&] { server.run(stop); });
+    struct Join {
+        std::atomic<bool>& stop;
+        std::thread& thread;
+        ~Join() { stop = true; if (thread.joinable()) thread.join(); }
+    } join{stop, serving};
+
+    stellar::RemoteClient first, second, late;
+    expect(first.connect({"S", "127.0.0.1", server.port(), phone.token}, error), "the first device could not connect");
+    expect(second.connect({"S", "127.0.0.1", server.port(), laptop.token}, error), "the second device could not connect");
+    // A device paired while the server runs connects at once.
+    const auto tablet = stellar::DeviceRegistry(file).pair("Tablet");
+    expect(late.connect({"S", "127.0.0.1", server.port(), tablet.token}, error), "a device paired after start could not connect");
+
+    expect(stellar::DeviceRegistry(file).unpair("Phone"), "unpairing failed");
+    bool closed = false;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8);
+    while (!closed && std::chrono::steady_clock::now() < deadline) {
+        for (const auto& message : first.drain()) closed = closed || message.method == "connection.closed";
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    expect(closed, "an unpaired device kept its connection");
+    auto hello = second.wait(second.call("hello"), 3000);
+    expect(hello && hello->error.empty(), "unpairing one device disconnected another");
+    stellar::RemoteClient again;
+    expect(!again.connect({"S", "127.0.0.1", server.port(), phone.token}, error), "an unpaired device could connect again");
+    stellar::DeviceRegistry seen(file);
+    seen.load();
+    expect(seen.devices().size() == 2 && seen.devices()[0].last_seen > 0, "connecting did not record when a device was last seen");
+}
+
+void link_and_service_tests() {
+    stellar::RemoteServer server{"Dev box", "dev.tail1234.ts.net", 47821, "abc0123456789abcdef"};
+    expect(stellar::web_link(server) == "http://dev.tail1234.ts.net:47821/#token=abc0123456789abcdef&name=Dev%20box",
+           "the web link is not in the documented form");
+    const std::vector<std::string> command{"/opt/stellar/stellar-ide", "serve", "--workspace", "/Users/me/My Project", "--tailscale"};
+    const auto mac = stellar::service_definition(command, "/Users/me/My Project", true);
+    expect(mac.label.rfind("dev.stellar.serve.my-project-", 0) == 0, "the service label does not name the workspace");
+    expect(mac.file.extension() == ".plist" && mac.file.parent_path().filename() == "LaunchAgents", "the launchd agent is not in LaunchAgents");
+    expect(mac.content.find("<string>/Users/me/My Project</string>") != std::string::npos &&
+           mac.content.find("<key>KeepAlive</key>") != std::string::npos, "the launchd agent is incomplete");
+    const auto linux_unit = stellar::service_definition(command, "/Users/me/My Project", false);
+    expect(linux_unit.content.find("ExecStart=\"/opt/stellar/stellar-ide\" \"serve\" \"--workspace\" \"/Users/me/My Project\" \"--tailscale\"") != std::string::npos &&
+           linux_unit.content.find("Restart=on-failure") != std::string::npos, "the systemd unit is incomplete");
+}
+
 } // namespace
 
 int main() {
@@ -241,6 +314,8 @@ int main() {
         server_tests(root);
         scheduler_lock_tests(root);
         mission_tests(root);
+        device_tests(root);
+        link_and_service_tests();
         std::filesystem::remove_all(root);
         std::cout << "All remote tests passed\n";
         return 0;

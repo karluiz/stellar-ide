@@ -37,12 +37,16 @@ std::string written(const char* text) {
 bool App::remote_action(const std::string& name) {
     if (name == "nav.remote") open_remote_view();
     else if (name == "remote.server") {
+        if (remote_connecting_.valid()) remote_connecting_.wait();
+        remote_retrying_ = false;
         remote_client_.disconnect();
         remote_server_name_.clear();
         refresh_remote();
     }
     else if (name == "remote.connect") {
-        if (remote_client_.connected()) {
+        if (remote_client_.connected() || remote_retrying_) {
+            if (remote_connecting_.valid()) remote_connecting_.wait();
+            remote_retrying_ = false;
             remote_client_.disconnect();
             remote_server_name_.clear();
             remote_threads_.clear();
@@ -57,6 +61,8 @@ bool App::remote_action(const std::string& name) {
         if (index >= 0 && index < static_cast<int>(remote_store_.servers().size())) {
             const auto server = remote_store_.servers()[static_cast<std::size_t>(index)];
             if (confirm(("Forget " + server.name + "?").c_str(), "Its chats stay on that computer. Pair again with a fresh link to come back.", "Forget", true)) {
+                if (remote_connecting_.valid()) remote_connecting_.wait();
+                remote_retrying_ = false;
                 remote_client_.disconnect();
                 remote_server_name_.clear();
                 remote_store_.remove(server.host, server.port);
@@ -93,12 +99,15 @@ bool App::remote_action(const std::string& name) {
         remote_calls_[remote_client_.call("mission.approve", {{"approved", name == "remote.mission.approve"}})] = "mission";
     }
     else if (name == "share.toggle") toggle_share();
-    else if (name == "share.copy") {
-        if (share_) {
-            Rclipboard_set_text(pairing_link(share_->link).c_str());
-            set_status("Pairing link copied · paste it on the other device under Remote");
+    else if (name == "share.copy" || name == "share.copy.web") {
+        if (share_ && !share_->link.token.empty()) {
+            const bool web = name == "share.copy.web";
+            Rclipboard_set_text((web ? web_link(share_->link) : pairing_link(share_->link)).c_str());
+            set_status(web ? "Web link copied · open it in a browser on the device, over your tailnet"
+                           : "App link copied · paste it in Stellar on the other computer, under Remote");
         }
     }
+    else if (name == "share.pair") share_pair_device();
     else return false;
     return true;
 }
@@ -172,17 +181,24 @@ void App::remote_pair(const char* input) {
 void App::remote_connect() {
     const int index = Rcombo_box_get_selected(id("remote.server"));
     if (index < 0 || index >= static_cast<int>(remote_store_.servers().size())) return;
-    const auto server = remote_store_.servers()[static_cast<std::size_t>(index)];
-    set_status("Connecting to " + server.name + "…");
-    Rwindow_request_redraw(window_);
-    std::string error;
-    if (!remote_client_.connect(server, error, 3000)) {
-        set_status("Cannot connect to " + server.name + " · " + error +
-                   (tailscale_status().running ? "" : " · is Tailscale on here?"));
-        refresh_remote();
-        return;
-    }
-    remote_server_name_ = server.name;
+    if (remote_connecting_.valid()) return;
+    remote_target_ = remote_store_.servers()[static_cast<std::size_t>(index)];
+    remote_retrying_ = false;
+    remote_retry_delay_ = 2;
+    set_status("Connecting to " + remote_target_.name + "…");
+    Rbutton_set_text(id("remote.connect"), "Connecting…");
+    Rwidget_set_enabled(id("remote.connect"), R_FALSE);
+    remote_connecting_ = std::async(std::launch::async, [this, server = remote_target_] {
+        std::string error;
+        const bool ok = remote_client_.connect(server, error, 3000);
+        wake();
+        return ok ? std::string() : (error.empty() ? std::string("cannot connect") : error);
+    });
+}
+
+// The connection is up: ask for what the view shows.
+void App::remote_connected() {
+    remote_server_name_ = remote_target_.name;
     remote_calls_.clear();
     remote_calls_[remote_client_.call("hello")] = "hello";
     remote_calls_[remote_client_.call("threads.list")] = "threads.first";
@@ -272,14 +288,45 @@ void App::remote_send() {
 
 void App::pump_remote() {
     if (share_) refresh_share();
-    if (!remote_client_.connected() && remote_server_name_.empty()) return;
+    if (remote_connecting_.valid()) {
+        if (remote_connecting_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+        const auto error = remote_connecting_.get();
+        Rwidget_set_enabled(id("remote.connect"), R_TRUE);
+        if (error.empty()) {
+            remote_retrying_ = false;
+            remote_connected();
+        } else if (remote_retrying_) {
+            remote_retry_delay_ = std::min(remote_retry_delay_ * 2, 30);
+            remote_retry_at_ = std::chrono::steady_clock::now() + std::chrono::seconds(remote_retry_delay_);
+            Rlabel_set_text(id("remote.summary"), ("Reconnecting to " + remote_target_.name + " · next try in " +
+                                                   std::to_string(remote_retry_delay_) + "s · " + error).c_str());
+            Rbutton_set_text(id("remote.connect"), "Disconnect");
+        } else {
+            set_status("Cannot connect to " + remote_target_.name + " · " + error +
+                       (tailscale_status().running ? "" : " · is Tailscale on here?"));
+            refresh_remote();
+        }
+    }
+    if (remote_retrying_ && !remote_connecting_.valid() && std::chrono::steady_clock::now() >= remote_retry_at_) {
+        remote_connecting_ = std::async(std::launch::async, [this, server = remote_target_] {
+            std::string error;
+            const bool ok = remote_client_.connect(server, error, 3000);
+            wake();
+            return ok ? std::string() : (error.empty() ? std::string("cannot connect") : error);
+        });
+        return;
+    }
+    if (!remote_client_.connected()) return;
     for (auto& message : remote_client_.drain()) {
         if (message.method == "connection.closed") {
-            set_status("The connection to " + remote_server_name_ + " closed");
+            // Not asked for (the network dropped, the server restarted): try again, with backoff.
             remote_client_.disconnect();
-            remote_server_name_.clear();
             remote_running_ = false;
-            refresh_remote();
+            remote_retrying_ = true;
+            remote_retry_delay_ = 2;
+            remote_retry_at_ = std::chrono::steady_clock::now() + std::chrono::seconds(remote_retry_delay_);
+            set_status("Lost " + remote_server_name_ + " · reconnecting…");
+            Rlabel_set_text(id("remote.summary"), ("Reconnecting to " + remote_server_name_ + "…").c_str());
             return;
         }
         if (message.response) {
@@ -504,36 +551,90 @@ void App::toggle_share() {
     options.bind = "0.0.0.0";
     options.tailnet_only = true;
     options.missions = false;  // the app runs this workspace's missions itself
-    const auto settings = load_share_settings();
-    options.token = settings.token;
-    options.port = settings.port;
+    DeviceRegistry registry;
+    registry.load();
+    options.port = registry.port();
     std::string error;
     if (!share->server.start(options, error)) {
         set_status("Cannot share this computer · " + error);
         Rlabel_set_text(id("share.status"), error.c_str());
         return;
     }
-    share->link = {share->server.options().name, tailscale_address(status), share->server.port(), options.token};
+    share->link = {share->server.options().name, tailscale_address(status), share->server.port(), ""};
     auto* raw = share.get();
     share->thread = std::thread([raw] { raw->server.run(raw->stop); });
     share_ = std::move(share);
+    set_status("Sharing " + workspace_.name() + " on your tailnet · name a device to pair it");
+    if (registry.devices().empty()) Rwidget_focus(id("share.device.name"));
+    refresh_share();
+}
+
+void App::share_pair_device() {
+    if (!share_) return;
+    const auto name = written(Rtext_input_get_text(id("share.device.name")));
+    DeviceRegistry registry;
+    const auto device = registry.pair(name.empty() ? "Device" : name);
+    share_->link.token = device.token;
+    share_->link.name = share_->server.options().name;
+    Rtext_input_set_text(id("share.device.name"), "");
+    Rlabel_set_text(id("share.link.title"), ("Links for " + device.name + " · each works for this device only").c_str());
     Rtext_input_set_text(id("share.link"), pairing_link(share_->link).c_str());
-    set_status("Sharing " + workspace_.name() + " on your tailnet · copy the link to pair a device");
+    share_->devices_shown.clear();
+    set_status("Paired " + device.name + " · copy its link to the device");
     refresh_share();
 }
 
 void App::refresh_share() {
     const bool sharing = share_ != nullptr;
     Rbutton_set_text(id("share.toggle"), sharing ? "Stop sharing" : "Share over Tailscale");
-    Rwidget_set_visibility(id("share.link.row"), sharing ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("share.link.row"), sharing && !share_->link.token.empty() ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("share.device.name"), sharing ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(Rwidget_get_parent(id("share.device.name")), sharing ? R_VISIBLE : R_COLLAPSED);
     if (!sharing) {
-        Rlabel_set_text(id("share.status"), "Let your other devices run chats in this workspace, over your Tailscale tailnet.");
+        Rwidget_clear_children(id("share.devices"));
+        Rlabel_set_text(id("share.status"), "Let your other devices run chats and missions in this workspace, over your Tailscale tailnet.");
         return;
     }
     const auto clients = share_->server.clients();
     const auto text = "Sharing " + workspace_.name() + " as " + share_->link.host + " · " +
         (clients == 0 ? std::string("no device connected") : std::to_string(clients) + (clients == 1 ? " device connected" : " devices connected"));
     if (const char* current = Rlabel_get_text(id("share.status")); !current || text != current) Rlabel_set_text(id("share.status"), text.c_str());
+    // The paired devices, read again at most once a second: pairing from the command line shows up too.
+    static auto next_read = std::chrono::steady_clock::time_point{};
+    if (std::chrono::steady_clock::now() < next_read && !share_->devices_shown.empty()) return;
+    next_read = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+    DeviceRegistry registry;
+    registry.load();
+    std::string key;
+    for (const auto& device : registry.devices()) key += device.name + "#" + std::to_string(device.last_seen) + ";";
+    if (key == share_->devices_shown && !key.empty()) return;
+    share_->devices_shown = key.empty() ? " " : key;
+    const auto rows = id("share.devices");
+    Rwidget_clear_children(rows);
+    for (const auto& device : registry.devices()) {
+        auto row = Rwidget_add_child(rows, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(row, 8);
+        auto name = Rwidget_add_child(row, Rlabel_create(device.name.c_str()));
+        Rslot_set_valign(name, R_VALIGN_CENTER);
+        auto seen = Rwidget_add_child(row, Rlabel_create(device.last_seen ? ("last seen " + age_of(device.last_seen) + " ago").c_str() : "not connected yet"));
+        Rlabel_set_text_size(seen, 11);
+        Rwidget_set_class(seen, "muted");
+        Rslot_set_fill(seen, 1);
+        Rslot_set_valign(seen, R_VALIGN_CENTER);
+        auto unpair = Rwidget_add_child(row, controls::button("Unpair", controls::Button::Inline));
+        Rwidget_set_class(unpair, "danger");
+        Rwidget_set_name(unpair, ("share.unpair:" + device.name).c_str());
+        Rwidget_set_tooltip(unpair, ("Unpair " + device.name + ": its links stop working, the other devices stay paired").c_str());
+        Rbutton_set_clicked_callback(unpair, [](Rid button, void* user) {
+            auto& app = *static_cast<App*>(user);
+            const std::string tag = Rwidget_get_name(button);
+            const auto device = tag.substr(tag.find(':') + 1);
+            DeviceRegistry registry;
+            if (registry.unpair(device)) app.set_status("Unpaired " + device + " · its connection closes within seconds");
+            if (app.share_) app.share_->devices_shown.clear();
+            app.refresh_share();
+        }, this);
+    }
 }
 
 } // namespace stellar

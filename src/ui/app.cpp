@@ -495,7 +495,7 @@ bool App::create() {
         "encore.toggle", "encore.group.new", "encore.selection.open", "encore.selection.stack", "encore.rename",
         "encore.focus.1", "encore.focus.2", "encore.focus.3", "encore.focus.4",
         "nav.remote", "remote.server", "remote.connect", "remote.forget", "remote.pair", "remote.new", "remote.send", "remote.stop",
-        "share.toggle", "share.copy", "settings.pair",
+        "share.toggle", "share.copy", "share.copy.web", "share.pair", "settings.pair",
         "remote.mission.run", "remote.mission.stop", "remote.mission.approve", "remote.mission.reject"
     };
     for (const auto* name : actions) Raction_bind(name, action, this);

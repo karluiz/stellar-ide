@@ -666,10 +666,20 @@
                                             </VBox>
                                             <Button Name="share.toggle" Text="Share over Tailscale" OnClicked="share.toggle" Tooltip="Serve this workspace to paired devices on your tailnet" Slot.VAlign="Center"/>
                                         </HBox>
-                                        <HBox Name="share.link.row" Spacing="8" Visibility="Collapsed">
-                                            <TextInput Name="share.link" AccessibleName="Pairing link for this computer" Slot.Fill="1"/>
-                                            <Button Text="Copy link" OnClicked="share.copy" Tooltip="Copy the pairing link; paste it on the other device under Remote" Slot.VAlign="Center"/>
+                                        <!-- Paired devices: each has its own secret, so one can be unpaired alone. -->
+                                        <VBox Name="share.devices" Spacing="2"/>
+                                        <HBox Spacing="8">
+                                            <TextInput Name="share.device.name" Placeholder="Name a device to pair: iPhone, work laptop…" AccessibleName="Name of the device to pair" Slot.Fill="1"/>
+                                            <Button Text="Pair device" OnClicked="share.pair" Tooltip="Make a pairing link for one more device" Slot.VAlign="Center"/>
                                         </HBox>
+                                        <VBox Name="share.link.row" Spacing="8" Visibility="Collapsed">
+                                            <Label Name="share.link.title" TextSize="12"/>
+                                            <HBox Spacing="8">
+                                                <TextInput Name="share.link" AccessibleName="Pairing link for the new device" Slot.Fill="1"/>
+                                                <Button Text="Copy app link" OnClicked="share.copy" Tooltip="For Stellar on the other computer: Remote, Pair" Slot.VAlign="Center"/>
+                                                <Button Text="Copy web link" OnClicked="share.copy.web" Tooltip="For a phone or any browser on your tailnet" Slot.VAlign="Center"/>
+                                            </HBox>
+                                        </VBox>
                                         <HBox Spacing="16">
                                             <VBox Slot.Fill="1" Spacing="4">
                                                 <Label Text="Add a server"/>
