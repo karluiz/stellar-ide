@@ -82,6 +82,38 @@ int main() {
         thread = service.thread(thread_id);
         expect(thread->failed && thread->messages.back().role == "RUN ERROR", "a start failure was not recorded");
 
+        // A hosted run (the desktop Chat's): its owner drains it, and poll() hands the same events to
+        // clients under its chat, with the chat counted as running until it ends.
+        {
+            setenv("PATH", path.c_str(), 1);
+            stellar::HostedRun hosted(service);
+            hosted.set_thread("desktop-chat");
+            stellar::RunOptions options;
+            options.working_directory = workspace;
+            options.prompt = "Hosted";
+            options.harness = stellar::Harness::ClaudeCode;
+            expect(hosted.start(options, error), "a hosted run did not start");
+            bool owner_finished = false, client_saw = false, client_ended = false, counted = false;
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+            while (!(owner_finished && client_ended) && std::chrono::steady_clock::now() < deadline) {
+                counted = counted || service.running("desktop-chat");
+                for (const auto& event : hosted.drain()) owner_finished = owner_finished || event.kind == stellar::EventKind::RunFinished;
+                for (const auto& event : service.poll()) {
+                    if (event.thread_id != "desktop-chat") continue;
+                    client_saw = client_saw || event.kind == stellar::ServiceEvent::Kind::Agent;
+                    client_ended = client_ended || event.kind == stellar::ServiceEvent::Kind::TurnEnded;
+                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            }
+            expect(owner_finished, "the owner of a hosted run did not get its events");
+            expect(client_saw && client_ended, "clients did not follow a hosted run under its chat");
+            expect(counted, "a hosted run's chat did not count as running");
+            service.notify_thread_changed("desktop-chat");
+            bool told = false;
+            for (const auto& event : service.poll()) told = told || (event.kind == stellar::ServiceEvent::Kind::ThreadChanged && event.thread_id == "desktop-chat");
+            expect(told, "a chat saved outside the service was not announced");
+        }
+
         // The desktop app's store, loaded before the service added its chat, must not drop it on save.
         {
             stellar::ThreadStore stale(workspace);

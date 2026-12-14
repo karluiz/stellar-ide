@@ -421,7 +421,9 @@ struct Server::Impl {
     ServerOptions options;
     int listen_fd = -1;
     int port = 0;
-    std::unique_ptr<CoreService> service;
+    std::unique_ptr<CoreService> owned_service;
+    CoreService* service = nullptr;       // owned_service, or the desktop app's own
+    std::vector<ServiceEvent> published;  // events the app collected from its own service
     // Missions and their schedules, run here without any interface.
     std::unique_ptr<Workspace> mission_workspace;
     std::unique_ptr<CheckpointStore> checkpoints;
@@ -685,7 +687,7 @@ struct Server::Impl {
         });
         client_count = clients.size();
         if (missions) tick_missions();
-        for (const auto& event : service->poll()) {
+        for (const auto& event : owned_service ? service->poll() : std::exchange(published, {})) {
             if (event.kind == ServiceEvent::Kind::ThreadChanged) {
                 broadcast("thread.changed", {{"thread_id", event.thread_id}});
             } else if (event.kind == ServiceEvent::Kind::TurnEnded) {
@@ -704,7 +706,11 @@ struct Server::Impl {
 Server::Server() : impl_(std::make_unique<Impl>()) {}
 Server::~Server() = default;
 
-bool Server::start(const ServerOptions& options, std::string& error) {
+void Server::publish(const std::vector<ServiceEvent>& events) {
+    impl_->published.insert(impl_->published.end(), events.begin(), events.end());
+}
+
+bool Server::start(const ServerOptions& options, std::string& error, CoreService* external) {
     impl_->options = options;
     if (impl_->options.name.empty()) impl_->options.name = host_name();
     if (!impl_->options.token.empty() && impl_->options.token.size() < 16) {
@@ -720,7 +726,12 @@ bool Server::start(const ServerOptions& options, std::string& error) {
     }
     impl_->listen_fd = ws::listen_tcp(options.bind, options.port, impl_->port, error);
     if (impl_->listen_fd < 0) return false;
-    impl_->service = std::make_unique<CoreService>(std::filesystem::absolute(options.workspace), options.knowledge_binary);
+    if (external) {
+        impl_->service = external;
+    } else {
+        impl_->owned_service = std::make_unique<CoreService>(std::filesystem::absolute(options.workspace), options.knowledge_binary);
+        impl_->service = impl_->owned_service.get();
+    }
     if (options.missions) impl_->start_missions(std::filesystem::absolute(options.workspace));
     return true;
 }

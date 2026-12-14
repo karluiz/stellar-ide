@@ -18,6 +18,7 @@
 #include "scheduler_lock.hpp"
 #include "run_digest.hpp"
 #include "catalog.hpp"
+#include "service.hpp"
 #include "session.hpp"
 #include "compare.hpp"
 #include "splash.hpp"
@@ -368,8 +369,12 @@ private:
     float right_sidebar_share_ = 300.0f;
 
     // Owned through pointers so a run can leave with its workspace tab and come back (DetachedRun).
-    std::unique_ptr<ClaudeProcess> lead_process_ = std::make_unique<ClaudeProcess>();
-    std::unique_ptr<ClaudeProcess> wiki_process_ = std::make_unique<ClaudeProcess>();
+    // The runtime: it owns every agent process of this window (chat leads, knowledge reviews),
+    // and a share serves it, so a paired device follows a chat running here.
+    static std::filesystem::path knowledge_binary();
+    std::unique_ptr<CoreService> core_ = std::make_unique<CoreService>(workspace_.root(), knowledge_binary());
+    std::unique_ptr<HostedRun> lead_process_ = std::make_unique<HostedRun>(*core_);
+    std::unique_ptr<HostedRun> wiki_process_ = std::make_unique<HostedRun>(*core_);
     Harness harness_ = Harness::ClaudeCode;
     std::string lead_agent_;            // who Chat talks to; chosen in the composer
     // The agent picker's rows, in order, and the agent each one names ("" for Manage agents…).
@@ -404,8 +409,8 @@ private:
     struct DetachedRun {
         std::filesystem::path root;
         bool curating = false;  // the lead already finished on screen; only the knowledge review is left
-        std::unique_ptr<ClaudeProcess> lead;
-        std::unique_ptr<ClaudeProcess> wiki;
+        std::unique_ptr<HostedRun> lead;
+        std::unique_ptr<HostedRun> wiki;
         std::vector<ClaudeEvent> events;
         std::vector<ClaudeEvent> wiki_events;
         bool finished = false;
@@ -1072,6 +1077,7 @@ private:
         Server server;
         std::atomic<bool> stop{false};
         std::thread thread;
+        Rid timer = R_INVALID_ID;          // serves the share on the interface thread
         RemoteServer link;                 // the device paired last, whose links are on screen
         std::string devices_shown;         // what the device list was drawn from
         ~Share() {

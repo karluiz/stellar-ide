@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <ctime>
+#include <utility>
 
 namespace stellar {
 namespace {
@@ -28,7 +29,63 @@ CoreService::CoreService(std::filesystem::path workspace, std::filesystem::path 
 
 CoreService::~CoreService() {
     for (auto& [id, turn] : turns_) turn.process->stop();
+    for (auto& [key, run] : hosted_) run.process->stop();
 }
+
+void CoreService::rebind(const std::filesystem::path& workspace) {
+    workspace_ = Workspace(workspace);
+    workspace_.initialize();
+    store_ = ThreadStore(workspace);
+}
+
+void CoreService::notify_thread_changed(const std::string& thread_id) {
+    if (!thread_id.empty()) pending_.push_back({ServiceEvent::Kind::ThreadChanged, thread_id, {}});
+}
+
+// Moves what a hosted run's process said into its buffer, and queues it for clients.
+void CoreService::pump_hosted(int key) {
+    const auto found = hosted_.find(key);
+    if (found == hosted_.end()) return;
+    auto& run = found->second;
+    for (auto& event : run.process->drain()) {
+        if (!run.thread_id.empty()) {
+            pending_.push_back({ServiceEvent::Kind::Agent, run.thread_id, event});
+            if (event.kind == EventKind::RunFinished) pending_.push_back({ServiceEvent::Kind::TurnEnded, run.thread_id, {}});
+        }
+        run.buffer.push_back(std::move(event));
+    }
+}
+
+HostedRun::HostedRun(CoreService& service) : service_(service), key_(++service.next_hosted_) {
+    service_.hosted_[key_];
+}
+
+HostedRun::~HostedRun() {
+    const auto found = service_.hosted_.find(key_);
+    if (found == service_.hosted_.end()) return;
+    found->second.process->stop();
+    service_.hosted_.erase(found);
+}
+
+bool HostedRun::start(const RunOptions& options, std::string& error) {
+    auto& run = service_.hosted_[key_];
+    run.buffer.clear();
+    return run.process->start(options, error);
+}
+
+void HostedRun::stop() { service_.hosted_[key_].process->stop(); }
+
+bool HostedRun::running() const {
+    const auto found = service_.hosted_.find(key_);
+    return found != service_.hosted_.end() && found->second.process->running();
+}
+
+std::deque<ClaudeEvent> HostedRun::drain() {
+    service_.pump_hosted(key_);
+    return std::exchange(service_.hosted_[key_].buffer, {});
+}
+
+void HostedRun::set_thread(const std::string& thread_id) { service_.hosted_[key_].thread_id = thread_id; }
 
 std::vector<ConversationThread> CoreService::threads() {
     store_.load();
@@ -147,13 +204,26 @@ bool CoreService::start_turn(const TurnRequest& request, std::string& thread_id,
 }
 
 bool CoreService::stop_turn(const std::string& thread_id) {
-    const auto found = turns_.find(thread_id);
-    if (found == turns_.end()) return false;
-    found->second.process->stop();
-    return true;
+    bool stopped = false;
+    if (const auto found = turns_.find(thread_id); found != turns_.end()) {
+        found->second.process->stop();
+        stopped = true;
+    }
+    // A hosted run answering in this chat (the desktop app's) stops too.
+    for (auto& [key, run] : hosted_) {
+        if (run.thread_id == thread_id && run.process->running()) {
+            run.process->stop();
+            stopped = true;
+        }
+    }
+    return stopped;
 }
 
-bool CoreService::running(const std::string& thread_id) const { return turns_.count(thread_id) > 0; }
+bool CoreService::running(const std::string& thread_id) const {
+    if (turns_.count(thread_id) > 0) return true;
+    for (const auto& [key, run] : hosted_) if (run.thread_id == thread_id && run.process->running()) return true;
+    return false;
+}
 
 std::vector<std::string> CoreService::running_threads() const {
     std::vector<std::string> ids;
@@ -210,7 +280,8 @@ void CoreService::record(const std::string& thread_id, Turn& turn, const ClaudeE
 }
 
 std::vector<ServiceEvent> CoreService::poll() {
-    std::vector<ServiceEvent> out;
+    for (auto& [key, run] : hosted_) pump_hosted(key);
+    std::vector<ServiceEvent> out = std::exchange(pending_, {});
     for (auto it = turns_.begin(); it != turns_.end();) {
         auto& [thread_id, turn] = *it;
         const bool alive = turn.process->running();

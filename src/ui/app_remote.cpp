@@ -287,6 +287,21 @@ void App::remote_send() {
 }
 
 void App::pump_remote() {
+    // This window's runtime: hosted runs' events go to the share's devices; a chat a device started
+    // here shows up in the chat list.
+    bool others_changed = false;
+    auto events = core_->poll();
+    for (const auto& event : events) {
+        if (event.kind == ServiceEvent::Kind::ThreadChanged && event.thread_id != current_thread_id_) others_changed = true;
+    }
+    if (share_) share_->server.publish(events);
+    if (others_changed) {
+        try {
+            thread_store_.load();
+        } catch (const std::exception&) {
+        }
+        refresh_threads();
+    }
     if (share_) refresh_share();
     if (remote_connecting_.valid()) {
         if (remote_connecting_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
@@ -530,6 +545,7 @@ void App::remote_open_mission(const std::string& requested) {
 
 void App::toggle_share() {
     if (share_) {
+        if (share_->timer != R_INVALID_ID) Rtimer_destroy(share_->timer);
         share_.reset();
         set_status("Stopped sharing this computer");
         refresh_share();
@@ -555,15 +571,19 @@ void App::toggle_share() {
     registry.load();
     options.port = registry.port();
     std::string error;
-    if (!share->server.start(options, error)) {
+    if (!share->server.start(options, error, core_.get())) {
         set_status("Cannot share this computer · " + error);
         Rlabel_set_text(id("share.status"), error.c_str());
         return;
     }
     share->link = {share->server.options().name, tailscale_address(status), share->server.port(), ""};
-    auto* raw = share.get();
-    share->thread = std::thread([raw] { raw->server.run(raw->stop); });
     share_ = std::move(share);
+    // The share serves this window's own runtime, on this thread: a paired device sees the chats
+    // running here and can stop them. Twenty times a second it accepts, answers and broadcasts.
+    share_->timer = Rtimer_create(0.05, R_TRUE, [](Rid, void* user) {
+        auto& app = *static_cast<App*>(user);
+        if (app.share_) app.share_->server.serve_once(0);
+    }, this);
     set_status("Sharing " + workspace_.name() + " on your tailnet · name a device to pair it");
     if (registry.devices().empty()) Rwidget_focus(id("share.device.name"));
     refresh_share();

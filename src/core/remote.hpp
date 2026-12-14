@@ -1,5 +1,7 @@
 #pragma once
 
+#include "service.hpp"
+
 #include <nlohmann/json.hpp>
 
 #include <atomic>
@@ -136,7 +138,10 @@ class Server {
 public:
     Server();
     ~Server();
-    bool start(const ServerOptions& options, std::string& error);
+    // Serves a CoreService of its own, or `external` (the desktop app's), which its owner polls and
+    // hands over with publish() on the thread that calls serve_once().
+    bool start(const ServerOptions& options, std::string& error, CoreService* external = nullptr);
+    void publish(const std::vector<ServiceEvent>& events);
     void run(const std::atomic<bool>& stop);
     // Serves for at most `timeout_ms`: accepts, reads requests, advances turns, sends events.
     void serve_once(int timeout_ms);

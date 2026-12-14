@@ -455,6 +455,11 @@ App::~App() {
     if (Rtexture_is_valid(file_icon_)) Rtexture_destroy(file_icon_);
 }
 
+std::filesystem::path App::knowledge_binary() {
+    std::error_code error;
+    return std::filesystem::exists(STELLAR_IDE_INSTALLED_KNOWLEDGE_BIN, error) ? STELLAR_IDE_INSTALLED_KNOWLEDGE_BIN : STELLAR_IDE_KNOWLEDGE_BIN;
+}
+
 Rid App::id(const char* name) const { return Rwidget_find(window_, name); }
 
 Rid App::window() const { return window_; }
@@ -2630,6 +2635,7 @@ void App::save_thread() {
     thread.last_run_error = last_run_failed_ ? thread_run_error_ : "";
     thread_store_.upsert(std::move(thread));
     thread_store_.save();
+    core_->notify_thread_changed(current_thread_id_);
     refresh_threads();
 }
 
@@ -6105,6 +6111,7 @@ void App::start_run() {
         options.agent_file = lead->path;
     }
     std::string error;
+    lead_process_->set_thread(current_thread_id_);  // a paired device follows this chat live
     if (!lead_process_->start(options, error)) {
         Rwidget_set_visibility(id("run.stop"), R_COLLAPSED);
         Rwidget_set_visibility(id("run.retry"), R_VISIBLE);
@@ -7790,7 +7797,7 @@ void App::detach_run(bool encore) {
     run->notification_id = active_run_notification_id_;
     if (run->curating) {
         run->wiki = std::move(wiki_process_);
-        wiki_process_ = std::make_unique<ClaudeProcess>();
+        wiki_process_ = std::make_unique<HostedRun>(*core_);
         run->wiki_output = wiki_output_;
     } else {
         // The conversation as it was when the prompt was sent: the replay adds the rest again.
@@ -7798,7 +7805,7 @@ void App::detach_run(bool encore) {
         run->messages.assign(thread_messages_.begin(), thread_messages_.begin() + static_cast<std::ptrdiff_t>(std::min(run_message_base_, thread_messages_.size())));
         run->transcript = transcript_text_.substr(0, std::min(run_transcript_base_, transcript_text_.size()));
         run->lead = std::move(lead_process_);
-        lead_process_ = std::make_unique<ClaudeProcess>();
+        lead_process_ = std::make_unique<HostedRun>(*core_);
         // The checkpoint stays open; it is finished when the run is opened again or its tab closes.
         run->checkpoint_id = active_checkpoint_id_;
         active_checkpoint_id_.clear();
@@ -8167,6 +8174,13 @@ void App::open_workspace_path(const std::filesystem::path& path) {
             endurance_.refresh_preferences({profile_store_.data.kimi_model, profile_store_.data.kimi_effort,
                                             profile_store_.data.claude_model, profile_store_.data.claude_effort, vector_recall_});
             endurance_.rebind();
+            core_->rebind(workspace_.root());
+            if (share_) {
+                // A share serves one workspace; it stops rather than switch under paired devices.
+                if (share_->timer != R_INVALID_ID) Rtimer_destroy(share_->timer);
+                share_.reset();
+                set_status("Stopped sharing · the share served the previous workspace");
+            }
             if (scheduler_lock_) scheduler_lock_->rebind(workspace_.root());
             next_scheduler_check_ = {};
             endurance_workflow_index_ = endurance_step_index_ = endurance_run_index_ = -1;

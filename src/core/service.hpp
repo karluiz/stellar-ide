@@ -5,6 +5,7 @@
 #include "threads.hpp"
 #include "workspace.hpp"
 
+#include <deque>
 #include <filesystem>
 #include <map>
 #include <memory>
@@ -37,6 +38,31 @@ struct ServiceEvent {
     ClaudeEvent event;
 };
 
+class CoreService;
+
+// An agent run whose owner drives it (the desktop Chat, a knowledge review): the same start,
+// stop, running and drain as ClaudeProcess, while the process belongs to the CoreService. The
+// runtime then holds every agent of the workspace, and a paired client follows a hosted run of a
+// chat live. Destroying the handle stops the run.
+class HostedRun {
+public:
+    explicit HostedRun(CoreService& service);
+    ~HostedRun();
+    HostedRun(const HostedRun&) = delete;
+    HostedRun& operator=(const HostedRun&) = delete;
+
+    bool start(const RunOptions& options, std::string& error);
+    void stop();
+    bool running() const;
+    std::deque<ClaudeEvent> drain();
+    // The chat this run answers in, so clients can follow it; empty for runs outside a chat.
+    void set_thread(const std::string& thread_id);
+
+private:
+    CoreService& service_;
+    int key_ = 0;
+};
+
 // Stellar's runtime for one workspace, without any interface: it starts chat turns with an agent
 // harness, follows them, and records each conversation in the workspace's .stellar/threads.json,
 // the same chats the desktop app lists. A headless `stellar-ide serve` runs one per workspace and
@@ -58,10 +84,27 @@ public:
     bool running(const std::string& thread_id) const;
     std::vector<std::string> running_threads() const;
 
-    // Drains every running turn: records what the agents said and returns it, in order.
+    // Drains every running turn: records what the agents said and returns it, in order. Hosted
+    // runs' events are returned too (their owner records them), for clients to follow.
     std::vector<ServiceEvent> poll();
+    // A chat changed outside the service (the desktop app saved it): clients read it again.
+    void notify_thread_changed(const std::string& thread_id);
+    // Follows the workspace to a new root, for turns started afterwards; hosted runs carry on.
+    void rebind(const std::filesystem::path& workspace);
 
 private:
+    friend class HostedRun;
+    struct Hosted {
+        std::unique_ptr<ClaudeProcess> process = std::make_unique<ClaudeProcess>();
+        std::deque<ClaudeEvent> buffer;  // drained from the process, not yet taken by the owner
+        std::string thread_id;
+        bool finished = false;
+    };
+    std::map<int, Hosted> hosted_;
+    int next_hosted_ = 0;
+    std::vector<ServiceEvent> pending_;  // hosted events and outside changes, for the next poll
+    void pump_hosted(int key);
+
     struct Turn {
         std::unique_ptr<ClaudeProcess> process;
         std::string streamed;  // the answer as it streams, until the agent sends it whole
