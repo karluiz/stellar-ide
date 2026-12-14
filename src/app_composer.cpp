@@ -463,6 +463,18 @@ void App::refresh_composers() {
         const auto steps = std::to_string(activity_count_) + (activity_count_ == 1 ? " step · " : " steps · ");
         set_composer_strip("composer", shown, failed ? 3 : queue_here ? 1 : 0, state, action,
                            lead_running && activity_count_ > 0 ? steps + clock : clock, queue_here, flight);
+        // In flight the crew's pulsar stands where the dot is, in the accent, blinking with the phrase.
+        const auto glyph = id("composer.strip.glyph");
+        if ((Rwidget_get_visibility(glyph) == R_VISIBLE) != flight) {
+            Rwidget_set_visibility(glyph, flight ? R_VISIBLE : R_COLLAPSED);
+            Rwidget_set_visibility(id("composer.strip.dot"), flight ? R_COLLAPSED : R_VISIBLE);
+        }
+        if (flight && strip_glyph_theme_ != theme_index_) {
+            strip_glyph_theme_ = theme_index_;
+            float c[4];
+            Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ACCENT, &c[0], &c[1], &c[2], &c[3]);
+            Rimage_set_tint_color(glyph, c[0], c[1], c[2], c[3]);
+        }
     }
     {
         // Tesseract keeps its last result in the strip until the next prompt.

@@ -228,6 +228,8 @@
                                                 <!-- The flight strip (App::set_composer_strip), one line: the state (in Chat, the crew's phrase), what is done now, the steps and the clock. Only while a run works or a follow-up waits. -->
                                                 <HBox Name="composer.strip" Spacing="10" Visibility="Collapsed" Appear="Fade" Slot.Padding="2,0,0,0">
                                                     <Border Name="composer.strip.dot" Width="8" Height="8" Padding="0" BorderWidth="0" CornerRadius="4" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                                    <!-- The crew's pulsar, in place of the dot while the lead works (App::update_chatter blinks it). -->
+                                                    <Image Name="composer.strip.glyph" Source="icons/activity.png" Width="15" Height="15" Visibility="Collapsed" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                                                     <HBox Spacing="6" Slot.Fill="1" Slot.VAlign="Center">
                                                         <Label Name="composer.strip.state" TextSize="13" Slot.VAlign="Center"/>
                                                         <Label Name="composer.strip.action" Class="muted" TextSize="12" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>

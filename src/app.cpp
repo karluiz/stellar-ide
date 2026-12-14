@@ -5479,11 +5479,40 @@ void App::update_chatter() {
     chatter_.advance(run_elapsed_seconds_, chatter_world(theme_index_));
     chatter_phrase_ = (mission_chatter_ && !chatter_.verb().empty() ? chatter_.verb() : std::string("Working")) + "…";
     if (chatter_phrase_ != Rlabel_get_text(id("activity.now.verb"))) Rlabel_set_text(id("activity.now.verb"), chatter_phrase_.c_str());
-    const int pulse = mission_chatter_ && !Raccessibility_get_reduce_motion() ? static_cast<int>(run_elapsed_seconds_ / 0.8) % 2 : 0;
+    // Each kind of work has its own sign and its own rhythm, stepped on the run timer (a quarter
+    // second): thinking blinks the pulsar's jets, reading scans slowly, searching sweeps fast, editing
+    // taps, a command flutters like a thruster, delegating sends a double signal, writing transmits
+    // in a ramp. Reduced motion, or chatter off, holds the sign still.
+    struct Rhythm { const char* icon; std::vector<float> steps; };
+    static const Rhythm rhythms[] = {
+        {"activity", {}},                                   // Think: the pulsar, see below
+        {"read", {1.0f, 1.0f, 0.55f, 0.55f}},
+        {"search", {1.0f, 0.5f}},
+        {"edit", {1.0f, 1.0f, 1.0f, 0.4f}},
+        {"run", {1.0f, 0.7f, 0.45f, 0.7f}},
+        {"delegate", {1.0f, 0.45f, 1.0f, 0.45f, 1.0f, 1.0f, 1.0f, 1.0f}},
+        {"write", {0.5f, 0.75f, 1.0f, 0.75f}},
+    };
+    const auto kind = static_cast<size_t>(chatter_.kind());
+    const auto& rhythm = rhythms[kind < std::size(rhythms) ? kind : 0];
+    const bool moving = mission_chatter_ && !Raccessibility_get_reduce_motion();
+    const int tick = static_cast<int>(run_elapsed_seconds_ / 0.25);
+    std::string icon = rhythm.icon;
+    float opacity = 1.0f;
+    if (rhythm.steps.empty()) {
+        if (moving && (tick / 3) % 2) icon = "activity-dim";
+    } else if (moving) {
+        opacity = rhythm.steps[static_cast<size_t>(tick) % rhythm.steps.size()];
+    }
+    const int pulse = static_cast<int>(kind) * 1000 + static_cast<int>(opacity * 100.0f) + (icon == "activity-dim" ? 500 : 0);
     if (pulse != chatter_pulse_) {
         chatter_pulse_ = pulse;
-        if (const auto texture = icon_texture(pulse ? "activity-dim" : "activity"); Rtexture_is_valid(texture))
+        if (const auto texture = icon_texture(icon); Rtexture_is_valid(texture)) {
             Rimage_set_texture(id("activity.now.glyph"), texture);
+            Rimage_set_texture(id("composer.strip.glyph"), texture);
+        }
+        Rwidget_set_opacity(id("activity.now.glyph"), opacity);
+        Rwidget_set_opacity(id("composer.strip.glyph"), opacity);
     }
 }
 

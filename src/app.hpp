@@ -653,6 +653,7 @@ private:
     Rid chatter_detail_ = R_INVALID_ID;
     std::size_t chatter_chars_ = 0;
     int chatter_pulse_ = -1;
+    int strip_glyph_theme_ = -1;
     std::string chatter_phrase_;   // the crew's phrase for the run now ("Doing orbital mechanics…")
     bool watch_due_pending_ = false;
     std::chrono::steady_clock::time_point watch_due_;
