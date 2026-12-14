@@ -63,6 +63,7 @@ add_library(stellar_ide_core
     src/core/tesseract_document.cpp
     src/core/tesseract_export.cpp
     src/core/threads.cpp
+    src/core/turns.cpp
     src/core/verification.cpp
     src/core/wake.cpp
     src/core/web_client.cpp

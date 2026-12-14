@@ -2711,7 +2711,7 @@ void App::open_thread(const std::string& thread_id) {
             thread_run_error_ = error_text;
             const bool has_error_message = std::any_of(thread_messages_.begin(), thread_messages_.end(),
                 [](const auto& message) { return message.role == "RUN ERROR" || message.role == "START ERROR"; });
-            if (!has_error_message) thread_messages_.push_back({"RUN ERROR", error_text, false});
+            if (!has_error_message) turns::failure(thread_messages_, error_text);
         }
     }
     Rcombo_box_set_selected(id("harness"), static_cast<int>(harness_));
@@ -4275,28 +4275,14 @@ void App::finish_activity(bool error) {
 namespace {
 
 // "9s", "2m 05s", "1h 04m": a run's length as it is said, not as a clock.
-std::string run_duration_text(double elapsed) {
-    const auto seconds = static_cast<long long>(std::max(0.0, elapsed) + 0.5);
-    char text[32];
-    if (seconds < 60) std::snprintf(text, sizeof text, "%llds", seconds);
-    else if (seconds < 3600) std::snprintf(text, sizeof text, "%lldm %02llds", seconds / 60, seconds % 60);
-    else std::snprintf(text, sizeof text, "%lldh %02lldm", seconds / 3600, seconds / 60 % 60);
-    return text;
-}
+std::string run_duration_text(double elapsed) { return turns::duration_text(elapsed); }
 
 } // namespace
 
 namespace {
 
 // "1.3M", "48k", "7.8k", "512": token counts as they are read at a glance.
-std::string compact_count(std::uint64_t value) {
-    char buffer[32];
-    if (value >= 1'000'000) std::snprintf(buffer, sizeof buffer, "%.1fM", static_cast<double>(value) / 1e6);
-    else if (value >= 10'000) std::snprintf(buffer, sizeof buffer, "%.0fk", static_cast<double>(value) / 1e3);
-    else if (value >= 1'000) std::snprintf(buffer, sizeof buffer, "%.1fk", static_cast<double>(value) / 1e3);
-    else std::snprintf(buffer, sizeof buffer, "%llu", static_cast<unsigned long long>(value));
-    return buffer;
-}
+std::string compact_count(std::uint64_t value) { return turns::compact_count(value); }
 
 std::string command_output(const std::string& command) {
     std::string output;
@@ -4404,20 +4390,7 @@ ThreadRunClose App::live_run_close() const {
 
 // Each run leaves a "RUN CLOSE" entry in the chat, so every turn keeps its figures, changes and note.
 size_t App::upsert_run_close_message(const ThreadRunClose& close) {
-    if (latest_close_index_ < thread_messages_.size() && thread_messages_[latest_close_index_].has_close) {
-        auto& entry = thread_messages_[latest_close_index_].close;
-        const auto rating = entry.rating;
-        const auto feedback = entry.feedback;
-        entry = close;
-        entry.rating = rating;
-        entry.feedback = feedback;
-        return latest_close_index_;
-    }
-    ThreadMessage entry{"RUN CLOSE", "", false, {}, {}};
-    entry.has_close = true;
-    entry.close = close;
-    thread_messages_.push_back(std::move(entry));
-    latest_close_index_ = thread_messages_.size() - 1;
+    latest_close_index_ = turns::close(thread_messages_, close, latest_close_index_);
     return latest_close_index_;
 }
 
@@ -5996,15 +5969,14 @@ void App::start_run() {
     // restored chat never shows it, so it goes when the first prompt is sent.
     if (thread_messages_.empty()) clear_transcript();
     const auto sent_at = static_cast<std::int64_t>(std::time(nullptr));
-    thread_messages_.push_back({"YOU", displayed_prompt, true, image_paths, image_numbers});
-    thread_messages_.back().at = sent_at;
+    std::vector<turns::Image> turn_images;
+    for (const auto& image : attached) turn_images.push_back({image.path.string(), image.number});
+    turns::prompt(thread_messages_, transcript_text_, displayed_prompt, turn_images, sent_at);
     add_message("YOU", displayed_prompt, true, image_paths, image_numbers, thread_messages_.size() - 1);
     Rwindow_close_popups(window_);
     // A forked or compacted chat has a conversation but no agent session to resume: its first run is
     // given the conversation so far, so the fresh session starts where the chat left off.
     const auto prior_conversation = session_id_.empty() ? transcript_text_ : std::string{};
-    transcript_text_ += "\n\nUSER:\n" + prompt;
-    for (const auto& image : attached) transcript_text_ += "\n" + image_token(image.number) + ": " + image.path.string();
     save_thread();
     run_events_.clear();
     run_message_base_ = thread_messages_.size();
@@ -6364,8 +6336,7 @@ void App::handle_lead_event(const ClaudeEvent& event) {
         } else {
             add_message("ORCHESTRATOR", answer);
         }
-        transcript_text_ += "\n\nASSISTANT:\n" + event.text;
-        thread_messages_.push_back({"ORCHESTRATOR", answer, false});
+        turns::answer(thread_messages_, transcript_text_, event.text);
     }
         save_thread();
         reveal_streaming_copy();
@@ -6408,12 +6379,11 @@ void App::handle_lead_event(const ClaudeEvent& event) {
         update_run_usage(&event);
         dismiss_pending();
         if (saw_delta_ && current_message_ != R_INVALID_ID) {
-            transcript_text_ += "\n\nASSISTANT:\n" + current_text_;
-            if (auto note = take_team_note(current_text_); !note.empty()) {
+            if (auto note = turns::answer(thread_messages_, transcript_text_, current_text_); !note.empty()) {
                 run_team_note_ = note;
+                current_text_ = thread_messages_.back().text;
                 Rlabel_set_text(current_message_, current_text_.c_str());
             }
-            thread_messages_.push_back({"ORCHESTRATOR", current_text_, false});
             reveal_streaming_copy();
             current_message_ = R_INVALID_ID;
             current_text_.clear();
@@ -6455,7 +6425,7 @@ void App::handle_lead_event(const ClaudeEvent& event) {
             Rwidget_set_enabled(id("harness"), R_TRUE);
             Rwidget_set_enabled(id("run.mode"), R_TRUE); Rwidget_set_enabled(id("model.select"), R_TRUE); Rwidget_set_enabled(id("effort.select"), R_TRUE);
             thread_run_error_ = event.text;
-            thread_messages_.push_back({"RUN ERROR", event.text, false});
+            turns::failure(thread_messages_, event.text);
             add_message("RUN ERROR", event.text);
             save_thread(); // keeps the failure with the chat
             // The status bar names the problem: the first line of the error, cut to fit the bar.

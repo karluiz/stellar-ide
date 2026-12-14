@@ -232,6 +232,23 @@ void App::remote_render_thread(const json& thread) {
     remote_streamed_.clear();
     Rlabel_set_text(id("remote.thread.title"), thread.value("title", "Chat").c_str());
     for (const auto& message : thread.value("messages", json::array())) {
+        if (message.contains("close")) {
+            // The run's close, as Chat draws it: the agent's note for the team, then its figures.
+            const auto& close = message["close"];
+            auto box = Rwidget_add_child(id("remote.transcript"), Rwidget_create(R_WIDGET_VBOX));
+            Rpanel_set_spacing(box, 4);
+            Rslot_set_padding(box, 4, 0, 4, 0);
+            if (const auto note = close.value("team_note", ""); !note.empty()) {
+                auto label = Rwidget_add_child(box, Rlabel_create(("For the team: " + note).c_str()));
+                Rlabel_set_text_size(label, 13);
+                Rlabel_set_wrap(label, R_TRUE);
+                Rwidget_set_class(label, "muted");
+            }
+            auto figures = Rwidget_add_child(box, Rlabel_create(close.value("summary", "").c_str()));
+            Rlabel_set_text_size(figures, 12);
+            Rwidget_set_class(figures, "muted");
+            continue;
+        }
         remote_add_message(message.value("role", ""), message.value("text", ""), message.value("user", false));
     }
     remote_running_ = thread.value("running", false);

@@ -5,6 +5,7 @@
 #include "search_path.hpp"
 #include "service.hpp"
 #include "tailscale.hpp"
+#include "turns.hpp"
 #include "wake.hpp"
 #include "web_client.hpp"
 #include "websocket.hpp"
@@ -126,7 +127,15 @@ json thread_detail(const ConversationThread& thread, bool running) {
     auto value = thread_summary(thread, running);
     json messages = json::array();
     for (const auto& message : thread.messages) {
-        messages.push_back({{"role", message.role}, {"text", message.text}, {"user", message.user}, {"at", message.at}});
+        json entry{{"role", message.role}, {"text", message.text}, {"user", message.user}, {"at", message.at}};
+        if (message.has_close) {
+            const auto& close = message.close;
+            entry["close"] = {{"stopped", close.stopped}, {"elapsed_seconds", close.elapsed_seconds}, {"steps", close.steps},
+                              {"changed_files", close.changed_files}, {"cost_usd", close.cost_usd}, {"input_tokens", close.input_tokens},
+                              {"output_tokens", close.output_tokens}, {"team_note", close.team_note},
+                              {"summary", turns::summary(close)}};
+        }
+        messages.push_back(entry);
     }
     value["messages"] = messages;
     value["last_run_error"] = thread.last_run_error;

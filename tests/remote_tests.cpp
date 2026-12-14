@@ -127,7 +127,8 @@ void server_tests(const std::filesystem::path& root) {
     expect(list && list->result.is_array() && list->result.size() == 1 && list->result[0].value("title", "") == "Greet the remote user",
            "the remote chat list is wrong");
     auto detail = client.wait(client.call("threads.get", {{"id", thread_id}}), 3000);
-    expect(detail && detail->result["messages"].size() == 2 && detail->result["messages"][1].value("text", "") == "Hi from the remote workspace",
+    expect(detail && detail->result["messages"].size() == 3 && detail->result["messages"][1].value("text", "") == "Hi from the remote workspace" &&
+           detail->result["messages"][2].contains("close"),
            "the remote chat's conversation is wrong");
     // "/" without an upgrade serves the web client, which holds no secret.
     {

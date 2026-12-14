@@ -1,5 +1,7 @@
 #include "service.hpp"
 
+#include "turns.hpp"
+
 #include <algorithm>
 #include <ctime>
 #include <utility>
@@ -154,10 +156,7 @@ bool CoreService::start_turn(const TurnRequest& request, std::string& thread_id,
     if (thread.harness != request.harness) thread.session_id.clear();
     const auto prior_conversation = thread.session_id.empty() ? thread.transcript : std::string();
 
-    ThreadMessage asked{"YOU", request.prompt, true};
-    asked.at = now();
-    thread.messages.push_back(asked);
-    thread.transcript += "\n\nUSER:\n" + request.prompt;
+    turns::prompt(thread.messages, thread.transcript, request.prompt, {}, now());
     thread.harness = request.harness;
     thread.failed = false;
     thread.last_run_error.clear();
@@ -193,7 +192,7 @@ bool CoreService::start_turn(const TurnRequest& request, std::string& thread_id,
     turn.process = std::make_unique<ClaudeProcess>();
     if (!turn.process->start(options, error)) {
         update(thread_id, [&](ConversationThread& stored) {
-            stored.messages.push_back({"RUN ERROR", "Could not start " + std::string(harness_label(request.harness)) + " · " + error, false});
+            turns::failure(stored.messages, "Could not start " + std::string(harness_label(request.harness)) + " · " + error);
             stored.failed = true;
             stored.last_run_error = error;
         });
@@ -243,13 +242,14 @@ void CoreService::record(const std::string& thread_id, Turn& turn, const ClaudeE
     case EventKind::AssistantDelta:
         turn.streamed += event.text;
         break;
+    case EventKind::ToolStarted:
+    case EventKind::SubagentStarted:
+        ++turn.steps;
+        break;
     case EventKind::AssistantMessage: {
-        auto answer = event.text;
-        split_team_note(answer);
         turn.streamed.clear();
         if (update(thread_id, [&](ConversationThread& thread) {
-                thread.messages.push_back({"ORCHESTRATOR", answer, false});
-                thread.transcript += "\n\nASSISTANT:\n" + event.text;
+                if (auto note = turns::answer(thread.messages, thread.transcript, event.text); !note.empty()) turn.team_note = note;
             })) changed();
         break;
     }
@@ -260,14 +260,27 @@ void CoreService::record(const std::string& thread_id, Turn& turn, const ClaudeE
         turn.streamed.clear();
         if (update(thread_id, [&](ConversationThread& thread) {
                 if (!streamed.empty()) {
-                    thread.transcript += "\n\nASSISTANT:\n" + streamed;
-                    split_team_note(streamed);
-                    thread.messages.push_back({"ORCHESTRATOR", streamed, false});
+                    if (auto note = turns::answer(thread.messages, thread.transcript, streamed); !note.empty()) turn.team_note = note;
                 }
                 if (failed) {
-                    const auto message = event.text.empty() ? std::string("The run ended with an error") : event.text;
-                    thread.messages.push_back({"RUN ERROR", message, false});
-                    thread.last_run_error = message;
+                    turns::failure(thread.messages, event.text);
+                    thread.last_run_error = thread.messages.back().text;
+                    thread.has_last_run_close = false;
+                } else if (event.kind == EventKind::RunFinished) {
+                    // The run's close, as the desktop app writes it: time, steps, figures, team note.
+                    ThreadRunClose close;
+                    close.elapsed_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - turn.started).count();
+                    close.steps = turn.steps;
+                    close.usage_reported = event.has_usage;
+                    close.cost_usd = event.cost_usd;
+                    close.input_tokens = static_cast<int>(event.input_tokens);
+                    close.output_tokens = static_cast<int>(event.output_tokens);
+                    close.cache_tokens = static_cast<int>(event.cache_tokens);
+                    close.team_note = turn.team_note;
+                    close.transcript_end = thread.transcript.size();
+                    turns::close(thread.messages, close);
+                    thread.last_run_close = close;
+                    thread.has_last_run_close = true;
                 }
                 thread.failed = failed;
             })) changed();

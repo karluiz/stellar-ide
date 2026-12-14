@@ -61,8 +61,10 @@ int main() {
         expect(thread.has_value(), "the chat was not stored");
         expect(thread->title == "Say hello to the team", "the chat was not titled from its prompt");
         expect(thread->session_id == "fake-session", "the agent session was not recorded");
-        expect(thread->messages.size() == 2 && thread->messages[0].user && thread->messages[1].role == "ORCHESTRATOR",
-               "the conversation was not recorded as a question and an answer");
+        expect(thread->messages.size() == 3 && thread->messages[0].user && thread->messages[1].role == "ORCHESTRATOR" &&
+               thread->messages[2].has_close, "the conversation was not recorded as a question, an answer and a close");
+        expect(thread->has_last_run_close && thread->last_run_close.team_note == "said hello." && thread->messages[2].close.elapsed_seconds > 0.0,
+               "the run's close did not keep its team note and time");
         expect(thread->messages[1].text == "Hello from the server", "the team note was not split off the answer");
         expect(!thread->failed, "a successful turn was marked failed");
         expect(service.threads().size() == 1, "the chat list does not show the new chat");
@@ -73,7 +75,7 @@ int main() {
         expect(service.start_turn(request, thread_id, error), "a follow-up did not start");
         settle(service);
         thread = service.thread(thread_id);
-        expect(thread->messages.size() == 4, "the follow-up was not added to the same chat");
+        expect(thread->messages.size() == 6, "the follow-up was not added to the same chat");
 
         // A harness that is not installed fails the turn and says so in the chat.
         request.harness = stellar::Harness::Copilot;

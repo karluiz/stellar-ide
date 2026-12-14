@@ -200,6 +200,11 @@ function renderThread(main) {
   const back = el("button", "flat", "‹ Chats"); back.onclick = () => { thread = null; threadId = ""; render(); };
   main.append(back, el("div", "section", (thread.title || "Chat").toUpperCase()));
   for (const m of thread.messages || []) {
+    if (m.close) {
+      if (m.close.team_note) main.append(el("p", "muted", "For the team: " + m.close.team_note));
+      main.append(el("p", "muted", m.close.summary || ""));
+      continue;
+    }
     const node = el("div", "msg" + (m.user ? " you" : "") + (m.role === "RUN ERROR" ? " error" : ""));
     if (!m.user) node.append(el("span", "who", m.role === "RUN ERROR" ? "RUN ERROR" : "AGENT"));
     const body = el("div"); body.innerHTML = rich(m.text); node.append(body); main.append(node);

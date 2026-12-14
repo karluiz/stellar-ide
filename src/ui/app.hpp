@@ -27,6 +27,7 @@
 #include "encore.hpp"
 #include "pricing.hpp"
 #include "threads.hpp"
+#include "turns.hpp"
 #include "workspace.hpp"
 
 #include <Raven.h>

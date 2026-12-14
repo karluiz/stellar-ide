@@ -5,6 +5,7 @@
 #include "threads.hpp"
 #include "workspace.hpp"
 
+#include <chrono>
 #include <deque>
 #include <filesystem>
 #include <map>
@@ -109,6 +110,9 @@ private:
         std::unique_ptr<ClaudeProcess> process;
         std::string streamed;  // the answer as it streams, until the agent sends it whole
         bool finished = false;
+        std::string team_note;
+        std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
+        int steps = 0;
     };
 
     Workspace workspace_;
