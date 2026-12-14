@@ -935,7 +935,7 @@
                                 </VBox>
                                 <ComboBox Name="remote.server" Width="240" OnChanged="remote.server" AccessibleName="Paired server" Slot.VAlign="Center"/>
                                 <Button Name="remote.connect" Text="Connect" OnClicked="remote.connect" Tooltip="Connect to the selected server" Slot.VAlign="Center"/>
-                                <Button Name="remote.forget" Text="Forget" Style="Flat" OnClicked="remote.forget" Tooltip="Remove this server from the paired list" Slot.VAlign="Center"/>
+                                <Button Name="remote.forget" Text="Forget" Class="danger" OnClicked="remote.forget" Tooltip="Remove this server from the paired list" Slot.VAlign="Center"/>
                             </HBox>
                         </Border>
                         <!-- Shown instead of the chats while no server is paired. -->
@@ -950,22 +950,23 @@
                             <Spacer Slot.Fill="0.62"/>
                         </VBox>
                         <HBox Name="remote.body" Slot.Fill="1" Slot.Padding="16,0,16,16" Spacing="16">
-                            <VBox Width="260" Spacing="8">
-                                <HBox Spacing="8">
-                                    <Label Text="Chats" Class="section" Slot.Fill="1" Slot.VAlign="Center"/>
-                                    <Button Name="remote.new" Text="New chat" Style="Flat" OnClicked="remote.new" Tooltip="Start a new chat on the server"/>
-                                </HBox>
-                                <Label Name="remote.threads.empty" Text="Connect to see the server's chats" Class="muted" TextSize="12" Wrap="true"/>
-                                <ScrollBox Slot.Fill="1">
-                                    <VBox Spacing="2">
-                                        <VBox Name="remote.threads" Spacing="2"/>
-                                        <Label Text="Missions" Class="section" Slot.Padding="0,16,0,4"/>
-                                        <Label Name="remote.missions.empty" Text="Connect to see the server's missions" Class="muted" TextSize="12" Wrap="true"/>
-                                        <VBox Name="remote.missions" Spacing="2"/>
-                                        <Label Name="remote.scheduler" Class="muted" TextSize="11" Wrap="true" Slot.Padding="0,8,0,0"/>
-                                    </VBox>
-                                </ScrollBox>
-                            </VBox>
+                            <!-- The server's chats and missions, as the chat list draws rows (controls::list_row). -->
+                            <ScrollBox Width="280">
+                                <VBox Spacing="2">
+                                    <HBox Spacing="8" Slot.Padding="8,0,0,4">
+                                        <Label Text="CHATS" Class="section" Font="monospace" Slot.Fill="1" Slot.VAlign="Center"/>
+                                        <Button Name="remote.new" Text="New chat" Style="Flat" Height="28" OnClicked="remote.new" Tooltip="Start a new chat on the server" Slot.VAlign="Center"/>
+                                    </HBox>
+                                    <Label Name="remote.threads.empty" Text="Connect to see the server's chats" Class="muted" TextSize="12" Wrap="true" Slot.Padding="8,0,8,0"/>
+                                    <VBox Name="remote.threads" Spacing="2"/>
+                                    <HBox Spacing="8" Slot.Padding="8,24,0,4">
+                                        <Label Text="MISSIONS" Class="section" Font="monospace" Slot.Fill="1" Slot.VAlign="Center"/>
+                                    </HBox>
+                                    <Label Name="remote.missions.empty" Text="Connect to see the server's missions" Class="muted" TextSize="12" Wrap="true" Slot.Padding="8,0,8,0"/>
+                                    <VBox Name="remote.missions" Spacing="2"/>
+                                    <Label Name="remote.scheduler" Class="muted" TextSize="11" Wrap="true" Slot.Padding="8,12,8,0"/>
+                                </VBox>
+                            </ScrollBox>
                             <Switcher Name="remote.pages" Slot.Fill="1">
                             <VBox Spacing="8">
                                 <Label Name="remote.thread.title" Text="New chat" TextSize="15"/>
@@ -986,28 +987,34 @@
                                     </VBox>
                                 </Border>
                             </VBox>
-                            <!-- A mission on the server: launch it, follow its steps, answer its approval gate. -->
+                            <!-- A mission on the server: launch it, follow its flight, answer its approval gate. -->
                             <VBox Spacing="12">
-                                <VBox Spacing="4">
-                                    <Label Name="remote.mission.title" TextSize="15"/>
-                                    <Label Name="remote.mission.detail" Class="muted" TextSize="12" Wrap="true"/>
-                                </VBox>
                                 <HBox Spacing="8">
-                                    <TextInput Name="remote.mission.input" Placeholder="What should this mission work on?" AccessibleName="Mission input" Slot.Fill="1"/>
-                                    <Button Name="remote.mission.stop" Text="Stop" OnClicked="remote.mission.stop" Visibility="Collapsed" Tooltip="Stop the mission on the server" Slot.VAlign="Center"/>
+                                    <VBox Slot.Fill="1" Spacing="4" Slot.VAlign="Center">
+                                        <Label Name="remote.mission.title" TextSize="15"/>
+                                        <Label Name="remote.mission.detail" Class="muted" TextSize="12" Wrap="true"/>
+                                    </VBox>
+                                    <Button Name="remote.mission.stop" Text="Stop" Class="danger" OnClicked="remote.mission.stop" Visibility="Collapsed" Tooltip="Stop the mission on the server" Slot.VAlign="Center"/>
                                     <Button Name="remote.mission.run" Text="Launch" Style="Primary" OnClicked="remote.mission.run" Tooltip="Run this mission on the server" Slot.VAlign="Center"/>
                                 </HBox>
-                                <Border Name="remote.approval" Class="activity" Padding="12" CornerRadius="12" Visibility="Collapsed">
+                                <VBox Spacing="4">
+                                    <Label Text="Input" TextSize="12"/>
+                                    <TextInput Name="remote.mission.input" Placeholder="What should this mission work on?" AccessibleName="Mission input"/>
+                                </VBox>
+                                <Border Name="remote.approval" Class="activity" Padding="12" CornerRadius="10" Visibility="Collapsed">
                                     <HBox Spacing="8">
                                         <VBox Slot.Fill="1" Spacing="4" Slot.VAlign="Center">
                                             <Label Text="Approval needed" TextSize="13"/>
                                             <Label Name="remote.approval.prompt" Class="muted" TextSize="12" Wrap="true"/>
                                         </VBox>
-                                        <Button Text="Reject" OnClicked="remote.mission.reject" Slot.VAlign="Center"/>
-                                        <Button Text="Approve" Style="Primary" OnClicked="remote.mission.approve" Slot.VAlign="Center"/>
+                                        <Button Text="Send back" Class="danger" OnClicked="remote.mission.reject" Tooltip="Reject: the flight stops here" Slot.VAlign="Center"/>
+                                        <Button Text="Approve" Style="Primary" OnClicked="remote.mission.approve" Tooltip="Approve: the flight continues" Slot.VAlign="Center"/>
                                     </HBox>
                                 </Border>
-                                <Label Name="remote.mission.state" Class="muted" TextSize="12" Wrap="true"/>
+                                <HBox Spacing="8" Slot.Padding="0,12,0,0">
+                                    <Label Text="FLIGHT" Class="section" Font="monospace" Slot.VAlign="Center"/>
+                                    <Label Name="remote.mission.state" Class="muted" TextSize="12" Slot.Fill="1" Slot.VAlign="Center"/>
+                                </HBox>
                                 <ScrollBox Slot.Fill="1" KeyboardScroll="true" AccessibleName="Mission steps">
                                     <VBox Name="remote.mission.steps" Spacing="8" Slot.Padding="0,0,8,0"/>
                                 </ScrollBox>

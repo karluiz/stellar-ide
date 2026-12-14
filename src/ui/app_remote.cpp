@@ -2,6 +2,7 @@
 // The server side is core/remote.cpp; this file only connects, draws and sends.
 #include "app.hpp"
 
+#include "controls.hpp"
 #include "tailscale.hpp"
 #include "wake.hpp"
 
@@ -15,6 +16,14 @@ using json = nlohmann::json;
 
 std::string harness_key_at(int index) { return index == 1 ? "kimi" : index == 2 ? "copilot" : "claude"; }
 std::string mode_key_at(int index) { return index == 1 ? "ask" : index == 2 ? "review" : "build"; }
+
+// Compact age for list rows: "now", "5m", "3h", "2d".
+std::string age_of(std::int64_t timestamp) {
+    if (timestamp <= 0) return "";
+    const auto seconds = std::max<std::int64_t>(0, static_cast<std::int64_t>(std::time(nullptr)) - timestamp);
+    return seconds < 60 ? "now" : seconds < 3600 ? std::to_string(seconds / 60) + "m"
+         : seconds < 86400 ? std::to_string(seconds / 3600) + "h" : std::to_string(seconds / 86400) + "d";
+}
 
 std::string written(const char* text) {
     std::string value = text ? text : "";
@@ -177,7 +186,7 @@ void App::remote_connect() {
     remote_calls_.clear();
     remote_calls_[remote_client_.call("hello")] = "hello";
     remote_calls_[remote_client_.call("threads.list")] = "threads.first";
-    remote_calls_[remote_client_.call("missions.list")] = "missions";
+    remote_calls_[remote_client_.call("missions.list")] = "missions.first";
     refresh_remote();
 }
 
@@ -225,11 +234,11 @@ void App::remote_render_threads() {
     Rlabel_set_text(id("remote.threads.empty"), "No chats on this server yet · write one below");
     for (std::size_t i = 0; i < remote_threads_.size(); ++i) {
         const auto& thread = remote_threads_[i];
-        auto title = thread.value("title", "Chat");
-        if (thread.value("running", false)) title = "● " + title;
-        auto row = Rwidget_add_child(rows, Rbutton_create(title.c_str()));
-        Rbutton_set_style(row, R_BUTTON_FLAT);
-        Rwidget_set_tooltip(row, (thread.value("harness", "") + " · " + std::to_string(thread.value("messages", 0)) + " messages").c_str());
+        const auto id_text = thread.value("id", "");
+        const auto detail = thread.value("running", false) ? std::string("running")
+                          : thread.value("failed", false) ? std::string("failed") : age_of(thread.value("updated_at", std::int64_t{0}));
+        const bool selected = active_view(id("remote.pages")) == 0 && id_text == remote_thread_id_;
+        auto row = Rwidget_add_child(rows, controls::list_row(window_, thread.value("title", "Chat"), detail, selected));
         Rwidget_set_user_handle(row, reinterpret_cast<void*>(i));
         Rbutton_set_clicked_callback(row, [](Rid button, void* user) {
             auto& app = *static_cast<App*>(user);
@@ -242,6 +251,8 @@ void App::remote_render_threads() {
 void App::remote_open_thread(const std::string& thread_id) {
     set_active_view(id("remote.pages"), 0);
     remote_thread_id_ = thread_id;
+    remote_render_threads();
+    if (!remote_missions_.is_null()) remote_render_missions();  // only to move the selection
     remote_calls_[remote_client_.call("threads.get", {{"id", thread_id}})] = "thread";
 }
 
@@ -290,13 +301,19 @@ void App::pump_remote() {
                 for (const auto& thread : message.result) remote_threads_.push_back(thread);
                 remote_render_threads();
                 // Right after connecting, the most recent chat opens, as Chat opens where you left off.
-                if (purpose == "threads.first" && remote_thread_id_.empty() && !remote_threads_.empty()) {
+                if (purpose == "threads.first" && remote_thread_id_.empty() && remote_mission_path_.empty() && !remote_threads_.empty()) {
                     remote_open_thread(remote_threads_.front().value("id", ""));
                 }
             } else if (purpose == "thread" && message.result.value("id", "") == remote_thread_id_) {
                 remote_render_thread(message.result);
-            } else if (purpose == "missions") {
+            } else if (purpose == "missions" || purpose == "missions.first") {
                 remote_missions_ = message.result;
+                // Right after connecting, a run waiting at its gate is what needs you: it opens first.
+                const auto active = remote_missions_.value("active", json());
+                if (purpose == "missions.first" && active.is_object() && !active["approval"].is_null()) {
+                    remote_open_mission(active.value("workflow_path", ""));
+                    remote_render_threads();
+                }
                 remote_render_missions();
             } else if (purpose == "start") {
                 remote_thread_id_ = message.result.value("thread_id", remote_thread_id_);
@@ -347,27 +364,33 @@ void App::remote_render_missions() {
     Rlabel_set_text(id("remote.missions.empty"), "No missions on this server yet");
     const auto active = remote_missions_.value("active", json());
     for (const auto& workflow : workflows) {
-        auto title = workflow.value("name", "Mission");
-        if (workflow.value("busy", false)) title = "● " + title;
-        else if (!workflow.value("recurrence", "").empty()) title += "  ·  scheduled";
-        auto row = Rwidget_add_child(rows, Rbutton_create(title.c_str()));
-        Rbutton_set_style(row, R_BUTTON_FLAT);
+        const auto path = workflow.value("path", "");
+        const auto detail = workflow.value("busy", false) ? std::string("flying")
+                          : !workflow.value("recurrence", "").empty() ? std::string("scheduled") : std::string();
+        const bool selected = active_view(id("remote.pages")) == 1 && path == remote_mission_path_;
+        auto row = Rwidget_add_child(rows, controls::list_row(window_, workflow.value("name", "Mission"), detail, selected));
         Rwidget_set_tooltip(row, workflow.value("description", "").c_str());
-        Rwidget_set_name(row, ("remote.mission:" + workflow.value("path", "")).c_str());
+        Rwidget_set_name(row, ("remote.mission:" + path).c_str());
         Rbutton_set_clicked_callback(row, [](Rid button, void* user) {
+            auto& app = *static_cast<App*>(user);
             const std::string name = Rwidget_get_name(button);
-            static_cast<App*>(user)->remote_open_mission(name.substr(name.find(':') + 1));
+            app.remote_open_mission(name.substr(name.find(':') + 1));
+            app.remote_render_missions();
+            app.remote_render_threads();
         }, this);
     }
     const auto scheduler = remote_missions_.value("scheduler", json::object());
     Rlabel_set_text(id("remote.scheduler"), scheduler.value("here", false)
         ? "This server fires the scheduled missions, even while no device is connected."
         : ("Scheduled missions are fired by " + scheduler.value("holder", std::string("another Stellar")) + ".").c_str());
-    // A run waiting at its gate is what needs you: open it.
-    if (active.is_object() && !active["approval"].is_null() && remote_mission_path_.empty()) {
-        remote_mission_path_ = active.value("workflow_path", "");
+    // A run waiting at its gate is what needs you: it opens, unless you are reading a chat.
+    if (active.is_object() && !active["approval"].is_null() && remote_mission_path_.empty() && remote_thread_id_.empty()) {
+        remote_open_mission(active.value("workflow_path", ""));
+        remote_render_missions();  // again, to mark its row
+        return;
     }
-    if (!remote_mission_path_.empty()) remote_open_mission(remote_mission_path_);
+    // The mission on screen follows the server; a chat on screen stays.
+    if (active_view(id("remote.pages")) == 1 && !remote_mission_path_.empty()) remote_open_mission(remote_mission_path_);
 }
 
 void App::remote_open_mission(const std::string& path) {
@@ -407,19 +430,54 @@ void App::remote_open_mission(const std::string& path) {
     const auto steps = id("remote.mission.steps");
     Rwidget_clear_children(steps);
     if (!run.is_object()) return;
+    const auto content = Rwindow_get_content(window_);
+    const auto tone = [&](Rid label, RColorRole role) {
+        float c[4];
+        Rwidget_get_color(content, role, &c[0], &c[1], &c[2], &c[3]);
+        Rlabel_set_color(label, c[0], c[1], c[2], c[3]);
+    };
     for (const auto& step : run.value("steps", json::array())) {
-        auto line = step.value("id", "") + " · " + step.value("status", "");
-        if (step.value("type", "") == "agent") line += " · " + step.value("agent", "");
-        auto heading = Rwidget_add_child(steps, Rlabel_create(line.c_str()));
-        Rlabel_set_text_size(heading, 12);
-        Rwidget_set_class(heading, step.value("status", "") == "failed" ? "danger" : "section");
-        const auto text = step.value("error", "").empty() ? step.value("output", "") : step.value("error", "");
-        if (!text.empty()) {
-            auto body = Rwidget_add_child(steps, Rlabel_create(text.c_str()));
-            Rlabel_set_text_size(body, 13);
-            Rlabel_set_wrap(body, R_TRUE);
-            Rlabel_set_markdown(body, R_TRUE);
-        }
+        const auto status = step.value("status", "");
+        // One card per step: a status dot, the step and who runs it, the status, then what it said.
+        auto card = Rwidget_add_child(steps, Rwidget_create(R_WIDGET_BORDER));
+        Rwidget_set_class(card, "section-header");
+        Rborder_set_padding(card, 12, 10, 12, 10);
+        Rwidget_set_metric(card, R_METRIC_CORNER_RADIUS, 10.0f);
+        auto box = Rwidget_add_child(card, Rwidget_create(R_WIDGET_VBOX));
+        Rpanel_set_spacing(box, 4);
+        auto line = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(line, 8);
+        auto dot = Rwidget_add_child(line, Rlabel_create("\xE2\x97\x8F"));
+        Rlabel_set_text_size(dot, 10);
+        Rslot_set_valign(dot, R_VALIGN_CENTER);
+        if (status == "failed" || status == "stopped") tone(dot, R_COLOR_DANGER);
+        else if (status == "running" || status == "waiting") tone(dot, R_COLOR_ACCENT);
+        else if (status == "succeeded") tone(dot, R_COLOR_SUCCESS);
+        else Rwidget_set_class(dot, "muted");
+        auto name = Rwidget_add_child(line, Rlabel_create(step.value("id", "").c_str()));
+        Rlabel_set_text_size(name, 13);
+        Rslot_set_valign(name, R_VALIGN_CENTER);
+        const auto who = step.value("type", "") == "approval" ? std::string("human gate") : step.value("agent", "");
+        auto agent = Rwidget_add_child(line, Rlabel_create(who.c_str()));
+        Rlabel_set_text_size(agent, 11);
+        Rwidget_set_class(agent, "muted");
+        Rslot_set_fill(agent, 1);
+        Rslot_set_valign(agent, R_VALIGN_CENTER);
+        auto state = Rwidget_add_child(line, Rlabel_create(status.c_str()));
+        Rlabel_set_text_size(state, 11);
+        Rwidget_set_class(state, "muted");
+        if (status == "failed") set_label_danger(state, true);
+        Rslot_set_valign(state, R_VALIGN_CENTER);
+        auto text = step.value("error", "").empty() ? step.value("output", "") : step.value("error", "");
+        split_team_note(text);  // the team note is for the chat, not the flight
+        while (!text.empty() && (text.back() == '\n' || text.back() == ' ')) text.pop_back();
+        if (text.empty()) continue;
+        if (text.size() > 320) text = text.substr(0, 320) + "…";
+        auto body = Rwidget_add_child(box, Rlabel_create(text.c_str()));
+        Rlabel_set_text_size(body, 13);
+        Rlabel_set_wrap(body, R_TRUE);
+        Rlabel_set_markdown(body, R_TRUE);
+        Rslot_set_padding(body, 18, 0, 0, 0);  // under the step name, past the dot
     }
 }
 
