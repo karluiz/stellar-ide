@@ -1,6 +1,8 @@
 #include "app.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cstdio>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -117,6 +119,8 @@ void App::load_endurance() {
 
     const auto graph = id("endurance.graph");
     Rnode_graph_set_type_color(graph, "context", 0.56f, 0.84f, 0.91f);
+    // The flight plan: stars in place of the grid; steps are waypoints, dependencies are legs.
+    Rnode_graph_set_starfield(graph, R_TRUE);
     Rnode_graph_set_selection_callback(graph, [](Rid, int node, void* user) {
         auto& app = *static_cast<App*>(user);
         app.endurance_focus_node_ = node;
@@ -299,6 +303,7 @@ void App::rebuild_endurance_graph() {
     endurance_nodes_.clear();
     endurance_inputs_.clear();
     endurance_outputs_.clear();
+    endurance_legs_.clear();
     Rnode_graph_set_read_only(graph, endurance_.busy());
     Rnode_graph_set_flow_visible(graph, endurance_.busy());
     float center_x = 0.0f, center_y = 0.0f, center_width = 0.0f, center_height = 0.0f;
@@ -314,13 +319,30 @@ void App::rebuild_endurance_graph() {
         const int node = Rnode_graph_add_node(graph, step.id.c_str(), display_x, display_y);
         endurance_nodes_[step.id] = node;
         Rnode_graph_set_node_name(graph, node, step.id.c_str());
+        Rnode_graph_set_node_form(graph, node, R_NODE_FORM_WAYPOINT);
+        Rnode_graph_set_node_shown(graph, node);
+        // Under the ring: the step's name, who flies it, and its state in plain words.
         auto content = Rwidget_create(R_WIDGET_VBOX);
-        Rpanel_set_spacing(content, 4);
-        auto context = Rwidget_add_child(content, Rlabel_create((step.type == "approval" ? "Human gate" : step.agent + " · " + step.mode).c_str()));
+        Rpanel_set_spacing(content, 2);
+        Rwidget_set_hit_testable(content, R_FALSE);
+        auto name = Rwidget_add_child(content, Rlabel_create(step.id.c_str()));
+        Rlabel_set_text_size(name, 13);
+        auto context = Rwidget_add_child(content, Rlabel_create((step.type == "approval" ? "human gate" : step.agent + " · " + step.mode).c_str()));
         Rlabel_set_text_size(context, 10);
-        auto status = Rwidget_add_child(content, Rlabel_create("Ready"));
+        Rwidget_set_class(context, "muted");
+        auto status = Rwidget_add_child(content, Rlabel_create("Ahead"));
         Rlabel_set_text_size(status, 10);
+        Rwidget_set_class(status, "data");
+        for (const auto label : {name, context, status}) {
+            Rslot_set_halign(label, R_HALIGN_CENTER);
+            Rwidget_set_hit_testable(label, R_FALSE);
+        }
         Rnode_graph_set_node_content(graph, node, content);
+        if (step.type == "agent") {
+            const auto agent = std::find_if(agents_.begin(), agents_.end(), [&](const auto& candidate) { return candidate.name == step.agent; });
+            const auto sign = agent == agents_.end() ? R_INVALID_ID : agent_kind_icon(agent->orchestrator, agent->category);
+            if (Rtexture_is_valid(sign)) Rnode_graph_set_node_icon(graph, node, sign);
+        }
         const int input = Rnode_graph_add_input(graph, node, "needs", "context");
         const int output = Rnode_graph_add_output(graph, node, "output", "context");
         Rnode_graph_set_pin_multiple(graph, input, R_TRUE);
@@ -328,7 +350,13 @@ void App::rebuild_endurance_graph() {
         endurance_outputs_[step.id] = output;
     }
     for (const auto& step : workflow->steps) {
-        for (const auto& need : step.needs) Rnode_graph_connect(graph, endurance_outputs_[need], endurance_inputs_[step.id]);
+        for (const auto& need : step.needs) {
+            const int link = Rnode_graph_connect(graph, endurance_outputs_[need], endurance_inputs_[step.id]);
+            if (link > 0) {
+                Rnode_graph_set_link_shown(graph, link);
+                endurance_legs_.push_back({need, step.id, link});
+            }
+        }
     }
     const int builds = static_cast<int>(std::count_if(workflow->steps.begin(), workflow->steps.end(), [](const auto& step) { return step.mode == "build"; }));
     const int agents = static_cast<int>(std::count_if(workflow->steps.begin(), workflow->steps.end(), [](const auto& step) { return step.type == "agent"; }));
@@ -365,38 +393,193 @@ void App::fit_endurance_graph() {
     Rnode_graph_set_view(graph, (min_x + max_x) * 0.5f, (min_y + max_y) * 0.5f, zoom);
 }
 
+namespace {
+
+std::string clock_text(std::int64_t seconds) {
+    if (seconds < 0) seconds = 0;
+    char text[32];
+    if (seconds >= 3600) std::snprintf(text, sizeof(text), "%lld:%02lld:%02lld", static_cast<long long>(seconds / 3600), static_cast<long long>(seconds / 60 % 60), static_cast<long long>(seconds % 60));
+    else std::snprintf(text, sizeof(text), "%02lld:%02lld", static_cast<long long>(seconds / 60), static_cast<long long>(seconds % 60));
+    return text;
+}
+
+} // namespace
+
+// The flight plan's states. A step is a waypoint: dashed while it is ahead, a moon going round it while it
+// runs, filled once it has landed, a docking ring (amber) at a gate that needs you, broken when the signal
+// is lost. A leg is dashed until its first end has landed, then solid; the leg into the running step flows.
 void App::refresh_endurance_node_states() {
     const auto graph = id("endurance.graph");
     if (!Rwidget_is_valid(graph)) return;
     Rnode_graph_set_read_only(graph, endurance_.busy());
-    Rnode_graph_set_flow_visible(graph, endurance_.busy());
+    Rnode_graph_set_flow_visible(graph, R_FALSE);
     const auto* run = endurance_.active_run();
-    // Idle step headers are a raised surface, so five steps do not compete with "Run workflow"; the accent marks
-    // the running step, Success and Danger a finished one.
-    const auto header = [&](int node, RColorRole role) {
-        float color[4];
-        Rwidget_get_color(graph, role, &color[0], &color[1], &color[2], &color[3]);
-        Rnode_graph_set_node_color(graph, node, color[0], color[1], color[2]);
-        if (role == R_COLOR_ACCENT) Rnode_graph_set_node_active_color(graph, node, color[0], color[1], color[2]);
+    const auto* workflow = current_endurance_workflow();
+    if (run && workflow && run->workflow_path != workflow->path.generic_string()) run = nullptr;
+    const auto color = [&](RColorRole role) {
+        std::array<float, 4> value{};
+        Rwidget_get_color(graph, role, &value[0], &value[1], &value[2], &value[3]);
+        return value;
     };
+    const auto accent = color(R_COLOR_ACCENT), warning = color(R_COLOR_WARNING), danger = color(R_COLOR_DANGER), dim = color(R_COLOR_TEXT_PLACEHOLDER);
+    const auto now = endurance_now();
+    std::map<std::string, std::string> states;
     for (const auto& [step_id, node] : endurance_nodes_) {
-        std::string status = "Ready";
-        bool active = false;
+        const EnduranceStepResult* result = nullptr;
         if (run) {
-            const auto found = run->steps.find(step_id);
-            if (found != run->steps.end()) {
-                status = found->second.status;
-                active = status == "running";
-            }
+            if (const auto found = run->steps.find(step_id); found != run->steps.end()) result = &found->second;
         }
-        Rnode_graph_set_node_active(graph, node, active);
-        header(node, active ? R_COLOR_ACCENT : status == "failed" ? R_COLOR_DANGER : status == "succeeded" ? R_COLOR_SUCCESS : R_COLOR_CONTROL_HOVERED);
-        Rnode_graph_set_node_badge(graph, node, active ? "run" : status == "failed" ? "!" : status == "succeeded" ? "done" : status == "waiting" ? "gate" : "");
+        const std::string status = result ? result->status : "ready";
+        states[step_id] = status;
+        const bool gate = workflow && std::any_of(workflow->steps.begin(), workflow->steps.end(), [&](const auto& step) { return step.id == step_id && step.type == "approval"; });
+        std::array<float, 4> tone = dim;
+        RNodeRing ring = R_NODE_RING_DASHED;
+        bool filled = false;
+        std::string text = run ? "Ahead" : (gate ? "Gate" : "Ready");
+        if (status == "running") {
+            tone = accent; ring = R_NODE_RING_SOLID;
+            text = "Running \xC2\xB7 " + clock_text(now - result->started_at);
+        } else if (status == "succeeded") {
+            tone = accent; ring = R_NODE_RING_SOLID; filled = true;
+            text = result->started_at > 0 && result->finished_at >= result->started_at ? "Landed \xC2\xB7 " + clock_text(result->finished_at - result->started_at) : "Landed";
+            if (gate) text = "Cleared";
+        } else if (status == "waiting") {
+            tone = warning; ring = R_NODE_RING_SPLIT;
+            text = "\xE2\x97\x8F Docking \xC2\xB7 needs you";
+        } else if (status == "failed") {
+            tone = danger; ring = R_NODE_RING_BROKEN;
+            text = "Lost signal";
+        } else if (status == "stopped" || status == "blocked" || status == "skipped") {
+            text = status == "stopped" ? "Stopped" : "Held back";
+        } else if (gate) {
+            ring = R_NODE_RING_SPLIT;
+        }
+        Rnode_graph_set_node_color(graph, node, tone[0], tone[1], tone[2]);
+        Rnode_graph_set_node_ring(graph, node, ring, filled);
+        Rnode_graph_set_node_active(graph, node, status == "running");
+        Rnode_graph_set_node_badge(graph, node, "");
         const auto content = Rnode_graph_get_node_content(graph, node);
-        if (Rwidget_is_valid(content) && Rwidget_get_child_count(content) > 1) {
-            Rlabel_set_text(Rwidget_get_child(content, 1), status.c_str());
+        if (Rwidget_is_valid(content) && Rwidget_get_child_count(content) > 2) {
+            const auto label = Rwidget_get_child(content, 2);
+            Rlabel_set_text(label, text.c_str());
+            Rlabel_set_color(label, tone[0], tone[1], tone[2], 1.0f);
         }
     }
+    for (const auto& leg : endurance_legs_) {
+        const auto& from = states[leg.from];
+        const auto& to = states[leg.to];
+        const bool flown = from == "succeeded";
+        if (flown) Rnode_graph_set_link_color(graph, leg.link, accent[0], accent[1], accent[2], 1.0f);
+        else Rnode_graph_set_link_color(graph, leg.link, dim[0], dim[1], dim[2], 0.7f);
+        Rnode_graph_set_link_dashed(graph, leg.link, flown ? 0.0f : 5.0f, flown ? 0.0f : 7.0f);
+        Rnode_graph_set_link_flow(graph, leg.link, flown && to == "running");
+    }
+    // The selected step, if it is a gate the flight is docked at: what was carried in, and Approve / Send back.
+    bool docked = false;
+    if (run && workflow && endurance_step_index_ >= 0 && endurance_step_index_ < static_cast<int>(workflow->steps.size())) {
+        const auto& step = workflow->steps[endurance_step_index_];
+        docked = states[step.id] == "waiting";
+        if (docked) {
+            std::string carried;
+            for (const auto& need : step.needs) {
+                const auto found = run->steps.find(need);
+                std::string output = found == run->steps.end() ? "" : found->second.output;
+                if (const auto newline = output.find('\n'); newline != std::string::npos) output.erase(newline);
+                if (output.size() > 120) output = output.substr(0, 117) + "\xE2\x80\xA6";
+                carried += (carried.empty() ? "" : "\n") + need + (output.empty() ? "" : " \xC2\xB7 " + output);
+            }
+            Rlabel_set_text(id("endurance.step.docking.carried"), carried.empty() ? "Nothing carried in" : ("Carried in\n" + carried).c_str());
+        }
+    }
+    Rwidget_set_visibility(id("endurance.step.docking"), docked ? R_VISIBLE : R_COLLAPSED);
+    if (docked) Rlabel_set_color(id("endurance.step.docking.title"), warning[0], warning[1], warning[2], 1.0f);
+    refresh_endurance_clock();
+}
+
+// The mission clock: the time flown and, under the canvas, each leg's time as a bar (landed, docked, in
+// flight; the steps ahead dashed). Hidden until the workflow on screen has a run.
+void App::refresh_endurance_clock() {
+    const auto* run = endurance_.active_run();
+    const auto* workflow = current_endurance_workflow();
+    if (run && workflow && run->workflow_path != workflow->path.generic_string()) run = nullptr;
+    const auto strip = id("endurance.clock");
+    const auto legs = id("endurance.clock.legs");
+    if (!run || !workflow) {
+        Rwidget_set_visibility(strip, R_COLLAPSED);
+        Rwidget_set_visibility(id("endurance.clock.time"), R_COLLAPSED);
+        return;
+    }
+    const auto now = endurance_now();
+    const bool live = run->status == "running" || run->status == "waiting";
+    const auto end = live ? now : (run->finished_at > 0 ? run->finished_at : run->updated_at);
+    Rlabel_set_text(id("endurance.clock.time"), ("T+" + clock_text(end - run->created_at)).c_str());
+    Rwidget_set_visibility(id("endurance.clock.time"), R_VISIBLE);
+    Rwidget_set_visibility(strip, R_VISIBLE);
+    int landed = 0;
+    for (const auto& [step_id, result] : run->steps) landed += result.status == "succeeded" ? 1 : 0;
+    Rlabel_set_text(id("endurance.clock.figures"), ("flown " + clock_text(end - run->created_at) + " \xC2\xB7 " + std::to_string(landed) + " of " +
+        std::to_string(workflow->steps.size()) + " landed").c_str());
+    while (Rwidget_get_child_count(legs) > 0) Rwidget_destroy(Rwidget_get_child(legs, 0));
+    float x = 0.0f, y = 0.0f, width = 0.0f, height = 0.0f;
+    Rwidget_get_rect(legs, &x, &y, &width, &height);
+    if (width < 200.0f) width = 800.0f;
+    std::vector<std::pair<const EnduranceStep*, std::int64_t>> spans;
+    std::int64_t total = 0;
+    for (const auto& step : workflow->steps) {
+        const auto found = run->steps.find(step.id);
+        std::int64_t seconds = 60;
+        if (found != run->steps.end() && found->second.started_at > 0) {
+            seconds = (found->second.finished_at >= found->second.started_at ? found->second.finished_at : now) - found->second.started_at;
+        }
+        // (bars keep a readable width; their text says the real time)
+        spans.push_back({&step, seconds});
+        total += std::max<std::int64_t>(seconds, 20);
+    }
+    const auto color = [&](RColorRole role) {
+        std::array<float, 4> value{};
+        Rwidget_get_color(legs, role, &value[0], &value[1], &value[2], &value[3]);
+        return value;
+    };
+    const auto accent = color(R_COLOR_ACCENT), warning = color(R_COLOR_WARNING), danger = color(R_COLOR_DANGER), line = color(R_COLOR_BORDER);
+    const float available = width - 4.0f * static_cast<float>(spans.size());
+    for (const auto& [step, seconds] : spans) {
+        const auto found = run->steps.find(step->id);
+        const std::string status = found == run->steps.end() ? "ready" : found->second.status;
+        const bool started = found != run->steps.end() && found->second.started_at > 0;
+        auto bar = Rwidget_add_child(legs, Rwidget_create(R_WIDGET_BORDER));
+        Rwidget_set_size(bar, std::max(64.0f, available * static_cast<float>(std::max<std::int64_t>(seconds, 20)) / static_cast<float>(std::max<std::int64_t>(total, 1))), 22.0f);
+        Rborder_set_corner_radius(bar, 4.0f, 4.0f, 4.0f, 4.0f);
+        Rborder_set_padding(bar, 8.0f, 0.0f, 8.0f, 0.0f);
+        const auto tone = status == "waiting" ? warning : status == "failed" ? danger : accent;
+        std::string text = step->id;
+        if (status == "succeeded" || status == "running" || status == "failed") {
+            Rborder_set_background(bar, tone[0], tone[1], tone[2], status == "running" ? 0.28f : 0.16f);
+            text += " " + clock_text(seconds);
+        } else if (status == "waiting") {
+            Rborder_set_background(bar, tone[0], tone[1], tone[2], 0.18f);
+            text += " \xC2\xB7 docked";
+        } else {
+            Rborder_set_outline(bar, 1.0f, line[0], line[1], line[2], line[3]);
+            if (!started) text += " \xC2\xB7 ahead";
+        }
+        auto label = Rwidget_add_child(bar, Rlabel_create(text.c_str()));
+        Rlabel_set_text_size(label, 10);
+        Rlabel_set_ellipsis(label, R_TRUE);
+        Rslot_set_valign(label, R_VALIGN_CENTER);
+        if (status == "ready" || status == "blocked" || status == "stopped") Rwidget_set_class(label, "muted");
+        else Rlabel_set_color(label, tone[0], tone[1], tone[2], 1.0f);
+    }
+    // The chatter line under the canvas says where the flight is.
+    std::string chatter;
+    for (const auto& step : workflow->steps) {
+        const auto found = run->steps.find(step.id);
+        if (found == run->steps.end()) continue;
+        if (found->second.status == "waiting") chatter = "Holding orbit at " + step.id + " \xC2\xB7 approve it to continue the flight";
+        else if (found->second.status == "running" && chatter.empty()) chatter = "In flight \xC2\xB7 " + step.id + " (" + step.agent + ")";
+        else if (found->second.status == "failed") chatter = "Lost signal at " + step.id + " \xC2\xB7 open it to see why";
+    }
+    if (chatter.empty()) chatter = run->status == "succeeded" ? "Every waypoint landed" : run->status == "stopped" ? "The flight was stopped" : "Preparing the flight";
+    Rlabel_set_text(id("endurance.canvas.status"), chatter.c_str());
 }
 
 void App::select_endurance_step(const std::string& id) {
@@ -440,6 +623,7 @@ void App::select_endurance_step(int index) {
         Rwidget_set_enabled(id(control), !endurance_.busy());
     }
     endurance_loading_ = false;
+    refresh_endurance_node_states();
 }
 
 void App::update_endurance_step() {
@@ -630,7 +814,8 @@ void App::start_endurance_run() {
         return;
     }
     endurance_run_index_ = 0;
-    set_active_view(id("endurance.views"), 2);
+    // The flight plan shows the run as it flies; Runs keeps its log.
+    set_active_view(id("endurance.views"), 0);
     refresh_endurance_runs();
     set_status("Endurance started · " + workflow->name);
 }
@@ -767,6 +952,14 @@ void App::pump_endurance() {
         validate_endurance_yaml(true);
     }
     endurance_.tick(endurance_workflows_);
+    // A flight in progress: its clocks move once a second.
+    if (const auto* run = endurance_.active_run(); run && (run->status == "running" || run->status == "waiting")) {
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= endurance_clock_at_) {
+            endurance_clock_at_ = now + std::chrono::seconds(1);
+            refresh_endurance_node_states();
+        }
+    }
 }
 
 } // namespace stellar

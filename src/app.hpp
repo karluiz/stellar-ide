@@ -316,6 +316,11 @@ private:
     // The step last clicked, kept in sight when the inspector opens over the canvas, and the
     // short glide that brings it out from under the drawer.
     int endurance_focus_node_ = -1;
+    // The legs of the flight plan: from step, to step, and the graph's link between them.
+    struct EnduranceLeg { std::string from, to; int link = 0; };
+    std::vector<EnduranceLeg> endurance_legs_;
+    std::chrono::steady_clock::time_point endurance_clock_at_{};
+    void refresh_endurance_clock();
     float endurance_glide_from_ = 0.0f, endurance_glide_to_ = 0.0f;
     std::chrono::steady_clock::time_point endurance_glide_start_{};
     // The sidebar divider is dragged by the app so its limits apply on the same frame (see window_event).

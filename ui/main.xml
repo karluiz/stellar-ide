@@ -289,6 +289,7 @@
                                         <Label Name="endurance.title" Text="Ship with confidence" TextSize="17"/>
                                         <Label Name="endurance.save" Text="Saved to endurance/mission-1.yaml" Class="muted" TextSize="11" Wrap="true"/>
                                     </VBox>
+                                    <Label Name="endurance.clock.time" Text="T+00:00" Class="data" TextSize="13" Visibility="Collapsed" Slot.VAlign="Center" Slot.Padding="0,0,8,0" Tooltip="Mission clock: time since this run launched"/>
                                     <Button Name="endurance.recurrence.toggle" Text="Schedule" OnClicked="endurance.recurrence.toggle" Slot.VAlign="Center"/>
                                     <Button Text="Validate" OnClicked="endurance.validate" Slot.VAlign="Center"/>
                                     <Button Name="endurance.run" Text="Run workflow" Style="Primary" OnClicked="endurance.run" Slot.VAlign="Center"/>
@@ -326,7 +327,7 @@
                             </VBox>
                         </Border>
                         <TabView Name="endurance.views" Slot.Padding="16,0,16,0" Class="tabs" Slot.Fill="1" OnChanged="endurance.view">
-                            <VBox Slot.Title="Canvas">
+                            <VBox Slot.Title="Flight plan">
                                 <HBox Slot.Padding="0,12,0,12" Spacing="8">
                                     <Button Text="Add step" OnClicked="endurance.step.add"/>
                                     <Button Text="Fit" OnClicked="endurance.graph.fit"/>
@@ -334,6 +335,13 @@
                                     <Label Name="endurance.summary" Text="5 steps · 2 agents · 1 write step" Class="muted" TextSize="10" Slot.HAlign="Right" Slot.VAlign="Center"/>
                                 </HBox>
                                 <NodeGraph Name="endurance.graph" Slot.Fill="1" MinHeight="320" Metric.CornerRadius="14" ReadOnly="false" AccessibleName="Endurance workflow canvas" AccessibleDescription="Agent and approval steps. Select a node to edit it; drag output to input to add dependencies. Delete removes the selected step."/>
+                                <VBox Name="endurance.clock" Spacing="6" Slot.Padding="0,10,0,0" Visibility="Collapsed">
+                                    <HBox>
+                                        <Label Text="Mission clock" Class="muted" TextSize="11" Slot.Fill="1"/>
+                                        <Label Name="endurance.clock.figures" Text="" Class="data" TextSize="11"/>
+                                    </HBox>
+                                    <HBox Name="endurance.clock.legs" Spacing="4" Height="22"/>
+                                </VBox>
                                 <Label Name="endurance.canvas.status" Text="Select a step to inspect it, or connect outputs to downstream inputs." Class="muted" TextSize="11" Wrap="true" Slot.Padding="4,8,4,16"/>
                             </VBox>
                             <VBox Slot.Title="YAML">
@@ -1251,6 +1259,15 @@
                     </VBox>
                     <ScrollBox Slot.Title="Step">
                         <VBox Slot.Padding="16,0,16,16" Spacing="12">
+                            <Border Name="endurance.step.docking" Class="proposal" Padding="14,12" BorderWidth="1" Visibility="Collapsed" Appear="Fade">
+                                <VBox Spacing="8">
+                                    <Label Name="endurance.step.docking.title" Text="DOCKING · NEEDS YOU" Class="data" TextSize="10"/>
+                                    <Label Text="The flight waits here for you before anything after it runs." Class="muted" TextSize="11" Wrap="true"/>
+                                    <Label Name="endurance.step.docking.carried" Text="" TextSize="12" Wrap="true"/>
+                                    <Button Text="Approve · continue the flight" Style="Primary" OnClicked="endurance.approval.accept" MinHeight="36"/>
+                                    <Button Text="Send back" OnClicked="endurance.approval.reject" MinHeight="36" Tooltip="Reject: the run stops here"/>
+                                </VBox>
+                            </Border>
                             <VBox Spacing="4">
                                 <Label Name="endurance.step.title" Text="Select a step" TextSize="16"/>
                                 <Label Name="endurance.step.description" Text="Choose a node on the Endurance canvas to edit its execution contract." Class="muted" TextSize="11" Wrap="true"/>

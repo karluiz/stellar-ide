@@ -4,6 +4,12 @@ What is done, what is next. Newest first in each section.
 
 ## Done
 
+- **2026-12-13 · Workflows as a flight plan.** Steps are waypoints on a starfield (dashed ahead,
+  a moon circling the one in flight, filled once landed, a docking ring at a gate that needs you,
+  broken on lost signal); legs turn solid once flown and pulse into the running step. A mission
+  clock and chatter line sit under the canvas, `T+` in the header, and a docked gate opens Approve /
+  Send back in the step drawer. Raven's NodeGraph gained waypoint nodes, dashed and flowing links
+  and a starfield in our fork.
 - **2026-12-13 · GitHub Copilot harness.** A third harness beside Claude Code and Kimi Code,
   driven over ACP (`copilot --acp --stdio`, a preview on GitHub's side): chat, Compare, Endurance
   steps (`harness: copilot`), the knowledge curator and `--harness copilot`. Read-only modes deny
