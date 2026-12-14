@@ -1120,6 +1120,9 @@ private:
     void remote_open_thread(const std::string& id);
     void remote_render_thread(const nlohmann::json& thread);
     void remote_render_threads();
+    std::string remote_files_path_;       // the folder on the Files page
+    void remote_list_files(const std::string& path);
+    void remote_render_files(const nlohmann::json& entries);
     nlohmann::json remote_missions_;      // the server's last missions.list / missions.changed
     std::string remote_mission_path_;     // the mission on screen
     void remote_render_missions();

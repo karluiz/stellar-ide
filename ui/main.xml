@@ -976,6 +976,10 @@
                                     <Label Name="remote.missions.empty" Text="Connect to see the server's missions" Class="muted" TextSize="12" Wrap="true" Slot.Padding="8,0,8,0"/>
                                     <VBox Name="remote.missions" Spacing="2"/>
                                     <Label Name="remote.scheduler" Class="muted" TextSize="11" Wrap="true" Slot.Padding="8,12,8,0"/>
+                                    <HBox Spacing="8" Slot.Padding="8,24,0,4">
+                                        <Label Text="FILES" Class="section" Font="monospace" Slot.Fill="1" Slot.VAlign="Center"/>
+                                        <Button Name="remote.files" Text="Browse" Style="Flat" Height="28" OnClicked="remote.files" Tooltip="Read the server's workspace files, read-only" Slot.VAlign="Center"/>
+                                    </HBox>
                                 </VBox>
                             </ScrollBox>
                             <Switcher Name="remote.pages" Slot.Fill="1">
@@ -1032,6 +1036,19 @@
                                 <ScrollBox Slot.Fill="1" KeyboardScroll="true" AccessibleName="Mission steps">
                                     <VBox Name="remote.mission.steps" Spacing="8" Slot.Padding="0,0,8,0"/>
                                 </ScrollBox>
+                            </VBox>
+                            <!-- The server's workspace files, read-only (files.list, files.read). -->
+                            <VBox Spacing="8">
+                                <HBox Spacing="8">
+                                    <Button Name="remote.files.up" Text="Up" Style="Flat" Height="28" OnClicked="remote.files.up" Tooltip="The folder above" Slot.VAlign="Center"/>
+                                    <Label Name="remote.files.path" Text="Workspace" TextSize="15" Slot.Fill="1" Slot.VAlign="Center"/>
+                                </HBox>
+                                <HBox Slot.Fill="1" Spacing="16">
+                                    <ScrollBox Width="280">
+                                        <VBox Name="remote.files.rows" Spacing="2"/>
+                                    </ScrollBox>
+                                    <TextEditor Name="remote.file.text" Font="monospace" ReadOnly="true" LineNumbers="true" Wrap="false" Slot.Fill="1" Placeholder="Pick a file to read it" AccessibleName="Remote file, read-only"/>
+                                </HBox>
                             </VBox>
                             </Switcher>
                         </HBox>

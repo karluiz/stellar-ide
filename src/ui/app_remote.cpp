@@ -99,6 +99,14 @@ bool App::remote_action(const std::string& name) {
     else if (name == "remote.mission.approve" || name == "remote.mission.reject") {
         remote_calls_[remote_client_.call("mission.approve", {{"approved", name == "remote.mission.approve"}})] = "mission";
     }
+    else if (name == "remote.files") {
+        set_active_view(id("remote.pages"), 2);
+        remote_list_files(remote_files_path_);
+    }
+    else if (name == "remote.files.up") {
+        const auto slash = remote_files_path_.rfind('/');
+        remote_list_files(slash == std::string::npos ? std::string() : remote_files_path_.substr(0, slash));
+    }
     else if (name == "remote.archive") {
         if (!remote_thread_id_.empty()) {
             remote_calls_[remote_client_.call("threads.archive", {{"id", remote_thread_id_}, {"archived", true}})] = "archive";
@@ -442,6 +450,13 @@ void App::pump_remote() {
                 }
             } else if (purpose == "thread" && message.result.value("id", "") == remote_thread_id_) {
                 remote_render_thread(message.result);
+            } else if (purpose.rfind("files:", 0) == 0) {
+                remote_files_path_ = purpose.substr(6);
+                remote_render_files(message.result);
+            } else if (purpose == "file") {
+                auto text = message.result.value("text", "");
+                if (message.result.value("truncated", false)) text += "\n\n… the first 256 KB of a larger file";
+                Rtext_editor_set_text(id("remote.file.text"), text.c_str());
             } else if (purpose == "archive") {
                 set_status("Archived on " + remote_server_name_);
                 remote_action("remote.new");
@@ -621,6 +636,35 @@ void App::remote_open_mission(const std::string& requested) {
         Rlabel_set_wrap(body, R_TRUE);
         Rlabel_set_markdown(body, R_TRUE);
         Rslot_set_padding(body, 18, 0, 0, 0);  // under the step name, past the dot
+    }
+}
+
+void App::remote_list_files(const std::string& path) {
+    if (!remote_client_.connected()) return;
+    remote_calls_[remote_client_.call("files.list", {{"path", path}})] = "files:" + path;
+}
+
+// The folder's entries as list rows, folders first; a folder opens, a file shows beside them.
+void App::remote_render_files(const json& entries) {
+    Rlabel_set_text(id("remote.files.path"), remote_files_path_.empty() ? "Workspace" : remote_files_path_.c_str());
+    Rwidget_set_enabled(id("remote.files.up"), !remote_files_path_.empty());
+    const auto rows = id("remote.files.rows");
+    Rwidget_clear_children(rows);
+    for (const auto& entry : entries) {
+        const bool dir = entry.value("dir", false);
+        const auto name = entry.value("name", "");
+        const auto size = entry.value("size", std::int64_t{0});
+        const auto detail = dir ? std::string() : size < 1024 ? std::to_string(size) + " B" : std::to_string(size / 1024) + " KB";
+        auto row = Rwidget_add_child(rows, controls::list_row(window_, (dir ? "▸ " : "") + name, detail, false));
+        const auto path = remote_files_path_.empty() ? name : remote_files_path_ + "/" + name;
+        Rwidget_set_name(row, ((dir ? "d:" : "f:") + path).c_str());
+        Rbutton_set_clicked_callback(row, [](Rid button, void* user) {
+            auto& app = *static_cast<App*>(user);
+            const std::string tag = Rwidget_get_name(button);
+            const auto path = tag.substr(2);
+            if (tag[0] == 'd') app.remote_list_files(path);
+            else app.remote_calls_[app.remote_client_.call("files.read", {{"path", path}})] = "file";
+        }, this);
     }
 }
 
