@@ -82,6 +82,8 @@ public:
     // Starts a turn; a new chat when `request.thread_id` is empty. `thread_id` receives the chat.
     bool start_turn(const TurnRequest& request, std::string& thread_id, std::string& error);
     bool stop_turn(const std::string& thread_id);
+    // Archives a chat (or brings it back): it leaves threads() but stays in the workspace.
+    bool archive(const std::string& thread_id, bool archived);
     bool running(const std::string& thread_id) const;
     std::vector<std::string> running_threads() const;
 

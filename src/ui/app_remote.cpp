@@ -79,6 +79,7 @@ bool App::remote_action(const std::string& name) {
         remote_stream_label_ = R_INVALID_ID;
         Rwidget_clear_children(id("remote.transcript"));
         Rlabel_set_text(id("remote.thread.title"), "New chat");
+        Rwidget_set_visibility(id("remote.archive"), R_COLLAPSED);
         set_active_view(id("remote.pages"), 0);
         remote_running_ = false;
         refresh_remote();
@@ -97,6 +98,11 @@ bool App::remote_action(const std::string& name) {
     else if (name == "remote.mission.stop") remote_calls_[remote_client_.call("mission.stop")] = "mission";
     else if (name == "remote.mission.approve" || name == "remote.mission.reject") {
         remote_calls_[remote_client_.call("mission.approve", {{"approved", name == "remote.mission.approve"}})] = "mission";
+    }
+    else if (name == "remote.archive") {
+        if (!remote_thread_id_.empty()) {
+            remote_calls_[remote_client_.call("threads.archive", {{"id", remote_thread_id_}, {"archived", true}})] = "archive";
+        }
     }
     else if (name == "share.toggle") toggle_share();
     else if (name == "share.copy" || name == "share.copy.web") {
@@ -292,6 +298,7 @@ void App::remote_render_thread(const json& thread) {
         remote_add_message(message.value("role", ""), message.value("text", ""), message.value("user", false));
     }
     remote_running_ = thread.value("running", false);
+    Rwidget_set_visibility(id("remote.archive"), R_VISIBLE);
     if (const auto error = thread.value("last_run_error", ""); !error.empty() && thread.value("failed", false)) {
         Rlabel_set_text(id("remote.state"), ("The last run failed · " + error).c_str());
     } else {
@@ -305,8 +312,16 @@ void App::remote_render_threads() {
     Rwidget_clear_children(rows);
     Rwidget_set_visibility(id("remote.threads.empty"), remote_threads_.empty() ? R_VISIBLE : R_COLLAPSED);
     Rlabel_set_text(id("remote.threads.empty"), "No chats on this server yet · write one below");
+    // The search filters by title, as the chat list's does.
+    std::string query = written(Rtext_input_get_text(id("remote.search")));
+    std::transform(query.begin(), query.end(), query.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     for (std::size_t i = 0; i < remote_threads_.size(); ++i) {
         const auto& thread = remote_threads_[i];
+        if (!query.empty()) {
+            auto title = thread.value("title", "");
+            std::transform(title.begin(), title.end(), title.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            if (title.find(query) == std::string::npos) continue;
+        }
         const auto id_text = thread.value("id", "");
         const auto detail = thread.value("running", false) ? std::string("running")
                           : thread.value("failed", false) ? std::string("failed") : age_of(thread.value("updated_at", std::int64_t{0}));
@@ -427,6 +442,10 @@ void App::pump_remote() {
                 }
             } else if (purpose == "thread" && message.result.value("id", "") == remote_thread_id_) {
                 remote_render_thread(message.result);
+            } else if (purpose == "archive") {
+                set_status("Archived on " + remote_server_name_);
+                remote_action("remote.new");
+                remote_calls_[remote_client_.call("threads.list")] = "threads";
             } else if (purpose == "missions" || purpose == "missions.first") {
                 remote_missions_ = message.result;
                 // Right after connecting, a run waiting at its gate is what needs you: it opens first.

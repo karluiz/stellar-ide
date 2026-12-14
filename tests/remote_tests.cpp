@@ -162,6 +162,10 @@ void server_tests(const std::filesystem::path& root) {
         expect(response.find("<title>Stellar</title>") != std::string::npos && response.find(options.token) == std::string::npos,
                "the web client page is wrong or carries a secret");
     }
+    auto archived = client.wait(client.call("threads.archive", {{"id", thread_id}}), 3000);
+    expect(archived && archived->error.empty(), "a chat could not be archived");
+    auto after = client.wait(client.call("threads.list"), 3000);
+    expect(after && after->result.empty(), "an archived chat stayed in the list");
     auto unknown = client.wait(client.call("files.delete"), 3000);
     expect(unknown && !unknown->error.empty(), "an unknown method did not fail");
     // The chat is the workspace's own: the desktop app opening it sees the same thread.

@@ -967,6 +967,7 @@
                                         <Label Text="CHATS" Class="section" Font="monospace" Slot.Fill="1" Slot.VAlign="Center"/>
                                         <Button Name="remote.new" Text="New chat" Style="Flat" Height="28" OnClicked="remote.new" Tooltip="Start a new chat on the server" Slot.VAlign="Center"/>
                                     </HBox>
+                                    <TextInput Name="remote.search" Placeholder="Search chats…" AccessibleName="Search the server's chats" Slot.Padding="8,0,0,4"/>
                                     <Label Name="remote.threads.empty" Text="Connect to see the server's chats" Class="muted" TextSize="12" Wrap="true" Slot.Padding="8,0,8,0"/>
                                     <VBox Name="remote.threads" Spacing="2"/>
                                     <HBox Spacing="8" Slot.Padding="8,24,0,4">
@@ -979,7 +980,10 @@
                             </ScrollBox>
                             <Switcher Name="remote.pages" Slot.Fill="1">
                             <VBox Spacing="8">
-                                <Label Name="remote.thread.title" Text="New chat" TextSize="15"/>
+                                <HBox Spacing="8">
+                                    <Label Name="remote.thread.title" Text="New chat" TextSize="15" Slot.Fill="1" Slot.VAlign="Center"/>
+                                    <Button Name="remote.archive" Text="Archive" Style="Flat" Height="28" OnClicked="remote.archive" Visibility="Collapsed" Tooltip="Archive this chat on the server" Slot.VAlign="Center"/>
+                                </HBox>
                                 <ScrollBox Name="remote.transcript.scroll" Slot.Fill="1" KeyboardScroll="true" AccessibleName="Remote conversation">
                                     <VBox Name="remote.transcript" Spacing="12" Slot.Padding="0,0,8,0"/>
                                 </ScrollBox>

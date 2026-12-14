@@ -24,6 +24,7 @@
 //   threads.get    {id}                    → {id, title, ..., messages[{role, text, user, at}]}
 //   turn.start     {thread_id?, prompt, mode, harness, model?, effort?} → {thread_id}
 //   turn.stop      {thread_id}             → {stopped}
+//   threads.archive {id, archived?}        → {archived}   (archived chats leave threads.list)
 //   missions.list                          → {workflows[], active, runs[], scheduler{here, holder}}
 //   mission.start  {path, input?}          → {run_id}
 //   mission.stop / mission.approve {approved} / mission.resume {run_id}

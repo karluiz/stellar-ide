@@ -218,6 +218,12 @@ bool CoreService::stop_turn(const std::string& thread_id) {
     return stopped;
 }
 
+bool CoreService::archive(const std::string& thread_id, bool archived) {
+    const bool done = update(thread_id, [&](ConversationThread& thread) { thread.archived = archived; });
+    if (done) pending_.push_back({ServiceEvent::Kind::ThreadChanged, thread_id, {}});
+    return done;
+}
+
 bool CoreService::running(const std::string& thread_id) const {
     if (turns_.count(thread_id) > 0) return true;
     for (const auto& [key, run] : hosted_) if (run.thread_id == thread_id && run.process->running()) return true;

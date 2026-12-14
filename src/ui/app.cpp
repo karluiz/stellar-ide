@@ -501,7 +501,7 @@ bool App::create() {
         "encore.focus.1", "encore.focus.2", "encore.focus.3", "encore.focus.4",
         "nav.remote", "remote.server", "remote.connect", "remote.forget", "remote.pair", "remote.new", "remote.send", "remote.stop",
         "share.toggle", "share.copy", "share.copy.web", "share.pair", "settings.pair",
-        "remote.mission.run", "remote.mission.stop", "remote.mission.approve", "remote.mission.reject"
+        "remote.archive", "remote.mission.run", "remote.mission.stop", "remote.mission.approve", "remote.mission.reject"
     };
     for (const auto* name : actions) Raction_bind(name, action, this);
 
@@ -655,6 +655,9 @@ bool App::create() {
     }, this);
     Rbutton_set_clicked_callback(id("tesseract.send"), [](Rid, void* user) {
         static_cast<App*>(user)->submit_composer();
+    }, this);
+    Rtext_input_set_changed_callback(id("remote.search"), [](Rid, const char*, void* user) {
+        static_cast<App*>(user)->remote_render_threads();
     }, this);
     Rtext_input_set_changed_callback(id("navigation.search"), [](Rid, const char*, void* user) {
         static_cast<App*>(user)->refresh_lists();

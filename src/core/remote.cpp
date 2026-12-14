@@ -566,6 +566,12 @@ struct Server::Impl {
             return {{"thread_id", thread_id}};
         }
         if (method == "turn.stop") return {{"stopped", service->stop_turn(params.value("thread_id", ""))}};
+        if (method == "threads.archive") {
+            const auto id = params.value("id", "");
+            if (service->running(id)) throw std::runtime_error("Stop the chat's run before archiving it");
+            if (!service->archive(id, params.value("archived", true))) throw std::runtime_error("No chat " + id);
+            return {{"archived", params.value("archived", true)}};
+        }
         if (method.rfind("mission", 0) == 0 && !missions) throw std::runtime_error("This server does not run missions");
         if (method == "missions.list") return missions_state();
         if (method == "mission.start") {
