@@ -125,7 +125,7 @@ let pendingChat = params.get("chat") || "", pendingMission = params.get("mission
 $("server").textContent = localStorage.getItem("stellar.name") || "Stellar";
 
 let socket = null, nextId = 0, pending = new Map(), retry = 1000;
-let filePath = "", fileEntries = null, fileText = null, activity = [];
+let filePath = "", fileEntries = null, fileText = null, activity = [], query = "";
 let view = startView === "files" ? "files" : startView === "missions" || pendingMission ? "missions" : "chats", threads = [], missions = null, thread = null, threadId = "", missionPath = "", streamed = "", running = false;
 
 function banner(text, error) { const b = $("banner"); b.hidden = !text; b.textContent = text || ""; b.className = "banner" + (error ? " error" : ""); }
@@ -258,16 +258,38 @@ function render() {
 
 function renderThreads(main) {
   main.append(el("div", "section", "CHATS"));
-  if (!threads.length) main.append(el("p", "muted", "No chats on this server yet · write one below."));
-  for (const t of threads) {
-    const row = el("button", "row"); row.append(el("span", "title", t.title), el("span", "detail", t.running ? "running" : t.failed ? "failed" : age(t.updated_at)));
-    row.onclick = () => openThread(t.id); main.append(row);
+  const search = el("input"); search.placeholder = "Search chats…"; search.value = query; search.setAttribute("aria-label", "Search chats");
+  search.oninput = () => { query = search.value; renderRows(); };
+  const rows = el("div");
+  main.append(search, rows);
+  // Rows redraw alone, so the search keeps its focus while you type.
+  function renderRows() {
+    rows.replaceChildren();
+    const q = query.trim().toLowerCase();
+    const shown = threads.filter((t) => !q || (t.title || "").toLowerCase().includes(q));
+    if (!threads.length) rows.append(el("p", "muted", "No chats on this server yet · write one below."));
+    else if (!shown.length) rows.append(el("p", "muted", "No chat matches “" + query + "”."));
+    for (const t of shown) {
+      const row = el("button", "row"); row.append(el("span", "title", t.title), el("span", "detail", t.running ? "running" : t.failed ? "failed" : age(t.updated_at)));
+      row.onclick = () => openThread(t.id); rows.append(row);
+    }
   }
+  renderRows();
 }
 
 function renderThread(main) {
   const back = el("button", "flat", "‹ Chats"); back.onclick = () => { thread = null; threadId = ""; render(); };
-  main.append(back, el("div", "section", (thread.title || "Chat").toUpperCase()));
+  const bar = el("div", "actions"); bar.style.justifyContent = "space-between"; bar.style.marginTop = "0";
+  bar.append(back);
+  if (threadId) {
+    const archive = el("button", "flat", "Archive");
+    archive.onclick = async () => {
+      try { await call("threads.archive", { id: threadId, archived: true }); thread = null; threadId = ""; toast("Archived"); refreshThreads(); render(); }
+      catch (e) { toast(e.message); }
+    };
+    bar.append(archive);
+  }
+  main.append(bar, el("div", "section", (thread.title || "Chat").toUpperCase()));
   for (const m of thread.messages || []) {
     if (m.close) {
       if (m.close.team_note) main.append(el("p", "muted", "For the team: " + m.close.team_note));
