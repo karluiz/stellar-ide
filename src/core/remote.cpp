@@ -19,6 +19,8 @@
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
+#include <sstream>
+#include <mutex>
 #include <poll.h>
 #include <sys/file.h>
 #include <fcntl.h>
@@ -169,6 +171,24 @@ std::filesystem::path current_executable() {
     if (auto path = std::filesystem::read_symlink("/proc/self/exe", error); !error) return path;
 #endif
     return "stellar-ide-server";
+}
+
+// Server log lines: "2026-12-14T16:27:03-0500 INFO text", on standard error and, with --log, in a
+// file (appended under a mutex: the app's share and its own lines may write at once).
+std::mutex log_mutex;
+std::ofstream log_file;
+
+template <typename... Parts>
+void log_line(const char* level, const Parts&... parts) {
+    std::ostringstream text;
+    (text << ... << parts);
+    char stamp[40] = "";
+    const std::time_t now = std::time(nullptr);
+    std::strftime(stamp, sizeof(stamp), "%Y-%m-%dT%H:%M:%S%z", std::localtime(&now));
+    const auto line = std::string(stamp) + " " + level + " " + text.str() + "\n";
+    std::lock_guard lock(log_mutex);
+    std::cerr << line << std::flush;
+    if (log_file.is_open()) log_file << line << std::flush;
 }
 
 std::atomic<bool>* interrupt_flag = nullptr;
@@ -556,7 +576,7 @@ struct Server::Impl {
         // Accepted sockets inherit O_NONBLOCK on BSD; the handshake waits with poll() either way.
         const auto address = ws::peer_address(fd);
         if (options.tailnet_only && !tailnet_or_loopback(address)) {
-            std::cerr << "Refused " << address << ": not on the tailnet\n";
+            log_line("WARN", "Refused ", address, ": not on the tailnet");
             ::close(fd);
             return;
         }
@@ -569,7 +589,7 @@ struct Server::Impl {
         if (clients.size() >= options.max_clients) {
             static const char busy[] = "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
             [[maybe_unused]] const auto sent = ::send(fd, busy, sizeof(busy) - 1, 0);
-            std::cerr << "Refused " << address << ": " << clients.size() << " clients already connected\n";
+            log_line("WARN", "Refused ", address, ": ", clients.size(), " clients already connected");
             ::close(fd);
             return;
         }
@@ -577,9 +597,9 @@ struct Server::Impl {
         bool served = false;
         if (!ws::server_handshake(fd, target, error, &Impl::accept_target, this, web_client_page(), &served, options.handshake_timeout_ms, health())) {
             if (served) {
-                if (error != "served health") std::cerr << "Served the web client to " << address << "\n";
+                if (error != "served health") log_line("INFO", "Served the web client to ", address);
             } else {
-                std::cerr << "Refused " << address << ": " << error << "\n";
+                log_line("WARN", "Refused ", address, ": ", error);
                 // Only a wrong token counts: browsers open speculative connections that close
                 // before any handshake, and those must not block their own address.
                 if (error.find("pairing token") == std::string::npos) {
@@ -590,18 +610,17 @@ struct Server::Impl {
                 if (now - record.window > std::chrono::minutes(1)) record = {0, now, {}};
                 if (++record.count >= options.max_failures_per_minute) {
                     record.blocked = now + std::chrono::minutes(1);
-                    std::cerr << "Blocking " << address << " for a minute after " << record.count << " failed handshakes\n";
+                    log_line("WARN", "Blocking ", address, " for a minute after ", record.count, " failed handshakes");
                 }
                 if (failures.size() > 4096) failures.clear();  // a flood of addresses cannot grow it without end
             }
             ::close(fd);
             return;
         }
-        std::cerr << "Paired client connected from " << address << "\n";
+        log_line("INFO", "Paired client connected from ", address, accepted_device.empty() ? "" : " · " + accepted_device);
         clients.push_back(std::make_unique<ws::Connection>(fd, false, std::string(), 250));
         device_of[clients.back().get()] = accepted_device;
         if (!accepted_device.empty()) {
-            std::cerr << "  device: " << accepted_device << "\n";
             registry->touch(accepted_device);
         }
     }
@@ -716,13 +735,13 @@ struct Server::Impl {
             checkpoints->load();
             worktrees->load();
         } catch (const std::exception& error) {
-            std::cerr << "Missions: " << error.what() << "\n";
+            log_line("ERROR", "Missions: ", error.what());
         }
         missions = std::make_unique<EnduranceController>(*mission_workspace, *checkpoints, *worktrees, options.knowledge_binary, EndurancePreferences{});
         missions->set_callbacks(
             [this] { missions_dirty = true; },
             [this](const std::string& title, const std::string& text, bool error, const std::string& key) {
-                std::cerr << title << " · " << text << "\n";
+                log_line("INFO", title, " · ", text);
                 broadcast("mission.notify", {{"title", title}, {"text", text}, {"error", error}, {"key", key}});
             },
             [](const EnduranceRun&) {});
@@ -758,13 +777,13 @@ struct Server::Impl {
             try {
                 workflows = mission_store->load_workflows();
             } catch (const std::exception& error) {
-                std::cerr << "Missions: " << error.what() << "\n";
+                log_line("ERROR", "Missions: ", error.what());
             }
             const bool was = scheduler_lock->held();
             const bool owner = scheduler_lock->try_acquire();
             missions->set_scheduler(owner);
             if (owner != was) {
-                std::cerr << (owner ? "Firing this workspace's scheduled missions\n" : "Another Stellar fires the scheduled missions\n");
+                log_line("INFO", (owner ? "Firing this workspace's scheduled missions" : "Another Stellar fires the scheduled missions"));
                 missions_dirty = true;
             }
         }
@@ -822,7 +841,7 @@ struct Server::Impl {
             next_ping = now + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(options.ping_interval_seconds));
             for (auto& client : clients) {
                 if (now - client->last_received() > std::chrono::duration<double>(options.idle_timeout_seconds)) {
-                    std::cerr << "Closing a client silent for " << static_cast<int>(options.idle_timeout_seconds) << "s\n";
+                    log_line("WARN", "Closing a client silent for ", static_cast<int>(options.idle_timeout_seconds), "s");
                     client->close();
                 } else {
                     client->ping();
@@ -839,7 +858,7 @@ struct Server::Impl {
                 const bool paired = std::any_of(registry->devices().begin(), registry->devices().end(),
                                                 [&](const auto& item) { return item.name == device; });
                 if (!paired) {
-                    std::cerr << "Unpaired " << device << ": closing its connection\n";
+                    log_line("WARN", "Unpaired ", device, ": closing its connection");
                     client->close();
                 }
             }
@@ -919,6 +938,7 @@ int serve_main(int argc, char** argv, const std::filesystem::path& knowledge_bin
     std::string unpair_name;
     bool list_devices = false;
     bool status = false;
+    std::string log_path;
     bool install_service = false;
     bool uninstall_service = false;
     bool port_given = false;
@@ -939,6 +959,7 @@ int serve_main(int argc, char** argv, const std::filesystem::path& knowledge_bin
             else if (argument == "--unpair") unpair_name = value();
             else if (argument == "--devices") list_devices = true;
             else if (argument == "--status") status = true;
+            else if (argument == "--log") log_path = value();
             else if (argument == "--install-service") install_service = true;
             else if (argument == "--uninstall-service") uninstall_service = true;
             else if (argument == "--help" || argument == "-h") {
@@ -955,6 +976,7 @@ int serve_main(int argc, char** argv, const std::filesystem::path& knowledge_bin
                     "  --pair DEVICE       pair a new device and print its links (the first start pairs one)\n"
                     "  --devices           list the paired devices\n"
                     "  --status            ask the server running on this machine how it is (GET /health)\n"
+                    "  --log FILE          also append the server's dated log lines to FILE\n"
                     "  --unpair DEVICE     unpair one device; the others stay paired\n"
                     "  --install-service   keep this server running after logout (launchd on macOS, systemd on Linux)\n";
                 return 0;
@@ -968,6 +990,14 @@ int serve_main(int argc, char** argv, const std::filesystem::path& knowledge_bin
         }
     }
     extend_search_path();
+    if (!log_path.empty()) {
+        std::filesystem::create_directories(std::filesystem::absolute(log_path).parent_path());
+        log_file.open(log_path, std::ios::app);
+        if (!log_file) {
+            std::cerr << "Cannot write the log to " << log_path << "\n";
+            return 1;
+        }
+    }
     DeviceRegistry registry(options.devices);
     registry.load();
     if (list_devices) {

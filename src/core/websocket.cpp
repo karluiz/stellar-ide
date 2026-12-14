@@ -268,7 +268,7 @@ bool server_handshake(int fd, std::string& target, std::string& error, bool (*ac
     }
     if (accept && !accept(target, user)) {
         send_all(fd, "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-        error = "Refused: the pairing token does not match";
+        error = "the pairing token does not match";
         return false;
     }
     const auto response = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " +
