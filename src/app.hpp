@@ -935,6 +935,14 @@ private:
                     size_t index = static_cast<size_t>(-1));
     // Under each of your messages: Copy, Fork, Quote, Use again and when it was sent.
     void add_user_message_footer(size_t index);
+    struct HoverActions {
+        Rid area = R_INVALID_ID;    // the message the actions belong to
+        Rid footer = R_INVALID_ID;  // the row that holds them
+        std::vector<Rid> buttons;
+        bool shown = true;
+    };
+    std::vector<HoverActions> hover_actions_;
+    void refresh_hover_actions();
     void quote_text(std::string text, const char* what);
     // The message rail (src/app_chat_rail.cpp): one tick per message, vertically centred at the left
     // of the chat; hovering shows who and the first lines, a click scrolls to the message.
@@ -949,6 +957,7 @@ private:
     bool rail_was_running_ = false;
     int rail_hovered_ = -1;
     float rail_left_ = -1.0f;
+    int rail_theme_ = -1;
     void note_rail_message(Rid card, Rid body, bool user);
     void refresh_chat_rail();
     void show_rail_preview(int index);

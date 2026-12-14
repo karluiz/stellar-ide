@@ -231,7 +231,7 @@
                                                 <Separator Name="composer.strip.line" Visibility="Collapsed" AccessibleHidden="true" Slot.Padding="0,4,0,4"/>
                                                 <!-- One small preview per pasted image, built by App::refresh_image_attachment. -->
                                                 <HBox Name="composer.image.bar" Spacing="12" Visibility="Collapsed"/>
-                                                <TextEditor Name="composer" Class="composer-input" Height="40" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="Describe a task · @ for files" AccessibleName="Message to the selected agent"/>
+                                                <TextEditor Name="composer" Class="composer-input" Height="40" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="Describe a task · @ files · paste an image" AccessibleName="Message to the selected agent"/>
                                                 <!-- One chip per file mentioned with @, its × takes the mention out of the prompt
                                                      (App::update_context_summary). The token estimate sits at the far end. -->
                                                 <HBox Name="context.bar" Spacing="6" Visibility="Collapsed" Appear="Fade">
@@ -464,8 +464,9 @@
                                     <Label Name="agents.browse.detail" Text="" Class="muted" TextSize="12"/>
                                 </VBox>
                                 <HBox Name="agent.actions" Spacing="8" Slot.VAlign="Center">
+                                    <!-- Delete stands apart from the save state and Save: a quiet danger action, not part of the status. -->
+                                    <Button Class="danger" Name="agent.delete" Text="Delete agent" Style="Flat" OnClicked="agent.delete" Tooltip="Permanently delete this custom agent" Slot.Padding="0,0,16,0"/>
                                     <Label Name="agent.state" Text="" TextSize="12" Slot.VAlign="Center" Slot.Padding="0,0,4,0"/>
-                                    <Button Class="danger" Name="agent.delete" Text="Delete agent" OnClicked="agent.delete" Tooltip="Permanently delete this custom agent"/>
                                     <Button Name="agent.save" Text="Save agent" Style="Primary" OnClicked="agent.save" Tooltip="Save this definition (Ctrl+S)" Slot.VAlign="Center"/>
                                 </HBox>
                             </HBox>
@@ -699,7 +700,7 @@
 
                                 <HBox>
                                     <Label Text="Saved automatically" Class="muted" TextSize="11" Slot.Fill="1" Slot.VAlign="Center"/>
-                                    <Button Name="settings.close" Text="Close" OnClicked="settings.close" MinWidth="92"/>
+                                    <Button Name="settings.close" Text="Close" Style="Flat" OnClicked="settings.close" Tooltip="Back to where you were (Ctrl+,)"/>
                                 </HBox>
                             </VBox>
                         </ScrollBox>
@@ -1059,7 +1060,8 @@
                         </VBox>
                         <!-- One brief card, built like the chat composer: the task, A vs B, where, and Compare. -->
                         <HBox Name="compare.form" Slot.Padding="16,4,16,16">
-                            <Border Name="compare.shell" Class="composer" Padding="12" BorderWidth="1" MaxWidth="860" Slot.Fill="1">
+                            <VBox Spacing="8" MaxWidth="860" Slot.Fill="1">
+                            <Border Name="compare.shell" Class="composer" Padding="12" BorderWidth="1">
                                 <VBox Spacing="4">
                                     <TextEditor Name="compare.prompt" Class="composer-input" Height="40" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="Describe the task both agents should solve · @ files" AccessibleName="Task to compare"/>
                                     <HBox Spacing="2">
@@ -1070,7 +1072,7 @@
                                         <Button Name="compare.a.chip" Text="" Height="30" Style="Flat" Class="header-action" Tooltip="Harness and model for side A" AccessibleName="Side A" Slot.VAlign="Center"/>
                                         <Button Name="compare.b.chip" Text="" Height="30" Style="Flat" Class="header-action" Tooltip="Harness and model for side B" AccessibleName="Side B" Slot.VAlign="Center"/>
                                         <Button Name="compare.repo.chip" Text="" Height="30" Style="Flat" Class="header-action" Tooltip="Repository both worktrees start from" AccessibleName="Repository" Slot.VAlign="Center"/>
-                                        <Label Name="compare.footer" Text="" Class="muted" TextSize="12" Ellipsis="true" TextAlign="Right" Slot.Fill="1" Slot.Padding="12,0,10,0" Slot.VAlign="Center"/>
+                                        <Spacer Slot.Fill="1"/>
                                         <Overlay Width="30" Height="30" Slot.Padding="0,0,4,0">
                                                         <Button Name="compare.recall" Text="" Width="30" Height="30" Style="Flat" OnClicked="recall.open" Tooltip="Recall saved prompts (Ctrl+R)" AccessibleName="Recall saved prompts"/>
                                                         <Image Source="icons/recall.png" Width="17" Height="17" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
@@ -1083,6 +1085,9 @@
                                     </HBox>
                                 </VBox>
                             </Border>
+                            <!-- What happens to the results, said once under the brief rather than inside its row of choices. -->
+                            <Label Name="compare.footer" Text="" Class="muted" TextSize="12" Wrap="true" Slot.Padding="4,0,4,0"/>
+                            </VBox>
                         </HBox>
                         <!-- Before a run: what will happen, instead of two empty boxes. -->
                         <VBox Name="compare.intro" Slot.Padding="16,0,16,16" Spacing="14">
@@ -1294,15 +1299,15 @@
                                 <Label Name="run.receipt.title" Text="THIS RUN" Class="section" TextSize="11" Slot.Padding="0,6,0,4"/>
                                 <HBox Spacing="8">
                                     <Label Text="Model" Class="muted" TextSize="11" MinWidth="76" Wrap="true"/>
-                                    <Label Name="run.receipt.model" Text="—" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true" TextAlign="Right"/>
+                                    <Label Name="run.receipt.model" Text="—" TextSize="12" Slot.Fill="1" Wrap="true" TextAlign="Right"/>
                                 </HBox>
                                 <HBox Spacing="8">
                                     <Label Text="Effort" Class="muted" TextSize="11" MinWidth="76" Wrap="true"/>
-                                    <Label Name="run.receipt.effort" Text="—" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true" TextAlign="Right"/>
+                                    <Label Name="run.receipt.effort" Text="—" TextSize="12" Slot.Fill="1" Wrap="true" TextAlign="Right"/>
                                 </HBox>
                                 <HBox Spacing="8">
                                     <Label Text="Mode" Class="muted" TextSize="11" MinWidth="76" Wrap="true"/>
-                                    <Label Name="run.receipt.mode" Text="—" Font="monospace" TextSize="11" Slot.Fill="1" Wrap="true" TextAlign="Right"/>
+                                    <Label Name="run.receipt.mode" Text="—" TextSize="12" Slot.Fill="1" Wrap="true" TextAlign="Right"/>
                                 </HBox>
                                 <HBox Spacing="8">
                                     <Label Text="Duration" Class="muted" TextSize="11" MinWidth="76" Wrap="true"/>

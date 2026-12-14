@@ -49,6 +49,10 @@ void App::refresh_chat_rail() {
             Rslot_set_padding(id("chat.rail"), left, 0.0f, 0.0f, 0.0f);
         }
     }
+    if (rail_theme_ != theme_index_) {
+        rail_theme_ = theme_index_;
+        rail_dirty_ = true;
+    }
     if (!rail_dirty_) return;
     rail_dirty_ = false;
     rail_entries_.erase(std::remove_if(rail_entries_.begin(), rail_entries_.end(),
@@ -65,6 +69,8 @@ void App::refresh_chat_rail() {
     Rwidget_get_rect(id("transcript.overlay"), &x, &y, &width, &height);
     const float room = (height > 0.0f ? height : 700.0f) * 0.6f;
     const float pitch = std::clamp(room / static_cast<float>(rail_entries_.size()), 3.0f, 10.0f);
+    float ink[4];
+    Rwidget_get_color(rail, R_COLOR_TEXT, &ink[0], &ink[1], &ink[2], &ink[3]);
     for (size_t i = 0; i < rail_entries_.size(); ++i) {
         const auto& entry = rail_entries_[i];
         const auto tick = Rwidget_add_child(rail, Rwidget_create(R_WIDGET_BUTTON));
@@ -77,7 +83,8 @@ void App::refresh_chat_rail() {
             std::to_string(i + 1) + " of " + std::to_string(rail_entries_.size())).c_str());
         const auto line = Rwidget_add_child(tick, Rwidget_create(R_WIDGET_SEPARATOR));
         Rwidget_set_size(line, entry.user ? 18.0f : 11.0f, 1.5f);
-        Rwidget_set_opacity(line, entry.user ? 0.9f : 0.55f);
+        // Drawn in the text colour, not the Separator colour, which all but vanishes on light grounds.
+        Rwidget_set_color(line, R_COLOR_SEPARATOR, ink[0], ink[1], ink[2], entry.user ? 0.7f : 0.35f);
         Rwidget_set_hit_testable(line, R_FALSE);
         Rslot_set_halign(line, R_HALIGN_LEFT);
         Rslot_set_valign(line, R_VALIGN_CENTER);

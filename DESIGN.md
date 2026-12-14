@@ -498,8 +498,14 @@ Endurance puts up to four chats of a workspace on screen at once, so several age
 - The live chat follows its end only while the reader is there: new text, steps and closes keep it at the end, but a reader who scrolled up stays where they are until they scroll back down. What the person sends always shows.
 - In three or four places the turn footer moves its token counts into the figures' tooltip so the actions keep their room.
 
+### Quiet transcript
+- **Actions when wanted:** under older messages, Copy, Fork, Quote, Use again and Save stay out of sight (transparent, their room kept so nothing moves) until the pointer is over the message or its footer, or the keyboard reaches one of them. The latest exchange, your last message and its answer, keeps them visible. The thumbs and the figures line always show.
+- **The run is said once:** the composer's flight strip carries what the agent does now and the clock. The transcript's crew line keeps only the narration and the tokens come down so far; the status bar no longer repeats that the harness is responding. The header keeps its clock because it is the one seen from other views; the Activity panel, opened on purpose, keeps its own.
+- **One placeholder grammar:** what to write, then what can go along: "Describe a task · @ files · paste an image" (with "/ skills" for Kimi Code), "Describe an interface · @ files · paste an image", "Refine the selection · @ files · paste an image".
+- **Words are not figures:** in Activity's This run, the model, effort and mode are set in the interface face; monospace stays for durations, tokens and cost, which show "—" until the run reports them.
+
 ### Message rail and your messages
-- **Message rail:** from three messages on, a column of ticks stands in the margin just left of the reading column, vertically centred: one tick per message, longer for yours, shorter and dimmer for the lead's answers, 10px apart (closer in long chats, down to 3px, within 60% of the height). Hovering a tick shows an activity card beside it: who, "n of N" in monospace, then the first lines. A click scrolls to that message and stops following the end. Hidden in Endurance places.
+- **Message rail:** from three messages on, a column of ticks stands in the margin just left of the reading column, vertically centred: one tick per message, longer for yours, shorter and dimmer for the lead's answers, 10px apart (closer in long chats, down to 3px, within 60% of the height), drawn in the text colour (70% for yours, 35% for answers) so they read on light grounds too. Hovering a tick shows an activity card beside it: who, "n of N" in monospace, then the first lines. A click scrolls to that message and stops following the end. Hidden in Endurance places.
 - **Under your messages:** at the bubble's right edge, Copy, Fork a new chat from this turn, Quote in the composer and Use this prompt again (15px glyphs in 28px flat buttons, as under answers), then when it was sent: the time today, otherwise the date, the full date in its tooltip. Older chats saved before the time was kept show no date.
 
 ### Composer

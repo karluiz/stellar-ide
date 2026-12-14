@@ -1212,6 +1212,7 @@ void App::clear_transcript() {
     Rwidget_clear_children(id("transcript"));
     rail_entries_.clear();
     rail_dirty_ = true;
+    hover_actions_.clear();
     transcript_following_ = true;
     transcript_followed_offset_ = -1.0f;
     turn_widgets_.clear();
@@ -4748,6 +4749,7 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
     const auto spacer = Rwidget_add_child(row, Rwidget_create(R_WIDGET_SPACER));
     Rslot_set_fill(spacer, 1);
     if (stored_turn && (inert || !turn_answer(index).empty())) {
+        const auto first_icon = Rwidget_get_child_count(row);
         add_turn_icon_button(row, "copy", "Copy this answer", index, [](Rid button, void* user) {
             auto& app = *static_cast<App*>(user);
             const auto text = app.turn_answer(static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button))));
@@ -4768,6 +4770,19 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
         add_turn_icon_button(row, "note-add", "Save as a wiki note", index, [](Rid button, void* user) {
             static_cast<App*>(user)->save_turn_as_note(static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button))));
         });
+        // The answer's actions show while the pointer is over the answer or its footer (or a key reaches them).
+        if (!inert) {
+            HoverActions group;
+            const auto transcript = id("transcript");
+            for (int i = Rwidget_get_child_count(transcript) - 1; i >= 0; --i) {
+                const auto child = Rwidget_get_child(transcript, i);
+                if (child == turn) continue;
+                if (Rwidget_get_type(child) == R_WIDGET_BORDER) { group.area = child; break; }
+            }
+            group.footer = turn;
+            for (int i = first_icon; i < Rwidget_get_child_count(row); ++i) group.buttons.push_back(Rwidget_get_child(row, i));
+            hover_actions_.push_back(std::move(group));
+        }
     }
 
     // Not helpful asks why, in a line under the footer; the reason goes to the knowledge proposal.
@@ -5117,7 +5132,9 @@ void App::quote_text(std::string answer, const char* what) {
 // Under one of your messages, at its right edge like the bubble: Copy, Fork a new chat from the end
 // of this turn, Quote, Use again (put the prompt back in the composer), then when it was sent.
 void App::add_user_message_footer(size_t index) {
-    const auto row = Rwidget_add_child(id("transcript"), Rwidget_create(R_WIDGET_HBOX));
+    const auto transcript = id("transcript");
+    const auto bubble = Rwidget_get_child(transcript, Rwidget_get_child_count(transcript) - 1);
+    const auto row = Rwidget_add_child(transcript, Rwidget_create(R_WIDGET_HBOX));
     Rpanel_set_spacing(row, 0);
     Rslot_set_halign(row, R_HALIGN_RIGHT);
     Rslot_set_padding(row, 0, -12, 0, 0);
@@ -5176,6 +5193,39 @@ void App::add_user_message_footer(size_t index) {
         Rwidget_set_tooltip(label, full);
         Rslot_set_valign(label, R_VALIGN_CENTER);
         Rslot_set_padding(label, 6, 0, 4, 0);
+    }
+    HoverActions group;
+    group.area = bubble;
+    group.footer = row;
+    for (int i = 0; i < Rwidget_get_child_count(row); ++i) {
+        const auto child = Rwidget_get_child(row, i);
+        if (Rwidget_get_type(child) == R_WIDGET_BUTTON) group.buttons.push_back(child);
+    }
+    hover_actions_.push_back(std::move(group));
+}
+
+// Message actions stay out of the reading until they are wanted: they show while the pointer is over
+// a message or its footer, while the keyboard is on one of them, and always on the latest exchange.
+void App::refresh_hover_actions() {
+    float mx = -1.0f, my = -1.0f;
+    Rwindow_get_mouse_position(window_, &mx, &my);
+    const auto focused = Rwindow_get_focused_widget(window_);
+    const auto inside = [&](Rid widget) {
+        if (!Rwidget_is_valid(widget)) return false;
+        float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+        Rwidget_get_rect(widget, &x, &y, &w, &h);
+        return mx >= x - 24.0f && mx < x + w + 24.0f && my >= y - 4.0f && my < y + h + 4.0f;
+    };
+    hover_actions_.erase(std::remove_if(hover_actions_.begin(), hover_actions_.end(),
+        [](const HoverActions& group) { return !Rwidget_is_valid(group.footer); }), hover_actions_.end());
+    const auto count = hover_actions_.size();
+    for (size_t i = 0; i < count; ++i) {
+        auto& group = hover_actions_[i];
+        bool shown = i + 2 >= count || inside(group.area) || inside(group.footer);
+        for (const auto button : group.buttons) shown = shown || button == focused;
+        if (shown == group.shown) continue;
+        group.shown = shown;
+        for (const auto button : group.buttons) Rwidget_set_opacity(button, shown ? 1.0f : 0.0f);
     }
 }
 
@@ -5283,7 +5333,7 @@ void App::refresh_send_button(bool tesseract) {
     } else if (busy) {
         placeholder = tesseract ? "Enter queues a refinement after knowledge review" : "Write a follow-up · Enter queues it until knowledge review finishes";
     } else if (!tesseract) {
-        placeholder = harness_ == Harness::KimiCode ? "Describe a task · / for skills · @ for files" : "Describe a task · @ for files";
+        placeholder = harness_ == Harness::KimiCode ? "Describe a task · @ files · / skills · paste an image" : "Describe a task · @ files · paste an image";
     }
     // Idle, the Tesseract placeholder follows the selection: refresh_tesseract_chrome writes it.
     if (placeholder) Rtext_editor_set_placeholder(id(tesseract ? "tesseract.composer" : "composer"), placeholder);
@@ -5425,7 +5475,13 @@ void App::update_chatter() {
     chatter_.advance(run_elapsed_seconds_, chatter_world(theme_index_));
     const auto verb = (mission_chatter_ && !chatter_.verb().empty() ? chatter_.verb() : std::string("Working")) + "…";
     if (verb != Rlabel_get_text(chatter_verb_)) Rlabel_set_text(chatter_verb_, verb.c_str());
-    const auto detail = chatter_detail(static_cast<int>(run_elapsed_seconds_), chatter_chars_ / 4, current_action_);
+    // The composer's flight strip says what the agent does now and keeps the clock, so the transcript
+    // line keeps only what is its own: the crew's narration and how much has come down so far.
+    std::string detail;
+    if (const auto tokens = chatter_chars_ / 4; tokens > 0) {
+        detail = chatter_detail(0, tokens, "");
+        if (const auto dot = detail.find(" · "); dot != std::string::npos) detail = detail.substr(dot + 3);
+    }
     if (detail != Rlabel_get_text(chatter_detail_)) Rlabel_set_text(chatter_detail_, detail.c_str());
     // The Activity panel's Now card says the same.
     if (verb != Rlabel_get_text(id("activity.now.verb"))) Rlabel_set_text(id("activity.now.verb"), verb.c_str());
@@ -5683,9 +5739,9 @@ void App::refresh_run_receipt() {
         Rlabel_set_text(id("run.receipt.duration"), "—");
     }
     if (pending) {
-        Rlabel_set_text(id("run.receipt.input"), "Pending");
-        Rlabel_set_text(id("run.receipt.output"), "Pending");
-        Rlabel_set_text(id("run.receipt.cost"), "Pending");
+        Rlabel_set_text(id("run.receipt.input"), "—");
+        Rlabel_set_text(id("run.receipt.output"), "—");
+        Rlabel_set_text(id("run.receipt.cost"), "—");
         return;
     }
     if (run_input_tokens_ > 0) Rlabel_set_text(id("run.receipt.input"), std::to_string(run_input_tokens_).c_str());
@@ -6304,7 +6360,6 @@ void App::handle_lead_event(const ClaudeEvent& event) {
         saw_delta_ = true;
         Rlabel_set_text(current_message_, current_text_.c_str());
         set_current_action("Writing the response");
-        set_status(std::string(harness_name()) + " is responding…");
         follow_transcript(false);
         break;
     case EventKind::AssistantMessage:
@@ -6608,6 +6663,7 @@ void App::pump() {
     refresh_send_button(true);
     refresh_composers();
     refresh_chat_rail();
+    refresh_hover_actions();
     if (catalog_dirty_) refresh_catalog_lists();
     finish_composer_index(false);
     pump_threads();
@@ -9548,7 +9604,7 @@ void App::refresh_tesseract_chrome() {
     }
     // While a run or its knowledge review is active, refresh_send_button owns the placeholder.
     if (!lead_process_->running() && !wiki_process_->running()) {
-        Rtext_editor_set_placeholder(id("tesseract.composer"), selected ? "Refine this element…" : "Describe an interface…");
+        Rtext_editor_set_placeholder(id("tesseract.composer"), selected ? "Refine the selection · @ files · paste an image" : "Describe an interface · @ files · paste an image");
     }
 }
 
