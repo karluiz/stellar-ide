@@ -29,54 +29,78 @@ add_custom_command(
 )
 add_custom_target(stellar_ide_planet_shader DEPENDS "${STELLAR_IDE_PLANET_SHADER}")
 
+# The core: workspace, agents and their runs, threads, missions, Compare, Endurance, knowledge and
+# the Tesseract document. It never includes a toolkit, so a headless server and the tests build on
+# it alone; the desktop UI below is one client of it.
 add_library(stellar_ide_core
-    src/checkpoints.cpp
-    src/compare.cpp
-    src/claude.cpp
-    src/composer.cpp
-    src/diff.cpp
-    src/encore.cpp
-    src/endurance.cpp
-    src/endurance_controller.cpp
-    src/file_tree.cpp
-    src/knowledge.cpp
-    src/memory.cpp
-    src/missions.cpp
-    src/notifications.cpp
-    src/opening_audio.cpp
-    src/planet_art.cpp
-    src/pricing.cpp
-    src/profile.cpp
-    src/recall.cpp
-    src/recovery.cpp
-    src/run_digest.cpp
-    src/catalog.cpp
-    src/chatter.cpp
-    src/session.cpp
-    src/shortcut_text.cpp
-    src/splash.cpp
-    src/theme_gallery.cpp
-    src/tesseract.cpp
-    src/tesseract_export.cpp
-    src/threads.cpp
-    src/verification.cpp
-    src/workspace.cpp
-    src/platform.cpp
-    src/watchdog.cpp
+    src/core/catalog.cpp
+    src/core/chatter.cpp
+    src/core/checkpoints.cpp
+    src/core/claude.cpp
+    src/core/compare.cpp
+    src/core/composer.cpp
+    src/core/diff.cpp
+    src/core/encore.cpp
+    src/core/endurance.cpp
+    src/core/endurance_controller.cpp
+    src/core/file_tree.cpp
+    src/core/knowledge.cpp
+    src/core/missions.cpp
+    src/core/notifications.cpp
+    src/core/pricing.cpp
+    src/core/profile.cpp
+    src/core/recall.cpp
+    src/core/recovery.cpp
+    src/core/remote.cpp
+    src/core/remote_client.cpp
+    src/core/remote_devices.cpp
+    src/core/remote_serve.cpp
+    src/core/remote_server.cpp
+    src/core/run_digest.cpp
+    src/core/run_prompt.cpp
+    src/core/scheduler_lock.cpp
+    src/core/search_path.cpp
+    src/core/service.cpp
+    src/core/session.cpp
+    src/core/shortcut_text.cpp
+    src/core/tailscale.cpp
+    src/core/tesseract_document.cpp
+    src/core/tesseract_export.cpp
+    src/core/threads.cpp
+    src/core/turns.cpp
+    src/core/verification.cpp
+    src/core/wake.cpp
+    src/core/web_client.cpp
+    src/core/websocket.cpp
+    src/core/workspace.cpp
 )
-add_dependencies(stellar_ide_core stellar_ide_planet_shader)
-target_compile_definitions(stellar_ide_core PRIVATE STELLAR_IDE_BUILD_PLANET_SHADER="${STELLAR_IDE_PLANET_SHADER}")
-target_include_directories(stellar_ide_core PUBLIC src third_party)
-target_link_libraries(stellar_ide_core PUBLIC raven::raven SDL2::SDL2 yaml-cpp)
+target_include_directories(stellar_ide_core PUBLIC src/core third_party)
+target_link_libraries(stellar_ide_core PUBLIC yaml-cpp)
 if(UNIX AND NOT APPLE)
     target_link_libraries(stellar_ide_core PUBLIC pthread)
 endif()
+
+# The desktop UI: Raven widgets, canvases, the opening, platform glue and the UI watchdog.
+add_library(stellar_ide_ui
+    src/ui/memory.cpp
+    src/ui/opening_audio.cpp
+    src/ui/planet_art.cpp
+    src/ui/platform.cpp
+    src/ui/splash.cpp
+    src/ui/tesseract.cpp
+    src/ui/theme_gallery.cpp
+    src/ui/watchdog.cpp
+)
+add_dependencies(stellar_ide_ui stellar_ide_planet_shader)
+target_compile_definitions(stellar_ide_ui PRIVATE STELLAR_IDE_BUILD_PLANET_SHADER="${STELLAR_IDE_PLANET_SHADER}")
+target_include_directories(stellar_ide_ui PUBLIC src/ui)
+target_link_libraries(stellar_ide_ui PUBLIC stellar_ide_core raven::raven SDL2::SDL2)
 if(APPLE)
-    target_link_libraries(stellar_ide_core PUBLIC "-framework AppKit" "-framework Carbon" "-framework CoreGraphics")
+    target_link_libraries(stellar_ide_ui PUBLIC "-framework AppKit" "-framework Carbon" "-framework CoreGraphics")
 endif()
 
-add_executable(stellar-ide src/main.cpp src/app.cpp src/app_endurance.cpp src/app_compare.cpp src/app_encore.cpp src/app_composer.cpp src/app_chat_rail.cpp src/app_reactions.cpp src/app_fit.cpp)
-target_link_libraries(stellar-ide PRIVATE stellar_ide_core)
+add_executable(stellar-ide src/ui/main.cpp src/ui/app.cpp src/ui/app_endurance.cpp src/ui/app_compare.cpp src/ui/app_encore.cpp src/ui/app_composer.cpp src/ui/app_chat_rail.cpp src/ui/app_reactions.cpp src/ui/app_fit.cpp src/ui/app_remote.cpp src/ui/controls.cpp)
+target_link_libraries(stellar-ide PRIVATE stellar_ide_ui)
 # Exported symbols let the watchdog's backtraces name the functions they pass through.
 set_target_properties(stellar-ide PROPERTIES ENABLE_EXPORTS ON)
 target_compile_definitions(stellar-ide PRIVATE
@@ -94,7 +118,16 @@ install(FILES assets/stellar-ide.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/
 install(DIRECTORY assets/icons/ DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor)
 install(FILES packaging/stellar-ide.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 
-add_executable(stellar-ide-knowledge src/knowledge_main.cpp)
+# Stellar's core served to paired clients, with no window and no toolkit (see src/core/remote.hpp).
+add_executable(stellar-ide-server src/core/server_main.cpp)
+target_link_libraries(stellar-ide-server PRIVATE stellar_ide_core)
+target_compile_definitions(stellar-ide-server PRIVATE
+    STELLAR_IDE_KNOWLEDGE_BIN="${CMAKE_BINARY_DIR}/stellar-ide-knowledge"
+    STELLAR_IDE_INSTALLED_KNOWLEDGE_BIN="${CMAKE_INSTALL_FULL_BINDIR}/stellar-ide-knowledge"
+)
+install(TARGETS stellar-ide-server RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+
+add_executable(stellar-ide-knowledge src/core/knowledge_main.cpp)
 target_link_libraries(stellar-ide-knowledge PRIVATE stellar_ide_core)
 install(TARGETS stellar-ide-knowledge RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
@@ -104,6 +137,18 @@ if(BUILD_TESTING)
     target_link_libraries(stellar-ide-core-tests PRIVATE stellar_ide_core)
 target_compile_definitions(stellar-ide-core-tests PRIVATE STELLAR_IDE_UI_DIR="${CMAKE_CURRENT_SOURCE_DIR}/ui")
     add_test(NAME stellar-ide-core-tests COMMAND stellar-ide-core-tests)
+    add_executable(stellar-ide-service-tests tests/service_tests.cpp)
+    target_link_libraries(stellar-ide-service-tests PRIVATE stellar_ide_core)
+    add_test(NAME stellar-ide-service-tests COMMAND stellar-ide-service-tests)
+    add_executable(stellar-ide-turns-tests tests/turns_tests.cpp)
+    target_link_libraries(stellar-ide-turns-tests PRIVATE stellar_ide_core)
+    add_test(NAME stellar-ide-turns-tests COMMAND stellar-ide-turns-tests)
+    add_executable(stellar-ide-remote-tests tests/remote_tests.cpp)
+    target_link_libraries(stellar-ide-remote-tests PRIVATE stellar_ide_core)
+    add_test(NAME stellar-ide-remote-tests COMMAND stellar-ide-remote-tests)
+    add_executable(stellar-ide-ui-tests tests/ui_tests.cpp)
+    target_link_libraries(stellar-ide-ui-tests PRIVATE stellar_ide_ui)
+    add_test(NAME stellar-ide-ui-tests COMMAND stellar-ide-ui-tests)
     add_executable(stellar-ide-endurance-tests tests/endurance_tests.cpp)
     target_link_libraries(stellar-ide-endurance-tests PRIVATE stellar_ide_core)
     add_test(NAME stellar-ide-endurance-tests COMMAND stellar-ide-endurance-tests)

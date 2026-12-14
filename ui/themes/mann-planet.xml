@@ -10,7 +10,7 @@
         Separator="#CCD4D8" Header="#EDF1F2" HeaderHovered="#E0E6E8" TabActive="#CDE4EE"
         Popup="#FFFFFF" PopupBorder="#7A878C" Focus="#276B87"
         Success="#256B45" Warning="#7A5A14" Danger="#A8322B" Link="#0E6C70" Code="#ECF0F1"/>
-    <Metrics ScrollbarSize="10" FontSize="13" ControlHeight="30" RowHeight="36" SplitterSize="3" PaddingX="11" PaddingY="5" Spacing="8"/>
+    <Metrics ScrollbarSize="10" FontSize="14" ControlHeight="32" RowHeight="36" SplitterSize="3" PaddingX="11" PaddingY="5" Spacing="8"/>
     <Syntax Comment="#5B686D" String="#256B45" Number="#7A5A14" Keyword="#276B87" Type="#0E6C70" Function="#3C5764" Heading="#276B87" Strong="#162024" Link="#0E6C70"/>
     <!-- Scrollbars stay quiet until hovered: no track, a muted thumb, and the accent only under the pointer. -->
     <Style Widget="ScrollBox" Track="#00000000" Handle="#98A5AA" HandleHovered="#1E7697"/>
@@ -21,11 +21,12 @@
     <Style Widget="FileBrowser" Track="#00000000" Handle="#98A5AA" HandleHovered="#1E7697"/>
     <!-- Navigation lists sit directly on the sidebar: only rows carry a fill. An unfocused selection is mixed with this fill, so it is a transparent blue: the row fades but stays bluer and stronger than a hovered one. -->
     <Style Widget="ListView" Class="nav-list" Input="#B2D6E500"/>
-    <!-- Buttons share the 30px ControlHeight of every input and combo box. Default is the secondary action (control fill and border), Primary the one main
+    <!-- Buttons share the 32px ControlHeight of every input and combo box. Default is the secondary action (a raised fill, no outline), Primary the one main
          action of a view, Flat only toolbars and icons. "danger" marks destructive actions with the Danger colour. -->
     <!-- The Files tree sits directly on the workspace surface, with compact rows like a code editor explorer. -->
     <Style Widget="TreeView" Class="file-tree" Input="#F5F7F800" Border="#00000000" ControlBorder="#00000000" Focus="#00000000" RowHeight="26" Indent="14"/>
-    <Style Widget="Button" CornerRadius="7" PaddingX="12"/>
+    <!-- Secondary buttons are a raised fill with no outline; fields keep theirs, which name them as fields. -->
+    <Style Widget="Button" CornerRadius="7" PaddingX="12" Control="#D8E0E2" ControlHovered="#CAD4D8" ControlPressed="#BEC8CC" ControlBorder="#00000000"/>
     <Style Widget="Button" Class="danger" Text="#A8322B"/>
     <Style Widget="Button" Class="header-action" Control="#00000000" ControlHovered="#E3E9EB" ControlPressed="#D8E0E2" Text="#162024"/>
     <Style Widget="Button" Class="send-button" Control="#D8E0E2" ControlHovered="#CAD4D8" ControlPressed="#BEC8CC" Text="#162024" CornerRadius="17"/>
@@ -35,9 +36,9 @@
     <Style Widget="HeaderBar" Header="#E9EDEE" Text="#162024"/>
     <Style Widget="TextEditor" Class="composer-input" Input="#00000000" Border="#00000000" ControlBorder="#00000000" RowHovered="#00000000"/>
     <!-- Secondary text is a grey leaning toward the hue; only data and links carry a colour of their own. -->
-    <Style Widget="Label" Class="section" Text="#556267" FontSize="11"/>
+    <Style Widget="Label" Class="section" Text="#556267" FontSize="12"/>
     <Style Widget="Label" Class="muted" Text="#556267"/>
-    <Style Widget="Label" Class="data" Text="#0E6C70" FontSize="11"/>
+    <Style Widget="Label" Class="data" Text="#0E6C70" FontSize="12"/>
     <Style Widget="Label" Class="danger" Text="#A8322B"/>
     <Style Widget="Label" Class="proposal-title" Text="#276B87"/>
     <Style Class="surface" Panel="#F5F7F8" CornerRadius="0"/>

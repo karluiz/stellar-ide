@@ -1,0 +1,1210 @@
+#pragma once
+
+#include "chatter.hpp"
+#include "checkpoints.hpp"
+#include "claude.hpp"
+#include "composer.hpp"
+#include "run_prompt.hpp"
+#include "endurance_controller.hpp"
+#include "file_tree.hpp"
+#include "memory.hpp"
+#include "missions.hpp"
+#include "notifications.hpp"
+#include "opening_audio.hpp"
+#include "profile.hpp"
+#include "recall.hpp"
+#include "recovery.hpp"
+#include "remote.hpp"
+#include "scheduler_lock.hpp"
+#include "run_digest.hpp"
+#include "catalog.hpp"
+#include "service.hpp"
+#include "session.hpp"
+#include "compare.hpp"
+#include "splash.hpp"
+#include "theme_gallery.hpp"
+#include "tesseract.hpp"
+#include "encore.hpp"
+#include "pricing.hpp"
+#include "threads.hpp"
+#include "turns.hpp"
+#include "workspace.hpp"
+
+#include <Raven.h>
+
+#include <array>
+#include <atomic>
+#include <thread>
+#include <chrono>
+#include <future>
+#include <functional>
+#include <map>
+#include <tuple>
+#include <memory>
+#include <optional>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace stellar {
+
+// Where this binary reads its layout, themes and icons: the source tree when it runs from the build
+// folder, its installed copy otherwise.
+std::filesystem::path ui_dir();
+
+// The lead's instruction for the reaction line (app_reactions.cpp).
+std::string reaction_prompt();
+
+class App {
+public:
+    App(std::filesystem::path workspace, bool demo);
+    ~App();
+
+    bool create();
+    void play_opening_score();
+    void select_harness(Harness harness);
+    void select_run_mode(int index);
+    void select_watch_checks(bool enabled);
+    void select_theme(int index);
+    void start_with_prompt(const std::string& prompt);
+    // Puts text in the chat composer without sending it (--draft), for scripted runs.
+    void draft_prompt(const std::string& prompt);
+    void open_endurance();
+    void open_memory();
+    void open_tesseract();
+    void open_compare();
+    // Writes the selected root frame (or every frame) as React + Tailwind to .stellar/exports,
+    // copies it to the clipboard, and opens it in the code editor.
+    void export_tesseract_react();
+    void start_tesseract_with_prompt(const std::string& prompt);
+    void start_endurance_with_task(const std::string& task);
+    void open_code_file(const std::filesystem::path& path, int line = 0);
+    void show_code_editor(bool open);
+    std::string shortcut_label(const std::string& action) const;
+    void pump();
+    void update_reading_column();
+    void set_run_state(const char* state);
+    void apply_agent_title(const std::string& proposed);
+    void sync_accessibility();
+    void apply_pinch();
+    bool confirm(const std::string& title, const std::string& text, const std::string& action, bool destructive);
+    void fit_tesseract_composer();
+    void place_tesseract_text_editor(const TesseractNode& node, bool style);
+    void render_proposal();
+    void save_pending_wiki_edits();
+    void rebuild_file_tree();
+    void fill_file_tree(Rid parent, const std::filesystem::path& folder);
+    void load_file_tree_folder(size_t node);
+    void update_file_tree_icons();
+    void update_workflow_canvas_colors();
+    void pump_file_tree();
+    void clamp_side_panes();
+    void apply_platform_conventions();
+    static void file_tree_selected(Rid tree, Rid item, void* user);
+    std::string workspace_summary() const;
+    Rid window() const;
+    bool has_animation_frames() const;
+    bool has_run_timers() const;
+    // Turns a freeze or runaway-memory report from an earlier session into an alert.
+    void announce_watchdog_reports();
+
+private:
+    Workspace workspace_;
+    ThreadStore thread_store_;
+    std::string run_state_ = "READY";  // the lead's state code (READY, RUNNING, …); run.state shows it in words
+    bool has_chats_ = true;  // any chat at all, archived included (search and Archived wait for one)
+    RecallStore recall_store_;
+    CheckpointStore checkpoint_store_;
+    GitMissionStore mission_store_;
+    RecoveryStore recovery_store_;
+    NotificationStore notification_store_;
+    WorkspaceProfileStore profile_store_;
+    // Workspace tabs: the roots open in this window. One workspace is live at a time; the others
+    // are restored from their own .stellar state when their tab is selected.
+    SessionStore session_;
+    bool workspace_tabs_dirty_ = false;
+    bool switching_workspace_tab_ = false;
+    Rid workspace_menu_ = R_INVALID_ID;
+    std::vector<std::filesystem::path> workspace_menu_paths_;
+    int workspace_tab_layout_ = -1;
+    int workspace_tab_layout() const;
+    bool workspace_tabs_collapsed() const;
+    void refresh_workspace_tabs();
+    void save_session();
+    bool show_workspace(const std::filesystem::path& root);
+    void open_workspace_tab(const std::filesystem::path& path);
+    void activate_workspace_tab(int index);
+    void close_workspace_tab(int index);
+    void cycle_workspace_tab(int delta);
+    void open_workspace_menu();
+    bool capturing_shortcut_ = false;
+    std::vector<std::string> notification_rows_;
+    bool recovery_save_pending_ = false;
+    std::chrono::steady_clock::time_point recovery_save_due_;
+    std::string active_mission_id_;
+    std::string selected_mission_id_;
+    // The task whose diff and hunks are on screen; empty forces a reload (after a run, for one).
+    std::string mission_diff_loaded_;
+    // Set when a run ends; the Worktrees page refreshes once the process has really exited.
+    bool mission_refresh_pending_ = false;
+    void load_mission_diff(const std::string& mission_id);
+    std::vector<std::string> mission_rows_;
+    std::vector<std::string> mission_repository_rows_;
+    bool loading_missions_ = false;
+    // The task and run state the header's task indication was last drawn for.
+    std::string mission_chrome_state_ = "-";
+    EnduranceController endurance_;
+    EnduranceStore endurance_store_;
+    // Compare runs (app_compare.cpp): one task through two configurations in separate worktrees.
+    CompareController compare_;
+    std::vector<CompareConfig> compare_configs_;
+    std::vector<std::string> compare_history_rows_;
+    std::vector<std::string> compare_repository_rows_;
+    std::array<std::string, 2> compare_output_shown_;
+    std::array<std::string, 2> compare_diff_shown_;
+    std::string compare_shown_id_;
+    std::string compare_history_key_;
+    bool loading_compare_ = false;
+    void refresh_compare();
+    void refresh_compare_history();
+    void start_compare();
+    void pump_compare();
+    void keep_compare(int side);
+    void review_compare(int side);
+    void discard_compare();
+    std::vector<EnduranceWorkflow> endurance_workflows_;
+    std::map<std::string, int> endurance_nodes_;
+    // A waypoint's labels and their size on screen: the canvas zooms out to frame the plan, and the
+    // labels grow by as much so they still read at 14 and 12 (see sync_endurance_label_scale).
+    std::vector<std::pair<Rid, float>> endurance_node_labels_;
+    float endurance_label_zoom_ = 0.0f;
+    void sync_endurance_label_scale();
+    std::map<std::string, int> endurance_inputs_;
+    std::map<std::string, int> endurance_outputs_;
+    std::vector<std::string> endurance_run_rows_;
+    int endurance_workflow_index_ = -1;
+    int endurance_step_index_ = -1;
+    int endurance_run_index_ = -1;
+    bool endurance_loading_ = false;
+    bool endurance_yaml_pending_ = false;
+    bool endurance_graph_sync_pending_ = false;
+    std::chrono::steady_clock::time_point endurance_yaml_due_;
+    ComposerIndex composer_index_;
+    // The file index walks the whole workspace, so it is built off the interface thread and swapped in by pump.
+    std::future<ComposerIndex> composer_index_pending_;
+    void finish_composer_index(bool wait);
+    ThemeGallery theme_gallery_;
+    TesseractCanvas tesseract_;
+    SplashScreen splash_;
+    OpeningAudio opening_audio_;
+    bool opening_sound_ = true;
+    bool demo_;
+    Rid window_ = R_INVALID_ID;
+    Rid current_message_ = R_INVALID_ID;
+    Rid pending_message_ = R_INVALID_ID;
+    Rid activity_expander_ = R_INVALID_ID;
+    Rid activity_rows_ = R_INVALID_ID;
+    struct ImageAttachment {
+        int number = 0;  // the N of its [Image #N] token in the prompt
+        std::filesystem::path path;
+        std::string mime_type;
+        int width = 0;
+        int height = 0;
+        std::uintmax_t bytes = 0;
+    };
+    std::string current_text_;
+    // Images pasted into each composer. One is sent only while its [Image #N] token is in the text,
+    // so deleting the token drops the image and undoing the deletion brings it back.
+    std::vector<ImageAttachment> composer_images_;
+    std::vector<ImageAttachment> tesseract_images_;
+    std::vector<ImageAttachment> queued_images_;
+    std::vector<ImageAttachment> last_images_;
+    std::array<std::vector<Rid>, 2> image_strip_textures_;
+    std::array<std::string, 2> image_strip_key_;
+    // Textures of the images shown in transcript messages; freed with the transcript.
+    std::vector<Rid> transcript_textures_;
+    int pending_image_removal_ = -1;  // packed number*2+tesseract, applied from the frame callback
+    void clear_transcript();
+    // The empty state of a chat with no messages (see show_chat_empty); invalid once it is gone.
+    Rid chat_empty_ = R_INVALID_ID;
+    Rid chat_empty_spacer_ = R_INVALID_ID;
+    Rid chat_empty_line_ = R_INVALID_ID;
+    Rid chat_empty_title_ = R_INVALID_ID;   // the empty chat's question
+    Rid chat_empty_after_ = R_INVALID_ID;   // the spacer under it, so it sits above the middle
+    Rid chat_empty_examples_ = R_INVALID_ID;
+    void show_chat_empty();
+    void hide_chat_empty();
+    void refresh_chat_empty();
+    std::vector<ImageAttachment> sent_images(bool tesseract, const std::string& prompt);
+    std::vector<std::string> context_attachment_paths_;
+    std::map<std::string, Rid> tool_activity_status_;
+    std::map<std::string, std::chrono::steady_clock::time_point> tool_started_;
+    std::map<std::string, int> activity_kinds_;
+    void set_activity_status(Rid label, const std::string& text, int color);
+    void set_label_danger(Rid label, bool danger);
+    void set_action_enabled(const char* name, bool enabled);
+    void hide_error_retry();
+    std::string activity_duration(const std::string& tool_id) const;
+    int activity_count_ = 0;
+    int activity_failed_ = 0;
+    Rid activity_failed_label_ = R_INVALID_ID;
+    // The closing line under a finished run's answer: its figures and next steps.
+    Rid run_close_figures_ = R_INVALID_ID;
+    Rid run_close_failed_ = R_INVALID_ID;
+    Rid run_close_usage_ = R_INVALID_ID;
+    Rid run_close_changes_ = R_INVALID_ID;
+    Rid run_close_knowledge_ = R_INVALID_ID;
+    size_t run_changed_files_ = 0;
+    void add_run_close(bool stopped = false);
+    bool run_close_stopped_ = false;
+    void update_run_close_figures();
+    void update_run_close_actions();
+    void retire_run_close();
+    void follow_transcript(bool always);
+    float transcript_followed_offset_ = -1.0f;   // where Stellar last put the chat at its end
+    bool transcript_following_ = true;           // the reader is at the end and new content keeps it there
+    void capture_thread_run_close();
+    void restore_thread_run_close(const ThreadRunClose& close, size_t index);
+    // One finished run in the transcript: its changes card, team note and footer.
+    struct TurnWidgets {
+        Rid up = R_INVALID_ID, down = R_INVALID_ID;
+        Rid figures = R_INVALID_ID, failed = R_INVALID_ID, cost = R_INVALID_ID;
+        Rid input = R_INVALID_ID, output = R_INVALID_ID, cache = R_INVALID_ID;
+        Rid feedback = R_INVALID_ID, reason = R_INVALID_ID;
+    };
+    TurnWidgets latest_turn_;
+    bool turn_compact_ = false;   // narrow Encore places: token counts in the tooltip
+    void set_turn_compact(bool compact);
+    std::map<size_t, TurnWidgets> turn_widgets_;   // by the index of the turn's RUN CLOSE message
+    std::vector<std::pair<Rid, int>> turn_coloured_labels_;
+    size_t latest_close_index_ = static_cast<size_t>(-1);
+    std::vector<TurnFile> run_turn_files_;
+    std::vector<TurnCommit> run_turn_commits_;
+    std::string run_team_note_;
+    std::string run_git_head_;
+    std::string run_model_;
+    PriceTable price_table_;
+    static std::string take_team_note(std::string& text);
+    void reset_turn_record();
+    void collect_turn_commits();
+    ThreadRunClose live_run_close() const;
+    size_t upsert_run_close_message(const ThreadRunClose& close);
+    void render_run_close(const ThreadRunClose& close, size_t index, bool latest, Rid parent = R_INVALID_ID);
+    void render_thread_messages(const ConversationThread* thread);
+    void apply_turn_figures(const TurnWidgets& widgets, const ThreadRunClose& close);
+    Rid add_turn_icon_button(Rid parent, const char* icon, const char* tooltip, size_t index, void (*clicked)(Rid, void*));
+    void colour_turn_label(Rid label, int role);
+    std::string turn_answer(size_t index) const;
+    std::string turn_prompt(size_t index) const;
+    void refresh_turn_rating(size_t index);
+    void rate_turn(size_t index, int rating);
+    void send_turn_feedback(size_t index);
+    void fork_thread_at(size_t index);
+    void quote_turn(size_t index);
+    void save_turn_as_note(size_t index);
+    std::optional<ThreadRunClose> stored_run_close_;
+    bool run_close_from_storage_ = false;
+    std::string thread_run_error_;
+    std::string last_finished_checkpoint_id_;
+    std::string run_close_checkpoint_id_;
+    bool saw_delta_ = false;
+    float reading_pane_width_ = 0.0f;
+    float reading_pane_height_ = 0.0f;
+    int transcript_follow_frames_ = 0;
+    bool transcript_jump_ = false;               // the follow frames place a chat just opened: no glide to its end
+    std::string status_destination_;
+    std::string rendered_proposal_key_;
+    bool threads_busy_ = false;
+    struct FileTreeNode {
+        Rid item = R_INVALID_ID;
+        std::filesystem::path path;
+        bool directory = false;
+        bool loaded = false;
+    };
+    std::vector<FileTreeNode> file_tree_nodes_;
+    std::set<std::filesystem::path> file_tree_expanded_;
+    Rid folder_icon_ = R_INVALID_ID;
+    Rid copy_icon_ = R_INVALID_ID;
+    Rid copied_icon_ = R_INVALID_ID;
+    Rid copied_image_ = R_INVALID_ID;
+    std::chrono::steady_clock::time_point copied_until_{};
+    Rid file_icon_ = R_INVALID_ID;
+    bool file_tree_building_ = false;
+    std::string accessibility_key_;
+    float endurance_graph_width_ = 0.0f;
+    std::chrono::steady_clock::time_point endurance_graph_refit_at_{};
+    // The step last clicked, kept in sight when the inspector opens over the canvas, and the
+    // short glide that brings it out from under the drawer.
+    int endurance_focus_node_ = -1;
+    std::string endurance_graph_workflow_;  // the workflow the graph was last framed for
+    // The legs of the flight plan: from step, to step, and the graph's link between them.
+    struct EnduranceLeg { std::string from, to; int link = 0; };
+    std::vector<EnduranceLeg> endurance_legs_;
+    std::chrono::steady_clock::time_point endurance_clock_at_{};
+    void refresh_endurance_clock();
+    // The flight log under the flight plan: which step it is filtered to ("" all), whether it is folded,
+    // and what was last drawn (run, lines, filter) so it is rebuilt only when that changes.
+    void refresh_endurance_log();
+    // A step's cargo: its kind (REPORT, FINDINGS, CHANGES, GATE) and the chip under its waypoint.
+    std::pair<std::string, std::string> endurance_cargo(const EnduranceRun& run, const EnduranceStep& step) const;
+    std::set<std::string> endurance_cargo_open_;  // run/step cards shown whole in the hold
+    void fill_endurance_log(Rid rows, const EnduranceRun& run, const std::string& filter, bool live);
+    std::string endurance_log_filter_;
+    bool endurance_log_hidden_ = false;
+    std::tuple<std::string, size_t, std::string> endurance_log_shown_{};
+    std::map<Rid, std::string> endurance_log_chips_;
+    float endurance_glide_from_ = 0.0f, endurance_glide_to_ = 0.0f;
+    std::chrono::steady_clock::time_point endurance_glide_start_{};
+    // The sidebar divider is dragged by the app so its limits apply on the same frame (see window_event).
+    int pane_drag_ = 0;
+    float pane_drag_x_ = 0.0f;
+    float pane_drag_left_ = 0.0f;
+    float pane_drag_center_ = 0.0f;
+    float pane_drag_right_ = 0.0f;
+    bool drag_panes(const REvent* event);
+    int agents_header_tab_ = -1;
+    std::array<float, 4> tesseract_composer_place_{};  // centred?, canvas width, canvas height, shell height
+    bool composer_completion_pending_ = false;
+    float editor_zoom_ = 1.0f;
+    float interface_zoom_ = 1.15f;
+    int theme_index_ = 0;
+    bool memory_animation_active_ = false;
+    bool gallery_animation_active_ = false;
+    int settings_return_tab_ = 0;
+    int settings_return_more_tab_ = 0;
+    bool left_sidebar_visible_ = true;
+    bool right_sidebar_visible_ = false;
+    bool compact_interface_ = false;
+    bool compact_restore_left_ = true;
+    bool compact_restore_right_ = true;
+    float left_sidebar_share_ = 0.21f;
+    float center_workspace_share_ = 0.58f;
+    float right_sidebar_share_ = 300.0f;
+
+    // Owned through pointers so a run can leave with its workspace tab and come back (DetachedRun).
+    // The runtime: it owns every agent process of this window (chat leads, knowledge reviews),
+    // and a share serves it, so a paired device follows a chat running here.
+    static std::filesystem::path knowledge_binary();
+    std::unique_ptr<CoreService> core_ = std::make_unique<CoreService>(workspace_.root(), knowledge_binary());
+    std::unique_ptr<HostedRun> lead_process_ = std::make_unique<HostedRun>(*core_);
+    std::unique_ptr<HostedRun> wiki_process_ = std::make_unique<HostedRun>(*core_);
+    Harness harness_ = Harness::ClaudeCode;
+    std::string lead_agent_;            // who Chat talks to; chosen in the composer
+    // The agent picker's rows, in order, and the agent each one names ("" for Manage agents…).
+    std::vector<Rid> agent_picker_rows_;
+    std::vector<std::string> lead_agent_menu_names_;
+    void open_lead_agent_menu(Rid sender = R_INVALID_ID);
+    void close_agent_picker();
+    void place_composer_panel(const char* panel, const char* anchor, const char* shell, bool from_right);
+    const AgentDefinition* lead_agent() const;
+    void refresh_lead_agent();
+    void change_lead_agent(const std::string& name);
+    void complete_agent(const char* prefix);
+    // Save feedback in the agent header: 0 nothing open, 1 saved, 2 unsaved changes, 3 saved a moment ago, 4 autosaved a moment ago.
+    void update_agent_save_state();
+    void refresh_agents_header();
+    int agent_save_state_ = -1;
+    bool agent_saved_flash_ = false;
+    bool agent_saved_automatic_ = false;
+    std::chrono::steady_clock::time_point agent_saved_until_{};
+    void toggle_agent_docs();
+    Harness run_harness_ = Harness::ClaudeCode;
+    using RunMode = stellar::RunMode;
+    RunMode run_mode_ = RunMode::Build;
+    // Every lead event of the current run, and where its conversation stood when the prompt was
+    // sent. Together they let the run be shown again from scratch after its tab was in the background.
+    std::vector<ClaudeEvent> run_events_;
+    size_t run_message_base_ = 0;
+    size_t run_transcript_base_ = 0;
+    // A run whose workspace tab is not the one on screen. Its process keeps working and its events
+    // are kept unhandled; opening the tab replays them into the transcript, so the checkpoint,
+    // alert and knowledge review happen then exactly as they would have in the foreground.
+    struct DetachedRun {
+        std::filesystem::path root;
+        bool curating = false;  // the lead already finished on screen; only the knowledge review is left
+        std::unique_ptr<HostedRun> lead;
+        std::unique_ptr<HostedRun> wiki;
+        std::vector<ClaudeEvent> events;
+        std::vector<ClaudeEvent> wiki_events;
+        bool finished = false;
+        bool failed = false;
+        std::chrono::steady_clock::time_point started;
+        std::chrono::steady_clock::time_point finished_at;
+        std::string thread_id;
+        std::string session_id;
+        std::string title;
+        std::string transcript;
+        std::vector<ThreadMessage> messages;
+        Harness harness = Harness::ClaudeCode;
+        std::string agent;
+        Harness run_harness = Harness::ClaudeCode;
+        RunMode run_mode = RunMode::Build;
+        std::string checkpoint_id;
+        std::string last_prompt;
+        std::vector<ImageAttachment> last_images;
+        std::string queued_prompt;
+        std::vector<ImageAttachment> queued_images;
+        bool queued_tesseract = false;
+        std::string queued_tesseract_context;
+        bool run_tesseract = false;
+        std::string run_tesseract_context;
+        std::string wiki_output;
+        double cost_usd = -1.0;
+        std::uint64_t input_tokens = 0;
+        std::uint64_t output_tokens = 0;
+        bool usage_reported = false;
+        std::string notification_id;
+        Rid timer_label = R_INVALID_ID;
+        int shown_seconds = -1;
+    };
+    std::vector<std::unique_ptr<DetachedRun>> detached_runs_;
+    DetachedRun* detached_run(const std::filesystem::path& root);
+    void detach_run(bool encore = false);
+    // Encore (app_encore.cpp): up to four chats side by side, in named groups.
+    struct EncoreState {
+        std::string text;
+        int role = 0;      // an RColorRole
+        bool running = false;
+    };
+    struct EncorePreview {
+        Rid frame = R_INVALID_ID, state = R_INVALID_ID, ask = R_INVALID_ID, answer = R_INVALID_ID, figures = R_INVALID_ID, scroll = R_INVALID_ID;
+        size_t messages = 0;
+        float offset = -1.0f;   // the scroll position to restore; -1 follows the end
+        Rid header = R_INVALID_ID;
+        int settle = 0;         // frames left before a new place is scrolled into position and shown
+        bool stale = false;     // its chat changed: draw it again
+        Rid replaces = R_INVALID_ID;   // the old drawing of this place, removed once this one sits right
+        Rid row = R_INVALID_ID;
+        Rid composer_row = R_INVALID_ID;
+        Rid setup = R_INVALID_ID;   // its run setup chip's words, kept in step by refresh_run_setup_summary
+        Harness harness = Harness::ClaudeCode;
+        std::string thread;
+        int slot = 0;
+        bool finished = false;
+    };
+    EncoreStore encore_{std::filesystem::path{}};
+    std::vector<std::unique_ptr<DetachedRun>> encore_runs_;   // chats working while not on screen
+    std::vector<EncorePreview> encore_previews_;
+    std::vector<std::function<void()>> encore_pending_;       // run by pump_encore, outside callbacks
+    std::vector<std::string> encore_thread_selection_;
+    Rid encore_ghost_ = R_INVALID_ID;
+    Rid encore_focus_state_ = R_INVALID_ID;
+    Rid encore_group_menu_ = R_INVALID_ID;
+    bool encore_dragging_ = false;
+    bool encore_ready_ = false;
+    bool encore_header_dirty_ = false;
+    int encore_shown_second_ = -1;
+    int encore_scroll_frames_ = 0;
+    float encore_live_offset_ = -1.0f;
+    int encore_live_frames_ = 0;
+    std::map<std::string, float> encore_scroll_memory_;   // thread → offset, -1 at the end
+    float encore_scroll_state(Rid scroll) const;
+    void encore_scroll_to(Rid scroll, float share);
+    std::string encore_renaming_;
+    std::string encore_renaming_group_;
+    std::string encore_menu_group_;
+    std::string encore_drag_thread_;
+    std::string encore_state_signature_;
+    float encore_drag_x_ = 0.0f, encore_drag_y_ = 0.0f;
+    void setup_encore();
+    void load_encore();
+    void save_encore();
+    std::string ensure_current_thread();
+    void toggle_encore();
+    void enter_encore();
+    void leave_encore();
+    DetachedRun* encore_run(const std::string& thread);
+    bool switch_chat(const std::string& thread);
+    void encore_focus(int slot, int index);
+    void encore_drop(const std::string& thread, int slot);
+    void encore_close(int slot);
+    void encore_maximize(int slot);
+    void encore_open_selection(bool stack);
+    void encore_activate_group(const std::string& group_id);
+    void encore_new_group();
+    void encore_new_chat();
+    void encore_delete_group(const std::string& group_id);
+    EncoreState encore_state(const std::string& thread) const;
+    std::string encore_title(const std::string& thread) const;
+    void colour_label(Rid label, int role);
+    Rid encore_icon_button(Rid parent, const char* icon, const char* tooltip, int slot, void (*clicked)(Rid, void*));
+    void style_encore_band(Rid band, bool live);
+    void dock_composer(Rid shell, Rid line, bool docked);
+    bool in_endurance(const std::string& thread) const;
+    void new_outside_chat();
+    std::string encore_outside_thread_;   // the Chat chat to come back to when Endurance is left
+    // The heading over a message: the lead's answers are stored as "ORCHESTRATOR" but read under
+    // the name of the agent the chat is with ("ELENTARI"); other roles show as they are.
+    std::string role_heading(const std::string& role, const std::string& agent) const;
+    std::string thread_agent(const std::string& thread) const;
+    Rid build_encore_header(Rid header, int slot, bool live);
+    void style_encore_frame(Rid frame, bool focused);
+    void build_encore_preview(int slot, int column, int row, Rid replaces = R_INVALID_ID);
+    // A focus move in Encore, done in steps so nothing is seen empty or scrolling (encore_focus).
+    struct EncoreSwitch {
+        int stage = 0;          // 0 none, 1 drawing the place of the chat leaving, 2 rebuilding the live chat
+        std::string from, to;
+        int from_slot = -1;
+        int reveal = 0;          // frames the arriving place stays over the shown live chat
+        bool revealed = false;
+        int next_slot = -1, next_index = -1;   // a focus asked for during the move
+    };
+    EncoreSwitch encore_switch_;
+    bool encore_layout_deferred_ = false;
+    void advance_encore_switch();
+    void build_encore_ghost(int column, int row, bool beside);
+    void encore_set_cell(Rid widget, int column, int row);
+    int encore_cells_ = 1;
+    bool encore_portrait_ = false;   // the grid is taller than wide: two places stack
+    void encore_layout(bool rebuild = false);
+    void pump_encore();
+    bool encore_busy() const;
+    void refresh_encore_sidebar();
+    void open_encore_group_menu(const std::string& group_id, float x, float y);
+    void toggle_thread_selection(const std::string& thread);
+    void refresh_thread_selection();
+    bool thread_selected(const std::string& thread) const;
+    int thread_row_drag(Rid button, const REvent* event, const std::string& thread, const std::string& title);
+    void finalize_encore_runs(const std::filesystem::path& root);
+    void attach_run(DetachedRun& run);
+    void pump_detached_runs();
+    // Ends a background run that will not be shown again: stops it, saves the answers it produced
+    // to its chat and closes its checkpoint.
+    void finalize_detached_run(DetachedRun& run);
+    bool run_tesseract_ = false;
+    bool queued_tesseract_ = false;
+    int run_setup_return_tab_ = 0;
+    std::string run_tesseract_context_;
+    std::string queued_tesseract_context_;
+    std::optional<std::string> tesseract_context_override_;
+    std::string queued_prompt_;
+    int send_button_key_[2] = {-1, -1};
+    std::string last_prompt_;
+    bool last_run_failed_ = false;
+    std::chrono::steady_clock::time_point run_started_;
+    double run_elapsed_seconds_ = 0.0;
+    int displayed_elapsed_seconds_ = -1;
+    double run_cost_usd_ = -1.0;
+    std::uint64_t run_input_tokens_ = 0;
+    std::uint64_t run_output_tokens_ = 0;
+    std::uint64_t run_cache_tokens_ = 0;
+    bool run_usage_reported_ = false;
+    bool run_receipt_unrecorded_ = false;
+    bool run_receipt_active_ = false;
+    std::string active_run_notification_id_;
+    std::chrono::steady_clock::time_point last_autosave_notification_;
+    std::string current_action_ = "Waiting for a task";
+    std::string session_id_;
+    std::string wiki_output_;
+    std::string transcript_text_;
+    std::string run_title_;
+    std::string current_thread_id_;
+    std::vector<ThreadMessage> thread_messages_;
+    std::vector<std::string> thread_rows_;
+    bool show_archived_ = false;
+    // Chat rows are rebuilt from the frame callback, never inside a row's own click.
+    bool threads_dirty_ = false;
+    std::string renaming_thread_;            // the chat whose row is a text field right now
+    std::string pending_thread_open_, pending_thread_archive_, pending_thread_rename_;
+    struct ThreadRowWidgets { Rid open = R_INVALID_ID, more = R_INVALID_ID, age = R_INVALID_ID; };
+    std::vector<ThreadRowWidgets> thread_row_widgets_;
+    Rid thread_menu_ = R_INVALID_ID;
+    std::string thread_menu_thread_, thread_menu_target_, pending_thread_menu_;
+    bool thread_menu_at_pointer_ = false;    // opened by a right click, so it opens where the pointer is
+    float thread_menu_x_ = 0.0f, thread_menu_y_ = 0.0f;
+    std::map<std::string, Rid> icon_textures_;
+    Rid icon_texture(const std::string& name);
+    // The sign of an agent's kind (ui/icons/kind-*.png, Team for a lead), or R_INVALID_ID: none.
+    Rid agent_kind_icon(bool orchestrator, const std::string& category);
+    void archive_thread(const std::string& thread_id);
+    void rename_thread(const std::string& thread_id, const std::string& title);
+    void pump_threads();
+    // Keyboard: a row that had the focus keeps it when the list is rebuilt or its rename ends.
+    Rid thread_rename_input_ = R_INVALID_ID;
+    std::string thread_rename_shown_;
+    static int thread_row_key(Rid widget, const REvent* event, void* user);
+    // Tab leaves a prompt editor instead of indenting it: +1 forward, -1 back, done by pump_keyboard.
+    int composer_tab_ = 0;
+    Rid composer_tab_editor_ = R_INVALID_ID;
+    // Tab pressed while an overlay is open: the focus is kept inside it (+1 forward, -1 back).
+    int overlay_tab_ = 0;
+    // The control that had the focus when an overlay opened, and the centre view it was in.
+    Rid overlay_return_focus_ = R_INVALID_ID;
+    int overlay_return_tab_ = 0;
+    Rid open_overlay() const;
+    void remember_overlay_focus();
+    bool restore_overlay_focus();
+    bool composer_tab_key(Rid editor, const REvent* event);
+    void pump_keyboard();
+    // The views beside the chat: Escape releases a code editor so the next Tab leaves it, step
+    // canvases answer the keyboard, and borderless lists show that they have the focus.
+    Rid editor_released_ = R_INVALID_ID;
+    Rid editor_tab_restore_ = R_INVALID_ID;
+    void setup_keyboard();
+    static int editor_tab_key(Rid editor, const REvent* event, void* user);
+    static int list_focus_key(Rid list, const REvent* event, void* user);
+    static int step_graph_key(Rid graph, const REvent* event, void* user);
+    static void live_graph_selected(Rid graph, int node, void* user);
+    // A canvas the app paints has no ring from the toolkit: it is drawn here when the toolkit says
+    // the focus ring shows.
+    // The marketplace list whose row had the focus when the lists were rebuilt.
+    Rid catalog_refocus_ = R_INVALID_ID;
+    void paint_canvas_focus(Rid canvas, RPainter* painter, float width, float height);
+    // The zoom value last written to the Tesseract header's stepper.
+    std::string tesseract_zoom_text_;
+    std::vector<std::string> recall_rows_;
+    std::vector<Rid> recall_result_rows_;
+    int recall_selected_ = -1;
+    std::string active_checkpoint_id_;
+    std::string selected_checkpoint_id_;
+    std::vector<std::string> checkpoint_rows_;
+    std::vector<VerificationCheck> active_checks_;
+    std::future<VerificationCheck> rerun_future_;
+    // "Initialize Git here" runs off the interface thread: git add walks the whole folder.
+    std::future<std::string> git_init_future_;
+    bool git_init_running_ = false;
+    bool git_init_from_compare_ = false;
+    void finish_initialize_git(const std::string& error);
+    bool verification_rerun_running_ = false;
+    bool watch_checks_ = false;
+    bool vector_recall_ = true;
+    // Mission chatter: the live line under a working run (src/chatter.hpp). Off shows "Working".
+    bool mission_chatter_ = true;
+    Chatter chatter_;
+    Rid chatter_row_ = R_INVALID_ID;
+    Rid chatter_glyph_ = R_INVALID_ID;
+    Rid chatter_verb_ = R_INVALID_ID;
+    Rid chatter_detail_ = R_INVALID_ID;
+    std::size_t chatter_chars_ = 0;
+    int chatter_pulse_ = -1;
+    int strip_glyph_theme_ = -1;
+    std::string chatter_phrase_;   // the crew's phrase for the run now ("Doing orbital mechanics…")
+    bool watch_due_pending_ = false;
+    std::chrono::steady_clock::time_point watch_due_;
+    std::string rerun_checkpoint_id_;
+    std::string rerun_check_id_;
+    std::vector<Diagnostic> verification_diagnostics_;
+    std::vector<std::string> checkpoint_hunk_ids_;
+    std::vector<std::string> mission_hunk_ids_;
+    int current_verification_ = -1;
+    enum class PaletteMode { Commands, Files, Content };
+    struct PaletteEntry {
+        std::string action;
+        std::filesystem::path path;
+        int line = 0;
+    };
+    PaletteMode palette_mode_ = PaletteMode::Commands;
+    std::vector<PaletteEntry> palette_entries_;
+    std::vector<Rid> palette_command_rows_;
+    int palette_selected_ = -1;
+    bool palette_search_pending_ = false;
+    int palette_return_tab_ = 0;
+    std::chrono::steady_clock::time_point palette_search_due_;
+
+    std::vector<std::filesystem::path> repositories_;
+    std::vector<AgentDefinition> agents_;
+    std::vector<WikiNote> notes_;
+    std::vector<int> agent_rows_;
+    std::vector<int> note_rows_;
+    int current_agent_ = -1;
+    int current_note_ = -1;
+    bool current_agent_modified_ = false;
+    bool current_note_modified_ = false;
+    bool loading_agent_ = false;
+    bool loading_note_ = false;
+    std::vector<GraphOperation> knowledge_records_;
+    int current_knowledge_ = -1;
+    std::string open_knowledge_id_;  // the record shown in Knowledge, kept across list rebuilds
+    MemoryUniverse memory_;
+    std::filesystem::path current_code_path_;
+    bool current_code_modified_ = false;
+    bool loading_code_ = false;
+    bool code_autosave_pending_ = false;
+    bool agent_autosave_pending_ = false;
+    bool note_autosave_pending_ = false;
+    std::chrono::steady_clock::time_point code_autosave_due_;
+    std::chrono::steady_clock::time_point agent_autosave_due_;
+    std::chrono::steady_clock::time_point note_autosave_due_;
+
+    std::optional<WikiProposal> proposal_;
+    int lead_node_ = 0;
+    int lead_output_ = 0;
+    std::map<std::string, int> subagent_nodes_;
+    std::map<std::string, Rid> subagent_status_;
+    std::map<std::string, Rid> subagent_markers_;
+    std::map<std::string, Rid> subagent_kinds_;
+
+    Rid id(const char* name) const;
+    void set_status(const std::string& text);
+    void refresh_workspace();
+    void refresh_lists();
+    void refresh_threads();
+    void toggle_archived_threads();
+    void archive_selected_thread();
+    void new_thread();
+    void open_thread(const std::string& id);
+    void save_thread();
+    void refresh_composer_index();
+    void composer_changed();
+    void complete_composer(const char* prefix, Rid editor = R_INVALID_ID);
+    bool composer_token_complete() const;
+    void update_context_summary();
+    bool paste_image(bool tesseract);
+    void remove_image(bool tesseract, int number);
+    void clear_images();
+    void refresh_image_attachment(bool tesseract);
+    std::vector<ImageAttachment>& images_for(bool tesseract);
+    void clear_context();
+    void remove_context_file(const std::string& relative);
+    void compact_context();
+    void seed_recall();
+    void open_recall(Rid sender = R_INVALID_ID);
+    void close_recall();
+    void refresh_recall();
+    void update_recall_placeholder();
+    void set_recall_selection(int index);
+    void use_recall();
+    void toggle_recall_pin();
+    void erase_recall();
+    void open_palette(PaletteMode mode);
+    void close_palette();
+    void palette_changed();
+    void refresh_palette();
+    void add_palette_row(const std::string& name, const std::string& detail, const std::string& trailing, const std::string& full);
+    void fit_palette_list();
+    void set_palette_selection(int index);
+    void move_palette_selection(int delta);
+    void update_palette_placeholder();
+    void open_palette_result();
+    void pump_palette();
+    void reset_session();
+    void recover();
+    void schedule_recovery_save();
+    void pump_recovery();
+    void reset_graph();
+    void load_demo();
+    void change_harness(int index);
+    void change_run_mode(int index);
+    void change_model(int index);
+    void change_effort(int index);
+    void refresh_model_controls();
+    void refresh_run_setup_summary();
+    std::string run_setup_summary(Harness harness) const;
+    Rid make_chip(Rid button, bool quiet);
+    void reveal_streaming_copy();
+    Rid streaming_copy_ = R_INVALID_ID;
+    Rid lead_agent_label_ = R_INVALID_ID;
+    Rid run_setup_summary_ = R_INVALID_ID;
+    void dismiss_overlay_outside(float x, float y);
+    std::string current_model() const;
+    std::string current_effort() const;
+    void toggle_appearance();
+    void dismiss_splash();
+    void toggle_splash_sound();
+    void update_splash_sound_control();
+    void refresh_tesseract_chrome();
+    void begin_tesseract_text_edit();
+    void finish_tesseract_text_edit(bool commit);
+    void load_endurance();
+    void reload_endurance_workflows();
+    void refresh_endurance_workflows(int selected = -1);
+    void select_endurance_workflow(int index);
+    EnduranceWorkflow* current_endurance_workflow();
+    EnduranceStep* current_endurance_step();
+    const EnduranceRun* selected_endurance_run() const;
+    void save_endurance_workflow();
+    bool validate_endurance_yaml(bool apply);
+    void edit_endurance_yaml();
+    void rebuild_endurance_graph();
+    void fit_endurance_graph();
+    void refresh_endurance_node_states();
+    void select_endurance_step(const std::string& id);
+    void select_endurance_step(int index);
+    void update_endurance_step();
+    void add_endurance_step();
+    void duplicate_endurance_step();
+    void delete_endurance_step();
+    void layout_endurance_graph();
+    void toggle_endurance_recurrence();
+    void update_endurance_schedule_controls();
+    void save_endurance_recurrence();
+    void start_endurance_run();
+    void stop_endurance_run();
+    void resume_endurance_run();
+    void approve_endurance_run(bool approved);
+    void open_endurance_run(int index);
+    void refresh_endurance_runs();
+    void refresh_endurance_run_details();
+    void pump_endurance();
+    void open_theme_gallery();
+    void close_theme_gallery();
+    void move_theme_gallery(int delta);
+    void update_composer_focus();
+    const char* harness_name() const;
+    void open_settings();
+    void close_settings();
+    void toggle_settings();
+    void toggle_vector_recall();
+    void toggle_mission_chatter();
+    // The harness's own mark (ui/icons/third-party) in the run setup chip and the Harness pickers.
+    Rid run_setup_mark_ = R_INVALID_ID;
+    Rid harness_mark(Harness harness);
+    void refresh_harness_marks();
+    // Fonts (ui/fonts, OFL): the interface font (the theme's) and the code font (Raven's monospace).
+    std::string interface_font_ = "Figtree";
+    std::string code_font_ = "Roboto Mono";
+    std::map<std::string, Rid> font_cache_;
+    Rid font_family(const std::string& name);
+    void apply_fonts();
+    Rid title_font() const;
+    void apply_title_weight(Rid widget);
+    void change_fonts();
+    // Compare: "New comparison" shows the brief again over a finished comparison; each lane has its chatter.
+    bool compare_new_ = false;
+    Chatter compare_chatter_[2];
+    std::string compare_chatter_run_;
+    void refresh_compare_lane(const CompareRun& run, int index, std::int64_t now);
+    // Back and forward, as in a browser: the places visited (a destination, its tab, the chat, the
+    // open file), stepped through with the mouse's side buttons, a trackpad swipe or Alt+arrows.
+    struct NavPlace {
+        int center = -1, more = -1, agents = -1, endurance = -1, knowledge = -1, review = -1;
+        std::string thread;
+        std::string file;
+        bool operator==(const NavPlace&) const = default;
+    };
+    std::vector<NavPlace> nav_history_;
+    std::size_t nav_cursor_ = 0;
+    NavPlace nav_place() const;
+    void track_navigation();
+    void navigate_history(int direction);
+    // A finished turn's Work activity and Crew log: toggles on one row, one drawer open at a time.
+    struct TurnDrawer {
+        Rid row = R_INVALID_ID;
+        Rid button = R_INVALID_ID;
+        Rid chevron = R_INVALID_ID;
+        Rid label = R_INVALID_ID;
+        Rid body = R_INVALID_ID;
+    };
+    std::vector<TurnDrawer> turn_drawers_;
+    Rid add_turn_drawer(Rid row, Rid drawers, const std::string& title, const char* tooltip, Rid body, bool open, bool inert);
+    void toggle_turn_drawer(Rid button);
+    void update_chatter();
+    void remove_chatter();
+    void load_profile();
+    void apply_profile();
+    void save_profile();
+    void apply_custom_shortcuts();
+    void refresh_shortcut_editor();
+    void begin_shortcut_rebind();
+    void reset_shortcut();
+    bool capture_shortcut(const REvent* event);
+    bool suppress_replaced_shortcut(const REvent* event) const;
+    void apply_message_style(Rid card, bool user);
+
+    void start_run();
+    void stop_run();
+    void cancel_queued();
+    void update_queue();
+    int send_button_state(bool tesseract) const;
+    void refresh_send_button(bool tesseract);
+    // One composer (src/app_composer.cpp): the bands every place that hands work to an agent shares.
+    struct ComposerChip {
+        Rid button = R_INVALID_ID;
+        Rid label = R_INVALID_ID;
+        Rid combo = R_INVALID_ID;   // the hidden list it picks from, or
+        Rid mirror = R_INVALID_ID;  // the chip label it repeats
+        std::string action;
+    };
+    std::vector<ComposerChip> composer_chips_;
+    std::vector<Rid> chip_picker_rows_;
+    int chip_picker_for_ = -1;
+    std::map<std::string, std::string> send_paint_;
+    std::map<std::string, std::string> strip_paint_;
+    std::map<std::string, float> editor_heights_;
+    bool mission_create_ready_ = false;
+    int cargo_theme_ = -1;
+    int recall_composer_ = 0;       // whose words Recall restores
+    int agent_picker_composer_ = 0; // whose agent chip opened the agent picker
+    int composer_of(Rid widget) const;
+    int visible_composer() const;
+    const char* composer_editor(int composer) const;
+    const char* composer_shell(int composer) const;
+    const char* composer_recall(int composer) const;
+    const char* composer_agent(int composer) const;
+    int bind_chip(const char* button, const char* combo, const char* action, const char* kind);
+    void mirror_chip(const char* button, Rid source);
+    void setup_composers();
+    void refresh_composers();
+    void submit_place(int composer);
+    void open_chip_picker(int chip);
+    void pick_chip(int index);
+    void close_chip_picker();
+    void paint_send(const std::string& prefix, int state, const char* send_tip, const char* stop_tip);
+    void set_composer_strip(const std::string& prefix, bool shown, int tone, const std::string& state,
+                            const std::string& action, const std::string& time, bool cancel, bool flight = false);
+    void submit_composer();
+    void maybe_start_queued();
+    void retry_run();
+    void update_run_timer();
+    void set_current_action(const std::string& action);
+    void update_run_usage(const ClaudeEvent* event = nullptr, bool accumulate = false);
+    void refresh_run_receipt();
+    void refresh_activity_panel();
+    void refresh_proposal_bar();
+    std::string run_usage_summary() const;
+    std::string proposal_inspector_summary() const;
+    void notify_event(const std::string& title, const std::string& body, bool error = false,
+                      const std::string& kind = "run", const std::string& action_name = "agent", const std::string& target = {});
+    void refresh_notifications();
+    void select_notification(int index);
+    void open_notification();
+    void clear_notifications();
+    void notify_autosave_error(const std::string& error);
+    void notify_run_finished(bool error);
+    void start_wiki_curator();
+    void handle_lead_event(const ClaudeEvent& event);
+    void handle_wiki_event(const ClaudeEvent& event);
+    Rid add_message(const std::string& role, const std::string& text, bool user = false,
+                    const std::vector<std::string>& images = {}, const std::vector<int>& image_numbers = {},
+                    size_t index = static_cast<size_t>(-1));
+    // Under each of your messages: Copy, Fork, Quote, Use again and when it was sent.
+    void add_user_message_footer(size_t index);
+    // Agent reactions (app_reactions.cpp): the badge on a user message, and the run's reaction line.
+    void make_reaction_badge(Rid host, const std::string& key, const std::string& agent, bool arriving);
+    void show_reaction(size_t index, bool arriving);
+    void refresh_reactions();
+    void take_reaction(std::string& text);
+    void refresh_reaction_tip();
+    // Rows that fit a narrow window (app_fit.cpp): what each sets aside first, second…
+    struct FitRow {
+        Rid row = R_INVALID_ID;
+        Rid frame = R_INVALID_ID;
+        std::vector<std::vector<Rid>> levels;
+        int level = 0;
+        float width_at_step = 0.0f;
+        std::vector<Rid> hidden;
+    };
+    std::vector<FitRow> fit_rows_;
+    void fit_row(Rid row, std::vector<std::vector<Rid>> levels, Rid frame = R_INVALID_ID);
+    bool row_overflows(Rid row) const;
+    bool header_overflows() const;
+    void refresh_fit_rows();
+    struct ReactionBadge { Rid halo; std::string key; std::string agent; };
+    std::vector<ReactionBadge> reaction_badges_;   // every badge drawn, for the tip under the pointer
+    Rid reaction_tip_ = R_INVALID_ID;
+    std::map<size_t, Rid> reaction_hosts_;   // message index → the Overlay inside its card
+    bool reaction_open_ = false;             // the run's first answer has not been read yet
+    struct HoverActions {
+        Rid area = R_INVALID_ID;    // the message the actions belong to
+        Rid footer = R_INVALID_ID;  // the row that holds them
+        std::vector<Rid> buttons;
+        bool shown = true;
+    };
+    std::vector<HoverActions> hover_actions_;
+    void refresh_hover_actions();
+    void quote_text(std::string text, const std::string& who, const char* what);
+    void clear_quote();
+    void note_quote_selection();
+    void refresh_selection_bar();
+    void selection_action(int action);   // 0 copy, 1 quote, 2 new chat from here
+    std::string selection_bar_text_;
+    std::pair<std::string, std::string> pending_quote_;   // words and who, for the chat being opened
+    bool selection_bar_user_ = false;
+    bool quote_selection();
+    std::string quote_selection_;
+    bool quote_selection_user_ = false;
+    float quote_text_width_ = -1.0f;
+    std::chrono::steady_clock::time_point quote_selection_at_{};
+    std::string quoted_text_;   // the message quoted in the Chat composer, sent before the words
+    std::string quoted_who_;
+    // The message rail (src/app_chat_rail.cpp): one tick per message, vertically centred at the left
+    // of the chat; hovering shows who and the first lines, a click scrolls to the message.
+    struct RailEntry {
+        Rid card = R_INVALID_ID;
+        Rid body = R_INVALID_ID;
+        bool user = false;
+    };
+    std::vector<RailEntry> rail_entries_;
+    std::vector<Rid> rail_ticks_;
+    bool rail_dirty_ = false;
+    bool rail_was_running_ = false;
+    int rail_hovered_ = -1;
+    float rail_left_ = -1.0f;
+    int rail_theme_ = -1;
+    void note_rail_message(Rid card, Rid body, bool user);
+    void refresh_chat_rail();
+    void show_rail_preview(int index);
+    void show_pending(const std::string& role, const std::string& text);
+    void dismiss_pending();
+    void add_tool_activity(const ClaudeEvent& event);
+    void update_activity_summary(const std::string& current = {});
+    void finish_activity(bool error);
+    void add_subagent(const ClaudeEvent& event);
+    void finish_tool(const ClaudeEvent& event);
+    void update_graph_summary();
+
+    void open_workspace();
+    void open_workspace_path(const std::filesystem::path& path);
+    void refresh_missions();
+    void create_mission();
+    void initialize_git(bool from_compare);
+    void review_mission(const std::string& id);
+    void apply_mission();
+    void apply_mission_hunk();
+    void discard_mission();
+    void return_from_mission();
+    void enter_mission();
+    void open_active_mission_review();
+    void refresh_mission_chrome();
+    void finish_checkpoint(const std::string& status);
+    void refresh_checkpoint_history(const std::string& selected = {});
+    void open_checkpoint(const std::string& id);
+    void show_checkpoint_diff(int index);
+    void open_checkpoint_file();
+    void open_verification(int index);
+    void open_diagnostic();
+    void rerun_verification();
+    void toggle_watch_checks();
+    void schedule_watch();
+    void pump_verification();
+    void restore_checkpoint();
+    void restore_checkpoint_hunk();
+    void open_agent(int index);
+    bool save_agent(bool automatic = false);
+    void agent_modified();
+    void delete_agent();
+    void new_agent();
+    // The curated catalog (ui/catalog): agent templates and Stellar skills.
+    struct SkillRow {
+        std::string name;
+        std::string description;
+        std::string category;
+        bool installed = false;
+        bool attached = false;
+        const CatalogItem* catalog = nullptr;
+    };
+    Catalog catalog_;
+    std::vector<int> catalog_agent_rows_;   // catalog agents shown, in list order
+    std::vector<SkillRow> all_skills_;      // catalog and workspace skills, unfiltered
+    std::vector<SkillRow> skill_rows_;      // the ones shown, in list order
+    std::string catalog_agent_selected_;
+    std::string skill_selected_;
+    int skill_filter_ = 0;                  // 0 catalog, 1 in workspace, 2 attached to the open agent
+    bool catalog_dirty_ = false;            // rows are rebuilt from the frame callback, never inside a row's click
+    void open_agent_marketplace();
+    void refresh_catalog_lists();
+    void show_catalog_agent();
+    void show_skill();
+    const SkillRow* selected_skill() const;
+    Rid add_catalog_row(Rid parent, const std::string& title, const std::string& subtitle, const std::string& marker,
+                        int marker_color, bool selected, int index, bool skill);
+    void add_catalog_agent();
+    void toggle_skill_install();
+    void toggle_skill_attach();
+    void update_agent_skills();
+    bool set_agent_skills(const std::vector<std::string>& names);
+    void open_note(int index);
+    bool save_note(bool automatic = false);
+    void note_modified();
+    void new_note();
+    void update_preview();
+    void open_proposal();
+    void accept_proposal();
+    void discard_proposal();
+    void refresh_knowledge();
+    void refresh_knowledge_empty();
+    void open_knowledge(int index);
+    void open_knowledge_view(int tab = -1);
+    void refresh_memory_details();
+    void forget_memory();
+    bool save_code_file(bool automatic = false);
+    void code_modified();
+    void pump_autosave();
+    bool flush_autosave();
+    bool can_discard_code();
+    int active_view(Rid view) const;
+    void set_active_view(Rid view, int index);
+    void refresh_navigation();
+    void show_context(int index);
+    void set_sidebar_visibility(bool left, bool visible);
+    void toggle_sidebar(bool left);
+    void update_interface_density();
+    void refresh_zoom_controls();
+    void zoom_editors(float amount);
+    void zoom_interface(float amount);
+
+    // Remote (app_remote.cpp): chats on a paired Stellar server, and this computer's share.
+    static constexpr int kRemoteView = 6;  // the Remote destination in more.tabs
+    // This computer's share: a Server for the open workspace, served on its own thread.
+    struct Share {
+        Server server;
+        std::atomic<bool> stop{false};
+        std::thread thread;
+        Rid timer = R_INVALID_ID;          // serves the share on the interface thread
+        RemoteServer link;                 // the device paired last, whose links are on screen
+        std::string devices_shown;         // what the device list was drawn from
+        ~Share() {
+            stop = true;
+            if (thread.joinable()) thread.join();
+        }
+    };
+    std::unique_ptr<Share> share_;
+    // Scheduled missions fire from one process per workspace (see SchedulerLock).
+    std::unique_ptr<SchedulerLock> scheduler_lock_;
+    std::chrono::steady_clock::time_point next_scheduler_check_{};
+    void claim_scheduler();
+    RemoteStore remote_store_;
+    RemoteClient remote_client_;
+    std::string remote_server_name_;        // the server remote_client_ is connected to
+    std::string remote_thread_id_;          // the chat on screen; empty: a new chat
+    std::vector<nlohmann::json> remote_threads_;
+    std::map<int, std::string> remote_calls_;  // request id → what it asked for
+    std::string remote_streamed_;
+    Rid remote_stream_label_ = R_INVALID_ID;
+    // The running turn's work, as Chat's Work activity: one row per tool, its dot following it.
+    Rid remote_activity_ = R_INVALID_ID;
+    std::map<std::string, Rid> remote_activity_dots_;  // tool id → its status dot's slot
+    void remote_add_activity(const ClaudeEvent& event);
+    bool remote_running_ = false;
+    // Connecting happens off the interface thread; a dropped connection is retried with backoff.
+    std::future<std::string> remote_connecting_;   // "" on success, else the error
+    RemoteServer remote_target_;
+    bool remote_retrying_ = false;
+    int remote_retry_delay_ = 2;
+    std::chrono::steady_clock::time_point remote_retry_at_{};
+    void remote_connected();
+    bool remote_action(const std::string& name);
+    void open_remote_view();
+    void refresh_remote_servers();
+    void refresh_remote();
+    void remote_connect();
+    void remote_pair(const char* input);
+    void remote_open_thread(const std::string& id);
+    void remote_render_thread(const nlohmann::json& thread);
+    void remote_render_threads();
+    std::string remote_files_path_;       // the folder on the Files page
+    void remote_list_files(const std::string& path);
+    void remote_render_files(const nlohmann::json& entries);
+    nlohmann::json remote_missions_;      // the server's last missions.list / missions.changed
+    std::string remote_mission_path_;     // the mission on screen
+    void remote_render_missions();
+    void remote_open_mission(const std::string& path);
+    Rid remote_add_message(const std::string& role, const std::string& text, bool user);
+    void remote_send();
+    void pump_remote();
+    void toggle_share();
+    void refresh_share();
+    void share_pair_device();
+    std::string remote_chip_shown_;
+    bool remote_send_ready_ = true;      // Remote's send wears the accent (something to send)       // what the status bar chip says now
+    void refresh_remote_chip();
+
+    static void action(Rid sender, const char* action, void* user);
+    static void list_selection(Rid list, int index, void* user);
+    static void tab_changed(Rid tabs, int index, void* user);
+    static void wiki_link(Rid label, const char* url, void* user);
+    static void frame(double delta, void* user);
+    static int window_event(Rid window, const REvent* event, void* user);
+};
+
+} // namespace stellar

@@ -48,49 +48,53 @@ colors:
   syntax-function: "#D8D8D4"
   syntax-strong: "#FFFFFF"
 typography:
+  display:
+    fontFamily: "Figtree, Inter, Geist, IBM Plex Sans, Roboto, sans-serif"
+    fontSize: "24px"
+    fontWeight: 700
+  view-title:
+    fontFamily: "Figtree, Inter, Geist, IBM Plex Sans, Roboto, sans-serif"
+    fontSize: "18px"
+    fontWeight: 700
+  empty-title:
+    fontFamily: "Figtree, Inter, Geist, IBM Plex Sans, Roboto, sans-serif"
+    fontSize: "16px"
+    fontWeight: 700
+  subtitle:
+    fontFamily: "Figtree, Inter, Geist, IBM Plex Sans, Roboto, sans-serif"
+    fontSize: "16px"
+    fontWeight: 400
+  group-title:
+    fontFamily: "Figtree, Inter, Geist, IBM Plex Sans, Roboto, sans-serif"
+    fontSize: "14px"
+    fontWeight: 700
   body:
-    fontFamily: "Figtree, Roboto, sans-serif"
-    fontSize: "13px"
+    fontFamily: "Figtree, Inter, Geist, IBM Plex Sans, Roboto, sans-serif"
+    fontSize: "14px"
     fontWeight: 400
   message:
-    fontFamily: "Figtree, Roboto, sans-serif"
+    fontFamily: "Figtree, Inter, Geist, IBM Plex Sans, Roboto, sans-serif"
     fontSize: "14px"
-    fontWeight: 400
-  title:
-    fontFamily: "Figtree, Roboto, sans-serif"
-    fontSize: "22px"
-    fontWeight: 400
-  section-title:
-    fontFamily: "Figtree, Roboto, sans-serif"
-    fontSize: "17px"
-    fontWeight: 400
-  activity-title:
-    fontFamily: "Figtree, Roboto, sans-serif"
-    fontSize: "15px"
     fontWeight: 400
   header-brand:
-    fontFamily: "Figtree, Roboto, sans-serif"
+    fontFamily: "Figtree, Inter, Geist, IBM Plex Sans, Roboto, sans-serif"
     fontSize: "14px"
     fontWeight: 400
-  subtitle:
-    fontFamily: "Figtree, Roboto, sans-serif"
+  caption:
+    fontFamily: "Figtree, Inter, Geist, IBM Plex Sans, Roboto, sans-serif"
     fontSize: "12px"
     fontWeight: 400
   label:
-    fontFamily: "Figtree, Roboto, sans-serif"
-    fontSize: "11px"
+    fontFamily: "Figtree, Inter, Geist, IBM Plex Sans, Roboto, sans-serif"
+    fontSize: "12px"
     fontWeight: 400
   data:
-    fontFamily: "Roboto Mono, monospace"
-    fontSize: "11px"
-    fontWeight: 400
-  message-role:
-    fontFamily: "Figtree, Roboto, sans-serif"
-    fontSize: "10px"
+    fontFamily: "JetBrains Mono, Geist Mono, IBM Plex Mono, Roboto Mono, monospace"
+    fontSize: "12px"
     fontWeight: 400
   code:
-    fontFamily: "Roboto Mono, monospace"
-    fontSize: "13px"
+    fontFamily: "JetBrains Mono, Geist Mono, IBM Plex Mono, Roboto Mono, monospace"
+    fontSize: "14px"
     fontWeight: 400
 rounded:
   none: "0px"
@@ -117,7 +121,7 @@ spacing:
   transcript-x: "26px"
   transcript-y: "30px"
   row-height: "36px"
-  control-height: "34px"
+  control-height: "32px"
   header-height: "44px"
   splitter: "3px"
   composer-editor: "88px"
@@ -133,28 +137,28 @@ components:
     textColor: "{colors.accent-text}"
     typography: "{typography.body}"
     rounded: "{rounded.button}"
-    padding: "7px 11px"
+    padding: "5px 12px"
     height: "{spacing.control-height}"
   button-primary-hover:
     backgroundColor: "{colors.accent}"
     textColor: "{colors.accent-text}"
     typography: "{typography.body}"
     rounded: "{rounded.button}"
-    padding: "7px 11px"
+    padding: "5px 12px"
     height: "{spacing.control-height}"
   button-flat:
     backgroundColor: "transparent"
     textColor: "{colors.text}"
     typography: "{typography.body}"
     rounded: "{rounded.button}"
-    padding: "7px 11px"
+    padding: "5px 12px"
     height: "{spacing.control-height}"
   button-flat-hover:
     backgroundColor: "{colors.control-hovered}"
     textColor: "{colors.text}"
     typography: "{typography.body}"
     rounded: "{rounded.button}"
-    padding: "7px 11px"
+    padding: "5px 12px"
     height: "{spacing.control-height}"
   button-send:
     backgroundColor: "{colors.send}"
@@ -162,14 +166,14 @@ components:
     typography: "{typography.body}"
     rounded: "{rounded.circular}"
     padding: "0px"
-    height: "34px"
+    height: "32px"
     width: "36px"
   input-navigation:
     backgroundColor: "{colors.input}"
     textColor: "{colors.text}"
     typography: "{typography.body}"
     rounded: "{rounded.control}"
-    padding: "7px 11px"
+    padding: "5px 12px"
     height: "{spacing.control-height}"
   input-composer:
     backgroundColor: "{colors.input}"
@@ -194,13 +198,13 @@ components:
     textColor: "{colors.text}"
     typography: "{typography.body}"
     rounded: "{rounded.none}"
-    padding: "7px 11px"
+    padding: "5px 12px"
   list-row-selected:
     backgroundColor: "{colors.selection}"
     textColor: "{colors.text}"
     typography: "{typography.body}"
     rounded: "{rounded.none}"
-    padding: "7px 11px"
+    padding: "5px 12px"
     height: "{spacing.row-height}"
   tool-header:
     backgroundColor: "{colors.section-header}"
@@ -250,8 +254,8 @@ Navigation, conversation, and live delegation share one working screen without e
 
 **Key Characteristics:**
 - Forest-black structural planes with soft-white reading text and ocean-and-forest activity accents.
-- Compact Roboto interface type, 14px transcript copy, and Roboto Mono for paths, code, and review data.
-- A unified 60px header, one plain-language left navigation, a central task switcher, and a contextual right inspector that starts folded.
+- Figtree interface type by default (Inter, Geist, IBM Plex Sans or Roboto by choice), 14px body and transcript copy, bold titles, and a monospace face only for paths, code, figures and review data.
+- A unified 44px header, one plain-language left navigation, a central task switcher, and a contextual right inspector that starts folded.
 - An 860px-centered transcript and floating composer, compact user bubbles, and plain lead messages. The lead agent's name above its message is a quiet muted byline, not accent. Every finished run closes with its turn, saved with the chat so earlier turns keep theirs:
   - a changes card, folded like Work activity, titled "N files changed this turn · M commits", with the total +added −removed in Success and Danger and a flat Review; inside, each commit (short sha, subject, counts) and each file (A/M/D, name, muted folder, counts). It opens by itself when it lists six rows or fewer;
   - "Crew log", the agent's own two or three sentences on what the human orchestrator asked, where, and what was done, always folded under the answer as a plain line (chevron and muted title, no header fill, 13px). The lead is asked to end with a `For the team:` paragraph and Stellar splits it off the answer;
@@ -309,31 +313,27 @@ The carousel marks the selected finish with its primary button style. Theme chan
 
 At launch, `--theme earth|earth-light|earth-glass|miller|miller-light|miller-glass|mann|mann-dark|mann-glass|edmunds|edmunds-dark|edmunds-glass|gargantua|gargantua-light|gargantua-glass` selects a planet variant; non-planet aliases fail with an explanatory error. `--memory` opens Memory Universe directly and bypasses the opening splash and score, matching the existing `--endurance` launch behavior.
 
-Every planet variant shares the refined header/component rules: transparent header actions, palette-matched header surfaces, 34px controls, 36px rows, 3px splitters, 11×7px control padding, 8px spacing, 8px buttons, 10px tool-header corners, 14px composer/Activity corners, transparent composer inputs, and themed send/Activity/proposal surfaces. Families retain their distinct palettes, not different component geometry. The carousel's 104px-wide finish buttons keep full Dark/Light/Glass labels readable at 200% zoom.
+Every planet variant shares the refined header/component rules: transparent header actions, palette-matched header surfaces, 32px controls, 36px rows, 3px splitters, 12×5px control padding, 8px spacing, 7px button corners, 10px tool-header corners, 14px composer/Activity corners, transparent composer inputs, and themed send/Activity/proposal surfaces. Families retain their distinct palettes, not different component geometry. The carousel's 104px-wide finish buttons keep full Dark/Light/Glass labels readable at 200% zoom.
 
 Glass variants inherit their family's dark palette and reveal a restrained planetary wallpaper with three atmospheric color fields over a dark base. Layout boxes, scrollers, lists, file trees, and editing canvases use transparent solid materials instead of inherited glass, eliminating artificial full-pane rectangles; sidebars retain an 85% family-tinted structural wash. Raven's native Vulkan frosted material is reserved for neutral composer and Activity surfaces, with tinted glass for actionable proposals. Refraction, rim, saturation, and shadow are deliberately reduced. Secondary text uses family-matched high-contrast foregrounds, and the composer editor suppresses its nested glass surface so only the outer boundary remains. Wiki and Knowledge headers and footers are transparent rails rather than framed boxes. The world gallery uses its own opaque `gallery-backdrop`, so the working interface never bleeds through its preview deck. Structural tab strips use transparent Header and TabActive colors, retain one Separator divider, show a 2px Accent underline, and reserve an 8% family-tinted HeaderHovered wash for hover; lead transcript messages remain solid and fully unboxed rather than acquiring a glass rim. Composer focus uses the outer surface's opacity instead of drawing a second accent ring around the writing area; the text caret remains visible. The window itself is not transparent, preserving a stable working backdrop and readable text.
 
 ## Typography
 
-**Display Font:** Roboto (embedded regular, with native variants for Markdown emphasis)
-**Body Font:** Roboto (embedded regular)
-**Label/Mono Font:** Roboto and embedded Roboto Mono, according to content role
+**Interface font:** Figtree by default, chosen in Settings among Figtree, Inter, Geist, IBM Plex Sans and Roboto; each ships its regular and bold files (`ui/fonts`), with Roboto behind them for missing characters.
+**Code font:** the chosen monospace (JetBrains Mono, Geist Mono, IBM Plex Mono or Roboto Mono), for paths, code, keyboard references, line-numbered material, figures and times. Never as decoration on labels.
 
-**Character:** Quiet, compact, and reading-led. Proportional Roboto carries controls and prose; monospace is reserved for paths, code, keyboard references, line-numbered material, and data that benefits from alignment.
+**Character:** Quiet, compact and reading-led. One family carries controls, titles and prose; emphasis comes from weight and the three text colour tiers, not from more sizes.
 
 ### Hierarchy
-- **Title** (regular, 22px): The Settings heading.
-- **Section title** (regular, 17px): Agent, file, note, and proposal headings.
-- **Activity title** (regular, 15px): The Orchestrator heading in the Activity card.
-- **Header brand / run title** (regular, 14px): STELLAR and the current run in the unified header.
-- **Message** (regular, 14px): Wrapped user, lead, pending, and error transcript content.
-- **Body** (regular, 13px): Controls, lists, navigation, wiki reading/editing, and general settings content.
-- **Subtitle** (regular, 12px): Secondary run context and expandable work-activity steps.
-- **Label / data** (regular, 11px): Compact status, activity metadata, section labels, paths, shortcuts, tool-failure details, and graph summaries; data and keyboard material use Roboto Mono.
-- **Message role** (regular, 10px): Short lead-side eyebrows such as READY, ORCHESTRATOR, STATUS, ERROR, and RUN ERROR, plus work-step state. Error eyebrows (ERROR, RUN ERROR, START ERROR) use the Danger colour instead of the accent. User bubbles hide this heading.
-- **Code** (Roboto Mono, regular, 13px): Editors, code, and exact review material.
+- **View title** (bold, 18px): a destination's or inspector's title (`Class="title"`).
+- **Empty-state and group title** (bold, 16px; 14px inside a card or a pane): the question an empty state asks, a Compare side.
+- **Subtitle / selected name** (regular, 16px).
+- **Body and controls** (regular, 14px, the theme's `FontSize`): transcript, lists, navigation, buttons, fields.
+- **Caption** (regular, 12px, secondary colour): section labels in sentence case, ages, details, secondary lines, status. Nothing smaller.
+- **Display** (20 or 24px): the opening and the largest empty states only.
+- **Code** (monospace, 14px in editors, 12px in compact data).
 
-**The Reading First Rule.** Use compact type to increase scan density, not to reduce legibility. Keep transcript prose at 14px, general interface copy at 13px, reserve 10px type for short role labels, and preserve wrapping for prose.
+**The Reading First Rule.** Compact type raises scan density, never at the cost of legibility: prose stays at 14px and wraps, captions stay at 12px, and no text is set in capitals to look important.
 
 ## Layout
 
@@ -343,7 +343,7 @@ Between them, one splitter defines up to three resizable columns with 3px splitt
 
 - **Left navigation (240–310px):** Work contains Chat, Tesseract UI, and Missions; Workspace contains Files, Agents, Review, Knowledge, and Worktrees; Settings sits at the bottom. Only the selected destination receives a 10px-corner Selection fill, with immediate RowHovered and native ControlPressed feedback and no outline; navigation hover does not use a spring transition. This is a fixed navigation rail, not a second inspector: Recent chats and their search appear only while Chat is active, and every other task collapses that list and leaves quiet space.
 - **Center workspace (minimum 420px):** Native switchers select Agent, Editor, Endurance, secondary resources, Review, or Tesseract UI without drawing global tabs. Agent contains an independently scrolling transcript above the floating composer, with a conditional follow-up queue bar between them. Files places a 260px native file browser beside the source editor; Definitions places a 240px searchable agent list beside its definition editor; its header shows the agent's identity, Delete and save state on the Definition tab only, and a browse title with one line of description on Agent marketplace and Skills. Both use the center rather than duplicating navigation in the left rail. Endurance retains task-local Canvas, YAML, Runs, and Live tabs; Review retains Code changes and Knowledge; Memory and Worktrees open through Knowledge and their own destination respectively.
-- **Right inspector (300–380px):** A 17px title, a flat Alerts shortcut where relevant, and a flat Close sit on one line above one native switcher; the panel has no subtitle. Activity holds lead/subagent state, the run receipt, and a conditional review notice with a Default button; Alerts holds persistent notification history; Workflow step holds the selected Endurance node inspector. No tab strip appears.
+- **Right inspector (300–380px):** An 18px bold title, a flat Alerts shortcut where relevant, and a flat Close sit on one line above one native switcher; the panel has no subtitle. Activity holds lead/subagent state, the run receipt, and a conditional review notice with a Default button; Alerts holds persistent notification history; Workflow step holds the selected Endurance node inspector. No tab strip appears.
 
 The transcript is not a sequence of full-width message cards. User entries align right within the reading column and are capped at 680px; lead-side entries use the available reading width without bubble chrome. The composer is centered beneath that column rather than docked across the entire center pane. Pasted images appear above the prompt as a 76×60px rounded thumbnail with dimensions, encoded size, and a Remove action; the collapsed state leaves no attachment chrome.
 
@@ -361,7 +361,9 @@ The native read-only graph remains the bounded exception: nodes may use resting 
 
 All five planet families share one structure: every theme file has the same selectors, radii and metrics as Earth, and only colours differ (each colour is Earth's lightness and chroma at the family's hue). Focus is a ring in the theme's Focus colour; the Send button's ring uses the composer's text colour because the Focus colour is its fill; a tab strip is one Tab stop and draws the ring inside its active tab; window buttons and keyboard-scrollable panes draw it inside their bounds; borderless lists, the file tree and text editors gain a 1.5px outline only when the keyboard moved the focus (Tab, arrows, a shortcut), not after a click or on arrival by one, and an empty editor shows no caret-line band unless focused that way; the Memory Universe and Tesseract canvases draw a ring whenever the toolkit's keyboard focus ring shows.
 
-Two scales govern every measurement. Spacing is 4, 8, 12, 16, 24 or 32 (2 only as an optical nudge): 4 between a title and its subtitle or a label and its control, 8 between controls that belong together, 12 between groups and from a view header to its content, 16 for the outer margin of every centre view and the padding of cards and overlays (12 for compact cards in the inspector), 24 between sections. Corners are 10 for rows, bars, notices and editors, 14 for cards holding several controls, 16 for overlays; buttons and inputs keep the theme radius. Every centre destination starts at the same point: a transparent `tool-header` with `Slot.Padding="16,12,16,12"`, a 17px title, its subtitle 4 under it, and the content or tab strip 12 below; tab views use `Slot.Padding="16,0,16,0"` and a list sits 16 from its detail pane. Tree, combo and completion rows take the same inset rounded shape as list rows (toolkit branch `stellar-keyboard-and-rows`).
+Text takes one of these sizes, the same scale as the web client: 12 for captions, ages, section labels, details and secondary lines (nothing smaller, so a caption stays readable at 100% zoom); 14 for body text, controls and compact cards (the theme's `FontSize`); 16 for a pane's subtitle or a selected item's name; 18 for a view's or inspector's title; and 20 or 24 only in empty states and the opening. Emphasis comes from weight and the text colour tiers, not from more sizes. Section labels are sentence case in the UI face ("Recent chats", "Remote servers", "Work activity"), never all caps and never monospace: monospace is for code, paths, figures and times. States read in words too ("Running", "Complete"); the code keeps its own constants. A run's or step's state is drawn with `controls::status_dot`: accent while it works or waits for someone, success when done, danger when it failed or was stopped, muted before it starts.
+
+Two scales govern every measurement. Spacing is 4, 8, 12, 16, 24 or 32 (2 only as an optical nudge): 4 between a title and its subtitle or a label and its control, 8 between controls that belong together, 12 between groups and from a view header to its content, 16 for the outer margin of every centre view and the padding of cards and overlays (12 for compact cards in the inspector), 24 between sections. Corners are 10 for rows, bars, notices and editors, 14 for cards holding several controls, 16 for overlays; buttons and inputs keep the theme radius. Every centre destination starts at the same point: a transparent `tool-header` with `Slot.Padding="16,12,16,12"`, an 18px bold title, its subtitle 4 under it, and the content or tab strip 12 below; tab views use `Slot.Padding="16,0,16,0"` and a list sits 16 from its detail pane. Tree, combo and completion rows take the same inset rounded shape as list rows (toolkit branch `stellar-keyboard-and-rows`).
 
 All planet variants share square structural panels, tab strips, and lead messages (0px). List surfaces, selections, and hover rows use a 10px radius with a compact inset. Only the full-bleed structure is square: the window ground, rails, tab strips and status bar. Every bounded surface that carries content is rounded: section-header groups (the note header and links footer, the workflow run header, the Settings groups) use 10px corners. Editor, Definitions, and Review tool headers use the same surface as section-header groups but gain a 10px radius and stronger measured border. Standard buttons are gently rounded (8px), general controls use a 10px base radius, and user bubbles are compact rounded forms (10px). Composer, Activity cards, workflow canvases, the Docs drawer, Settings groups and Memory Universe cards share a clearly rounded 14px silhouette; notices use 10px and overlays (palettes, Recall, Run setup, the agent picker) 16px. Carousel previews are 12px rounded cards: horizontal translation, scale, and dimming create depth without skewing the cards or their content. The 36×34px send control is circular in practice (17px radius).
 
@@ -370,7 +372,7 @@ Most divisions are one-pixel theme-colored strokes. Graph nodes retain an 11px n
 ## Components
 
 ### Control rhythm
-Every control is 30px: buttons, text inputs, combo boxes, and icon buttons (`ControlHeight="30"`, 5px vertical padding in every theme), so a row of mixed controls shares one top and bottom edge. Buttons that end a stack of rows share one width so the fields beside them end on one line (Review: 116px). Tab views sit on the content edge (14px), and tabs are text with an accent underline on a single divider, with no strip or active fill.
+Every control is 32px: buttons, text inputs, combo boxes, and icon buttons (`ControlHeight="32"`, 5px vertical padding in every theme), so a row of mixed controls shares one top and bottom edge. Buttons that end a stack of rows share one width so the fields beside them end on one line (Review: 116px). Tab views sit on the content edge (14px), and tabs are text with an accent underline on a single divider, with no strip or active fill.
 
 ### Pane limits
 The navigation sidebar stays between 240 and 310px and the right panel between 300 and 380px, both while dragging and when the window grows; the center takes the rest and never drops below 420px. Stellar drags the dividers itself so the limits apply on the same frame (no shaking at a limit). Canvases never reframe while their size changes: Tesseract keeps its zoom and center, and the workflow graph reframes once the width has settled for 300ms. Fit frames Tesseract designs under a 24px top margin (the title and frame count live in the header); the canvas shows no shortcut hint line, the shortcuts live in its accessible description and in DESIGN.md, and the bottom margin (40px).
@@ -399,11 +401,18 @@ The tree and the agent list beside their editors fold away with the panel toggle
 A code-editor tree directly on the workspace surface: no box, header, path field, or back/forward/up controls. Folders come first, then files, both in case-insensitive order; hidden entries are left out. Rows are 26px with a 14px indent, chevrons for folders, a filled folder glyph and a quieter outlined file glyph (both drawn at runtime in the theme's Text colour; the tree keeps the accent for what acts). One click opens a file or toggles a folder; folders load lazily and stay open across refreshes. Status messages show workspace-relative paths.
 
 ### Buttons
-Every button is one of three variants, 30px tall with 7px corners and 12×5px padding (set once per theme on `Widget="Button"`).
+Every button is one of three variants, 32px tall with 7px corners and 12×5px padding (set once per theme on `Widget="Button"`).
 - **Primary:** Accent fill with AccentText. At most one per view, for its main commitment: Save file/agent/note, Run workflow, Create and run, Apply to workspace, Accept and write, Settings Done. A primary that cannot act yet is never shown as a dimmed accent block: Save file, Save agent, Save note and Attach to agent turn Flat until there is something to save or an agent open, and the marketplace and Skills actions stay hidden until a row is picked (the empty pane reads "Choose an agent" / "Choose a skill" instead of repeating the page title). Compare shows Discard both only while a finished comparison awaits a decision, and each side's Review in Worktrees / Keep row until that side has something to review or keep (not while it runs, not after it fails). Worktrees reads the selected task's diff whenever the page shows it and nothing is running (and again after every run, at once if the page is open when the run ends), so a task picked by Create and run or Return is never shown with an empty diff; with no unapplied changes, or once the task is applied, the hunk row hides and Apply to workspace turns Flat.
-- **Secondary (Default style):** Control fill with a 1px ControlBorder. Every other text action in content: New, Duplicate, Validate, Fit, Add step, Restore task, Open file, Refresh diff, Pin, Review knowledge. A button that reads as text only is never a content action.
+- **Secondary (Default style):** a raised fill (the theme's send-button tones) with no outline; high-contrast themes keep the outline. Every other text action in content: New, Duplicate, Validate, Fit, Add step, Restore task, Open file, Refresh diff, Pin, Review knowledge. A button that reads as text only is never a content action.
 - **Destructive:** A secondary button with `Class="danger"`, whose label takes the theme's Danger colour: Delete agent, Discard mission, Forget memory, Reject, Discard, Delete, Forget. Never Primary.
 - **Flat:** Transparent until hovered, only for toolbars and chrome: header actions (New chat, Activity, Retry, Stop), icon buttons, zoom controls, Close/Cancel/Skip, the inline Copy under answers, attachment Remove/Clear, and segmented toggles (Archived, Dark/Light/Glass). Navigation and Appearance icon buttons use 17px authored icons inside 36×34px targets.
+- **Workspace tabs.** Each open workspace is one pill: its name and its close icon inside the same rounded shape, the active pill wearing the button fill; pills sit 8 apart. Close, plus and minus are drawn icons (`close`, `plus`, `minus`), never text characters.
+- **Tab strips.** The selected tab's title is meant to read in the bold face as well as by its accent underline; that needs the toolkit change in `third_party/patches/raven-bold-selected-tab.patch` (apply it in `third_party/Raven` and land it upstream). A view's tools sit at the right end of its tab strip (Missions: step count, Fit, Auto layout, Add step), not on a row of their own.
+- **Canvases.** A zoomable canvas keeps its labels at their size on screen: the flight plan's waypoint labels grow by 1/zoom when it zooms out to frame the plan, so they never read below 14 and 12.
+- **Composers.** Every place that sends a prompt is one registered composer: chips for its choices (text and a tight chevron over a hidden list), Recall, the round send that wears the accent only with something to send, and Enter to send. Remote is one of them.
+- **Weight.** One raised action per group: Primary for the moment's main action, Secondary (a raised fill from the theme's send-button tones, no outline) for the next most likely, and Flat text actions for the rest (Validate, Duplicate, Fit, Refresh). Fields keep their outline: it is what tells a field from a button. A destructive action that is not the moment's main action is a Flat text action in the danger colour (Forget, Unpair, Delete agent, Discard, Reject); it becomes a raised Danger button only inside the confirmation that asks for it. Stop stays raised while a run is going. High-contrast themes keep outlines on every button.
+- **Sizes.** Height says where a button lives, never which screen it is on: **32** for every button in content (Primary, Secondary, Destructive, Flat, and 32×32 icon buttons, steppers included); **28** for chrome: the window header (`Class="header-action"`), panel close and fold toggles, list-header actions and segmented toggles (Live/Alerts, Answer/Diff, a flight log's step filter); **26** for an action inside a row or a strip (Cancel in a composer strip, the status-bar chips, an answer's footer, a list row's ···); **20** for the ✕ inside a chip. Nav rows are 32. Padding and corners are the theme's: no button sets `Metric.PaddingX` or `Metric.CornerRadius`, except list rows (10px, like every row) and a text link set flush with the text above it. Widths are set only to line buttons up (116 in Review, 104 for the theme finishes, 64 for a zoom value). The splash and the Tesseract prompt's round button are compositions of their own.
+- **In code,** buttons come from `src/ui/controls.hpp` (`controls::button`, `icon_button`, `list_row`) with one of those kinds, so a view built at run time matches the layout.
 - **Send:** Primary (accent fill) when the composer has text or an image, Default and disabled when empty, and Stop (stop icon in Danger) while the lead runs and the composer is empty. A circular icon button inside the composer, with a 16px send icon and accessible name `Send to lead`. Every variant supplies its Control, ControlHovered, ControlPressed, and Text colors. Send is disabled while the lead runs; Stop appears in the unified header only during a run.
 - **Save file:** Code files autosave 900ms after an edit, so Save file is enabled only while there are unsaved changes. The Files header keeps one height with or without a file open, so opening one never moves the tree.
 - **Confirmations:** Confirmation dialogs name the action on the button (Delete agent, Restore files, Apply changes, Discard mission) next to a flat Cancel; never Yes/No. Safe actions use the Primary button and Enter confirms. Destructive actions use the Danger colour on a default button and Enter cancels; Escape always cancels.

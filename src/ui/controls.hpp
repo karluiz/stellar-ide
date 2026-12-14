@@ -1,0 +1,41 @@
+#pragma once
+
+#include <Raven.h>
+
+#include <string>
+
+// Stellar's standard controls, in one place. DESIGN.md (Buttons) describes when each is used; the
+// layout uses the same kinds through Style and Class, and code that builds controls goes through
+// here instead of setting sizes, paddings and corners by hand.
+namespace stellar::controls {
+
+enum class Button {
+    Primary,    // the one main action of a view (accent fill)
+    Secondary,  // every other action in content
+    Danger,     // a destructive action: Secondary with the Danger label
+    Flat,       // toolbars and icons in content: transparent until hovered
+    Chrome,     // the window header and panel chrome: flat, 28px
+    Inline,     // an action inside a row or a strip: flat, 26px
+    Glyph,      // the ✕ inside a chip: flat, 20×20, no padding
+};
+
+// Gives `button` the standard look of `kind`: style, class and height (32 for content, 28 for
+// chrome, 26 inline, 20 for a chip glyph). Padding and corners stay the theme's.
+void style(Rid button, Button kind);
+Rid button(const char* text, Button kind);
+// The height of `kind`: 32 for content, 28 for chrome, 26 inline, 20 for a chip glyph.
+float height(Button kind);
+// A square icon button of `kind` holding a tinted icon texture (16px; 14px for Inline and Glyph).
+// Returns the overlay to add to a layout.
+Rid icon_button(Rid texture, const char* accessible_name, Button kind);
+
+// A list row as in the chat list: 32px, the title on the left, a small muted detail on the
+// right, the 10px selection radius, and the row-hover fill while `selected`.
+Rid list_row(Rid window, const std::string& title, const std::string& detail, bool selected);
+
+// A run's or step's state as one coloured dot, the same everywhere: accent while it works or waits
+// for someone, success when it is done, danger when it failed or was stopped, muted before it starts.
+// States: running, waiting, succeeded, failed, stopped, ready (and anything else, muted).
+Rid status_dot(Rid window, const std::string& state);
+
+} // namespace stellar::controls
