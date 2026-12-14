@@ -68,6 +68,8 @@ class TesseractCanvas {
 public:
     // Zooms by `factor` around a point in canvas coordinates (trackpad pinch).
     void pinch(float x, float y, float factor) { zoom_at(x, y, factor); }
+    // Width at the right edge that a floating panel covers; Fit frames designs left of it.
+    void set_reserved_right(float width) { reserved_right_ = width; }
     void open(const std::filesystem::path& file);
     bool reload_if_changed();
 
@@ -131,6 +133,7 @@ private:
     std::string hovered_id_;
     std::string error_;
     float zoom_ = 0.85f;
+    float reserved_right_ = 412.0f;
     float pan_x_ = 40.0f;
     float pan_y_ = 40.0f;
     float width_ = 0.0f;

@@ -757,7 +757,7 @@ void TesseractCanvas::fit() {
     // above the bottom margin, and left of the floating prompt panel in the bottom-right corner (412px).
     const float top = 24.0f;
     const float bottom = 40.0f;
-    const float right = width_ > 900.0f ? 412.0f : 0.0f;
+    const float right = width_ > 900.0f ? reserved_right_ : 0.0f;
     const float available_width = std::max(100.0f, width_ - right - 100.0f);
     const float available_height = std::max(100.0f, height_ - top - bottom);
     zoom_ = std::clamp(std::min(available_width / std::max(1.0f, max_x - min_x),

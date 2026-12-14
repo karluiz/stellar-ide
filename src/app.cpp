@@ -481,6 +481,9 @@ Rid App::id(const char* name) const { return Rwidget_find(window_, name); }
 
 Rid App::window() const { return window_; }
 
+// Height for a prompt editor from its wrapped rows (defined below).
+float composer_editor_height(Rid editor, float maximum = 140.0f);
+
 bool App::create() {
     session_.load();
     load_profile();
@@ -494,7 +497,7 @@ bool App::create() {
         "palette.commands", "palette.files", "palette.search", "palette.changed", "palette.open", "palette.close",
         "recall.open", "recall.close", "recall.changed", "recall.use", "recall.pin", "recall.erase",
         "knowledge.search", "knowledge.search.clear", "knowledge.open", "knowledge.open_tab", "navigation.search", "code.save", "sidebar.left", "sidebar.right",
-        "files.column.toggle", "agents.column.toggle", "nav.chat", "nav.canvas", "nav.workflows", "nav.compare", "nav.files", "nav.agents", "nav.review", "review.start_build", "nav.knowledge", "nav.worktrees", "nav.settings", "activity.open", "alerts.view", "context.close",
+        "files.column.toggle", "agents.column.toggle", "tesseract.prompt.hide", "tesseract.prompt.show", "nav.chat", "nav.canvas", "nav.workflows", "nav.compare", "nav.files", "nav.agents", "nav.review", "review.start_build", "nav.knowledge", "nav.worktrees", "nav.settings", "activity.open", "alerts.view", "context.close",
         "compare.start", "compare.stop", "compare.discard", "compare.history", "compare.a.keep", "compare.b.keep", "compare.a.review", "compare.b.review", "compare.git.init",
         "mission.create", "mission.review", "mission.apply", "mission.apply_hunk", "mission.discard", "mission.return", "mission.enter", "mission.review.active", "mission.open", "mission.git.init",
         "settings.toggle", "settings.close", "settings.harness.changed", "settings.vector", "settings.chatter", "settings.font", "activity.live", "compare.new", "compare.a.show.answer", "compare.a.show.diff", "compare.b.show.answer", "compare.b.show.diff", "appearance.toggle",
@@ -685,6 +688,12 @@ bool App::create() {
     }, this);
     Rtext_input_set_committed_callback(id("recall.search"), [](Rid, const char*, void* user) {
         static_cast<App*>(user)->use_recall();
+    }, this);
+    // The Tesseract prompt grows with its text (wrapped rows included) up to 220px, then scrolls.
+    Rtext_editor_set_changed_callback(id("tesseract.composer"), [](Rid editor, void* user) {
+        auto& app = *static_cast<App*>(user);
+        Rwidget_set_size(editor, -1.0f, composer_editor_height(editor, 220.0f));
+        Rwindow_request_redraw(app.window_);
     }, this);
     Rtext_editor_set_changed_callback(id("composer"), [](Rid, void* user) {
         static_cast<App*>(user)->composer_changed();
@@ -1114,8 +1123,25 @@ bool App::composer_token_complete() const {
     return false;
 }
 
-float composer_editor_height(Rid editor) {
-    return std::clamp(20.0f + 20.0f * static_cast<float>(Rtext_editor_get_line_count(editor)), 40.0f, 140.0f);
+// Rows the text occupies once wrapped to the editor's width, not just its newline-separated lines,
+// so a long paragraph grows the box too.
+int wrapped_rows(Rid editor) {
+    float x = 0.0f, y = 0.0f, width = 0.0f, height = 0.0f;
+    Rwidget_get_rect(editor, &x, &y, &width, &height);
+    const float available = std::max(60.0f, width - 16.0f);
+    const float size = Rwidget_get_metric(editor, R_METRIC_FONT_SIZE);
+    int rows = 0;
+    for (int line = 0; line < Rtext_editor_get_line_count(editor); ++line) {
+        const char* text = Rtext_editor_get_line(editor, line);
+        float text_width = 0.0f, text_height = 0.0f;
+        if (text && *text) Rfont_measure_text(Rfont_get_default(), size > 0.0f ? size : 13.0f, text, &text_width, &text_height);
+        rows += std::max(1, static_cast<int>(std::ceil(text_width / available)));
+    }
+    return std::max(rows, 1);
+}
+
+float composer_editor_height(Rid editor, float maximum) {
+    return std::clamp(20.0f + 20.0f * static_cast<float>(wrapped_rows(editor)), 40.0f, maximum);
 }
 
 void App::composer_changed() {
@@ -9592,7 +9618,7 @@ void App::refresh_tesseract_chrome() {
     // The run's state, action and clock are in the composer's flight strip (refresh_composers).
     (void)activity;
     const auto composer = id("tesseract.composer");
-    Rwidget_set_size(composer, -1.0f, composer_editor_height(composer));
+    Rwidget_set_size(composer, -1.0f, composer_editor_height(composer, 220.0f));
     (void)queued;
     // The shell's height follows its measured content in fit_tesseract_composer().
     Rwindow_request_redraw(window_);
@@ -10420,6 +10446,16 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "theme.gallery.dark") app.select_theme(theme_index(app.theme_gallery_.family(), 0));
     else if (name == "theme.gallery.light") app.select_theme(theme_index(app.theme_gallery_.family(), 1));
     else if (name == "theme.gallery.glass") app.select_theme(theme_index(app.theme_gallery_.family(), 2));
+    else if (name == "tesseract.prompt.hide" || name == "tesseract.prompt.show") {
+        // The prompt panel folds into a round button in the same corner, freeing the canvas.
+        const bool show = name == "tesseract.prompt.show";
+        Rwidget_set_visibility(app.id("tesseract.composer.shell"), show ? R_VISIBLE : R_COLLAPSED);
+        Rwidget_set_visibility(app.id("tesseract.prompt.pill"), show ? R_COLLAPSED : R_VISIBLE);
+        app.tesseract_.set_reserved_right(show ? 412.0f : 0.0f);
+        if (show) Rwidget_focus(app.id("tesseract.composer"));
+        else Rwidget_focus(app.id("tesseract.canvas"));
+        Rwindow_request_redraw(app.window_);
+    }
     else if (name == "files.column.toggle" || name == "agents.column.toggle") {
         // The list beside an editor folds away for more room, like the navigation sidebar.
         const auto column = app.id(name == "files.column.toggle" ? "files.column" : "agents.column");

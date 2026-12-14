@@ -1030,6 +1030,10 @@
                                                         <Image Source="icons/recall.png" Width="17" Height="17" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                                     </Overlay>
                                         <Overlay Width="30" Height="30">
+                                            <Button Name="tesseract.prompt.hide" Text="" Width="30" Height="30" Style="Flat" OnClicked="tesseract.prompt.hide" Tooltip="Hide the prompt panel" AccessibleName="Hide the prompt panel"/>
+                                            <Image Source="icons/collapse.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                        </Overlay>
+                                        <Overlay Width="30" Height="30">
                                             <Button Name="tesseract.send" Text="" Width="30" Height="30" Class="send-button" OnClicked="composer.submit" Tooltip="Create with agent (Enter)" AccessibleName="Create with agent"/>
                                             <Image Name="tesseract.send.icon" Source="icons/send.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                             <Image Name="tesseract.send.stop" Source="icons/stop.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center" Visibility="Collapsed"/>
@@ -1037,6 +1041,10 @@
                                     </HBox>
                                 </VBox>
                             </Border>
+                            <Overlay Name="tesseract.prompt.pill" Slot.Anchors="1,1" Slot.Alignment="1,0" Slot.Position="-16,-60" Slot.Size="44,44" Visibility="Collapsed" Appear="Fade">
+                                <Button Name="tesseract.prompt.show" Text="" Width="44" Height="44" Class="send-button" Metric.CornerRadius="22" OnClicked="tesseract.prompt.show" Tooltip="Show the prompt panel" AccessibleName="Show the prompt panel"/>
+                                <Image Source="icons/nav-chat.png" Width="18" Height="18" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                            </Overlay>
                         </Canvas>
                     </VBox>
                     <VBox Class="workspace" Slot.Title="Compare">
