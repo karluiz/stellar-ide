@@ -145,6 +145,12 @@ void App::open_remote_view() {
     set_active_view(id("more.tabs"), kRemoteView);
     set_active_view(id("center.tabs"), 3);
     refresh_remote_servers();
+    // The composer's pickers read as the desktop composer's chips: text and a chevron on the
+    // composer itself, no box. The send arrow takes the ink that sits on the accent.
+    float clear[4] = {0, 0, 0, 0}, ink[4];
+    for (const char* picker : {"remote.harness", "remote.mode"}) Rwidget_set_color(id(picker), R_COLOR_CONTROL, clear[0], clear[1], clear[2], clear[3]);
+    Rwidget_get_color(id("remote.send"), R_COLOR_ACCENT_TEXT, &ink[0], &ink[1], &ink[2], &ink[3]);
+    Rwidget_set_color(id("remote.send.icon"), R_COLOR_TEXT, ink[0], ink[1], ink[2], ink[3]);
 }
 
 void App::refresh_remote_servers() {
@@ -872,6 +878,7 @@ void App::refresh_share() {
         Rslot_set_valign(seen, R_VALIGN_CENTER);
         auto unpair = Rwidget_add_child(row, controls::button("Unpair", controls::Button::Inline));
         Rwidget_set_class(unpair, "danger");
+        Rbutton_set_style(unpair, R_BUTTON_FLAT);  // destructive, so a text action, not a raised one
         Rwidget_set_name(unpair, ("share.unpair:" + device.name).c_str());
         Rwidget_set_tooltip(unpair, ("Unpair " + device.name + ": its links stop working, the other devices stay paired").c_str());
         Rbutton_set_clicked_callback(unpair, [](Rid button, void* user) {

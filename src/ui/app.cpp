@@ -897,9 +897,13 @@ void App::set_action_enabled(const char* name, bool enabled) {
 namespace {
 
 // A message heading or run state that reports a failure: "RUN ERROR", "START ERROR", "ERROR".
+// "RUN ERROR", "KNOWLEDGE ERROR", "Run error": a role or state that names a failure, in any case.
 bool error_role(const char* role) {
-    const std::string text = role ? role : "";
-    return text.size() >= 5 && text.compare(text.size() - 5, 5, "ERROR") == 0;
+    std::string text = role ? role : "";
+    if (text.size() < 5) return false;
+    text = text.substr(text.size() - 5);
+    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    return text == "ERROR";
 }
 
 } // namespace
@@ -4091,7 +4095,8 @@ void App::apply_message_style(Rid card, bool user) {
     Rslot_set_halign(card, user ? R_HALIGN_RIGHT : R_HALIGN_FILL);
     const auto box = Rwidget_get_child(card, 0);
     if (Rwidget_is_valid(box)) {
-        const auto heading = Rwidget_get_child(box, 0);
+        // A message without a heading (Remote's own messages) starts with its body: that keeps the text colour.
+        const auto heading = Rwidget_get_child_count(box) > 1 ? Rwidget_get_child(box, 0) : R_INVALID_ID;
         if (Rwidget_is_valid(heading)) {
             // A failure is not the agent speaking: its heading takes Danger, not the agent's accent.
             // The agent's name is a quiet byline: the accent is kept for what acts.

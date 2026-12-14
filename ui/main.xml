@@ -441,7 +441,7 @@
                                                     <Label Text="Implementation needs your approval" Class="proposal-title" Wrap="true"/>
                                                     <Label Text="Research and review are complete. The next step can modify this workspace." Class="muted" TextSize="12" Wrap="true"/>
                                                 </VBox>
-                                                <Button Class="danger" Text="Reject" OnClicked="endurance.approval.reject" Slot.VAlign="Center"/>
+                                                <Button Class="danger" Style="Flat" Text="Reject" OnClicked="endurance.approval.reject" Slot.VAlign="Center"/>
                                                 <Button Text="Continue" Style="Primary" OnClicked="endurance.approval.accept" Slot.VAlign="Center"/>
                                             </HBox>
                                         </Border>
@@ -471,7 +471,7 @@
                                 </VBox>
                                 <HBox Name="agent.actions" Spacing="8" Slot.VAlign="Center">
                                     <!-- Delete stands apart from the save state and Save: a quiet danger action, not part of the status. -->
-                                    <Button Class="danger" Name="agent.delete" Text="Delete agent" OnClicked="agent.delete" Tooltip="Permanently delete this custom agent" Slot.Padding="0,0,16,0"/>
+                                    <Button Class="danger" Style="Flat" Name="agent.delete" Text="Delete agent" OnClicked="agent.delete" Tooltip="Permanently delete this custom agent" Slot.Padding="0,0,16,0"/>
                                     <Label Name="agent.state" Text="" TextSize="12" Slot.VAlign="Center" Slot.Padding="0,0,4,0"/>
                                     <Button Name="agent.save" Text="Save agent" Style="Primary" OnClicked="agent.save" Tooltip="Save this definition (Ctrl+S)" Slot.VAlign="Center"/>
                                 </HBox>
@@ -768,7 +768,7 @@
                                 </ScrollBox>
                                 <HBox>
                                     <Spacer Slot.Fill="1"/>
-                                    <Button Class="danger" Name="memory.forget" Text="Forget memory" OnClicked="memory.forget" Tooltip="Delete this accepted memory and its touching relations" Enabled="false"/>
+                                    <Button Class="danger" Style="Flat" Name="memory.forget" Text="Forget memory" OnClicked="memory.forget" Tooltip="Delete this accepted memory and its touching relations" Enabled="false"/>
                                 </HBox>
                             </VBox>
                         </Border>
@@ -874,7 +874,7 @@
                                         </ScrollBox>
                                         <HBox>
                                             <Spacer Slot.Fill="1"/>
-                                            <Button Class="danger" Name="knowledge.forget" Text="Forget selected record" OnClicked="memory.forget" Enabled="false" Visibility="Collapsed"/>
+                                            <Button Class="danger" Style="Flat" Name="knowledge.forget" Text="Forget selected record" OnClicked="memory.forget" Enabled="false" Visibility="Collapsed"/>
                                         </HBox>
                                     </VBox>
                                 </HBox>
@@ -945,7 +945,7 @@
                                 </VBox>
                                 <ComboBox Name="remote.server" Width="240" OnChanged="remote.server" AccessibleName="Paired server" Slot.VAlign="Center"/>
                                 <Button Name="remote.connect" Text="Connect" OnClicked="remote.connect" Tooltip="Connect to the selected server" Slot.VAlign="Center"/>
-                                <Button Name="remote.forget" Text="Forget" Class="danger" OnClicked="remote.forget" Tooltip="Remove this server from the paired list" Slot.VAlign="Center"/>
+                                <Button Name="remote.forget" Text="Forget" Class="danger" Style="Flat" OnClicked="remote.forget" Tooltip="Remove this server from the paired list" Slot.VAlign="Center"/>
                             </HBox>
                         </Border>
                         <!-- Shown instead of the chats while no server is paired. -->
@@ -996,11 +996,15 @@
                                     <VBox Spacing="4">
                                         <TextEditor Name="remote.prompt" Class="composer-input" Height="60" Wrap="true" AutoPairs="false" Placeholder="Ask the agent on the server" AccessibleName="Remote prompt"/>
                                         <HBox Spacing="8">
-                                            <ComboBox Name="remote.harness" Items="Claude Code|Kimi Code|GitHub Copilot" Selected="0" Width="160" AccessibleName="Harness on the server" Slot.VAlign="Center"/>
-                                            <ComboBox Name="remote.mode" Items="Build|Ask|Review" Selected="0" Width="110" AccessibleName="Run mode" Slot.VAlign="Center"/>
+                                            <ComboBox Name="remote.harness" Metric.BorderWidth="0" Items="Claude Code|Kimi Code|GitHub Copilot" Selected="0" Width="144" AccessibleName="Harness on the server" Slot.VAlign="Center"/>
+                                            <ComboBox Name="remote.mode" Metric.BorderWidth="0" Items="Build|Ask|Review" Selected="0" Width="96" AccessibleName="Run mode" Slot.VAlign="Center"/>
                                             <Spacer Slot.Fill="1"/>
                                             <Button Name="remote.stop" Text="Stop" Class="danger" OnClicked="remote.stop" Visibility="Collapsed" Tooltip="Stop the agent on the server" Slot.VAlign="Center"/>
-                                            <Button Name="remote.send" Text="Send" Style="Primary" OnClicked="remote.send" Tooltip="Run this on the server" Slot.VAlign="Center"/>
+                                            <!-- The same round send as every composer (run.send). -->
+                                            <Overlay Width="32" Height="32" Slot.VAlign="Center">
+                                                <Button Name="remote.send" Text="" Width="32" Height="32" Style="Primary" Class="send-button" OnClicked="remote.send" Tooltip="Run this on the server (Enter)" AccessibleName="Send to the agent on the server"/>
+                                                <Image Name="remote.send.icon" Source="icons/send.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                            </Overlay>
                                         </HBox>
                                     </VBox>
                                 </Border>
@@ -1025,7 +1029,7 @@
                                             <Label Text="Approval needed" TextSize="14"/>
                                             <Label Name="remote.approval.prompt" Class="muted" TextSize="12" Wrap="true"/>
                                         </VBox>
-                                        <Button Text="Send back" Class="danger" OnClicked="remote.mission.reject" Tooltip="Reject: the flight stops here" Slot.VAlign="Center"/>
+                                        <Button Text="Send back" Class="danger" Style="Flat" OnClicked="remote.mission.reject" Tooltip="Reject: the flight stops here" Slot.VAlign="Center"/>
                                         <Button Text="Approve" Style="Primary" OnClicked="remote.mission.approve" Tooltip="Approve: the flight continues" Slot.VAlign="Center"/>
                                     </HBox>
                                 </Border>
@@ -1128,7 +1132,7 @@
                             </TabView>
                             <HBox Name="proposal.actions" Slot.Padding="0,12,0,16" Spacing="8">
                                 <Label Text="Validated against current files before writing" Class="muted" Slot.Fill="1" Slot.VAlign="Center"/>
-                                <Button Class="danger" Text="Discard" OnClicked="proposal.discard"/>
+                                <Button Class="danger" Style="Flat" Text="Discard" OnClicked="proposal.discard"/>
                                 <Button Name="proposal.accept" Text="Accept and write" Style="Primary" OnClicked="proposal.accept"/>
                             </HBox>
                         </VBox>
@@ -1390,7 +1394,7 @@
                         </HBox>
                         <HBox Name="compare.footer.row" Slot.Padding="16,0,16,14" Spacing="8">
                             <Spacer Slot.Fill="1"/>
-                            <Button Class="danger" Name="compare.discard" Text="Discard both" OnClicked="compare.discard" Tooltip="Remove both worktrees without applying anything" Enabled="false" Visibility="Collapsed"/>
+                            <Button Class="danger" Style="Flat" Name="compare.discard" Text="Discard both" OnClicked="compare.discard" Tooltip="Remove both worktrees without applying anything" Enabled="false" Visibility="Collapsed"/>
                         </HBox>
                     </VBox>
                 </Switcher>
@@ -1571,7 +1575,7 @@
                             </HBox>
                             <HBox Spacing="8">
                                 <Button Text="Duplicate" OnClicked="endurance.step.duplicate"/>
-                                <Button Class="danger" Text="Delete" OnClicked="endurance.step.delete"/>
+                                <Button Class="danger" Style="Flat" Text="Delete" OnClicked="endurance.step.delete"/>
                             </HBox>
                         </VBox>
                     </ScrollBox>
@@ -1691,7 +1695,7 @@
             <HBox Spacing="4" Slot.Padding="8,0,0,0">
                 <Label Name="recall.status" Class="muted" TextSize="12" Wrap="true" Slot.Fill="1" Slot.VAlign="Center"/>
                 <Button Name="recall.pin" Text="Pin" OnClicked="recall.pin" Enabled="false" Tooltip="Keep this prompt first"/>
-                <Button Class="danger" Name="recall.erase" Text="Forget" OnClicked="recall.erase" Enabled="false" Tooltip="Remove this prompt from Recall"/>
+                <Button Class="danger" Style="Flat" Name="recall.erase" Text="Forget" OnClicked="recall.erase" Enabled="false" Tooltip="Remove this prompt from Recall"/>
             </HBox>
         </VBox>
     </Border>
