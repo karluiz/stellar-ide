@@ -7168,19 +7168,13 @@ void App::update_reading_column() {
         reading_pane_width_ = width;
         const float column = 860.0f;
         // The same 16 margin as every centre view; the transcript, the queue bar and the composer share one column.
-        // In an Endurance place the text keeps 24 from the outline, and the composer is docked: the
-        // row has no margin and the shell carries the column's inset itself.
+        // In an Endurance place the text and the composer keep 24 from the outline.
         const bool docked = encore_.on && encore_.active_group() != nullptr;
         const float side = std::max(docked ? 24.0f : 16.0f, (width - column) / 2.0f);
         Rslot_set_padding(id("transcript.row"), side, 24.0f, side, 24.0f);
         Rslot_set_padding(id("queue.row"), side, 0.0f, side, 8.0f);
-        if (docked) {
-            Rslot_set_padding(id("composer.row"), 0.0f, 0.0f, 0.0f, 0.0f);
-            Rborder_set_padding(id("composer.shell"), side, 10.0f, side, 12.0f);
-        } else {
-            Rslot_set_padding(id("composer.row"), side, 0.0f, side, 16.0f);
-            Rborder_set_padding(id("composer.shell"), 12.0f, 12.0f, 12.0f, 12.0f);
-        }
+        Rslot_set_padding(id("composer.row"), side, 0.0f, side, 16.0f);
+        Rborder_set_padding(id("composer.shell"), 12.0f, 12.0f, 12.0f, 12.0f);
         // Re-wrapping changes every message height. Keep following the newest entry while a reply
         // streams or a restore is still settling; otherwise leave the reader's position alone.
         if (transcript_follow_frames_ > 0) transcript_follow_frames_ = 3;

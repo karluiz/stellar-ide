@@ -867,20 +867,20 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
     // The composer as it looks in the live chat; one click and the place is live, its composer focused.
     // The composer, drawn to the live one's measures (composer.row and composer.shell in main.xml:
     // 12 inside, a 40 text line, 4, a 30 row of controls), so focusing a place moves nothing.
-    // composer.row: below the queue row's 8, centred in the same 860 column as the transcript.
-    // queue.row keeps 8 under it even while its bar is hidden; the live line sits below that, so
+    // composer.row: below the queue row's 8, centred in the same 860 column as the transcript, 16
+    // above the place's bottom edge. queue.row keeps 8 under it even while its bar is hidden, so
     // this one does too, or the conversation above would be 8 taller here and jump on focus.
-    const auto dock_line = Rwidget_add_child(box, Rwidget_create(R_WIDGET_SEPARATOR));
-    Rwidget_set_accessible_hidden(dock_line, R_TRUE);
-    Rslot_set_padding(dock_line, 0, 8, 0, 0);
+    // The same floating composer as every other place (Chat, Missions, Compare…), not a docked one.
+    const auto queue_gap = Rwidget_add_child(box, Rwidget_create(R_WIDGET_SPACER));
+    Rwidget_set_size(queue_gap, -1.0f, 8.0f);
     const auto composer_row = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
-    Rslot_set_padding(composer_row, 0, 0, 0, 0);
+    Rslot_set_padding(composer_row, 24, 0, 24, 16);
     preview.composer_row = composer_row;
     const auto composer = Rwidget_add_child(composer_row, Rwidget_create(R_WIDGET_BORDER));
     Rslot_set_fill(composer, 1);
-    Rborder_set_padding(composer, 24, 10, 24, 12);
-    // Docked as the live one is in a place (dock_composer): flat on the place, under the line.
-    dock_composer(composer, R_INVALID_ID, true);
+    Rwidget_set_max_size(composer, 860.0f, -1.0f);
+    Rborder_set_padding(composer, 12, 12, 12, 12);
+    dock_composer(composer, R_INVALID_ID, false);
     const bool glass = (theme_index_ >= 14 && theme_index_ <= 18) || theme_index_ == 21;
     Rwidget_set_opacity(composer, glass ? 0.82f : 1.0f);
     Rwidget_set_tooltip(composer, ("Write here (Alt+" + std::to_string(slot + 1) + ")").c_str());
@@ -1065,7 +1065,8 @@ void App::encore_layout(bool rebuild) {
     Rslot_set_padding(grid, on || ghost ? 6 : 0, on || ghost ? 6 : 0, on || ghost ? 6 : 0, on || ghost ? 6 : 0);
     Rwidget_set_visibility(id("encore.header.band"), on ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("encore.header.line"), on ? R_VISIBLE : R_COLLAPSED);
-    dock_composer(id("composer.shell"), id("composer.dock.line"), on);
+    // Places keep the floating composer every other view has (it was docked flat under a line).
+    dock_composer(id("composer.shell"), id("composer.dock.line"), false);
     reading_pane_width_ = 0.0f;  // the live chat's margins follow at the next frame
     if (!on) {
         for (auto& [thread, old] : replace) if (Rwidget_is_valid(old)) Rwidget_destroy(old);
@@ -1165,7 +1166,7 @@ void App::pump_encore() {
             if (width > 0.0f) {
                 const float side = std::max(24.0f, (width - 860.0f) / 2.0f);
                 Rslot_set_padding(preview.row, side, 24.0f, side, 24.0f);
-                Rborder_set_padding(Rwidget_get_child(preview.composer_row, 0), side, 10.0f, side, 12.0f);
+                Rslot_set_padding(preview.composer_row, side, 0.0f, side, 16.0f);
             }
             encore_scroll_to(preview.scroll, preview.offset);
             if (--preview.settle == 0) {
