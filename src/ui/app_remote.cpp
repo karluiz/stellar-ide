@@ -241,7 +241,7 @@ Rid App::remote_add_message(const std::string& role, const std::string& text, bo
     Rpanel_set_spacing(box, 8);
     if (!user) {
         auto heading = Rwidget_add_child(box, Rlabel_create(role == "RUN ERROR" ? "RUN ERROR" : "AGENT"));
-        Rlabel_set_text_size(heading, 10);
+        Rlabel_set_text_size(heading, 12);
         Rwidget_set_class(heading, "section");
     }
     auto body = Rwidget_add_child(box, Rlabel_create(text.c_str()));
@@ -271,7 +271,7 @@ void App::remote_add_activity(const ClaudeEvent& event) {
         Rpanel_set_spacing(remote_activity_, 2);
         Rslot_set_padding(remote_activity_, 4, 0, 4, 0);
         auto title = Rwidget_add_child(remote_activity_, Rlabel_create("WORK ACTIVITY"));
-        Rlabel_set_text_size(title, 10);
+        Rlabel_set_text_size(title, 12);
         Rwidget_set_class(title, "section");
     }
     auto row = Rwidget_add_child(remote_activity_, Rwidget_create(R_WIDGET_HBOX));
@@ -308,7 +308,7 @@ void App::remote_render_thread(const json& thread) {
             Rslot_set_padding(box, 4, 0, 4, 0);
             if (const auto note = close.value("team_note", ""); !note.empty()) {
                 auto label = Rwidget_add_child(box, Rlabel_create(("For the team: " + note).c_str()));
-                Rlabel_set_text_size(label, 13);
+                Rlabel_set_text_size(label, 14);
                 Rlabel_set_wrap(label, R_TRUE);
                 Rwidget_set_class(label, "muted");
             }
@@ -666,16 +666,16 @@ void App::remote_open_mission(const std::string& requested) {
         Rpanel_set_spacing(line, 8);
         Rwidget_add_child(line, controls::status_dot(window_, status));
         auto name = Rwidget_add_child(line, Rlabel_create(step.value("id", "").c_str()));
-        Rlabel_set_text_size(name, 13);
+        Rlabel_set_text_size(name, 14);
         Rslot_set_valign(name, R_VALIGN_CENTER);
         const auto who = step.value("type", "") == "approval" ? std::string("human gate") : step.value("agent", "");
         auto agent = Rwidget_add_child(line, Rlabel_create(who.c_str()));
-        Rlabel_set_text_size(agent, 11);
+        Rlabel_set_text_size(agent, 12);
         Rwidget_set_class(agent, "muted");
         Rslot_set_fill(agent, 1);
         Rslot_set_valign(agent, R_VALIGN_CENTER);
         auto state = Rwidget_add_child(line, Rlabel_create(status.c_str()));
-        Rlabel_set_text_size(state, 11);
+        Rlabel_set_text_size(state, 12);
         Rwidget_set_class(state, "muted");
         if (status == "failed") set_label_danger(state, true);
         Rslot_set_valign(state, R_VALIGN_CENTER);
@@ -685,7 +685,7 @@ void App::remote_open_mission(const std::string& requested) {
         if (text.empty()) continue;
         if (text.size() > 320) text = text.substr(0, 320) + "…";
         auto body = Rwidget_add_child(box, Rlabel_create(text.c_str()));
-        Rlabel_set_text_size(body, 13);
+        Rlabel_set_text_size(body, 14);
         Rlabel_set_wrap(body, R_TRUE);
         Rlabel_set_markdown(body, R_TRUE);
         Rslot_set_padding(body, 18, 0, 0, 0);  // under the step name, past the dot
@@ -697,7 +697,7 @@ void App::remote_open_mission(const std::string& requested) {
     }
     if (earlier.empty()) return;
     auto heading = Rwidget_add_child(steps, Rlabel_create("EARLIER FLIGHTS"));
-    Rlabel_set_text_size(heading, 11);
+    Rlabel_set_text_size(heading, 12);
     Rwidget_set_class(heading, "section");
     Rslot_set_padding(heading, 0, 12, 0, 0);
     for (const auto& item : earlier) {
@@ -719,7 +719,7 @@ void App::remote_open_mission(const std::string& requested) {
         Rslot_set_fill(detail, 1);
         Rslot_set_valign(detail, R_VALIGN_CENTER);
         auto state = Rwidget_add_child(line, Rlabel_create(item.value("status", "").c_str()));
-        Rlabel_set_text_size(state, 11);
+        Rlabel_set_text_size(state, 12);
         Rwidget_set_class(state, "muted");
         Rslot_set_valign(state, R_VALIGN_CENTER);
     }
@@ -848,7 +848,7 @@ void App::refresh_share() {
         auto name = Rwidget_add_child(row, Rlabel_create(device.name.c_str()));
         Rslot_set_valign(name, R_VALIGN_CENTER);
         auto seen = Rwidget_add_child(row, Rlabel_create(device.last_seen ? ("last seen " + age_of(device.last_seen) + " ago").c_str() : "not connected yet"));
-        Rlabel_set_text_size(seen, 11);
+        Rlabel_set_text_size(seen, 12);
         Rwidget_set_class(seen, "muted");
         Rslot_set_fill(seen, 1);
         Rslot_set_valign(seen, R_VALIGN_CENTER);

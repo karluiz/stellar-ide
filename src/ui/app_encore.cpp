@@ -585,7 +585,7 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
     }
     const auto key = Rwidget_add_child(badge, Rlabel_create(std::to_string(slot + 1).c_str()));
     Rlabel_set_font(key, Rfont_get_monospace());
-    Rlabel_set_text_size(key, 11);
+    Rlabel_set_text_size(key, 12);
     Rslot_set_halign(key, R_HALIGN_CENTER);
     Rslot_set_valign(key, R_VALIGN_CENTER);
     if (live) colour_label(key, R_COLOR_ACCENT);
@@ -600,7 +600,7 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
         const bool shown = static_cast<int>(i) == place.top;
         if (live && shown && encore_renaming_ == thread) {
             const auto input = Rwidget_add_child(tabs, Rwidget_create(R_WIDGET_TEXT_INPUT));
-            Rwidget_set_size(input, 240.0f, 30.0f);
+            Rwidget_set_size(input, 240.0f, 32.0f);
             Rtext_input_set_text(input, encore_title(thread).c_str());
             Rtext_input_select_all(input);
             Rwidget_set_accessible_name(input, "Name of this chat");
@@ -633,7 +633,7 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
         Rbutton_set_text(tab, shortened(encore_title(thread), place.threads.size() > 1 ? 22 : 40).c_str());
         Rwidget_set_metric(tab, R_METRIC_PADDING_X, 8.0f);
         Rwidget_set_metric(tab, R_METRIC_CORNER_RADIUS, 8.0f);
-        Rwidget_set_size(tab, -1.0f, 30.0f);
+        Rwidget_set_size(tab, -1.0f, 32.0f);
         Rslot_set_valign(tab, R_VALIGN_CENTER);
         if (!shown) Rwidget_set_opacity(tab, 0.62f);
         Rwidget_set_tooltip(tab, live && shown ? "Click to rename (F2)" : "Show this chat here");
@@ -801,7 +801,7 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
         const auto inner = Rwidget_add_child(card, Rwidget_create(R_WIDGET_VBOX));
         Rpanel_set_spacing(inner, 8);
         const auto heading = Rwidget_add_child(inner, Rlabel_create(role_heading(message.role, thread_agent(thread)).c_str()));
-        Rlabel_set_text_size(heading, 10);
+        Rlabel_set_text_size(heading, 12);
         Rwidget_set_visibility(heading, user || previous_role == message.role ? R_COLLAPSED : R_VISIBLE);
         const auto body = Rwidget_add_child(inner, Rlabel_create(message.text.c_str()));
         Rlabel_set_text_size(body, 14);
@@ -838,14 +838,14 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
     if (messages.empty()) {
         const auto empty = Rwidget_add_child(list, Rlabel_create("No messages yet · click to write the first one"));
         Rwidget_set_class(empty, "muted");
-        Rlabel_set_text_size(empty, 13);
+        Rlabel_set_text_size(empty, 14);
     }
     if (run && !run->finished && thread != current_thread_id_) {
         const auto steps = std::count_if(run->events.begin(), run->events.end(), [](const auto& event) {
             return event.kind == EventKind::ToolStarted && event.parent_tool_id.empty();
         });
         preview.figures = Rwidget_add_child(list, Rlabel_create(("Working · " + counted(static_cast<size_t>(steps), "step")).c_str()));
-        Rlabel_set_text_size(preview.figures, 11);
+        Rlabel_set_text_size(preview.figures, 12);
         Rwidget_set_class(preview.figures, "muted");
         Rslot_set_padding(preview.figures, 4, 0, 4, 0);
     }
@@ -891,7 +891,7 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
         const auto button = Rwidget_add_child(controls, Rwidget_create(R_WIDGET_BUTTON));
         Rbutton_set_style(button, R_BUTTON_FLAT);
         Rwidget_set_class(button, "header-action");
-        Rwidget_set_size(button, -1.0f, 30.0f);
+        Rwidget_set_size(button, -1.0f, 32.0f);
         Rslot_set_valign(button, R_VALIGN_CENTER);
         Rwidget_set_hit_testable(button, R_FALSE);
         Rlabel_set_text(make_chip(button, quiet), text.c_str());
@@ -902,11 +902,11 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
     Rslot_set_fill(gap, 1);
     const auto icon_button = [&](const char* icon, const char* style, float right, float size) {
         const auto holder = Rwidget_add_child(controls, Rwidget_create(R_WIDGET_OVERLAY));
-        Rwidget_set_size(holder, 30.0f, 30.0f);
+        Rwidget_set_size(holder, 32.0f, 32.0f);
         Rslot_set_padding(holder, 0, 0, right, 0);
         Rslot_set_valign(holder, R_VALIGN_CENTER);
         const auto button = Rwidget_add_child(holder, Rwidget_create(R_WIDGET_BUTTON));
-        Rwidget_set_size(button, 30.0f, 30.0f);
+        Rwidget_set_size(button, 32.0f, 32.0f);
         if (style) Rwidget_set_class(button, style);
         else Rbutton_set_style(button, R_BUTTON_FLAT);
         Rwidget_set_hit_testable(button, R_FALSE);
@@ -1290,13 +1290,13 @@ void App::refresh_encore_sidebar() {
         Rslot_set_valign(name, R_VALIGN_CENTER);
         if (role >= 0) {
             const auto dot = Rwidget_add_child(line, Rlabel_create("●"));
-            Rlabel_set_text_size(dot, 10);
+            Rlabel_set_text_size(dot, 12);
             Rslot_set_valign(dot, R_VALIGN_CENTER);
             colour_label(dot, role);
         }
         const auto count = Rwidget_add_child(line, Rlabel_create(std::to_string(chats).c_str()));
         Rlabel_set_font(count, Rfont_get_monospace());
-        Rlabel_set_text_size(count, 11);
+        Rlabel_set_text_size(count, 12);
         Rwidget_set_class(count, "muted");
         Rslot_set_valign(count, R_VALIGN_CENTER);
         Rwidget_set_tooltip(row, active ? "Right-click to rename or remove this group"
@@ -1374,7 +1374,7 @@ void App::refresh_encore_sidebar() {
                 if (shown) {
                     const auto key = Rwidget_add_child(text, Rlabel_create(std::to_string(s + 1).c_str()));
                     Rlabel_set_font(key, Rfont_get_monospace());
-                    Rlabel_set_text_size(key, 11);
+                    Rlabel_set_text_size(key, 12);
                     Rwidget_set_class(key, "muted");
                     Rslot_set_valign(key, R_VALIGN_CENTER);
                 }
@@ -1386,7 +1386,7 @@ void App::refresh_encore_sidebar() {
                 if (shown) {
                     const auto state = encore_state(slot.threads[t]);
                     const auto dot = Rwidget_add_child(text, Rlabel_create("●"));
-                    Rlabel_set_text_size(dot, 10);
+                    Rlabel_set_text_size(dot, 12);
                     Rslot_set_valign(dot, R_VALIGN_CENTER);
                     colour_label(dot, state.role);
                     Rwidget_set_tooltip(member, (encore_title(slot.threads[t]) + " · " + trimmed_text(state.text)).c_str());

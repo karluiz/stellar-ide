@@ -132,7 +132,7 @@ void App::refresh_compare_history() {
         Rslot_set_halign(line, R_HALIGN_FILL);
         Rslot_set_valign(line, R_VALIGN_CENTER);
         const auto prompt = Rwidget_add_child(line, Rlabel_create(one_line(run.prompt, 120).c_str()));
-        Rlabel_set_text_size(prompt, 13);
+        Rlabel_set_text_size(prompt, 14);
         Rlabel_set_ellipsis(prompt, R_TRUE);
         Rslot_set_fill(prompt, 1);
         for (const auto& text : {compare_history_state(run), short_date(run.created_at)}) {

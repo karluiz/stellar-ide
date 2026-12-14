@@ -3,7 +3,7 @@
 namespace stellar::controls {
 
 float height(Button kind) {
-    return kind == Button::Chrome ? 28.0f : kind == Button::Inline ? 26.0f : kind == Button::Glyph ? 20.0f : 30.0f;
+    return kind == Button::Chrome ? 28.0f : kind == Button::Inline ? 26.0f : kind == Button::Glyph ? 20.0f : 32.0f;
 }
 
 void style(Rid button, Button kind) {
@@ -72,7 +72,7 @@ Rid list_row(Rid window, const std::string& title, const std::string& detail, bo
     Rwidget_set_hit_testable(label, R_FALSE);
     if (!detail.empty()) {
         const auto muted = Rwidget_add_child(line, Rlabel_create(detail.c_str()));
-        Rlabel_set_text_size(muted, 11);
+        Rlabel_set_text_size(muted, 12);
         Rwidget_set_class(muted, "muted");
         Rwidget_set_hit_testable(muted, R_FALSE);
         Rslot_set_valign(muted, R_VALIGN_CENTER);
@@ -84,7 +84,7 @@ Rid list_row(Rid window, const std::string& title, const std::string& detail, bo
 
 Rid status_dot(Rid window, const std::string& state) {
     const auto dot = Rlabel_create("\xE2\x97\x8F");
-    Rlabel_set_text_size(dot, 10);
+    Rlabel_set_text_size(dot, 12);
     Rslot_set_valign(dot, R_VALIGN_CENTER);
     Rwidget_set_hit_testable(dot, R_FALSE);
     Rwidget_set_accessible_hidden(dot, R_TRUE);

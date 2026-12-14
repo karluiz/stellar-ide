@@ -1133,7 +1133,7 @@ int wrapped_rows(Rid editor) {
 }
 
 float composer_editor_height(Rid editor, float maximum) {
-    return std::clamp(20.0f + 20.0f * static_cast<float>(wrapped_rows(editor)), 40.0f, maximum);
+    return std::clamp(22.0f + 22.0f * static_cast<float>(wrapped_rows(editor)), 44.0f, maximum);
 }
 
 void App::composer_changed() {
@@ -1178,7 +1178,7 @@ void App::update_context_summary() {
         const auto row = Rwidget_add_child(chip, Rwidget_create(R_WIDGET_HBOX));
         Rpanel_set_spacing(row, 2.0f);
         const auto label = Rwidget_add_child(row, Rlabel_create(name.c_str()));
-        Rlabel_set_text_size(label, 12.0f);
+        Rlabel_set_text_size(label, 12);
         Rslot_set_valign(label, R_VALIGN_CENTER);
         const auto remove = Rwidget_add_child(row, controls::button("", controls::Button::Glyph));
         Rwidget_set_opacity(remove, 0.7f);
@@ -1359,7 +1359,7 @@ void App::refresh_image_attachment(bool tesseract) {
         const auto details = std::to_string(image.width) + " × " + std::to_string(image.height) + " · " + std::to_string(kilobytes) + " KB";
         Rwidget_set_tooltip(preview, details.c_str());
         const auto name = Rwidget_add_child(item, Rlabel_create(("Image #" + std::to_string(image.number)).c_str()));
-        Rlabel_set_text_size(name, 11);
+        Rlabel_set_text_size(name, 12);
         Rwidget_set_class(name, "muted");
         Rslot_set_valign(name, R_VALIGN_CENTER);
         const auto remove = Rwidget_add_child(item, controls::button("×", controls::Button::Glyph));
@@ -1574,7 +1574,7 @@ void App::refresh_recall() {
         Rslot_set_halign(content, R_HALIGN_FILL);
         Rslot_set_valign(content, R_VALIGN_CENTER);
         const auto text = Rwidget_add_child(content, Rlabel_create(shortened(preview, compact_interface_ ? 46 : 72).c_str()));
-        Rlabel_set_text_size(text, 13.0f);
+        Rlabel_set_text_size(text, 14);
         Rwidget_set_hit_testable(text, R_FALSE);
         Rwidget_set_clipping(text, R_TRUE);
         Rslot_set_fill(text, 1.0f);
@@ -1582,7 +1582,7 @@ void App::refresh_recall() {
         const auto meta = prompt->pinned ? std::string("pinned") : relative_age(prompt->last_used);
         if (!meta.empty()) {
             const auto age = Rwidget_add_child(content, Rlabel_create(meta.c_str()));
-            Rlabel_set_text_size(age, 11.0f);
+            Rlabel_set_text_size(age, 12);
             Rwidget_set_class(age, "muted");
             Rwidget_set_hit_testable(age, R_FALSE);
             Rslot_set_valign(age, R_VALIGN_CENTER);
@@ -1812,13 +1812,13 @@ void App::add_palette_row(const std::string& name_text, const std::string& detai
     const auto name = Rwidget_add_child(text, Rlabel_create(name_text.c_str()));
     Rwidget_set_hit_testable(name, R_FALSE);
     const auto detail = Rwidget_add_child(text, Rlabel_create(detail_text.c_str()));
-    Rlabel_set_text_size(detail, 11.0f);
+    Rlabel_set_text_size(detail, 12);
     Rwidget_set_class(detail, "muted");
     Rwidget_set_hit_testable(detail, R_FALSE);
     if (!trailing.empty()) {
         const auto key = Rwidget_add_child(content, Rlabel_create(trailing.c_str()));
         Rlabel_set_font(key, Rfont_get_monospace());
-        Rlabel_set_text_size(key, 11.0f);
+        Rlabel_set_text_size(key, 12);
         Rwidget_set_class(key, "data");
         Rwidget_set_hit_testable(key, R_FALSE);
         Rslot_set_valign(key, R_VALIGN_CENTER);
@@ -2011,14 +2011,14 @@ void App::open_lead_agent_menu(Rid sender) {
             Rslot_set_valign(glyph, R_VALIGN_CENTER);
         }
         const auto label = Rwidget_add_child(content, Rlabel_create(name.empty() ? "Manage agents…" : name.c_str()));
-        Rlabel_set_text_size(label, 13.0f);
+        Rlabel_set_text_size(label, 14);
         if (name.empty()) Rwidget_set_class(label, "muted");
         Rwidget_set_hit_testable(label, R_FALSE);
         Rslot_set_fill(label, 1.0f);
         Rslot_set_valign(label, R_VALIGN_CENTER);
         if (note) {
             const auto detail = Rwidget_add_child(content, Rlabel_create(note));
-            Rlabel_set_text_size(detail, 11.0f);
+            Rlabel_set_text_size(detail, 12);
             Rwidget_set_class(detail, "muted");
             Rwidget_set_hit_testable(detail, R_FALSE);
             Rslot_set_valign(detail, R_VALIGN_CENTER);
@@ -2324,7 +2324,7 @@ void App::refresh_threads() {
         Rslot_set_fill(title, 1);
         Rwidget_set_hit_testable(title, R_FALSE);
         const auto age = Rwidget_add_child(text, Rlabel_create(suffix.c_str()));
-        Rlabel_set_text_size(age, 11);
+        Rlabel_set_text_size(age, 12);
         if (suffix == "failed") set_label_danger(age, true);
         else Rwidget_set_class(age, "muted");
         Rwidget_set_hit_testable(age, R_FALSE);
@@ -2976,9 +2976,9 @@ void App::reset_graph() {
     Rpanel_set_spacing(lead_content, 4);
     Rwidget_set_min_size(lead_content, 180, 0);
     auto lead_status = Rwidget_add_child(lead_content, Rlabel_create("LEAD · READY"));
-    Rlabel_set_text_size(lead_status, 11);
+    Rlabel_set_text_size(lead_status, 12);
     auto lead_detail = Rwidget_add_child(lead_content, Rlabel_create("Waiting for a task"));
-    Rlabel_set_text_size(lead_detail, 10);
+    Rlabel_set_text_size(lead_detail, 12);
     float muted[4];
     Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_TEXT_DISABLED, &muted[0], &muted[1], &muted[2], &muted[3]);
     Rlabel_set_color(lead_detail, muted[0], muted[1], muted[2], muted[3]);
@@ -3933,7 +3933,7 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
         }
     }
     auto heading = Rwidget_add_child(box, Rlabel_create(role_heading(role, lead_agent_).c_str()));
-    Rlabel_set_text_size(heading, 10);
+    Rlabel_set_text_size(heading, 12);
     Rwidget_set_visibility(heading, user || repeated_role ? R_COLLAPSED : R_VISIBLE);
     auto body = Rwidget_add_child(box, Rlabel_create(text.c_str()));
     Rlabel_set_text_size(body, 14);
@@ -4003,7 +4003,7 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
         if (width <= 0 || height <= 0) {
             if (Rtexture_is_valid(texture)) Rtexture_destroy(texture);
             const auto missing = Rwidget_add_child(box, Rlabel_create((token + " · the image file is no longer available").c_str()));
-            Rlabel_set_text_size(missing, 11);
+            Rlabel_set_text_size(missing, 12);
             Rwidget_set_class(missing, "muted");
             continue;
         }
@@ -4019,7 +4019,7 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
         Rwidget_set_tooltip(picture, (token + " · " + std::filesystem::path(images[index]).filename().string()).c_str());
         if (images.size() > 1) {
             const auto caption = Rwidget_add_child(box, Rlabel_create(token.c_str()));
-            Rlabel_set_text_size(caption, 11);
+            Rlabel_set_text_size(caption, 12);
             Rwidget_set_class(caption, "muted");
         }
     }
@@ -4115,7 +4115,7 @@ void App::add_tool_activity(const ClaudeEvent& event) {
         Rslot_set_padding(header, 0, 0, 12, 0);
         Rwidget_set_hit_testable(header, R_FALSE);
         activity_failed_label_ = Rwidget_add_child(header, Rlabel_create(""));
-        Rlabel_set_text_size(activity_failed_label_, 11);
+        Rlabel_set_text_size(activity_failed_label_, 12);
         Rslot_set_valign(activity_failed_label_, R_VALIGN_CENTER);
         Rwidget_set_hit_testable(activity_failed_label_, R_FALSE);
         Rwidget_set_visibility(activity_failed_label_, R_COLLAPSED);
@@ -4200,7 +4200,7 @@ void App::add_tool_activity(const ClaudeEvent& event) {
     Rlabel_set_link_callback(target, wiki_link, this);
     if (linked) Rwidget_set_tooltip(target, "Open in Editor");
     auto status = Rwidget_add_child(row, Rlabel_create("running"));
-    Rlabel_set_text_size(status, 11);
+    Rlabel_set_text_size(status, 12);
     Rwidget_set_min_size(status, 52, 0);
     Rlabel_set_text_align(status, R_TEXT_ALIGN_RIGHT);
     Rslot_set_valign(status, R_VALIGN_CENTER);
@@ -4476,7 +4476,7 @@ Rid App::add_turn_drawer(Rid row, Rid drawers, const std::string& title, const c
     Rwidget_set_accessible_hidden(chevron, R_TRUE);
     Rslot_set_valign(chevron, R_VALIGN_CENTER);
     const auto label = Rwidget_add_child(content, Rlabel_create(title.c_str()));
-    Rlabel_set_text_size(label, 13);
+    Rlabel_set_text_size(label, 14);
     Rwidget_set_hit_testable(label, R_FALSE);
     Rslot_set_valign(label, R_VALIGN_CENTER);
     TurnDrawer drawer{row, button, chevron, label, body};
@@ -5172,7 +5172,7 @@ void App::add_user_message_footer(size_t index) {
         char full[64];
         std::strftime(full, sizeof full, "%A %d %B %Y, %H:%M", &when);
         const auto label = Rwidget_add_child(row, Rlabel_create(text[0] == '0' ? text + 1 : text));
-        Rlabel_set_text_size(label, 11);
+        Rlabel_set_text_size(label, 12);
         Rwidget_set_class(label, "muted");
         Rwidget_set_tooltip(label, full);
         Rslot_set_valign(label, R_VALIGN_CENTER);
@@ -5439,7 +5439,7 @@ void App::update_chatter() {
         chatter_detail_ = Rwidget_add_child(chatter_row_, Rlabel_create(""));
         for (const auto label : {chatter_verb_, chatter_detail_}) {
             Rlabel_set_font(label, Rfont_get_monospace());
-            Rlabel_set_text_size(label, 13);
+            Rlabel_set_text_size(label, 14);
             Rslot_set_valign(label, R_VALIGN_CENTER);
         }
         Rwidget_set_class(chatter_detail_, "muted");
@@ -6164,9 +6164,9 @@ void App::add_subagent(const ClaudeEvent& event) {
     Rpanel_set_spacing(content, 4);
     Rwidget_set_min_size(content, 180, 0);
     auto node_status = Rwidget_add_child(content, Rlabel_create((event.name + " · running").c_str()));
-    Rlabel_set_text_size(node_status, 11);
+    Rlabel_set_text_size(node_status, 12);
     auto node_detail = Rwidget_add_child(content, Rlabel_create("Delegated task"));
-    Rlabel_set_text_size(node_detail, 10);
+    Rlabel_set_text_size(node_detail, 12);
     float node_muted[4];
     Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_TEXT_DISABLED, &node_muted[0], &node_muted[1], &node_muted[2], &node_muted[3]);
     Rlabel_set_color(node_detail, node_muted[0], node_muted[1], node_muted[2], node_muted[3]);
@@ -6205,12 +6205,12 @@ void App::add_subagent(const ClaudeEvent& event) {
     Rpanel_set_spacing(meta, 8);
     auto kind = Rwidget_add_child(meta, Rlabel_create(event.name.c_str()));
     Rslot_set_fill(kind, 1);
-    Rlabel_set_text_size(kind, 11);
+    Rlabel_set_text_size(kind, 12);
     float muted[4];
     Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_TEXT_DISABLED, &muted[0], &muted[1], &muted[2], &muted[3]);
     Rlabel_set_color(kind, muted[0], muted[1], muted[2], muted[3]);
     auto status = Rwidget_add_child(meta, Rlabel_create("running"));
-    Rlabel_set_text_size(status, 11);
+    Rlabel_set_text_size(status, 12);
     Rlabel_set_color(status, accent[0], accent[1], accent[2], accent[3]);
     Rslot_set_valign(status, R_VALIGN_CENTER);
     subagent_markers_[event.tool_id] = marker;
@@ -6371,7 +6371,7 @@ void App::handle_lead_event(const ClaudeEvent& event) {
             if (Rwidget_is_valid(activity_rows_) && !event.text.empty()) {
                 // The failure's output sits under its step, in the detail column.
                 auto detail = Rwidget_add_child(activity_rows_, Rlabel_create(shortened(event.text, 600).c_str()));
-                Rlabel_set_text_size(detail, 11);
+                Rlabel_set_text_size(detail, 12);
                 Rlabel_set_wrap(detail, R_TRUE);
                 Rwidget_set_class(detail, "muted");
                 Rslot_set_padding(detail, 115, 0, 60, 4);  // the detail column: icon 15 + 8 + label 84 + 8; status 52 + 8
@@ -6779,7 +6779,7 @@ bool App::confirm(const std::string& title, const std::string& text, const std::
     Rpanel_set_spacing(box, 12);
     Rwidget_set_size(box, 400.0f, -1.0f);
     const auto heading = Rwidget_add_child(box, Rlabel_create(title.c_str()));
-    Rlabel_set_text_size(heading, 17);
+    Rlabel_set_text_size(heading, 18);
     const auto body = Rwidget_add_child(box, Rlabel_create(text.c_str()));
     Rlabel_set_wrap(body, R_TRUE);
     Rwidget_set_opacity(body, 0.82f);
@@ -7651,7 +7651,7 @@ void App::refresh_workspace_tabs() {
                 background->shown_seconds = static_cast<int>(std::chrono::duration<double>(std::chrono::steady_clock::now() - background->started).count());
                 background->timer_label = Rwidget_add_child(row, Rlabel_create(clock_text(background->shown_seconds).c_str()));
                 Rwidget_set_class(background->timer_label, "muted");
-                Rlabel_set_text_size(background->timer_label, 11);
+                Rlabel_set_text_size(background->timer_label, 12);
                 Rwidget_set_hit_testable(background->timer_label, R_FALSE);
                 Rslot_set_valign(background->timer_label, R_VALIGN_CENTER);
             }
@@ -8890,14 +8890,14 @@ Rid App::add_catalog_row(Rid parent, const std::string& title, const std::string
     Rslot_set_halign(name, R_HALIGN_LEFT);
     if (!subtitle.empty()) {
         const auto detail = Rwidget_add_child(text, Rlabel_create(elided(subtitle, room, 11.0f).c_str()));
-        Rlabel_set_text_size(detail, 11);
+        Rlabel_set_text_size(detail, 12);
         Rwidget_set_class(detail, "muted");
         Rwidget_set_hit_testable(detail, R_FALSE);
         Rslot_set_halign(detail, R_HALIGN_LEFT);
     }
     if (!marker.empty()) {
         const auto state = Rwidget_add_child(row, Rlabel_create(marker.c_str()));
-        Rlabel_set_text_size(state, 11);
+        Rlabel_set_text_size(state, 12);
         float c[4];
         Rwidget_get_color(Rwindow_get_content(window_), static_cast<RColorRole>(marker_color), &c[0], &c[1], &c[2], &c[3]);
         Rlabel_set_color(state, c[0], c[1], c[2], c[3]);
@@ -8966,7 +8966,7 @@ void App::refresh_catalog_lists() {
             Rslot_set_valign(glyph, R_VALIGN_CENTER);
         }
         const auto label = Rwidget_add_child(line, Rlabel_create(spaced_caps(text).c_str()));
-        Rlabel_set_text_size(label, 10);
+        Rlabel_set_text_size(label, 12);
         Rwidget_set_class(label, "muted");
         Rslot_set_valign(label, R_VALIGN_CENTER);
     };

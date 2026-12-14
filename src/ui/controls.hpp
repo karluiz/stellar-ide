@@ -19,11 +19,11 @@ enum class Button {
     Glyph,      // the ✕ inside a chip: flat, 20×20, no padding
 };
 
-// Gives `button` the standard look of `kind`: style, class and height (30 for content, 28 for
+// Gives `button` the standard look of `kind`: style, class and height (32 for content, 28 for
 // chrome, 26 inline, 20 for a chip glyph). Padding and corners stay the theme's.
 void style(Rid button, Button kind);
 Rid button(const char* text, Button kind);
-// The height of `kind`: 30 for content, 28 for chrome, 26 inline, 20 for a chip glyph.
+// The height of `kind`: 32 for content, 28 for chrome, 26 inline, 20 for a chip glyph.
 float height(Button kind);
 // A square icon button of `kind` holding a tinted icon texture (16px; 14px for Inline and Glyph).
 // Returns the overlay to add to a layout.

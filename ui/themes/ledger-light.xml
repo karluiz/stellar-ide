@@ -7,7 +7,7 @@
         Separator="#B4BCA8" Header="#E3E7D7" HeaderHovered="#D1D8BC" TabActive="#D1DAB5"
         Popup="#F8F7F0" PopupBorder="#89937B" Focus="#4A5A0D"
         Success="#3E6B2F" Warning="#8A5B12" Danger="#A33B2B" Link="#1F6F73" Code="#E8E6DC"/>
-    <Metrics FontSize="13" ControlHeight="30" RowHeight="36" SplitterSize="3" PaddingX="11" PaddingY="5" Spacing="8"/>
+    <Metrics FontSize="14" ControlHeight="32" RowHeight="36" SplitterSize="3" PaddingX="11" PaddingY="5" Spacing="8"/>
     <Syntax Comment="#566050" String="#3E6B2F" Number="#8A5B12" Keyword="#4A5A0D" Type="#1F6F73" Function="#43512F" Heading="#4A5A0D" Strong="#171A18" Link="#1F6F73"/>
     <!-- Buttons share the 30px ControlHeight of every input and combo box. Default is the secondary action (control fill and border), Primary the one main
          action of a view, Flat only toolbars and icons. "danger" marks destructive actions with the Danger colour. -->
@@ -19,9 +19,9 @@
     <Style Widget="Button" Class="send-button" Control="#E1E4D8" ControlHovered="#D1D8BC" ControlPressed="#C1CCA5" Text="#171A18" CornerRadius="17"/>
     <Style Widget="HeaderBar" Header="#E9E9E0" Text="#171A18"/>
     <Style Widget="TextEditor" Class="composer-input" Input="#00000000" Border="#00000000" ControlBorder="#00000000"/>
-    <Style Widget="Label" Class="section" Text="#4E5947" FontSize="11"/>
+    <Style Widget="Label" Class="section" Text="#4E5947" FontSize="12"/>
     <Style Widget="Label" Class="muted" Text="#4E5846"/>
-    <Style Widget="Label" Class="data" Text="#1F6F73" FontSize="11"/>
+    <Style Widget="Label" Class="data" Text="#1F6F73" FontSize="12"/>
     <Style Widget="Label" Class="proposal-title" Text="#4A5A0D"/>
     <Style Class="surface" Panel="#E7E7DC" CornerRadius="0"/>
     <Style Class="workspace" Window="#F7F5ED" Panel="#F7F5ED" CornerRadius="0"/>

@@ -105,7 +105,7 @@ int App::bind_chip(const char* button, const char* combo, const char* action, co
         const auto content = Rwidget_get_parent(chip.label);
         const auto word = Rwidget_create(R_WIDGET_LABEL);
         Rlabel_set_text(word, kind);
-        Rlabel_set_text_size(word, 11.0f);
+        Rlabel_set_text_size(word, 12);
         Rwidget_set_class(word, "muted");
         Rwidget_set_hit_testable(word, R_FALSE);
         Rslot_set_valign(word, R_VALIGN_CENTER);
@@ -240,7 +240,7 @@ void App::open_chip_picker(int chip) {
             current = row;
         }
         const auto label = Rwidget_add_child(row, Rlabel_create(text ? text : ""));
-        Rlabel_set_text_size(label, 13.0f);
+        Rlabel_set_text_size(label, 14);
         Rwidget_set_clipping(label, R_TRUE);
         Rwidget_set_hit_testable(label, R_FALSE);
         Rslot_set_halign(label, R_HALIGN_LEFT);

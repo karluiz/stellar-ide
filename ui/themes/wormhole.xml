@@ -8,7 +8,7 @@
         Separator="#2A2A2A" Header="#161616" HeaderHovered="#262626" TabActive="#232323"
         Popup="#1E1E1E" PopupBorder="#3A3A3A" Focus="#4C9AFF"
         Success="#3FB950" Warning="#D29922" Danger="#FF7B72" Link="#6CB0FF" Code="#191919"/>
-    <Metrics ScrollbarSize="10" FontSize="13" ControlHeight="30" RowHeight="36" SplitterSize="3" PaddingX="11" PaddingY="5" Spacing="8"/>
+    <Metrics ScrollbarSize="10" FontSize="14" ControlHeight="32" RowHeight="36" SplitterSize="3" PaddingX="11" PaddingY="5" Spacing="8"/>
     <Syntax Comment="#7E7E7E" String="#A5D6A7" Number="#E5C07B" Keyword="#6CB0FF" Type="#C792EA" Function="#DCDCAA" Heading="#E8E8E8" Strong="#FFFFFF" Link="#6CB0FF"/>
     <Style Widget="ScrollBox" Track="#00000000" Handle="#4A4A4A" HandleHovered="#7A7A7A"/>
     <Style Widget="ListView" Track="#00000000" Handle="#4A4A4A" HandleHovered="#7A7A7A"/>
@@ -22,9 +22,9 @@
     <Style Widget="Button" Class="send-button" Control="#252525" ControlHovered="#2D2D2D" ControlPressed="#363636" Text="#E8E8E8" CornerRadius="17"/>
     <Style Widget="HeaderBar" Header="#141414" Text="#E8E8E8"/>
     <Style Widget="TextEditor" Class="composer-input" Input="#00000000" Border="#00000000" ControlBorder="#00000000" RowHovered="#00000000"/>
-    <Style Widget="Label" Class="section" Text="#8C8C8C" FontSize="11"/>
+    <Style Widget="Label" Class="section" Text="#8C8C8C" FontSize="12"/>
     <Style Widget="Label" Class="muted" Text="#8C8C8C"/>
-    <Style Widget="Label" Class="data" Text="#6CB0FF" FontSize="11"/>
+    <Style Widget="Label" Class="data" Text="#6CB0FF" FontSize="12"/>
     <Style Widget="Label" Class="proposal-title" Text="#4C9AFF"/>
     <Style Class="surface" Panel="#1B1B1B" CornerRadius="0"/>
     <Style Class="workspace" Window="#141414" Panel="#141414" CornerRadius="0"/>

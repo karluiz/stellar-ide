@@ -9,7 +9,7 @@
         Separator="#222B3D" Header="#10141A" HeaderHovered="#191F2B" TabActive="#002253"
         Popup="#121723" PopupBorder="#576682" Focus="#7FC7DE"
         Success="#9FE2A8" Warning="#E7C77E" Danger="#FF9B8E" Link="#8DDADC" Code="#0D1117"/>
-    <Metrics ScrollbarSize="10" FontSize="13" ControlHeight="30" RowHeight="36" SplitterSize="3" PaddingX="11" PaddingY="5" Spacing="8"/>
+    <Metrics ScrollbarSize="10" FontSize="14" ControlHeight="32" RowHeight="36" SplitterSize="3" PaddingX="11" PaddingY="5" Spacing="8"/>
     <Syntax Comment="#96B6C0" String="#9FE2A8" Number="#E7C77E" Keyword="#7FC7DE" Type="#8DDADC" Function="#BAD7E0" Heading="#7FC7DE" Strong="#F6FDFF" Link="#8DDADC"/>
     <!-- Scrollbars stay quiet until hovered: no track, a muted thumb, and the accent only under the pointer. -->
     <Style Widget="ScrollBox" Track="#00000000" Handle="#3D4962" HandleHovered="#77D7F5"/>
@@ -34,9 +34,9 @@
     <Style Widget="HeaderBar" Header="#06080C" Text="#E5ECEE"/>
     <Style Widget="TextEditor" Class="composer-input" Input="#00000000" Border="#00000000" ControlBorder="#00000000" RowHovered="#00000000"/>
     <!-- Secondary text is a grey leaning toward the hue; only data and links carry a colour of their own. -->
-    <Style Widget="Label" Class="section" Text="#9BA9AE" FontSize="11"/>
+    <Style Widget="Label" Class="section" Text="#9BA9AE" FontSize="12"/>
     <Style Widget="Label" Class="muted" Text="#9BA9AE"/>
-    <Style Widget="Label" Class="data" Text="#8DCACB" FontSize="11"/>
+    <Style Widget="Label" Class="data" Text="#8DCACB" FontSize="12"/>
     <Style Widget="Label" Class="danger" Text="#FF9B8E"/>
     <Style Widget="Label" Class="proposal-title" Text="#7FC7DE"/>
     <Style Class="surface" Panel="#080B11" CornerRadius="0"/>

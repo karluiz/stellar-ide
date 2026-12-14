@@ -334,12 +334,12 @@ void App::rebuild_endurance_graph() {
         Rpanel_set_spacing(content, 2);
         Rwidget_set_hit_testable(content, R_FALSE);
         auto name = Rwidget_add_child(content, Rlabel_create(step.id.c_str()));
-        Rlabel_set_text_size(name, 13);
+        Rlabel_set_text_size(name, 14);
         auto context = Rwidget_add_child(content, Rlabel_create((step.type == "approval" ? "human gate" : step.agent + " · " + step.mode).c_str()));
-        Rlabel_set_text_size(context, 10);
+        Rlabel_set_text_size(context, 12);
         Rwidget_set_class(context, "muted");
         auto status = Rwidget_add_child(content, Rlabel_create("Ahead"));
-        Rlabel_set_text_size(status, 10);
+        Rlabel_set_text_size(status, 12);
         Rwidget_set_class(status, "data");
         // The cargo chip: what this waypoint brought back ("report", "3 files"), hidden until then.
         auto chip = Rwidget_add_child(content, Rwidget_create(R_WIDGET_BORDER));
@@ -348,7 +348,7 @@ void App::rebuild_endurance_graph() {
         Rslot_set_padding(chip, 0.0f, 4.0f, 0.0f, 0.0f);
         Rwidget_set_visibility(chip, R_COLLAPSED);
         auto chip_text = Rwidget_add_child(chip, Rlabel_create(""));
-        Rlabel_set_text_size(chip_text, 10);
+        Rlabel_set_text_size(chip_text, 12);
         Rslot_set_halign(chip, R_HALIGN_CENTER);
         Rwidget_set_hit_testable(chip, R_FALSE);
         for (const auto label : {name, context, status}) {
@@ -652,7 +652,7 @@ void App::refresh_endurance_clock() {
             if (!started) text += " \xC2\xB7 ahead";
         }
         auto label = Rwidget_add_child(bar, Rlabel_create(text.c_str()));
-        Rlabel_set_text_size(label, 10);
+        Rlabel_set_text_size(label, 12);
         Rlabel_set_ellipsis(label, R_TRUE);
         Rslot_set_valign(label, R_VALIGN_CENTER);
         if (status == "ready" || status == "blocked" || status == "stopped") Rwidget_set_class(label, "muted");
@@ -700,7 +700,7 @@ void App::fill_endurance_log(Rid rows, const EnduranceRun& run, const std::strin
         const float widths[] = {64.0f, 110.0f, 0.0f};
         for (int k = 0; k < 3; ++k) {
             auto label = Rwidget_add_child(row, Rlabel_create(cells[k].c_str()));
-            Rlabel_set_text_size(label, 11);
+            Rlabel_set_text_size(label, 12);
             Rwidget_set_font(label, Rfont_get_monospace());
             if (widths[k] > 0.0f) Rwidget_set_size(label, widths[k], -1.0f);
             else Rslot_set_fill(label, 1);
@@ -711,7 +711,7 @@ void App::fill_endurance_log(Rid rows, const EnduranceRun& run, const std::strin
     }
     if (shown == 0) {
         auto empty = Rwidget_add_child(rows, Rlabel_create(filter.empty() ? "Nothing logged yet" : "Nothing logged for this step yet"));
-        Rlabel_set_text_size(empty, 11);
+        Rlabel_set_text_size(empty, 12);
         Rwidget_set_class(empty, "muted");
     }
 }
@@ -1144,13 +1144,13 @@ void App::refresh_endurance_run_details() {
         Rpanel_set_spacing(box, 8);
         auto top = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
         auto label = Rwidget_add_child(top, Rlabel_create(kind.c_str()));
-        Rlabel_set_text_size(label, 10);
+        Rlabel_set_text_size(label, 12);
         Rslot_set_fill(label, 1);
         // (the kind in the card's colour when it has one, else the muted text colour)
         if (edge == line) Rwidget_set_class(label, "muted");
         else Rlabel_set_color(label, edge[0], edge[1], edge[2], 1.0f);
         auto from = Rwidget_add_child(top, Rlabel_create(who.c_str()));
-        Rlabel_set_text_size(from, 10);
+        Rlabel_set_text_size(from, 12);
         Rwidget_set_class(from, "muted");
         return box;
     };
@@ -1193,13 +1193,13 @@ void App::refresh_endurance_run_details() {
                 for (const auto& change : checkpoint->changes) {
                     if (listed++ == 6) {
                         auto more = Rwidget_add_child(box, Rlabel_create(("and " + std::to_string(checkpoint->changes.size() - 6) + " more").c_str()));
-                        Rlabel_set_text_size(more, 11);
+                        Rlabel_set_text_size(more, 12);
                         Rwidget_set_class(more, "muted");
                         break;
                     }
                     const char* sign = change.kind == CheckpointChangeKind::Added ? "+ " : change.kind == CheckpointChangeKind::Deleted ? "\xE2\x88\x92 " : "~ ";
                     auto file = Rwidget_add_child(box, Rlabel_create((sign + change.path).c_str()));
-                    Rlabel_set_text_size(file, 11);
+                    Rlabel_set_text_size(file, 12);
                     Rwidget_set_font(file, Rfont_get_monospace());
                     Rlabel_set_ellipsis(file, R_TRUE);
                 }
@@ -1256,7 +1256,7 @@ void App::refresh_endurance_run_details() {
 
     // The whole flight log, under the hold.
     auto heading = Rwidget_add_child(steps, Rlabel_create(("Flight log \xC2\xB7 " + std::to_string(run->log.size()) + (run->log.size() == 1 ? " line" : " lines")).c_str()));
-    Rlabel_set_text_size(heading, 13);
+    Rlabel_set_text_size(heading, 14);
     Rslot_set_padding(heading, 0.0f, 12.0f, 0.0f, 0.0f);
     auto log_rows = Rwidget_add_child(steps, Rwidget_create(R_WIDGET_VBOX));
     fill_endurance_log(log_rows, *run, "", active && (run->status == "running" || run->status == "waiting"));
