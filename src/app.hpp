@@ -952,6 +952,20 @@ private:
     void refresh_reactions();
     void take_reaction(std::string& text);
     void refresh_reaction_tip();
+    // Rows that fit a narrow window (app_fit.cpp): what each sets aside first, second…
+    struct FitRow {
+        Rid row = R_INVALID_ID;
+        Rid frame = R_INVALID_ID;
+        std::vector<std::vector<Rid>> levels;
+        int level = 0;
+        float width_at_step = 0.0f;
+        std::vector<Rid> hidden;
+    };
+    std::vector<FitRow> fit_rows_;
+    void fit_row(Rid row, std::vector<std::vector<Rid>> levels, Rid frame = R_INVALID_ID);
+    bool row_overflows(Rid row) const;
+    bool header_overflows() const;
+    void refresh_fit_rows();
     struct ReactionBadge { Rid halo; std::string key; std::string agent; };
     std::vector<ReactionBadge> reaction_badges_;   // every badge drawn, for the tip under the pointer
     Rid reaction_tip_ = R_INVALID_ID;

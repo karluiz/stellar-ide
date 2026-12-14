@@ -618,6 +618,16 @@ bool App::create() {
     lead_agent_label_ = make_chip(id("lead.agent"), false);
     run_setup_summary_ = make_chip(id("run.setup.toggle"), true);
     setup_composers();
+    // A narrow window: the header's actions keep their glyphs and drop their words, then the
+    // chat's title goes; the composer's setup chip keeps its harness mark, then Recall goes; a
+    // flight strip drops the action, then the clock.
+    fit_row(id("app.header"), {{id("encore.toggle.label"), id("header.new.label"), id("header.activity.label")}, {id("run.title")}});
+    fit_row(id("composer.controls"), {{run_setup_summary_}, {Rwidget_get_parent(id("recall.open"))}});
+    for (const char* prefix : {"composer", "tesseract", "endurance"}) {
+        const std::string name = prefix;
+        fit_row(Rwidget_get_parent(id((name + ".strip.state").c_str())), {{id((name + ".strip.action").c_str())}, {id((name + ".strip.time").c_str())}},
+                id((name + ".strip").c_str()));
+    }
     Rtext_input_set_committed_callback(id("tesseract.inline.editor"), [](Rid, const char*, void* user) {
         static_cast<App*>(user)->finish_tesseract_text_edit(true);
     }, this);
@@ -4759,6 +4769,8 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
         small_label(chip, "", 11, "muted");
         *slot = chip;
     }
+    // In a narrow place the token figures go first, then the cost, then the time and steps.
+    fit_row(row, {{widgets.input, widgets.output, widgets.cache}, {widgets.cost}, {widgets.figures}});
     if (latest) {
         // Without a changes card (a legacy turn), the changes are still one click away.
         // Reviewing is optional: a quiet item of the footer (flat, 12px, the figures' opacity, its
@@ -6817,6 +6829,7 @@ void App::pump() {
     refresh_chat_rail();
     refresh_hover_actions();
     refresh_reaction_tip();
+    refresh_fit_rows();
     note_quote_selection();
     refresh_selection_bar();
     if (!pending_quote_.first.empty() && encore_switch_.stage == 0) {

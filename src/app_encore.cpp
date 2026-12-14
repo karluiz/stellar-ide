@@ -657,6 +657,8 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
     const auto tabs = Rwidget_add_child(header, Rwidget_create(R_WIDGET_HBOX));
     Rpanel_set_spacing(tabs, 2);
     Rslot_set_fill(tabs, 1);
+    // A narrow place cuts its chats' names at the state rather than writing over it.
+    Rwidget_set_clipping(tabs, R_TRUE);
     Rslot_set_valign(tabs, R_VALIGN_CENTER);
     Rwidget_set_accessible_name(tabs, "Chats in this place");
     for (size_t i = 0; i < place.threads.size(); ++i) {
@@ -912,6 +914,7 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
     if (messages.empty()) {
         const auto empty = Rwidget_add_child(list, Rlabel_create("No messages yet · click to write the first one"));
         Rwidget_set_class(empty, "muted");
+        Rlabel_set_wrap(empty, R_TRUE);
         Rlabel_set_text_size(empty, 13);
     }
     if (run && !run->finished && thread != current_thread_id_) {
@@ -990,7 +993,7 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
     chip(run_setup_summary(harness), true, true);
     const auto gap = Rwidget_add_child(controls, Rwidget_create(R_WIDGET_SPACER));
     Rslot_set_fill(gap, 1);
-    const auto icon_button = [&](const char* icon, const char* style, float right, float size) {
+    const auto icon_button = [&](const char* icon, const char* style, float right, float size) -> Rid {
         const auto holder = Rwidget_add_child(controls, Rwidget_create(R_WIDGET_OVERLAY));
         Rwidget_set_size(holder, 30.0f, 30.0f);
         Rslot_set_padding(holder, 0, 0, right, 0);
@@ -1009,8 +1012,11 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
         Rslot_set_halign(image, R_HALIGN_CENTER);
         Rslot_set_valign(image, R_VALIGN_CENTER);
         if (const auto texture = icon_texture(icon); Rtexture_is_valid(texture)) Rimage_set_texture(image, texture);
+        return holder;
     };
-    icon_button("recall", nullptr, 4.0f, 17.0f);
+    const auto recall = icon_button("recall", nullptr, 4.0f, 17.0f);
+    // As narrow as the live composer, and fitted the same way.
+    fit_row(controls, {{preview.setup}, {recall}});
     icon_button("send", "send-button", 0.0f, 16.0f);
     // A click anywhere in the place focuses it; a chat dropped on it is stacked there.
     Rwidget_set_event_callback(frame, [](Rid widget, const REvent* event, void* user) -> int {

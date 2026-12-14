@@ -75,7 +75,7 @@ if(APPLE)
     target_link_libraries(stellar_ide_core PUBLIC "-framework AppKit" "-framework Carbon" "-framework CoreGraphics")
 endif()
 
-add_executable(stellar-ide src/main.cpp src/app.cpp src/app_endurance.cpp src/app_compare.cpp src/app_encore.cpp src/app_composer.cpp src/app_chat_rail.cpp src/app_reactions.cpp)
+add_executable(stellar-ide src/main.cpp src/app.cpp src/app_endurance.cpp src/app_compare.cpp src/app_encore.cpp src/app_composer.cpp src/app_chat_rail.cpp src/app_reactions.cpp src/app_fit.cpp)
 target_link_libraries(stellar-ide PRIVATE stellar_ide_core)
 # Exported symbols let the watchdog's backtraces name the functions they pass through.
 set_target_properties(stellar-ide PROPERTIES ENABLE_EXPORTS ON)
