@@ -7,6 +7,7 @@
 #include "wake.hpp"
 
 #include <atomic>
+#include <ctime>
 #include <thread>
 
 namespace stellar {
@@ -651,6 +652,39 @@ void App::remote_open_mission(const std::string& requested) {
         Rlabel_set_wrap(body, R_TRUE);
         Rlabel_set_markdown(body, R_TRUE);
         Rslot_set_padding(body, 18, 0, 0, 0);  // under the step name, past the dot
+    }
+    // Earlier flights of this mission (the server keeps the latest few): state, when, and how.
+    std::vector<json> earlier;
+    for (const auto& item : remote_missions_.value("runs", json::array())) {
+        if (item.value("workflow_path", "") == path && item.value("id", "") != run.value("id", "")) earlier.push_back(item);
+    }
+    if (earlier.empty()) return;
+    auto heading = Rwidget_add_child(steps, Rlabel_create("EARLIER FLIGHTS"));
+    Rlabel_set_text_size(heading, 11);
+    Rwidget_set_class(heading, "section");
+    Rslot_set_padding(heading, 0, 12, 0, 0);
+    for (const auto& item : earlier) {
+        auto line = Rwidget_add_child(steps, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(line, 8);
+        Rwidget_add_child(line, controls::status_dot(window_, item.value("status", "")));
+        char when[64] = "";
+        const std::time_t created = static_cast<std::time_t>(item.value("created_at", std::int64_t{0}));
+        if (created > 0) std::strftime(when, sizeof(when), "%b %d, %H:%M", std::localtime(&created));
+        auto date = Rwidget_add_child(line, Rlabel_create(when));
+        Rlabel_set_text_size(date, 12);
+        Rslot_set_valign(date, R_VALIGN_CENTER);
+        auto how = item.value("scheduled", false) ? std::string("scheduled") : std::string("by hand");
+        if (const auto error = item.value("error", ""); !error.empty()) how += " · " + error.substr(0, 120);
+        auto detail = Rwidget_add_child(line, Rlabel_create(how.c_str()));
+        Rlabel_set_text_size(detail, 12);
+        Rlabel_set_ellipsis(detail, R_TRUE);
+        Rwidget_set_class(detail, "muted");
+        Rslot_set_fill(detail, 1);
+        Rslot_set_valign(detail, R_VALIGN_CENTER);
+        auto state = Rwidget_add_child(line, Rlabel_create(item.value("status", "").c_str()));
+        Rlabel_set_text_size(state, 11);
+        Rwidget_set_class(state, "muted");
+        Rslot_set_valign(state, R_VALIGN_CENTER);
     }
 }
 
