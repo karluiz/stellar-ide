@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "controls.hpp"
 #include "app_icon.hpp"
 #include "platform.hpp"
 #include "shortcut_text.hpp"
@@ -1168,11 +1169,7 @@ void App::update_context_summary() {
         const auto label = Rwidget_add_child(row, Rlabel_create(name.c_str()));
         Rlabel_set_text_size(label, 12.0f);
         Rslot_set_valign(label, R_VALIGN_CENTER);
-        const auto remove = Rwidget_add_child(row, Rbutton_create(""));
-        Rbutton_set_style(remove, R_BUTTON_FLAT);
-        Rwidget_set_size(remove, 22.0f, 22.0f);
-        Rwidget_set_metric(remove, R_METRIC_PADDING_X, 0.0f);
-        Rwidget_set_metric(remove, R_METRIC_CORNER_RADIUS, 6.0f);
+        const auto remove = Rwidget_add_child(row, controls::button("", controls::Button::Glyph));
         Rwidget_set_opacity(remove, 0.7f);
         Rslot_set_valign(remove, R_VALIGN_CENTER);
         {
@@ -1354,11 +1351,7 @@ void App::refresh_image_attachment(bool tesseract) {
         Rlabel_set_text_size(name, 11);
         Rwidget_set_class(name, "muted");
         Rslot_set_valign(name, R_VALIGN_CENTER);
-        const auto remove = Rwidget_add_child(item, Rbutton_create("×"));
-        Rbutton_set_style(remove, R_BUTTON_FLAT);
-        Rwidget_set_size(remove, 22.0f, 22.0f);
-        Rwidget_set_metric(remove, R_METRIC_PADDING_X, 0.0f);
-        Rwidget_set_metric(remove, R_METRIC_PADDING_Y, 0.0f);
+        const auto remove = Rwidget_add_child(item, controls::button("×", controls::Button::Glyph));
         Rslot_set_valign(remove, R_VALIGN_CENTER);
         Rwidget_set_tooltip(remove, ("Remove " + token + " from the prompt").c_str());
         Rwidget_set_accessible_name(remove, ("Remove " + token).c_str());
@@ -2354,9 +2347,8 @@ void App::refresh_threads() {
             return R_TRUE;
         }, this);
         // Three dots take the age's place while the pointer is on the row; they open the row's menu.
-        const auto more = Rwidget_add_child(line, Rbutton_create("\xC2\xB7\xC2\xB7\xC2\xB7"));
-        Rbutton_set_style(more, R_BUTTON_FLAT);
-        Rwidget_set_size(more, 30.0f, 26.0f);
+        const auto more = Rwidget_add_child(line, controls::button("\xC2\xB7\xC2\xB7\xC2\xB7", controls::Button::Inline));
+        Rwidget_set_size(more, 30.0f, controls::height(controls::Button::Inline));
         Rwidget_set_metric(more, R_METRIC_PADDING_X, 0.0f);
         Rslot_set_halign(more, R_HALIGN_RIGHT);
         Rslot_set_valign(more, R_VALIGN_CENTER);
@@ -7692,12 +7684,8 @@ void App::refresh_workspace_tabs() {
             else app.activate_workspace_tab(static_cast<int>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button))));
         }, this);
         if (count < 2 || collapsed) continue;
-        const auto close = Rwidget_add_child(strip, Rbutton_create("×"));
-        Rbutton_set_style(close, R_BUTTON_FLAT);
+        const auto close = Rwidget_add_child(strip, controls::button("×", controls::Button::Glyph));
         Rwidget_set_class(close, "header-action");
-        Rwidget_set_size(close, 22.0f, 22.0f);
-        Rwidget_set_metric(close, R_METRIC_PADDING_X, 0.0f);
-        Rwidget_set_metric(close, R_METRIC_PADDING_Y, 0.0f);
         Rwidget_set_opacity(close, active ? 1.0f : 0.62f);
         Rslot_set_valign(close, R_VALIGN_CENTER);
         Rslot_set_padding(close, 0, 0, 4, 0);

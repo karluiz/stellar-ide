@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "controls.hpp"
 
 #include <algorithm>
 #include <array>
@@ -747,9 +748,9 @@ void App::refresh_endurance_log() {
     std::vector<std::string> names{""};
     for (const auto& step : run->snapshot.steps) names.push_back(step.id);
     for (const auto& name : names) {
-        auto chip = Rwidget_add_child(chips, Rbutton_create(name.empty() ? "All" : name.c_str()));
-        Rbutton_set_style(chip, name == endurance_log_filter_ ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
-        Rwidget_set_size(chip, -1.0f, 24.0f);
+        // A segmented filter: chrome height, the chosen segment Secondary, the others Flat.
+        auto chip = Rwidget_add_child(chips, controls::button(name.empty() ? "All" : name.c_str(), controls::Button::Chrome));
+        if (name == endurance_log_filter_) Rbutton_set_style(chip, R_BUTTON_DEFAULT);
         endurance_log_chips_[chip] = name;
         Rbutton_set_clicked_callback(chip, [](Rid button, void* user) {
             auto& app = *static_cast<App*>(user);
