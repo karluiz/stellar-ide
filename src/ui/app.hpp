@@ -108,6 +108,7 @@ public:
 private:
     Workspace workspace_;
     ThreadStore thread_store_;
+    std::string run_state_ = "READY";  // the lead's state code (READY, RUNNING, …); run.state shows it in words
     bool has_chats_ = true;  // any chat at all, archived included (search and Archived wait for one)
     RecallStore recall_store_;
     CheckpointStore checkpoint_store_;

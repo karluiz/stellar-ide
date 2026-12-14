@@ -906,7 +906,7 @@ bool error_role(const char* role) {
 
 // The header and the Activity card show the same lead state; this is their only writer.
 void App::set_run_state(const char* state) {
-    Rlabel_set_text(id("run.state"), state);
+    run_state_ = state;
     set_label_danger(id("run.state"), error_role(state));
     static const std::pair<const char*, const char*> lead_states[] = {
         {"READY", "Ready"}, {"RUNNING", "Running"}, {"COMPLETE", "Complete"}, {"ERROR", "Error"},
@@ -918,6 +918,7 @@ void App::set_run_state(const char* state) {
         if (std::strcmp(header, state) == 0) lead = label;
     }
     Rlabel_set_text(id("activity.lead"), lead);
+    Rlabel_set_text(id("run.state"), lead);  // the header says it in words, as Activity does
     refresh_threads();
 }
 
@@ -3143,7 +3144,7 @@ void App::select_theme(int index) {
         apply_message_style(card, tag != nullptr);
     }
     // Danger is copied from the theme when it is set; copy it again from the new one.
-    set_label_danger(id("run.state"), error_role(Rlabel_get_text(id("run.state"))));
+    set_label_danger(id("run.state"), error_role(run_state_.c_str()));
     set_label_danger(activity_failed_label_, true);
     set_label_danger(run_close_failed_, true);
     for (const auto& [label, role] : turn_coloured_labels_) {
@@ -5792,7 +5793,7 @@ void App::refresh_activity_panel() {
     Rwidget_set_visibility(id("activity.action"), running ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("activity.empty"), running && subagent_nodes_.empty() ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("activity.divider"), Rwidget_get_visibility(id("run.receipt")) == R_VISIBLE ? R_VISIBLE : R_COLLAPSED);
-    Rlabel_set_text(id("run.receipt.title"), running ? "THIS RUN" : "LAST RUN");
+    Rlabel_set_text(id("run.receipt.title"), running ? "This run" : "Last run");
     const auto lead_name = lead_agent_.empty() ? std::string("orchestrator") : lead_agent_;
     if (lead_name != Rlabel_get_text(id("activity.lead.name"))) Rlabel_set_text(id("activity.lead.name"), lead_name.c_str());
     // The signs of what waits for you, and of the live line, take the accent.
@@ -6310,7 +6311,7 @@ void App::update_graph_summary() {
     Rwidget_set_visibility(id("graph.summary"), count > 0 ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("graph.toggle"), count > 0 ? R_VISIBLE : R_COLLAPSED);
     const bool active = lead_process_->running() || running > 0;
-    Rlabel_set_text(id("graph.state"), active ? "LIVE" : count > 0 ? "COMPLETE" : "STANDBY");
+    Rlabel_set_text(id("graph.state"), active ? "Live" : count > 0 ? "Complete" : "Standby");
     {
         // Only a mission that is running wears the accent; Standby and Complete are quiet facts.
         float c[4];

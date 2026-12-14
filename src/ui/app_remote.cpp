@@ -258,7 +258,7 @@ Rid App::remote_add_message(const std::string& role, const std::string& text, bo
     auto box = Rwidget_add_child(card, Rwidget_create(R_WIDGET_VBOX));
     Rpanel_set_spacing(box, 8);
     if (!user) {
-        auto heading = Rwidget_add_child(box, Rlabel_create(role == "RUN ERROR" ? "RUN ERROR" : "AGENT"));
+        auto heading = Rwidget_add_child(box, Rlabel_create(role == "RUN ERROR" ? "Run error" : "Agent"));
         Rlabel_set_text_size(heading, 12);
         Rwidget_set_class(heading, "section");
     }
@@ -288,7 +288,7 @@ void App::remote_add_activity(const ClaudeEvent& event) {
         remote_activity_ = Rwidget_add_child(id("remote.transcript"), Rwidget_create(R_WIDGET_VBOX));
         Rpanel_set_spacing(remote_activity_, 2);
         Rslot_set_padding(remote_activity_, 4, 0, 4, 0);
-        auto title = Rwidget_add_child(remote_activity_, Rlabel_create("WORK ACTIVITY"));
+        auto title = Rwidget_add_child(remote_activity_, Rlabel_create("Work activity"));
         Rlabel_set_text_size(title, 12);
         Rwidget_set_class(title, "section");
     }
@@ -714,7 +714,7 @@ void App::remote_open_mission(const std::string& requested) {
         if (item.value("workflow_path", "") == path && item.value("id", "") != run.value("id", "")) earlier.push_back(item);
     }
     if (earlier.empty()) return;
-    auto heading = Rwidget_add_child(steps, Rlabel_create("EARLIER FLIGHTS"));
+    auto heading = Rwidget_add_child(steps, Rlabel_create("Earlier flights"));
     Rlabel_set_text_size(heading, 12);
     Rwidget_set_class(heading, "section");
     Rslot_set_padding(heading, 0, 12, 0, 0);

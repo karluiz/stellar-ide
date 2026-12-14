@@ -382,7 +382,7 @@ void App::refresh_composers() {
     // all, and an empty chat's title ("New chat") would only repeat the New chat action beside it.
     {
         const auto state = id("run.state");
-        const std::string_view text = Rlabel_get_text(state) ? Rlabel_get_text(state) : "";
+        const std::string_view text = run_state_;  // the state code; the label shows it in words
         const bool shown = text != "READY" && (text != "COMPLETE" || active_view(id("center.tabs")) == 0);
         if ((Rwidget_get_visibility(state) == R_VISIBLE) != shown) Rwidget_set_visibility(state, shown ? R_VISIBLE : R_COLLAPSED);
         const auto title = id("run.title");
