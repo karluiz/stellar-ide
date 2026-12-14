@@ -1004,11 +1004,16 @@
                                                 <Separator Name="tesseract.strip.line" Visibility="Collapsed" AccessibleHidden="true" Slot.Padding="0,4,0,4"/>
                                     <!-- Cargo: the selected frame and pasted images go along with the words. -->
                                     <HBox Name="tesseract.cargo" Spacing="6" Visibility="Collapsed">
-                                        <Border Name="tesseract.selection.chip" Class="cargo-chip" Padding="9,0,2,0" BorderWidth="0" CornerRadius="8" Height="26">
+                                        <!-- A cargo chip: the canvas glyph, what kind of thing goes along, its name, and a small ✕ to leave it behind. -->
+                                        <Border Name="tesseract.selection.chip" Padding="8,0,3,0" BorderWidth="1" CornerRadius="8" Height="26">
                                             <HBox Spacing="6">
+                                                <Image Source="icons/nav-canvas.png" Width="12" Height="12" TintText="true" Opacity="0.7" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                                                 <Label Text="Frame" Class="muted" TextSize="11" Slot.VAlign="Center"/>
-                                                <Label Name="tesseract.selection" TextSize="11" Ellipsis="true" MaxWidth="220" Slot.VAlign="Center"/>
-                                                <Button Text="×" Style="Flat" Width="22" Height="22" OnClicked="tesseract.selection.clear" Tooltip="Stop targeting the selected frame" AccessibleName="Stop targeting the selected frame" Slot.VAlign="Center"/>
+                                                <Label Name="tesseract.selection" TextSize="12" Clip="true" MaxWidth="200" Slot.VAlign="Center"/>
+                                                <Overlay Width="20" Height="20" Slot.VAlign="Center">
+                                                    <Button Name="tesseract.selection.clear" Text="" Width="20" Height="20" Style="Flat" Metric.CornerRadius="6" OnClicked="tesseract.selection.clear" Tooltip="Stop targeting this frame" AccessibleName="Stop targeting the selected frame"/>
+                                                    <Image Source="icons/close.png" Width="10" Height="10" TintText="true" Opacity="0.7" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                                </Overlay>
                                             </HBox>
                                         </Border>
                                     </HBox>

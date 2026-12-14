@@ -888,6 +888,7 @@ private:
     std::map<std::string, std::string> strip_paint_;
     std::map<std::string, float> editor_heights_;
     bool mission_create_ready_ = false;
+    int cargo_theme_ = -1;
     int recall_composer_ = 0;       // whose words Recall restores
     int agent_picker_composer_ = 0; // whose agent chip opened the agent picker
     int composer_of(Rid widget) const;

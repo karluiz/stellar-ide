@@ -377,6 +377,16 @@ void App::refresh_composers() {
         set_label(chip.label, text ? text : "");
         if ((Rwidget_is_enabled(chip.button) != 0) != enabled) Rwidget_set_enabled(chip.button, enabled ? R_TRUE : R_FALSE);
     }
+    // Cargo chips sit on the composer as small raised tiles: the control fill and the quiet border.
+    if (cargo_theme_ != theme_index_) {
+        cargo_theme_ = theme_index_;
+        const auto chip = id("tesseract.selection.chip");
+        float c[4];
+        Rwidget_get_color(chip, R_COLOR_CONTROL, &c[0], &c[1], &c[2], &c[3]);
+        Rwidget_set_color(chip, R_COLOR_PANEL, c[0], c[1], c[2], c[3]);
+        Rwidget_get_color(chip, R_COLOR_SEPARATOR, &c[0], &c[1], &c[2], &c[3]);
+        Rwidget_set_color(chip, R_COLOR_BORDER, c[0], c[1], c[2], c[3]);
+    }
     for (const char* name : {"compare.prompt", "endurance.input", "mission.title"}) {
         const auto editor = id(name);
         const float height = std::clamp(20.0f + 20.0f * static_cast<float>(Rtext_editor_get_line_count(editor)), 40.0f, 140.0f);
