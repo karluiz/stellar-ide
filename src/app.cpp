@@ -3964,7 +3964,10 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
     Rlabel_set_link_callback(body, wiki_link, this);
     Rlabel_set_wrap(body, R_TRUE);
     // Your messages and the lead's answers can be selected, so Quote can take part of one.
-    if (user || role == "ORCHESTRATOR") Rlabel_set_selectable(body, R_TRUE);
+    if (user || role == "ORCHESTRATOR") {
+        Rlabel_set_selectable(body, R_TRUE);
+        Rlabel_set_code_copy(body, R_TRUE);   // a Copy in the corner of each code block, on hover
+    }
     // Transcript labels cannot be selected, so lead answers carry a small Copy action that puts the
     // whole message (as Markdown, code blocks included) on the clipboard.
     // It is the familiar copy glyph in a 26px flat button, quiet until hovered, whose glyph lines up

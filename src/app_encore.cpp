@@ -879,6 +879,7 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
         Rlabel_set_text_size(body, 14);
         Rlabel_set_markdown(body, R_TRUE);
         Rlabel_set_wrap(body, R_TRUE);
+        Rlabel_set_code_copy(body, R_TRUE);
         // The lead's answer carries Copy under it unless its run's close follows (it moves there).
         bool closed = false;
         for (size_t next = i + 1; next < messages.size(); ++next) {
