@@ -447,7 +447,12 @@ void App::remote_render_missions() {
     if (active_view(id("remote.pages")) == 1 && !remote_mission_path_.empty()) remote_open_mission(remote_mission_path_);
 }
 
-void App::remote_open_mission(const std::string& path) {
+void App::remote_open_mission(const std::string& requested) {
+    // A notification names a run (an approval) or a mission's path (a schedule); either opens it.
+    std::string path = requested;
+    const auto active_run = remote_missions_.value("active", json());
+    if (active_run.is_object() && active_run.value("id", "") == requested) path = active_run.value("workflow_path", path);
+    for (const auto& item : remote_missions_.value("runs", json::array())) if (item.value("id", "") == requested) path = item.value("workflow_path", path);
     const bool changed = path != remote_mission_path_;
     remote_mission_path_ = path;
     set_active_view(id("remote.pages"), 1);
