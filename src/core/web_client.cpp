@@ -65,6 +65,10 @@ const std::string& web_client_page() {
                     border-radius: var(--radius); padding: 8px 10px; width: 100%; }
   textarea { resize: none; min-height: 40px; max-height: 160px; flex: 1; width: auto; min-width: 0; }
   footer button { flex: none; height: 40px; }
+  footer .stack { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  footer .pickers { display: flex; gap: 6px; }
+  select { font: 13px system-ui, sans-serif; height: 28px; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 0 6px; }
+  .toast { cursor: pointer; }
   html, body { overflow-x: hidden; }
   .banner { padding: 8px 16px; font-size: 13px; background: var(--card); border-bottom: 1px solid var(--line); }
   .banner.error { color: var(--danger); }
@@ -80,7 +84,13 @@ const std::string& web_client_page() {
 <main id="main"></main>
 <footer id="composer" hidden>
   <div class="inner">
-    <textarea id="prompt" rows="1" placeholder="Ask the agent on the server" aria-label="Prompt"></textarea>
+    <div class="stack">
+      <textarea id="prompt" rows="1" placeholder="Ask the agent on the server" aria-label="Prompt"></textarea>
+      <div class="pickers">
+        <select id="harness" aria-label="Harness"><option value="claude">Claude Code</option><option value="kimi">Kimi Code</option><option value="copilot">GitHub Copilot</option></select>
+        <select id="mode" aria-label="Mode"><option value="build">Build</option><option value="ask">Ask</option><option value="review">Review</option></select>
+      </div>
+    </div>
     <button class="danger" id="stop" hidden>Stop</button>
     <button class="primary" id="send">Send</button>
   </div>
@@ -104,17 +114,32 @@ const params = new URLSearchParams(location.hash.slice(1));
 if (params.get("token")) {
   localStorage.setItem("stellar.token", params.get("token"));
   localStorage.setItem("stellar.name", params.get("name") || "");
-  history.replaceState(null, "", location.pathname);
 }
+if (location.hash) history.replaceState(null, "", location.pathname);
 const token = localStorage.getItem("stellar.token");
 const startView = params.get("view");
+// Deep links: #chat=ID opens a chat, #mission=PATH (or a run id) a mission, after the pairing.
+let pendingChat = params.get("chat") || "", pendingMission = params.get("mission") || "";
 $("server").textContent = localStorage.getItem("stellar.name") || "Stellar";
 
 let socket = null, nextId = 0, pending = new Map(), retry = 1000;
-let view = startView === "missions" ? "missions" : "chats", threads = [], missions = null, thread = null, threadId = "", missionPath = "", streamed = "", running = false;
+let view = startView === "missions" || pendingMission ? "missions" : "chats", threads = [], missions = null, thread = null, threadId = "", missionPath = "", streamed = "", running = false;
 
 function banner(text, error) { const b = $("banner"); b.hidden = !text; b.textContent = text || ""; b.className = "banner" + (error ? " error" : ""); }
-function toast(text) { const t = $("toast"); t.textContent = text; t.hidden = false; clearTimeout(toast.timer); toast.timer = setTimeout(() => t.hidden = true, 5000); }
+function toast(text, open) {
+  const t = $("toast"); t.textContent = text; t.hidden = false;
+  t.onclick = () => { t.hidden = true; if (open) open(); };
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.hidden = true, 6000);
+}
+// A notification names a run (an approval) or a mission's path (a schedule); either opens the mission.
+function openMission(key) {
+  let path = key;
+  if (missions) {
+    if (missions.active && missions.active.id === key) path = missions.active.workflow_path;
+    for (const r of missions.runs || []) if (r.id === key) path = r.workflow_path;
+  }
+  view = "missions"; thread = null; missionPath = path; render();
+}
 function call(method, params = {}) {
   return new Promise((resolve, reject) => {
     if (!socket || socket.readyState !== 1) return reject(new Error("Not connected"));
@@ -130,8 +155,10 @@ function connect() {
   socket.onopen = async () => {
     retry = 1000; banner(""); $("state").textContent = "Connected";
     try { const hello = await call("hello"); $("state").textContent = hello.workspace_name; } catch (e) {}
-    refreshThreads(); refreshMissions();
-    if (threadId) openThread(threadId);
+    refreshThreads(); await refreshMissions();
+    if (pendingChat) { openThread(pendingChat); pendingChat = ""; }
+    else if (pendingMission) { openMission(pendingMission); pendingMission = ""; }
+    else if (threadId) openThread(threadId);
   };
   socket.onmessage = (event) => {
     const message = JSON.parse(event.data);
@@ -152,8 +179,15 @@ function connect() {
 function notification(method, p) {
   if (method === "thread.changed") refreshThreads();
   else if (method === "missions.changed") { missions = p; if (view === "missions") render(); }
-  else if (method === "mission.notify") toast(p.title + " · " + (p.text || "").split("\n")[0]);
-  else if (method === "turn.ended") { if (p.thread_id === threadId) { running = false; openThread(threadId); } else refreshThreads(); }
+  else if (method === "mission.notify") toast(p.title + " · " + (p.text || "").split("\n")[0], () => openMission(p.key));
+  else if (method === "turn.ended") {
+    if (p.thread_id === threadId) { running = false; openThread(threadId); }
+    else {
+      refreshThreads();
+      const t = threads.find((x) => x.id === p.thread_id);
+      toast("Chat finished · " + (t ? t.title : "a chat"), () => openThread(p.thread_id));
+    }
+  }
   else if (method === "turn.event" && p.thread_id === threadId && !p.parent_tool_id) {
     if (p.kind === "delta") { streamed += p.text; renderStream(); }
     else if (p.kind === "message") streamed = "";
@@ -164,6 +198,7 @@ function notification(method, p) {
 
 async function refreshThreads() { try { threads = await call("threads.list"); if (view === "chats" && !thread) render(); } catch (e) {} }
 async function refreshMissions() { try { missions = await call("missions.list"); if (view === "missions") render(); } catch (e) {} }
+// A thread opened from a deep link or a toast also opens its chat view.
 async function openThread(id) {
   threadId = id; view = "chats";
   try { thread = await call("threads.get", { id }); running = thread.running; streamed = ""; render(); window.scrollTo(0, document.body.scrollHeight); }
@@ -263,13 +298,18 @@ $("prompt").oninput = (e) => { e.target.style.height = "auto"; e.target.style.he
 $("prompt").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && matchMedia("(pointer: fine)").matches) { e.preventDefault(); $("send").click(); } };
 $("send").onclick = async () => {
   const prompt = $("prompt").value.trim(); if (!prompt) return;
-  const params = { prompt, mode: "build", harness: "claude" }; if (threadId) params.thread_id = threadId;
+  const params = { prompt, mode: $("mode").value, harness: $("harness").value }; if (threadId) params.thread_id = threadId;
   $("prompt").value = ""; running = true; streamed = "";
   if (!thread) thread = { title: prompt.slice(0, 48), messages: [] };
   thread.messages.push({ role: "YOU", text: prompt, user: true }); render();
   try { const result = await call("turn.start", params); threadId = result.thread_id; } catch (e) { running = false; toast(e.message); render(); }
 };
 $("stop").onclick = () => threadId && call("turn.stop", { thread_id: threadId }).catch((e) => toast(e.message));
+// The harness and mode stay as last chosen on this device.
+for (const id of ["harness", "mode"]) {
+  const saved = localStorage.getItem("stellar." + id); if (saved) $(id).value = saved;
+  $(id).onchange = () => localStorage.setItem("stellar." + id, $(id).value);
+}
 render(); connect();
 </script>
 </body>
