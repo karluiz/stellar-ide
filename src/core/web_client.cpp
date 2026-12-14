@@ -13,70 +13,131 @@ const std::string& web_client_page() {
 <meta name="color-scheme" content="dark light">
 <title>Stellar</title>
 <style>
+  /* Tokens: one spacing scale, one type scale, two weights, HSL ramps, and roles that the light
+     theme overrides. Components reference roles only. Values match DESIGN.md's desktop scales. */
   :root {
-    --ground: #0b0f0d; --panel: #121815; --card: #18201c; --line: #26302b; --text: #e8ece9;
-    --muted: #9aa59f; --accent: #65c18c; --accent-ink: #08140d; --danger: #f07575; --radius: 10px;
-    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color-scheme: dark;
+    --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 32px;
+    --text-xs: 12px; --text-sm: 14px; --text-md: 16px; --text-lg: 18px; --text-xl: 24px;
+    --weight: 400; --weight-strong: 600;
+    --radius: 10px; --radius-control: 8px; --control: 40px; --control-sm: 32px;
+    --grey-900: hsl(150, 12%, 5%); --grey-800: hsl(150, 11%, 8%); --grey-700: hsl(150, 10%, 11%); --grey-600: hsl(150, 9%, 16%);
+    --grey-500: hsl(150, 7%, 24%); --grey-400: hsl(150, 6%, 46%); --grey-300: hsl(150, 6%, 64%); --grey-200: hsl(150, 8%, 82%);
+    --grey-100: hsl(150, 12%, 93%); --grey-50: hsl(150, 14%, 97%);
+    --green-600: hsl(146, 52%, 34%); --green-500: hsl(146, 42%, 58%); --green-100: hsl(146, 60%, 8%);
+    --red-600: hsl(0, 62%, 46%); --red-400: hsl(0, 80%, 70%);
+    /* roles, dark by default */
+    --ground: var(--grey-900); --surface: var(--grey-800); --surface-raised: var(--grey-700); --border: var(--grey-600);
+    --border-control: var(--grey-500); --text: var(--grey-100); --text-2: var(--grey-300); --text-3: hsl(150, 6%, 58%);
+    --action: var(--green-500); --action-text: var(--green-100); --danger: var(--red-400);
+    --shadow-1: 0 1px 3px hsla(0, 0%, 0%, .3); --shadow-2: 0 10px 24px hsla(0, 0%, 0%, .35);
+    font: var(--weight) var(--text-md)/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color-scheme: dark;
   }
   @media (prefers-color-scheme: light) {
-    :root { --ground: #f5f7f6; --panel: #ffffff; --card: #eef2f0; --line: #d9e0dc; --text: #131714;
-            --muted: #5f6b64; --accent: #2f8f5b; --accent-ink: #ffffff; --danger: #c43d3d; color-scheme: light; }
+    :root {
+      --ground: var(--grey-50); --surface: hsl(0, 0%, 100%); --surface-raised: var(--grey-100); --border: var(--grey-200);
+      --border-control: var(--grey-400); --text: var(--grey-900); --text-2: hsl(150, 7%, 32%); --text-3: hsl(150, 6%, 38%);
+      --action: var(--green-600); --action-text: hsl(0, 0%, 100%); --danger: var(--red-600);
+      --shadow-1: 0 1px 3px hsla(0, 0%, 0%, .12); --shadow-2: 0 10px 24px hsla(0, 0%, 0%, .14); color-scheme: light;
+    }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--ground); color: var(--text); min-height: 100vh; }
-  header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px;
-           padding: calc(10px + env(safe-area-inset-top)) 16px 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
-  header h1 { font-size: 15px; font-weight: 600; margin: 0; flex: 1; letter-spacing: .02em; }
-  header .state { font-size: 12px; color: var(--muted); }
-  nav { display: flex; gap: 4px; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
-  main { padding: 16px; padding-bottom: calc(120px + env(safe-area-inset-bottom)); max-width: 820px; margin: 0 auto; }
-  button { font: inherit; height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line);
-           background: var(--card); color: var(--text); cursor: pointer; }
-  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-  button.danger { color: var(--danger); }
-  button.flat { background: transparent; border-color: transparent; }
-  button.tab[aria-selected="true"] { background: var(--card); border-color: var(--line); }
-  button:disabled { opacity: .45; cursor: default; }
-  .section { font: 11px ui-monospace, monospace; color: var(--muted); letter-spacing: .06em; margin: 20px 0 8px; }
-  .row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 12px; margin: 2px 0;
-         background: transparent; border: 0; border-radius: var(--radius); text-align: left; }
-  .row:hover, .row.on { background: var(--card); }
-  .row .title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .row .detail { font-size: 12px; color: var(--muted); }
-  .muted { color: var(--muted); font-size: 13px; }
-  .msg { margin: 12px 0; white-space: pre-wrap; word-wrap: break-word; }
-  .msg.you { margin-left: auto; max-width: 85%; width: fit-content; background: var(--card); border: 1px solid var(--line);
-             border-radius: var(--radius); padding: 10px 12px; }
-  .msg .who { display: block; font-size: 10px; letter-spacing: .06em; color: var(--muted); margin-bottom: 4px; }
-  .msg.error .who { color: var(--danger); }
-  code { font: 13px ui-monospace, monospace; background: var(--card); padding: 1px 4px; border-radius: 4px; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; margin: 8px 0; }
-  .card .head { display: flex; gap: 8px; align-items: baseline; }
-  .card .head .grow { flex: 1; }
-  .dot { width: 8px; height: 8px; border-radius: 4px; display: inline-block; background: var(--muted); flex: none; align-self: center; }
-  .dot.running, .dot.waiting { background: var(--accent); } .dot.succeeded { background: var(--accent); opacity: .6; }
-  .dot.failed, .dot.stopped { background: var(--danger); }
-  .gate { border-color: var(--accent); }
-  pre.file { font: 12px/1.5 ui-monospace, monospace; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
-             padding: 12px; overflow-x: auto; white-space: pre; }
-  .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
-  footer { position: fixed; left: 0; right: 0; bottom: 0; background: var(--panel); border-top: 1px solid var(--line);
-           padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); }
-  footer .inner { max-width: 820px; margin: 0 auto; display: flex; gap: 8px; align-items: flex-end; }
-  textarea, input { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line);
-                    border-radius: var(--radius); padding: 8px 10px; width: 100%; }
-  textarea { resize: none; min-height: 40px; max-height: 160px; flex: 1; width: auto; min-width: 0; }
-  footer button { flex: none; height: 40px; }
-  footer .stack { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-  footer .pickers { display: flex; gap: 6px; }
-  select { font: 13px system-ui, sans-serif; height: 28px; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 0 6px; }
-  .toast { cursor: pointer; }
   html, body { overflow-x: hidden; }
-  .banner { padding: 8px 16px; font-size: 13px; background: var(--card); border-bottom: 1px solid var(--line); }
-  .banner.error { color: var(--danger); }
-  .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(90px + env(safe-area-inset-bottom)); background: var(--card);
-           border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; max-width: 90vw; font-size: 13px; }
+  body { margin: 0; background: var(--ground); color: var(--text); min-height: 100vh; }
   [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
+
+  /* Shell: header (server, workspace), tabs, content column, composer. */
+  header { position: sticky; top: 0; z-index: 2; display: flex; align-items: baseline; gap: var(--space-2);
+           padding: calc(var(--space-3) + env(safe-area-inset-top)) var(--space-4) var(--space-3); background: var(--surface); }
+  header h1 { font-size: var(--text-md); font-weight: var(--weight-strong); margin: 0; flex: 1; }
+  header .state { font-size: var(--text-xs); color: var(--text-2); }
+  nav { display: flex; gap: var(--space-1); padding: 0 var(--space-3) var(--space-2); background: var(--surface); border-bottom: 1px solid var(--border); }
+  main { padding: var(--space-4); padding-bottom: calc(140px + env(safe-area-inset-bottom)); max-width: 760px; margin: 0 auto; }
+
+  /* Buttons: Secondary by default; .primary (one per view), .danger, .flat (chrome and the way back). */
+  button { font: var(--weight-strong) var(--text-sm)/1 system-ui, -apple-system, sans-serif; height: var(--control-sm);
+           padding: 0 var(--space-3); border-radius: var(--radius-control); border: 1px solid var(--border-control);
+           background: var(--surface-raised); color: var(--text); cursor: pointer; }
+  button:hover { background: var(--border); }
+  button.primary { background: var(--action); color: var(--action-text); border-color: var(--action); box-shadow: var(--shadow-1); }
+  button.primary:hover { filter: brightness(1.06); }
+  button.danger { color: var(--danger); }
+  button.flat { background: transparent; border-color: transparent; color: var(--text-2); }
+  button.flat:hover { background: var(--surface-raised); color: var(--text); }
+  button:disabled { opacity: .4; cursor: default; filter: none; }
+  button.tab { background: transparent; border-color: transparent; color: var(--text-2); border-radius: 0; height: var(--control);
+               border-bottom: 2px solid transparent; padding: 0 var(--space-2); }
+  button.tab:hover { background: transparent; color: var(--text); }
+  button.tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--action); }
+
+  /* Fields. */
+  textarea, input, select { font: var(--weight) var(--text-md)/1.5 system-ui, -apple-system, sans-serif; color: var(--text);
+                            background: var(--surface); border: 1px solid var(--border-control); border-radius: var(--radius-control); }
+  textarea, input { padding: var(--space-2) var(--space-3); width: 100%; }
+  input { height: var(--control); margin-bottom: var(--space-2); }
+  textarea { resize: none; min-height: var(--control); max-height: 160px; flex: 1; width: auto; min-width: 0; }
+  select { font-size: var(--text-sm); height: var(--control-sm); padding: 0 var(--space-2); }
+
+  /* Section labels, text tiers. */
+  .section { font: var(--weight-strong) var(--text-xs)/1 ui-monospace, monospace; color: var(--text-2); letter-spacing: .06em;
+             margin: var(--space-5) 0 var(--space-3); }
+  .muted { color: var(--text-2); font-size: var(--text-sm); }
+
+  /* List rows: title, then a quiet detail on the right. */
+  .row { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 48px; padding: 0 var(--space-3);
+         margin: 0 0 var(--space-1); background: transparent; border: 0; border-radius: var(--radius); text-align: left;
+         font: var(--weight) var(--text-md)/1.4 system-ui, -apple-system, sans-serif; color: var(--text); }
+  .row:hover, .row.on { background: var(--surface-raised); }
+  .row .title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .detail { font-size: var(--text-xs); color: var(--text-2); }
+
+  /* Conversation. */
+  .msg { margin: var(--space-4) 0; white-space: pre-wrap; word-wrap: break-word; max-width: 35em; }
+  .msg.you { margin-left: auto; max-width: 85%; width: fit-content; background: var(--surface-raised);
+             border-radius: var(--radius); padding: var(--space-2) var(--space-3); }
+  .msg .who { display: block; font: var(--weight-strong) var(--text-xs)/1 system-ui, sans-serif; letter-spacing: .06em;
+              color: var(--text-2); margin-bottom: var(--space-2); }
+  .msg.error .who { color: var(--danger); }
+  code { font: 0.875rem ui-monospace, monospace; background: var(--surface-raised); padding: 1px var(--space-1); border-radius: 4px; }
+
+  /* Cards: a mission step, the approval gate, the launch form, Work activity. */
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-3) var(--space-4);
+          margin: 0 0 var(--space-2); }
+  .card .head { display: flex; gap: var(--space-2); align-items: baseline; min-height: 24px; }
+  .card .head + .head { margin-top: var(--space-1); }
+  .card .head .grow { flex: 1; font-size: var(--text-xs); }
+  .card .section { margin-top: 0; }
+  .card .msg { margin: var(--space-2) 0 0; font-size: var(--text-sm); }
+  .gate { border-color: var(--action); box-shadow: var(--shadow-1); }
+  .gate strong { font-weight: var(--weight-strong); }
+  .actions { display: flex; gap: var(--space-2); justify-content: flex-end; margin-top: var(--space-3); }
+  .bar { display: flex; justify-content: space-between; align-items: center; }
+
+  /* Status dot: colour plus shape (hollow while waiting or ready), so colour is never the only cue. */
+  .dot { width: 8px; height: 8px; border-radius: 4px; display: inline-block; flex: none; align-self: center; background: var(--text-3); }
+  .dot.running { background: var(--action); }
+  .dot.waiting, .dot.ready { background: transparent; box-shadow: inset 0 0 0 2px var(--action); }
+  .dot.ready { box-shadow: inset 0 0 0 2px var(--text-3); }
+  .dot.succeeded { background: var(--text-2); }
+  .dot.failed, .dot.stopped { background: var(--danger); border-radius: 2px; }
+
+  pre.file { font: var(--text-xs)/1.6 ui-monospace, monospace; background: var(--surface); border: 1px solid var(--border);
+             border-radius: var(--radius); padding: var(--space-3); overflow-x: auto; white-space: pre; }
+
+  /* Composer. */
+  footer { position: fixed; left: 0; right: 0; bottom: 0; background: var(--surface); border-top: 1px solid var(--border);
+           padding: var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom)); }
+  footer .inner { max-width: 760px; margin: 0 auto; display: flex; gap: var(--space-2); align-items: flex-end; }
+  footer .stack { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+  footer .pickers { display: flex; gap: var(--space-2); }
+  footer button { flex: none; height: var(--control); }
+
+  /* Notices. */
+  .banner { padding: var(--space-2) var(--space-4); font-size: var(--text-sm); background: var(--surface-raised); color: var(--text-2); }
+  .banner.error { color: var(--danger); }
+  .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(112px + env(safe-area-inset-bottom));
+           background: var(--surface-raised); border: 1px solid var(--border); border-radius: var(--radius);
+           padding: var(--space-2) var(--space-4); max-width: 90vw; font-size: var(--text-sm); box-shadow: var(--shadow-2); cursor: pointer; }
 </style>
 </head>
 <body>
@@ -279,7 +340,7 @@ function renderThreads(main) {
 
 function renderThread(main) {
   const back = el("button", "flat", "‹ Chats"); back.onclick = () => { thread = null; threadId = ""; render(); };
-  const bar = el("div", "actions"); bar.style.justifyContent = "space-between"; bar.style.marginTop = "0";
+  const bar = el("div", "bar");
   bar.append(back);
   if (threadId) {
     const archive = el("button", "flat", "Archive");
