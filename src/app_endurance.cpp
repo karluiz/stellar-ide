@@ -264,8 +264,10 @@ bool App::validate_endurance_yaml(bool apply) {
     try {
         auto candidate = endurance_parse_workflow(Rtext_editor_get_text(id("endurance.yaml")), current_endurance_workflow()->path);
         for (const auto& step : candidate.steps) {
-            if (step.type == "agent" && std::none_of(agents_.begin(), agents_.end(), [&](const auto& agent) { return agent.name == step.agent; })) {
-                throw std::runtime_error("Agent not found for step " + step.id + ": " + step.agent);
+            if (step.type == "agent" && Workspace::resolve_agent(agents_, step.agent).empty()) {
+                throw std::runtime_error(step.agent == "orchestrator"
+                    ? "Step " + step.id + " is for the lead, and no agent here is marked orchestrator: true"
+                    : "Agent not found for step " + step.id + ": " + step.agent);
             }
         }
         Rlabel_set_text(id("endurance.yaml.status"), ("Valid workflow · " + std::to_string(candidate.steps.size()) + (candidate.steps.size() == 1 ? " step" : " steps") + " · no cycles").c_str());
@@ -338,8 +340,9 @@ void App::rebuild_endurance_graph() {
         }
         Rnode_graph_set_node_content(graph, node, content);
         if (step.type == "agent") {
-            const auto agent = std::find_if(agents_.begin(), agents_.end(), [&](const auto& candidate) { return candidate.name == step.agent; });
             // ("orchestrator" names the lead, whatever the lead agent is called in this workspace)
+            const auto resolved = Workspace::resolve_agent(agents_, step.agent);
+            const auto agent = std::find_if(agents_.begin(), agents_.end(), [&](const auto& candidate) { return candidate.name == resolved; });
             const auto sign = agent != agents_.end() ? agent_kind_icon(agent->orchestrator, agent->category)
                 : step.agent == "orchestrator" ? agent_kind_icon(true, "") : R_INVALID_ID;
             if (Rtexture_is_valid(sign)) Rnode_graph_set_node_icon(graph, node, sign);
@@ -609,9 +612,10 @@ void App::select_endurance_step(int index) {
     Rtext_input_set_text(id("endurance.step.name"), step.id.c_str());
     Rcombo_box_clear_items(id("endurance.step.agent"));
     int agent_index = 0;
+    const auto resolved = Workspace::resolve_agent(agents_, step.agent);
     for (int i = 0; i < static_cast<int>(agents_.size()); ++i) {
         Rcombo_box_add_item(id("endurance.step.agent"), agents_[i].name.c_str());
-        if (agents_[i].name == step.agent) agent_index = i;
+        if (agents_[i].name == resolved) agent_index = i;
     }
     Rcombo_box_set_selected(id("endurance.step.agent"), agent_index);
     Rcombo_box_set_selected(id("endurance.step.harness"), step.harness == "claude" ? 1 : step.harness == "kimi" ? 2 : step.harness == "copilot" ? 3 : 0);
@@ -641,7 +645,11 @@ void App::update_endurance_step() {
     const auto previous_id = step->id;
     step->id = Rtext_input_get_text(id("endurance.step.name"));
     const int agent = Rcombo_box_get_selected(id("endurance.step.agent"));
-    if (agent >= 0 && agent < static_cast<int>(agents_.size())) step->agent = agents_[agent].name;
+    // The step's agent changes only when another is picked: "orchestrator" (the lead) stays as written
+    // while the picker shows the lead, and editing another field never rewrites it.
+    if (agent >= 0 && agent < static_cast<int>(agents_.size()) && agents_[agent].name != Workspace::resolve_agent(agents_, step->agent)) {
+        step->agent = agents_[agent].name;
+    }
     const int harness = Rcombo_box_get_selected(id("endurance.step.harness"));
     step->harness = harness == 1 ? "claude" : harness == 2 ? "kimi" : harness == 3 ? "copilot" : "";
     const int mode = Rcombo_box_get_selected(id("endurance.step.mode"));

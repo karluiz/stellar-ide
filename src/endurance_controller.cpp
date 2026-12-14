@@ -84,8 +84,12 @@ RunOptions EnduranceController::options(const EnduranceStep& step, const Enduran
     }
     const auto harness_name = step.harness.empty() ? active_run_->snapshot.default_harness : step.harness;
     options.harness = harness_from_key(harness_name, Harness::KimiCode);
-    options.agent = step.agent;
-    options.agent_file = workspace_.agents_root() / (step.agent + ".md");
+    // ("orchestrator" runs as this workspace's lead agent)
+    const auto agents = workspace_.agents();
+    const auto resolved = Workspace::resolve_agent(agents, step.agent);
+    options.agent = resolved.empty() ? step.agent : resolved;
+    options.agent_file = workspace_.agents_root() / (options.agent + ".md");
+    for (const auto& agent : agents) if (agent.name == options.agent && !agent.path.empty()) options.agent_file = agent.path;
     options.knowledge_binary = knowledge_binary_;
     options.read_only = step.mode != "build";
     options.session_id = result.session_id;
@@ -134,7 +138,7 @@ bool EnduranceController::start(const EnduranceWorkflow& workflow, const std::st
     }
     const auto available_agents = workspace_.agents();
     for (const auto& step : workflow.steps) {
-        if (step.type == "agent" && std::none_of(available_agents.begin(), available_agents.end(), [&](const auto& agent) { return agent.name == step.agent; })) {
+        if (step.type == "agent" && Workspace::resolve_agent(available_agents, step.agent).empty()) {
             error = "Agent not found for step " + step.id + ": " + step.agent;
             return false;
         }

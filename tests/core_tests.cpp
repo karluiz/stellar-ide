@@ -57,6 +57,17 @@ void workspace_tests() {
             "the default agents carry their kind");
     }
     {
+        // A workflow's "orchestrator" is the workspace's lead, whatever the lead is called.
+        auto agents = workspace.agents();
+        expect(stellar::Workspace::resolve_agent(agents, "code-reviewer") == "code-reviewer", "a named agent was not kept");
+        expect(stellar::Workspace::resolve_agent(agents, "orchestrator") == "orchestrator", "the default lead was not found");
+        for (auto& agent : agents) if (agent.name == "orchestrator") agent.name = "elentari";
+        expect(stellar::Workspace::resolve_agent(agents, "orchestrator") == "elentari", "orchestrator did not name the renamed lead");
+        for (auto& agent : agents) agent.orchestrator = false;
+        expect(stellar::Workspace::resolve_agent(agents, "orchestrator").empty(), "a workspace without a lead resolved orchestrator");
+        expect(stellar::Workspace::resolve_agent(agents, "nobody").empty(), "an unknown agent resolved");
+    }
+    {
         const std::string agent = "---\nname: scout\n\ntools: Read, \norchestrator: \n---\nLook around.\n\n";
         const auto keys = stellar::agent_completions(agent, 2, "");
         expect(keys.size() == 3 && keys[0].text == "description: " && keys[1].text == "disallowedTools: " && keys[2].text == "category: ",

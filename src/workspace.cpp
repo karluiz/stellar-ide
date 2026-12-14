@@ -213,6 +213,14 @@ std::vector<AgentCompletion> agent_completions(const std::string& content, int l
     return {};
 }
 
+std::string Workspace::resolve_agent(const std::vector<AgentDefinition>& agents, const std::string& name) {
+    for (const auto& agent : agents) if (agent.name == name) return name;
+    if (name == "orchestrator") {
+        for (const auto& agent : agents) if (agent.orchestrator) return agent.name;
+    }
+    return {};
+}
+
 std::vector<AgentDefinition> Workspace::agents() const {
     std::vector<AgentDefinition> result;
     std::error_code error;

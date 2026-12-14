@@ -63,6 +63,9 @@ public:
     void initialize();
     std::vector<std::filesystem::path> repositories() const;
     std::vector<AgentDefinition> agents() const;
+    // The agent a workflow step names: itself if the workspace has it; "orchestrator" also names the
+    // workspace's lead (the agent marked orchestrator), whatever it is called. Empty when neither.
+    static std::string resolve_agent(const std::vector<AgentDefinition>& agents, const std::string& name);
     std::vector<WikiNote> wiki_notes() const;
 
     AgentDefinition create_agent(const std::string& name) const;
