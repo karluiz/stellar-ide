@@ -575,7 +575,7 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
     // The place's key on a small badge, filled in the accent's ground on the live place.
     const auto badge = Rwidget_add_child(header, Rwidget_create(R_WIDGET_BORDER));
     Rwidget_set_size(badge, 22.0f, 22.0f);
-    Rborder_set_corner_radius(badge, 6, 6, 6, 6);
+    Rborder_set_corner_radius(badge, 8, 8, 8, 8);
     Rslot_set_valign(badge, R_VALIGN_CENTER);
     Rwidget_set_tooltip(badge, ("Alt+" + std::to_string(slot + 1) + " focuses this place").c_str());
     {
@@ -697,7 +697,7 @@ void App::style_encore_frame(Rid frame, bool focused) {
     Rwidget_get_color(content, focused ? R_COLOR_ACCENT : R_COLOR_BORDER, &line[0], &line[1], &line[2], &line[3]);
     Rborder_set_background(frame, fill[0], fill[1], fill[2], std::min(fill[3], 0.62f));
     Rborder_set_outline(frame, 1, line[0], line[1], line[2], focused ? 0.7f : line[3]);
-    Rborder_set_corner_radius(frame, 6, 6, 6, 6);
+    Rborder_set_corner_radius(frame, 8, 8, 8, 8);
 }
 
 // A place's header band: a faint accent ground on the live place, as a multiplexer marks its
@@ -709,7 +709,7 @@ void App::style_encore_band(Rid band, bool live) {
         tint[3] = 0.08f;
     }
     Rborder_set_background(band, tint[0], tint[1], tint[2], tint[3]);
-    Rborder_set_corner_radius(band, 6, 6, 0, 0);
+    Rborder_set_corner_radius(band, 8, 8, 0, 0);
 }
 
 // In a place the composer is docked at its foot under a line: flat, no card, the place's width.

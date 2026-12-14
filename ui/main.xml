@@ -166,7 +166,7 @@
                             <VBox Name="threads.rows" Spacing="2" Slot.Padding="8,0,8,8"/>
                         </ScrollBox>
                         <!-- Ctrl+click selects chats; App::refresh_thread_selection. -->
-                        <Border Name="threads.selection" Class="activity" Padding="10" CornerRadius="12" Slot.Padding="8,4,8,8" Visibility="Collapsed" Appear="Fade">
+                        <Border Name="threads.selection" Class="activity" Padding="12" CornerRadius="14" Slot.Padding="8,4,8,8" Visibility="Collapsed" Appear="Fade">
                             <HBox Spacing="8">
                                 <Label Name="threads.selection.count" Class="muted" TextSize="12" Slot.Fill="1" Slot.VAlign="Center"/>
                                 <Button Text="Stack" OnClicked="encore.selection.stack" Tooltip="Stack the selected chats in the focused place" Slot.VAlign="Center"/>
@@ -207,7 +207,7 @@
                                     </ScrollBox>
                                     <!-- The message rail (App::refresh_chat_rail): a tick per message, in the middle of the left edge. -->
                                     <VBox Name="chat.rail" Spacing="0" Visibility="Collapsed" AccessibleName="Messages in this chat" Slot.HAlign="Left" Slot.VAlign="Center" Slot.Padding="10,0,0,0"/>
-                                    <Border Name="chat.rail.preview" Class="activity" Padding="12,10,12,10" BorderWidth="1" CornerRadius="10" Width="320" Visibility="Collapsed" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Left" Slot.VAlign="Top">
+                                    <Border Name="chat.rail.preview" Class="activity" Padding="12,8,12,8" BorderWidth="1" CornerRadius="10" Width="320" Visibility="Collapsed" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Left" Slot.VAlign="Top">
                                         <VBox Spacing="4">
                                             <HBox Spacing="8">
                                                 <Label Name="chat.rail.preview.who" TextSize="14" Slot.VAlign="Center"/>
@@ -1167,7 +1167,7 @@
                                     <!-- Cargo: the selected frame and pasted images go along with the words. -->
                                     <HBox Name="tesseract.cargo" Spacing="8" Visibility="Collapsed">
                                         <!-- A cargo chip: the canvas glyph, what kind of thing goes along, its name, and a small ✕ to leave it behind. -->
-                                        <Border Name="tesseract.selection.chip" Padding="8,0,3,0" BorderWidth="1" CornerRadius="8" Height="26">
+                                        <Border Name="tesseract.selection.chip" Padding="8,0,4,0" BorderWidth="1" CornerRadius="8" Height="26">
                                             <HBox Spacing="8">
                                                 <Image Source="icons/nav-canvas.png" Width="12" Height="12" TintText="true" Opacity="0.7" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                                                 <Label Text="Frame" Class="muted" TextSize="12" Slot.VAlign="Center"/>
@@ -1295,7 +1295,7 @@
                         </VBox>
                         </VBox>
                         <!-- While a comparison is open: its task pinned above the lanes. -->
-                        <Border Name="compare.task" Class="activity" Padding="14,10,10,10" BorderWidth="1" CornerRadius="12" Visibility="Collapsed" Slot.Padding="16,4,16,12">
+                        <Border Name="compare.task" Class="activity" Padding="16,12,12,12" BorderWidth="1" CornerRadius="14" Visibility="Collapsed" Slot.Padding="16,4,16,12">
                             <HBox Spacing="12">
                                 <Label Name="compare.task.text" Text="" TextSize="14" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
                                 <Label Name="compare.task.meta" Text="" Class="muted" TextSize="12" Slot.VAlign="Center"/>
@@ -1415,7 +1415,7 @@
                     <ScrollBox>
                         <VBox Slot.Padding="12,0,12,16" Spacing="8">
                             <Label Name="activity.ready.title" Text="READY FOR YOU" Class="section" TextSize="12" Slot.Padding="4,8,0,2" Visibility="Collapsed"/>
-                            <Border Name="checkpoint.bar" Class="activity" Padding="12" CornerRadius="12" Visibility="Collapsed" BorderWidth="1" Appear="Fade">
+                            <Border Name="checkpoint.bar" Class="activity" Padding="12" CornerRadius="14" Visibility="Collapsed" BorderWidth="1" Appear="Fade">
                                 <HBox Spacing="8">
                                     <Image Name="activity.ready.code.icon" Source="icons/nav-review.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                                     <VBox Spacing="2" Slot.Fill="1" Slot.VAlign="Center">
@@ -1425,7 +1425,7 @@
                                     <Button Text="Review" Style="Primary" OnClicked="checkpoint.review" Tooltip="Open the changes in Review" Slot.VAlign="Center"/>
                                 </HBox>
                             </Border>
-                            <Border Name="proposal.bar" Class="proposal" Padding="12" CornerRadius="12" Visibility="Collapsed" BorderWidth="1" Appear="Fade">
+                            <Border Name="proposal.bar" Class="proposal" Padding="12" CornerRadius="14" Visibility="Collapsed" BorderWidth="1" Appear="Fade">
                                 <VBox Spacing="8">
                                     <HBox Spacing="8">
                                         <Image Name="activity.ready.knowledge.icon" Source="icons/nav-knowledge.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
@@ -1454,7 +1454,7 @@
                                 <Label Name="graph.summary" Text="Lineage · no subagents" Class="section" TextSize="12" Visibility="Collapsed" Slot.Padding="4,4,0,0"/>
                                 <Button Name="graph.toggle" Text="Open the crew map" OnClicked="graph.toggle" Visibility="Collapsed" Slot.HAlign="Right"/>
                             </VBox>
-                            <Border Name="activity.now" Class="activity" Padding="12" CornerRadius="12" BorderWidth="1" Visibility="Collapsed" Slot.Padding="0,6,0,0">
+                            <Border Name="activity.now" Class="activity" Padding="12" CornerRadius="14" BorderWidth="1" Visibility="Collapsed" Slot.Padding="0,6,0,0">
                                 <VBox Spacing="8">
                                     <HBox Spacing="8">
                                         <Image Name="activity.now.glyph" Source="icons/activity.png" Width="13" Height="13" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
@@ -1515,7 +1515,7 @@
                     </VBox>
                     <ScrollBox Slot.Title="Step">
                         <VBox Slot.Padding="16,0,16,16" Spacing="12">
-                            <Border Name="endurance.step.docking" Class="proposal" Padding="14,12" BorderWidth="1" Visibility="Collapsed" Appear="Fade">
+                            <Border Name="endurance.step.docking" Class="proposal" Padding="16,12" BorderWidth="1" Visibility="Collapsed" Appear="Fade">
                                 <VBox Spacing="8">
                                     <Label Name="endurance.step.docking.title" Text="DOCKING · NEEDS YOU" Class="data" TextSize="12"/>
                                     <Label Text="The flight waits here for you before anything after it runs." Class="muted" TextSize="12" Wrap="true"/>
