@@ -6830,6 +6830,19 @@ void App::pump() {
     refresh_hover_actions();
     refresh_reaction_tip();
     refresh_fit_rows();
+    // Endurance lays two places out along the long side of the room: beside each other in a wide
+    // window, one above the other in a tall one (with a margin, so a square-ish room does not flip back and forth).
+    {
+        float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+        Rwidget_get_rect(id("encore.grid"), &x, &y, &w, &h);
+        if (w > 0.0f && h > 0.0f) {
+            const bool portrait = encore_portrait_ ? h > w * 0.9f : h > w * 1.1f;
+            if (portrait != encore_portrait_) {
+                encore_portrait_ = portrait;
+                if (encore_.on || encore_dragging_) encore_layout();
+            }
+        }
+    }
     note_quote_selection();
     refresh_selection_bar();
     if (!pending_quote_.first.empty() && encore_switch_.stage == 0) {

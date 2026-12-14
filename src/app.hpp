@@ -535,6 +535,7 @@ private:
     void build_encore_ghost(int column, int row, bool beside);
     void encore_set_cell(Rid widget, int column, int row);
     int encore_cells_ = 1;
+    bool encore_portrait_ = false;   // the grid is taller than wide: two places stack
     void encore_layout(bool rebuild = false);
     void pump_encore();
     bool encore_busy() const;

@@ -1101,8 +1101,9 @@ void App::encore_layout(bool rebuild) {
     // whole lower half (encore_set_cell), so no quarter is left empty and none is a thin column.
     encore_cells_ = cells;
     const auto cell = [&](int index, int& column, int& row) {
-        column = cells >= 3 ? index % 2 : index;
-        row = cells >= 3 ? index / 2 : 0;
+        // In a tall window (taller than wide) two places stack, one above the other.
+        column = cells >= 3 ? index % 2 : encore_portrait_ ? 0 : index;
+        row = cells >= 3 ? index / 2 : encore_portrait_ ? index : 0;
     };
 
     // Places that still show the same chat are kept as they are and only moved; a place that must be
@@ -1146,7 +1147,8 @@ void App::encore_layout(bool rebuild) {
         encore_set_cell(frame, 0, 0);
         if (ghost) {
             style_encore_frame(frame, true);
-            build_encore_ghost(1, 0, true);
+            if (encore_portrait_) build_encore_ghost(0, 1, true);
+            else build_encore_ghost(1, 0, true);
         } else {
             Rborder_set_background(frame, 0, 0, 0, 0);
             Rborder_set_outline(frame, 0, 0, 0, 0, 0);
