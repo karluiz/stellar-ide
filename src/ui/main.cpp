@@ -1,6 +1,8 @@
 #include "session.hpp"
 #include "app.hpp"
 #include "platform.hpp"
+#include "search_path.hpp"
+#include "wake.hpp"
 #include "watchdog.hpp"
 
 #include <vector>
@@ -171,7 +173,7 @@ int main(int argc, char** argv) {
         return 2;
     }
 
-    stellar::platform::extend_search_path();
+    stellar::extend_search_path();
     handle_termination_signals();
     Rerror_set_callback(on_error);
     stellar::platform::prepare_windowing();
@@ -182,6 +184,8 @@ int main(int argc, char** argv) {
         std::cerr << "Cannot start Stellar. Check the display (Wayland or X11) and the Vulkan driver.\n";
         return 1;
     }
+    // Agent output and other core work arriving on worker threads wakes Raven's event loop.
+    stellar::set_wake_handler([] { Rwake_up(); });
     // Scrollbars show only while the content moves, over it: nothing re-wraps when they come and go.
     Rset_overlay_scrollbars(R_TRUE);
     RAccessibilitySettings accessibility;

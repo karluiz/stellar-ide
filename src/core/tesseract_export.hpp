@@ -1,6 +1,6 @@
 #pragma once
 
-#include "tesseract.hpp"
+#include "tesseract_document.hpp"
 
 #include <map>
 #include <string>

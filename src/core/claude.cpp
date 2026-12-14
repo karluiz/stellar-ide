@@ -1,6 +1,7 @@
 #include "claude.hpp"
 
-#include <Raven.h>
+#include "wake.hpp"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -464,7 +465,7 @@ struct ClaudeProcess::Impl {
             std::lock_guard lock(mutex);
             for (auto& event : incoming) events.push_back(std::move(event));
         }
-        Rwake_up();
+        wake();
     }
 
     void push(ClaudeEvent event) {
@@ -472,7 +473,7 @@ struct ClaudeProcess::Impl {
             std::lock_guard lock(mutex);
             events.push_back(std::move(event));
         }
-        Rwake_up();
+        wake();
     }
 };
 
@@ -714,7 +715,7 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
             impl_->push(std::move(event));
         }
         impl_->running = false;
-        Rwake_up();
+        wake();
     });
     return true;
 }

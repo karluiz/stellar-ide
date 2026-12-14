@@ -10,11 +10,6 @@ void prepare_windowing();
 // requested size is scaled by the interface zoom and can exceed a laptop screen. No-op outside macOS.
 void fit_main_window_to_display();
 
-// Call once at startup on every platform. A desktop launch (Finder, a .desktop entry) inherits a
-// minimal PATH without the directories where agent CLIs, compilers and git are usually installed.
-// Appends the common per-user and package-manager locations that exist and are not already listed.
-void extend_search_path();
-
 // Trackpad pinch accumulated since the last call: a zoom factor (1 when there was none) and where
 // the gesture happened, in window pixels (the units of Raven mouse events). No-op outside macOS.
 struct PinchGesture {
