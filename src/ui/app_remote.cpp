@@ -118,7 +118,7 @@ bool App::remote_action(const std::string& name) {
     }
     else if (name == "remote.chip") {
         // A connection opens Remote; a share alone opens its Settings section.
-        if (remote_client_.connected() || remote_retrying_ || remote_connecting_.valid() || !share_) open_remote_view();
+        if (remote_connecting_.valid() || remote_retrying_ || remote_client_.connected() || !share_) open_remote_view();
         else open_settings();
     }
     else if (name == "remote.archive") {
@@ -210,8 +210,24 @@ void App::remote_connect() {
     const int index = Rcombo_box_get_selected(id("remote.server"));
     if (index < 0 || index >= static_cast<int>(remote_store_.servers().size())) return;
     if (remote_connecting_.valid()) return;
-    remote_target_ = remote_store_.servers()[static_cast<std::size_t>(index)];
+    const auto& target = remote_store_.servers()[static_cast<std::size_t>(index)];
+    if (target.host != remote_target_.host || target.port != remote_target_.port) {
+        // Another server: nothing open here (a chat, a mission, a folder) exists there.
+        remote_thread_id_.clear();
+        remote_mission_path_.clear();
+        remote_files_path_.clear();
+        remote_streamed_.clear();
+        remote_stream_label_ = R_INVALID_ID;
+        remote_running_ = false;
+        Rwidget_clear_children(id("remote.transcript"));
+        Rlabel_set_text(id("remote.thread.title"), "New chat");
+        set_active_view(id("remote.pages"), 0);
+    }
+    remote_target_ = target;
     remote_retrying_ = false;
+    // Close any earlier connection here, on the UI thread, so the connecting thread never
+    // replaces a connection this thread may still be reading.
+    remote_client_.disconnect();
     remote_retry_delay_ = 2;
     set_status("Connecting to " + remote_target_.name + "…");
     Rbutton_set_text(id("remote.connect"), "Connecting…");
@@ -231,6 +247,8 @@ void App::remote_connected() {
     remote_calls_[remote_client_.call("hello")] = "hello";
     remote_calls_[remote_client_.call("threads.list")] = "threads.first";
     remote_calls_[remote_client_.call("missions.list")] = "missions.first";
+    // A reconnect: the open chat may have finished (or moved on) while the link was down.
+    if (!remote_thread_id_.empty()) remote_calls_[remote_client_.call("threads.get", {{"id", remote_thread_id_}})] = "thread";
     refresh_remote();
 }
 
@@ -386,7 +404,7 @@ void App::remote_send() {
 // The status bar's Remote chip: a connected or reconnecting server, else this computer's share.
 void App::refresh_remote_chip() {
     std::string state, text, tooltip;
-    if (remote_client_.connected() && !remote_server_name_.empty()) {
+    if (!remote_connecting_.valid() && remote_client_.connected() && !remote_server_name_.empty()) {
         state = "running";
         text = remote_server_name_;
         tooltip = "Connected to " + remote_server_name_ + " · open Remote";
@@ -617,12 +635,12 @@ void App::remote_open_mission(const std::string& requested) {
     const auto active_run = remote_missions_.value("active", json());
     if (active_run.is_object() && active_run.value("id", "") == requested) path = active_run.value("workflow_path", path);
     for (const auto& item : remote_missions_.value("runs", json::array())) if (item.value("id", "") == requested) path = item.value("workflow_path", path);
+    json workflow;
+    for (const auto& item : remote_missions_.value("workflows", json::array())) if (item.value("path", "") == path) workflow = item;
+    if (workflow.is_null()) return;  // not on this server (deleted, or a run too old to list)
     const bool changed = path != remote_mission_path_;
     remote_mission_path_ = path;
     set_active_view(id("remote.pages"), 1);
-    json workflow;
-    for (const auto& item : remote_missions_.value("workflows", json::array())) if (item.value("path", "") == path) workflow = item;
-    if (workflow.is_null()) return;
     Rlabel_set_text(id("remote.mission.title"), workflow.value("name", "Mission").c_str());
     auto detail = workflow.value("description", "");
     detail += (detail.empty() ? "" : " · ") + std::to_string(workflow.value("steps", 0)) + " steps";

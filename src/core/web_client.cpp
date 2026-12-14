@@ -222,7 +222,7 @@ function connect() {
     refreshThreads(); await refreshMissions();
     if (pendingChat) { openThread(pendingChat); pendingChat = ""; }
     else if (pendingMission) { openMission(pendingMission); pendingMission = ""; }
-    else if (threadId) openThread(threadId);
+    else if (threadId) openThread(threadId, false);
     if (view === "files") openPath(fileText ? filePath : filePath, false);
   };
   socket.onmessage = (event) => {
@@ -246,8 +246,9 @@ function notification(method, p) {
   else if (method === "missions.changed") { missions = p; if (view === "missions") render(); }
   else if (method === "mission.notify") toast(p.title + " · " + (p.text || "").split("\n")[0], () => openMission(p.key));
   else if (method === "turn.ended") {
-    if (p.thread_id === threadId) { running = false; openThread(threadId); }
+    if (p.thread_id === threadId) { running = false; openThread(threadId, false); }
     else {
+      if (!threadId) running = false;  // a new chat whose start reply was lost to a disconnect
       refreshThreads();
       const t = threads.find((x) => x.id === p.thread_id);
       toast("Chat finished · " + (t ? t.title : "a chat"), () => openThread(p.thread_id));
@@ -255,7 +256,7 @@ function notification(method, p) {
   }
   else if (method === "turn.event" && p.thread_id === threadId && !p.parent_tool_id) {
     if (p.kind === "delta") { streamed += p.text; renderStream(); }
-    else if (p.kind === "message") streamed = "";
+    else if (p.kind === "message") { streamed = ""; document.getElementById("stream")?.removeAttribute("id"); }
     else if (p.kind === "tool" || p.kind === "subagent") {
       // The running turn's Work activity: one row per tool, as on the desktop.
       if (!p.tool_id || !activity.some((a) => a.id === p.tool_id)) {
@@ -272,11 +273,16 @@ function notification(method, p) {
 }
 
 async function refreshThreads() { try { threads = await call("threads.list"); if (view === "chats" && !thread) render(); } catch (e) {} }
-async function refreshMissions() { try { missions = await call("missions.list"); if (view === "missions") render(); } catch (e) {} }
+async function refreshMissions() {
+  try { missions = await call("missions.list"); }
+  catch (e) { if (e.message !== "Disconnected") missions = { unavailable: e.message }; }
+  if (view === "missions") render();
+}
 // A thread opened from a deep link or a toast also opens its chat view.
-async function openThread(id) {
+// focus is false for a refresh (a reconnect, a turn that ended): it keeps the view you are on.
+async function openThread(id, focus = true) {
   if (id !== threadId) activity = [];
-  threadId = id; view = "chats";
+  threadId = id; if (focus) view = "chats";
   try {
     thread = await call("threads.get", { id }); running = thread.running; streamed = "";
     if (!running) activity = [];
@@ -339,7 +345,7 @@ function renderThreads(main) {
 }
 
 function renderThread(main) {
-  const back = el("button", "flat", "‹ Chats"); back.onclick = () => { thread = null; threadId = ""; render(); };
+  const back = el("button", "flat", "‹ Chats"); back.onclick = () => { thread = null; threadId = ""; running = false; streamed = ""; activity = []; render(); };
   const bar = el("div", "bar");
   bar.append(back);
   if (threadId) {
@@ -402,6 +408,7 @@ function renderFiles(main) {
 function renderMissions(main) {
   main.append(el("div", "section", "MISSIONS"));
   if (!missions) { main.append(el("p", "muted", "Loading…")); return; }
+  if (missions.unavailable) { main.append(el("p", "muted", "Missions are not available on this server · " + missions.unavailable)); return; }
   if (!missions.workflows.length) main.append(el("p", "muted", "No missions on this server yet."));
   for (const w of missions.workflows) {
     const row = el("button", "row"); row.append(el("span", "title", w.name), el("span", "detail", w.busy ? "flying" : w.recurrence ? "scheduled" : ""));
@@ -412,7 +419,8 @@ function renderMissions(main) {
 }
 
 function renderMission(main) {
-  const w = (missions.workflows || []).find((x) => x.path === missionPath); if (!w) { missionPath = ""; return render(); }
+  const w = missions && !missions.unavailable ? (missions.workflows || []).find((x) => x.path === missionPath) : null;
+  if (!w) { missionPath = ""; return render(); }
   const back = el("button", "flat", "‹ Missions"); back.onclick = () => { missionPath = ""; render(); };
   main.append(back, el("div", "section", w.name.toUpperCase()));
   if (w.description) main.append(el("p", "muted", w.description));

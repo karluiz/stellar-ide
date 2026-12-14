@@ -5647,7 +5647,7 @@ void App::open_notification() {
         // A remote chat or mission: the Remote view, on it when the server is connected.
         open_remote_view();
         if (remote_client_.connected() && entry->kind == "chat") remote_open_thread(entry->target);
-        else if (remote_client_.connected() && !entry->target.empty()) remote_open_mission(entry->target);
+        else if (!remote_connecting_.valid() && remote_client_.connected() && !entry->target.empty()) remote_open_mission(entry->target);
     }
     else set_active_view(id("center.tabs"), 0);
     set_status("Opened notification · " + entry->title);
