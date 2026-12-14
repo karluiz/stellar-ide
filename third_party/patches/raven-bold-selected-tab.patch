@@ -1,0 +1,84 @@
+diff --git a/src/widgets/tab_view.c b/src/widgets/tab_view.c
+index 561d465d..30078f23 100644
+--- a/src/widgets/tab_view.c
++++ b/src/widgets/tab_view.c
+@@ -349,6 +349,16 @@ static void rvn_tab_fluent_look(const rvn_widget_t* widget, int part, uint32_t s
+ 	}
+ }
+ 
++/* The selected tab's title in the bold face of the tab view's font (its own, or the theme's), so the
++ * current tab reads by weight as well as by its mark; the others keep the regular face. */
++static Rid rvn_tab_title_font(rvn_widget_t* widget, int selected) {
++	Rid base, bold;
++	if (!selected) return R_INVALID_ID;
++	base = Rfont_is_valid(widget->font_own) ? widget->font_own : Rtheme_get_font();
++	bold = Rfont_is_valid(base) ? Rfont_get_variant(base, R_FONT_BOLD) : R_INVALID_ID;
++	return Rfont_is_valid(bold) ? bold : R_INVALID_ID;
++}
++
+ static void rvn_tab_view_paint_fluent(rvn_widget_t* widget, RPainter* painter, float mark_x, float mark_w) {
+ 	rvn_tab_view_t* tabs = (rvn_tab_view_t*)widget;
+ 	float bar = rvn_tab_bar_height(widget), x = tabs->documents ? 4.0f : 0.0f;
+@@ -395,7 +405,7 @@ static void rvn_tab_view_paint_fluent(rvn_widget_t* widget, RPainter* painter, f
+ 					page->slot.icon, page->slot.icon_uv, tint, 0.0f);
+ 				tx += RVN_TAB_ICON + RVN_TAB_ICON_GAP;
+ 			}
+-			rvn_paint_text_in(painter, R_INVALID_ID, size, rvn_rect(tx, tab.y, tab.x + tab.w - tx, tab.h), 0.0f, rvn_tab_title(page), -1, look.foreground);
++			rvn_paint_text_in(painter, rvn_tab_title_font(widget, active), size, rvn_rect(tx, tab.y, tab.x + tab.w - tx, tab.h), 0.0f, rvn_tab_title(page), -1, look.foreground);
+ 			rvn_paint_pop_clip(painter);
+ 			if (closable && (active || hot)) {
+ 				rvn_rect_t close = rvn_tab_close_rect(widget, x, width);
+@@ -413,7 +423,7 @@ static void rvn_tab_view_paint_fluent(rvn_widget_t* widget, RPainter* painter, f
+ 			/* SelectorBar: titles, the one under the pointer on a soft background, the selected one with its pill */
+ 			rvn_rect_t item = rvn_rect(x + 2.0f, 4.0f, width - 4.0f, bar - 8.0f);
+ 			if (!active && rvn_color_a(look.background)) rvn_paint_box(painter, item, look.radius, look.background, 0.0f, 0);
+-			rvn_paint_text_in(painter, R_INVALID_ID, size, rvn_rect(x, 0.0f, width, bar - 2.0f), 0.5f, rvn_tab_title(page), -1, look.foreground);
++			rvn_paint_text_in(painter, rvn_tab_title_font(widget, active), size, rvn_rect(x, 0.0f, width, bar - 2.0f), 0.5f, rvn_tab_title(page), -1, look.foreground);
+ 		}
+ 		x += width;
+ 	}
+@@ -510,7 +520,7 @@ static void rvn_tab_view_paint_other(rvn_widget_t* widget, RPainter* painter, fl
+ 					page->slot.icon, page->slot.icon_uv, tint, 0.0f);
+ 				tx += RVN_TAB_ICON + RVN_TAB_ICON_GAP;
+ 			}
+-			rvn_paint_text_in(painter, R_INVALID_ID, size, rvn_rect(tx, tab.y, tab.x + tab.w - tx, tab.h), 0.0f, rvn_tab_title(page), -1, look.foreground);
++			rvn_paint_text_in(painter, rvn_tab_title_font(widget, active), size, rvn_rect(tx, tab.y, tab.x + tab.w - tx, tab.h), 0.0f, rvn_tab_title(page), -1, look.foreground);
+ 			rvn_paint_pop_clip(painter);
+ 			if (closable && (active || hot)) {
+ 				rvn_rect_t close = rvn_tab_close_rect(widget, x, width);
+@@ -550,7 +560,7 @@ static void rvn_tab_view_paint_other(rvn_widget_t* widget, RPainter* painter, fl
+ 				rvn_paint_box(painter, rvn_rect(x + inset, top + inset, width - inset * 2.0f, height - inset * 2.0f), 6.0f,
+ 					rvn_platform_ink(widget, 0.05f), 0.0f, 0);
+ 			}
+-			rvn_paint_text_in(painter, R_INVALID_ID, size, rvn_rect(x, top, width, height), 0.5f, rvn_tab_title(page), -1, look.foreground);
++			rvn_paint_text_in(painter, rvn_tab_title_font(widget, active), size, rvn_rect(x, top, width, height), 0.5f, rvn_tab_title(page), -1, look.foreground);
+ 			x += width;
+ 		}
+ 	}
+@@ -620,7 +630,7 @@ static void rvn_tab_view_paint(rvn_widget_t* widget, RPainter* painter) {
+ 					page->slot.icon, page->slot.icon_uv, tint, 0.0f);
+ 				tx += RVN_TAB_ICON + RVN_TAB_ICON_GAP;
+ 			}
+-			rvn_paint_text_in(painter, R_INVALID_ID, rvn_widget_font_size(widget, 0.0f), rvn_rect(tx, tab.y, tab.x + tab.w - tx, tab.h), 0.0f,
++			rvn_paint_text_in(painter, rvn_tab_title_font(widget, is_active), rvn_widget_font_size(widget, 0.0f), rvn_rect(tx, tab.y, tab.x + tab.w - tx, tab.h), 0.0f,
+ 				rvn_tab_title(page), -1, color);
+ 			rvn_paint_pop_clip(painter);
+ 			if (closable && (is_active || is_hot)) {
+@@ -656,7 +666,7 @@ static void rvn_tab_view_paint(rvn_widget_t* widget, RPainter* painter) {
+ 			} else if ((int)i == tabs->hot && (widget->flags & RVN_WF_HOVERED)) {
+ 				rvn_paint_box(painter, pill, pill.h * 0.5f, rvn_widget_color(widget, R_COLOR_HEADER_HOVERED), 0.0f, 0);
+ 			}
+-			rvn_paint_text_in(painter, R_INVALID_ID, rvn_widget_font_size(widget, 0.0f), rect, 0.5f,
++			rvn_paint_text_in(painter, rvn_tab_title_font(widget, (int)i == tabs->active), rvn_widget_font_size(widget, 0.0f), rect, 0.5f,
+ 				rvn_tab_title(widget->children[i]), -1, (int)i == tabs->active ? text : rvn_color_fade(text, 0.62f));
+ 			position += width;
+ 		}
+@@ -676,7 +686,7 @@ static void rvn_tab_view_paint(rvn_widget_t* widget, RPainter* painter) {
+ 		} else if ((int)i == tabs->hot && (widget->flags & RVN_WF_HOVERED)) {
+ 			rvn_paint_rect(painter, rect, rvn_widget_color(widget, R_COLOR_HEADER_HOVERED));
+ 		}
+-		rvn_paint_text_in(painter, R_INVALID_ID, rvn_widget_font_size(widget, 0.0f), rect, 0.5f,
++		rvn_paint_text_in(painter, rvn_tab_title_font(widget, (int)i == tabs->active), rvn_widget_font_size(widget, 0.0f), rect, 0.5f,
+ 			rvn_tab_title(widget->children[i]), -1,
+ 			(int)i == tabs->active ? text : rvn_color_mix(text, rvn_widget_color(widget, R_COLOR_HEADER), 0.3f));
+ 		position += width;
