@@ -125,7 +125,7 @@ let pendingChat = params.get("chat") || "", pendingMission = params.get("mission
 $("server").textContent = localStorage.getItem("stellar.name") || "Stellar";
 
 let socket = null, nextId = 0, pending = new Map(), retry = 1000;
-let filePath = "", fileEntries = null, fileText = null;
+let filePath = "", fileEntries = null, fileText = null, activity = [];
 let view = startView === "files" ? "files" : startView === "missions" || pendingMission ? "missions" : "chats", threads = [], missions = null, thread = null, threadId = "", missionPath = "", streamed = "", running = false;
 
 function banner(text, error) { const b = $("banner"); b.hidden = !text; b.textContent = text || ""; b.className = "banner" + (error ? " error" : ""); }
@@ -195,7 +195,17 @@ function notification(method, p) {
   else if (method === "turn.event" && p.thread_id === threadId && !p.parent_tool_id) {
     if (p.kind === "delta") { streamed += p.text; renderStream(); }
     else if (p.kind === "message") streamed = "";
-    else if (p.kind === "tool" || p.kind === "subagent") status((p.name || "Working") + (p.detail ? " · " + p.detail : ""));
+    else if (p.kind === "tool" || p.kind === "subagent") {
+      // The running turn's Work activity: one row per tool, as on the desktop.
+      if (!p.tool_id || !activity.some((a) => a.id === p.tool_id)) {
+        activity.push({ id: p.tool_id, name: p.kind === "subagent" ? "Handed to " + p.name : (p.name || "Working"), detail: p.detail || "", status: "running" });
+      }
+      status((p.name || "Working") + (p.detail ? " · " + p.detail : ""));
+      renderActivity();
+    } else if (p.kind === "tool_done" || p.kind === "subagent_done") {
+      const row = activity.find((a) => a.id === p.tool_id);
+      if (row) { row.status = p.is_error ? "failed" : "succeeded"; renderActivity(); }
+    }
     else if (p.kind === "thinking") status("Thinking…");
   }
 }
@@ -204,9 +214,27 @@ async function refreshThreads() { try { threads = await call("threads.list"); if
 async function refreshMissions() { try { missions = await call("missions.list"); if (view === "missions") render(); } catch (e) {} }
 // A thread opened from a deep link or a toast also opens its chat view.
 async function openThread(id) {
+  if (id !== threadId) activity = [];
   threadId = id; view = "chats";
-  try { thread = await call("threads.get", { id }); running = thread.running; streamed = ""; render(); window.scrollTo(0, document.body.scrollHeight); }
+  try {
+    thread = await call("threads.get", { id }); running = thread.running; streamed = "";
+    if (!running) activity = [];
+    render(); window.scrollTo(0, document.body.scrollHeight); }
   catch (e) { toast(e.message); }
+}
+function renderActivity() {
+  let box = document.getElementById("activity");
+  if (!activity.length || view !== "chats" || !thread) { if (box) box.remove(); return; }
+  if (!box) {
+    box = el("div", "card"); box.id = "activity";
+    const s = document.getElementById("status"); s ? s.before(box) : $("main").append(box);
+  }
+  box.replaceChildren(el("div", "section", "WORK ACTIVITY"));
+  for (const a of activity) {
+    const head = el("div", "head");
+    head.append(el("span", "dot " + a.status), el("span", "", a.name), el("span", "muted grow", a.detail.slice(0, 120)));
+    box.append(head);
+  }
 }
 function status(text) { const s = document.getElementById("status"); if (s) s.textContent = text; }
 function renderStream() {
@@ -253,6 +281,7 @@ function renderThread(main) {
   const s = el("p", "muted", running ? "The agent is working on the server…" : (thread.failed && thread.last_run_error ? "The last run failed · " + thread.last_run_error : ""));
   s.id = "status"; main.append(s);
   if (streamed) renderStream();
+  if (running) renderActivity();
 }
 
 // Files, read-only: folders first, a file as plain text.
@@ -338,7 +367,7 @@ $("prompt").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isCo
 $("send").onclick = async () => {
   const prompt = $("prompt").value.trim(); if (!prompt) return;
   const params = { prompt, mode: $("mode").value, harness: $("harness").value }; if (threadId) params.thread_id = threadId;
-  $("prompt").value = ""; running = true; streamed = "";
+  $("prompt").value = ""; running = true; streamed = ""; activity = [];
   if (!thread) thread = { title: prompt.slice(0, 48), messages: [] };
   thread.messages.push({ role: "YOU", text: prompt, user: true }); render();
   try { const result = await call("turn.start", params); threadId = result.thread_id; } catch (e) { running = false; toast(e.message); render(); }
