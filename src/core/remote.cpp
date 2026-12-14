@@ -6,6 +6,7 @@
 #include "service.hpp"
 #include "tailscale.hpp"
 #include "wake.hpp"
+#include "web_client.hpp"
 #include "websocket.hpp"
 #include "workspace.hpp"
 
@@ -472,8 +473,10 @@ struct Server::Impl {
             return;
         }
         std::string target, error;
-        if (!ws::server_handshake(fd, target, error, &Impl::accept_target, this)) {
-            std::cerr << "Refused " << address << ": " << error << "\n";
+        bool served = false;
+        if (!ws::server_handshake(fd, target, error, &Impl::accept_target, this, web_client_page(), &served)) {
+            if (served) std::cerr << "Served the web client to " << address << "\n";
+            else std::cerr << "Refused " << address << ": " << error << "\n";
             ::close(fd);
             return;
         }

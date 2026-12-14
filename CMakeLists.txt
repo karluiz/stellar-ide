@@ -65,6 +65,7 @@ add_library(stellar_ide_core
     src/core/threads.cpp
     src/core/verification.cpp
     src/core/wake.cpp
+    src/core/web_client.cpp
     src/core/websocket.cpp
     src/core/workspace.cpp
 )

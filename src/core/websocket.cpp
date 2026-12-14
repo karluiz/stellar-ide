@@ -215,7 +215,9 @@ std::string peer_address(int fd) {
     return text;
 }
 
-bool server_handshake(int fd, std::string& target, std::string& error, bool (*accept)(const std::string&, void*), void* user) {
+bool server_handshake(int fd, std::string& target, std::string& error, bool (*accept)(const std::string&, void*), void* user,
+                      const std::string& page, bool* served) {
+    if (served) *served = false;
     std::string head;
     if (!read_head(fd, head, error)) return false;
     const auto line_end = head.find("\r\n");
@@ -229,6 +231,22 @@ bool server_handshake(int fd, std::string& target, std::string& error, bool (*ac
     }
     target = request.substr(first + 1, second - first - 1);
     const auto key = header(head, "sec-websocket-key");
+    const auto path = target.substr(0, target.find_first_of("?#"));
+    if (key.empty() && !page.empty() && (path == "/" || path == "/index.html")) {
+        // The web client. It holds no secret: the token stays in the link's fragment, on the device.
+        send_all(fd, "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: " + std::to_string(page.size()) +
+            "\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nX-Frame-Options: DENY\r\n"
+            "Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' ws: wss:; img-src data:; base-uri 'none'; form-action 'none'\r\n"
+            "Connection: close\r\n\r\n" + page);
+        if (served) *served = true;
+        error = "served the web client";
+        return false;
+    }
+    if (key.empty() && (path == "/favicon.ico" || path == "/robots.txt")) {
+        send_all(fd, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        error = "not found";
+        return false;
+    }
     if (key.empty()) {
         send_all(fd, "HTTP/1.1 426 Upgrade Required\r\nSec-WebSocket-Version: 13\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
         error = "Not a WebSocket request";

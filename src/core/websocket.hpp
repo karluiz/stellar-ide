@@ -25,7 +25,11 @@ std::string peer_address(int fd);
 // Reads the client's HTTP upgrade request on a freshly accepted socket and answers it. `target`
 // receives the request target ("/rpc?token=…"). On a refusal, `status` is sent instead (for
 // example "401 Unauthorized") when `accept` returns false for the target.
-bool server_handshake(int fd, std::string& target, std::string& error, bool (*accept)(const std::string& target, void* user), void* user);
+//
+// A plain GET for "/" (no upgrade) is answered with `page` when one is given, an HTML page served
+// with a strict Content-Security-Policy; the call then returns false with `served` set.
+bool server_handshake(int fd, std::string& target, std::string& error, bool (*accept)(const std::string& target, void* user), void* user,
+                      const std::string& page = {}, bool* served = nullptr);
 // Sends the upgrade request for `target` to `host` and checks the server's answer.
 bool client_handshake(int fd, const std::string& host, const std::string& target, std::string& error);
 

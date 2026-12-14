@@ -4,6 +4,10 @@
 #include "remote.hpp"
 #include "scheduler_lock.hpp"
 #include "websocket.hpp"
+#include "web_client.hpp"
+
+#include <sys/socket.h>
+#include <unistd.h>
 #include "workspace.hpp"
 
 #include <atomic>
@@ -125,6 +129,28 @@ void server_tests(const std::filesystem::path& root) {
     auto detail = client.wait(client.call("threads.get", {{"id", thread_id}}), 3000);
     expect(detail && detail->result["messages"].size() == 2 && detail->result["messages"][1].value("text", "") == "Hi from the remote workspace",
            "the remote chat's conversation is wrong");
+    // "/" without an upgrade serves the web client, which holds no secret.
+    {
+        std::string error_text;
+        const int fd = stellar::ws::connect_tcp("127.0.0.1", server.port(), 2000, error_text);
+        expect(fd >= 0, "could not reach the server over HTTP");
+        const std::string request = "GET / HTTP/1.1\r\nHost: x\r\n\r\n";
+        ::send(fd, request.data(), request.size(), 0);
+        std::string response;
+        char chunk[8192];
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        while (std::chrono::steady_clock::now() < deadline) {
+            const auto got = ::recv(fd, chunk, sizeof(chunk), 0);
+            if (got > 0) response.append(chunk, static_cast<std::size_t>(got));
+            else if (got == 0) break;
+            else std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        ::close(fd);
+        expect(response.rfind("HTTP/1.1 200", 0) == 0 && response.find("Content-Security-Policy: default-src 'none'") != std::string::npos,
+               "the web client was not served with its security policy");
+        expect(response.find("<title>Stellar</title>") != std::string::npos && response.find(options.token) == std::string::npos,
+               "the web client page is wrong or carries a secret");
+    }
     auto unknown = client.wait(client.call("files.delete"), 3000);
     expect(unknown && !unknown->error.empty(), "an unknown method did not fail");
     // The chat is the workspace's own: the desktop app opening it sees the same thread.
