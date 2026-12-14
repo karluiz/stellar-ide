@@ -3,7 +3,7 @@
 
 Launches build/stellar-ide against a fresh scratch workspace and an empty config folder, opens each
 view with STELLAR_IDE_ACTIONS, captures it with STELLAR_IDE_CAPTURE, shrinks it to 900px wide, and
-compares it with tests/visual/baseline/<view>.png. A view fails when more than 2% of its pixels
+compares it with tests/visual/baseline/<view>.png. A view fails when more than 0.5% of its pixels
 moved by more than 24 levels in any channel (twinkling stars and clocks stay under that).
 
     python3 tests/visual/check.py             compare every view
@@ -112,7 +112,7 @@ def main(argv):
             print(f"{name}: baseline {'updated' if update else 'created'}")
             continue
         changed = difference(baseline, current, scratch)
-        verdict = "ok" if changed <= 0.02 else "CHANGED"
+        verdict = "ok" if changed <= 0.005 else "CHANGED"
         print(f"{name}: {verdict} ({changed:.2%} of pixels differ)")
         if verdict != "ok":
             shutil.copyfile(baseline, os.path.join(scratch, f"{name}-baseline.png"))
