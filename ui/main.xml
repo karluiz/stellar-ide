@@ -259,7 +259,7 @@
                                                         <HBox Spacing="6">
                                                             <Image Source="icons/quote.png" Width="12" Height="12" TintText="true" Opacity="0.7" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                                                             <Label Name="composer.quote.who" Text="Quote" Class="muted" TextSize="11" Slot.VAlign="Center"/>
-                                                            <Label Name="composer.quote.text" TextSize="12" Clip="true" MaxWidth="460" Slot.VAlign="Center"/>
+                                                            <Label Name="composer.quote.text" TextSize="12" Ellipsis="true" Slot.VAlign="Center"/>
                                                             <Overlay Width="20" Height="20" Slot.VAlign="Center">
                                                                 <Button Name="composer.quote.clear" Text="" Width="20" Height="20" Style="Flat" Metric.CornerRadius="6" OnClicked="composer.quote.clear" Tooltip="Leave the quote out" AccessibleName="Remove the quote"/>
                                                                 <Image Source="icons/close.png" Width="10" Height="10" TintText="true" Opacity="0.7" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>

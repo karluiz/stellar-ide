@@ -410,6 +410,21 @@ void App::refresh_composers() {
             Rwidget_set_color(chip, R_COLOR_BORDER, c[0], c[1], c[2], c[3]);
         }
     }
+    // The quote chip's words end in "…" within the composer: their width is set from the room left
+    // (an ellipsis label without a width of its own would shrink to the "…" alone).
+    if (Rwidget_get_visibility(id("composer.quote")) == R_VISIBLE) {
+        float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+        Rwidget_get_rect(id("composer.shell"), &x, &y, &w, &h);
+        const char* text = Rlabel_get_text(id("composer.quote.text"));
+        const char* who = Rlabel_get_text(id("composer.quote.who"));
+        const float natural = 6.6f * static_cast<float>(text ? std::string_view(text).size() : 0);
+        const float room = std::max(80.0f, std::min(560.0f, w - 24.0f - 86.0f - 6.6f * static_cast<float>(who ? std::string_view(who).size() : 0)));
+        const float width = std::round(std::min(natural, room));
+        if (std::abs(width - quote_text_width_) > 0.5f) {
+            quote_text_width_ = width;
+            Rwidget_set_size(id("composer.quote.text"), width, -1.0f);
+        }
+    }
     for (const char* name : {"compare.prompt", "endurance.input", "mission.title"}) {
         const auto editor = id(name);
         const float height = std::clamp(20.0f + 20.0f * static_cast<float>(Rtext_editor_get_line_count(editor)), 40.0f, 140.0f);

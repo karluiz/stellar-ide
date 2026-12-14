@@ -967,6 +967,12 @@ private:
     void refresh_hover_actions();
     void quote_text(std::string text, const std::string& who, const char* what);
     void clear_quote();
+    void note_quote_selection();
+    bool quote_selection();
+    std::string quote_selection_;
+    bool quote_selection_user_ = false;
+    float quote_text_width_ = -1.0f;
+    std::chrono::steady_clock::time_point quote_selection_at_{};
     std::string quoted_text_;   // the message quoted in the Chat composer, sent before the words
     std::string quoted_who_;
     // The message rail (src/app_chat_rail.cpp): one tick per message, vertically centred at the left

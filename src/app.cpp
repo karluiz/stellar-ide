@@ -3963,6 +3963,8 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
     Rlabel_set_markdown(body, R_TRUE);
     Rlabel_set_link_callback(body, wiki_link, this);
     Rlabel_set_wrap(body, R_TRUE);
+    // Your messages and the lead's answers can be selected, so Quote can take part of one.
+    if (user || role == "ORCHESTRATOR") Rlabel_set_selectable(body, R_TRUE);
     // Transcript labels cannot be selected, so lead answers carry a small Copy action that puts the
     // whole message (as Markdown, code blocks included) on the clipboard.
     // It is the familiar copy glyph in a 26px flat button, quiet until hovered, whose glyph lines up
@@ -5157,7 +5159,31 @@ void App::fork_thread_at(size_t index) {
 }
 
 void App::quote_turn(size_t index) {
+    if (quote_selection()) return;
     quote_text(turn_answer(index), lead_agent_.empty() ? std::string("Lead") : lead_agent_, "Quoted in the composer");
+}
+
+// Text selected in a message a moment ago: Quote takes just that part. The click on Quote clears
+// the selection before Quote runs, so the last selection seen is kept for a second and a half.
+void App::note_quote_selection() {
+    for (const auto& entry : rail_entries_) {
+        if (!Rwidget_is_valid(entry.body)) continue;
+        const char* selected = Rlabel_get_selected_text(entry.body);
+        if (!selected || !*selected) continue;
+        quote_selection_ = selected;
+        quote_selection_user_ = entry.user;
+        quote_selection_at_ = std::chrono::steady_clock::now();
+        return;
+    }
+}
+
+bool App::quote_selection() {
+    if (quote_selection_.empty() || std::chrono::steady_clock::now() - quote_selection_at_ > std::chrono::milliseconds(1500)) return false;
+    const auto text = std::move(quote_selection_);
+    quote_selection_.clear();
+    quote_text(text, quote_selection_user_ ? std::string("You") : lead_agent_.empty() ? std::string("Lead") : lead_agent_,
+               "The selected words are quoted in the composer");
+    return true;
 }
 
 // Quote puts the message on the composer as a cargo chip (who, then its first words) instead of
@@ -5173,6 +5199,7 @@ void App::quote_text(std::string text, const std::string& who, const char* what)
     if (first.size() > 120) first = first.substr(0, 120) + "…";
     Rlabel_set_text(id("composer.quote.who"), who.c_str());
     Rlabel_set_text(id("composer.quote.text"), first.c_str());
+    quote_text_width_ = -1.0f;   // refresh_composers fits it to the room
     Rwidget_set_tooltip(id("composer.quote.chip"), shortened(quoted_text_, 600).c_str());
     Rwidget_set_visibility(id("composer.quote"), R_VISIBLE);
     set_active_view(id("center.tabs"), 0);
@@ -5221,6 +5248,7 @@ void App::add_user_message_footer(size_t index) {
     add_turn_icon_button(row, "quote", "Quote in the composer", index, [](Rid button, void* user) {
         auto& app = *static_cast<App*>(user);
         const auto at = static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button)));
+        if (app.quote_selection()) return;
         if (at < app.thread_messages_.size()) app.quote_text(app.thread_messages_[at].text, "You", "Your message is quoted in the composer");
     });
     add_turn_icon_button(row, "recall", "Use this prompt again", index, [](Rid button, void* user) {
@@ -6729,6 +6757,7 @@ void App::pump() {
     refresh_chat_rail();
     refresh_hover_actions();
     refresh_reaction_tip();
+    note_quote_selection();
     if (catalog_dirty_) refresh_catalog_lists();
     finish_composer_index(false);
     pump_threads();
