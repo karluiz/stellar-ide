@@ -497,13 +497,15 @@ void TesseractCanvas::paint(Rid widget, RPainter* painter, float width, float he
                    accent.r, accent.g, accent.b, 1.0f);
     }
     // Alignment guides while a root frame snaps to another.
+    // In the theme's link colour, apart from the accent of the selection they line up.
+    const auto guide = theme_color(widget, R_COLOR_LINK);
     for (const float gx : guide_x_) {
         const float sx = pan_x_ + gx * zoom_;
-        Rdraw_rect(painter, sx - 0.5f, 0.0f, 1.0f, height, 0.0f, 1.0f, 0.27f, 0.52f, 0.95f);
+        Rdraw_rect(painter, sx - 0.5f, 0.0f, 1.0f, height, 0.0f, guide.r, guide.g, guide.b, 1.0f);
     }
     for (const float gy : guide_y_) {
         const float sy = pan_y_ + gy * zoom_;
-        Rdraw_rect(painter, 0.0f, sy - 0.5f, width, 1.0f, 0.0f, 1.0f, 0.27f, 0.52f, 0.95f);
+        Rdraw_rect(painter, 0.0f, sy - 0.5f, width, 1.0f, 0.0f, guide.r, guide.g, guide.b, 1.0f);
     }
 
     // The title, frame count and zoom controls are the destination's header, above the canvas.
