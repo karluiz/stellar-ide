@@ -219,7 +219,7 @@ std::string peer_address(int fd) {
 }
 
 bool server_handshake(int fd, std::string& target, std::string& error, bool (*accept)(const std::string&, void*), void* user,
-                      const std::string& page, bool* served, int timeout_ms) {
+                      const std::string& page, bool* served, int timeout_ms, const std::string& health) {
     if (served) *served = false;
     std::string head;
     if (!read_head(fd, head, error, timeout_ms)) return false;
@@ -243,6 +243,14 @@ bool server_handshake(int fd, std::string& target, std::string& error, bool (*ac
             "Connection: close\r\n\r\n" + page);
         if (served) *served = true;
         error = "served the web client";
+        return false;
+    }
+    if (key.empty() && !health.empty() && path == "/health") {
+        // What a status check or a supervisor reads: no secret, no workspace path.
+        send_all(fd, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " + std::to_string(health.size()) +
+            "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n" + health);
+        if (served) *served = true;
+        error = "served health";
         return false;
     }
     if (key.empty() && (path == "/favicon.ico" || path == "/robots.txt")) {

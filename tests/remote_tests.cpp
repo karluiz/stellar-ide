@@ -140,6 +140,28 @@ void server_tests(const std::filesystem::path& root) {
     expect(detail && detail->result["messages"].size() == 3 && detail->result["messages"][1].value("text", "") == "Hi from the remote workspace" &&
            detail->result["messages"][2].contains("close"),
            "the remote chat's conversation is wrong");
+    // /health answers a status check, without any secret.
+    {
+        std::string error_text;
+        const int fd = stellar::ws::connect_tcp("127.0.0.1", server.port(), 2000, error_text);
+        const std::string request = "GET /health HTTP/1.1\r\nHost: x\r\n\r\n";
+        ::send(fd, request.data(), request.size(), 0);
+        std::string response;
+        char chunk[4096];
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        while (std::chrono::steady_clock::now() < deadline) {
+            const auto got = ::recv(fd, chunk, sizeof(chunk), 0);
+            if (got > 0) response.append(chunk, static_cast<std::size_t>(got));
+            else if (got == 0) break;
+            else std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        ::close(fd);
+        const auto body = nlohmann::json::parse(response.substr(response.find("\r\n\r\n") + 4));
+        expect(body.value("name", "") == "Test server" && body.value("clients", 0) >= 1 && body.contains("uptime_seconds"),
+               "/health did not describe the server");
+        expect(response.find(options.token) == std::string::npos && response.find(workspace.string()) == std::string::npos,
+               "/health gave away a secret or the workspace path");
+    }
     // "/" without an upgrade serves the web client, which holds no secret.
     {
         std::string error_text;

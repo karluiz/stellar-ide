@@ -505,6 +505,14 @@ struct Server::Impl {
     std::map<std::string, Failures> failures;
     std::chrono::steady_clock::time_point next_device_check{};
     std::chrono::steady_clock::time_point next_ping{};
+    std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
+
+    std::string health() const {
+        return json{{"name", options.name}, {"version", 1}, {"workspace_name", service ? service->workspace().name() : ""},
+                    {"clients", clients.size()}, {"devices", registry ? registry->devices().size() : 0},
+                    {"tailnet_only", options.tailnet_only},
+                    {"uptime_seconds", std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - started).count()}}.dump();
+    }
     std::atomic<std::size_t> client_count{0};  // read from other threads (the desktop share)
 
     ~Impl() {
@@ -554,9 +562,9 @@ struct Server::Impl {
         }
         std::string target, error;
         bool served = false;
-        if (!ws::server_handshake(fd, target, error, &Impl::accept_target, this, web_client_page(), &served, options.handshake_timeout_ms)) {
+        if (!ws::server_handshake(fd, target, error, &Impl::accept_target, this, web_client_page(), &served, options.handshake_timeout_ms, health())) {
             if (served) {
-                std::cerr << "Served the web client to " << address << "\n";
+                if (error != "served health") std::cerr << "Served the web client to " << address << "\n";
             } else {
                 std::cerr << "Refused " << address << ": " << error << "\n";
                 // Only a wrong token counts: browsers open speculative connections that close
@@ -897,6 +905,7 @@ int serve_main(int argc, char** argv, const std::filesystem::path& knowledge_bin
     std::string pair_name;
     std::string unpair_name;
     bool list_devices = false;
+    bool status = false;
     bool install_service = false;
     bool uninstall_service = false;
     std::vector<std::string> forwarded;  // the options a login service is started with
@@ -922,13 +931,14 @@ int serve_main(int argc, char** argv, const std::filesystem::path& knowledge_bin
             else if (argument == "--pair") pair_name = value();
             else if (argument == "--unpair") unpair_name = value();
             else if (argument == "--devices") list_devices = true;
+            else if (argument == "--status") status = true;
             else if (argument == "--install-service") install_service = true;
             else if (argument == "--uninstall-service") uninstall_service = true;
             else if (argument == "--help" || argument == "-h") {
                 std::cout <<
                     "Usage: stellar-ide serve [--workspace PATH] [--tailscale | --bind ADDRESS] [--port N]\n"
                     "                         [--pairing-address HOST] [--name NAME] [--pair DEVICE]\n"
-                    "       stellar-ide serve --devices | --unpair DEVICE\n"
+                    "       stellar-ide serve --devices | --unpair DEVICE | --status [--port N]\n"
                     "       stellar-ide serve --install-service [same options] | --uninstall-service\n\n"
                     "Runs Stellar's core for a workspace without a window. Paired clients (Settings, Remote\n"
                     "servers, Add server) start and follow chats on it.\n\n"
@@ -937,6 +947,7 @@ int serve_main(int argc, char** argv, const std::filesystem::path& knowledge_bin
                     "  --pairing-address   the host name or IP clients should dial, if not the bound address\n"
                     "  --pair DEVICE       pair a new device and print its links (the first start pairs one)\n"
                     "  --devices           list the paired devices\n"
+                    "  --status            ask the server running on this machine how it is (GET /health)\n"
                     "  --unpair DEVICE     unpair one device; the others stay paired\n"
                     "  --install-service   keep this server running after logout (launchd on macOS, systemd on Linux)\n";
                 return 0;
@@ -968,6 +979,37 @@ int serve_main(int argc, char** argv, const std::filesystem::path& knowledge_bin
         return 0;
     }
     if (!port_given) options.port = registry.port();
+    if (status) {
+        std::string error;
+        const int fd = ws::connect_tcp("127.0.0.1", options.port, 2000, error);
+        if (fd < 0) {
+            std::cout << "No Stellar server answers on port " << options.port << " here.\n";
+            return 1;
+        }
+        const std::string request = "GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n";
+        [[maybe_unused]] const auto sent = ::send(fd, request.data(), request.size(), 0);
+        std::string response;
+        char chunk[4096];
+        for (int i = 0; i < 100; ++i) {
+            pollfd wait{fd, POLLIN, 0};
+            if (::poll(&wait, 1, 100) <= 0) continue;
+            const auto got = ::recv(fd, chunk, sizeof(chunk), 0);
+            if (got <= 0) break;
+            response.append(chunk, static_cast<std::size_t>(got));
+        }
+        ::close(fd);
+        const auto body = response.find("\r\n\r\n");
+        try {
+            const auto value = json::parse(response.substr(body == std::string::npos ? 0 : body + 4));
+            std::cout << value.value("name", "Stellar") << " is serving " << value.value("workspace_name", "") << " on port " << options.port
+                      << (value.value("tailnet_only", false) ? " (tailnet only)" : "") << " · " << value.value("clients", 0) << " connected · "
+                      << value.value("devices", 0) << " paired · up " << value.value("uptime_seconds", 0) / 60 << " min\n";
+            return 0;
+        } catch (const std::exception&) {
+            std::cout << "Something answers on port " << options.port << ", but not a Stellar server.\n";
+            return 1;
+        }
+    }
     // The first start pairs a device, so there is always a link to print.
     std::optional<PairedDevice> fresh;
     if (!pair_name.empty() || registry.devices().empty()) fresh = registry.pair(pair_name.empty() ? "First device" : pair_name);
