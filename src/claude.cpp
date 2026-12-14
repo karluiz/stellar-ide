@@ -717,6 +717,8 @@ bool ClaudeProcess::run_acp(int output_fd, int input_fd, const RunOptions& optio
     const std::string label = harness_label(options.harness);
     // The curator's answer arrives in pieces; it is handed over whole with the end of the run.
     std::string answer;
+    // While a loaded session replays its history, the updates are not news: they are not shown.
+    bool replaying = false;
     KimiAcpEventParser parser;
     std::string buffer;
     std::string diagnostics;
@@ -792,6 +794,7 @@ bool ClaudeProcess::run_acp(int output_fd, int input_fd, const RunOptions& optio
                 response = std::move(input);
                 return true;
             }
+            if (replaying) continue;
             try {
                 auto events = parser.parse(line);
                 if (options.wiki_schema) {
@@ -817,11 +820,15 @@ bool ClaudeProcess::run_acp(int output_fd, int input_fd, const RunOptions& optio
     if (!read_response(1, response)) return fail(label + " closed the ACP connection during initialization");
     if (!response_ok(response)) return true;
 
-    const auto method = options.session_id.empty() ? "session/new" : "session/resume";
+    // Kimi resumes a session; Copilot loads it (ACP's loadSession), replaying what was said.
+    const auto method = options.session_id.empty() ? "session/new"
+        : options.harness == Harness::Copilot ? "session/load" : "session/resume";
+    replaying = method == std::string("session/load");
     json params = {{"cwd", options.working_directory.string()}, {"mcpServers", json::array()}};
     if (!options.session_id.empty()) params["sessionId"] = options.session_id;
     send({{"jsonrpc", "2.0"}, {"id", 2}, {"method", method}, {"params", params}});
     if (!read_response(2, response)) return fail(label + " closed the ACP connection while opening the session");
+    replaying = false;
     if (!response_ok(response)) return true;
 
     auto session_id = options.session_id;
