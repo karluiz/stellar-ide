@@ -147,6 +147,7 @@ void ThreadStore::load() {
                     entry.image_numbers.push_back(image.value("number", static_cast<int>(entry.images.size())));
                 }
             }
+            entry.at = message.value("at", static_cast<std::int64_t>(0));
             if (message.contains("close") && message["close"].is_object()) {
                 entry.has_close = true;
                 entry.close = run_close_from_json(message["close"]);
@@ -177,6 +178,7 @@ void ThreadStore::save() const {
                     {"number", index < message.image_numbers.size() ? message.image_numbers[index] : static_cast<int>(index) + 1}});
             }
             if (message.has_close) entry["close"] = run_close_to_json(message.close);
+            if (message.at > 0) entry["at"] = message.at;
             item["messages"].push_back(std::move(entry));
         }
         if (thread.has_last_run_close) item["last_run_close"] = run_close_to_json(thread.last_run_close);

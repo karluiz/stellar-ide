@@ -60,6 +60,7 @@ struct ThreadMessage {
     // A "RUN CLOSE" entry closes a run: its figures, changes and the team note.
     bool has_close = false;
     ThreadRunClose close;
+    std::int64_t at = 0;  // when a user message was sent (Unix seconds); 0 for older chats
 };
 
 struct ConversationThread {

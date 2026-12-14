@@ -930,7 +930,27 @@ private:
     void handle_lead_event(const ClaudeEvent& event);
     void handle_wiki_event(const ClaudeEvent& event);
     Rid add_message(const std::string& role, const std::string& text, bool user = false,
-                    const std::vector<std::string>& images = {}, const std::vector<int>& image_numbers = {});
+                    const std::vector<std::string>& images = {}, const std::vector<int>& image_numbers = {},
+                    size_t index = static_cast<size_t>(-1));
+    // Under each of your messages: Copy, Fork, Quote, Use again and when it was sent.
+    void add_user_message_footer(size_t index);
+    void quote_text(std::string text, const char* what);
+    // The message rail (src/app_chat_rail.cpp): one tick per message, vertically centred at the left
+    // of the chat; hovering shows who and the first lines, a click scrolls to the message.
+    struct RailEntry {
+        Rid card = R_INVALID_ID;
+        Rid body = R_INVALID_ID;
+        bool user = false;
+    };
+    std::vector<RailEntry> rail_entries_;
+    std::vector<Rid> rail_ticks_;
+    bool rail_dirty_ = false;
+    bool rail_was_running_ = false;
+    int rail_hovered_ = -1;
+    float rail_left_ = -1.0f;
+    void note_rail_message(Rid card, Rid body, bool user);
+    void refresh_chat_rail();
+    void show_rail_preview(int index);
     void show_pending(const std::string& role, const std::string& text);
     void dismiss_pending();
     void add_tool_activity(const ClaudeEvent& event);

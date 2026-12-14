@@ -1210,6 +1210,8 @@ std::vector<App::ImageAttachment> App::sent_images(bool tesseract, const std::st
 
 void App::clear_transcript() {
     Rwidget_clear_children(id("transcript"));
+    rail_entries_.clear();
+    rail_dirty_ = true;
     transcript_following_ = true;
     transcript_followed_offset_ = -1.0f;
     turn_widgets_.clear();
@@ -3895,7 +3897,7 @@ std::string App::thread_agent(const std::string& thread) const {
 }
 
 Rid App::add_message(const std::string& role, const std::string& text, bool user,
-                     const std::vector<std::string>& images, const std::vector<int>& image_numbers) {
+                     const std::vector<std::string>& images, const std::vector<int>& image_numbers, size_t index) {
     hide_chat_empty();
     auto card = Rwidget_create(R_WIDGET_BORDER);
     Rwidget_set_user_handle(card, reinterpret_cast<void*>(user ? 1 : 0));
@@ -4011,6 +4013,9 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
     }
     Rwidget_set_transition(card, R_TRANSITION_FADE, 0.0f);
     Rwidget_add_child(id("transcript"), card);
+    if (user && index != static_cast<size_t>(-1)) add_user_message_footer(index);
+    // The rail marks what was said: your messages and the lead's answers, not errors or notes.
+    if (user || role == "ORCHESTRATOR") note_rail_message(card, body, user);
     // What the person sends always shows; anything else only follows a reader who is at the end.
     follow_transcript(user);
     return body;
@@ -4922,7 +4927,7 @@ void App::render_thread_messages(const ConversationThread* thread) {
     for (size_t i = 0; i < thread_messages_.size(); ++i) {
         const auto& message = thread_messages_[i];
         if (!message.has_close) {
-            add_message(message.role, message.text, message.user, message.images, message.image_numbers);
+            add_message(message.role, message.text, message.user, message.images, message.image_numbers, i);
         } else if (i == last_close) {
             // A later failed run has no close: its error closes the chat instead.
             const bool closes_chat = thread && thread->has_last_run_close &&
@@ -5089,7 +5094,10 @@ void App::fork_thread_at(size_t index) {
 }
 
 void App::quote_turn(size_t index) {
-    auto answer = turn_answer(index);
+    quote_text(turn_answer(index), "Quoted in the composer");
+}
+
+void App::quote_text(std::string answer, const char* what) {
     if (answer.empty()) return;
     if (answer.size() > 1200) answer = answer.substr(0, 1200) + "…";
     std::string quoted;
@@ -5103,7 +5111,72 @@ void App::quote_turn(size_t index) {
     Rtext_editor_set_text(composer, text.c_str());
     set_active_view(id("center.tabs"), 0);
     Rwidget_focus(composer);
-    set_status("Quoted in the composer");
+    set_status(what);
+}
+
+// Under one of your messages, at its right edge like the bubble: Copy, Fork a new chat from the end
+// of this turn, Quote, Use again (put the prompt back in the composer), then when it was sent.
+void App::add_user_message_footer(size_t index) {
+    const auto row = Rwidget_add_child(id("transcript"), Rwidget_create(R_WIDGET_HBOX));
+    Rpanel_set_spacing(row, 0);
+    Rslot_set_halign(row, R_HALIGN_RIGHT);
+    Rslot_set_padding(row, 0, -12, 0, 0);
+    add_turn_icon_button(row, "copy", "Copy this message", index, [](Rid button, void* user) {
+        auto& app = *static_cast<App*>(user);
+        const auto at = static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button)));
+        if (at >= app.thread_messages_.size()) return;
+        Rclipboard_set_text(app.thread_messages_[at].text.c_str());
+        app.set_status("Message copied to the clipboard");
+        if (Rwidget_is_valid(app.copied_image_) && Rtexture_is_valid(app.copy_icon_)) Rimage_set_texture(app.copied_image_, app.copy_icon_);
+        app.copied_image_ = Rwidget_get_child(button, 0);
+        if (Rtexture_is_valid(app.copied_icon_)) Rimage_set_texture(app.copied_image_, app.copied_icon_);
+        app.copied_until_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(1500);
+    });
+    add_turn_icon_button(row, "fork", "Fork a new chat from this turn", index, [](Rid button, void* user) {
+        auto& app = *static_cast<App*>(user);
+        const auto at = static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button)));
+        for (size_t i = at + 1; i < app.thread_messages_.size(); ++i) {
+            if (app.thread_messages_[i].user) break;
+            if (app.thread_messages_[i].has_close) {
+                app.fork_thread_at(i);
+                return;
+            }
+        }
+        app.set_status("This turn can be forked once its run finishes");
+    });
+    add_turn_icon_button(row, "quote", "Quote in the composer", index, [](Rid button, void* user) {
+        auto& app = *static_cast<App*>(user);
+        const auto at = static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button)));
+        if (at < app.thread_messages_.size()) app.quote_text(app.thread_messages_[at].text, "Your message is quoted in the composer");
+    });
+    add_turn_icon_button(row, "recall", "Use this prompt again", index, [](Rid button, void* user) {
+        auto& app = *static_cast<App*>(user);
+        const auto at = static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button)));
+        if (at >= app.thread_messages_.size()) return;
+        Rtext_editor_set_text(app.id("composer"), app.thread_messages_[at].text.c_str());
+        app.composer_changed();
+        app.set_active_view(app.id("center.tabs"), 0);
+        Rwidget_focus(app.id("composer"));
+        app.set_status("Prompt back in the composer · edit it, then send");
+    });
+    if (index < thread_messages_.size() && thread_messages_[index].at > 0) {
+        const auto sent = static_cast<std::time_t>(thread_messages_[index].at);
+        const auto now = std::time(nullptr);
+        std::tm when{}, today{};
+        localtime_r(&sent, &when);
+        localtime_r(&now, &today);
+        char text[32];
+        const bool same_day = when.tm_year == today.tm_year && when.tm_yday == today.tm_yday;
+        std::strftime(text, sizeof text, same_day ? "%H:%M" : when.tm_year == today.tm_year ? "%d %b" : "%d %b %Y", &when);
+        char full[64];
+        std::strftime(full, sizeof full, "%A %d %B %Y, %H:%M", &when);
+        const auto label = Rwidget_add_child(row, Rlabel_create(text[0] == '0' ? text + 1 : text));
+        Rlabel_set_text_size(label, 11);
+        Rwidget_set_class(label, "muted");
+        Rwidget_set_tooltip(label, full);
+        Rslot_set_valign(label, R_VALIGN_CENTER);
+        Rslot_set_padding(label, 6, 0, 4, 0);
+    }
 }
 
 void App::save_turn_as_note(size_t index) {
@@ -5855,14 +5928,16 @@ void App::start_run() {
     // The READY introduction belongs to an empty chat; it is not part of the conversation, and a
     // restored chat never shows it, so it goes when the first prompt is sent.
     if (thread_messages_.empty()) clear_transcript();
-    add_message("YOU", displayed_prompt, true, image_paths, image_numbers);
+    const auto sent_at = static_cast<std::int64_t>(std::time(nullptr));
+    thread_messages_.push_back({"YOU", displayed_prompt, true, image_paths, image_numbers});
+    thread_messages_.back().at = sent_at;
+    add_message("YOU", displayed_prompt, true, image_paths, image_numbers, thread_messages_.size() - 1);
     Rwindow_close_popups(window_);
     // A forked or compacted chat has a conversation but no agent session to resume: its first run is
     // given the conversation so far, so the fresh session starts where the chat left off.
     const auto prior_conversation = session_id_.empty() ? transcript_text_ : std::string{};
     transcript_text_ += "\n\nUSER:\n" + prompt;
     for (const auto& image : attached) transcript_text_ += "\n" + image_token(image.number) + ": " + image.path.string();
-    thread_messages_.push_back({"YOU", displayed_prompt, true, image_paths, image_numbers});
     save_thread();
     run_events_.clear();
     run_message_base_ = thread_messages_.size();
@@ -6532,6 +6607,7 @@ void App::pump() {
     refresh_send_button(false);
     refresh_send_button(true);
     refresh_composers();
+    refresh_chat_rail();
     if (catalog_dirty_) refresh_catalog_lists();
     finish_composer_index(false);
     pump_threads();

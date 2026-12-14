@@ -193,11 +193,24 @@
                                         <HBox Name="encore.header" Height="36" Spacing="10" Slot.Padding="10,0,6,0"/>
                                     </Border>
                                     <Separator Name="encore.header.line" Visibility="Collapsed" AccessibleHidden="true"/>
+                                    <Overlay Name="transcript.overlay" Slot.Fill="1">
                                     <ScrollBox Name="transcript.scroll" Slot.Fill="1">
                                         <HBox Name="transcript.row" Slot.Padding="16,12,16,24">
                                             <VBox Name="transcript" MaxWidth="860" Slot.Fill="1" Spacing="16"/>
                                         </HBox>
                                     </ScrollBox>
+                                    <!-- The message rail (App::refresh_chat_rail): a tick per message, in the middle of the left edge. -->
+                                    <VBox Name="chat.rail" Spacing="0" Visibility="Collapsed" AccessibleName="Messages in this chat" Slot.HAlign="Left" Slot.VAlign="Center" Slot.Padding="10,0,0,0"/>
+                                    <Border Name="chat.rail.preview" Class="activity" Padding="12,10,12,10" BorderWidth="1" CornerRadius="10" Width="320" Visibility="Collapsed" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Left" Slot.VAlign="Top">
+                                        <VBox Spacing="4">
+                                            <HBox Spacing="6">
+                                                <Label Name="chat.rail.preview.who" TextSize="13" Slot.VAlign="Center"/>
+                                                <Label Name="chat.rail.preview.count" Class="muted" Font="monospace" TextSize="11" Slot.VAlign="Center"/>
+                                            </HBox>
+                                            <Label Name="chat.rail.preview.text" TextSize="13" Wrap="true"/>
+                                        </VBox>
+                                    </Border>
+                                    </Overlay>
                                     <!-- Kept empty: its 8px under the transcript is part of the layout Encore places copy. -->
                                     <HBox Name="queue.row" Slot.Padding="16,0,16,8"/>
                                     <Separator Name="composer.dock.line" Visibility="Collapsed" AccessibleHidden="true"/>
