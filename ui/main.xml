@@ -198,23 +198,24 @@
                                             <VBox Name="transcript" MaxWidth="860" Slot.Fill="1" Spacing="16"/>
                                         </HBox>
                                     </ScrollBox>
-                                    <HBox Name="queue.row" Slot.Padding="16,0,16,8">
-                                        <Border Name="queue.bar" Class="activity" Padding="12" CornerRadius="10" MaxWidth="860" Slot.Fill="1" Visibility="Collapsed" Appear="Fade">
-                                            <HBox Spacing="12">
-                                                <VBox Slot.Fill="1" Spacing="4" Slot.VAlign="Center">
-                                                    <Label Name="queue.state" Text="Follow-up queued" Class="section" Wrap="true"/>
-                                                    <Label Name="queue.prompt" Class="muted" TextSize="11" Wrap="true"/>
-                                                </VBox>
-                                                <Button Name="queue.review" Text="Review knowledge" OnClicked="proposal.open" Visibility="Collapsed" Slot.VAlign="Center"/>
-                                                <Button Text="Cancel" Style="Flat" OnClicked="queue.cancel" Tooltip="Remove the queued follow-up" Slot.VAlign="Center"/>
-                                            </HBox>
-                                        </Border>
-                                    </HBox>
+                                    <!-- Kept empty: its 8px under the transcript is part of the layout Encore places copy. -->
+                                    <HBox Name="queue.row" Slot.Padding="16,0,16,8"/>
                                     <Separator Name="composer.dock.line" Visibility="Collapsed" AccessibleHidden="true"/>
                                     <HBox Name="composer.row" Slot.Padding="16,0,16,16">
                                         <!-- A Border draws an outline only when it has its own BorderWidth; the colour comes from the composer class. -->
                                         <Border Name="composer.shell" Class="composer" Padding="12" BorderWidth="1" MaxWidth="860" Slot.Fill="1">
                                             <VBox Spacing="4">
+                                                <!-- The flight strip (App::set_composer_strip): only while a run works or a follow-up waits. -->
+                                                <HBox Name="composer.strip" Spacing="10" Visibility="Collapsed" Appear="Fade" Slot.Padding="2,0,0,0">
+                                                    <Border Name="composer.strip.dot" Width="8" Height="8" Padding="0" BorderWidth="0" CornerRadius="4" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                                    <VBox Spacing="2" Slot.Fill="1" Slot.VAlign="Center">
+                                                        <Label Name="composer.strip.state" TextSize="13" Ellipsis="true"/>
+                                                        <Label Name="composer.strip.action" Class="muted" TextSize="11" Ellipsis="true"/>
+                                                    </VBox>
+                                                    <Label Name="composer.strip.time" Class="data" Font="monospace" TextSize="11" Slot.VAlign="Center"/>
+                                                    <Button Name="composer.strip.cancel" Text="Cancel" Style="Flat" Height="26" OnClicked="queue.cancel" Visibility="Collapsed" Tooltip="Remove the queued follow-up" Slot.VAlign="Center"/>
+                                                </HBox>
+                                                <Separator Name="composer.strip.line" Visibility="Collapsed" AccessibleHidden="true" Slot.Padding="0,4,0,4"/>
                                                 <!-- One small preview per pasted image, built by App::refresh_image_attachment. -->
                                                 <HBox Name="composer.image.bar" Spacing="12" Visibility="Collapsed"/>
                                                 <TextEditor Name="composer" Class="composer-input" Height="40" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="Describe a task · @ for files" AccessibleName="Message to the selected agent"/>
@@ -292,16 +293,43 @@
                                     <Label Name="endurance.clock.time" Text="T+00:00" Class="data" TextSize="13" Visibility="Collapsed" Slot.VAlign="Center" Slot.Padding="0,0,8,0" Tooltip="Mission clock: time since this run launched"/>
                                     <Button Name="endurance.recurrence.toggle" Text="Schedule" OnClicked="endurance.recurrence.toggle" Slot.VAlign="Center"/>
                                     <Button Text="Validate" OnClicked="endurance.validate" Slot.VAlign="Center"/>
-                                    <Button Name="endurance.run" Text="Launch mission" Style="Primary" OnClicked="endurance.run" Slot.VAlign="Center"/>
-                                </HBox>
-                                <HBox Spacing="8">
-                                    <ComboBox Name="endurance.workflow" Width="230" OnChanged="endurance.workflow" Tooltip="Missions stored in endurance/*.yaml" AccessibleName="Mission"/>
-                                    <Button Text="New" OnClicked="endurance.new" Tooltip="Create a mission"/>
-                                    <Button Text="Duplicate" OnClicked="endurance.duplicate" Tooltip="Duplicate this mission"/>
-                                    <TextInput Name="endurance.input" Placeholder="Task for this launch…" Slot.Fill="1" AccessibleName="Task for this launch"/>
+                                    <Button Text="New" OnClicked="endurance.new" Tooltip="Create a mission" Slot.VAlign="Center"/>
+                                    <Button Text="Duplicate" OnClicked="endurance.duplicate" Tooltip="Duplicate this mission" Slot.VAlign="Center"/>
                                 </HBox>
                             </VBox>
                         </Border>
+                        <!-- The launch composer: the task for this flight, the mission and Launch, built like the chat composer. -->
+                        <HBox Slot.Padding="16,0,16,12">
+                            <Border Name="endurance.composer.shell" Class="composer" Padding="12" BorderWidth="1" Slot.Fill="1">
+                                <VBox Spacing="4">
+                                    <HBox Name="endurance.strip" Spacing="10" Visibility="Collapsed" Appear="Fade" Slot.Padding="2,0,0,0">
+                                                    <Border Name="endurance.strip.dot" Width="8" Height="8" Padding="0" BorderWidth="0" CornerRadius="4" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                                    <VBox Spacing="2" Slot.Fill="1" Slot.VAlign="Center">
+                                                        <Label Name="endurance.strip.state" TextSize="13" Ellipsis="true"/>
+                                                        <Label Name="endurance.strip.action" Class="muted" TextSize="11" Ellipsis="true"/>
+                                                    </VBox>
+                                                    <Label Name="endurance.strip.time" Class="data" Font="monospace" TextSize="11" Slot.VAlign="Center"/>
+                                                    <Button Name="endurance.strip.cancel" Text="Cancel" Style="Flat" Height="26" OnClicked="queue.cancel" Visibility="Collapsed" Tooltip="" Slot.VAlign="Center"/>
+                                                </HBox>
+                                                <Separator Name="endurance.strip.line" Visibility="Collapsed" AccessibleHidden="true" Slot.Padding="0,4,0,4"/>
+                                    <TextEditor Name="endurance.input" Class="composer-input" Height="40" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="Task for this launch · @ files" AccessibleName="Task for this launch"/>
+                                    <HBox Spacing="2">
+                                        <ComboBox Name="endurance.workflow" Visibility="Collapsed" OnChanged="endurance.workflow" AccessibleName="Mission"/>
+                                        <Button Name="endurance.workflow.chip" Text="" Height="30" Style="Flat" Class="header-action" Tooltip="Missions stored in endurance/*.yaml" AccessibleName="Mission" Slot.VAlign="Center"/>
+                                        <Spacer Slot.Fill="1"/>
+                                        <Overlay Width="30" Height="30" Slot.Padding="0,0,4,0">
+                                                        <Button Name="endurance.recall" Text="" Width="30" Height="30" Style="Flat" OnClicked="recall.open" Tooltip="Recall saved prompts (Ctrl+R)" AccessibleName="Recall saved prompts"/>
+                                                        <Image Source="icons/recall.png" Width="17" Height="17" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                                    </Overlay>
+                                        <Overlay Width="30" Height="30">
+                                                        <Button Name="endurance.send" Text="" Width="30" Height="30" Class="send-button" OnClicked="endurance.run" Tooltip="Launch mission (Enter)" AccessibleName="Launch mission"/>
+                                                        <Image Name="endurance.send.icon" Source="icons/send.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                                        <Image Name="endurance.send.stop" Source="icons/stop.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center" Visibility="Collapsed"/>
+                                                    </Overlay>
+                                    </HBox>
+                                </VBox>
+                            </Border>
+                        </HBox>
                         <Border Name="endurance.schedule" Class="section-header" Padding="16" BorderWidth="1" CornerRadius="10" Slot.Padding="16,0,16,12" Visibility="Collapsed" Appear="Fade">
                             <VBox Spacing="12">
                                 <HBox Spacing="8">
@@ -706,10 +734,27 @@
                             <Label Name="mission.nogit.error" Text="" TextSize="12" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center" Slot.Padding="0,8,0,0" Visibility="Collapsed"/>
                             <Spacer Slot.Fill="0.62"/>
                         </VBox>
-                        <HBox Name="mission.form" Slot.Padding="16,0,16,12" Spacing="8">
-                            <TextInput Name="mission.title" Placeholder="Describe an isolated task…" Slot.Fill="1"/>
-                            <ComboBox Name="mission.repo" Width="250" Tooltip="Repository for the isolated worktree" AccessibleName="Task repository"/>
-                            <Button Name="mission.create" Text="Create and run" Style="Primary" OnClicked="mission.create"/>
+                        <HBox Name="mission.form" Slot.Padding="16,0,16,12">
+                            <Border Name="mission.shell" Class="composer" Padding="12" BorderWidth="1" MaxWidth="860" Slot.Fill="1">
+                                <VBox Spacing="4">
+                                    <TextEditor Name="mission.title" Class="composer-input" Height="40" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="Describe an isolated task · @ files" AccessibleName="Isolated task"/>
+                                    <HBox Spacing="2">
+                                        <ComboBox Name="mission.repo" Visibility="Collapsed" AccessibleName="Task repository"/>
+                                        <Button Name="mission.agent" Text="" Height="30" Style="Flat" Class="header-action" OnClicked="lead.agent.open" Tooltip="Who works in the worktree" AccessibleName="Agent for the task" Slot.VAlign="Center"/>
+                                        <Button Name="mission.repo.chip" Text="" Height="30" Style="Flat" Class="header-action" Tooltip="Repository for the isolated worktree" AccessibleName="Task repository" Slot.VAlign="Center"/>
+                                        <Spacer Slot.Fill="1"/>
+                                        <Overlay Width="30" Height="30" Slot.Padding="0,0,4,0">
+                                                        <Button Name="mission.recall" Text="" Width="30" Height="30" Style="Flat" OnClicked="recall.open" Tooltip="Recall saved prompts (Ctrl+R)" AccessibleName="Recall saved prompts"/>
+                                                        <Image Source="icons/recall.png" Width="17" Height="17" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                                    </Overlay>
+                                        <Overlay Width="30" Height="30">
+                                                        <Button Name="mission.send" Text="" Width="30" Height="30" Class="send-button" OnClicked="mission.create" Tooltip="Create the worktree and run (Enter)" AccessibleName="Create and run"/>
+                                                        <Image Name="mission.send.icon" Source="icons/send.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                                        <Image Name="mission.send.stop" Source="icons/stop.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center" Visibility="Collapsed"/>
+                                                    </Overlay>
+                                    </HBox>
+                                </VBox>
+                            </Border>
                         </HBox>
                         <VBox Name="mission.empty" Slot.Fill="1" Slot.Padding="24,0,24,16" Spacing="4" Visibility="Collapsed">
                             <Spacer Slot.Fill="0.38"/>
@@ -933,45 +978,44 @@
                             <Custom Name="tesseract.canvas" Slot.Anchors="0,0,1,1" AccessibleName="Tesseract UI canvas" AccessibleDescription="Agent-generated editable interface frames. Click selects an element, double-click goes inside or edits text, Control-click (Command-click on macOS) selects the deepest element. Drag to move or reorder, drag any side or corner to resize (Shift keeps proportions, Alt resizes from the center). Page Down and Page Up select the next and previous element, starting with the first frame; Enter goes inside and Shift+Enter back out. Arrows nudge, Control+D (Command+D) duplicates, Delete removes, Control+Z (Command+Z) undoes. Space-drag pans, scroll zooms, and zero fits. Reduced motion shows the empty composition without animation."/>
                             <TextInput Name="tesseract.inline.editor" Slot.Anchors="0,0" Slot.Position="0,0" Slot.Size="160,34" Visibility="Collapsed" AccessibleName="Edit selected canvas text" Tooltip="Enter to save · Escape to cancel"/>
                             <Border Name="tesseract.composer.shell" Class="composer" Padding="12" BorderWidth="1" Slot.Anchors="1,1" Slot.Alignment="1,0" Slot.Position="-16,-136" Slot.Size="380,120">
-                                <VBox Spacing="8">
-                                    <HBox Name="tesseract.activity.bar" Spacing="8" Visibility="Collapsed" Appear="Fade">
-                                        <VBox Slot.Fill="1" Spacing="4">
-                                            <HBox Spacing="8">
-                                                <Label Name="tesseract.activity.state" Text="Creating your interface" TextSize="13" Slot.Fill="1" Slot.VAlign="Center"/>
-                                                <Label Name="tesseract.activity.time" Text="00:00" Class="data" Font="monospace" TextSize="11" Slot.VAlign="Center"/>
+                                <VBox Spacing="4">
+                                                <HBox Name="tesseract.strip" Spacing="10" Visibility="Collapsed" Appear="Fade" Slot.Padding="2,0,0,0">
+                                                    <Border Name="tesseract.strip.dot" Width="8" Height="8" Padding="0" BorderWidth="0" CornerRadius="4" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                                    <VBox Spacing="2" Slot.Fill="1" Slot.VAlign="Center">
+                                                        <Label Name="tesseract.strip.state" TextSize="13" Ellipsis="true"/>
+                                                        <Label Name="tesseract.strip.action" Class="muted" TextSize="11" Ellipsis="true"/>
+                                                    </VBox>
+                                                    <Label Name="tesseract.strip.time" Class="data" Font="monospace" TextSize="11" Slot.VAlign="Center"/>
+                                                    <Button Name="tesseract.strip.cancel" Text="Cancel" Style="Flat" Height="26" OnClicked="queue.cancel" Visibility="Collapsed" Tooltip="Remove the queued UI refinement" Slot.VAlign="Center"/>
+                                                </HBox>
+                                                <Separator Name="tesseract.strip.line" Visibility="Collapsed" AccessibleHidden="true" Slot.Padding="0,4,0,4"/>
+                                    <!-- Cargo: the selected frame and pasted images go along with the words. -->
+                                    <HBox Name="tesseract.cargo" Spacing="6" Visibility="Collapsed">
+                                        <Border Name="tesseract.selection.chip" Class="cargo-chip" Padding="9,0,2,0" BorderWidth="0" CornerRadius="8" Height="26">
+                                            <HBox Spacing="6">
+                                                <Label Text="Frame" Class="muted" TextSize="11" Slot.VAlign="Center"/>
+                                                <Label Name="tesseract.selection" TextSize="11" Ellipsis="true" MaxWidth="220" Slot.VAlign="Center"/>
+                                                <Button Text="×" Style="Flat" Width="22" Height="22" OnClicked="tesseract.selection.clear" Tooltip="Stop targeting the selected frame" AccessibleName="Stop targeting the selected frame" Slot.VAlign="Center"/>
                                             </HBox>
-                                            <Label Name="tesseract.activity.action" Text="Starting the agent" Class="muted" TextSize="11"/>
-                                            <Label Name="tesseract.activity.prompt" Class="muted" TextSize="11"/>
-                                        </VBox>
-                                    </HBox>
-                                    <HBox Name="tesseract.queue.bar" Spacing="8" Visibility="Collapsed" Appear="Fade">
-                                        <VBox Slot.Fill="1" Spacing="2" Slot.VAlign="Center">
-                                            <Label Name="tesseract.queue.state" Text="Follow-up queued" Class="section" TextSize="11"/>
-                                            <Label Name="tesseract.queue.prompt" Class="muted" TextSize="11"/>
-                                        </VBox>
-                                        <Button Text="Cancel" Style="Flat" OnClicked="queue.cancel" Tooltip="Remove the queued UI refinement" Slot.VAlign="Center"/>
-                                    </HBox>
-                                    <HBox Name="tesseract.selection.bar" Spacing="8" Visibility="Collapsed" Appear="Fade">
-                                        <Label Name="tesseract.selection" Class="muted" TextSize="11" Slot.Fill="1" Slot.VAlign="Center"/>
-                                        <Button Text="Clear" Style="Flat" OnClicked="tesseract.selection.clear" Tooltip="Stop targeting the selected frame"/>
+                                        </Border>
                                     </HBox>
                                     <HBox Name="tesseract.image.bar" Spacing="12" Visibility="Collapsed"/>
                                     <!-- The editor and its action row sit 4 apart, as in the Chat composer. -->
-                                    <VBox Spacing="4">
-                                    <TextEditor Name="tesseract.composer" Class="composer-input" Height="40" Wrap="true" AutoPairs="false" Placeholder="Describe an interface · paste a reference image…" AccessibleName="Tesseract prompt"/>
-                                    <HBox Spacing="4">
-                                        <Overlay Width="30" Height="30">
-                                            <Button Name="tesseract.setup" Text="" Width="30" Height="30" Style="Flat" OnClicked="run.setup.toggle" Tooltip="Run setup · model, effort, harness, and mode (Ctrl+Shift+E)" AccessibleName="Run setup"/>
-                                            <Image Source="icons/setup.png" Width="17" Height="17" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
-                                        </Overlay>
+                                    <TextEditor Name="tesseract.composer" Class="composer-input" Height="40" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="Describe an interface · @ files · paste an image" AccessibleName="Tesseract prompt"/>
+                                    <HBox Spacing="2">
+                                        <Button Name="tesseract.agent" Text="" Height="30" Style="Flat" Class="header-action" OnClicked="lead.agent.open" Tooltip="Who creates the interface" AccessibleName="Agent for Tesseract" Slot.VAlign="Center"/>
+                                        <Button Name="tesseract.setup" Text="" Height="30" Style="Flat" Class="header-action" OnClicked="run.setup.toggle" Tooltip="Run setup · model, effort, harness, and mode (Ctrl+Shift+E)" AccessibleName="Run setup" Slot.VAlign="Center"/>
                                         <Spacer Slot.Fill="1"/>
+                                        <Overlay Width="30" Height="30" Slot.Padding="0,0,4,0">
+                                                        <Button Name="tesseract.recall" Text="" Width="30" Height="30" Style="Flat" OnClicked="recall.open" Tooltip="Recall saved prompts (Ctrl+R)" AccessibleName="Recall saved prompts"/>
+                                                        <Image Source="icons/recall.png" Width="17" Height="17" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                                    </Overlay>
                                         <Overlay Width="30" Height="30">
                                             <Button Name="tesseract.send" Text="" Width="30" Height="30" Class="send-button" OnClicked="composer.submit" Tooltip="Create with agent (Enter)" AccessibleName="Create with agent"/>
                                             <Image Name="tesseract.send.icon" Source="icons/send.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                             <Image Name="tesseract.send.stop" Source="icons/stop.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center" Visibility="Collapsed"/>
                                         </Overlay>
                                     </HBox>
-                                    </VBox>
                                 </VBox>
                             </Border>
                         </Canvas>
@@ -996,25 +1040,32 @@
                             <Spacer Slot.Fill="0.62"/>
                         </VBox>
                         <!-- One brief card, built like the chat composer: the task, A vs B, where, and Compare. -->
-                        <VBox Name="compare.form" Slot.Padding="16,4,16,16">
-                            <Border Class="composer" Padding="14,12,14,12" BorderWidth="1">
-                                <VBox Spacing="8">
-                                    <TextEditor Name="compare.prompt" Class="composer-input" Height="48" Wrap="true" Placeholder="Describe the task both agents should solve…" AccessibleName="Task to compare"/>
-                                    <HBox Spacing="6">
-                                        <Label Text="A" Class="muted" TextSize="11" Slot.VAlign="Center"/>
-                                        <ComboBox Name="compare.a.config" Width="210" Tooltip="Harness and model for side A" AccessibleName="Side A configuration" Slot.VAlign="Center"/>
-                                        <Label Text="vs" Class="muted" TextSize="12" Slot.Padding="6,0,6,0" Slot.VAlign="Center"/>
-                                        <Label Text="B" Class="muted" TextSize="11" Slot.VAlign="Center"/>
-                                        <ComboBox Name="compare.b.config" Width="210" Tooltip="Harness and model for side B" AccessibleName="Side B configuration" Slot.VAlign="Center"/>
-                                        <Separator Orientation="Vertical" Height="18" Slot.Padding="8,0,8,0" Slot.VAlign="Center" AccessibleHidden="true"/>
-                                        <ComboBox Name="compare.repo" Width="180" Tooltip="Repository both worktrees start from" AccessibleName="Comparison repository" Slot.VAlign="Center"/>
+                        <HBox Name="compare.form" Slot.Padding="16,4,16,16">
+                            <Border Name="compare.shell" Class="composer" Padding="12" BorderWidth="1" MaxWidth="860" Slot.Fill="1">
+                                <VBox Spacing="4">
+                                    <TextEditor Name="compare.prompt" Class="composer-input" Height="40" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="Describe the task both agents should solve · @ files" AccessibleName="Task to compare"/>
+                                    <HBox Spacing="2">
+                                        <!-- The chips stand for these lists, which stay as the data the chips pick from. -->
+                                        <ComboBox Name="compare.a.config" Visibility="Collapsed" AccessibleName="Side A configuration"/>
+                                        <ComboBox Name="compare.b.config" Visibility="Collapsed" AccessibleName="Side B configuration"/>
+                                        <ComboBox Name="compare.repo" Visibility="Collapsed" AccessibleName="Comparison repository"/>
+                                        <Button Name="compare.a.chip" Text="" Height="30" Style="Flat" Class="header-action" Tooltip="Harness and model for side A" AccessibleName="Side A" Slot.VAlign="Center"/>
+                                        <Button Name="compare.b.chip" Text="" Height="30" Style="Flat" Class="header-action" Tooltip="Harness and model for side B" AccessibleName="Side B" Slot.VAlign="Center"/>
+                                        <Button Name="compare.repo.chip" Text="" Height="30" Style="Flat" Class="header-action" Tooltip="Repository both worktrees start from" AccessibleName="Repository" Slot.VAlign="Center"/>
                                         <Label Name="compare.footer" Text="" Class="muted" TextSize="12" Ellipsis="true" TextAlign="Right" Slot.Fill="1" Slot.Padding="12,0,10,0" Slot.VAlign="Center"/>
-                                        <Button Name="compare.start" Text="Compare" Style="Primary" OnClicked="compare.start" Tooltip="Start both agents" Enabled="false" Slot.VAlign="Center"/>
-                                        <Button Name="compare.stop" Text="Stop both" OnClicked="compare.stop" Visibility="Collapsed" Tooltip="Stop both agents" Slot.VAlign="Center"/>
+                                        <Overlay Width="30" Height="30" Slot.Padding="0,0,4,0">
+                                                        <Button Name="compare.recall" Text="" Width="30" Height="30" Style="Flat" OnClicked="recall.open" Tooltip="Recall saved prompts (Ctrl+R)" AccessibleName="Recall saved prompts"/>
+                                                        <Image Source="icons/recall.png" Width="17" Height="17" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                                    </Overlay>
+                                        <Overlay Width="30" Height="30">
+                                                        <Button Name="compare.send" Text="" Width="30" Height="30" Class="send-button" OnClicked="compare.start" Tooltip="Compare (Enter)" AccessibleName="Start both agents"/>
+                                                        <Image Name="compare.send.icon" Source="icons/send.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                                        <Image Name="compare.send.stop" Source="icons/stop.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center" Visibility="Collapsed"/>
+                                                    </Overlay>
                                     </HBox>
                                 </VBox>
                             </Border>
-                        </VBox>
+                        </HBox>
                         <!-- Before a run: what will happen, instead of two empty boxes. -->
                         <VBox Name="compare.intro" Slot.Padding="16,0,16,16" Spacing="14">
                         <HBox Spacing="14">
@@ -1290,10 +1341,6 @@
                                 <Label Text="Definition" Class="section"/>
                                 <Label Text="Step ID" Class="muted" TextSize="10" Slot.Padding="0,4,0,0"/>
                                 <TextInput Name="endurance.step.name" OnCommitted="endurance.step.changed" AccessibleName="Step identifier"/>
-                                <Label Text="Agent" Class="muted" TextSize="10" Slot.Padding="0,8,0,0"/>
-                                <ComboBox Name="endurance.step.agent" OnChanged="endurance.step.changed" AccessibleName="Step agent"/>
-                                <Label Text="Harness" Class="muted" TextSize="10" Slot.Padding="0,8,0,0"/>
-                                <ComboBox Name="endurance.step.harness" Items="Inherit|Claude Code|Kimi Code|GitHub Copilot" Selected="0" OnChanged="endurance.step.changed" AccessibleName="Step harness"/>
                                 <Label Text="Mode" Class="muted" TextSize="10" Slot.Padding="0,8,0,0"/>
                                 <ComboBox Name="endurance.step.mode" Items="Build|Ask|Review" Selected="1" OnChanged="endurance.step.changed" AccessibleName="Step mode"/>
                                 <Label Text="Isolation" Class="muted" TextSize="10" Slot.Padding="0,8,0,0"/>
@@ -1307,7 +1354,18 @@
                             <Separator/>
                             <VBox Spacing="8">
                                 <Label Text="Prompt" Class="section"/>
-                                <TextEditor Name="endurance.step.prompt" Height="140" Wrap="true" OnChanged="endurance.step.changed" Placeholder="Describe this step and reference inputs or previous outputs…" AccessibleName="Step prompt"/>
+                                <!-- A draft composer: the same words and chips, no Send; the step saves as you type. -->
+                                <Border Name="endurance.step.shell" Class="composer" Padding="12" BorderWidth="1">
+                                    <VBox Spacing="4">
+                                        <TextEditor Name="endurance.step.prompt" Class="composer-input" Height="100" Wrap="true" AutoPairs="false" OnChanged="endurance.step.changed" Placeholder="Describe this step · name inputs or earlier outputs" AccessibleName="Step prompt"/>
+                                        <HBox Spacing="2">
+                                            <ComboBox Name="endurance.step.agent" Visibility="Collapsed" OnChanged="endurance.step.changed" AccessibleName="Step agent"/>
+                                            <ComboBox Name="endurance.step.harness" Items="Inherit|Claude Code|Kimi Code|GitHub Copilot" Selected="0" Visibility="Collapsed" OnChanged="endurance.step.changed" AccessibleName="Step harness"/>
+                                            <Button Name="endurance.step.agent.chip" Text="" Height="30" Style="Flat" Class="header-action" Tooltip="Agent for this step" AccessibleName="Step agent" Slot.VAlign="Center"/>
+                                            <Button Name="endurance.step.harness.chip" Text="" Height="30" Style="Flat" Class="header-action" Tooltip="Harness for this step" AccessibleName="Step harness" Slot.VAlign="Center"/>
+                                        </HBox>
+                                    </VBox>
+                                </Border>
                             </VBox>
                             <HBox Spacing="8">
                                 <VBox Slot.Fill="1" Spacing="4">
@@ -1386,6 +1444,14 @@
     <Border Name="agent.picker" Class="activity" Width="300" Padding="8" BorderWidth="1" CornerRadius="16" Shadow="28,0,10"
             Slot.HAlign="Left" Slot.VAlign="Bottom" Slot.Padding="12,0,12,92" Visibility="Collapsed" Appear="FlyUp" AccessibleName="Agent for this chat">
         <VBox Name="agent.picker.rows" Spacing="2"/>
+    </Border>
+    <!-- The chip picker: the choices of the list behind a composer chip (Compare's sides and repository,
+         the mission, a step's agent and harness, a worktree's repository), in the agent picker's look. -->
+    <Border Name="chip.picker" Class="activity" Width="300" Padding="8" BorderWidth="1" CornerRadius="16" Shadow="28,0,10"
+            Slot.HAlign="Left" Slot.VAlign="Bottom" Slot.Padding="12,0,12,92" Visibility="Collapsed" Appear="FlyUp" AccessibleName="Choose">
+        <ScrollBox Name="chip.picker.results" Height="36">
+            <VBox Name="chip.picker.rows" Spacing="2" Slot.HAlign="Fill"/>
+        </ScrollBox>
     </Border>
     <Border Name="run.setup" Class="activity" Width="320" Padding="12" BorderWidth="1" CornerRadius="16" Shadow="28,0,10"
             Slot.HAlign="Left" Slot.VAlign="Bottom" Slot.Padding="12,0,12,92" Visibility="Collapsed" Appear="FlyUp" AccessibleName="Run setup">

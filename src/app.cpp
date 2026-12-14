@@ -617,6 +617,7 @@ bool App::create() {
     Rwidget_set_focusable(tesseract_canvas, R_TRUE);
     lead_agent_label_ = make_chip(id("lead.agent"), false);
     run_setup_summary_ = make_chip(id("run.setup.toggle"), true);
+    setup_composers();
     Rtext_input_set_committed_callback(id("tesseract.inline.editor"), [](Rid, const char*, void* user) {
         static_cast<App*>(user)->finish_tesseract_text_edit(true);
     }, this);
@@ -684,9 +685,6 @@ bool App::create() {
     }, this);
     Rtext_input_set_committed_callback(id("recall.search"), [](Rid, const char*, void* user) {
         static_cast<App*>(user)->use_recall();
-    }, this);
-    Rtext_input_set_committed_callback(id("mission.title"), [](Rid, const char*, void* user) {
-        static_cast<App*>(user)->create_mission();
     }, this);
     Rtext_editor_set_changed_callback(id("composer"), [](Rid, void* user) {
         static_cast<App*>(user)->composer_changed();
@@ -1048,9 +1046,10 @@ void App::finish_composer_index(bool wait) {
     update_context_summary();
 }
 
-void App::complete_composer(const char* prefix) {
-    // @ file mentions work with both harnesses; / skills and commands exist only for Kimi Code.
-    const auto editor = id("composer");
+void App::complete_composer(const char* prefix, Rid editor) {
+    // @ file mentions work with every harness and in every composer; / skills and commands exist
+    // only in the chat composer, for Kimi Code.
+    if (!Rwidget_is_valid(editor)) editor = id("composer");
     int line_number = 0;
     int column = 0;
     Rtext_editor_get_cursor(editor, &line_number, &column);
@@ -1077,7 +1076,7 @@ void App::complete_composer(const char* prefix) {
         }
     }
 
-    if (harness_ != Harness::KimiCode) return;
+    if (harness_ != Harness::KimiCode || editor != id("composer")) return;
     const auto colon = start - 1;
     const bool namespaced = colon >= 6 && line[colon] == ':' && line.compare(static_cast<size_t>(colon - 6), 6, "/skill") == 0 &&
         (colon == 6 || std::isspace(static_cast<unsigned char>(line[colon - 7])));
@@ -1500,21 +1499,23 @@ void App::seed_recall() {
     recall_store_.save();
 }
 
-void App::open_recall() {
-    if (active_view(id("center.tabs")) == 5) {
-        set_status("Recall is available in Agent · Tesseract keeps its own UI-creation flow");
-        return;
-    }
+void App::open_recall(Rid sender) {
+    // Recall fills the composer whose button opened it, or (from Ctrl+R) the one on screen.
+    int composer = composer_of(sender);
+    if (composer < 0) composer = visible_composer();
+    if (!*composer_recall(composer)) composer = 0;
+    recall_composer_ = composer;
+    close_chip_picker();
     remember_overlay_focus();
     Rwidget_set_visibility(id("run.setup"), R_COLLAPSED);
     Rwidget_set_visibility(id("agent.picker"), R_COLLAPSED);
     Rwidget_set_visibility(id("command.palette"), R_COLLAPSED);
     Rwidget_set_visibility(id("theme.gallery"), R_COLLAPSED);
     Rwindow_close_popups(window_);
-    set_active_view(id("center.tabs"), 0);
+    if (composer == 0) set_active_view(id("center.tabs"), 0);
     Rtext_input_set_text(id("recall.search"), "");
     refresh_recall();
-    place_composer_panel("recall.palette", "recall.open", "composer.shell", true);
+    place_composer_panel("recall.palette", composer_recall(composer), composer_shell(composer), true);
     Rwidget_set_visibility(id("recall.palette"), R_VISIBLE);
     Rwidget_focus(id("recall.search"));
     update_recall_placeholder();
@@ -1523,7 +1524,7 @@ void App::open_recall() {
 void App::close_recall() {
     if (Rwidget_get_visibility(id("recall.palette")) != R_VISIBLE) return;
     Rwidget_set_visibility(id("recall.palette"), R_COLLAPSED);
-    if (!restore_overlay_focus()) Rwidget_focus(id("composer"));
+    if (!restore_overlay_focus()) Rwidget_focus(id(composer_editor(recall_composer_)));
 }
 
 void App::refresh_recall() {
@@ -1645,10 +1646,11 @@ void App::use_recall() {
     if (selected < 0 || selected >= static_cast<int>(recall_rows_.size())) return;
     const auto* prompt = recall_store_.find(recall_rows_[selected]);
     if (!prompt) return;
-    Rtext_editor_set_text(id("composer"), prompt->text.c_str());
-    composer_changed();
+    const auto editor = id(composer_editor(recall_composer_));
+    Rtext_editor_set_text(editor, prompt->text.c_str());
+    if (recall_composer_ == 0) composer_changed();
     close_recall();
-    Rwidget_focus(id("composer"));  // the prompt is there now, whichever control opened Recall
+    Rwidget_focus(editor);  // the prompt is there now, whichever control opened Recall
     set_status("Prompt restored from Recall · review it, then send");
 }
 
@@ -1943,12 +1945,18 @@ void App::refresh_lead_agent() {
 // The agent picker is a panel like Recall and Run setup: one row per agent (orchestrators first,
 // noted "Leads a team"), the current one filled quietly, then Manage agents…. Arrow keys move
 // between rows, Enter picks, Escape or a press outside closes it, and so does its chip.
-void App::open_lead_agent_menu() {
+void App::open_lead_agent_menu(Rid sender) {
     const auto panel = id("agent.picker");
     if (Rwidget_get_visibility(panel) == R_VISIBLE) {
         close_agent_picker();
         return;
     }
+    // Chat, Tesseract and Worktrees each carry the lead's chip; the picker opens over the one pressed.
+    int composer = composer_of(sender);
+    if (composer < 0) composer = visible_composer();
+    if (!*composer_agent(composer)) composer = 0;
+    agent_picker_composer_ = composer;
+    close_chip_picker();
     remember_overlay_focus();
     for (const char* name : {"recall.palette", "run.setup", "command.palette", "theme.gallery"}) Rwidget_set_visibility(id(name), R_COLLAPSED);
     const auto rows = id("agent.picker.rows");
@@ -2046,7 +2054,7 @@ void App::open_lead_agent_menu() {
     }
     Rwidget_add_child(rows, Rwidget_create(R_WIDGET_SEPARATOR));
     add_row("", nullptr, false);
-    place_composer_panel("agent.picker", "lead.agent", "composer.shell", false);
+    place_composer_panel("agent.picker", composer_agent(composer), composer_shell(composer), false);
     Rwidget_set_visibility(panel, R_VISIBLE);
     Rwidget_focus(Rwidget_is_valid(current) ? current : agent_picker_rows_.front());
 }
@@ -2054,7 +2062,7 @@ void App::open_lead_agent_menu() {
 void App::close_agent_picker() {
     if (Rwidget_get_visibility(id("agent.picker")) != R_VISIBLE) return;
     Rwidget_set_visibility(id("agent.picker"), R_COLLAPSED);
-    if (!restore_overlay_focus()) Rwidget_focus(id("composer"));
+    if (!restore_overlay_focus()) Rwidget_focus(id(composer_editor(agent_picker_composer_)));
 }
 
 // Space between the composer and a panel that opens above it.
@@ -2075,13 +2083,19 @@ void App::place_composer_panel(const char* name, const char* anchor, const char*
     if (bw <= 0.0f || pw <= 0.0f) return;
     const float bottom = std::max(12.0f, py + ph - top + kComposerPopoverGap);
     const float room = std::max(12.0f, pw - width - 12.0f);
-    if (from_right) {
-        Rslot_set_halign(panel, R_HALIGN_RIGHT);
-        Rslot_set_padding(panel, 12.0f, 0.0f, std::clamp(px + pw - (bx + bw), 12.0f, room), bottom);
-    } else {
-        Rslot_set_halign(panel, R_HALIGN_LEFT);
-        Rslot_set_padding(panel, std::clamp(bx - px, 12.0f, room), 0.0f, 12.0f, bottom);
-    }
+    // A composer near the top of its view (Compare, Missions, Worktrees) leaves no room above it:
+    // there the panel opens just below the whole composer instead, still clear of the prompt.
+    float shell_y = 0.0f, shell_h = 0.0f;
+    Rwidget_get_rect(id(shell), &ignored, &shell_y, &ignored, &shell_h);
+    // (a panel still collapsed measures nothing: assume a short list)
+    const bool below = top - py - 12.0f < (height > 0.0f ? height : 160.0f) + kComposerPopoverGap;
+    const float side = from_right ? std::clamp(px + pw - (bx + bw), 12.0f, room) : std::clamp(bx - px, 12.0f, room);
+    Rslot_set_halign(panel, from_right ? R_HALIGN_RIGHT : R_HALIGN_LEFT);
+    Rslot_set_valign(panel, below ? R_VALIGN_TOP : R_VALIGN_BOTTOM);
+    const float top_pad = below ? std::max(12.0f, shell_y + shell_h - py + kComposerPopoverGap) : 0.0f;
+    const float bottom_pad = below ? 12.0f : bottom;
+    if (from_right) Rslot_set_padding(panel, 12.0f, top_pad, side, bottom_pad);
+    else Rslot_set_padding(panel, side, top_pad, 12.0f, bottom_pad);
 }
 
 void App::change_lead_agent(const std::string& name) {
@@ -3013,7 +3027,9 @@ void App::update_composer_focus() {
     Rwidget_set_opacity(id("composer.shell"), glass && !focused ? 0.82f : 1.0f);
     // The editors draw no focus ring of their own (their Focus colour is cleared in create), so
     // the outline of the surface around them takes the theme's Focus colour instead.
-    for (const auto& [editor, shell] : {std::pair{"composer", "composer.shell"}, std::pair{"tesseract.composer", "tesseract.composer.shell"}}) {
+    for (int composer = 0; composer < 6; ++composer) {
+        const char* editor = composer_editor(composer);
+        const char* shell = composer_shell(composer);
         if (Rwidget_is_focused(id(editor))) {
             float focus[4];
             Rwidget_get_color(id(shell), R_COLOR_FOCUS, &focus[0], &focus[1], &focus[2], &focus[3]);
@@ -5119,21 +5135,9 @@ void App::update_queue() {
     const bool lead_running = lead_process_->running();
     const bool wiki_running = wiki_process_->running();
     const bool busy = lead_running || wiki_running;
-    Rwidget_set_visibility(id("queue.bar"), queued_prompt_.empty() ? R_COLLAPSED : R_VISIBLE);
-    Rwidget_set_visibility(id("queue.review"), R_COLLAPSED);
-    Rwidget_set_visibility(id("tesseract.queue.bar"), queued_tesseract_ && !queued_prompt_.empty() ? R_VISIBLE : R_COLLAPSED);
-    if (!queued_prompt_.empty()) {
-        Rlabel_set_text(id("queue.prompt"), shortened(queued_prompt_, 180).c_str());
-        Rlabel_set_text(id("tesseract.queue.prompt"), shortened(queued_prompt_, 100).c_str());
-        std::string state = "Follow-up queued";
-        if (last_run_failed_) state = "Previous run failed · follow-up paused";
-        else if (wiki_running) state = "Knowledge review in progress · your follow-up is saved";
-        else if (lead_running) state = run_mode_ == RunMode::Build
-            ? "Waiting for the current run and knowledge review"
-            : "Waiting for the current run";
-        Rlabel_set_text(id("queue.state"), state.c_str());
-        Rlabel_set_text(id("tesseract.queue.state"), state.c_str());
-    }
+    (void)busy;
+    // The queued follow-up shows in the composer's flight strip (refresh_composers).
+    refresh_composers();
     refresh_send_button(false);
     refresh_send_button(true);
     refresh_tesseract_chrome();
@@ -5297,7 +5301,6 @@ void App::update_run_timer() {
     displayed_elapsed_seconds_ = seconds;
     const auto duration = clock_text(seconds);
     Rlabel_set_text(id("run.timing"), duration.c_str());
-    Rlabel_set_text(id("tesseract.activity.time"), duration.c_str());
     Rwidget_set_visibility(id("run.timing"), seconds > 0 || running ? R_VISIBLE : R_COLLAPSED);
     if (running) {
         Rlabel_set_text(id("activity.action"), (current_action_ + (seconds > 0 ? " · " + duration : "")).c_str());
@@ -6528,6 +6531,7 @@ void App::pump() {
     refresh_image_attachment(true);
     refresh_send_button(false);
     refresh_send_button(true);
+    refresh_composers();
     if (catalog_dirty_) refresh_catalog_lists();
     finish_composer_index(false);
     pump_threads();
@@ -8139,8 +8143,8 @@ void App::refresh_missions() {
     Rwidget_set_enabled(id("mission.repo"), active_mission_id_.empty() && !repositories_.empty());
     Rwidget_set_enabled(id("mission.title"), active_mission_id_.empty() && !repositories_.empty());
     // An empty drop-down offers nothing to choose.
-    Rwidget_set_visibility(id("mission.repo"), repositories_.empty() ? R_COLLAPSED : R_VISIBLE);
-    set_action_enabled("mission.create", active_mission_id_.empty() && !repositories_.empty() && !running && run_mode_ == RunMode::Build);
+    Rwidget_set_visibility(id("mission.repo.chip"), repositories_.empty() ? R_COLLAPSED : R_VISIBLE);
+    mission_create_ready_ = active_mission_id_.empty() && !repositories_.empty() && !running && run_mode_ == RunMode::Build;
     Rwidget_set_enabled(id("mission.review"), mission && !running);
     set_primary_live(id("mission.apply"), changes && !running);
     Rwidget_set_enabled(id("mission.apply_hunk"), mission && mission->status != "applied" && !running && !mission_hunk_ids_.empty());
@@ -8212,10 +8216,10 @@ void App::create_mission() {
         return;
     }
     try {
-        const auto mission = mission_store_.create(mission_repository_rows_[repository], Rtext_input_get_text(id("mission.title")));
+        const auto mission = mission_store_.create(mission_repository_rows_[repository], Rtext_editor_get_text(id("mission.title")));
         active_mission_id_ = mission.id;
         selected_mission_id_ = mission.id;
-        Rtext_input_set_text(id("mission.title"), "");
+        Rtext_editor_set_text(id("mission.title"), "");
         open_workspace_path(mission.worktree);
         if (workspace_.root() != mission.worktree) {
             active_mission_id_.clear();
@@ -9453,39 +9457,17 @@ void App::refresh_tesseract_chrome() {
             place_tesseract_text_editor(*selected, false);
         }
     }
-    Rwidget_set_visibility(id("tesseract.activity.bar"), activity ? R_VISIBLE : R_COLLAPSED);
-    if (activity) {
-        std::string state = "Run complete";
-        if (last_run_failed_) state = "Creation failed";
-        else if (current_action_ == "Stopped") state = "Creation stopped";
-        else if (wiki_process_->running()) state = "Reviewing the result";
-        else if (lead_process_->running()) state = "Creating your interface";
-        else if (!tesseract_.empty()) state = "Interface ready";
-        std::string action = current_action_;
-        if (!busy && !last_run_failed_ && current_action_ != "Stopped" && !tesseract_.empty()) {
-            const auto frames = tesseract_.roots().size();
-            action = std::to_string(frames) + (frames == 1 ? " frame" : " frames") + " live · .stellar/tesseract.json";
-        }
-        auto prompt = last_prompt_;
-        std::replace(prompt.begin(), prompt.end(), '\n', ' ');
-        std::replace(prompt.begin(), prompt.end(), '\r', ' ');
-        std::replace(action.begin(), action.end(), '\n', ' ');
-        std::replace(action.begin(), action.end(), '\r', ' ');
-        Rlabel_set_text(id("tesseract.activity.state"), state.c_str());
-        Rlabel_set_text(id("tesseract.activity.action"), shortened(action, 88).c_str());
-        Rlabel_set_text(id("tesseract.activity.prompt"), ("“" + shortened(prompt, 96) + "”").c_str());
-        Rwidget_set_tooltip(id("tesseract.activity.action"), action.c_str());
-        Rwidget_set_tooltip(id("tesseract.activity.prompt"), prompt.c_str());
-    }
+    // The run's state, action and clock are in the composer's flight strip (refresh_composers).
+    (void)activity;
     const auto composer = id("tesseract.composer");
-    const float editor_height = composer_editor_height(composer);
-    Rwidget_set_size(composer, -1.0f, editor_height);
+    Rwidget_set_size(composer, -1.0f, composer_editor_height(composer));
     (void)queued;
     // The shell's height follows its measured content in fit_tesseract_composer().
     Rwindow_request_redraw(window_);
-    Rwidget_set_visibility(id("tesseract.selection.bar"), selected ? R_VISIBLE : R_COLLAPSED);
+    // The selected frame goes along with the words as a cargo chip.
+    Rwidget_set_visibility(id("tesseract.cargo"), selected ? R_VISIBLE : R_COLLAPSED);
     if (selected) {
-        Rlabel_set_text(id("tesseract.selection"), ("Selected " + selected->name).c_str());
+        Rlabel_set_text(id("tesseract.selection"), selected->name.c_str());
         Rwidget_set_tooltip(id("tesseract.selection"), (selected->id + " · Drag to move · Bottom-right handle to resize").c_str());
     }
     // While a run or its knowledge review is active, refresh_send_button owns the placeholder.
@@ -10070,7 +10052,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "harness.changed") { app.change_harness(Rcombo_box_get_selected(sender)); app.refresh_run_setup_summary(); }
     else if (name == "run.mode.changed") { app.change_run_mode(Rcombo_box_get_selected(sender)); app.refresh_run_setup_summary(); }
     else if (name == "model.changed") { app.change_model(Rcombo_box_get_selected(sender)); app.refresh_run_setup_summary(); }
-    else if (name == "lead.agent.open") app.open_lead_agent_menu();
+    else if (name == "lead.agent.open") app.open_lead_agent_menu(sender);
     else if (name == "agent.docs.toggle") app.toggle_agent_docs();
     else if (name == "effort.changed") { app.change_effort(Rcombo_box_get_selected(sender)); app.refresh_run_setup_summary(); }
     else if (name == "mode.build") app.change_run_mode(0);
@@ -10087,7 +10069,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "recall.open") {
         // The button that opens Recall also closes it, like the composer's other pickers.
         if (Rwidget_get_visibility(app.id("recall.palette")) == R_VISIBLE) app.close_recall();
-        else app.open_recall();
+        else app.open_recall(sender);
     }
     else if (name == "recall.close") app.close_recall();
     else if (name == "recall.changed") app.refresh_recall();
@@ -10260,7 +10242,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
         }
     }
     else if (name == "endurance.validate") app.validate_endurance_yaml(true);
-    else if (name == "endurance.run") app.start_endurance_run();
+    else if (name == "endurance.run") app.submit_place(3);
     else if (name == "endurance.view") {
         if (app.active_view(sender) == 2) app.refresh_endurance_runs();
         app.rebuild_endurance_graph();
@@ -10449,7 +10431,7 @@ bool App::composer_tab_key(Rid editor, const REvent* event) {
 }
 
 Rid App::open_overlay() const {
-    for (const char* name : {"command.palette", "recall.palette", "run.setup", "agent.picker", "theme.gallery"}) {
+    for (const char* name : {"command.palette", "recall.palette", "run.setup", "agent.picker", "chip.picker", "theme.gallery"}) {
         if (Rwidget_get_visibility(id(name)) == R_VISIBLE) return id(name);
     }
     return R_INVALID_ID;
@@ -10492,11 +10474,21 @@ void App::dismiss_overlay_outside(float x, float y) {
     if (Rwidget_get_visibility(id("run.setup")) == R_VISIBLE && !inside("run.setup") && !inside("run.setup.toggle") && !inside("tesseract.setup")) {
         put_away("run.setup", run_setup_return_tab_ == 5 ? "tesseract.composer" : "composer");
     }
-    if (Rwidget_get_visibility(id("recall.palette")) == R_VISIBLE && !inside("recall.palette") && !inside("recall.open")) {
-        put_away("recall.palette", "composer");
+    if (Rwidget_get_visibility(id("recall.palette")) == R_VISIBLE && !inside("recall.palette") && !inside(composer_recall(recall_composer_))) {
+        put_away("recall.palette", composer_editor(recall_composer_));
     }
-    if (Rwidget_get_visibility(id("agent.picker")) == R_VISIBLE && !inside("agent.picker") && !inside("lead.agent")) {
-        put_away("agent.picker", "composer");
+    if (Rwidget_get_visibility(id("agent.picker")) == R_VISIBLE && !inside("agent.picker") && !inside(composer_agent(agent_picker_composer_))) {
+        put_away("agent.picker", composer_editor(agent_picker_composer_));
+    }
+    if (chip_picker_for_ >= 0 && !inside("chip.picker")) {
+        const auto chip = composer_chips_[static_cast<size_t>(chip_picker_for_)].button;
+        float left = 0.0f, top = 0.0f, width = 0.0f, height = 0.0f;
+        Rwidget_get_rect(chip, &left, &top, &width, &height);
+        // A press on the chip itself closes it through the chip's own click.
+        if (!(x >= left && x < left + width && y >= top && y < top + height)) {
+            chip_picker_for_ = -1;
+            put_away("chip.picker", composer_editor(std::max(0, composer_of(chip))));
+        }
     }
 }
 

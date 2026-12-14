@@ -80,7 +80,7 @@ void App::open_endurance() {
 
 void App::start_endurance_with_task(const std::string& task) {
     open_endurance();
-    Rtext_input_set_text(id("endurance.input"), task.c_str());
+    Rtext_editor_set_text(id("endurance.input"), task.c_str());
     start_endurance_run();
 }
 
@@ -232,7 +232,7 @@ void App::select_endurance_workflow(int index) {
     Rlabel_set_text(id("endurance.save"), ("Saved to endurance/" + workflow->path.generic_string()).c_str());
     Rlabel_set_text(id("endurance.yaml.path"), ("endurance/" + workflow->path.generic_string()).c_str());
     Rtext_editor_set_text(id("endurance.yaml"), endurance_workflow_yaml(*workflow).c_str());
-    Rtext_input_set_text(id("endurance.input"), workflow->input_default.c_str());
+    Rtext_editor_set_text(id("endurance.input"), workflow->input_default.c_str());
     Rlabel_set_text(id("endurance.yaml.status"), "Valid mission · no cycles");
     endurance_yaml_pending_ = false;
     update_endurance_schedule_controls();
@@ -992,7 +992,7 @@ void App::start_endurance_run() {
         return;
     }
     std::string error;
-    if (!endurance_.start(*workflow, Rtext_input_get_text(id("endurance.input")), false, error)) {
+    if (!endurance_.start(*workflow, Rtext_editor_get_text(id("endurance.input")), false, error)) {
         set_status(error);
         return;
     }

@@ -199,8 +199,6 @@ void App::refresh_compare_lane(const CompareRun& run, int index, std::int64_t no
 void App::refresh_compare() {
     const auto* run = compare_.current();
     const bool busy = compare_.busy();
-    Rwidget_set_visibility(id("compare.start"), busy ? R_COLLAPSED : R_VISIBLE);
-    Rwidget_set_visibility(id("compare.stop"), busy ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_enabled(id("compare.history"), busy ? R_FALSE : R_TRUE);
     Rwidget_set_enabled(id("compare.discard"), run && run->status == "ready" ? R_TRUE : R_FALSE);
     // Discard both only shows while there is a finished comparison to throw away: not before one
@@ -209,7 +207,6 @@ void App::refresh_compare() {
     // Without a repository there is nothing to compare in: one empty state replaces the task, the
     // two panes and the footer.
     const bool has_repository = !compare_repository_rows_.empty();
-    set_action_enabled("compare.start", has_repository);
     Rwidget_set_visibility(id("compare.nogit"), has_repository ? R_COLLAPSED : R_VISIBLE);
     if (has_repository) Rwidget_set_visibility(id("compare.nogit.error"), R_COLLAPSED);
     // Before a run (or after "New comparison"): the brief, the plan and earlier comparisons. With a

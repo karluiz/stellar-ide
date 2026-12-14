@@ -370,7 +370,7 @@ private:
     // The agent picker's rows, in order, and the agent each one names ("" for Manage agents…).
     std::vector<Rid> agent_picker_rows_;
     std::vector<std::string> lead_agent_menu_names_;
-    void open_lead_agent_menu();
+    void open_lead_agent_menu(Rid sender = R_INVALID_ID);
     void close_agent_picker();
     void place_composer_panel(const char* panel, const char* anchor, const char* shell, bool from_right);
     const AgentDefinition* lead_agent() const;
@@ -715,7 +715,7 @@ private:
     void save_thread();
     void refresh_composer_index();
     void composer_changed();
-    void complete_composer(const char* prefix);
+    void complete_composer(const char* prefix, Rid editor = R_INVALID_ID);
     bool composer_token_complete() const;
     void update_context_summary();
     bool paste_image(bool tesseract);
@@ -727,7 +727,7 @@ private:
     void remove_context_file(const std::string& relative);
     void compact_context();
     void seed_recall();
-    void open_recall();
+    void open_recall(Rid sender = R_INVALID_ID);
     void close_recall();
     void refresh_recall();
     void update_recall_placeholder();
@@ -873,6 +873,40 @@ private:
     void update_queue();
     int send_button_state(bool tesseract) const;
     void refresh_send_button(bool tesseract);
+    // One composer (src/app_composer.cpp): the bands every place that hands work to an agent shares.
+    struct ComposerChip {
+        Rid button = R_INVALID_ID;
+        Rid label = R_INVALID_ID;
+        Rid combo = R_INVALID_ID;   // the hidden list it picks from, or
+        Rid mirror = R_INVALID_ID;  // the chip label it repeats
+        std::string action;
+    };
+    std::vector<ComposerChip> composer_chips_;
+    std::vector<Rid> chip_picker_rows_;
+    int chip_picker_for_ = -1;
+    std::map<std::string, std::string> send_paint_;
+    std::map<std::string, std::string> strip_paint_;
+    std::map<std::string, float> editor_heights_;
+    bool mission_create_ready_ = false;
+    int recall_composer_ = 0;       // whose words Recall restores
+    int agent_picker_composer_ = 0; // whose agent chip opened the agent picker
+    int composer_of(Rid widget) const;
+    int visible_composer() const;
+    const char* composer_editor(int composer) const;
+    const char* composer_shell(int composer) const;
+    const char* composer_recall(int composer) const;
+    const char* composer_agent(int composer) const;
+    int bind_chip(const char* button, const char* combo, const char* action, const char* kind);
+    void mirror_chip(const char* button, Rid source);
+    void setup_composers();
+    void refresh_composers();
+    void submit_place(int composer);
+    void open_chip_picker(int chip);
+    void pick_chip(int index);
+    void close_chip_picker();
+    void paint_send(const std::string& prefix, int state, const char* send_tip, const char* stop_tip);
+    void set_composer_strip(const std::string& prefix, bool shown, int tone, const std::string& state,
+                            const std::string& action, const std::string& time, bool cancel);
     void submit_composer();
     void maybe_start_queued();
     void retry_run();
