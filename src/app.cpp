@@ -6568,6 +6568,8 @@ void App::pump() {
         const auto now = std::chrono::steady_clock::now();
         if (gw > 0.0f && std::abs(gw - endurance_graph_width_) > 1.0f) {
             const bool first = endurance_graph_width_ == 0.0f;
+            // (built while hidden, the graph is framed again once it has its real size)
+            if (first) fit_endurance_graph();
             if (!first) {
                 float cx = 0.0f, cy = 0.0f, zoom = 1.0f;
                 Rnode_graph_get_view(graph, &cx, &cy, &zoom);

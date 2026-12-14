@@ -316,6 +316,7 @@ private:
     // The step last clicked, kept in sight when the inspector opens over the canvas, and the
     // short glide that brings it out from under the drawer.
     int endurance_focus_node_ = -1;
+    std::string endurance_graph_workflow_;  // the workflow the graph was last framed for
     // The legs of the flight plan: from step, to step, and the graph's link between them.
     struct EnduranceLeg { std::string from, to; int link = 0; };
     std::vector<EnduranceLeg> endurance_legs_;

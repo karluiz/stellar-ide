@@ -299,6 +299,11 @@ void App::rebuild_endurance_graph() {
     if (!workflow) return;
     endurance_loading_ = true;
     const auto graph = id("endurance.graph");
+    // An edit rebuilds the graph: the view stays where it was. Only another workflow is framed anew.
+    const bool same_workflow = !endurance_nodes_.empty() && endurance_graph_workflow_ == workflow->path.generic_string();
+    float view_x = 0.0f, view_y = 0.0f, view_zoom = 1.0f;
+    Rnode_graph_get_view(graph, &view_x, &view_y, &view_zoom);
+    endurance_graph_workflow_ = workflow->path.generic_string();
     Rnode_graph_clear(graph);
     endurance_nodes_.clear();
     endurance_inputs_.clear();
@@ -306,17 +311,11 @@ void App::rebuild_endurance_graph() {
     endurance_legs_.clear();
     Rnode_graph_set_read_only(graph, endurance_.busy());
     Rnode_graph_set_flow_visible(graph, endurance_.busy());
-    float center_x = 0.0f, center_y = 0.0f, center_width = 0.0f, center_height = 0.0f;
-    Rwidget_get_rect(id("center.workspace"), &center_x, &center_y, &center_width, &center_height);
-    const bool vertical = center_width < 1100.0f;
-    Rlabel_set_text(id("endurance.canvas.status"), vertical
-        ? "Compact vertical canvas · select a step (Page Down, Page Up) or drag to pan."
-        : "Select a step to inspect it (Page Down and Page Up from the keyboard), or connect outputs to downstream inputs.");
-    int step_index = 0;
+    // The flight plan keeps its saved positions at every width (a reflow would bend the legs back on
+    // themselves); a narrow canvas is framed by Fit instead.
+    Rlabel_set_text(id("endurance.canvas.status"), "Select a step to inspect it (Page Down and Page Up from the keyboard), or drag from a waypoint's edge to draw a leg.");
     for (const auto& step : workflow->steps) {
-        const float display_x = vertical ? 60.0f : step.x;
-        const float display_y = vertical ? 40.0f + step_index++ * 125.0f : step.y;
-        const int node = Rnode_graph_add_node(graph, step.id.c_str(), display_x, display_y);
+        const int node = Rnode_graph_add_node(graph, step.id.c_str(), step.x, step.y);
         endurance_nodes_[step.id] = node;
         Rnode_graph_set_node_name(graph, node, step.id.c_str());
         Rnode_graph_set_node_form(graph, node, R_NODE_FORM_WAYPOINT);
@@ -340,7 +339,9 @@ void App::rebuild_endurance_graph() {
         Rnode_graph_set_node_content(graph, node, content);
         if (step.type == "agent") {
             const auto agent = std::find_if(agents_.begin(), agents_.end(), [&](const auto& candidate) { return candidate.name == step.agent; });
-            const auto sign = agent == agents_.end() ? R_INVALID_ID : agent_kind_icon(agent->orchestrator, agent->category);
+            // ("orchestrator" names the lead, whatever the lead agent is called in this workspace)
+            const auto sign = agent != agents_.end() ? agent_kind_icon(agent->orchestrator, agent->category)
+                : step.agent == "orchestrator" ? agent_kind_icon(true, "") : R_INVALID_ID;
             if (Rtexture_is_valid(sign)) Rnode_graph_set_node_icon(graph, node, sign);
         }
         const int input = Rnode_graph_add_input(graph, node, "needs", "context");
@@ -363,7 +364,15 @@ void App::rebuild_endurance_graph() {
     const auto plural = [](size_t count, const char* noun) { return std::to_string(count) + " " + noun + (count == 1 ? "" : "s"); };
     Rlabel_set_text(id("endurance.summary"), (plural(workflow->steps.size(), "step") + " · " + plural(static_cast<size_t>(agents), "agent step") +
         " · " + plural(static_cast<size_t>(builds), "write step")).c_str());
-    fit_endurance_graph();
+    if (same_workflow) Rnode_graph_set_view(graph, view_x, view_y, view_zoom);
+    else fit_endurance_graph();
+    // (the step being edited stays selected through the rebuild)
+    if (endurance_step_index_ >= 0 && endurance_step_index_ < static_cast<int>(workflow->steps.size())) {
+        if (const auto found = endurance_nodes_.find(workflow->steps[endurance_step_index_].id); found != endurance_nodes_.end()) {
+            Rnode_graph_select_node(graph, found->second, R_FALSE);
+            endurance_focus_node_ = found->second;
+        }
+    }
     refresh_endurance_node_states();
     endurance_loading_ = false;
 }
@@ -389,7 +398,7 @@ void App::fit_endurance_graph() {
     if (view_width < 100.0f) view_width = 900.0f;
     if (view_height < 100.0f) view_height = 900.0f;
     const float zoom = std::clamp(std::min((view_width - 70.0f) / std::max(max_x - min_x + 50.0f, 1.0f),
-                                          (view_height - 70.0f) / std::max(max_y - min_y + 50.0f, 1.0f)), 0.65f, 1.0f);
+                                          (view_height - 70.0f) / std::max(max_y - min_y + 50.0f, 1.0f)), 0.45f, 1.0f);
     Rnode_graph_set_view(graph, (min_x + max_x) * 0.5f, (min_y + max_y) * 0.5f, zoom);
 }
 
@@ -715,6 +724,7 @@ void App::layout_endurance_graph() {
     }
     save_endurance_workflow();
     rebuild_endurance_graph();
+    fit_endurance_graph();
 }
 
 void App::toggle_endurance_recurrence() {
