@@ -559,6 +559,12 @@ struct Server::Impl {
                 std::cerr << "Served the web client to " << address << "\n";
             } else {
                 std::cerr << "Refused " << address << ": " << error << "\n";
+                // Only a wrong token counts: browsers open speculative connections that close
+                // before any handshake, and those must not block their own address.
+                if (error.find("pairing token") == std::string::npos) {
+                    ::close(fd);
+                    return;
+                }
                 auto& record = failures[address];
                 if (now - record.window > std::chrono::minutes(1)) record = {0, now, {}};
                 if (++record.count >= options.max_failures_per_minute) {

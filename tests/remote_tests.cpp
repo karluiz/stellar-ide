@@ -372,6 +372,16 @@ void abuse_tests(const std::filesystem::path& root) {
     c.disconnect();
     b.disconnect();
     std::this_thread::sleep_for(std::chrono::milliseconds(400));
+    // Connections that close before a handshake (a browser's speculative ones) do not count.
+    for (int i = 0; i < 6; ++i) {
+        const int fd = stellar::ws::connect_tcp("127.0.0.1", server.port(), 2000, error);
+        if (fd >= 0) ::close(fd);
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    stellar::RemoteClient after_empty;
+    expect(after_empty.connect(good, error), "connections without a handshake blocked the address");
+    after_empty.disconnect();
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
     // Three wrong tokens block the address, even for the right token, for a minute.
     stellar::RemoteServer wrong = good;
     wrong.token = "wrong-token-0123456789abcdef";
