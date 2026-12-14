@@ -485,7 +485,7 @@ bool App::create() {
     session_.load();
     load_profile();
     static const char* actions[] = {
-        "run.send", "composer.submit", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.new.outside", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
+        "run.send", "composer.submit", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.new.outside", "selection.copy", "selection.quote", "selection.new", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
         "wiki.new", "wiki.open", "wiki.save", "proposal.open", "proposal.accept",
         "proposal.discard", "checkpoint.review", "checkpoint.history_changed", "checkpoint.file_changed", "checkpoint.open", "checkpoint.restore", "checkpoint.restore_hunk",
         "verification.open", "verification.open_diagnostic", "verification.rerun", "verification.watch",
@@ -5163,6 +5163,63 @@ void App::quote_turn(size_t index) {
     quote_text(turn_answer(index), lead_agent_.empty() ? std::string("Lead") : lead_agent_, "Quoted in the composer");
 }
 
+// The floating bar over words selected in a message: Copy, Quote, New chat from here. It appears
+// where the pointer let go of the selection, above it, and goes when the selection does (unless
+// the pointer is on the bar: a click there clears the selection before the button is pressed).
+void App::refresh_selection_bar() {
+    const auto bar = id("selection.bar");
+    const bool shown = Rwidget_get_visibility(bar) == R_VISIBLE;
+    const char* selected = nullptr;
+    bool user = false;
+    if (active_view(id("center.tabs")) == 0) {
+        for (const auto& entry : rail_entries_) {
+            if (!Rwidget_is_valid(entry.body)) continue;
+            const char* text = Rlabel_get_selected_text(entry.body);
+            if (text && *text) { selected = text; user = entry.user; break; }
+        }
+    }
+    float mx = 0.0f, my = 0.0f, bx = 0.0f, by = 0.0f, bw = 0.0f, bh = 0.0f;
+    Rwindow_get_mouse_position(window_, &mx, &my);
+    Rwidget_get_rect(bar, &bx, &by, &bw, &bh);
+    const bool on_bar = shown && mx >= bx && my >= by && mx < bx + bw && my < by + bh;
+    const bool pressed = Rwindow_is_mouse_button_down(window_, R_MOUSE_LEFT);
+    if (!selected) {
+        if (shown && !on_bar && !pressed) Rwidget_set_visibility(bar, R_COLLAPSED);
+        return;
+    }
+    if (pressed) return;   // still selecting
+    if (shown && selection_bar_text_ == selected) return;
+    selection_bar_text_ = selected;
+    selection_bar_user_ = user;
+    float ox = 0.0f, oy = 0.0f, ow = 0.0f, oh = 0.0f;
+    Rwidget_get_rect(id("transcript.overlay"), &ox, &oy, &ow, &oh);
+    const float width = bw > 0.0f ? bw : 330.0f;
+    const float left = std::clamp(mx - ox - width / 2.0f, 8.0f, std::max(8.0f, ow - width - 8.0f));
+    const float top = my - oy - 52.0f >= 4.0f ? my - oy - 52.0f : my - oy + 18.0f;
+    Rslot_set_padding(bar, left, top, 0.0f, 0.0f);
+    Rwidget_set_visibility(bar, R_VISIBLE);
+}
+
+void App::selection_action(int action) {
+    Rwidget_set_visibility(id("selection.bar"), R_COLLAPSED);
+    const auto text = selection_bar_text_;
+    if (text.empty()) return;
+    const auto who = selection_bar_user_ ? std::string("You") : lead_agent_.empty() ? std::string("Lead") : lead_agent_;
+    if (action == 0) {
+        Rclipboard_set_text(text.c_str());
+        set_status("The selected words are copied");
+    } else if (action == 1) {
+        quote_text(text, who, "The selected words are quoted in the composer");
+    } else {
+        // A new chat beside this one (a new place in Endurance), its composer quoting the words.
+        // (In Endurance the new place opens over a few frames: the quote waits for it.)
+        if (encore_.on) encore_new_chat();
+        else new_thread();
+        pending_quote_ = {text, who};
+    }
+    selection_bar_text_.clear();
+}
+
 // Text selected in a message a moment ago: Quote takes just that part. The click on Quote clears
 // the selection before Quote runs, so the last selection seen is kept for a second and a half.
 void App::note_quote_selection() {
@@ -6758,6 +6815,11 @@ void App::pump() {
     refresh_hover_actions();
     refresh_reaction_tip();
     note_quote_selection();
+    refresh_selection_bar();
+    if (!pending_quote_.first.empty() && encore_switch_.stage == 0) {
+        quote_text(pending_quote_.first, pending_quote_.second, "New chat · it quotes the selected words");
+        pending_quote_ = {};
+    }
     if (catalog_dirty_) refresh_catalog_lists();
     finish_composer_index(false);
     pump_threads();
@@ -10195,6 +10257,9 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "workspace.next") app.cycle_workspace_tab(1);
     else if (name == "workspace.previous") app.cycle_workspace_tab(-1);
     else if (name == "thread.new.outside") app.new_outside_chat();
+    else if (name == "selection.copy") app.selection_action(0);
+    else if (name == "selection.quote") app.selection_action(1);
+    else if (name == "selection.new") app.selection_action(2);
     else if (name == "thread.new") app.encore_new_chat();  // outside Encore: new_thread
     else if (name == "thread.rename") {
         // From the command palette or a scripted run: rename the chat on screen.

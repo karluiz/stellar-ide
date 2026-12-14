@@ -968,6 +968,11 @@ private:
     void quote_text(std::string text, const std::string& who, const char* what);
     void clear_quote();
     void note_quote_selection();
+    void refresh_selection_bar();
+    void selection_action(int action);   // 0 copy, 1 quote, 2 new chat from here
+    std::string selection_bar_text_;
+    std::pair<std::string, std::string> pending_quote_;   // words and who, for the chat being opened
+    bool selection_bar_user_ = false;
     bool quote_selection();
     std::string quote_selection_;
     bool quote_selection_user_ = false;

@@ -223,6 +223,29 @@
                                             <Label Name="chat.rail.preview.text" TextSize="13" Wrap="true"/>
                                         </VBox>
                                     </Border>
+                                    <!-- Over text selected in a message (App::refresh_selection_bar): copy it, quote it, or start a chat with it. -->
+                                    <Border Name="selection.bar" Class="activity" Padding="4" BorderWidth="1" CornerRadius="10" Visibility="Collapsed" Appear="Fade" Slot.HAlign="Left" Slot.VAlign="Top">
+                                        <HBox Spacing="2">
+                                            <Button Name="selection.copy" Style="Flat" Height="30" Metric.PaddingX="8" OnClicked="selection.copy" Tooltip="Copy the selected words" AccessibleName="Copy the selected words">
+                                                <HBox Spacing="6" HitTestable="false">
+                                                    <Image Source="icons/copy.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                                    <Label Text="Copy" TextSize="12" Slot.VAlign="Center"/>
+                                                </HBox>
+                                            </Button>
+                                            <Button Name="selection.quote" Style="Flat" Height="30" Metric.PaddingX="8" OnClicked="selection.quote" Tooltip="Quote the selected words in the composer" AccessibleName="Quote the selected words in the composer">
+                                                <HBox Spacing="6" HitTestable="false">
+                                                    <Image Source="icons/quote.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                                    <Label Text="Quote" TextSize="12" Slot.VAlign="Center"/>
+                                                </HBox>
+                                            </Button>
+                                            <Button Name="selection.new" Style="Flat" Height="30" Metric.PaddingX="8" OnClicked="selection.new" Tooltip="Start a new chat that quotes the selected words" AccessibleName="Start a new chat that quotes the selected words">
+                                                <HBox Spacing="6" HitTestable="false">
+                                                    <Image Source="icons/new-chat.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                                    <Label Text="New chat from here" TextSize="12" Slot.VAlign="Center"/>
+                                                </HBox>
+                                            </Button>
+                                        </HBox>
+                                    </Border>
                                     <!-- The word under the pointer's reaction badge (App::refresh_reaction_tip). -->
                                     <Border Name="reaction.tip" Class="activity" Padding="10,6,10,6" BorderWidth="1" CornerRadius="8" Visibility="Collapsed" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Left" Slot.VAlign="Top">
                                         <HBox Spacing="6">
