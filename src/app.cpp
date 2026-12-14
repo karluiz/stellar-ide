@@ -2640,9 +2640,14 @@ void App::save_thread() {
 }
 
 void App::new_thread() {
+    // A run in the chat being left keeps working in the background, as when switching chats.
     if (lead_process_->running() || wiki_process_->running()) {
-        set_status("Finish the current run before starting a new chat");
-        return;
+        if (!active_mission_id_.empty()) {
+            set_status("This chat is working in an isolated task · finish it before starting a new chat");
+            return;
+        }
+        save_thread();
+        detach_run(true);
     }
     save_thread();
     current_thread_id_.clear();
