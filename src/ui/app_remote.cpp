@@ -670,8 +670,7 @@ void App::refresh_share() {
     const bool sharing = share_ != nullptr;
     Rbutton_set_text(id("share.toggle"), sharing ? "Stop sharing" : "Share over Tailscale");
     Rwidget_set_visibility(id("share.link.row"), sharing && !share_->link.token.empty() ? R_VISIBLE : R_COLLAPSED);
-    Rwidget_set_visibility(id("share.device.name"), sharing ? R_VISIBLE : R_COLLAPSED);
-    Rwidget_set_visibility(Rwidget_get_parent(id("share.device.name")), sharing ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("share.pair.row"), sharing ? R_VISIBLE : R_COLLAPSED);
     if (!sharing) {
         Rwidget_clear_children(id("share.devices"));
         Rlabel_set_text(id("share.status"), "Let your other devices run chats and missions in this workspace, over your Tailscale tailnet.");

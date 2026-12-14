@@ -668,7 +668,7 @@
                                         </HBox>
                                         <!-- Paired devices: each has its own secret, so one can be unpaired alone. -->
                                         <VBox Name="share.devices" Spacing="2"/>
-                                        <HBox Spacing="8">
+                                        <HBox Name="share.pair.row" Spacing="8" Visibility="Collapsed">
                                             <TextInput Name="share.device.name" Placeholder="Name a device to pair: iPhone, work laptop…" AccessibleName="Name of the device to pair" Slot.Fill="1"/>
                                             <Button Text="Pair device" OnClicked="share.pair" Tooltip="Make a pairing link for one more device" Slot.VAlign="Center"/>
                                         </HBox>

@@ -10,7 +10,7 @@ moved by more than 24 levels in any channel (twinkling stars and clocks stay und
     python3 tests/visual/check.py --update    accept the current look as the baseline
     python3 tests/visual/check.py chat remote  only these views
 
-Needs a display and Vulkan (MoltenVK), so it is not part of ctest. Differences are written as
+Needs Vulkan (MoltenVK) to render, so it is not part of ctest. Differences are written as
 <view>-current.png next to a scratch copy of the baseline, and the paths are printed.
 """
 import os
@@ -62,15 +62,18 @@ def to_bmp(png, bmp):
 
 
 def capture(view, actions, workspace, config, out_png):
-    schedule = ["600:splash.skip"] + [f"{1500 + 500 * i}:{action}" for i, action in enumerate(actions)]
-    ppm = out_png[:-4] + ".ppm"
-    env = dict(os.environ, XDG_CONFIG_HOME=config, STELLAR_IDE_RUN_MS=str(3000 + 500 * len(actions)),
-               STELLAR_IDE_ACTIONS=",".join(schedule), STELLAR_IDE_CAPTURE=ppm)
+    # Rendered offscreen (RAVEN_HEADLESS): no window appears on the screen, and the size is fixed.
+    script = os.path.join(os.path.dirname(config), f"{view}.script")
+    with open(script, "w") as steps:
+        steps.write("action splash.skip\nwait 30\n")
+        for action in actions:
+            steps.write(f"action {action}\nwait 10\n")
+        steps.write("settle 2\n")
+    env = dict(os.environ, XDG_CONFIG_HOME=config, RAVEN_STATE_DIR=os.path.join(os.path.dirname(config), "raven-state"),
+               RAVEN_HEADLESS="1", RAVEN_SIZE="1280x800", RAVEN_SCALE="1", RAVEN_SCRIPT=script, RAVEN_SNAP=out_png)
     subprocess.run([BINARY, "--workspace", workspace, "--theme", "earth"], env=env, check=True,
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=90)
-    subprocess.run(["sips", "-s", "format", "png", ppm, "--out", out_png], check=True, capture_output=True)
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
     subprocess.run(["sips", "-Z", "900", out_png], check=True, capture_output=True)
-    os.remove(ppm)
 
 
 def difference(a_png, b_png, scratch):
