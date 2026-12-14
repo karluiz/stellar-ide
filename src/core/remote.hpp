@@ -25,6 +25,8 @@
 //   turn.start     {thread_id?, prompt, mode, harness, model?, effort?} → {thread_id}
 //   turn.stop      {thread_id}             → {stopped}
 //   threads.archive {id, archived?}        → {archived}   (archived chats leave threads.list)
+//   files.list     {path?}                 → [{name, dir, size}]   (read-only, inside the workspace, no .git)
+//   files.read     {path}                  → {path, text, size, truncated}  (text files, the first 256 KB)
 //   missions.list                          → {workflows[], active, runs[], scheduler{here, holder}}
 //   mission.start  {path, input?}          → {run_id}
 //   mission.stop / mission.approve {approved} / mission.resume {run_id}
@@ -159,6 +161,9 @@ private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
+
+// `relative` inside `root` (no "..", no absolute path, no symlink out of it), or nullopt.
+std::optional<std::filesystem::path> path_inside(const std::filesystem::path& root, const std::string& relative);
 
 // True for loopback and Tailscale addresses.
 bool tailnet_or_loopback(const std::string& address);

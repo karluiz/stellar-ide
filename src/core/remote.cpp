@@ -17,6 +17,7 @@
 #include <csignal>
 #include <ctime>
 #include <cstdlib>
+#include <fstream>
 #include <iostream>
 #include <poll.h>
 #include <sys/file.h>
@@ -444,6 +445,21 @@ void DeviceRegistry::touch(const std::string& name) {
     });
 }
 
+std::optional<std::filesystem::path> path_inside(const std::filesystem::path& root, const std::string& relative) {
+    const std::filesystem::path asked(relative);
+    if (asked.is_absolute()) return std::nullopt;
+    for (const auto& part : asked) if (part == ".." || part == ".git") return std::nullopt;
+    std::error_code error;
+    const auto base = std::filesystem::weakly_canonical(root, error);
+    if (error) return std::nullopt;
+    // weakly_canonical follows symlinks: a link pointing out of the workspace lands outside it.
+    const auto target = std::filesystem::weakly_canonical(base / asked, error);
+    if (error) return std::nullopt;
+    const auto base_text = base.string(), target_text = target.string();
+    if (target_text != base_text && target_text.rfind(base_text + "/", 0) != 0) return std::nullopt;
+    return target;
+}
+
 bool tailnet_or_loopback(const std::string& address) {
     if (address == "::1" || address.rfind("127.", 0) == 0) return true;
     in_addr v4{};
@@ -566,6 +582,37 @@ struct Server::Impl {
             return {{"thread_id", thread_id}};
         }
         if (method == "turn.stop") return {{"stopped", service->stop_turn(params.value("thread_id", ""))}};
+        if (method == "files.list" || method == "files.read") {
+            const auto relative = params.value("path", "");
+            const auto target = path_inside(service->workspace().root(), relative);
+            if (!target) throw std::runtime_error("That path is outside the workspace");
+            std::error_code error;
+            if (method == "files.list") {
+                if (!std::filesystem::is_directory(*target, error)) throw std::runtime_error("Not a folder: " + relative);
+                std::vector<json> entries;
+                for (const auto& entry : std::filesystem::directory_iterator(*target, error)) {
+                    const auto name = entry.path().filename().string();
+                    if (name == ".git") continue;
+                    const bool dir = entry.is_directory(error);
+                    entries.push_back({{"name", name}, {"dir", dir}, {"size", dir ? 0 : static_cast<std::int64_t>(entry.file_size(error))}});
+                    if (entries.size() >= 2000) break;
+                }
+                std::sort(entries.begin(), entries.end(), [](const json& a, const json& b) {
+                    if (a["dir"] != b["dir"]) return a["dir"].get<bool>();
+                    return a["name"].get<std::string>() < b["name"].get<std::string>();
+                });
+                return entries;
+            }
+            if (!std::filesystem::is_regular_file(*target, error)) throw std::runtime_error("Not a file: " + relative);
+            constexpr std::size_t limit = 256 * 1024;
+            const auto size = std::filesystem::file_size(*target, error);
+            std::ifstream input(*target, std::ios::binary);
+            std::string text(std::min<std::size_t>(size, limit), '\0');
+            input.read(text.data(), static_cast<std::streamsize>(text.size()));
+            text.resize(static_cast<std::size_t>(input.gcount()));
+            if (text.substr(0, 8192).find('\0') != std::string::npos) throw std::runtime_error("Binary file: " + relative);
+            return {{"path", relative}, {"text", text}, {"size", static_cast<std::int64_t>(size)}, {"truncated", size > limit}};
+        }
         if (method == "threads.archive") {
             const auto id = params.value("id", "");
             if (service->running(id)) throw std::runtime_error("Stop the chat's run before archiving it");

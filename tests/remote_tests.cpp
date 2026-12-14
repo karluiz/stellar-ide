@@ -162,6 +162,18 @@ void server_tests(const std::filesystem::path& root) {
         expect(response.find("<title>Stellar</title>") != std::string::npos && response.find(options.token) == std::string::npos,
                "the web client page is wrong or carries a secret");
     }
+    // Files, read-only and inside the workspace only.
+    stellar::write_file(workspace / "docs" / "notes.md", "# Notes\nremote read\n");
+    std::filesystem::create_directory_symlink(root, workspace / "escape");
+    auto listing = client.wait(client.call("files.list", {{"path", ""}}), 3000);
+    expect(listing && listing->error.empty() && !listing->result.empty() && listing->result[0].value("dir", false),
+           "the workspace's files were not listed, folders first");
+    auto file = client.wait(client.call("files.read", {{"path", "docs/notes.md"}}), 3000);
+    expect(file && file->result.value("text", "") == "# Notes\nremote read\n", "a workspace file was not read");
+    for (const char* outside : {"../secret.txt", "/etc/passwd", "escape/bin/claude", ".git/config"}) {
+        auto refused = client.wait(client.call("files.read", {{"path", outside}}), 3000);
+        expect(refused && !refused->error.empty(), "a path outside the workspace was read");
+    }
     auto archived = client.wait(client.call("threads.archive", {{"id", thread_id}}), 3000);
     expect(archived && archived->error.empty(), "a chat could not be archived");
     auto after = client.wait(client.call("threads.list"), 3000);

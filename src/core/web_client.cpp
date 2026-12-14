@@ -57,6 +57,8 @@ const std::string& web_client_page() {
   .dot.running, .dot.waiting { background: var(--accent); } .dot.succeeded { background: var(--accent); opacity: .6; }
   .dot.failed, .dot.stopped { background: var(--danger); }
   .gate { border-color: var(--accent); }
+  pre.file { font: 12px/1.5 ui-monospace, monospace; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+             padding: 12px; overflow-x: auto; white-space: pre; }
   .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
   footer { position: fixed; left: 0; right: 0; bottom: 0; background: var(--panel); border-top: 1px solid var(--line);
            padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); }
@@ -80,7 +82,7 @@ const std::string& web_client_page() {
 <body>
 <header><h1 id="server">Stellar</h1><span class="state" id="state">Connecting…</span></header>
 <div class="banner" id="banner" hidden></div>
-<nav><button class="tab flat" id="tab-chats" aria-selected="true">Chats</button><button class="tab flat" id="tab-missions" aria-selected="false">Missions</button></nav>
+<nav><button class="tab flat" id="tab-chats" aria-selected="true">Chats</button><button class="tab flat" id="tab-missions" aria-selected="false">Missions</button><button class="tab flat" id="tab-files" aria-selected="false">Files</button></nav>
 <main id="main"></main>
 <footer id="composer" hidden>
   <div class="inner">
@@ -123,7 +125,8 @@ let pendingChat = params.get("chat") || "", pendingMission = params.get("mission
 $("server").textContent = localStorage.getItem("stellar.name") || "Stellar";
 
 let socket = null, nextId = 0, pending = new Map(), retry = 1000;
-let view = startView === "missions" || pendingMission ? "missions" : "chats", threads = [], missions = null, thread = null, threadId = "", missionPath = "", streamed = "", running = false;
+let filePath = "", fileEntries = null, fileText = null;
+let view = startView === "files" ? "files" : startView === "missions" || pendingMission ? "missions" : "chats", threads = [], missions = null, thread = null, threadId = "", missionPath = "", streamed = "", running = false;
 
 function banner(text, error) { const b = $("banner"); b.hidden = !text; b.textContent = text || ""; b.className = "banner" + (error ? " error" : ""); }
 function toast(text, open) {
@@ -159,6 +162,7 @@ function connect() {
     if (pendingChat) { openThread(pendingChat); pendingChat = ""; }
     else if (pendingMission) { openMission(pendingMission); pendingMission = ""; }
     else if (threadId) openThread(threadId);
+    if (view === "files") openPath(fileText ? filePath : filePath, false);
   };
   socket.onmessage = (event) => {
     const message = JSON.parse(event.data);
@@ -214,6 +218,8 @@ function renderStream() {
 function render() {
   const main = $("main"); main.replaceChildren();
   $("tab-chats").setAttribute("aria-selected", view === "chats"); $("tab-missions").setAttribute("aria-selected", view === "missions");
+  $("tab-files").setAttribute("aria-selected", view === "files");
+  if (view === "files") { $("composer").hidden = true; return renderFiles(main); }
   $("composer").hidden = !(view === "chats");
   $("stop").hidden = !running; $("send").disabled = running;
   if (view === "chats" && thread) return renderThread(main);
@@ -247,6 +253,38 @@ function renderThread(main) {
   const s = el("p", "muted", running ? "The agent is working on the server…" : (thread.failed && thread.last_run_error ? "The last run failed · " + thread.last_run_error : ""));
   s.id = "status"; main.append(s);
   if (streamed) renderStream();
+}
+
+// Files, read-only: folders first, a file as plain text.
+async function openPath(path, isFile) {
+  try {
+    if (isFile) { fileText = await call("files.read", { path }); }
+    else { fileEntries = await call("files.list", { path }); filePath = path; fileText = null; }
+    render(); window.scrollTo(0, 0);
+  } catch (e) { toast(e.message); }
+}
+function renderFiles(main) {
+  if (fileText) {
+    const back = el("button", "flat", "‹ " + (filePath || "Workspace")); back.onclick = () => { fileText = null; render(); };
+    main.append(back, el("div", "section", fileText.path.toUpperCase()), el("pre", "file", fileText.text));
+    if (fileText.truncated) main.append(el("p", "muted", "Showing the first 256 KB of " + Math.round(fileText.size / 1024) + " KB."));
+    return;
+  }
+  if (!fileEntries) {
+    main.append(el("p", "muted", "Loading…"));
+    if (socket && socket.readyState === 1) openPath("", false);  // else on connecting
+    return;
+  }
+  if (filePath) {
+    const up = el("button", "flat", "‹ " + (filePath.includes("/") ? filePath.slice(0, filePath.lastIndexOf("/")) : "Workspace"));
+    up.onclick = () => openPath(filePath.includes("/") ? filePath.slice(0, filePath.lastIndexOf("/")) : "", false); main.append(up);
+  }
+  main.append(el("div", "section", (filePath || "WORKSPACE").toUpperCase()));
+  for (const entry of fileEntries) {
+    const row = el("button", "row"); const path = filePath ? filePath + "/" + entry.name : entry.name;
+    row.append(el("span", "title", (entry.dir ? "▸ " : "") + entry.name), el("span", "detail", entry.dir ? "" : Math.max(1, Math.round(entry.size / 1024)) + " KB"));
+    row.onclick = () => openPath(path, !entry.dir); main.append(row);
+  }
 }
 
 function renderMissions(main) {
@@ -294,6 +332,7 @@ function renderMission(main) {
 
 $("tab-chats").onclick = () => { view = "chats"; render(); };
 $("tab-missions").onclick = () => { view = "missions"; refreshMissions(); render(); };
+$("tab-files").onclick = () => { view = "files"; render(); };
 $("prompt").oninput = (e) => { e.target.style.height = "auto"; e.target.style.height = Math.min(e.target.scrollHeight, 160) + "px"; };
 $("prompt").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && matchMedia("(pointer: fine)").matches) { e.preventDefault(); $("send").click(); } };
 $("send").onclick = async () => {
