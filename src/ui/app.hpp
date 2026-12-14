@@ -1099,6 +1099,10 @@ private:
     std::map<int, std::string> remote_calls_;  // request id → what it asked for
     std::string remote_streamed_;
     Rid remote_stream_label_ = R_INVALID_ID;
+    // The running turn's work, as Chat's Work activity: one row per tool, its dot following it.
+    Rid remote_activity_ = R_INVALID_ID;
+    std::map<std::string, Rid> remote_activity_dots_;  // tool id → its status dot's slot
+    void remote_add_activity(const ClaudeEvent& event);
     bool remote_running_ = false;
     // Connecting happens off the interface thread; a dropped connection is retried with backoff.
     std::future<std::string> remote_connecting_;   // "" on success, else the error

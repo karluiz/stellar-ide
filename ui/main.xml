@@ -991,7 +991,7 @@
                                             <ComboBox Name="remote.harness" Items="Claude Code|Kimi Code|GitHub Copilot" Selected="0" Width="160" AccessibleName="Harness on the server" Slot.VAlign="Center"/>
                                             <ComboBox Name="remote.mode" Items="Build|Ask|Review" Selected="0" Width="110" AccessibleName="Run mode" Slot.VAlign="Center"/>
                                             <Spacer Slot.Fill="1"/>
-                                            <Button Name="remote.stop" Text="Stop" OnClicked="remote.stop" Visibility="Collapsed" Tooltip="Stop the agent on the server" Slot.VAlign="Center"/>
+                                            <Button Name="remote.stop" Text="Stop" Class="danger" OnClicked="remote.stop" Visibility="Collapsed" Tooltip="Stop the agent on the server" Slot.VAlign="Center"/>
                                             <Button Name="remote.send" Text="Send" Style="Primary" OnClicked="remote.send" Tooltip="Run this on the server" Slot.VAlign="Center"/>
                                         </HBox>
                                     </VBox>

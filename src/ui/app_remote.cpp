@@ -226,7 +226,47 @@ Rid App::remote_add_message(const std::string& role, const std::string& text, bo
     return body;
 }
 
+// A tool or a hand-off of the running turn: a row with a status dot, its name and what it works on;
+// its finish turns the dot to success or danger.
+void App::remote_add_activity(const ClaudeEvent& event) {
+    if (event.kind == EventKind::ToolFinished || event.kind == EventKind::SubagentFinished) {
+        const auto found = remote_activity_dots_.find(event.tool_id);
+        if (found == remote_activity_dots_.end() || !Rwidget_is_valid(found->second)) return;
+        const auto slot = found->second;
+        Rwidget_clear_children(slot);
+        Rwidget_add_child(slot, controls::status_dot(window_, event.is_error ? "failed" : "succeeded"));
+        return;
+    }
+    if (!event.tool_id.empty() && remote_activity_dots_.count(event.tool_id)) return;  // the same call filling in
+    if (!Rwidget_is_valid(remote_activity_)) {
+        remote_activity_ = Rwidget_add_child(id("remote.transcript"), Rwidget_create(R_WIDGET_VBOX));
+        Rpanel_set_spacing(remote_activity_, 2);
+        Rslot_set_padding(remote_activity_, 4, 0, 4, 0);
+        auto title = Rwidget_add_child(remote_activity_, Rlabel_create("WORK ACTIVITY"));
+        Rlabel_set_text_size(title, 10);
+        Rwidget_set_class(title, "section");
+    }
+    auto row = Rwidget_add_child(remote_activity_, Rwidget_create(R_WIDGET_HBOX));
+    Rpanel_set_spacing(row, 8);
+    auto slot = Rwidget_add_child(row, Rwidget_create(R_WIDGET_HBOX));
+    Rslot_set_valign(slot, R_VALIGN_CENTER);
+    Rwidget_add_child(slot, controls::status_dot(window_, "running"));
+    auto name = Rwidget_add_child(row, Rlabel_create((event.kind == EventKind::SubagentStarted ? "Handed to " + event.name : event.name).c_str()));
+    Rlabel_set_text_size(name, 12);
+    Rslot_set_valign(name, R_VALIGN_CENTER);
+    auto detail = Rwidget_add_child(row, Rlabel_create(event.detail.substr(0, 120).c_str()));
+    Rlabel_set_text_size(detail, 12);
+    Rlabel_set_ellipsis(detail, R_TRUE);
+    Rwidget_set_class(detail, "muted");
+    Rslot_set_fill(detail, 1);
+    Rslot_set_valign(detail, R_VALIGN_CENTER);
+    if (!event.tool_id.empty()) remote_activity_dots_[event.tool_id] = slot;
+    Rscroll_box_scroll_to_end(id("remote.transcript.scroll"));
+}
+
 void App::remote_render_thread(const json& thread) {
+    remote_activity_ = R_INVALID_ID;
+    remote_activity_dots_.clear();
     Rwidget_clear_children(id("remote.transcript"));
     remote_stream_label_ = R_INVALID_ID;
     remote_streamed_.clear();
@@ -296,6 +336,8 @@ void App::remote_send() {
                 {"mode", mode_key_at(Rcombo_box_get_selected(id("remote.mode")))}};
     if (!remote_thread_id_.empty()) params["thread_id"] = remote_thread_id_;
     remote_calls_[remote_client_.call("turn.start", params)] = "start";
+    remote_activity_ = R_INVALID_ID;
+    remote_activity_dots_.clear();
     remote_add_message("YOU", prompt, true);
     Rtext_editor_set_text(id("remote.prompt"), "");
     remote_running_ = true;
@@ -432,9 +474,12 @@ void App::pump_remote() {
             } else if (kind == "message") {
                 remote_streamed_.clear();
                 remote_stream_label_ = R_INVALID_ID;
-            } else if (kind == "tool" || kind == "subagent") {
-                const auto detail = message.params.value("detail", "");
-                Rlabel_set_text(id("remote.state"), (message.params.value("name", "Working") + (detail.empty() ? "" : " · " + detail)).c_str());
+            } else if (kind == "tool" || kind == "subagent" || kind == "tool_done" || kind == "subagent_done") {
+                const auto event = event_from_json(message.params);
+                remote_add_activity(event);
+                if (kind == "tool" || kind == "subagent") {
+                    Rlabel_set_text(id("remote.state"), (event.name.empty() ? std::string("Working") : event.name).c_str());
+                }
             } else if (kind == "thinking") {
                 Rlabel_set_text(id("remote.state"), "The agent is thinking…");
             }

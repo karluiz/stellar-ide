@@ -53,6 +53,16 @@ void link_tests() {
     expect(!stellar::tailnet_or_loopback("100.128.0.1") && !stellar::tailnet_or_loopback("192.168.1.5") &&
            !stellar::tailnet_or_loopback("8.8.8.8"), "an address outside the tailnet was accepted");
 
+    stellar::ClaudeEvent tool;
+    tool.kind = stellar::EventKind::ToolFinished;
+    tool.tool_id = "t1";
+    tool.name = "Read";
+    tool.is_error = true;
+    tool.input_tokens = 1200;
+    tool.has_usage = true;
+    const auto back = stellar::event_from_json(stellar::event_to_json(tool));
+    expect(back.kind == stellar::EventKind::ToolFinished && back.tool_id == "t1" && back.is_error && back.input_tokens == 1200 && back.has_usage,
+           "an agent event did not survive the protocol");
     expect(hex(stellar::ws::sha1("abc")) == "a9993e364706816aba3e25717850c26c9cd0d89d", "SHA-1 is wrong");
     expect(stellar::ws::accept_key("dGhlIHNhbXBsZSBub25jZQ==") == "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=", "the WebSocket accept key is wrong");
 }

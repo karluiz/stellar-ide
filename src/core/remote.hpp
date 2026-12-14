@@ -35,6 +35,11 @@
 //   mission.notify {title, text, error, key}   (a run needs approval, failed, or finished)
 namespace stellar {
 
+// An agent event as the protocol carries it (turn.event's params, beside thread_id): every field of
+// ClaudeEvent, so a client can drive the same views the desktop app drives from a local run.
+nlohmann::json event_to_json(const ClaudeEvent& event);
+ClaudeEvent event_from_json(const nlohmann::json& value);
+
 // A server this machine has paired with, or this machine's own share.
 struct RemoteServer {
     std::string name;   // what the server calls itself (its host name)

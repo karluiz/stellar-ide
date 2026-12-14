@@ -177,6 +177,39 @@ void on_interrupt(int) {
 
 } // namespace
 
+json event_to_json(const ClaudeEvent& event) {
+    return {{"kind", event_kind_key(event.kind)}, {"session_id", event.session_id}, {"message_id", event.message_id},
+            {"parent_tool_id", event.parent_tool_id}, {"tool_id", event.tool_id}, {"name", event.name}, {"text", event.text},
+            {"detail", event.detail}, {"is_error", event.is_error}, {"cost_usd", event.cost_usd},
+            {"input_tokens", event.input_tokens}, {"output_tokens", event.output_tokens}, {"cache_tokens", event.cache_tokens},
+            {"has_usage", event.has_usage}};
+}
+
+ClaudeEvent event_from_json(const json& value) {
+    static const std::pair<const char*, EventKind> kinds[] = {
+        {"session", EventKind::SessionStarted}, {"thinking", EventKind::ThoughtDelta}, {"delta", EventKind::AssistantDelta},
+        {"message", EventKind::AssistantMessage}, {"tool", EventKind::ToolStarted}, {"tool_done", EventKind::ToolFinished},
+        {"subagent", EventKind::SubagentStarted}, {"subagent_done", EventKind::SubagentFinished},
+        {"finished", EventKind::RunFinished}, {"error", EventKind::Error}};
+    ClaudeEvent event;
+    const auto kind = value.value("kind", "error");
+    for (const auto& [key, mapped] : kinds) if (kind == key) event.kind = mapped;
+    event.session_id = value.value("session_id", "");
+    event.message_id = value.value("message_id", "");
+    event.parent_tool_id = value.value("parent_tool_id", "");
+    event.tool_id = value.value("tool_id", "");
+    event.name = value.value("name", "");
+    event.text = value.value("text", "");
+    event.detail = value.value("detail", "");
+    event.is_error = value.value("is_error", false);
+    event.cost_usd = value.value("cost_usd", -1.0);
+    event.input_tokens = value.value("input_tokens", std::uint64_t{0});
+    event.output_tokens = value.value("output_tokens", std::uint64_t{0});
+    event.cache_tokens = value.value("cache_tokens", std::uint64_t{0});
+    event.has_usage = value.value("has_usage", false);
+    return event;
+}
+
 std::string pairing_link(const RemoteServer& server) {
     const bool ipv6 = server.host.find(':') != std::string::npos;
     return "stellar://" + (ipv6 ? "[" + server.host + "]" : server.host) + ":" + std::to_string(server.port) +
@@ -703,10 +736,9 @@ struct Server::Impl {
                 broadcast("turn.ended", {{"thread_id", event.thread_id}});
             } else {
                 const auto& agent = event.event;
-                broadcast("turn.event", {{"thread_id", event.thread_id}, {"kind", event_kind_key(agent.kind)}, {"text", agent.text},
-                                         {"name", agent.name}, {"detail", agent.detail}, {"tool_id", agent.tool_id},
-                                         {"parent_tool_id", agent.parent_tool_id}, {"is_error", agent.is_error},
-                                         {"cost_usd", agent.cost_usd}});
+                auto params = event_to_json(agent);
+                params["thread_id"] = event.thread_id;
+                broadcast("turn.event", params);
             }
         }
     }
