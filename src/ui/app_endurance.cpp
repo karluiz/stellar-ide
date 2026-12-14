@@ -315,6 +315,8 @@ void App::rebuild_endurance_graph() {
     endurance_graph_workflow_ = workflow->path.generic_string();
     Rnode_graph_clear(graph);
     endurance_nodes_.clear();
+    endurance_node_labels_.clear();
+    endurance_label_zoom_ = 0.0f;
     endurance_inputs_.clear();
     endurance_outputs_.clear();
     endurance_legs_.clear();
@@ -341,6 +343,9 @@ void App::rebuild_endurance_graph() {
         auto status = Rwidget_add_child(content, Rlabel_create("Ahead"));
         Rlabel_set_text_size(status, 12);
         Rwidget_set_class(status, "data");
+        endurance_node_labels_.push_back({name, 14.0f});
+        endurance_node_labels_.push_back({context, 12.0f});
+        endurance_node_labels_.push_back({status, 12.0f});
         // The cargo chip: what this waypoint brought back ("report", "3 files"), hidden until then.
         auto chip = Rwidget_add_child(content, Rwidget_create(R_WIDGET_BORDER));
         Rborder_set_corner_radius(chip, 9.0f, 9.0f, 9.0f, 9.0f);
@@ -395,6 +400,18 @@ void App::rebuild_endurance_graph() {
     }
     refresh_endurance_node_states();
     endurance_loading_ = false;
+}
+
+// Called every frame: when the flight plan's zoom changes, its labels are resized so that, zoomed
+// out to frame the plan, they still read at their size on screen (never below 14 and 12).
+void App::sync_endurance_label_scale() {
+    if (endurance_node_labels_.empty()) return;
+    float x = 0.0f, y = 0.0f, zoom = 1.0f;
+    Rnode_graph_get_view(id("endurance.graph"), &x, &y, &zoom);
+    if (zoom <= 0.0f || std::abs(zoom - endurance_label_zoom_) < 0.01f) return;
+    endurance_label_zoom_ = zoom;
+    const float grow = zoom < 1.0f ? 1.0f / zoom : 1.0f;
+    for (const auto& [label, size] : endurance_node_labels_) if (Rwidget_is_valid(label)) Rlabel_set_text_size(label, std::round(size * grow));
 }
 
 void App::fit_endurance_graph() {

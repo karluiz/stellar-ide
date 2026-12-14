@@ -147,8 +147,7 @@ void App::open_remote_view() {
     refresh_remote_servers();
     // The composer's pickers read as the desktop composer's chips: text and a chevron on the
     // composer itself, no box. The send arrow takes the ink that sits on the accent.
-    float clear[4] = {0, 0, 0, 0}, ink[4];
-    for (const char* picker : {"remote.harness", "remote.mode"}) Rwidget_set_color(id(picker), R_COLOR_CONTROL, clear[0], clear[1], clear[2], clear[3]);
+    float ink[4];
     remote_send_ready_ = true;  // re-evaluated by pump_remote on the next frame
     (void)ink;
 }
@@ -331,15 +330,27 @@ void App::remote_render_thread(const json& thread) {
             auto box = Rwidget_add_child(id("remote.transcript"), Rwidget_create(R_WIDGET_VBOX));
             Rpanel_set_spacing(box, 4);
             Rslot_set_padding(box, 4, 0, 4, 0);
-            if (const auto note = close.value("team_note", ""); !note.empty()) {
-                auto label = Rwidget_add_child(box, Rlabel_create(("For the team: " + note).c_str()));
-                Rlabel_set_text_size(label, 14);
-                Rlabel_set_wrap(label, R_TRUE);
-                Rwidget_set_class(label, "muted");
-            }
+            // The figures, then the agent's note for the team folded under "Crew log", as Chat folds it.
             auto figures = Rwidget_add_child(box, Rlabel_create(close.value("summary", "").c_str()));
             Rlabel_set_text_size(figures, 12);
             Rwidget_set_class(figures, "muted");
+            if (const auto note = close.value("team_note", ""); !note.empty()) {
+                auto toggle = Rwidget_add_child(box, controls::button("Crew log", controls::Button::Inline));
+                Rbutton_set_style(toggle, R_BUTTON_FLAT);
+                Rslot_set_halign(toggle, R_HALIGN_LEFT);
+                Rslot_set_padding(toggle, -8, 0, 0, 0);  // the text lines up with the figures
+                Rwidget_set_tooltip(toggle, "What was asked, where, and what was done, for teammates who were not watching");
+                auto label = Rwidget_add_child(box, Rlabel_create(note.c_str()));
+                Rlabel_set_text_size(label, 14);
+                Rlabel_set_wrap(label, R_TRUE);
+                Rwidget_set_class(label, "muted");
+                Rwidget_set_visibility(label, R_COLLAPSED);
+                Rwidget_set_user_handle(toggle, reinterpret_cast<void*>(static_cast<std::uintptr_t>(label)));
+                Rbutton_set_clicked_callback(toggle, [](Rid button, void*) {
+                    const auto note_label = static_cast<Rid>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button)));
+                    Rwidget_set_visibility(note_label, Rwidget_get_visibility(note_label) == R_VISIBLE ? R_COLLAPSED : R_VISIBLE);
+                }, nullptr);
+            }
             continue;
         }
         remote_add_message(message.value("role", ""), message.value("text", ""), message.value("user", false));

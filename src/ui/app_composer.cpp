@@ -21,13 +21,14 @@ struct ComposerPlace {
     const char* agent;
 };
 
-constexpr std::array<ComposerPlace, 6> kComposers{{
+constexpr std::array<ComposerPlace, 7> kComposers{{
     {"composer", "composer.shell", "recall.open", "lead.agent"},
     {"tesseract.composer", "tesseract.composer.shell", "tesseract.recall", "tesseract.agent"},
     {"compare.prompt", "compare.shell", "compare.recall", ""},
     {"endurance.input", "endurance.composer.shell", "endurance.recall", ""},
     {"mission.title", "mission.shell", "mission.recall", "mission.agent"},
     {"endurance.step.prompt", "endurance.step.shell", "", ""},
+    {"remote.prompt", "remote.shell", "remote.recall", ""},
 }};
 
 std::string clock_of(std::int64_t seconds) {
@@ -74,7 +75,7 @@ int App::visible_composer() const {
         case 5: return 1;
         case 6: return 2;
         case 2: return 3;
-        case 3: return active_view(id("more.tabs")) == 3 ? 4 : 0;
+        case 3: return active_view(id("more.tabs")) == 3 ? 4 : active_view(id("more.tabs")) == kRemoteView ? 6 : 0;
         default: return 0;
     }
 }
@@ -145,6 +146,8 @@ void App::setup_composers() {
     bind_chip("endurance.step.agent.chip", "endurance.step.agent", "endurance.step.changed", "");
     bind_chip("endurance.step.harness.chip", "endurance.step.harness", "endurance.step.changed", "");
     bind_chip("mission.repo.chip", "mission.repo", "", "in");
+    bind_chip("remote.harness.chip", "remote.harness", "", "");
+    bind_chip("remote.mode.chip", "remote.mode", "", "");
     mirror_chip("tesseract.agent", lead_agent_label_);
     mirror_chip("tesseract.setup", run_setup_summary_);
     mirror_chip("mission.agent", lead_agent_label_);
@@ -195,6 +198,7 @@ void App::submit_place(int composer) {
             if (endurance_.busy()) stop_endurance_run();
             else start_endurance_run();
             break;
+        case 6: remote_send(); break;
         case 4:
             if (written(Rtext_editor_get_text(id("mission.title")))) create_mission();
             else set_status("Describe the isolated task first");

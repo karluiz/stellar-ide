@@ -6691,6 +6691,7 @@ void App::handle_wiki_event(const ClaudeEvent& event) {
 }
 
 void App::pump() {
+    sync_endurance_label_scale();
     platform::run_deferred_accessibility_actions();
     pump_remote();
     // Resizing the window can fold or unfold the tab strip.
@@ -7692,13 +7693,20 @@ void App::refresh_workspace_tabs() {
         auto* background = active || collapsed ? nullptr : detached_run(root);
         auto tooltip = collapsed && count > 1 ? std::string("Switch workspace") : root.string();
         auto accessible = "Workspace " + label(root, 64);
+        // One pill per workspace: the tab and its close icon inside the same rounded shape.
+        const auto pill = Rwidget_add_child(strip, Rwidget_create(R_WIDGET_BORDER));
+        Rborder_set_corner_radius(pill, 7.0f, 7.0f, 7.0f, 7.0f);
+        Rborder_set_padding(pill, 0.0f, 0.0f, 0.0f, 0.0f);
+        Rslot_set_valign(pill, R_VALIGN_CENTER);
+        const auto pill_row = Rwidget_add_child(pill, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(pill_row, 0);
         Rid tab = R_INVALID_ID;
         if (!background) {
-            tab = Rwidget_add_child(strip, Rbutton_create(text.c_str()));
+            tab = Rwidget_add_child(pill_row, Rbutton_create(text.c_str()));
         } else {
             // Status reads by shape as well as colour: a dot with a running clock while working,
             // a dot alone when the result waits for review, an exclamation mark after a failure.
-            tab = Rwidget_add_child(strip, Rwidget_create(R_WIDGET_BUTTON));
+            tab = Rwidget_add_child(pill_row, Rwidget_create(R_WIDGET_BUTTON));
             const auto row = Rwidget_add_child(tab, Rwidget_create(R_WIDGET_HBOX));
             Rpanel_set_spacing(row, 8);
             Rwidget_set_hit_testable(row, R_FALSE);
@@ -7736,6 +7744,13 @@ void App::refresh_workspace_tabs() {
         }
         Rbutton_set_style(tab, active ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
         if (!active) Rwidget_set_class(tab, "header-action");
+        if (active) {
+            // The pill wears the active tab's fill, so its close icon sits inside the same shape.
+            float fill[4];
+            Rwidget_get_color(tab, R_COLOR_CONTROL, &fill[0], &fill[1], &fill[2], &fill[3]);
+            Rborder_set_background(pill, fill[0], fill[1], fill[2], fill[3]);
+            Rwidget_set_color(tab, R_COLOR_CONTROL, 0.0f, 0.0f, 0.0f, 0.0f);
+        }
         Rwidget_set_size(tab, -1.0f, 28.0f);
         Rslot_set_valign(tab, R_VALIGN_CENTER);
         Rwidget_set_tooltip(tab, tooltip.c_str());
@@ -7747,10 +7762,10 @@ void App::refresh_workspace_tabs() {
             else app.activate_workspace_tab(static_cast<int>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button))));
         }, this);
         if (count < 2 || collapsed) continue;
-        const auto close_holder = Rwidget_add_child(strip, controls::icon_button(icon_texture("close"), "Close", controls::Button::Glyph));
+        const auto close_holder = Rwidget_add_child(pill_row, controls::icon_button(icon_texture("close"), "Close", controls::Button::Glyph));
         Rwidget_set_opacity(close_holder, active ? 1.0f : 0.62f);
         Rslot_set_valign(close_holder, R_VALIGN_CENTER);
-        Rslot_set_padding(close_holder, -4, 0, 8, 0);  // close to its own tab, apart from the next one
+        Rslot_set_padding(close_holder, -6, 0, 4, 0);  // inside its tab's pill, after the name
         const auto close = Rwidget_get_child(close_holder, 0);
         Rwidget_set_class(close, "header-action");
         Rwidget_set_tooltip(close, active ? "Close this workspace tab (Ctrl+Shift+W)" : "Close this workspace tab");
@@ -10431,6 +10446,8 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "endurance.run") app.submit_place(3);
     else if (name == "endurance.view") {
         if (app.active_view(sender) == 2) app.refresh_endurance_runs();
+        // The flight plan's tools belong to its tab.
+        Rwidget_set_visibility(app.id("endurance.graph.tools"), app.active_view(sender) == 0 ? R_VISIBLE : R_COLLAPSED);
         app.rebuild_endurance_graph();
     }
     else if (name == "endurance.recurrence.toggle") app.toggle_endurance_recurrence();

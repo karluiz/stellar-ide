@@ -33,7 +33,7 @@
             </Overlay>
             <Label Text="STELLAR" TextSize="14" Slot.Padding="4,0,16,0" Slot.VAlign="Center"/>
             <!-- One tab per open workspace, built by App::refresh_workspace_tabs. -->
-            <HBox Name="workspace.tabs" Spacing="4" Slot.VAlign="Center"/>
+            <HBox Name="workspace.tabs" Spacing="8" Slot.VAlign="Center"/>
             <Overlay Width="32" Height="28" Slot.VAlign="Center">
                 <Button Name="workspace.add" Text="" Width="32" Height="28" Style="Flat" Class="header-action" OnClicked="workspace.menu" Tooltip="Open another workspace (Ctrl+T)" AccessibleName="Open another workspace"/>
                 <Image Source="icons/plus.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
@@ -376,14 +376,10 @@
                                 <Label Name="endurance.schedule.summary" Text="Turn on Scheduled and save to launch this mission automatically." Class="muted" TextSize="12" Wrap="true"/>
                             </VBox>
                         </Border>
-                        <TabView Name="endurance.views" Slot.Padding="16,0,16,0" Class="tabs" Slot.Fill="1" OnChanged="endurance.view">
-                            <VBox Slot.Title="Flight plan">
-                                <HBox Slot.Padding="0,12,0,12" Spacing="8">
-                                    <Button Text="Add step" OnClicked="endurance.step.add"/>
-                                    <Button Text="Fit" Style="Flat" OnClicked="endurance.graph.fit"/>
-                                    <Button Text="Auto layout" Style="Flat" OnClicked="endurance.graph.layout"/>
-                                    <Label Name="endurance.summary" Text="5 steps · 2 agents · 1 write step" Class="muted" TextSize="12" Slot.HAlign="Right" Slot.VAlign="Center"/>
-                                </HBox>
+                        <!-- The flight plan's tools sit at the right end of the tab strip, one row instead of two. -->
+                        <Overlay Slot.Padding="16,0,16,0" Slot.Fill="1">
+                        <TabView Name="endurance.views" Class="tabs" OnChanged="endurance.view">
+                            <VBox Slot.Title="Flight plan" Slot.Padding="0,12,0,0">
                                 <NodeGraph Name="endurance.graph" Slot.Fill="1" MinHeight="320" Metric.CornerRadius="14" ReadOnly="false" AccessibleName="Mission flight plan" AccessibleDescription="Agent and approval steps. Select a node to edit it; drag output to input to add dependencies. Delete removes the selected step."/>
                                 <VBox Name="endurance.clock" Spacing="8" Slot.Padding="0,10,0,0" Visibility="Collapsed">
                                     <HBox>
@@ -455,6 +451,13 @@
                                 </HBox>
                             </VBox>
                         </TabView>
+                        <HBox Name="endurance.graph.tools" Spacing="8" Height="40" Slot.HAlign="Right" Slot.VAlign="Top">
+                            <Label Name="endurance.summary" Text="5 steps · 2 agents · 1 write step" Class="muted" TextSize="12" Slot.VAlign="Center" Slot.Padding="0,0,8,0"/>
+                            <Button Text="Fit" Style="Flat" OnClicked="endurance.graph.fit" Slot.VAlign="Center"/>
+                            <Button Text="Auto layout" Style="Flat" OnClicked="endurance.graph.layout" Slot.VAlign="Center"/>
+                            <Button Text="Add step" OnClicked="endurance.step.add" Slot.VAlign="Center"/>
+                        </HBox>
+                        </Overlay>
                     </VBox>
                     <Switcher Name="more.tabs" Slot.Title="More" Slot.Fill="1">
                     <VBox Class="workspace" Slot.Title="Definitions">
@@ -999,7 +1002,7 @@
                             <Switcher Name="remote.pages" Slot.Fill="1">
                             <VBox Spacing="8">
                                 <HBox Spacing="8">
-                                    <Label Class="title" Name="remote.thread.title" Text="New chat" TextSize="16" Slot.Fill="1" Slot.VAlign="Center"/>
+                                    <Label Class="title" Name="remote.thread.title" Text="New chat" TextSize="16" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
                                     <Button Name="remote.archive" Text="Archive" Style="Flat" Height="28" OnClicked="remote.archive" Visibility="Collapsed" Tooltip="Archive this chat on the server" Slot.VAlign="Center"/>
                                 </HBox>
                                 <ScrollBox Name="remote.transcript.scroll" Slot.Fill="1" KeyboardScroll="true" AccessibleName="Remote conversation">
@@ -1010,10 +1013,17 @@
                                     <VBox Spacing="4">
                                         <TextEditor Name="remote.prompt" Class="composer-input" Height="60" Wrap="true" AutoPairs="false" Placeholder="Ask the agent on the server" AccessibleName="Remote prompt"/>
                                         <HBox Spacing="8">
-                                            <ComboBox Name="remote.harness" Metric.BorderWidth="0" Items="Claude Code|Kimi Code|GitHub Copilot" Selected="0" Width="144" AccessibleName="Harness on the server" Slot.VAlign="Center"/>
-                                            <ComboBox Name="remote.mode" Metric.BorderWidth="0" Items="Build|Ask|Review" Selected="0" Width="96" AccessibleName="Run mode" Slot.VAlign="Center"/>
+                                            <!-- Chips, as in every composer: each says its choice and opens the chip picker over a hidden list. -->
+                                            <ComboBox Name="remote.harness" Items="Claude Code|Kimi Code|GitHub Copilot" Selected="0" Visibility="Collapsed" AccessibleName="Harness on the server"/>
+                                            <ComboBox Name="remote.mode" Items="Build|Ask|Review" Selected="0" Visibility="Collapsed" AccessibleName="Run mode"/>
+                                            <Button Name="remote.harness.chip" Text="" Height="32" Style="Flat" Class="header-action" Tooltip="The agent that runs this on the server" AccessibleName="Harness on the server" Slot.VAlign="Center"/>
+                                            <Button Name="remote.mode.chip" Text="" Height="32" Style="Flat" Class="header-action" Tooltip="Build changes files; Ask and Review only read" AccessibleName="Run mode" Slot.VAlign="Center"/>
                                             <Spacer Slot.Fill="1"/>
                                             <Button Name="remote.stop" Text="Stop" Class="danger" OnClicked="remote.stop" Visibility="Collapsed" Tooltip="Stop the agent on the server" Slot.VAlign="Center"/>
+                                            <Overlay Width="32" Height="32" Slot.VAlign="Center" Slot.Padding="0,0,4,0">
+                                                <Button Name="remote.recall" Text="" Width="32" Height="32" Style="Flat" OnClicked="recall.open" Tooltip="Recall saved prompts (Ctrl+R)" AccessibleName="Recall saved prompts"/>
+                                                <Image Source="icons/recall.png" Width="17" Height="17" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                            </Overlay>
                                             <!-- The same round send as every composer (run.send). -->
                                             <Overlay Width="32" Height="32" Slot.VAlign="Center">
                                                 <Button Name="remote.send" Text="" Width="32" Height="32" Class="send-button" OnClicked="remote.send" Tooltip="Run this on the server (Enter)" AccessibleName="Send to the agent on the server"/>

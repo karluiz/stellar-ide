@@ -171,6 +171,11 @@ private:
     void discard_compare();
     std::vector<EnduranceWorkflow> endurance_workflows_;
     std::map<std::string, int> endurance_nodes_;
+    // A waypoint's labels and their size on screen: the canvas zooms out to frame the plan, and the
+    // labels grow by as much so they still read at 14 and 12 (see sync_endurance_label_scale).
+    std::vector<std::pair<Rid, float>> endurance_node_labels_;
+    float endurance_label_zoom_ = 0.0f;
+    void sync_endurance_label_scale();
     std::map<std::string, int> endurance_inputs_;
     std::map<std::string, int> endurance_outputs_;
     std::vector<std::string> endurance_run_rows_;
