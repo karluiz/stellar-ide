@@ -1282,35 +1282,34 @@
                             <Label Name="compare.footer" Text="" Class="muted" TextSize="12" Wrap="true" Slot.Padding="4,0,4,0"/>
                             </VBox>
                         </HBox>
-                        <!-- Before a run: what will happen, instead of two empty boxes. -->
-                        <VBox Name="compare.intro" Slot.Padding="16,0,16,16" Spacing="16">
-                        <HBox Spacing="16">
+                        <!-- Before a run: the two sides it will fill, side by side, as the run will show them. -->
+                        <VBox Name="compare.intro" Slot.Padding="16,0,16,16" Spacing="16" Slot.Fill="1">
+                        <HBox Spacing="16" Slot.Fill="1">
                             <Border Class="activity" Padding="16" BorderWidth="1" CornerRadius="14" Slot.Fill="1">
-                                <HBox Spacing="12">
-                                    <Image Name="compare.intro.new-chat" Source="icons/new-chat.png" Width="20" Height="20" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Top"/>
-                                    <VBox Spacing="4" Slot.Fill="1">
-                                        <Label Text="One brief" TextSize="14"/>
-                                        <Label Text="Write the task once. Both agents get the same words." Class="muted" TextSize="12" Wrap="true"/>
-                                    </VBox>
-                                </HBox>
+                                <VBox Spacing="12">
+                                    <HBox Spacing="8">
+                                        <Border Name="compare.intro.a.badge" Width="26" Height="26" Padding="0" BorderWidth="0" CornerRadius="8" Slot.VAlign="Center">
+                                            <Label Name="compare.intro.a.letter" Text="A" TextSize="14" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                        </Border>
+                                        <Label Text="Side A" Class="title" TextSize="14" Slot.VAlign="Center"/>
+                                    </HBox>
+                                    <Spacer Slot.Fill="1"/>
+                                    <Label Text="Its answer and its diff land here, from its own worktree." Class="muted" TextSize="14" Wrap="true" TextAlign="Center" Slot.HAlign="Center"/>
+                                    <Spacer Slot.Fill="1"/>
+                                </VBox>
                             </Border>
                             <Border Class="activity" Padding="16" BorderWidth="1" CornerRadius="14" Slot.Fill="1">
-                                <HBox Spacing="12">
-                                    <Image Name="compare.intro.nav-worktrees" Source="icons/nav-worktrees.png" Width="20" Height="20" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Top"/>
-                                    <VBox Spacing="4" Slot.Fill="1">
-                                        <Label Text="Two worktrees" TextSize="14"/>
-                                        <Label Text="Each works on its own copy from the same commit, side by side." Class="muted" TextSize="12" Wrap="true"/>
-                                    </VBox>
-                                </HBox>
-                            </Border>
-                            <Border Class="activity" Padding="16" BorderWidth="1" CornerRadius="14" Slot.Fill="1">
-                                <HBox Spacing="12">
-                                    <Image Name="compare.intro.nav-review" Source="icons/nav-review.png" Width="20" Height="20" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Top"/>
-                                    <VBox Spacing="4" Slot.Fill="1">
-                                        <Label Text="Keep one" TextSize="14"/>
-                                        <Label Text="Read both answers and diffs, then keep the better side. The other is discarded." Class="muted" TextSize="12" Wrap="true"/>
-                                    </VBox>
-                                </HBox>
+                                <VBox Spacing="12">
+                                    <HBox Spacing="8">
+                                        <Border Name="compare.intro.b.badge" Width="26" Height="26" Padding="0" BorderWidth="0" CornerRadius="8" Slot.VAlign="Center">
+                                            <Label Name="compare.intro.b.letter" Text="B" TextSize="14" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                        </Border>
+                                        <Label Text="Side B" Class="title" TextSize="14" Slot.VAlign="Center"/>
+                                    </HBox>
+                                    <Spacer Slot.Fill="1"/>
+                                    <Label Text="The same task, in a second worktree from the same commit. Keep the better side." Class="muted" TextSize="14" Wrap="true" TextAlign="Center" Slot.HAlign="Center"/>
+                                    <Spacer Slot.Fill="1"/>
+                                </VBox>
                             </Border>
                         </HBox>
                         <VBox Name="compare.history.block" Spacing="2" Visibility="Collapsed" Slot.Padding="0,10,0,0">

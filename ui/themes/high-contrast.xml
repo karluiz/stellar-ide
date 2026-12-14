@@ -9,7 +9,7 @@
         Success="#7CFF7C" Warning="#FFFF00" Danger="#FF7A7A" Link="#75E6FF" Code="#111111"/>
     <Metrics FontSize="14" ControlHeight="32" RowHeight="36" SplitterSize="3" PaddingX="11" PaddingY="5" Spacing="8"/>
     <Syntax Comment="#CFCFCF" String="#7CFF7C" Number="#FFFF00" Keyword="#FFFF00" Type="#75E6FF" Function="#FFFFFF" Heading="#FFFF00" Strong="#FFFFFF" Link="#75E6FF"/>
-    <!-- Buttons share the 30px ControlHeight of every input and combo box. Default is the secondary action (control fill and border), Primary the one main
+    <!-- Buttons share the 32px ControlHeight of every input and combo box. Default is the secondary action (a raised fill, no outline), Primary the one main
          action of a view, Flat only toolbars and icons. "danger" marks destructive actions with the Danger colour. -->
     <!-- The Files tree sits directly on the workspace surface, with compact rows like a code editor explorer. -->
     <Style Widget="TreeView" Class="file-tree" Input="#00000000" Border="#00000000" ControlBorder="#00000000" Focus="#00000000" RowHeight="26" Indent="14"/>

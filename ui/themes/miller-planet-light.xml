@@ -21,7 +21,7 @@
     <Style Widget="FileBrowser" Track="#00000000" Handle="#98A6A8" HandleHovered="#0B798C"/>
     <!-- Navigation lists sit directly on the sidebar: only rows carry a fill. An unfocused selection is mixed with this fill, so it is a transparent cyan: the row fades but stays bluer and stronger than a hovered one. -->
     <Style Widget="ListView" Class="nav-list" Input="#B0D8E000"/>
-    <!-- Buttons share the 30px ControlHeight of every input and combo box. Default is the secondary action (control fill and border), Primary the one main
+    <!-- Buttons share the 32px ControlHeight of every input and combo box. Default is the secondary action (a raised fill, no outline), Primary the one main
          action of a view, Flat only toolbars and icons. "danger" marks destructive actions with the Danger colour. -->
     <!-- The Files tree sits directly on the workspace surface, with compact rows like a code editor explorer. -->
     <Style Widget="TreeView" Class="file-tree" Input="#F5F7F700" Border="#00000000" ControlBorder="#00000000" Focus="#00000000" RowHeight="26" Indent="14"/>

@@ -94,7 +94,7 @@ void App::open_compare() {
     refresh_compare();
     // Without a repository the view has one thing to do; start on it.
     Rwidget_focus(id(repositories_.empty() ? "compare.nogit.init" : "compare.prompt"));
-    if (!repositories_.empty()) set_status("Compare · one task, two agents, two worktrees");
+    if (!repositories_.empty()) set_status("");  // idle: the status bar stays quiet (the panes say what will happen)
 }
 
 void App::refresh_compare_history() {
@@ -235,9 +235,9 @@ void App::refresh_compare() {
             Rborder_set_background(id((std::string("compare.") + side + ".badge").c_str()), selection[0], selection[1], selection[2], selection[3]);
             Rlabel_set_color(id((std::string("compare.") + side + ".badge.letter").c_str()), accent[0], accent[1], accent[2], accent[3]);
         }
-        for (const char* name : {"compare.intro.new-chat", "compare.intro.nav-worktrees", "compare.intro.nav-review"}) {
-            Rimage_set_tint_text(id(name), R_FALSE);
-            Rimage_set_tint_color(id(name), accent[0], accent[1], accent[2], accent[3]);
+        for (const char* side : {"a", "b"}) {
+            Rborder_set_background(id((std::string("compare.intro.") + side + ".badge").c_str()), selection[0], selection[1], selection[2], selection[3]);
+            Rlabel_set_color(id((std::string("compare.intro.") + side + ".letter").c_str()), accent[0], accent[1], accent[2], accent[3]);
         }
     }
     if (!run || run->id != compare_shown_id_) {
