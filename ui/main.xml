@@ -577,10 +577,10 @@
                                         <HBox Spacing="16">
                                             <VBox Slot.Fill="1" Spacing="4">
                                                 <Label Text="Agent harness"/>
-                                                <Label Text="The coding agent that runs your tasks: Claude Code or Kimi Code." Class="muted" TextSize="11" Wrap="true"/>
+                                                <Label Text="The coding agent that runs your tasks: Claude Code, Kimi Code or GitHub Copilot." Class="muted" TextSize="11" Wrap="true"/>
                                             </VBox>
                                             <Overlay Width="170" Slot.VAlign="Center">
-                                                <ComboBox Name="settings.harness" Items="Claude Code|Kimi Code" Selected="0" Metric.PaddingX="30" OnChanged="settings.harness.changed" AccessibleName="Agent harness"/>
+                                                <ComboBox Name="settings.harness" Items="Claude Code|Kimi Code|GitHub Copilot" Selected="0" Metric.PaddingX="30" OnChanged="settings.harness.changed" AccessibleName="Agent harness"/>
                                                 <Image Name="settings.harness.mark" Width="14" Height="14" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Left" Slot.VAlign="Center" Slot.Padding="10,0,0,0"/>
                                             </Overlay>
                                         </HBox>
@@ -1263,7 +1263,7 @@
                                 <Label Text="Agent" Class="muted" TextSize="10" Slot.Padding="0,8,0,0"/>
                                 <ComboBox Name="endurance.step.agent" OnChanged="endurance.step.changed" AccessibleName="Step agent"/>
                                 <Label Text="Harness" Class="muted" TextSize="10" Slot.Padding="0,8,0,0"/>
-                                <ComboBox Name="endurance.step.harness" Items="Inherit|Claude Code|Kimi Code" Selected="0" OnChanged="endurance.step.changed" AccessibleName="Step harness"/>
+                                <ComboBox Name="endurance.step.harness" Items="Inherit|Claude Code|Kimi Code|GitHub Copilot" Selected="0" OnChanged="endurance.step.changed" AccessibleName="Step harness"/>
                                 <Label Text="Mode" Class="muted" TextSize="10" Slot.Padding="0,8,0,0"/>
                                 <ComboBox Name="endurance.step.mode" Items="Build|Ask|Review" Selected="1" OnChanged="endurance.step.changed" AccessibleName="Step mode"/>
                                 <Label Text="Isolation" Class="muted" TextSize="10" Slot.Padding="0,8,0,0"/>
@@ -1363,7 +1363,7 @@
             <HBox Spacing="12">
                 <Label Text="Harness" Class="muted" TextSize="12" MinWidth="58" Slot.VAlign="Center"/>
                 <Overlay Slot.Fill="1">
-                    <ComboBox Name="harness" Items="Claude Code|Kimi Code" Selected="0" Metric.PaddingX="30" OnChanged="harness.changed" Tooltip="The coding agent that runs your tasks: Claude Code or Kimi Code. Used for new lead sessions." AccessibleName="Harness"/>
+                    <ComboBox Name="harness" Items="Claude Code|Kimi Code|GitHub Copilot" Selected="0" Metric.PaddingX="30" OnChanged="harness.changed" Tooltip="The coding agent that runs your tasks: Claude Code, Kimi Code or GitHub Copilot. Used for new lead sessions." AccessibleName="Harness"/>
                     <!-- The harness's own mark (ui/icons/third-party), before its name. -->
                     <Image Name="harness.mark" Width="14" Height="14" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Left" Slot.VAlign="Center" Slot.Padding="10,0,0,0"/>
                 </Overlay>

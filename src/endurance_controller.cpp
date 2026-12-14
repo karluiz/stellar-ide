@@ -83,7 +83,7 @@ RunOptions EnduranceController::options(const EnduranceStep& step, const Enduran
         if (const auto* mission = missions_.find(active_run_->worktree_mission_id)) options.working_directory = mission->worktree;
     }
     const auto harness_name = step.harness.empty() ? active_run_->snapshot.default_harness : step.harness;
-    options.harness = harness_name == "claude" ? Harness::ClaudeCode : Harness::KimiCode;
+    options.harness = harness_from_key(harness_name, Harness::KimiCode);
     options.agent = step.agent;
     options.agent_file = workspace_.agents_root() / (step.agent + ".md");
     options.knowledge_binary = knowledge_binary_;
@@ -92,6 +92,8 @@ RunOptions EnduranceController::options(const EnduranceStep& step, const Enduran
     if (options.harness == Harness::ClaudeCode) {
         options.model = step.model.empty() ? preferences_.claude_model : step.model;
         options.effort = step.effort.empty() ? preferences_.claude_effort : step.effort;
+    } else if (options.harness == Harness::Copilot) {
+        options.model = step.model;  // (Copilot's own default unless the step names one)
     } else {
         options.model = step.model.empty() ? preferences_.kimi_model : step.model;
         options.effort = step.effort.empty() ? preferences_.kimi_effort : step.effort;

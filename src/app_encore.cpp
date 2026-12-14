@@ -659,7 +659,7 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
         std::string who;
         if (place.shown() == current_thread_id_) who = (lead_agent_.empty() ? std::string("orchestrator") : lead_agent_) + " · " + harness_name();
         else if (const auto* saved = thread_store_.find(place.shown())) {
-            who = (saved->agent.empty() ? std::string("orchestrator") : saved->agent) + " · " + (saved->harness == Harness::KimiCode ? "Kimi Code" : "Claude Code");
+            who = (saved->agent.empty() ? std::string("orchestrator") : saved->agent) + " · " + harness_label(saved->harness);
         }
         if (!who.empty()) {
             const auto agent = Rwidget_add_child(tabs, Rlabel_create(who.c_str()));
@@ -779,11 +779,11 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
             messages.push_back(std::move(message));
         }
         if (!run->agent.empty()) agent = run->agent;
-        harness = run->harness == Harness::KimiCode ? "Kimi Code" : "Claude Code";
+        harness = harness_label(run->harness);
     } else if (const auto* saved = thread_store_.find(thread)) {
         messages = saved->messages;
         if (!saved->agent.empty()) agent = saved->agent;
-        harness = saved->harness == Harness::KimiCode ? "Kimi Code" : "Claude Code";
+        harness = harness_label(saved->harness);
     }
     // Cards as add_message draws them, and each run's close as render_run_close draws it.
     std::string previous_role;

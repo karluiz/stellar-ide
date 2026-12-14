@@ -17,6 +17,7 @@ struct WorkspaceProfile {
     std::string claude_effort;
     std::string kimi_model;
     std::string kimi_effort;
+    std::string copilot_model;
     bool left_sidebar = true;
     bool right_sidebar = false;
     bool vector_recall = true;

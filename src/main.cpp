@@ -128,6 +128,7 @@ int main(int argc, char** argv) {
         else if (argument == "--harness" && i + 1 < argc) {
             const std::string value = argv[++i];
             if (value == "kimi") harness = stellar::Harness::KimiCode;
+            else if (value == "copilot") harness = stellar::Harness::Copilot;
             else if (value == "claude") harness = stellar::Harness::ClaudeCode;
             else {
                 std::cerr << "Unknown harness: " << value << " (expected claude or kimi)\n";

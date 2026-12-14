@@ -23,6 +23,31 @@
 #include <unistd.h>
 
 namespace stellar {
+
+const char* harness_label(Harness harness) {
+    switch (harness) {
+    case Harness::KimiCode: return "Kimi Code";
+    case Harness::Copilot: return "GitHub Copilot";
+    case Harness::ClaudeCode: break;
+    }
+    return "Claude Code";
+}
+
+const char* harness_key(Harness harness) {
+    switch (harness) {
+    case Harness::KimiCode: return "kimi";
+    case Harness::Copilot: return "copilot";
+    case Harness::ClaudeCode: break;
+    }
+    return "claude";
+}
+
+Harness harness_from_key(const std::string& key, Harness fallback) {
+    if (key == "claude") return Harness::ClaudeCode;
+    if (key == "kimi") return Harness::KimiCode;
+    if (key == "copilot") return Harness::Copilot;
+    return fallback;
+}
 namespace {
 
 // An agent can exit while a request is still being written to it. Without this the write raises SIGPIPE
@@ -474,14 +499,15 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
 
     // Fail before forking with a message the user can act on. A missing CLI otherwise surfaces
     // only as "exited with status 127".
-    const char* executable = options.harness == Harness::KimiCode ? "kimi" : "claude";
+    const char* executable = options.harness == Harness::KimiCode ? "kimi" : options.harness == Harness::Copilot ? "copilot" : "claude";
     if (!executable_on_path(executable)) {
-        error = std::string(options.harness == Harness::KimiCode ? "Kimi Code" : "Claude Code") + " was not found: `" +
+        error = std::string(harness_label(options.harness)) + " was not found: `" +
             executable + "` is not on PATH. Install the CLI, or start Stellar from a shell where it is available.";
         return false;
     }
 
-    const bool acp = options.harness == Harness::KimiCode && !options.wiki_schema;
+    // Kimi runs over ACP except for the curator (stream-json); Copilot always does, curator included.
+    const bool acp = (options.harness == Harness::KimiCode && !options.wiki_schema) || options.harness == Harness::Copilot;
     int input_pipe[2];
     if (acp && pipe(input_pipe) != 0) {
         error = std::strerror(errno);
@@ -498,7 +524,19 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
     }
 
     std::vector<std::string> arguments;
-    if (acp) {
+    if (options.harness == Harness::Copilot) {
+        // GitHub Copilot CLI as an ACP server. Its ACP mode approves tool calls by itself (it does
+        // not ask the client), so what a read-only run may not do is denied at launch.
+        arguments = {"copilot", "--acp", "--stdio"};
+        if (!options.model.empty()) arguments.insert(arguments.end(), {"--model", options.model});
+        if (options.read_only) {
+            arguments.insert(arguments.end(), {"--deny-tool", "write"});
+            if (options.knowledge_binary.empty()) arguments.insert(arguments.end(), {"--deny-tool", "shell"});
+            else arguments.insert(arguments.end(), {"--allow-tool", "shell(" + options.knowledge_binary.string() + ")"});
+        } else {
+            arguments.push_back("--allow-all-tools");
+        }
+    } else if (acp) {
         arguments = {"kimi"};
         if (!options.model.empty()) arguments.insert(arguments.end(), {"--model", options.model});
         if (options.session_id.empty() && !options.agent_file.empty()) {
@@ -620,7 +658,7 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
         };
         bool received_result = false;
         if (acp) {
-            received_result = run_kimi_acp(fd, input_fd, options);
+            received_result = run_acp(fd, input_fd, options);
             close(input_fd);
         } else {
             while (true) {
@@ -663,8 +701,8 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
             event.is_error = true;
             event.detail = "process_failed";
             event.text = WIFEXITED(status)
-                ? std::string(harness == Harness::KimiCode ? "Kimi Code" : "Claude Code") + " exited with status " + std::to_string(WEXITSTATUS(status))
-                : std::string(harness == Harness::KimiCode ? "Kimi Code" : "Claude Code") + " stopped unexpectedly";
+                ? std::string(harness_label(harness)) + " exited with status " + std::to_string(WEXITSTATUS(status))
+                : std::string(harness_label(harness)) + " stopped unexpectedly";
             impl_->push(std::move(event));
         }
         impl_->running = false;
@@ -673,7 +711,12 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
     return true;
 }
 
-bool ClaudeProcess::run_kimi_acp(int output_fd, int input_fd, const RunOptions& options) {
+// One run over the Agent Client Protocol (Kimi Code, GitHub Copilot): initialize, open or resume
+// the session, set what the harness lets a client set, send the prompt, relay the updates.
+bool ClaudeProcess::run_acp(int output_fd, int input_fd, const RunOptions& options) {
+    const std::string label = harness_label(options.harness);
+    // The curator's answer arrives in pieces; it is handed over whole with the end of the run.
+    std::string answer;
     KimiAcpEventParser parser;
     std::string buffer;
     std::string diagnostics;
@@ -750,7 +793,11 @@ bool ClaudeProcess::run_kimi_acp(int output_fd, int input_fd, const RunOptions& 
                 return true;
             }
             try {
-                impl_->push(parser.parse(line));
+                auto events = parser.parse(line);
+                if (options.wiki_schema) {
+                    for (const auto& event : events) if (event.kind == EventKind::AssistantDelta) answer += event.text;
+                }
+                impl_->push(std::move(events));
             } catch (const std::exception&) {
             }
         }
@@ -767,14 +814,14 @@ bool ClaudeProcess::run_kimi_acp(int output_fd, int input_fd, const RunOptions& 
         {"clientCapabilities", json::object()}
     }}});
     json response;
-    if (!read_response(1, response)) return fail("Kimi Code closed the ACP connection during initialization");
+    if (!read_response(1, response)) return fail(label + " closed the ACP connection during initialization");
     if (!response_ok(response)) return true;
 
     const auto method = options.session_id.empty() ? "session/new" : "session/resume";
     json params = {{"cwd", options.working_directory.string()}, {"mcpServers", json::array()}};
     if (!options.session_id.empty()) params["sessionId"] = options.session_id;
     send({{"jsonrpc", "2.0"}, {"id", 2}, {"method", method}, {"params", params}});
-    if (!read_response(2, response)) return fail("Kimi Code closed the ACP connection while opening the session");
+    if (!read_response(2, response)) return fail(label + " closed the ACP connection while opening the session");
     if (!response_ok(response)) return true;
 
     auto session_id = options.session_id;
@@ -782,27 +829,42 @@ bool ClaudeProcess::run_kimi_acp(int output_fd, int input_fd, const RunOptions& 
         const auto created = string_at(response["result"], "sessionId");
         if (!created.empty()) session_id = created;
     }
-    if (session_id.empty()) return fail("Kimi Code did not return an ACP session ID");
+    if (session_id.empty()) return fail(label + " did not return an ACP session ID");
     ClaudeEvent started;
     started.kind = EventKind::SessionStarted;
     started.session_id = session_id;
-    started.name = "Kimi Code";
+    started.name = label;
     impl_->push(std::move(started));
 
-    send({{"jsonrpc", "2.0"}, {"method", "session/set_mode"}, {"params", {{"sessionId", session_id}, {"modeId", "auto"}}}});
+    // Kimi takes its mode, model and thinking as session options; Copilot was given its model and
+    // its tool rules at launch.
+    if (options.harness == Harness::KimiCode) {
+        send({{"jsonrpc", "2.0"}, {"method", "session/set_mode"}, {"params", {{"sessionId", session_id}, {"modeId", "auto"}}}});
+    }
     auto set_config = [&](int request_id, const char* config_id, const std::string& value) {
         if (value.empty()) return true;
         send({{"jsonrpc", "2.0"}, {"id", request_id}, {"method", "session/set_config_option"}, {"params", {
             {"sessionId", session_id}, {"configId", config_id}, {"value", value}
         }}});
         if (!read_response(request_id, response)) {
-            fail(std::string("Kimi Code closed the ACP connection while setting ") + config_id);
+            fail(label + " closed the ACP connection while setting " + config_id);
             return false;
         }
         return response_ok(response);
     };
-    if (!set_config(3, "model", options.model) || !set_config(4, "thinking", options.effort)) return true;
-    json prompt_blocks = json::array({{{"type", "text"}, {"text", options.prompt}}});
+    if (options.harness == Harness::KimiCode && (!set_config(3, "model", options.model) || !set_config(4, "thinking", options.effort))) return true;
+    // Copilot has no agent file flag: a new session starts with the agent's instructions before the task.
+    std::string text = options.prompt;
+    if (options.harness == Harness::Copilot && options.session_id.empty() && !options.wiki_schema && !options.agent_file.empty()) {
+        std::ifstream file(options.agent_file);
+        std::string definition{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+        if (definition.rfind("---", 0) == 0) {
+            const auto end = definition.find("\n---", 3);
+            if (end != std::string::npos) definition.erase(0, definition.find('\n', end + 1) == std::string::npos ? definition.size() : definition.find('\n', end + 1) + 1);
+        }
+        if (definition.find_first_not_of(" \t\r\n") != std::string::npos) text = "AGENT INSTRUCTIONS:\n" + definition + "\n\nTASK:\n" + options.prompt;
+    }
+    json prompt_blocks = json::array({{{"type", "text"}, {"text", text}}});
     for (const auto& path : options.image_links) {
         std::error_code error;
         const auto size = std::filesystem::file_size(path, error);
@@ -837,7 +899,7 @@ bool ClaudeProcess::run_kimi_acp(int output_fd, int input_fd, const RunOptions& 
     send({{"jsonrpc", "2.0"}, {"id", 5}, {"method", "session/prompt"}, {"params", {
         {"sessionId", session_id}, {"prompt", prompt_blocks}
     }}});
-    if (!read_response(5, response)) return fail("Kimi Code closed the ACP connection before completing the run");
+    if (!read_response(5, response)) return fail(label + " closed the ACP connection before completing the run");
     if (!response_ok(response)) return true;
 
     ClaudeEvent finished;
@@ -845,6 +907,7 @@ bool ClaudeProcess::run_kimi_acp(int output_fd, int input_fd, const RunOptions& 
     finished.session_id = session_id;
     finished.detail = response.contains("result") ? string_at(response["result"], "stopReason") : "success";
     if (response.contains("result")) apply_usage(finished, response["result"]);
+    if (options.wiki_schema) finished.text = answer;
     impl_->push(std::move(finished));
     return true;
 }

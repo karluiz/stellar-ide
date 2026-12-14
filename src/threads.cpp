@@ -128,7 +128,7 @@ void ThreadStore::load() {
         thread.title = item.at("title").get<std::string>();
         thread.session_id = item.value("session_id", "");
         thread.transcript = item.value("transcript", "");
-        thread.harness = item.value("harness", "kimi") == "kimi" ? Harness::KimiCode : Harness::ClaudeCode;
+        thread.harness = harness_from_key(item.value("harness", "kimi"), Harness::KimiCode);
         thread.agent = item.value("agent", "");
         thread.updated_at = item.value("updated_at", std::int64_t{0});
         thread.archived = item.value("archived", false);
@@ -167,7 +167,7 @@ void ThreadStore::save() const {
     for (const auto& thread : threads_) {
         nlohmann::json item = {
             {"id", thread.id}, {"title", thread.title}, {"session_id", thread.session_id},
-            {"transcript", thread.transcript}, {"harness", thread.harness == Harness::KimiCode ? "kimi" : "claude"},
+            {"transcript", thread.transcript}, {"harness", harness_key(thread.harness)},
             {"agent", thread.agent}, {"updated_at", thread.updated_at}, {"archived", thread.archived}, {"failed", thread.failed}, {"messages", nlohmann::json::array()}
         };
         for (const auto& message : thread.messages) {

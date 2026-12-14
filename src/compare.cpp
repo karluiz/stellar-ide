@@ -29,7 +29,6 @@ std::string bounded(const std::string& text, std::size_t limit) {
     return "…" + text.substr(text.size() - limit);
 }
 
-const char* harness_key(Harness harness) { return harness == Harness::KimiCode ? "kimi" : "claude"; }
 
 json side_json(const CompareSide& side) {
     return {
@@ -45,7 +44,7 @@ json side_json(const CompareSide& side) {
 
 CompareSide side_from(const json& value) {
     CompareSide side;
-    side.config.harness = value.value("harness", "claude") == "kimi" ? Harness::KimiCode : Harness::ClaudeCode;
+    side.config.harness = harness_from_key(value.value("harness", "claude"), Harness::ClaudeCode);
     side.config.model = value.value("model", "");
     side.config.effort = value.value("effort", "");
     side.config.label = value.value("label", "");

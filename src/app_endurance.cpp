@@ -84,7 +84,7 @@ void App::start_endurance_with_task(const std::string& task) {
 
 void App::reload_endurance_workflows() {
     endurance_workflows_ = endurance_store_.load_workflows();
-    if (endurance_workflows_.empty()) endurance_workflows_.push_back(endurance_store_.create_workflow(harness_ == Harness::KimiCode ? "kimi" : "claude"));
+    if (endurance_workflows_.empty()) endurance_workflows_.push_back(endurance_store_.create_workflow(harness_key(harness_)));
     refresh_endurance_workflows(0);
     refresh_endurance_runs();
 }
@@ -422,7 +422,7 @@ void App::select_endurance_step(int index) {
         if (agents_[i].name == step.agent) agent_index = i;
     }
     Rcombo_box_set_selected(id("endurance.step.agent"), agent_index);
-    Rcombo_box_set_selected(id("endurance.step.harness"), step.harness == "claude" ? 1 : step.harness == "kimi" ? 2 : 0);
+    Rcombo_box_set_selected(id("endurance.step.harness"), step.harness == "claude" ? 1 : step.harness == "kimi" ? 2 : step.harness == "copilot" ? 3 : 0);
     Rcombo_box_set_selected(id("endurance.step.mode"), step.mode == "build" ? 0 : step.mode == "review" ? 2 : 1);
     Rcombo_box_set_selected(id("endurance.step.isolation"), step.isolation == "worktree" ? 1 : 0);
     Rtext_editor_set_text(id("endurance.step.prompt"), step.prompt.c_str());
@@ -450,7 +450,7 @@ void App::update_endurance_step() {
     const int agent = Rcombo_box_get_selected(id("endurance.step.agent"));
     if (agent >= 0 && agent < static_cast<int>(agents_.size())) step->agent = agents_[agent].name;
     const int harness = Rcombo_box_get_selected(id("endurance.step.harness"));
-    step->harness = harness == 1 ? "claude" : harness == 2 ? "kimi" : "";
+    step->harness = harness == 1 ? "claude" : harness == 2 ? "kimi" : harness == 3 ? "copilot" : "";
     const int mode = Rcombo_box_get_selected(id("endurance.step.mode"));
     step->mode = mode == 0 ? "build" : mode == 2 ? "review" : "ask";
     step->isolation = Rcombo_box_get_selected(id("endurance.step.isolation")) == 1 ? "worktree" : "workspace";

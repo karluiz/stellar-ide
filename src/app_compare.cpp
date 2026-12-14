@@ -56,6 +56,7 @@ std::vector<CompareConfig> compare_configurations() {
         {"kimi-code/k3.1-pro-highspeed", "K3.1 Pro Highspeed"}};
     for (const auto& [model, label] : claude) configs.push_back({Harness::ClaudeCode, model, "", std::string("Claude · ") + label});
     for (const auto& [model, label] : kimi) configs.push_back({Harness::KimiCode, model, "", std::string("Kimi · ") + label});
+    configs.push_back({Harness::Copilot, "", "", "Copilot · Default model"});
     return configs;
 }
 
@@ -316,7 +317,8 @@ void App::start_compare() {
     auto config_a = compare_configs_[a];
     auto config_b = compare_configs_[b];
     for (auto* config : {&config_a, &config_b}) {
-        config->effort = config->harness == Harness::KimiCode ? profile_store_.data.kimi_effort : profile_store_.data.claude_effort;
+        config->effort = config->harness == Harness::KimiCode ? profile_store_.data.kimi_effort
+            : config->harness == Harness::Copilot ? std::string() : profile_store_.data.claude_effort;
     }
     const char* text = Rtext_editor_get_text(id("compare.prompt"));
     const std::string prompt = text ? text : "";

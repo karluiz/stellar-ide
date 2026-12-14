@@ -17,7 +17,15 @@ namespace stellar {
 enum class Harness {
     ClaudeCode,
     KimiCode,
+    Copilot,  // GitHub Copilot CLI, driven over ACP (copilot --acp --stdio)
 };
+
+// "Claude Code", "Kimi Code", "GitHub Copilot": the harness as the interface names it.
+const char* harness_label(Harness harness);
+// "claude", "kimi", "copilot": the harness as files and flags spell it.
+const char* harness_key(Harness harness);
+// The harness a key names, or `fallback` for an unknown key.
+Harness harness_from_key(const std::string& key, Harness fallback);
 
 enum class EventKind {
     SessionStarted,
@@ -96,7 +104,7 @@ public:
 private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
-    bool run_kimi_acp(int output_fd, int input_fd, const RunOptions& options);
+    bool run_acp(int output_fd, int input_fd, const RunOptions& options);
 };
 
 std::string wiki_schema();

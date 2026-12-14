@@ -76,6 +76,7 @@ void WorkspaceProfileStore::load() {
     data.claude_effort = root.value("claude_effort", data.claude_effort);
     data.kimi_model = root.value("kimi_model", data.kimi_model);
     data.kimi_effort = root.value("kimi_effort", data.kimi_effort);
+    data.copilot_model = root.value("copilot_model", data.copilot_model);
     data.left_sidebar = root.value("left_sidebar", data.left_sidebar);
     if (version >= 2) data.right_sidebar = root.value("right_sidebar", data.right_sidebar);
     data.vector_recall = root.value("vector_recall", data.vector_recall);
@@ -101,7 +102,7 @@ void WorkspaceProfileStore::save() const {
         {"version", 2}, {"interface_zoom", data.interface_zoom}, {"editor_zoom", data.editor_zoom},
         {"theme", data.theme}, {"harness", data.harness}, {"run_mode", data.run_mode},
         {"lead_agent", data.lead_agent}, {"claude_model", data.claude_model}, {"claude_effort", data.claude_effort},
-        {"kimi_model", data.kimi_model}, {"kimi_effort", data.kimi_effort},
+        {"kimi_model", data.kimi_model}, {"kimi_effort", data.kimi_effort}, {"copilot_model", data.copilot_model},
         {"left_sidebar", data.left_sidebar}, {"right_sidebar", data.right_sidebar},
         {"vector_recall", data.vector_recall}, {"watch_checks", data.watch_checks},
         {"opening_sound", data.opening_sound}, {"mission_chatter", data.mission_chatter}, {"interface_font", data.interface_font}, {"code_font", data.code_font}, {"shortcuts", shortcuts}

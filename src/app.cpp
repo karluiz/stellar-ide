@@ -2995,9 +2995,9 @@ void App::load_demo() {
     set_status("Demonstration workspace · no agent or wiki process is active");
 }
 
-const char* App::harness_name() const { return harness_ == Harness::KimiCode ? "Kimi Code" : "Claude Code"; }
+const char* App::harness_name() const { return harness_label(harness_); }
 
-void App::select_harness(Harness harness) { change_harness(harness == Harness::KimiCode ? 1 : 0); }
+void App::select_harness(Harness harness) { change_harness(static_cast<int>(harness)); }
 
 void App::select_run_mode(int index) { change_run_mode(index); }
 
@@ -3177,28 +3177,48 @@ void App::move_theme_gallery(int delta) {
 }
 
 std::string App::current_model() const {
+    if (harness_ == Harness::Copilot) return profile_store_.data.copilot_model;
     return harness_ == Harness::KimiCode ? profile_store_.data.kimi_model : profile_store_.data.claude_model;
 }
 
 std::string App::current_effort() const {
+    if (harness_ == Harness::Copilot) return {};
     return harness_ == Harness::KimiCode ? profile_store_.data.kimi_effort : profile_store_.data.claude_effort;
 }
 
+namespace {
+
+// The models and efforts each harness offers. Copilot's model names change with GitHub's catalogue,
+// so it offers its own default (the one set in Copilot itself) rather than names that may break.
+std::vector<std::string> harness_models(Harness harness) {
+    if (harness == Harness::KimiCode) return {"", "kimi-code/kimi-for-coding", "kimi-code/kimi-for-coding-highspeed", "kimi-code/k3", "kimi-code/k3-256k", "kimi-code/k3.1-pro", "kimi-code/k3.1-pro-highspeed"};
+    if (harness == Harness::Copilot) return {""};
+    return {"", "sonnet", "opus", "haiku"};
+}
+std::vector<std::string> harness_model_labels(Harness harness) {
+    if (harness == Harness::KimiCode) return {"Default model", "K2.8 Preview", "K2.7 Code Highspeed", "K3", "K3-256k", "K3.1 Pro", "K3.1 Pro Highspeed · 2x usage"};
+    if (harness == Harness::Copilot) return {"Copilot's default model"};
+    return {"Default model", "Sonnet", "Opus", "Haiku"};
+}
+std::vector<std::string> harness_efforts(Harness harness) {
+    if (harness == Harness::KimiCode) return {"", "low", "high", "max"};
+    if (harness == Harness::Copilot) return {""};
+    return {"", "low", "medium", "high", "xhigh", "max"};
+}
+std::vector<std::string> harness_effort_labels(Harness harness) {
+    if (harness == Harness::KimiCode) return {"Default effort", "Low", "High", "Max"};
+    if (harness == Harness::Copilot) return {"Default effort"};
+    return {"Default effort", "Low", "Medium", "High", "XHigh", "Max"};
+}
+
+} // namespace
+
 void App::refresh_model_controls() {
-    const bool kimi = harness_ == Harness::KimiCode;
     refresh_send_button(false);
-    const std::vector<std::string> models = kimi
-        ? std::vector<std::string>{"", "kimi-code/kimi-for-coding", "kimi-code/kimi-for-coding-highspeed", "kimi-code/k3", "kimi-code/k3-256k", "kimi-code/k3.1-pro", "kimi-code/k3.1-pro-highspeed"}
-        : std::vector<std::string>{"", "sonnet", "opus", "haiku"};
-    const std::vector<std::string> model_labels = kimi
-        ? std::vector<std::string>{"Default model", "K2.8 Preview", "K2.7 Code Highspeed", "K3", "K3-256k", "K3.1 Pro", "K3.1 Pro Highspeed · 2x usage"}
-        : std::vector<std::string>{"Default model", "Sonnet", "Opus", "Haiku"};
-    const std::vector<std::string> efforts = kimi
-        ? std::vector<std::string>{"", "low", "high", "max"}
-        : std::vector<std::string>{"", "low", "medium", "high", "xhigh", "max"};
-    const std::vector<std::string> effort_labels = kimi
-        ? std::vector<std::string>{"Default effort", "Low", "High", "Max"}
-        : std::vector<std::string>{"Default effort", "Low", "Medium", "High", "XHigh", "Max"};
+    const auto models = harness_models(harness_);
+    const auto model_labels = harness_model_labels(harness_);
+    const auto efforts = harness_efforts(harness_);
+    const auto effort_labels = harness_effort_labels(harness_);
     Rcombo_box_clear_items(id("model.select"));
     for (const auto& label : model_labels) Rcombo_box_add_item(id("model.select"), label.c_str());
     Rcombo_box_clear_items(id("effort.select"));
@@ -3234,17 +3254,21 @@ Rid App::make_chip(Rid button, bool quiet) {
 // What the next run will use, in the words of the pickers: the model (or the harness while the
 // model is its default), then the effort and the mode only when they are not the defaults.
 Rid App::harness_mark(Harness harness) {
-    return icon_texture(harness == Harness::KimiCode ? "third-party/kimi" : "third-party/claude");
+    return icon_texture(harness == Harness::KimiCode ? "third-party/kimi" : harness == Harness::Copilot ? "third-party/copilot" : "third-party/claude");
 }
 
 void App::refresh_harness_marks() {
-    const auto mark = harness_mark(harness_);
-    for (const auto image : {run_setup_mark_, id("harness.mark")}) {
-        if (Rwidget_is_valid(image) && Rtexture_is_valid(mark)) Rimage_set_texture(image, mark);
-    }
+    // Claude's and Kimi's marks keep their own colours; GitHub publishes Copilot's in one colour
+    // (black or white), so it is drawn white and takes the theme's text colour.
+    const auto apply = [&](Rid image, Harness harness) {
+        const auto mark = harness_mark(harness);
+        if (!Rwidget_is_valid(image) || !Rtexture_is_valid(mark)) return;
+        Rimage_set_texture(image, mark);
+        Rimage_set_tint_text(image, harness == Harness::Copilot ? R_TRUE : R_FALSE);
+    };
+    for (const auto image : {run_setup_mark_, id("harness.mark")}) apply(image, harness_);
     const auto setting = Rcombo_box_get_selected(id("settings.harness"));
-    const auto settings_mark = harness_mark(setting == 1 ? Harness::KimiCode : Harness::ClaudeCode);
-    if (Rtexture_is_valid(settings_mark)) Rimage_set_texture(id("settings.harness.mark"), settings_mark);
+    apply(id("settings.harness.mark"), setting == 1 ? Harness::KimiCode : setting == 2 ? Harness::Copilot : Harness::ClaudeCode);
 }
 
 void App::refresh_run_setup_summary() {
@@ -3280,11 +3304,10 @@ void App::change_model(int index) {
         set_status("Finish the active run before changing model");
         return;
     }
-    const std::vector<std::string> values = harness_ == Harness::KimiCode
-        ? std::vector<std::string>{"", "kimi-code/kimi-for-coding", "kimi-code/kimi-for-coding-highspeed", "kimi-code/k3", "kimi-code/k3-256k", "kimi-code/k3.1-pro", "kimi-code/k3.1-pro-highspeed"}
-        : std::vector<std::string>{"", "sonnet", "opus", "haiku"};
+    const auto values = harness_models(harness_);
     if (index < 0 || index >= static_cast<int>(values.size())) return;
-    auto& stored = harness_ == Harness::KimiCode ? profile_store_.data.kimi_model : profile_store_.data.claude_model;
+    auto& stored = harness_ == Harness::Copilot ? profile_store_.data.copilot_model
+        : harness_ == Harness::KimiCode ? profile_store_.data.kimi_model : profile_store_.data.claude_model;
     stored = values[index];
     save_profile();
     set_status(index == 0 ? std::string(harness_name()) + " default model selected" : "Model selected · " + stored);
@@ -3296,10 +3319,9 @@ void App::change_effort(int index) {
         set_status("Finish the active run before changing effort");
         return;
     }
-    const std::vector<std::string> values = harness_ == Harness::KimiCode
-        ? std::vector<std::string>{"", "low", "high", "max"}
-        : std::vector<std::string>{"", "low", "medium", "high", "xhigh", "max"};
+    const auto values = harness_efforts(harness_);
     if (index < 0 || index >= static_cast<int>(values.size())) return;
+    if (harness_ == Harness::Copilot) return;  // (Copilot offers no effort setting)
     auto& stored = harness_ == Harness::KimiCode ? profile_store_.data.kimi_effort : profile_store_.data.claude_effort;
     stored = values[index];
     save_profile();
@@ -3307,7 +3329,7 @@ void App::change_effort(int index) {
 }
 
 void App::change_harness(int index) {
-    const auto selected = index == 1 ? Harness::KimiCode : Harness::ClaudeCode;
+    const auto selected = index == 1 ? Harness::KimiCode : index == 2 ? Harness::Copilot : Harness::ClaudeCode;
     if (selected == harness_) return;
     // A pending knowledge proposal belongs to the workspace and survives a harness change.
     if (lead_process_->running() || wiki_process_->running()) {
@@ -3493,7 +3515,7 @@ void App::load_profile() {
     session_.interface_zoom = interface_zoom_;
     session_.editor_zoom = editor_zoom_;
     theme_index_ = profile.theme;
-    harness_ = profile.harness == 1 ? Harness::KimiCode : Harness::ClaudeCode;
+    harness_ = profile.harness == 1 ? Harness::KimiCode : profile.harness == 2 ? Harness::Copilot : Harness::ClaudeCode;
     lead_agent_ = profile.lead_agent;
     run_mode_ = static_cast<RunMode>(profile.run_mode);
     left_sidebar_visible_ = profile.left_sidebar;
@@ -5134,7 +5156,7 @@ void App::refresh_send_button(bool tesseract) {
     const bool busy = lead_running || wiki_process_->running();
     const int state = send_button_state(tesseract);
     const int key = state | (lead_running ? 8 : 0) | (busy ? 16 : 0) | (queued_prompt_.empty() ? 0 : 32) |
-        (harness_ == Harness::KimiCode ? 64 : 0) | (theme_index_ << 8);
+        (static_cast<int>(harness_) << 6) | (theme_index_ << 8);
     auto& shown = send_button_key_[tesseract ? 1 : 0];
     if (key == shown) return;
     shown = key;
@@ -10222,7 +10244,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     }
     else if (name == "endurance.workflow") app.select_endurance_workflow(Rcombo_box_get_selected(sender));
     else if (name == "endurance.new") {
-        app.endurance_store_.create_workflow(app.harness_ == Harness::KimiCode ? "kimi" : "claude");
+        app.endurance_store_.create_workflow(harness_key(app.harness_));
         app.refresh_endurance_workflows(static_cast<int>(app.endurance_workflows_.size()));
     }
     else if (name == "endurance.duplicate") {

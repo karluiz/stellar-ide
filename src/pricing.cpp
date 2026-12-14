@@ -61,6 +61,8 @@ void PriceTable::load(const std::filesystem::path& path) {
 }
 
 std::optional<ModelPrice> PriceTable::find(Harness harness, const std::string& model) const {
+    // Copilot bills premium requests, not tokens: there is no list price to estimate from.
+    if (harness == Harness::Copilot) return std::nullopt;
     const auto prefix = harness == Harness::KimiCode ? std::string("kimi:") : std::string("claude:");
     if (const auto found = prices_.find(prefix + model); found != prices_.end()) return found->second;
     // A full Claude model id ("claude-opus-5-5") is priced by its family.
