@@ -52,7 +52,9 @@ add_library(stellar_ide_core
     src/core/recall.cpp
     src/core/recovery.cpp
     src/core/run_digest.cpp
+    src/core/run_prompt.cpp
     src/core/search_path.cpp
+    src/core/service.cpp
     src/core/session.cpp
     src/core/shortcut_text.cpp
     src/core/tesseract_document.cpp
@@ -116,6 +118,9 @@ if(BUILD_TESTING)
     target_link_libraries(stellar-ide-core-tests PRIVATE stellar_ide_core)
 target_compile_definitions(stellar-ide-core-tests PRIVATE STELLAR_IDE_UI_DIR="${CMAKE_CURRENT_SOURCE_DIR}/ui")
     add_test(NAME stellar-ide-core-tests COMMAND stellar-ide-core-tests)
+    add_executable(stellar-ide-service-tests tests/service_tests.cpp)
+    target_link_libraries(stellar-ide-service-tests PRIVATE stellar_ide_core)
+    add_test(NAME stellar-ide-service-tests COMMAND stellar-ide-service-tests)
     add_executable(stellar-ide-ui-tests tests/ui_tests.cpp)
     target_link_libraries(stellar-ide-ui-tests PRIVATE stellar_ide_ui)
     add_test(NAME stellar-ide-ui-tests COMMAND stellar-ide-ui-tests)

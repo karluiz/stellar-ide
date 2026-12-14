@@ -1,0 +1,236 @@
+#include "service.hpp"
+
+#include <algorithm>
+#include <ctime>
+
+namespace stellar {
+namespace {
+
+std::string quoted(const std::string& value) {
+    std::string result = "'";
+    for (const char c : value) result += c == '\'' ? std::string("'\\''") : std::string(1, c);
+    return result + "'";
+}
+
+std::int64_t now() { return static_cast<std::int64_t>(std::time(nullptr)); }
+
+std::string new_thread_id() {
+    static int sequence = 0;
+    return "thread-" + std::to_string(std::time(nullptr)) + "-r" + std::to_string(++sequence);
+}
+
+} // namespace
+
+CoreService::CoreService(std::filesystem::path workspace, std::filesystem::path knowledge_binary)
+    : workspace_(std::move(workspace)), knowledge_binary_(std::move(knowledge_binary)), store_(workspace_.root()) {
+    workspace_.initialize();
+}
+
+CoreService::~CoreService() {
+    for (auto& [id, turn] : turns_) turn.process->stop();
+}
+
+std::vector<ConversationThread> CoreService::threads() {
+    store_.load();
+    std::vector<ConversationThread> result;
+    for (const auto& thread : store_.threads()) if (!thread.archived) result.push_back(thread);
+    std::stable_sort(result.begin(), result.end(), [](const auto& a, const auto& b) { return a.updated_at > b.updated_at; });
+    return result;
+}
+
+std::optional<ConversationThread> CoreService::thread(const std::string& id) {
+    store_.load();
+    if (const auto* found = store_.find(id)) return *found;
+    return std::nullopt;
+}
+
+template <typename Change>
+bool CoreService::update(const std::string& thread_id, Change change) {
+    store_.load();
+    auto* thread = store_.find(thread_id);
+    if (!thread) return false;
+    change(*thread);
+    thread->updated_at = now();
+    store_.save();
+    return true;
+}
+
+bool CoreService::start_turn(const TurnRequest& request, std::string& thread_id, std::string& error) {
+    if (request.prompt.find_first_not_of(" \t\r\n") == std::string::npos) {
+        error = "Write a task first";
+        return false;
+    }
+    thread_id = request.thread_id;
+    if (!thread_id.empty() && running(thread_id)) {
+        error = "This chat is already running a turn";
+        return false;
+    }
+    if (request.prompt.front() == '/' && request.mode != RunMode::Build) {
+        error = "Slash commands require Build mode";
+        return false;
+    }
+
+    const auto agents = workspace_.agents();
+    const AgentDefinition* lead = nullptr;
+    for (const auto& agent : agents) if (agent.name == request.agent) lead = &agent;
+    if (!lead) for (const auto& agent : agents) if (agent.orchestrator) { lead = &agent; break; }
+    if (!lead && !agents.empty()) lead = &agents.front();
+
+    // The chat as stored, or a new one.
+    store_.load();
+    ConversationThread thread;
+    if (!thread_id.empty()) {
+        const auto* found = store_.find(thread_id);
+        if (!found) {
+            error = "No chat " + thread_id + " in this workspace";
+            return false;
+        }
+        thread = *found;
+    } else {
+        thread_id = new_thread_id();
+        thread.id = thread_id;
+        thread.title = conversation_title(request.prompt);
+        thread.agent = lead ? lead->name : "";
+    }
+    // An agent session only resumes in the harness that started it; another harness starts fresh
+    // and is given the conversation so far instead.
+    if (thread.harness != request.harness) thread.session_id.clear();
+    const auto prior_conversation = thread.session_id.empty() ? thread.transcript : std::string();
+
+    ThreadMessage asked{"YOU", request.prompt, true};
+    asked.at = now();
+    thread.messages.push_back(asked);
+    thread.transcript += "\n\nUSER:\n" + request.prompt;
+    thread.harness = request.harness;
+    thread.failed = false;
+    thread.last_run_error.clear();
+    thread.updated_at = now();
+    store_.upsert(thread);
+    store_.save();
+
+    RunOptions options;
+    options.working_directory = workspace_.root();
+    options.read_only = request.mode != RunMode::Build;
+    options.harness = request.harness;
+    options.session_id = thread.session_id;
+    options.model = request.model;
+    options.effort = request.effort;
+    options.knowledge_binary = knowledge_binary_;
+    if (lead) {
+        options.agent = lead->name;
+        options.agent_file = lead->path;
+    }
+    if (request.prompt.front() == '/') {
+        options.prompt = request.prompt;
+    } else {
+        RunPromptInput input;
+        input.mode = request.mode;
+        input.task = request.prompt;
+        input.knowledge_tool = quoted(knowledge_binary_.string()) + " --workspace " + quoted(workspace_.root().string());
+        input.knowledge_context = workspace_.knowledge_context(request.prompt);
+        input.prior_conversation = prior_conversation;
+        options.prompt = compose_run_prompt(input);
+    }
+
+    Turn turn;
+    turn.process = std::make_unique<ClaudeProcess>();
+    if (!turn.process->start(options, error)) {
+        update(thread_id, [&](ConversationThread& stored) {
+            stored.messages.push_back({"RUN ERROR", "Could not start " + std::string(harness_label(request.harness)) + " · " + error, false});
+            stored.failed = true;
+            stored.last_run_error = error;
+        });
+        return false;
+    }
+    turns_[thread_id] = std::move(turn);
+    return true;
+}
+
+bool CoreService::stop_turn(const std::string& thread_id) {
+    const auto found = turns_.find(thread_id);
+    if (found == turns_.end()) return false;
+    found->second.process->stop();
+    return true;
+}
+
+bool CoreService::running(const std::string& thread_id) const { return turns_.count(thread_id) > 0; }
+
+std::vector<std::string> CoreService::running_threads() const {
+    std::vector<std::string> ids;
+    for (const auto& [id, turn] : turns_) ids.push_back(id);
+    return ids;
+}
+
+void CoreService::record(const std::string& thread_id, Turn& turn, const ClaudeEvent& event, std::vector<ServiceEvent>& out) {
+    out.push_back({ServiceEvent::Kind::Agent, thread_id, event});
+    const auto changed = [&] { out.push_back({ServiceEvent::Kind::ThreadChanged, thread_id, {}}); };
+    // Delegated agents' words belong to their tool, not the conversation.
+    if (!event.parent_tool_id.empty()) return;
+    switch (event.kind) {
+    case EventKind::SessionStarted:
+        if (update(thread_id, [&](ConversationThread& thread) { thread.session_id = event.session_id; })) changed();
+        break;
+    case EventKind::AssistantDelta:
+        turn.streamed += event.text;
+        break;
+    case EventKind::AssistantMessage: {
+        auto answer = event.text;
+        split_team_note(answer);
+        turn.streamed.clear();
+        if (update(thread_id, [&](ConversationThread& thread) {
+                thread.messages.push_back({"ORCHESTRATOR", answer, false});
+                thread.transcript += "\n\nASSISTANT:\n" + event.text;
+            })) changed();
+        break;
+    }
+    case EventKind::Error:
+    case EventKind::RunFinished: {
+        const bool failed = event.kind == EventKind::Error || event.is_error;
+        auto streamed = std::move(turn.streamed);
+        turn.streamed.clear();
+        if (update(thread_id, [&](ConversationThread& thread) {
+                if (!streamed.empty()) {
+                    thread.transcript += "\n\nASSISTANT:\n" + streamed;
+                    split_team_note(streamed);
+                    thread.messages.push_back({"ORCHESTRATOR", streamed, false});
+                }
+                if (failed) {
+                    const auto message = event.text.empty() ? std::string("The run ended with an error") : event.text;
+                    thread.messages.push_back({"RUN ERROR", message, false});
+                    thread.last_run_error = message;
+                }
+                thread.failed = failed;
+            })) changed();
+        if (event.kind == EventKind::RunFinished) turn.finished = true;
+        break;
+    }
+    default:
+        break;
+    }
+}
+
+std::vector<ServiceEvent> CoreService::poll() {
+    std::vector<ServiceEvent> out;
+    for (auto it = turns_.begin(); it != turns_.end();) {
+        auto& [thread_id, turn] = *it;
+        const bool alive = turn.process->running();
+        for (const auto& event : turn.process->drain()) record(thread_id, turn, event, out);
+        if (!turn.finished && !alive && !turn.process->running()) {
+            // The agent exited without closing its turn (stopped, or crashed).
+            ClaudeEvent ended;
+            ended.kind = EventKind::RunFinished;
+            ended.is_error = true;
+            ended.text = "The agent stopped before finishing";
+            record(thread_id, turn, ended, out);
+        }
+        if (turn.finished) {
+            out.push_back({ServiceEvent::Kind::TurnEnded, thread_id, {}});
+            it = turns_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    return out;
+}
+
+} // namespace stellar

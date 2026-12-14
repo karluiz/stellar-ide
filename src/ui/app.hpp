@@ -4,6 +4,7 @@
 #include "checkpoints.hpp"
 #include "claude.hpp"
 #include "composer.hpp"
+#include "run_prompt.hpp"
 #include "endurance_controller.hpp"
 #include "file_tree.hpp"
 #include "memory.hpp"
@@ -386,7 +387,7 @@ private:
     std::chrono::steady_clock::time_point agent_saved_until_{};
     void toggle_agent_docs();
     Harness run_harness_ = Harness::ClaudeCode;
-    enum class RunMode { Build, Ask, Review };
+    using RunMode = stellar::RunMode;
     RunMode run_mode_ = RunMode::Build;
     // Every lead event of the current run, and where its conversation stood when the prompt was
     // sent. Together they let the run be shown again from scratch after its tab was in the background.
