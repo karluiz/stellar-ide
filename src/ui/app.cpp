@@ -1254,7 +1254,7 @@ void App::show_chat_empty() {
     // column (same left edge), 24 above it.
     chat_empty_ = Rwidget_add_child(id("transcript"), Rwidget_create(R_WIDGET_VBOX));
     Rpanel_set_spacing(chat_empty_, 4);
-    Rslot_set_padding(chat_empty_, 4, 0, 4, 24);
+    Rslot_set_padding(chat_empty_, 4, 0, 4, 0);  // the transcript's own end gap puts it 24 above the composer
     const auto planet = Rwidget_add_child(chat_empty_, Rwidget_create(R_WIDGET_CUSTOM));
     Rwidget_set_size(planet, 56.0f, 56.0f);
     Rwidget_set_hit_testable(planet, R_FALSE);
@@ -1336,8 +1336,8 @@ void App::refresh_chat_empty() {
     const auto* examples = run_mode_ == RunMode::Build ? build : run_mode_ == RunMode::Ask ? ask : review;
     Rwidget_clear_children(chat_empty_examples_);
     for (int index = 0; index < 3; ++index) {
-        // A row: an arrow and the task, a list row that fills on hover, so it reads as something to
-        // press without three raised slabs competing with the composer.
+        // A row: the task as a list row that fills on hover (it fills the composer, so no disclosure
+        // arrow), without three raised slabs competing with the composer.
         const auto row = Rwidget_add_child(chat_empty_examples_, Rwidget_create(R_WIDGET_BUTTON));
         Rbutton_set_style(row, R_BUTTON_FLAT);
         Rwidget_set_size(row, -1.0f, 36.0f);
@@ -1352,13 +1352,6 @@ void App::refresh_chat_empty() {
         Rwidget_set_hit_testable(line, R_FALSE);
         Rslot_set_halign(line, R_HALIGN_LEFT);
         Rslot_set_valign(line, R_VALIGN_CENTER);
-        const auto arrow = Rwidget_add_child(line, Rwidget_create(R_WIDGET_IMAGE));
-        Rwidget_set_size(arrow, 16.0f, 16.0f);
-        Rimage_set_tint_text(arrow, R_TRUE);
-        Rwidget_set_hit_testable(arrow, R_FALSE);
-        Rwidget_set_accessible_hidden(arrow, R_TRUE);
-        Rslot_set_valign(arrow, R_VALIGN_CENTER);
-        if (const auto texture = icon_texture("chevron-right"); texture != R_INVALID_ID) Rimage_set_texture(arrow, texture);
         const auto text = Rwidget_add_child(line, Rlabel_create(examples[index]));
         Rwidget_set_hit_testable(text, R_FALSE);
         Rslot_set_halign(text, R_HALIGN_LEFT);

@@ -581,7 +581,7 @@
 
                                 <Border Class="section-header" Padding="16" BorderWidth="0" CornerRadius="14">
                                     <VBox Spacing="16">
-                                        <Label Text="Appearance" Class="section"/>
+                                        <Label Text="Appearance" Class="title" TextSize="14"/>
                                         <HBox Spacing="8">
                                             <VBox Slot.Fill="1" Spacing="4">
                                                 <Label Text="Theme"/>
@@ -643,7 +643,7 @@
 
                                 <Border Class="section-header" Padding="16" BorderWidth="0" CornerRadius="14">
                                     <VBox Spacing="16">
-                                        <Label Text="Agent workspace" Class="section"/>
+                                        <Label Text="Agent workspace" Class="title" TextSize="14"/>
                                         <HBox Spacing="16">
                                             <VBox Slot.Fill="1" Spacing="4">
                                                 <Label Text="Agent harness"/>
@@ -673,7 +673,7 @@
                                 <!-- Remote servers (app_remote.cpp): this computer's share and the servers paired with it. -->
                                 <Border Class="section-header" Padding="16" BorderWidth="0" CornerRadius="14">
                                     <VBox Spacing="16">
-                                        <Label Text="Remote servers" Class="section"/>
+                                        <Label Text="Remote servers" Class="title" TextSize="14"/>
                                         <HBox Spacing="16">
                                             <VBox Slot.Fill="1" Spacing="4">
                                                 <Label Text="Share this computer"/>

@@ -48,49 +48,53 @@ colors:
   syntax-function: "#D8D8D4"
   syntax-strong: "#FFFFFF"
 typography:
+  display:
+    fontFamily: "Figtree, Inter, Geist, IBM Plex Sans, Roboto, sans-serif"
+    fontSize: "24px"
+    fontWeight: 700
+  view-title:
+    fontFamily: "Figtree, Inter, Geist, IBM Plex Sans, Roboto, sans-serif"
+    fontSize: "18px"
+    fontWeight: 700
+  empty-title:
+    fontFamily: "Figtree, Inter, Geist, IBM Plex Sans, Roboto, sans-serif"
+    fontSize: "16px"
+    fontWeight: 700
+  subtitle:
+    fontFamily: "Figtree, Inter, Geist, IBM Plex Sans, Roboto, sans-serif"
+    fontSize: "16px"
+    fontWeight: 400
+  group-title:
+    fontFamily: "Figtree, Inter, Geist, IBM Plex Sans, Roboto, sans-serif"
+    fontSize: "14px"
+    fontWeight: 700
   body:
-    fontFamily: "Figtree, Roboto, sans-serif"
-    fontSize: "13px"
+    fontFamily: "Figtree, Inter, Geist, IBM Plex Sans, Roboto, sans-serif"
+    fontSize: "14px"
     fontWeight: 400
   message:
-    fontFamily: "Figtree, Roboto, sans-serif"
+    fontFamily: "Figtree, Inter, Geist, IBM Plex Sans, Roboto, sans-serif"
     fontSize: "14px"
-    fontWeight: 400
-  title:
-    fontFamily: "Figtree, Roboto, sans-serif"
-    fontSize: "22px"
-    fontWeight: 400
-  section-title:
-    fontFamily: "Figtree, Roboto, sans-serif"
-    fontSize: "17px"
-    fontWeight: 400
-  activity-title:
-    fontFamily: "Figtree, Roboto, sans-serif"
-    fontSize: "15px"
     fontWeight: 400
   header-brand:
-    fontFamily: "Figtree, Roboto, sans-serif"
+    fontFamily: "Figtree, Inter, Geist, IBM Plex Sans, Roboto, sans-serif"
     fontSize: "14px"
     fontWeight: 400
-  subtitle:
-    fontFamily: "Figtree, Roboto, sans-serif"
+  caption:
+    fontFamily: "Figtree, Inter, Geist, IBM Plex Sans, Roboto, sans-serif"
     fontSize: "12px"
     fontWeight: 400
   label:
-    fontFamily: "Figtree, Roboto, sans-serif"
-    fontSize: "11px"
+    fontFamily: "Figtree, Inter, Geist, IBM Plex Sans, Roboto, sans-serif"
+    fontSize: "12px"
     fontWeight: 400
   data:
-    fontFamily: "Roboto Mono, monospace"
-    fontSize: "11px"
-    fontWeight: 400
-  message-role:
-    fontFamily: "Figtree, Roboto, sans-serif"
-    fontSize: "10px"
+    fontFamily: "JetBrains Mono, Geist Mono, IBM Plex Mono, Roboto Mono, monospace"
+    fontSize: "12px"
     fontWeight: 400
   code:
-    fontFamily: "Roboto Mono, monospace"
-    fontSize: "13px"
+    fontFamily: "JetBrains Mono, Geist Mono, IBM Plex Mono, Roboto Mono, monospace"
+    fontSize: "14px"
     fontWeight: 400
 rounded:
   none: "0px"
@@ -117,7 +121,7 @@ spacing:
   transcript-x: "26px"
   transcript-y: "30px"
   row-height: "36px"
-  control-height: "34px"
+  control-height: "32px"
   header-height: "44px"
   splitter: "3px"
   composer-editor: "88px"
@@ -133,28 +137,28 @@ components:
     textColor: "{colors.accent-text}"
     typography: "{typography.body}"
     rounded: "{rounded.button}"
-    padding: "7px 11px"
+    padding: "5px 12px"
     height: "{spacing.control-height}"
   button-primary-hover:
     backgroundColor: "{colors.accent}"
     textColor: "{colors.accent-text}"
     typography: "{typography.body}"
     rounded: "{rounded.button}"
-    padding: "7px 11px"
+    padding: "5px 12px"
     height: "{spacing.control-height}"
   button-flat:
     backgroundColor: "transparent"
     textColor: "{colors.text}"
     typography: "{typography.body}"
     rounded: "{rounded.button}"
-    padding: "7px 11px"
+    padding: "5px 12px"
     height: "{spacing.control-height}"
   button-flat-hover:
     backgroundColor: "{colors.control-hovered}"
     textColor: "{colors.text}"
     typography: "{typography.body}"
     rounded: "{rounded.button}"
-    padding: "7px 11px"
+    padding: "5px 12px"
     height: "{spacing.control-height}"
   button-send:
     backgroundColor: "{colors.send}"
@@ -162,14 +166,14 @@ components:
     typography: "{typography.body}"
     rounded: "{rounded.circular}"
     padding: "0px"
-    height: "34px"
+    height: "32px"
     width: "36px"
   input-navigation:
     backgroundColor: "{colors.input}"
     textColor: "{colors.text}"
     typography: "{typography.body}"
     rounded: "{rounded.control}"
-    padding: "7px 11px"
+    padding: "5px 12px"
     height: "{spacing.control-height}"
   input-composer:
     backgroundColor: "{colors.input}"
@@ -194,13 +198,13 @@ components:
     textColor: "{colors.text}"
     typography: "{typography.body}"
     rounded: "{rounded.none}"
-    padding: "7px 11px"
+    padding: "5px 12px"
   list-row-selected:
     backgroundColor: "{colors.selection}"
     textColor: "{colors.text}"
     typography: "{typography.body}"
     rounded: "{rounded.none}"
-    padding: "7px 11px"
+    padding: "5px 12px"
     height: "{spacing.row-height}"
   tool-header:
     backgroundColor: "{colors.section-header}"

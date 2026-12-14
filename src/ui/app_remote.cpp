@@ -177,7 +177,7 @@ void App::refresh_remote() {
     Rwidget_set_enabled(id("remote.send"), connected && !remote_running_);
     Rwidget_set_visibility(id("remote.stop"), connected && remote_running_ ? R_VISIBLE : R_COLLAPSED);
     Rlabel_set_text(id("remote.summary"), connected
-        ? ("Connected to " + remote_server_name_ + " · chats run in its workspace and keep going while this computer sleeps.").c_str()
+        ? ("Connected to " + remote_server_name_ + " · chats keep running while this computer sleeps").c_str()
         : "Chats that run on a paired Stellar server. Its agents keep working while this computer sleeps.");
     Rwidget_set_tooltip(id("remote.summary"), Rlabel_get_text(id("remote.summary")));  // in full, when it is cut
     if (!connected) {

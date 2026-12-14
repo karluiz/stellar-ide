@@ -235,9 +235,14 @@ void App::refresh_compare() {
             Rborder_set_background(id((std::string("compare.") + side + ".badge").c_str()), selection[0], selection[1], selection[2], selection[3]);
             Rlabel_set_color(id((std::string("compare.") + side + ".badge.letter").c_str()), accent[0], accent[1], accent[2], accent[3]);
         }
+        // Before a run the sides are placeholders: a neutral tile and the text colour, not the accent,
+        // which is kept for action, focus and the live state.
+        float control[4], ink[4];
+        Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_CONTROL, &control[0], &control[1], &control[2], &control[3]);
+        Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_TEXT, &ink[0], &ink[1], &ink[2], &ink[3]);
         for (const char* side : {"a", "b"}) {
-            Rborder_set_background(id((std::string("compare.intro.") + side + ".badge").c_str()), selection[0], selection[1], selection[2], selection[3]);
-            Rlabel_set_color(id((std::string("compare.intro.") + side + ".letter").c_str()), accent[0], accent[1], accent[2], accent[3]);
+            Rborder_set_background(id((std::string("compare.intro.") + side + ".badge").c_str()), control[0], control[1], control[2], control[3]);
+            Rlabel_set_color(id((std::string("compare.intro.") + side + ".letter").c_str()), ink[0], ink[1], ink[2], ink[3]);
         }
     }
     if (!run || run->id != compare_shown_id_) {
