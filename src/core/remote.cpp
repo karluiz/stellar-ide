@@ -504,6 +504,7 @@ struct Server::Impl {
     };
     std::map<std::string, Failures> failures;
     std::chrono::steady_clock::time_point next_device_check{};
+    std::chrono::steady_clock::time_point next_ping{};
     std::atomic<std::size_t> client_count{0};  // read from other threads (the desktop share)
 
     ~Impl() {
@@ -789,6 +790,18 @@ struct Server::Impl {
                 for (const auto& message : messages) respond(client, message);
             }
         }
+        // Liveness: ping everyone now and then; a client silent past the idle limit is gone.
+        if (const auto now = std::chrono::steady_clock::now(); now >= next_ping) {
+            next_ping = now + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(options.ping_interval_seconds));
+            for (auto& client : clients) {
+                if (now - client->last_received() > std::chrono::duration<double>(options.idle_timeout_seconds)) {
+                    std::cerr << "Closing a client silent for " << static_cast<int>(options.idle_timeout_seconds) << "s\n";
+                    client->close();
+                } else {
+                    client->ping();
+                }
+            }
+        }
         // An unpaired device loses its connection within a few seconds.
         if (const auto now = std::chrono::steady_clock::now(); now >= next_device_check) {
             next_device_check = now + std::chrono::seconds(3);
@@ -1046,7 +1059,22 @@ struct RemoteClient::Impl {
     void read_loop() {
         while (!stopping.load()) {
             pollfd wait{connection->fd(), POLLIN, 0};
-            if (::poll(&wait, 1, 200) <= 0) continue;
+            if (::poll(&wait, 1, 200) <= 0) {
+                // The server pings every 20 s: a minute without a byte means it is gone.
+                if (std::chrono::steady_clock::now() - connection->last_received() > std::chrono::seconds(60)) {
+                    connection->close();
+                    Message closed;
+                    closed.method = "connection.closed";
+                    {
+                        std::lock_guard lock(mutex);
+                        inbox.push_back(closed);
+                    }
+                    arrived.notify_all();
+                    wake();
+                    break;
+                }
+                continue;
+            }
             std::vector<std::string> texts;
             const bool open = connection->read(texts);
             std::vector<Message> parsed;

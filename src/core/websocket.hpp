@@ -1,5 +1,7 @@
 #pragma once
 
+#include <chrono>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -48,8 +50,14 @@ public:
     // Returns false once the connection is closed.
     bool read(std::vector<std::string>& messages);
     void close();
+    // A ping frame; the other end answers with a pong (browsers do so by themselves).
+    bool ping();
+    // When bytes last arrived (frames of any kind), or when the connection opened.
+    std::chrono::steady_clock::time_point last_received() const { return last_received_; }
 
 private:
+    std::mutex send_mutex_;  // the reader answers pings while the owner sends messages
+    std::chrono::steady_clock::time_point last_received_ = std::chrono::steady_clock::now();
     int fd_ = -1;
     bool client_ = false;
     bool open_ = true;

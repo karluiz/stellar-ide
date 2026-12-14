@@ -313,7 +313,13 @@ void Connection::close() {
     if (fd_ >= 0) ::shutdown(fd_, SHUT_RDWR);
 }
 
+bool Connection::ping() {
+    if (!open_) return false;
+    return send_frame(0x9, {});
+}
+
 bool Connection::send_frame(int opcode, std::string_view payload) {
+    std::lock_guard lock(send_mutex_);
     std::string frame;
     frame.push_back(static_cast<char>(0x80 | opcode));
     const char mask_bit = client_ ? static_cast<char>(0x80) : 0;
@@ -353,6 +359,7 @@ bool Connection::read(std::vector<std::string>& messages) {
     for (;;) {
         const auto got = ::recv(fd_, chunk, sizeof(chunk), 0);
         if (got > 0) {
+            last_received_ = std::chrono::steady_clock::now();
             buffer_.append(chunk, static_cast<std::size_t>(got));
             continue;
         }

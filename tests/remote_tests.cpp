@@ -383,6 +383,39 @@ void abuse_tests(const std::filesystem::path& root) {
     expect(!late.connect(good, error, 1500), "an address that kept failing was still heard");
 }
 
+void liveness_tests(const std::filesystem::path& root) {
+    const auto workspace = root / "live-workspace";
+    std::filesystem::create_directories(workspace);
+    stellar::ServerOptions options;
+    options.workspace = workspace;
+    options.port = 0;
+    options.token = "live-token-0123456789abcdef";
+    options.devices = root / "live-devices.json";
+    options.missions = false;
+    options.ping_interval_seconds = 0.2;
+    options.idle_timeout_seconds = 1.0;
+    stellar::Server server;
+    std::string error;
+    expect(server.start(options, error), "the liveness server did not start");
+    std::atomic<bool> stop{false};
+    std::thread serving([&] { server.run(stop); });
+    struct Join {
+        std::atomic<bool>& stop;
+        std::thread& thread;
+        ~Join() { stop = true; if (thread.joinable()) thread.join(); }
+    } join{stop, serving};
+    // A client that answers pings (RemoteClient does) stays; one that never reads is dropped.
+    stellar::RemoteClient alive;
+    expect(alive.connect({"S", "127.0.0.1", server.port(), options.token}, error), "the live client could not connect");
+    const int mute = stellar::ws::connect_tcp("127.0.0.1", server.port(), 2000, error);
+    expect(mute >= 0 && stellar::ws::client_handshake(mute, "127.0.0.1", "/rpc?token=" + options.token, error), "the mute client could not connect");
+    std::this_thread::sleep_for(std::chrono::milliseconds(2500));
+    expect(server.clients() == 1, "a client that never answered was not dropped, or a live one was");
+    auto hello = alive.wait(alive.call("hello"), 2000);
+    expect(hello && hello->error.empty(), "a client answering pings lost its connection");
+    ::close(mute);
+}
+
 void link_and_service_tests() {
     stellar::RemoteServer server{"Dev box", "dev.tail1234.ts.net", 47821, "abc0123456789abcdef"};
     expect(stellar::web_link(server) == "http://dev.tail1234.ts.net:47821/#token=abc0123456789abcdef&name=Dev%20box",
@@ -411,6 +444,7 @@ int main() {
         mission_tests(root);
         device_tests(root);
         abuse_tests(root);
+        liveness_tests(root);
         link_and_service_tests();
         std::filesystem::remove_all(root);
         std::cout << "All remote tests passed\n";

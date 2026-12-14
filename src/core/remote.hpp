@@ -144,6 +144,10 @@ struct ServerOptions {
     // How long an accepted connection may take to send its handshake. The desktop app serves its
     // share on the interface thread, so it keeps this short: a slow peer must not freeze the window.
     int handshake_timeout_ms = 5000;
+    // Liveness: every client is pinged this often, and closed after this long without a byte
+    // (a pong counts), so a device that vanished from the network does not hold a slot.
+    double ping_interval_seconds = 20.0;
+    double idle_timeout_seconds = 60.0;
     int max_failures_per_minute = 5;
 };
 
