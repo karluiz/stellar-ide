@@ -1250,23 +1250,32 @@ void App::show_chat_empty() {
     hide_chat_empty();
     chat_empty_spacer_ = Rwidget_add_child(id("transcript"), Rwidget_create(R_WIDGET_SPACER));
     Rslot_set_fill(chat_empty_spacer_, 1.0f);
-    // A title, the line at a reading width, then the examples as cards: one column of 560, centred
-    // a little above the middle of the space over the composer.
+    // The world's planet, a question, who answers, then the examples as rows: in the composer's own
+    // column (same left edge), 24 above it.
     chat_empty_ = Rwidget_add_child(id("transcript"), Rwidget_create(R_WIDGET_VBOX));
     Rpanel_set_spacing(chat_empty_, 4);
-    Rwidget_set_max_size(chat_empty_, 560.0f, -1.0f);
-    Rslot_set_halign(chat_empty_, R_HALIGN_CENTER);
+    Rslot_set_padding(chat_empty_, 4, 0, 4, 24);
+    const auto planet = Rwidget_add_child(chat_empty_, Rwidget_create(R_WIDGET_CUSTOM));
+    Rwidget_set_size(planet, 56.0f, 56.0f);
+    Rwidget_set_hit_testable(planet, R_FALSE);
+    Rwidget_set_accessible_hidden(planet, R_TRUE);
+    Rslot_set_padding(planet, 0, 0, 0, 16);
+    Rslot_set_halign(planet, R_HALIGN_LEFT);
+    Rwidget_set_user_handle(planet, reinterpret_cast<void*>(static_cast<intptr_t>(theme_index_ + 1)));
+    Rcustom_set_paint_callback(planet, [](Rid widget, RPainter* painter, float width, float height, void* user) {
+        static_cast<App*>(user)->theme_gallery_.paint(widget, painter, width, height);
+    }, this);
     chat_empty_title_ = Rwidget_add_child(chat_empty_, Rlabel_create(""));
-    Rlabel_set_text_size(chat_empty_title_, 18.0f);
+    Rlabel_set_text_size(chat_empty_title_, 16.0f);
+    Rwidget_set_class(chat_empty_title_, "title");
+    Rlabel_set_font(chat_empty_title_, title_font());
     Rlabel_set_wrap(chat_empty_title_, R_TRUE);
     chat_empty_line_ = Rwidget_add_child(chat_empty_, Rlabel_create(""));
     Rwidget_set_class(chat_empty_line_, "muted");
     Rlabel_set_wrap(chat_empty_line_, R_TRUE);
     Rslot_set_padding(chat_empty_line_, 0, 0, 0, 16);
     chat_empty_examples_ = Rwidget_add_child(chat_empty_, Rwidget_create(R_WIDGET_VBOX));
-    Rpanel_set_spacing(chat_empty_examples_, 8);
-    chat_empty_after_ = Rwidget_add_child(id("transcript"), Rwidget_create(R_WIDGET_SPACER));
-    Rslot_set_fill(chat_empty_after_, 1.4f);
+    Rpanel_set_spacing(chat_empty_examples_, 0);
     refresh_chat_empty();
 }
 
@@ -1281,6 +1290,10 @@ void App::hide_chat_empty() {
 // change nothing, so they neither promise a change nor suggest one.
 void App::refresh_chat_empty() {
     if (!Rwidget_is_valid(chat_empty_)) return;
+    // The planet follows the theme on screen.
+    const auto planet = Rwidget_get_child(chat_empty_, 0);
+    Rwidget_set_user_handle(planet, reinterpret_cast<void*>(static_cast<intptr_t>(theme_index_ + 1)));
+    Rwidget_invalidate(planet);
     const auto root = workspace_.root();
     const auto workspace = shortened(root.filename().empty() ? root.string() : root.filename().string(), 40);
     const auto* lead = lead_agent();
@@ -1323,14 +1336,30 @@ void App::refresh_chat_empty() {
     const auto* examples = run_mode_ == RunMode::Build ? build : run_mode_ == RunMode::Ask ? ask : review;
     Rwidget_clear_children(chat_empty_examples_);
     for (int index = 0; index < 3; ++index) {
-        // A card: a Secondary button the width of the column, so it reads as something to press.
+        // A row: an arrow and the task, a list row that fills on hover, so it reads as something to
+        // press without three raised slabs competing with the composer.
         const auto row = Rwidget_add_child(chat_empty_examples_, Rwidget_create(R_WIDGET_BUTTON));
-        Rwidget_set_size(row, -1.0f, 44.0f);
-        Rwidget_set_metric(row, R_METRIC_PADDING_X, 16.0f);
+        Rbutton_set_style(row, R_BUTTON_FLAT);
+        Rwidget_set_size(row, -1.0f, 36.0f);
+        Rwidget_set_metric(row, R_METRIC_PADDING_X, 8.0f);
+        Rwidget_set_metric(row, R_METRIC_CORNER_RADIUS, 10.0f);
         Rslot_set_halign(row, R_HALIGN_FILL);
+        Rslot_set_padding(row, -8, 0, 0, 0);  // the text lines up with the title above
         Rwidget_set_tooltip(row, "Put this in the message box without sending");
         Rwidget_set_accessible_name(row, (std::string("Example task: ") + examples[index]).c_str());
-        const auto text = Rwidget_add_child(row, Rlabel_create(examples[index]));
+        const auto line = Rwidget_add_child(row, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(line, 8);
+        Rwidget_set_hit_testable(line, R_FALSE);
+        Rslot_set_halign(line, R_HALIGN_LEFT);
+        Rslot_set_valign(line, R_VALIGN_CENTER);
+        const auto arrow = Rwidget_add_child(line, Rwidget_create(R_WIDGET_IMAGE));
+        Rwidget_set_size(arrow, 16.0f, 16.0f);
+        Rimage_set_tint_text(arrow, R_TRUE);
+        Rwidget_set_hit_testable(arrow, R_FALSE);
+        Rwidget_set_accessible_hidden(arrow, R_TRUE);
+        Rslot_set_valign(arrow, R_VALIGN_CENTER);
+        if (const auto texture = icon_texture("chevron-right"); texture != R_INVALID_ID) Rimage_set_texture(arrow, texture);
+        const auto text = Rwidget_add_child(line, Rlabel_create(examples[index]));
         Rwidget_set_hit_testable(text, R_FALSE);
         Rslot_set_halign(text, R_HALIGN_LEFT);
         Rslot_set_valign(text, R_VALIGN_CENTER);
@@ -1378,8 +1407,10 @@ void App::refresh_image_attachment(bool tesseract) {
         Rlabel_set_text_size(name, 12);
         Rwidget_set_class(name, "muted");
         Rslot_set_valign(name, R_VALIGN_CENTER);
-        const auto remove = Rwidget_add_child(item, controls::button("×", controls::Button::Glyph));
-        Rslot_set_valign(remove, R_VALIGN_CENTER);
+        // The project's close icon, not a × character.
+        const auto remove_holder = Rwidget_add_child(item, controls::icon_button(icon_texture("close"), "Remove", controls::Button::Glyph));
+        Rslot_set_valign(remove_holder, R_VALIGN_CENTER);
+        const auto remove = Rwidget_get_child(remove_holder, 0);
         Rwidget_set_tooltip(remove, ("Remove " + token + " from the prompt").c_str());
         Rwidget_set_accessible_name(remove, ("Remove " + token).c_str());
         Rwidget_set_user_handle(remove, reinterpret_cast<void*>(static_cast<std::uintptr_t>(image.number * 2 + (tesseract ? 1 : 0))));
@@ -3520,6 +3551,22 @@ void App::apply_fonts() {
     Rtheme_set_font(Rfont_is_valid(interface) ? interface : Rfont_get_default());
     const auto code = font_family(code_font_);
     Rfont_set_monospace(Rfont_is_valid(code) ? code : R_INVALID_ID);
+    apply_title_weight(Rwindow_is_valid(window_) ? Rwindow_get_content(window_) : R_INVALID_ID);
+}
+
+// Titles (Class "title": a view's, an inspector's, an empty state's) take the interface family's
+// bold face, so hierarchy comes from weight as well as size; everything else stays regular.
+Rid App::title_font() const {
+    const auto base = Rtheme_get_font();
+    const auto bold = Rfont_is_valid(base) ? Rfont_get_variant(base, R_FONT_BOLD) : R_INVALID_ID;
+    return Rfont_is_valid(bold) ? bold : base;
+}
+
+void App::apply_title_weight(Rid widget) {
+    if (!Rwidget_is_valid(widget)) return;
+    if (Rwidget_get_type(widget) == R_WIDGET_LABEL && Rwidget_has_class(widget, "title")) Rlabel_set_font(widget, title_font());
+    const int count = Rwidget_get_child_count(widget);
+    for (int index = 0; index < count; ++index) apply_title_weight(Rwidget_get_child(widget, index));
 }
 
 void App::change_fonts() {
@@ -7707,11 +7754,12 @@ void App::refresh_workspace_tabs() {
             else app.activate_workspace_tab(static_cast<int>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button))));
         }, this);
         if (count < 2 || collapsed) continue;
-        const auto close = Rwidget_add_child(strip, controls::button("×", controls::Button::Glyph));
+        const auto close_holder = Rwidget_add_child(strip, controls::icon_button(icon_texture("close"), "Close", controls::Button::Glyph));
+        Rwidget_set_opacity(close_holder, active ? 1.0f : 0.62f);
+        Rslot_set_valign(close_holder, R_VALIGN_CENTER);
+        Rslot_set_padding(close_holder, -4, 0, 8, 0);  // close to its own tab, apart from the next one
+        const auto close = Rwidget_get_child(close_holder, 0);
         Rwidget_set_class(close, "header-action");
-        Rwidget_set_opacity(close, active ? 1.0f : 0.62f);
-        Rslot_set_valign(close, R_VALIGN_CENTER);
-        Rslot_set_padding(close, -4, 0, 8, 0);  // close to its own tab, apart from the next one
         Rwidget_set_tooltip(close, active ? "Close this workspace tab (Ctrl+Shift+W)" : "Close this workspace tab");
         Rwidget_set_accessible_name(close, ("Close " + label(root, 64)).c_str());
         Rwidget_set_user_handle(close, handle);
@@ -8710,6 +8758,8 @@ void App::open_agent(int index) {
     Rlist_view_set_selected(id("agents"), row == agent_rows_.end() ? -1 : static_cast<int>(row - agent_rows_.begin()));
     const auto filename = agent.path.filename();
     Rwidget_set_enabled(id("agent.delete"), !builtin_agent(filename));
+    // A built-in agent cannot be deleted: the action is not there, rather than a grey dead word.
+    Rwidget_set_visibility(id("agent.delete"), builtin_agent(filename) ? R_COLLAPSED : R_VISIBLE);
     Rwidget_set_tooltip(id("agent.delete"), builtin_agent(filename)
         ? "Built-in agents can be edited but not deleted" : "Permanently delete this custom agent");
     current_agent_modified_ = false;
@@ -8837,6 +8887,7 @@ void App::delete_agent() {
             Rlabel_set_text(id("agent.path"), ".agents/agents/*.md");
             Rtext_editor_set_text(id("agent.editor"), "");
             Rwidget_set_enabled(id("agent.delete"), R_FALSE);
+            Rwidget_set_visibility(id("agent.delete"), R_COLLAPSED);
         } else {
             open_agent(std::min(deleted_index, static_cast<int>(agents_.size()) - 1));
         }
@@ -9390,6 +9441,10 @@ void App::refresh_knowledge() {
     // An empty universe says so on its canvas; counts of zero and a Fit with nothing to frame go.
     const bool any_memory = stats.entities + stats.relations > 0;
     Rwidget_set_visibility(id("memory.stats"), any_memory ? R_VISIBLE : R_COLLAPSED);
+    // Knowledge's own counts and its Universe wait for a first record: zeros say nothing the empty
+    // state does not.
+    Rwidget_set_visibility(id("knowledge.stats"), any_memory || stats.staged > 0 ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("knowledge.universe"), any_memory ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("memory.fit.button"), any_memory ? R_VISIBLE : R_COLLAPSED);
     Rlabel_set_text(id("knowledge.detail"), "Select an entity or relation to inspect its provenance and symbolic context.");
     refresh_knowledge_empty();
@@ -9428,7 +9483,6 @@ void App::refresh_knowledge_empty() {
     }
     Rwidget_set_visibility(id("knowledge.empty.review"), waiting ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("knowledge.empty.clear"), filtered ? R_VISIBLE : R_COLLAPSED);
-    Rwidget_set_visibility(id("knowledge.empty.hint"), filtered || waiting ? R_COLLAPSED : R_VISIBLE);
 }
 
 // Knowledge is a centre destination like Agents: it takes the inspector's room for the list and

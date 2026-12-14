@@ -149,8 +149,8 @@ void App::open_remote_view() {
     // composer itself, no box. The send arrow takes the ink that sits on the accent.
     float clear[4] = {0, 0, 0, 0}, ink[4];
     for (const char* picker : {"remote.harness", "remote.mode"}) Rwidget_set_color(id(picker), R_COLOR_CONTROL, clear[0], clear[1], clear[2], clear[3]);
-    Rwidget_get_color(id("remote.send"), R_COLOR_ACCENT_TEXT, &ink[0], &ink[1], &ink[2], &ink[3]);
-    Rwidget_set_color(id("remote.send.icon"), R_COLOR_TEXT, ink[0], ink[1], ink[2], ink[3]);
+    remote_send_ready_ = true;  // re-evaluated by pump_remote on the next frame
+    (void)ink;
 }
 
 void App::refresh_remote_servers() {
@@ -179,6 +179,7 @@ void App::refresh_remote() {
     Rlabel_set_text(id("remote.summary"), connected
         ? ("Connected to " + remote_server_name_ + " · chats run in its workspace and keep going while this computer sleeps.").c_str()
         : "Chats that run on a paired Stellar server. Its agents keep working while this computer sleeps.");
+    Rwidget_set_tooltip(id("remote.summary"), Rlabel_get_text(id("remote.summary")));  // in full, when it is cut
     if (!connected) {
         Rwidget_clear_children(id("remote.threads"));
         Rwidget_clear_children(id("remote.missions"));
@@ -440,6 +441,19 @@ void App::refresh_remote_chip() {
 
 void App::pump_remote() {
     refresh_remote_chip();
+    // Send is the accent only with something to send, as on every composer; empty, it is neutral.
+    {
+        const auto send = id("remote.send");
+        const char* draft = Rtext_editor_get_text(id("remote.prompt"));
+        const bool ready = Rwidget_is_enabled(send) && draft && draft[0] != '\0';
+        if (ready != remote_send_ready_) {
+            remote_send_ready_ = ready;
+            Rbutton_set_style(send, ready ? R_BUTTON_PRIMARY : R_BUTTON_DEFAULT);
+            float ink[4];
+            Rwidget_get_color(send, ready ? R_COLOR_ACCENT_TEXT : R_COLOR_TEXT_DISABLED, &ink[0], &ink[1], &ink[2], &ink[3]);
+            Rwidget_set_color(id("remote.send.icon"), R_COLOR_TEXT, ink[0], ink[1], ink[2], ink[3]);
+        }
+    }
     // This window's runtime: hosted runs' events go to the share's devices; a chat a device started
     // here shows up in the chat list.
     bool others_changed = false;

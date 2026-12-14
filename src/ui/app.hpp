@@ -839,6 +839,8 @@ private:
     std::map<std::string, Rid> font_cache_;
     Rid font_family(const std::string& name);
     void apply_fonts();
+    Rid title_font() const;
+    void apply_title_weight(Rid widget);
     void change_fonts();
     // Compare: "New comparison" shows the brief again over a finished comparison; each lane has its chatter.
     bool compare_new_ = false;
@@ -1137,7 +1139,8 @@ private:
     void toggle_share();
     void refresh_share();
     void share_pair_device();
-    std::string remote_chip_shown_;       // what the status bar chip says now
+    std::string remote_chip_shown_;
+    bool remote_send_ready_ = true;      // Remote's send wears the accent (something to send)       // what the status bar chip says now
     void refresh_remote_chip();
 
     static void action(Rid sender, const char* action, void* user);
