@@ -440,9 +440,9 @@ void checkpoint_tests() {
 
     const auto checkpoint = store.finish(id, "complete");
     expect(checkpoint.changes.size() == 3, "checkpoint did not detect added, modified, and deleted files");
-    expect(store.diff(id, "src/main.cpp").find("+ int main() { return 1; }") != std::string::npos,
+    expect(store.diff(id, "src/main.cpp").find("+int main() { return 1; }") != std::string::npos,
            "checkpoint source diff is missing the modification");
-    expect(store.diff(id, "src/created.txt").find("+ new file") != std::string::npos,
+    expect(store.diff(id, "src/created.txt").find("+new file") != std::string::npos,
            "checkpoint source diff is missing the addition");
     expect(std::none_of(checkpoint.changes.begin(), checkpoint.changes.end(), [](const auto& change) {
         return change.path.find("build/") == 0;
@@ -829,6 +829,24 @@ void thread_run_close_tests() {
         expect(stellar::split_team_note(answer).empty() && answer == "I wrote For the team: nothing here", "inline mention is not a note");
         answer = "No note at all";
         expect(stellar::split_team_note(answer).empty(), "no team note");
+    }
+
+    {
+        // A long file with one line changed is one small hunk, not the whole file twice.
+        std::string before, after;
+        for (int line = 1; line <= 12000; ++line) {
+            before += "line " + std::to_string(line) + "\n";
+            after += (line == 6000 ? std::string("changed") : "line " + std::to_string(line)) + "\n";
+        }
+        const auto unified = stellar::Workspace::unified_diff(before, after);
+        expect(unified.rfind("@@ -5997,7 +5997,7 @@\n", 0) == 0 && unified.find("-line 6000\n+changed\n") != std::string::npos &&
+               std::count(unified.begin(), unified.end(), '\n') == 9, "one changed line in a long file is one small hunk");
+        const auto two = stellar::Workspace::unified_diff("a\nb\nc\n", "a\nc\nd\n");
+        expect(two == "@@ -1,3 +1,3 @@\n a\n-b\n c\n+d\n", "removal and addition in one hunk");
+        expect(stellar::Workspace::unified_diff("", "x\n") == "@@ -0,0 +1,1 @@\n+x\n", "new file hunk");
+        const auto full = stellar::Workspace::diff(before, after);
+        expect(full.find("- line 6000\n+ changed\n") != std::string::npos && full.find("- line 5999") == std::string::npos,
+               "the full diff of a long file keeps its unchanged lines");
     }
 
     {

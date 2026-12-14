@@ -4358,8 +4358,10 @@ std::string trimmed(std::string text) {
 void count_turn_diff(const std::string& diff, int& added, int& removed) {
     std::istringstream lines(diff);
     std::string line;
+    bool body = false;   // the file's --- and +++ lines come before its first hunk
     while (std::getline(lines, line)) {
-        if (line.rfind("+++", 0) == 0 || line.rfind("---", 0) == 0) continue;
+        if (line.rfind("@@", 0) == 0) { body = true; continue; }
+        if (!body) continue;
         if (!line.empty() && line.front() == '+') ++added;
         else if (!line.empty() && line.front() == '-') ++removed;
     }
@@ -7388,7 +7390,9 @@ void App::show_checkpoint_diff(int index) {
         const auto difference = checkpoint_store_.diff(selected_checkpoint_id_, checkpoint->changes[index].path);
         Rtext_editor_set_language(id("checkpoint.diff"), "Diff");
         Rtext_editor_set_text(id("checkpoint.diff"), difference.c_str());
+        // The hunks of the file on screen, in its order (the diff above shows only them).
         for (const auto& file : checkpoint_store_.hunks(selected_checkpoint_id_)) {
+            if (file.path != checkpoint->changes[index].path) continue;
             for (const auto& hunk : file.hunks) {
                 checkpoint_hunk_ids_.push_back(hunk.id);
                 Rcombo_box_add_item(id("checkpoint.hunks"), hunk_label(hunk).c_str());
