@@ -52,6 +52,10 @@ add_library(stellar_ide_core
     src/core/recall.cpp
     src/core/recovery.cpp
     src/core/remote.cpp
+    src/core/remote_client.cpp
+    src/core/remote_devices.cpp
+    src/core/remote_serve.cpp
+    src/core/remote_server.cpp
     src/core/run_digest.cpp
     src/core/run_prompt.cpp
     src/core/scheduler_lock.cpp
