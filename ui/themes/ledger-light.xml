@@ -1,7 +1,7 @@
 <Theme Name="LedgerLight" Base="Light" Accent="#4A5A0D" AccentText="#FFFFFF" CornerRadius="10">
     <Colors
         Window="#F1F0E8" Panel="#E7E7DC" Input="#FFFFFF"
-        Text="#171A18" TextDisabled="#566050" TextPlaceholder="#626B58" AccentText="#FFFFFF"
+        Text="#171A18" TextDisabled="#566050" TextPlaceholder="#5A6350" AccentText="#FFFFFF"
         Border="#A0A894" Control="#E1E4D8" ControlHovered="#D1D8BC" ControlPressed="#C1CCA5" ControlBorder="#89937B"
         Selection="#D4DDB8" RowHovered="#E1E4D8" Track="#C6CDBB" Handle="#68745A"
         Separator="#B4BCA8" Header="#E3E7D7" HeaderHovered="#D1D8BC" TabActive="#D1DAB5"
