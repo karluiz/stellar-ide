@@ -35,6 +35,9 @@ VIEWS = {
     "remote": ["nav.remote"],
     "agents": ["nav.agents"],
     "review": ["nav.review"],
+    "files": ["nav.files"],
+    "knowledge": ["nav.knowledge"],
+    "worktrees": ["nav.worktrees"],
 }
 
 

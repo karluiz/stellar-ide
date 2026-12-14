@@ -273,14 +273,14 @@
                     </VBox>
                     <VBox Class="workspace" Slot.Title="Editor">
                         <Border Class="tool-header" Padding="0" BorderWidth="0" CornerRadius="10" Slot.Padding="16,12,16,12">
-                            <HBox MinHeight="45">
-                                <Overlay Width="28" Height="28" Slot.VAlign="Center" Slot.Padding="0,0,8,0">
+                            <HBox>
+                                <Overlay Width="28" Height="28" Slot.VAlign="Top" Slot.Padding="0,0,8,0">
                                     <Button Name="files.column.toggle" Text="" Width="28" Height="28" Style="Flat" OnClicked="files.column.toggle" Tooltip="Show or hide the file tree" AccessibleName="Show or hide the file tree"/>
                                     <Image Source="icons/files.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                 </Overlay>
                                 <!-- With no file open the header only names the view; App::show_code_editor
                                      brings back the path and Save with the editor. -->
-                                <VBox Slot.Fill="1" Spacing="4" Slot.VAlign="Center">
+                                <VBox Slot.Fill="1" Spacing="4" Slot.VAlign="Top">
                                     <Label Name="code.title" Text="Files" TextSize="18"/>
                                     <Label Name="code.path" Class="data" Font="monospace" Visibility="Collapsed"/>
                                 </VBox>
