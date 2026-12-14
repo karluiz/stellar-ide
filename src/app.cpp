@@ -506,7 +506,7 @@ bool App::create() {
         "theme.edmunds", "theme.edmunds.dark", "theme.edmunds.glass", "theme.gargantua", "theme.gargantua.light", "theme.gargantua.glass",
         "theme.browser", "theme.gallery.close", "theme.gallery.previous", "theme.gallery.next",
         "theme.gallery.dark", "theme.gallery.light", "theme.gallery.glass", "memory.open", "memory.fit", "memory.forget", "splash.skip", "splash.sound",
-        "tesseract.open", "tesseract.export", "tesseract.fit", "tesseract.zoom.in", "tesseract.zoom.out", "tesseract.zoom.reset", "tesseract.selection.clear",
+        "tesseract.open", "tesseract.export", "tesseract.fit", "tesseract.zoom.in", "tesseract.zoom.out", "tesseract.zoom.reset", "tesseract.selection.clear", "composer.quote.clear",
         "endurance.open", "endurance.yaml.show", "endurance.step.first", "endurance.workflow", "endurance.new", "endurance.duplicate", "endurance.validate", "endurance.run", "endurance.view",
         "endurance.recurrence.toggle", "endurance.schedule.enabled", "endurance.schedule.frequency", "endurance.schedule.save",
         "endurance.graph.fit", "endurance.graph.layout", "endurance.step.add", "endurance.step.duplicate", "endurance.step.delete", "endurance.step.changed",
@@ -1211,6 +1211,7 @@ std::vector<App::ImageAttachment> App::sent_images(bool tesseract, const std::st
 void App::clear_transcript() {
     Rwidget_clear_children(id("transcript"));
     reaction_hosts_.clear();
+    clear_quote();   // a quote belongs to the chat it was taken from
     rail_entries_.clear();
     rail_dirty_ = true;
     hover_actions_.clear();
@@ -5145,24 +5146,33 @@ void App::fork_thread_at(size_t index) {
 }
 
 void App::quote_turn(size_t index) {
-    quote_text(turn_answer(index), "Quoted in the composer");
+    quote_text(turn_answer(index), lead_agent_.empty() ? std::string("Lead") : lead_agent_, "Quoted in the composer");
 }
 
-void App::quote_text(std::string answer, const char* what) {
-    if (answer.empty()) return;
-    if (answer.size() > 1200) answer = answer.substr(0, 1200) + "…";
-    std::string quoted;
-    std::istringstream lines(answer);
-    std::string line;
-    while (std::getline(lines, line)) quoted += "> " + line + "\n";
-    const auto composer = id("composer");
-    std::string text = Rtext_editor_get_text(composer) ? Rtext_editor_get_text(composer) : "";
-    text = trimmed(text);
-    text = (text.empty() ? "" : text + "\n\n") + quoted + "\n";
-    Rtext_editor_set_text(composer, text.c_str());
+// Quote puts the message on the composer as a cargo chip (who, then its first words) instead of
+// pasting it into the editor: the words stay yours, and the quote is set before them as a Markdown
+// quote only when the prompt is sent. One quote at a time; a new one replaces it.
+void App::quote_text(std::string text, const std::string& who, const char* what) {
+    if (trimmed(text).empty()) return;
+    quoted_text_ = std::move(text);
+    quoted_who_ = who;
+    std::string first = trimmed(quoted_text_);
+    for (auto& c : first) if (c == '\n' || c == '\r' || c == '\t') c = ' ';
+    first.erase(std::remove_if(first.begin(), first.end(), [](char c) { return c == '*' || c == '`' || c == '#'; }), first.end());
+    if (first.size() > 120) first = first.substr(0, 120) + "…";
+    Rlabel_set_text(id("composer.quote.who"), who.c_str());
+    Rlabel_set_text(id("composer.quote.text"), first.c_str());
+    Rwidget_set_tooltip(id("composer.quote.chip"), shortened(quoted_text_, 600).c_str());
+    Rwidget_set_visibility(id("composer.quote"), R_VISIBLE);
     set_active_view(id("center.tabs"), 0);
-    Rwidget_focus(composer);
+    Rwidget_focus(id("composer"));
     set_status(what);
+}
+
+void App::clear_quote() {
+    quoted_text_.clear();
+    quoted_who_.clear();
+    Rwidget_set_visibility(id("composer.quote"), R_COLLAPSED);
 }
 
 // Under one of your messages, at its right edge like the bubble: Copy, Fork a new chat from the end
@@ -5200,7 +5210,7 @@ void App::add_user_message_footer(size_t index) {
     add_turn_icon_button(row, "quote", "Quote in the composer", index, [](Rid button, void* user) {
         auto& app = *static_cast<App*>(user);
         const auto at = static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button)));
-        if (at < app.thread_messages_.size()) app.quote_text(app.thread_messages_[at].text, "Your message is quoted in the composer");
+        if (at < app.thread_messages_.size()) app.quote_text(app.thread_messages_[at].text, "You", "Your message is quoted in the composer");
     });
     add_turn_icon_button(row, "recall", "Use this prompt again", index, [](Rid button, void* user) {
         auto& app = *static_cast<App*>(user);
@@ -5914,6 +5924,16 @@ void App::start_run() {
         set_status(tesseract ? "Describe the interface you want the agent to create" : "Write a task or attach an image first");
         Rwidget_focus(active_composer);
         return;
+    }
+    // A quoted message goes first, as a Markdown quote (at most 1200 characters of it).
+    if (!tesseract && !quoted_text_.empty()) {
+        auto quote = trimmed(quoted_text_);
+        if (quote.size() > 1200) quote = quote.substr(0, 1200) + "…";
+        std::string block;
+        std::istringstream lines(quote);
+        for (std::string line; std::getline(lines, line);) block += "> " + line + "\n";
+        prompt = block + "\n" + prompt;
+        clear_quote();
     }
     const auto attached = sent_images(tesseract, prompt);
     if (!attached.empty()) {
@@ -10357,6 +10377,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
         Rwidget_invalidate(app.id("tesseract.canvas"));
         app.refresh_tesseract_chrome();
     }
+    else if (name == "composer.quote.clear") { app.clear_quote(); Rwidget_focus(app.id("composer")); }
     else if (name == "tesseract.selection.clear") {
         app.finish_tesseract_text_edit(false);
         app.tesseract_.clear_selection();

@@ -239,6 +239,21 @@
                                                 </HBox>
                                                 <Separator Name="composer.strip.line" Visibility="Collapsed" AccessibleHidden="true" Slot.Padding="0,4,0,4"/>
                                                 <!-- One small preview per pasted image, built by App::refresh_image_attachment. -->
+                                                <!-- Cargo: a quoted message rides along as a chip, like Tesseract's frame (App::quote_text);
+                                                     it is set before the words only when the prompt is sent. -->
+                                                <HBox Name="composer.quote" Spacing="6" Visibility="Collapsed" Appear="Fade">
+                                                    <Border Name="composer.quote.chip" Padding="8,0,3,0" BorderWidth="1" CornerRadius="8" Height="26">
+                                                        <HBox Spacing="6">
+                                                            <Image Source="icons/quote.png" Width="12" Height="12" TintText="true" Opacity="0.7" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                                            <Label Name="composer.quote.who" Text="Quote" Class="muted" TextSize="11" Slot.VAlign="Center"/>
+                                                            <Label Name="composer.quote.text" TextSize="12" Clip="true" MaxWidth="460" Slot.VAlign="Center"/>
+                                                            <Overlay Width="20" Height="20" Slot.VAlign="Center">
+                                                                <Button Name="composer.quote.clear" Text="" Width="20" Height="20" Style="Flat" Metric.CornerRadius="6" OnClicked="composer.quote.clear" Tooltip="Leave the quote out" AccessibleName="Remove the quote"/>
+                                                                <Image Source="icons/close.png" Width="10" Height="10" TintText="true" Opacity="0.7" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                                            </Overlay>
+                                                        </HBox>
+                                                    </Border>
+                                                </HBox>
                                                 <HBox Name="composer.image.bar" Spacing="12" Visibility="Collapsed"/>
                                                 <TextEditor Name="composer" Class="composer-input" Height="40" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="Describe a task · @ files · paste an image" AccessibleName="Message to the selected agent"/>
                                                 <!-- One chip per file mentioned with @, its × takes the mention out of the prompt

@@ -401,12 +401,14 @@ void App::refresh_composers() {
     // Cargo chips sit on the composer as small raised tiles: the control fill and the quiet border.
     if (cargo_theme_ != theme_index_) {
         cargo_theme_ = theme_index_;
-        const auto chip = id("tesseract.selection.chip");
-        float c[4];
-        Rwidget_get_color(chip, R_COLOR_CONTROL, &c[0], &c[1], &c[2], &c[3]);
-        Rwidget_set_color(chip, R_COLOR_PANEL, c[0], c[1], c[2], c[3]);
-        Rwidget_get_color(chip, R_COLOR_SEPARATOR, &c[0], &c[1], &c[2], &c[3]);
-        Rwidget_set_color(chip, R_COLOR_BORDER, c[0], c[1], c[2], c[3]);
+        for (const char* name : {"tesseract.selection.chip", "composer.quote.chip"}) {
+            const auto chip = id(name);
+            float c[4];
+            Rwidget_get_color(chip, R_COLOR_CONTROL, &c[0], &c[1], &c[2], &c[3]);
+            Rwidget_set_color(chip, R_COLOR_PANEL, c[0], c[1], c[2], c[3]);
+            Rwidget_get_color(chip, R_COLOR_SEPARATOR, &c[0], &c[1], &c[2], &c[3]);
+            Rwidget_set_color(chip, R_COLOR_BORDER, c[0], c[1], c[2], c[3]);
+        }
     }
     for (const char* name : {"compare.prompt", "endurance.input", "mission.title"}) {
         const auto editor = id(name);

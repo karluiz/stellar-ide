@@ -962,7 +962,10 @@ private:
     };
     std::vector<HoverActions> hover_actions_;
     void refresh_hover_actions();
-    void quote_text(std::string text, const char* what);
+    void quote_text(std::string text, const std::string& who, const char* what);
+    void clear_quote();
+    std::string quoted_text_;   // the message quoted in the Chat composer, sent before the words
+    std::string quoted_who_;
     // The message rail (src/app_chat_rail.cpp): one tick per message, vertically centred at the left
     // of the chat; hovering shows who and the first lines, a click scrolls to the message.
     struct RailEntry {
