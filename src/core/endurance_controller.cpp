@@ -36,22 +36,21 @@ void EnduranceController::set_callbacks(ChangeCallback changed, NotifyCallback n
 
 void EnduranceController::load() {
     runs_ = store_.load_runs();
+    // No run is active at start, so one saved as running or waiting (at an approval gate, or
+    // between steps) was cut off when Stellar or its server stopped: nobody could approve or
+    // finish it. It becomes stopped, ready to resume.
     for (auto& run : runs_) {
-        if (run.status != "running") continue;
-        bool interrupted = false;
+        if (run.status != "running" && run.status != "waiting") continue;
         for (auto& [id, result] : run.steps) {
-            if (result.status == "running") {
+            if (result.status == "running" || result.status == "waiting") {
                 result.status = "stopped";
                 result.error = "Stellar closed before this step completed";
                 result.finished_at = endurance_now();
-                interrupted = true;
             }
         }
-        if (interrupted) {
-            run.status = "stopped";
-            run.error = "Interrupted by application shutdown; resume to continue";
-            store_.save_run(run, "interrupted");
-        }
+        run.status = "stopped";
+        run.error = "Interrupted by application shutdown; resume to continue";
+        store_.save_run(run, "interrupted");
     }
     schedule_ = store_.load_schedule();
 }

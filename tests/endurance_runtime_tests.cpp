@@ -82,6 +82,16 @@ int main() {
         expect(wait_status(controller, {}, "waiting") == "waiting", "runtime did not reach its approval gate");
         expect(stellar::endurance_result(*controller.active_run(), "research").status == "succeeded", "research did not complete");
         expect(stellar::endurance_result(*controller.active_run(), "review").status == "succeeded", "review did not complete");
+        {
+            // A restart while the run waits at its gate: the next start finds it saved as waiting,
+            // with nobody able to approve it, and stops it so it can be resumed.
+            stellar::EnduranceController restarted(workspace, checkpoints, missions, {}, preferences);
+            restarted.load();
+            const auto* reloaded = restarted.find_run(controller.active_run()->id);
+            expect(reloaded && reloaded->status == "stopped", "a run waiting at its gate stayed waiting after a restart");
+            expect(stellar::endurance_result(*reloaded, "approval").status == "stopped", "the gate stayed waiting after a restart");
+            expect(stellar::endurance_result(*reloaded, "research").status == "succeeded", "a restart lost a finished step");
+        }
         expect(controller.approve(true, error), error.c_str());
         expect(wait_status(controller, {}, "succeeded") == "succeeded", "approved runtime did not complete");
         expect(successes == 1, "success callback did not fire exactly once");
