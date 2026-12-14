@@ -503,6 +503,10 @@ private:
     std::string encore_renaming_;
     std::string encore_renaming_group_;
     std::string encore_menu_group_;
+    Rid encore_chat_menu_ = R_INVALID_ID;
+    std::string encore_menu_thread_;
+    struct EncoreMenuItem { Rid item; int action; int target; };
+    std::vector<EncoreMenuItem> encore_menu_items_;
     std::string encore_drag_thread_;
     std::string encore_state_signature_;
     float encore_drag_x_ = 0.0f, encore_drag_y_ = 0.0f;
@@ -518,6 +522,10 @@ private:
     void encore_focus(int slot, int index);
     void encore_drop(const std::string& thread, int slot);
     void encore_close(int slot);
+    void encore_take_out(const std::string& thread);
+    void encore_chat_menu_at(int slot, int index, float x, float y);
+    void open_encore_chat_menu(const std::string& thread, float x, float y);
+    void encore_chat_action(const std::string& thread, int action, int target);
     void encore_maximize(int slot);
     void encore_open_selection(bool stack);
     void encore_activate_group(const std::string& group_id);
@@ -564,6 +572,7 @@ private:
     void toggle_thread_selection(const std::string& thread);
     void refresh_thread_selection();
     bool thread_selected(const std::string& thread) const;
+    int encore_chat_drag(Rid button, const REvent* event);
     int thread_row_drag(Rid button, const REvent* event, const std::string& thread, const std::string& title);
     void finalize_encore_runs(const std::filesystem::path& root);
     void attach_run(DetachedRun& run);

@@ -424,6 +424,12 @@ void App::encore_drop(const std::string& thread, int slot) {
         set_active_view(id("center.tabs"), 0);
     }
     auto& group = *encore_.active_group();
+    // Dropped back on the place it is in: it is shown there, nothing moves.
+    if (slot >= 0 && encore_slot_of(group, thread) == slot) {
+        const auto& threads = group.slots[static_cast<size_t>(slot)].threads;
+        encore_focus(slot, static_cast<int>(std::find(threads.begin(), threads.end(), thread) - threads.begin()));
+        return;
+    }
     if (slot < 0) encore_open(group, thread);
     else encore_stack(group, slot, thread);
     save_encore();
@@ -433,7 +439,12 @@ void App::encore_drop(const std::string& thread, int slot) {
 void App::encore_close(int slot) {
     auto* group = encore_.active_group();
     if (!group || slot < 0 || slot >= static_cast<int>(group->slots.size())) return;
-    const auto thread = group->slots[static_cast<size_t>(slot)].shown();
+    encore_take_out(group->slots[static_cast<size_t>(slot)].shown());
+}
+
+void App::encore_take_out(const std::string& thread) {
+    auto* group = encore_.active_group();
+    if (!group || encore_slot_of(*group, thread) < 0) return;
     encore_remove(*group, thread);
     save_encore();
     if (group->slots.empty()) {
@@ -664,7 +675,7 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
     for (size_t i = 0; i < place.threads.size(); ++i) {
         const auto& thread = place.threads[i];
         const bool shown = static_cast<int>(i) == place.top;
-        if (live && shown && encore_renaming_ == thread) {
+        if (encore_renaming_ == thread) {
             const auto input = Rwidget_add_child(tabs, Rwidget_create(R_WIDGET_TEXT_INPUT));
             Rwidget_set_size(input, 240.0f, 32.0f);
             Rtext_input_set_text(input, encore_title(thread).c_str());
@@ -679,14 +690,17 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
                     app.rename_thread(thread, name);
                     for (auto& run : app.encore_runs_) if (run->thread_id == thread) run->title = name;
                     app.encore_header_dirty_ = true;
+                    // A place other than the live one draws its own header.
+                    if (thread != app.current_thread_id_) app.encore_layout();
                     app.refresh_encore_sidebar();
                 });
             }, this);
             Rwidget_set_event_callback(input, [](Rid, const REvent* event, void* user) -> int {
                 auto& app = *static_cast<App*>(user);
                 if (event->type == R_EVENT_KEY_DOWN && event->key == R_KEY_ESCAPE) {
-                    app.encore_renaming_.clear();
+                    const auto thread = std::exchange(app.encore_renaming_, {});
                     app.encore_header_dirty_ = true;
+                    if (thread != app.current_thread_id_) app.encore_pending_.push_back([&app] { app.encore_layout(); });
                     return R_TRUE;
                 }
                 return R_FALSE;
@@ -702,7 +716,13 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
         Rwidget_set_size(tab, -1.0f, 32.0f);
         Rslot_set_valign(tab, R_VALIGN_CENTER);
         if (!shown) Rwidget_set_opacity(tab, 0.62f);
-        Rwidget_set_tooltip(tab, live && shown ? "Click to rename (F2)" : "Show this chat here");
+        Rwidget_set_tooltip(tab, live && shown ? "Click to rename (F2) · right-click for more" : "Show this chat here · right-click for more");
+        Rwidget_set_event_callback(tab, [](Rid button, const REvent* event, void* user) -> int {
+            auto& app = *static_cast<App*>(user);
+            if (event->type != R_EVENT_MOUSE_DOWN || event->button != R_MOUSE_RIGHT) return app.encore_chat_drag(button, event);
+            app.encore_chat_menu_at(slot_of_handle(button), index_of_handle(button), event->x, event->y);
+            return R_TRUE;
+        }, this);
         Rwidget_set_accessible_name(tab, encore_title(thread).c_str());
         Rwidget_set_user_handle(tab, reinterpret_cast<void*>(pack(slot, static_cast<int>(i))));
         if (live && shown) {
@@ -1491,8 +1511,14 @@ void App::refresh_encore_sidebar() {
                     colour_label(dot, state.role);
                     Rwidget_set_tooltip(member, (encore_title(slot.threads[t]) + " · " + trimmed_text(state.text)).c_str());
                 } else {
-                    Rwidget_set_tooltip(member, (encore_title(slot.threads[t]) + " · stacked in place " + std::to_string(s + 1)).c_str());
+                    Rwidget_set_tooltip(member, (encore_title(slot.threads[t]) + " · stacked in place " + std::to_string(s + 1) + " · right-click to unstack").c_str());
                 }
+                Rwidget_set_event_callback(member, [](Rid button, const REvent* event, void* user) -> int {
+                    auto& app = *static_cast<App*>(user);
+                    if (event->type != R_EVENT_MOUSE_DOWN || event->button != R_MOUSE_RIGHT) return app.encore_chat_drag(button, event);
+                    app.encore_chat_menu_at(slot_of_handle(button), index_of_handle(button), event->x, event->y);
+                    return R_TRUE;
+                }, this);
                 Rwidget_set_user_handle(member, reinterpret_cast<void*>(pack(static_cast<int>(s), static_cast<int>(t))));
                 Rbutton_set_clicked_callback(member, [](Rid button, void* user) {
                     auto& app = *static_cast<App*>(user);
@@ -1526,6 +1552,133 @@ void App::open_encore_group_menu(const std::string& group_id, float x, float y) 
     Rmenu_open(encore_group_menu_, window_, x, y);
 }
 
+namespace {
+enum EncoreChatAction { kShowHere, kRename, kOwnPlace, kUnstack, kStackOn, kTakeOut };
+}
+
+// Right-click on a chat of Endurance: its tab in a place, or its row in the sidebar.
+void App::encore_chat_menu_at(int slot, int index, float x, float y) {
+    const auto* group = encore_.active_group();
+    if (!group || slot < 0 || slot >= static_cast<int>(group->slots.size())) return;
+    const auto& place = group->slots[static_cast<size_t>(slot)];
+    if (index < 0 || index >= static_cast<int>(place.threads.size())) return;
+    const auto thread = place.threads[static_cast<size_t>(index)];
+    encore_pending_.push_back([this, thread, x, y] { open_encore_chat_menu(thread, x, y); });
+}
+
+// What can be done to one chat of Endurance where it is: show it, rename it, give it a place of its
+// own, unstack its place, stack it on another place, or take it out of Endurance.
+void App::open_encore_chat_menu(const std::string& thread, float x, float y) {
+    const auto* group = encore_.active_group();
+    if (!group) return;
+    const int slot = encore_slot_of(*group, thread);
+    if (slot < 0) return;
+    const auto& place = group->slots[static_cast<size_t>(slot)];
+    const bool stacked = place.threads.size() > 1;
+    if (Rwidget_is_valid(encore_chat_menu_)) Rwidget_destroy(encore_chat_menu_);
+    encore_chat_menu_ = Rwidget_create(R_WIDGET_MENU);
+    encore_menu_thread_ = thread;
+    encore_menu_items_.clear();
+    Rwidget_set_metric(encore_chat_menu_, R_METRIC_ROW_HEIGHT, 28.0f);
+    // The whole name: a tab in a crowded place shows only its first words.
+    Rmenu_add_header(encore_chat_menu_, shortened(encore_title(thread), 40).c_str());
+    const auto add = [&](const std::string& text, const char* icon, int action, int target = -1) {
+        const auto item = Rmenu_add_item(encore_chat_menu_, text.c_str());
+        if (const auto texture = icon_texture(icon); Rtexture_is_valid(texture)) Rmenu_item_set_icon(item, texture, 0, 0, 1, 1, R_TRUE);
+        encore_menu_items_.push_back({item, action, target});
+        Rmenu_item_set_clicked_callback(item, [](Rid item, void* user) {
+            auto& app = *static_cast<App*>(user);
+            for (const auto& entry : app.encore_menu_items_) {
+                if (entry.item != item) continue;
+                const auto thread = app.encore_menu_thread_;
+                const int action = entry.action, target = entry.target;
+                app.encore_pending_.push_back([&app, thread, action, target] { app.encore_chat_action(thread, action, target); });
+                return;
+            }
+        }, this);
+    };
+    if (place.shown() != thread) add("Show here", "chevron-right", kShowHere);
+    add("Rename", "edit", kRename);
+    if (stacked || group->slots.size() > 1) Rmenu_add_separator(encore_chat_menu_);
+    if (stacked) {
+        add("Move to its own place", "panels", kOwnPlace);
+        add("Unstack place " + std::to_string(slot + 1), "encore", kUnstack);
+    }
+    for (size_t other = 0; other < group->slots.size(); ++other) {
+        if (static_cast<int>(other) == slot) continue;
+        add("Stack on place " + std::to_string(other + 1), "group-new", kStackOn, static_cast<int>(other));
+    }
+    Rmenu_add_separator(encore_chat_menu_);
+    add("Take out of Endurance", "close", kTakeOut);
+    Rmenu_open(encore_chat_menu_, window_, x, y);
+}
+
+void App::encore_chat_action(const std::string& thread, int action, int target) {
+    auto* group = encore_.active_group();
+    if (!group) return;
+    const int slot = encore_slot_of(*group, thread);
+    if (slot < 0) return;
+    if (encore_switch_.stage != 0) {
+        set_status("A chat is moving · try again in a moment");
+        return;
+    }
+    const auto title = shortened(encore_title(thread), 32);
+    switch (action) {
+    case kShowHere: {
+        const auto& threads = group->slots[static_cast<size_t>(slot)].threads;
+        encore_focus(slot, static_cast<int>(std::find(threads.begin(), threads.end(), thread) - threads.begin()));
+        return;
+    }
+    case kRename:
+        encore_renaming_ = thread;
+        encore_header_dirty_ = true;
+        if (thread != current_thread_id_) encore_layout();
+        return;
+    case kTakeOut:
+        encore_take_out(thread);
+        return;
+    case kOwnPlace:
+        if (static_cast<int>(group->slots.size()) >= kEncoreMaxSlots) {
+            set_status("Endurance holds four places · take a chat out or stack it on another place first");
+            return;
+        }
+        encore_open(*group, thread);
+        set_status(title + " · in a place of its own");
+        break;
+    case kUnstack: {
+        const auto& place = group->slots[static_cast<size_t>(slot)];
+        const auto shown = place.shown();
+        const auto threads = place.threads;
+        int left = 0;
+        for (const auto& other : threads) {
+            if (other == shown) continue;
+            if (static_cast<int>(group->slots.size()) < kEncoreMaxSlots) encore_open(*group, other);
+            else ++left;
+        }
+        set_status(left == 0 ? "Place " + std::to_string(slot + 1) + " unstacked · each chat in a place of its own"
+            : "Unstacked while there was room · " + counted(left, "chat") + " still stacked: Endurance holds four places");
+        break;
+    }
+    case kStackOn:
+        if (target < 0 || target >= static_cast<int>(group->slots.size())) return;
+        encore_stack(*group, target, thread);
+        set_status(title + " · stacked on place " + std::to_string(encore_slot_of(*group, thread) + 1));
+        break;
+    default:
+        return;
+    }
+    // The live chat stays live: its place keeps the focus and shows it.
+    if (const int live = encore_slot_of(*group, current_thread_id_); live >= 0) {
+        auto& place = group->slots[static_cast<size_t>(live)];
+        place.top = static_cast<int>(std::find(place.threads.begin(), place.threads.end(), current_thread_id_) - place.threads.begin());
+        group->focus = live;
+    }
+    save_encore();
+    encore_layout();
+    refresh_encore_sidebar();
+    threads_dirty_ = true;
+}
+
 // Ctrl+click on chats in the sidebar selects them, for Open in Encore or Stack.
 void App::toggle_thread_selection(const std::string& thread) {
     const auto found = std::find(encore_thread_selection_.begin(), encore_thread_selection_.end(), thread);
@@ -1543,6 +1696,20 @@ void App::refresh_thread_selection() {
 
 bool App::thread_selected(const std::string& thread) const {
     return std::find(encore_thread_selection_.begin(), encore_thread_selection_.end(), thread) != encore_thread_selection_.end();
+}
+
+// A chat of Endurance (a place's tab or its row in the sidebar) is dragged like a Recent chats row:
+// onto another place it is stacked there, onto the empty place it gets a place of its own.
+int App::encore_chat_drag(Rid button, const REvent* event) {
+    const auto* group = encore_.active_group();
+    const int slot = slot_of_handle(button), index = index_of_handle(button);
+    if (!group || slot < 0 || slot >= static_cast<int>(group->slots.size())) return R_FALSE;
+    const auto& place = group->slots[static_cast<size_t>(slot)];
+    if (index < 0 || index >= static_cast<int>(place.threads.size())) return R_FALSE;
+    const auto thread = place.threads[static_cast<size_t>(index)];
+    // Ctrl+click is the sidebar's selection, for Recent chats only.
+    if (event->type == R_EVENT_MOUSE_DOWN && (event->modifiers & R_MOD_CTRL)) return R_FALSE;
+    return thread_row_drag(button, event, thread, encore_title(thread));
 }
 
 // A chat row starts a drag once the pointer has moved a few units with the button held.
