@@ -116,6 +116,11 @@ bool App::remote_action(const std::string& name) {
         const auto slash = remote_files_path_.rfind('/');
         remote_list_files(slash == std::string::npos ? std::string() : remote_files_path_.substr(0, slash));
     }
+    else if (name == "remote.chip") {
+        // A connection opens Remote; a share alone opens its Settings section.
+        if (remote_client_.connected() || remote_retrying_ || remote_connecting_.valid() || !share_) open_remote_view();
+        else open_settings();
+    }
     else if (name == "remote.archive") {
         if (!remote_thread_id_.empty()) {
             remote_calls_[remote_client_.call("threads.archive", {{"id", remote_thread_id_}, {"archived", true}})] = "archive";
@@ -378,7 +383,39 @@ void App::remote_send() {
     refresh_remote();
 }
 
+// The status bar's Remote chip: a connected or reconnecting server, else this computer's share.
+void App::refresh_remote_chip() {
+    std::string state, text, tooltip;
+    if (remote_client_.connected() && !remote_server_name_.empty()) {
+        state = "running";
+        text = remote_server_name_;
+        tooltip = "Connected to " + remote_server_name_ + " · open Remote";
+    } else if (remote_retrying_ || remote_connecting_.valid()) {
+        state = "waiting";
+        text = (remote_retrying_ ? "Reconnecting to " : "Connecting to ") + remote_target_.name + "…";
+        tooltip = "Remote · open it to disconnect";
+    } else if (share_) {
+        const auto clients = share_->server.clients();
+        state = clients > 0 ? "running" : "ready";
+        text = "Sharing · " + std::to_string(clients) + (clients == 1 ? " device" : " devices");
+        tooltip = "This computer is shared over Tailscale · open Settings";
+    }
+    const auto key = state + "|" + text;
+    if (key == remote_chip_shown_) return;
+    remote_chip_shown_ = key;
+    const auto chip = id("remote.chip");
+    Rwidget_set_visibility(chip, text.empty() ? R_COLLAPSED : R_VISIBLE);
+    if (text.empty()) return;
+    Rlabel_set_text(id("remote.chip.label"), text.c_str());
+    Rwidget_set_tooltip(chip, tooltip.c_str());
+    Rwidget_set_accessible_name(chip, text.c_str());
+    const auto dot = id("remote.chip.dot");
+    Rwidget_clear_children(dot);
+    Rwidget_add_child(dot, controls::status_dot(window_, state));
+}
+
 void App::pump_remote() {
+    refresh_remote_chip();
     // This window's runtime: hosted runs' events go to the share's devices; a chat a device started
     // here shows up in the chat list.
     bool others_changed = false;

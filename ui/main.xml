@@ -1597,6 +1597,13 @@
                         <Label Name="zoom.editor.chip.label" Text="Editor 100%" TextSize="11" HitTestable="false" Slot.VAlign="Center"/>
                     </HBox>
                 </Button>
+                <!-- Remote: a paired server connected or reconnecting, or this computer's share (app_remote.cpp). -->
+                <Button Name="remote.chip" Style="Flat" OnClicked="remote.chip" Height="26" Visibility="Collapsed" Slot.HAlign="Right" Slot.VAlign="Center" Tooltip="Remote">
+                    <HBox Spacing="8" Slot.VAlign="Center">
+                        <HBox Name="remote.chip.dot" Slot.VAlign="Center"/>
+                        <Label Name="remote.chip.label" Slot.VAlign="Center"/>
+                    </HBox>
+                </Button>
                 <Button Name="theme.current" Style="Flat" OnClicked="theme.browser" Height="26" Slot.HAlign="Right" Slot.VAlign="Center" Tooltip="Open the planet theme gallery" AccessibleName="Choose color theme">
                     <HBox Spacing="8" Slot.VAlign="Center">
                         <Custom Name="theme.current.art" Width="16" Height="16" HitTestable="false" AccessibleHidden="true"/>

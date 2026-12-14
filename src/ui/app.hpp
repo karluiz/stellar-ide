@@ -1133,6 +1133,8 @@ private:
     void toggle_share();
     void refresh_share();
     void share_pair_device();
+    std::string remote_chip_shown_;       // what the status bar chip says now
+    void refresh_remote_chip();
 
     static void action(Rid sender, const char* action, void* user);
     static void list_selection(Rid list, int index, void* user);
