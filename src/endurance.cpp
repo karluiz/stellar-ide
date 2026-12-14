@@ -525,7 +525,11 @@ void EnduranceStore::save_run(const EnduranceRun& run, const std::string& event)
         {"input", run.input}, {"status", run.status}, {"error", run.error}, {"isolation", run.isolation},
         {"worktree_mission_id", run.worktree_mission_id}, {"snapshot", endurance_workflow_yaml(run.snapshot)},
         {"steps", steps}, {"created_at", run.created_at}, {"updated_at", run.updated_at},
-        {"finished_at", run.finished_at}, {"scheduled", run.scheduled}
+        {"finished_at", run.finished_at}, {"scheduled", run.scheduled}, {"log", [&] {
+            json lines = json::array();
+            for (const auto& entry : run.log) lines.push_back({entry.at, entry.step, entry.kind, entry.text});
+            return lines;
+        }()}
     };
     write_file(directory / "run.json", root.dump(2) + "\n");
     write_file(directory / "workflow.yaml", endurance_workflow_yaml(run.snapshot));
@@ -567,6 +571,12 @@ EnduranceRun EnduranceStore::load_run(const std::string& id) const {
     run.updated_at = root.value("updated_at", 0);
     run.finished_at = root.value("finished_at", 0);
     run.scheduled = root.value("scheduled", false);
+    if (const auto lines = root.find("log"); lines != root.end() && lines->is_array()) {
+        for (const auto& line : *lines) {
+            if (!line.is_array() || line.size() < 4) continue;
+            run.log.push_back({line[0].get<std::int64_t>(), line[1].get<std::string>(), line[2].get<std::string>(), line[3].get<std::string>()});
+        }
+    }
     for (const auto& step : run.snapshot.steps) {
         const auto stored = root["steps"].find(step.id);
         run.steps.emplace(step.id, stored == root["steps"].end() ? EnduranceStepResult{} : parse_step_result(*stored));

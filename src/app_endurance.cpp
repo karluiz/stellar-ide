@@ -124,7 +124,11 @@ void App::load_endurance() {
     Rnode_graph_set_selection_callback(graph, [](Rid, int node, void* user) {
         auto& app = *static_cast<App*>(user);
         app.endurance_focus_node_ = node;
-        for (const auto& [step, candidate] : app.endurance_nodes_) if (candidate == node) app.select_endurance_step(step);
+        for (const auto& [step, candidate] : app.endurance_nodes_) {
+            if (candidate != node) continue;
+            app.endurance_log_filter_ = step;  // (the flight log follows the waypoint you pick)
+            app.select_endurance_step(step);
+        }
         app.show_context(4);
     }, this);
     Rnode_graph_set_activated_callback(graph, [](Rid, int node, void* user) {
@@ -334,6 +338,16 @@ void App::rebuild_endurance_graph() {
         auto status = Rwidget_add_child(content, Rlabel_create("Ahead"));
         Rlabel_set_text_size(status, 10);
         Rwidget_set_class(status, "data");
+        // The cargo chip: what this waypoint brought back ("report", "3 files"), hidden until then.
+        auto chip = Rwidget_add_child(content, Rwidget_create(R_WIDGET_BORDER));
+        Rborder_set_corner_radius(chip, 9.0f, 9.0f, 9.0f, 9.0f);
+        Rborder_set_padding(chip, 8.0f, 2.0f, 8.0f, 2.0f);
+        Rslot_set_padding(chip, 0.0f, 4.0f, 0.0f, 0.0f);
+        Rwidget_set_visibility(chip, R_COLLAPSED);
+        auto chip_text = Rwidget_add_child(chip, Rlabel_create(""));
+        Rlabel_set_text_size(chip_text, 10);
+        Rslot_set_halign(chip, R_HALIGN_CENTER);
+        Rwidget_set_hit_testable(chip, R_FALSE);
         for (const auto label : {name, context, status}) {
             Rslot_set_halign(label, R_HALIGN_CENTER);
             Rwidget_set_hit_testable(label, R_FALSE);
@@ -415,7 +429,49 @@ std::string clock_text(std::int64_t seconds) {
     return text;
 }
 
+// What a step brought back, as the flight log and the hold name it.
+struct Cargo {
+    std::string kind;   // REPORT, FINDINGS, CHANGES, GATE ("" none yet)
+    std::string chip;   // under the waypoint: "report", "3 files", "2 edits so far"
+};
+
+std::string flight_name(const EnduranceRun& run) {
+    return "Flight " + (run.id.size() > 4 ? run.id.substr(run.id.size() - 4) : run.id);
+}
+
+std::string flight_state(const std::string& status) {
+    if (status == "succeeded") return "landed";
+    if (status == "failed") return "lost signal";
+    if (status == "waiting") return "docked";
+    if (status == "running") return "in flight";
+    return status;
+}
+
 } // namespace
+
+std::pair<std::string, std::string> App::endurance_cargo(const EnduranceRun& run, const EnduranceStep& step) const {
+    const auto found = run.steps.find(step.id);
+    if (found == run.steps.end()) return {};
+    const auto& result = found->second;
+    if (step.type == "approval") return {result.status == "succeeded" ? "GATE" : "", ""};
+    size_t edits = 0;
+    for (const auto& entry : run.log) {
+        if (entry.step == step.id && entry.kind == "tool" && (entry.text.rfind("Edit", 0) == 0 || entry.text.rfind("Write", 0) == 0 ||
+            entry.text.rfind("MultiEdit", 0) == 0 || entry.text.rfind("edit", 0) == 0 || entry.text.rfind("write", 0) == 0)) ++edits;
+    }
+    if (result.status == "running") {
+        return {"", step.mode == "build" && edits > 0 ? std::to_string(edits) + (edits == 1 ? " edit so far" : " edits so far") : ""};
+    }
+    if (result.status != "succeeded") return {};
+    if (step.mode == "build") {
+        size_t files = 0;
+        if (const auto* checkpoint = result.checkpoint_id.empty() ? nullptr : checkpoint_store_.find(result.checkpoint_id)) files = checkpoint->changes.size();
+        if (files > 0) return {"CHANGES", std::to_string(files) + (files == 1 ? " file" : " files")};
+        return {"CHANGES", edits > 0 ? std::to_string(edits) + (edits == 1 ? " edit" : " edits") : "no changes"};
+    }
+    if (step.mode == "review") return {"FINDINGS", "findings"};
+    return {"REPORT", "report"};
+}
 
 // The flight plan's states. A step is a waypoint: dashed while it is ahead, a moon going round it while it
 // runs, filled once it has landed, a docking ring (amber) at a gate that needs you, broken when the signal
@@ -476,6 +532,23 @@ void App::refresh_endurance_node_states() {
             Rlabel_set_text(label, text.c_str());
             Rlabel_set_color(label, tone[0], tone[1], tone[2], 1.0f);
         }
+        if (Rwidget_is_valid(content) && Rwidget_get_child_count(content) > 3 && workflow) {
+            const auto chip = Rwidget_get_child(content, 3);
+            const auto step = std::find_if(workflow->steps.begin(), workflow->steps.end(), [&](const auto& candidate) { return candidate.id == step_id; });
+            const auto cargo = run && step != workflow->steps.end() ? endurance_cargo(*run, *step).second : std::string();
+            Rwidget_set_visibility(chip, cargo.empty() ? R_COLLAPSED : R_VISIBLE);
+            if (!cargo.empty()) {
+                Rlabel_set_text(Rwidget_get_child(chip, 0), cargo.c_str());
+                Rlabel_set_color(Rwidget_get_child(chip, 0), accent[0], accent[1], accent[2], 1.0f);
+                if (status == "succeeded") {
+                    Rborder_set_background(chip, accent[0], accent[1], accent[2], 0.14f);
+                    Rborder_set_outline(chip, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
+                } else {
+                    Rborder_set_background(chip, 0.0f, 0.0f, 0.0f, 0.0f);
+                    Rborder_set_outline(chip, 1.0f, accent[0], accent[1], accent[2], 0.45f);
+                }
+            }
+        }
     }
     for (const auto& leg : endurance_legs_) {
         const auto& from = states[leg.from];
@@ -519,6 +592,7 @@ void App::refresh_endurance_clock() {
     if (!run || !workflow) {
         Rwidget_set_visibility(strip, R_COLLAPSED);
         Rwidget_set_visibility(id("endurance.clock.time"), R_COLLAPSED);
+        refresh_endurance_log();
         return;
     }
     const auto now = endurance_now();
@@ -592,6 +666,97 @@ void App::refresh_endurance_clock() {
     }
     if (chatter.empty()) chatter = run->status == "succeeded" ? "Every waypoint landed" : run->status == "stopped" ? "The flight was stopped" : "Preparing the flight";
     Rlabel_set_text(id("endurance.canvas.status"), chatter.c_str());
+    refresh_endurance_log();
+}
+
+// One line per moment: T+ time, the step, what happened. Landings in the accent, dockings in the warning
+// colour, lost signal in the danger colour; the latest line of a live flight in the text colour.
+void App::fill_endurance_log(Rid rows, const EnduranceRun& run, const std::string& filter, bool live) {
+    Rwidget_clear_children(rows);
+    const auto color = [&](RColorRole role) {
+        std::array<float, 4> value{};
+        Rwidget_get_color(rows, role, &value[0], &value[1], &value[2], &value[3]);
+        return value;
+    };
+    const auto accent = color(R_COLOR_ACCENT), warning = color(R_COLOR_WARNING), danger = color(R_COLOR_DANGER);
+    const auto text_color = color(R_COLOR_TEXT), muted = color(R_COLOR_TEXT_PLACEHOLDER);
+    size_t shown = 0, last = 0;
+    for (size_t i = 0; i < run.log.size(); ++i) if (filter.empty() || run.log[i].step == filter) last = i;
+    for (size_t i = 0; i < run.log.size(); ++i) {
+        const auto& entry = run.log[i];
+        if (!filter.empty() && entry.step != filter) continue;
+        ++shown;
+        auto row = Rwidget_add_child(rows, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(row, 14);
+        Rslot_set_padding(row, 0.0f, 3.0f, 0.0f, 3.0f);
+        const auto tone = entry.kind == "landed" || entry.kind == "approved" || (entry.kind == "finished" && entry.text.rfind("Every", 0) == 0) ? accent
+            : entry.kind == "docked" || entry.kind == "retry" ? warning
+            : entry.kind == "failed" || entry.kind == "rejected" || (entry.kind == "finished" && entry.text.rfind("Every", 0) != 0) ? danger
+            : live && i == last ? text_color : muted;
+        const std::string cells[] = {"T+" + clock_text(entry.at - run.created_at), entry.step.empty() ? "mission" : entry.step, entry.text};
+        const float widths[] = {64.0f, 110.0f, 0.0f};
+        for (int k = 0; k < 3; ++k) {
+            auto label = Rwidget_add_child(row, Rlabel_create(cells[k].c_str()));
+            Rlabel_set_text_size(label, 11);
+            Rwidget_set_font(label, Rfont_get_monospace());
+            if (widths[k] > 0.0f) Rwidget_set_size(label, widths[k], -1.0f);
+            else Rslot_set_fill(label, 1);
+            Rlabel_set_ellipsis(label, R_TRUE);
+            const auto& ink = k == 1 && tone == muted ? text_color : tone;
+            Rlabel_set_color(label, ink[0], ink[1], ink[2], k == 0 ? 0.75f * ink[3] : ink[3]);
+        }
+    }
+    if (shown == 0) {
+        auto empty = Rwidget_add_child(rows, Rlabel_create(filter.empty() ? "Nothing logged yet" : "Nothing logged for this step yet"));
+        Rlabel_set_text_size(empty, 11);
+        Rwidget_set_class(empty, "muted");
+    }
+}
+
+// The flight log of the flight on screen (the one in the air, else the latest of this mission), under the
+// flight plan: filter chips for each step, Follow keeps the newest line in view.
+void App::refresh_endurance_log() {
+    const auto panel = id("endurance.log");
+    const auto* workflow = current_endurance_workflow();
+    const EnduranceRun* run = endurance_.active_run();
+    if (run && workflow && run->workflow_path != workflow->path.generic_string()) run = nullptr;
+    if (!run && workflow) {
+        for (const auto& candidate : endurance_.runs()) if (candidate.workflow_path == workflow->path.generic_string()) { run = &candidate; break; }
+    }
+    if (!run || !workflow) {
+        Rwidget_set_visibility(panel, R_COLLAPSED);
+        endurance_log_shown_ = {};
+        return;
+    }
+    Rwidget_set_visibility(panel, R_VISIBLE);
+    const bool live = run->status == "running" || run->status == "waiting";
+    Rwidget_set_visibility(id("endurance.log.live"), live ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("endurance.log.scroll"), endurance_log_hidden_ ? R_COLLAPSED : R_VISIBLE);
+    Rwidget_set_visibility(id("endurance.log.filters"), endurance_log_hidden_ ? R_COLLAPSED : R_VISIBLE);
+    Rbutton_set_text(id("endurance.log.toggle"), endurance_log_hidden_ ? "Show" : "Hide");
+    Rlabel_set_text(id("endurance.log.count"), (std::to_string(run->log.size()) + (run->log.size() == 1 ? " line" : " lines")).c_str());
+    const auto key = std::make_tuple(run->id, run->log.size(), endurance_log_filter_);
+    if (key == endurance_log_shown_ || endurance_log_hidden_) return;
+    endurance_log_shown_ = key;
+    // The chips: All, then each step of the flight.
+    const auto chips = id("endurance.log.filters");
+    Rwidget_clear_children(chips);
+    endurance_log_chips_.clear();
+    std::vector<std::string> names{""};
+    for (const auto& step : run->snapshot.steps) names.push_back(step.id);
+    for (const auto& name : names) {
+        auto chip = Rwidget_add_child(chips, Rbutton_create(name.empty() ? "All" : name.c_str()));
+        Rbutton_set_style(chip, name == endurance_log_filter_ ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
+        Rwidget_set_size(chip, -1.0f, 24.0f);
+        endurance_log_chips_[chip] = name;
+        Rbutton_set_clicked_callback(chip, [](Rid button, void* user) {
+            auto& app = *static_cast<App*>(user);
+            app.endurance_log_filter_ = app.endurance_log_chips_[button];
+            app.refresh_endurance_log();
+        }, this);
+    }
+    fill_endurance_log(id("endurance.log.rows"), *run, endurance_log_filter_, live);
+    Rscroll_box_scroll_to_end(id("endurance.log.scroll"));
 }
 
 void App::select_endurance_step(const std::string& id) {
@@ -878,7 +1043,9 @@ void App::refresh_endurance_runs() {
     for (const auto& run : endurance_.runs()) {
         endurance_run_rows_.push_back(run.id);
         if (run.id == previous) selected = static_cast<int>(endurance_run_rows_.size()) - 1;
-        Rlist_view_add_item(id("endurance.run.list"), ("#" + run.id.substr(run.id.size() - 6) + " · " + run.status + " · " + short_text(run.workflow_name, 12)).c_str());
+        const auto end = run.finished_at > 0 ? run.finished_at : run.updated_at;
+        Rlist_view_add_item(id("endurance.run.list"), (flight_name(run) + " \xC2\xB7 " + flight_state(run.status) +
+            (end > run.created_at ? " \xC2\xB7 " + clock_text(end - run.created_at) : "") + " \xC2\xB7 " + short_text(run.workflow_name, 14)).c_str());
         Rcombo_box_add_item(id("endurance.run.select"), (run.id + " · " + run.status + " · " + short_text(run.workflow_name, 36)).c_str());
     }
     if (selected < 0 && endurance_.active_run()) {
@@ -917,47 +1084,173 @@ void App::refresh_endurance_run_details() {
         Rwidget_set_visibility(id("endurance.run.resume"), R_COLLAPSED);
         return;
     }
-    Rlabel_set_text(id("endurance.run.current.title"), (run->id + " · " + run->workflow_name).c_str());
-    Rlabel_set_text(id("endurance.run.current.subtitle"), (run->status + " · " + (run->scheduled ? "scheduled" : "manual") + " · " + run->isolation +
-        (run->error.empty() ? "" : " · " + run->error)).c_str());
+    // The header: which flight, how it ended, how far it got, how long, and its fuel (tokens, cost).
+    std::uint64_t tokens = 0;
+    double cost = 0.0;
+    bool priced = false;
+    int landed = 0;
+    for (const auto& [step_id, result] : run->steps) {
+        tokens += result.input_tokens + result.output_tokens;
+        if (result.cost_usd >= 0.0) { cost += result.cost_usd; priced = true; }
+        landed += result.status == "succeeded" ? 1 : 0;
+    }
+    const auto end = run->finished_at > 0 ? run->finished_at : (run->status == "running" || run->status == "waiting" ? endurance_now() : run->updated_at);
+    char money[32];
+    std::snprintf(money, sizeof(money), "$%.2f", cost);
+    Rlabel_set_text(id("endurance.run.current.title"), (flight_name(*run) + " \xC2\xB7 " + flight_state(run->status)).c_str());
+    Rlabel_set_text(id("endurance.run.current.subtitle"), (run->workflow_name + " \xC2\xB7 " + std::to_string(landed) + " of " + std::to_string(run->snapshot.steps.size()) +
+        " waypoints \xC2\xB7 " + clock_text(end - run->created_at) + (tokens > 0 ? " \xC2\xB7 fuel " + (tokens >= 1000 ? std::to_string((tokens + 500) / 1000) + "k" : std::to_string(tokens)) + " tokens" : "") +
+        (priced ? std::string(" \xC2\xB7 ") + money : "") + (run->scheduled ? " \xC2\xB7 scheduled" : "") + (run->error.empty() ? "" : " \xC2\xB7 " + run->error)).c_str());
     const bool active = endurance_.active_run() && endurance_.active_run()->id == run->id;
     Rwidget_set_visibility(id("endurance.approval"), active && run->status == "waiting" ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("endurance.run.stop"), active && (run->status == "running" || run->status == "waiting") ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("endurance.run.resume"), run->status == "failed" || run->status == "stopped" ? R_VISIBLE : R_COLLAPSED);
+
+    const auto steps = id("endurance.run.steps");
+    const auto color = [&](RColorRole role) {
+        std::array<float, 4> value{};
+        Rwidget_get_color(steps, role, &value[0], &value[1], &value[2], &value[3]);
+        return value;
+    };
+    const auto accent = color(R_COLOR_ACCENT), line = color(R_COLOR_BORDER), danger = color(R_COLOR_DANGER), warning = color(R_COLOR_WARNING);
+    auto caption = Rwidget_add_child(steps, Rlabel_create("Cargo hold \xC2\xB7 what this flight brought back, each from the waypoint that made it"));
+    Rlabel_set_text_size(caption, 12);
+    Rwidget_set_class(caption, "muted");
+
+    // The cards, two to a row: a report, findings, changes, a cleared gate; a step that did not land says why.
+    Rid row = R_INVALID_ID;
+    int in_row = 0;
+    const auto add_card = [&](const std::string& kind, const std::string& who, std::array<float, 4> edge) {
+        if (in_row % 2 == 0) {
+            row = Rwidget_add_child(steps, Rwidget_create(R_WIDGET_HBOX));
+            Rpanel_set_spacing(row, 12);
+        }
+        ++in_row;
+        auto card = Rwidget_add_child(row, Rwidget_create(R_WIDGET_BORDER));
+        Rslot_set_fill(card, 1);
+        Rborder_set_corner_radius(card, 10.0f, 10.0f, 10.0f, 10.0f);
+        Rborder_set_padding(card, 14.0f, 12.0f, 14.0f, 12.0f);
+        Rborder_set_outline(card, 1.0f, edge[0], edge[1], edge[2], edge[3]);
+        auto box = Rwidget_add_child(card, Rwidget_create(R_WIDGET_VBOX));
+        Rpanel_set_spacing(box, 8);
+        auto top = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
+        auto label = Rwidget_add_child(top, Rlabel_create(kind.c_str()));
+        Rlabel_set_text_size(label, 10);
+        Rslot_set_fill(label, 1);
+        // (the kind in the card's colour when it has one, else the muted text colour)
+        if (edge == line) Rwidget_set_class(label, "muted");
+        else Rlabel_set_color(label, edge[0], edge[1], edge[2], 1.0f);
+        auto from = Rwidget_add_child(top, Rlabel_create(who.c_str()));
+        Rlabel_set_text_size(from, 10);
+        Rwidget_set_class(from, "muted");
+        return box;
+    };
+    const auto add_button = [&](Rid parent, const char* text, bool primary, RButtonClickedCallback clicked, const std::string& tag) {
+        auto button = Rwidget_add_child(parent, Rbutton_create(text));
+        if (primary) Rbutton_set_style(button, R_BUTTON_PRIMARY);
+        Rwidget_set_name(button, tag.c_str());
+        Rbutton_set_clicked_callback(button, clicked, this);
+        return button;
+    };
     for (const auto& step : run->snapshot.steps) {
         const auto& result = endurance_result(*run, step.id);
-        auto box = Rwidget_add_child(id("endurance.run.steps"), Rwidget_create(R_WIDGET_VBOX));
-        Rpanel_set_spacing(box, 4);
-        auto heading = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
-        Rpanel_set_spacing(heading, 8);
-        auto title = Rwidget_add_child(heading, Rlabel_create(step.id.c_str()));
-        Rlabel_set_text_size(title, 13);
-        Rslot_set_fill(title, 1);
-        auto status = Rwidget_add_child(heading, Rlabel_create(result.status.c_str()));
-        Rlabel_set_text_size(status, 10);
-        // A step without its own harness inherits the workflow default; show the one actually used.
-        const auto harness = step.harness.empty() ? run->snapshot.default_harness : step.harness;
-        auto meta = Rwidget_add_child(box, Rlabel_create((step.type == "approval" ? "Human gate" : step.agent + " · " + harness + " · " + step.mode +
-            " · attempt " + std::to_string(result.attempt)).c_str()));
-        Rlabel_set_text_size(meta, 10);
+        const auto cargo = endurance_cargo(*run, step);
+        const auto who = step.id + (step.type == "approval" ? std::string(" \xC2\xB7 human gate") : " \xC2\xB7 " + step.agent);
+        if (result.status == "failed" || result.status == "blocked" || result.status == "stopped") {
+            auto box = add_card(result.status == "failed" ? "LOST SIGNAL" : result.status == "blocked" ? "HELD BACK" : "STOPPED", who, result.status == "failed" ? danger : line);
+            auto why = Rwidget_add_child(box, Rlabel_create(result.error.empty() ? "It did not run: a step before it did not land." : short_text(result.error, 400).c_str()));
+            Rlabel_set_text_size(why, 12);
+            Rlabel_set_wrap(why, R_TRUE);
+            continue;
+        }
+        if (result.status == "waiting") {
+            auto box = add_card("DOCKED", who, warning);
+            auto why = Rwidget_add_child(box, Rlabel_create("The flight waits here for you. Approve it on the flight plan, or with Continue above."));
+            Rlabel_set_text_size(why, 12);
+            Rlabel_set_wrap(why, R_TRUE);
+            continue;
+        }
+        if (cargo.first.empty()) continue;
+        auto box = add_card(cargo.first, who, cargo.first == "CHANGES" ? accent : line);
+        if (cargo.first == "GATE") {
+            auto text = Rwidget_add_child(box, Rlabel_create("Cleared by you"));
+            Rlabel_set_text_size(text, 12);
+            continue;
+        }
+        if (cargo.first == "CHANGES") {
+            const auto* checkpoint = result.checkpoint_id.empty() ? nullptr : checkpoint_store_.find(result.checkpoint_id);
+            if (checkpoint && !checkpoint->changes.empty()) {
+                size_t listed = 0;
+                for (const auto& change : checkpoint->changes) {
+                    if (listed++ == 6) {
+                        auto more = Rwidget_add_child(box, Rlabel_create(("and " + std::to_string(checkpoint->changes.size() - 6) + " more").c_str()));
+                        Rlabel_set_text_size(more, 11);
+                        Rwidget_set_class(more, "muted");
+                        break;
+                    }
+                    const char* sign = change.kind == CheckpointChangeKind::Added ? "+ " : change.kind == CheckpointChangeKind::Deleted ? "\xE2\x88\x92 " : "~ ";
+                    auto file = Rwidget_add_child(box, Rlabel_create((sign + change.path).c_str()));
+                    Rlabel_set_text_size(file, 11);
+                    Rwidget_set_font(file, Rfont_get_monospace());
+                    Rlabel_set_ellipsis(file, R_TRUE);
+                }
+            } else if (run->isolation == "worktree") {
+                auto where = Rwidget_add_child(box, Rlabel_create("Made in the flight's worktree: review and apply it under Worktrees."));
+                Rlabel_set_text_size(where, 12);
+                Rlabel_set_wrap(where, R_TRUE);
+            }
+        }
+        // Its words: the start of the step's answer, whole when opened.
+        const auto key = run->id + "/" + step.id;
+        const bool open = endurance_cargo_open_.count(key) > 0;
         if (!result.output.empty()) {
-            auto output = Rwidget_add_child(box, Rlabel_create(short_text(result.output, 5000).c_str()));
-            Rlabel_set_text_size(output, 12);
-            // Agent output is Markdown, rendered the same way as lead messages in the transcript.
-            Rlabel_set_markdown(output, R_TRUE);
-            Rlabel_set_wrap(output, R_TRUE);
+            auto text = Rwidget_add_child(box, Rlabel_create((open ? short_text(result.output, 20000) : short_text(result.output, 420)).c_str()));
+            Rlabel_set_text_size(text, 12);
+            Rlabel_set_markdown(text, R_TRUE);
+            Rlabel_set_wrap(text, R_TRUE);
         }
-        if (!result.error.empty()) {
-            auto error = Rwidget_add_child(box, Rlabel_create(result.error.c_str()));
-            Rlabel_set_text_size(error, 11);
-            Rlabel_set_wrap(error, R_TRUE);
+        auto actions = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(actions, 8);
+        if (cargo.first == "CHANGES" && !result.checkpoint_id.empty() && checkpoint_store_.find(result.checkpoint_id)) {
+            add_button(actions, "Review changes", true, [](Rid button, void* user) {
+                auto& app = *static_cast<App*>(user);
+                const char* name = Rwidget_get_name(button);
+                app.open_checkpoint(name ? name : "");
+            }, result.checkpoint_id);
         }
-        if (!result.checkpoint_id.empty()) {
-            auto checkpoint = Rwidget_add_child(box, Rlabel_create(("Checkpoint · " + result.checkpoint_id).c_str()));
-            Rlabel_set_text_size(checkpoint, 10);
+        if (result.output.size() > 420) {
+            add_button(actions, open ? "Fold" : (cargo.first == "FINDINGS" ? "Open findings" : cargo.first == "REPORT" ? "Open report" : "Open answer"), false, [](Rid button, void* user) {
+                auto& app = *static_cast<App*>(user);
+                const std::string tag = Rwidget_get_name(button) ? Rwidget_get_name(button) : "";
+                if (!app.endurance_cargo_open_.erase(tag)) app.endurance_cargo_open_.insert(tag);
+                app.refresh_endurance_run_details();
+            }, key);
         }
-        Rwidget_add_child(box, Rwidget_create(R_WIDGET_SEPARATOR));
     }
+    // The knowledge the flight staged waits as its own cargo while it is unreviewed.
+    if (proposal_ && proposal_->summary.find(run->workflow_name) != std::string::npos && run->status == "succeeded") {
+        auto box = add_card("MEMORY", "whole flight", line);
+        const auto notes = proposal_->edits.size(), memories = proposal_->graph.size();
+        const auto staged = (notes ? std::to_string(notes) + (notes == 1 ? " note" : " notes") : std::string()) +
+            (notes && memories ? ", " : "") + (memories ? std::to_string(memories) + (memories == 1 ? " memory" : " memories") : std::string());
+        auto text = Rwidget_add_child(box, Rlabel_create(((staged.empty() ? std::string("Knowledge") : staged) + " staged for review").c_str()));
+        Rlabel_set_text_size(text, 12);
+        Rlabel_set_wrap(text, R_TRUE);
+        auto actions = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
+        add_button(actions, "Review knowledge", false, [](Rid, void* user) { static_cast<App*>(user)->open_proposal(); }, "memory");
+    }
+    if (in_row == 0) {
+        auto none = Rwidget_add_child(steps, Rlabel_create(run->status == "running" ? "Nothing has landed yet: cargo appears here as each waypoint lands." : "This flight brought nothing back."));
+        Rlabel_set_text_size(none, 12);
+        Rwidget_set_class(none, "muted");
+    }
+
+    // The whole flight log, under the hold.
+    auto heading = Rwidget_add_child(steps, Rlabel_create(("Flight log \xC2\xB7 " + std::to_string(run->log.size()) + (run->log.size() == 1 ? " line" : " lines")).c_str()));
+    Rlabel_set_text_size(heading, 13);
+    Rslot_set_padding(heading, 0.0f, 12.0f, 0.0f, 0.0f);
+    auto log_rows = Rwidget_add_child(steps, Rwidget_create(R_WIDGET_VBOX));
+    fill_endurance_log(log_rows, *run, "", active && (run->status == "running" || run->status == "waiting"));
 }
 
 void App::pump_endurance() {

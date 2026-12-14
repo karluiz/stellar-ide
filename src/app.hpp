@@ -32,6 +32,7 @@
 #include <future>
 #include <functional>
 #include <map>
+#include <tuple>
 #include <memory>
 #include <optional>
 #include <set>
@@ -322,6 +323,17 @@ private:
     std::vector<EnduranceLeg> endurance_legs_;
     std::chrono::steady_clock::time_point endurance_clock_at_{};
     void refresh_endurance_clock();
+    // The flight log under the flight plan: which step it is filtered to ("" all), whether it is folded,
+    // and what was last drawn (run, lines, filter) so it is rebuilt only when that changes.
+    void refresh_endurance_log();
+    // A step's cargo: its kind (REPORT, FINDINGS, CHANGES, GATE) and the chip under its waypoint.
+    std::pair<std::string, std::string> endurance_cargo(const EnduranceRun& run, const EnduranceStep& step) const;
+    std::set<std::string> endurance_cargo_open_;  // run/step cards shown whole in the hold
+    void fill_endurance_log(Rid rows, const EnduranceRun& run, const std::string& filter, bool live);
+    std::string endurance_log_filter_;
+    bool endurance_log_hidden_ = false;
+    std::tuple<std::string, size_t, std::string> endurance_log_shown_{};
+    std::map<Rid, std::string> endurance_log_chips_;
     float endurance_glide_from_ = 0.0f, endurance_glide_to_ = 0.0f;
     std::chrono::steady_clock::time_point endurance_glide_start_{};
     // The sidebar divider is dragged by the app so its limits apply on the same frame (see window_event).

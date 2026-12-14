@@ -4,6 +4,11 @@ What is done, what is next. Newest first in each section.
 
 ## Done
 
+- **2026-12-13 · Flight log and cargo hold.** Missions record a flight log (every tool call, landing,
+  docking and approval), shown live under the flight plan and filterable by waypoint. Waypoints
+  carry cargo chips, and Flights is now a cargo hold: each step's report, findings or changes as a
+  card, the knowledge staged, the flight's fuel and its full log. The Live tab is gone; the Crew map
+  has its own page.
 - **2026-12-13 · Workflows are now Missions.** Launch a mission, watch its flight on the flight
   plan, find past flights under Flights. A chat's agent graph is the Crew map and handed-off work
   is a delegated task, so "mission" means one thing. Files stay in `endurance/`.

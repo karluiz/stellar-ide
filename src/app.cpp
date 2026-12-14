@@ -510,7 +510,7 @@ bool App::create() {
         "endurance.open", "endurance.yaml.show", "endurance.step.first", "endurance.workflow", "endurance.new", "endurance.duplicate", "endurance.validate", "endurance.run", "endurance.view",
         "endurance.recurrence.toggle", "endurance.schedule.enabled", "endurance.schedule.frequency", "endurance.schedule.save",
         "endurance.graph.fit", "endurance.graph.layout", "endurance.step.add", "endurance.step.duplicate", "endurance.step.delete", "endurance.step.changed",
-        "endurance.run.open", "endurance.run.select", "endurance.run.stop", "endurance.run.resume", "endurance.approval.accept", "endurance.approval.reject",
+        "endurance.run.open", "endurance.run.select", "endurance.run.stop", "endurance.run.resume", "endurance.approval.accept", "endurance.approval.reject", "endurance.log.toggle",
         "encore.toggle", "encore.group.new", "encore.selection.open", "encore.selection.stack", "encore.rename",
         "encore.focus.1", "encore.focus.2", "encore.focus.3", "encore.focus.4"
     };
@@ -3737,6 +3737,7 @@ void App::refresh_navigation() {
         else if (more == 1) selected = "settings";
         else if (more == 2 || more == 4) selected = "knowledge";  // Memory Universe opens from Knowledge
         else if (more == 3) selected = "worktrees";
+        // (more == 5, the crew map, belongs to the chat it maps)
     }
 
     const auto content = Rwindow_get_content(window_);
@@ -10288,6 +10289,11 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "endurance.run.select") app.open_endurance_run(Rcombo_box_get_selected(sender));
     else if (name == "endurance.run.stop") app.stop_endurance_run();
     else if (name == "endurance.run.resume") app.resume_endurance_run();
+    else if (name == "endurance.log.toggle") {
+        app.endurance_log_hidden_ = !app.endurance_log_hidden_;
+        app.endurance_log_shown_ = {};
+        app.refresh_endurance_log();
+    }
     else if (name == "endurance.approval.accept") app.approve_endurance_run(true);
     else if (name == "endurance.approval.reject") app.approve_endurance_run(false);
     else if (name == "theme.browser") {
@@ -10345,8 +10351,9 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "sidebar.right") app.toggle_sidebar(false);
     else if (name == "graph.fit") Rnode_graph_frame_all(app.id("graph"));
     else if (name == "graph.toggle") {
-        app.set_active_view(app.id("center.tabs"), 2);
-        app.set_active_view(app.id("endurance.views"), 3);
+        // The crew map is a page of its own (it was the Live tab of Missions, where it did not belong).
+        app.set_active_view(app.id("center.tabs"), 3);
+        app.set_active_view(app.id("more.tabs"), 5);
         Rnode_graph_frame_all(app.id("graph"));
         Rwidget_focus(app.id("graph"));
     }

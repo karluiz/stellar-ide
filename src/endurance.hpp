@@ -59,6 +59,16 @@ struct EnduranceStepResult {
     std::uint64_t output_tokens = 0;
 };
 
+// One line of a flight's log: when, which step ("" for the mission itself), what kind of moment
+// (launch, start, tool, landed, failed, docked, approved, rejected, retry, held, stopped, resumed, finished)
+// and what happened, in plain words.
+struct EnduranceLogEntry {
+    std::int64_t at = 0;
+    std::string step;
+    std::string kind;
+    std::string text;
+};
+
 struct EnduranceRun {
     std::string id;
     std::string workflow_path;
@@ -70,6 +80,7 @@ struct EnduranceRun {
     std::string worktree_mission_id;
     EnduranceWorkflow snapshot;
     std::map<std::string, EnduranceStepResult> steps;
+    std::vector<EnduranceLogEntry> log;  // the newest 600 lines
     std::int64_t created_at = 0;
     std::int64_t updated_at = 0;
     std::int64_t finished_at = 0;

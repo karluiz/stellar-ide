@@ -342,7 +342,20 @@
                                     </HBox>
                                     <HBox Name="endurance.clock.legs" Spacing="4" Height="22"/>
                                 </VBox>
-                                <Label Name="endurance.canvas.status" Text="Select a step to inspect it, or connect outputs to downstream inputs." Class="muted" TextSize="11" Wrap="true" Slot.Padding="4,8,4,16"/>
+                                <Label Name="endurance.canvas.status" Text="Select a step to inspect it, or connect outputs to downstream inputs." Class="muted" TextSize="11" Wrap="true" Slot.Padding="4,8,4,8"/>
+                                <VBox Name="endurance.log" Spacing="6" Visibility="Collapsed" Slot.Padding="0,0,0,12">
+                                    <HBox Spacing="8">
+                                        <Label Text="Flight log" TextSize="13" Slot.VAlign="Center"/>
+                                        <Label Name="endurance.log.live" Text="● live" Class="data" TextSize="10" Slot.VAlign="Center"/>
+                                        <HBox Name="endurance.log.filters" Spacing="6" Slot.Padding="8,0,0,0" Slot.VAlign="Center"/>
+                                        <Spacer Slot.Fill="1"/>
+                                        <Label Name="endurance.log.count" Text="" Class="muted" TextSize="11" Slot.VAlign="Center"/>
+                                        <Button Name="endurance.log.toggle" Text="Hide" Style="Flat" OnClicked="endurance.log.toggle" Slot.VAlign="Center" Tooltip="Show or hide the flight log"/>
+                                    </HBox>
+                                    <ScrollBox Name="endurance.log.scroll" Height="190">
+                                        <VBox Name="endurance.log.rows" Spacing="0" Slot.Padding="0,0,8,0"/>
+                                    </ScrollBox>
+                                </VBox>
                             </VBox>
                             <VBox Slot.Title="YAML">
                                 <HBox Slot.Padding="0,12,0,8" Spacing="8">
@@ -390,20 +403,6 @@
                                         </ScrollBox>
                                     </VBox>
                                 </HBox>
-                            </VBox>
-                            <VBox Slot.Title="Live">
-                                <Border Class="tool-header" Padding="0" BorderWidth="0" CornerRadius="10" Slot.Padding="0,12,0,12">
-                                    <HBox Spacing="12">
-                                        <VBox Slot.Fill="1" Spacing="4">
-                                            <Label Text="Crew map" TextSize="17"/>
-                                            <Label Name="graph.caption" Text="No delegated work yet · send a task in Chat or launch a mission" Class="muted" Wrap="true"/>
-                                        </VBox>
-                                        <Label Name="graph.state" Text="STANDBY" Class="section" TextSize="10" Slot.VAlign="Center"/>
-                                        <Button Text="Fit graph" OnClicked="graph.fit" Slot.VAlign="Center" Tooltip="Frame the complete lineage"/>
-                                    </HBox>
-                                </Border>
-                                <NodeGraph Name="graph" Slot.Fill="1" MinHeight="320" Metric.CornerRadius="14" ReadOnly="true" AccessibleName="Live agent lineage" AccessibleDescription="The lead and the agents it handed work to. Select a node for details; Fit graph frames the complete lineage."/>
-                                <Label Name="graph.selection" Text="Select an agent to see its role and status" Class="muted" TextSize="11" Wrap="true" Slot.Padding="4,8,4,16"/>
                             </VBox>
                         </TabView>
                     </VBox>
@@ -819,6 +818,20 @@
                                 </HBox>
                             </VBox>
                         </TabView>
+                    </VBox>
+                    <VBox Class="workspace" Slot.Title="Crew map" Slot.Padding="16,0,16,0">
+                        <Border Class="tool-header" Padding="0" BorderWidth="0" CornerRadius="10" Slot.Padding="0,12,0,12">
+                            <HBox Spacing="12">
+                                <VBox Slot.Fill="1" Spacing="4">
+                                    <Label Text="Crew map" TextSize="17"/>
+                                    <Label Name="graph.caption" Text="No delegated work yet · send a task in Chat or launch a mission" Class="muted" Wrap="true"/>
+                                </VBox>
+                                <Label Name="graph.state" Text="STANDBY" Class="section" TextSize="10" Slot.VAlign="Center"/>
+                                <Button Text="Fit graph" OnClicked="graph.fit" Slot.VAlign="Center" Tooltip="Frame the complete lineage"/>
+                            </HBox>
+                        </Border>
+                        <NodeGraph Name="graph" Slot.Fill="1" MinHeight="320" Metric.CornerRadius="14" ReadOnly="true" AccessibleName="Live agent lineage" AccessibleDescription="The lead and the agents it handed work to. Select a node for details; Fit graph frames the complete lineage."/>
+                        <Label Name="graph.selection" Text="Select an agent to see its role and status" Class="muted" TextSize="11" Wrap="true" Slot.Padding="4,8,4,16"/>
                     </VBox>
                     </Switcher>
                     <VBox Class="workspace" Slot.Title="Review">

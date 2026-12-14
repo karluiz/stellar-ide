@@ -1,6 +1,7 @@
 #include "endurance_controller.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <sstream>
 
 namespace stellar {
@@ -288,6 +289,16 @@ void EnduranceController::tick(const std::vector<EnduranceWorkflow>& workflows) 
                     case EventKind::SessionStarted:
                         result.session_id = event.session_id;
                         break;
+                    case EventKind::ToolStarted:
+                    case EventKind::SubagentStarted: {
+                        // (a tool call's input can arrive again as it fills in: one line per call)
+                        if (!event.tool_id.empty() && !logged_tools_.insert(id + "/" + event.tool_id).second) break;
+                        std::string text = event.kind == EventKind::SubagentStarted ? "Handed off to " + event.name : event.name;
+                        if (!event.detail.empty()) text += "  " + event.detail.substr(0, 180);
+                        log(id, "tool", text);
+                        output_dirty_ = true;
+                        break;
+                    }
                     case EventKind::AssistantDelta:
                         saw_delta_[id] = true;
                         result.output = bounded_output(result.output + event.text);
@@ -512,8 +523,80 @@ std::string EnduranceController::transcript() const {
     return result;
 }
 
+void EnduranceController::log(const std::string& step_id, const std::string& kind, const std::string& text) {
+    if (!active_run_) return;
+    active_run_->log.push_back({endurance_now(), step_id, kind, text});
+    if (active_run_->log.size() > 600) active_run_->log.erase(active_run_->log.begin(), active_run_->log.begin() + 100);
+}
+
+namespace {
+
+std::string thousands(std::uint64_t tokens) {
+    if (tokens >= 1000) return std::to_string((tokens + 500) / 1000) + "k";
+    return std::to_string(tokens);
+}
+
+size_t words(const std::string& text) {
+    size_t count = 0;
+    bool in_word = false;
+    for (const unsigned char c : text) {
+        const bool space = std::isspace(c) != 0;
+        if (!space && !in_word) ++count;
+        in_word = !space;
+    }
+    return count;
+}
+
+} // namespace
+
+// Every moment record() persists also becomes a line of the flight log, in plain words.
+void EnduranceController::log_event(const std::string& event) {
+    if (!active_run_) return;
+    const auto colon = event.find(':');
+    const auto name = event.substr(0, colon);
+    const auto id = colon == std::string::npos ? std::string() : event.substr(colon + 1);
+    const auto* current = id.empty() ? nullptr : step(id);
+    const auto result = [&]() -> const EnduranceStepResult& { return endurance_result(*active_run_, id); };
+    if (name == "started") {
+        log("", "launch", active_run_->input.empty() ? "Launched" : "Launched \xC2\xB7 task \xE2\x80\x9C" + active_run_->input.substr(0, 160) + "\xE2\x80\x9D");
+    } else if (name == "step-started" && current) {
+        const auto harness = current->harness.empty() ? active_run_->snapshot.default_harness : current->harness;
+        log(id, "start", "Took off \xC2\xB7 " + current->agent + " \xC2\xB7 " + harness + " \xC2\xB7 " + current->mode +
+            (result().attempt > 1 ? " \xC2\xB7 attempt " + std::to_string(result().attempt) : ""));
+    } else if (name == "step-succeeded") {
+        const auto& done = result();
+        std::string text = "Landed";
+        if (current && current->type == "approval") text = "Cleared";
+        else {
+            if (!done.output.empty()) text += " \xC2\xB7 " + std::to_string(words(done.output)) + " words";
+            if (done.input_tokens + done.output_tokens > 0) text += " \xC2\xB7 " + thousands(done.input_tokens + done.output_tokens) + " tokens";
+        }
+        log(id, "landed", text);
+    } else if (name == "step-failed") {
+        log(id, "failed", "Lost signal \xC2\xB7 " + result().error.substr(0, 200));
+    } else if (name == "step-retry") {
+        log(id, "retry", "Trying again \xC2\xB7 " + result().error.substr(0, 160));
+    } else if (name == "step-blocked") {
+        log(id, "held", "Held back \xC2\xB7 a step before it did not land");
+    } else if (name == "approval-requested") {
+        log(id, "docked", "Docked \xC2\xB7 waiting for you");
+    } else if (name == "approval-accepted") {
+        log(id, "approved", "You approved \xC2\xB7 the flight continues");
+    } else if (name == "approval-rejected") {
+        log(id, "rejected", "You sent it back \xC2\xB7 the flight stops here");
+    } else if (name == "stopped") {
+        log("", "stopped", "Stopped");
+    } else if (name == "resumed") {
+        log("", "resumed", "Resumed");
+    } else if (name.rfind("run-", 0) == 0) {
+        const auto status = name.substr(4);
+        log("", "finished", status == "succeeded" ? "Every waypoint landed" : status == "failed" ? "The flight lost signal" : "The flight ended \xC2\xB7 " + status);
+    }
+}
+
 void EnduranceController::record(const std::string& event, bool persist) {
     if (!active_run_) return;
+    if (!event.empty()) log_event(event);
     active_run_->updated_at = endurance_now();
     if (persist) store_.save_run(*active_run_, event);
     replace_history(*active_run_);

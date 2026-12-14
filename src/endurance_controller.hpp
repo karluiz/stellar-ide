@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <functional>
 #include <map>
+#include <set>
 #include <optional>
 #include <string>
 #include <vector>
@@ -64,6 +65,7 @@ private:
     std::vector<EnduranceRun> runs_;
     std::map<std::string, ClaudeProcess> processes_;
     std::map<std::string, bool> saw_delta_;
+    std::set<std::string> logged_tools_;  // step/tool call ids already in the flight log
     std::map<std::string, EnduranceScheduleState> schedule_;
     ChangeCallback changed_;
     NotifyCallback notify_;
@@ -79,6 +81,8 @@ private:
     void schedule_ready();
     void tick_schedule(const std::vector<EnduranceWorkflow>& workflows);
     void record(const std::string& event, bool persist = true);
+    void log(const std::string& step_id, const std::string& kind, const std::string& text);
+    void log_event(const std::string& event);
     void replace_history(const EnduranceRun& run);
     std::string transcript() const;
 };
