@@ -1,5 +1,7 @@
 #include "remote.hpp"
 
+#include "endurance_controller.hpp"
+#include "scheduler_lock.hpp"
 #include "search_path.hpp"
 #include "service.hpp"
 #include "tailscale.hpp"
@@ -122,6 +124,22 @@ json thread_detail(const ConversationThread& thread, bool running) {
     value["messages"] = messages;
     value["last_run_error"] = thread.last_run_error;
     return value;
+}
+
+json run_summary(const EnduranceRun& run) {
+    json steps = json::array();
+    json approval = nullptr;
+    for (const auto& step : run.snapshot.steps) {
+        const auto& result = endurance_result(run, step.id);
+        auto output = result.output;
+        if (output.size() > 600) output = "…" + output.substr(output.size() - 600);
+        steps.push_back({{"id", step.id}, {"type", step.type}, {"agent", step.agent}, {"status", result.status},
+                         {"error", result.error}, {"output", output}});
+        if (step.type == "approval" && result.status == "waiting") approval = {{"step", step.id}, {"prompt", step.prompt}};
+    }
+    return {{"id", run.id}, {"workflow", run.workflow_name}, {"workflow_path", run.workflow_path}, {"status", run.status},
+            {"error", run.error}, {"scheduled", run.scheduled}, {"created_at", run.created_at}, {"finished_at", run.finished_at},
+            {"steps", steps}, {"approval", approval}};
 }
 
 std::atomic<bool>* interrupt_flag = nullptr;
@@ -251,6 +269,17 @@ struct Server::Impl {
     int listen_fd = -1;
     int port = 0;
     std::unique_ptr<CoreService> service;
+    // Missions and their schedules, run here without any interface.
+    std::unique_ptr<Workspace> mission_workspace;
+    std::unique_ptr<CheckpointStore> checkpoints;
+    std::unique_ptr<GitMissionStore> worktrees;
+    std::unique_ptr<EnduranceController> missions;
+    std::unique_ptr<EnduranceStore> mission_store;
+    std::unique_ptr<SchedulerLock> scheduler_lock;
+    std::vector<EnduranceWorkflow> workflows;
+    std::chrono::steady_clock::time_point next_mission_check{};
+    std::chrono::steady_clock::time_point next_mission_broadcast{};
+    bool missions_dirty = false;
     std::vector<std::unique_ptr<ws::Connection>> clients;
     std::atomic<std::size_t> client_count{0};  // read from other threads (the desktop share)
 
@@ -319,7 +348,104 @@ struct Server::Impl {
             return {{"thread_id", thread_id}};
         }
         if (method == "turn.stop") return {{"stopped", service->stop_turn(params.value("thread_id", ""))}};
+        if (method.rfind("mission", 0) == 0 && !missions) throw std::runtime_error("This server does not run missions");
+        if (method == "missions.list") return missions_state();
+        if (method == "mission.start") {
+            const auto path = params.value("path", "");
+            const auto found = std::find_if(workflows.begin(), workflows.end(), [&](const auto& workflow) { return workflow.path.string() == path; });
+            if (found == workflows.end()) throw std::runtime_error("No mission " + path + " in this workspace");
+            const auto input = params.value("input", found->input_default);
+            std::string error;
+            if (!missions->start(*found, input, false, error)) throw std::runtime_error(error);
+            missions_dirty = true;
+            return {{"run_id", missions->active_run() ? missions->active_run()->id : ""}};
+        }
+        if (method == "mission.stop") {
+            missions->stop();
+            missions_dirty = true;
+            return {{"stopped", true}};
+        }
+        if (method == "mission.approve") {
+            std::string error;
+            if (!missions->approve(params.value("approved", false), error)) throw std::runtime_error(error);
+            missions_dirty = true;
+            return {{"ok", true}};
+        }
+        if (method == "mission.resume") {
+            std::string error;
+            if (!missions->resume(params.value("run_id", ""), error)) throw std::runtime_error(error);
+            missions_dirty = true;
+            return {{"ok", true}};
+        }
         throw std::invalid_argument("Unknown method " + method);
+    }
+
+    void start_missions(const std::filesystem::path& root) {
+        mission_workspace = std::make_unique<Workspace>(root);
+        checkpoints = std::make_unique<CheckpointStore>(root);
+        worktrees = std::make_unique<GitMissionStore>(root);
+        try {
+            checkpoints->load();
+            worktrees->load();
+        } catch (const std::exception& error) {
+            std::cerr << "Missions: " << error.what() << "\n";
+        }
+        missions = std::make_unique<EnduranceController>(*mission_workspace, *checkpoints, *worktrees, options.knowledge_binary, EndurancePreferences{});
+        missions->set_callbacks(
+            [this] { missions_dirty = true; },
+            [this](const std::string& title, const std::string& text, bool error, const std::string& key) {
+                std::cerr << title << " · " << text << "\n";
+                broadcast("mission.notify", {{"title", title}, {"text", text}, {"error", error}, {"key", key}});
+            },
+            [](const EnduranceRun&) {});
+        missions->load();
+        mission_store = std::make_unique<EnduranceStore>(root);
+        scheduler_lock = std::make_unique<SchedulerLock>(root, "stellar-ide serve on " + options.name);
+        missions->set_scheduler(false);
+    }
+
+    json missions_state() {
+        json list = json::array();
+        for (const auto& workflow : workflows) {
+            const auto* schedule = missions->schedule(workflow.path);
+            list.push_back({{"path", workflow.path.string()}, {"name", workflow.name}, {"description", workflow.description},
+                            {"steps", workflow.steps.size()}, {"input_default", workflow.input_default},
+                            {"input_required", workflow.input_required},
+                            {"recurrence", workflow.recurrence.enabled ? workflow.recurrence.expression : ""},
+                            {"next_at", schedule && workflow.recurrence.enabled ? schedule->next_at : 0},
+                            {"busy", missions->busy_workflow(workflow.path)}});
+        }
+        json runs = json::array();
+        const auto& history = missions->runs();
+        for (std::size_t i = 0; i < history.size() && i < 8; ++i) runs.push_back(run_summary(history[i]));
+        return {{"workflows", list}, {"active", missions->active_run() ? run_summary(*missions->active_run()) : json(nullptr)},
+                {"runs", runs}, {"scheduler", {{"here", scheduler_lock->held()}, {"holder", scheduler_lock->held() ? "" : scheduler_lock->holder()}}}};
+    }
+
+    void tick_missions() {
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= next_mission_check) {
+            next_mission_check = now + std::chrono::seconds(5);
+            // The desktop app may edit missions; read them again, and claim the schedule when free.
+            try {
+                workflows = mission_store->load_workflows();
+            } catch (const std::exception& error) {
+                std::cerr << "Missions: " << error.what() << "\n";
+            }
+            const bool was = scheduler_lock->held();
+            const bool owner = scheduler_lock->try_acquire();
+            missions->set_scheduler(owner);
+            if (owner != was) {
+                std::cerr << (owner ? "Firing this workspace's scheduled missions\n" : "Another Stellar fires the scheduled missions\n");
+                missions_dirty = true;
+            }
+        }
+        missions->tick(workflows);
+        if (missions_dirty && now >= next_mission_broadcast) {
+            missions_dirty = false;
+            next_mission_broadcast = now + std::chrono::milliseconds(400);
+            broadcast("missions.changed", missions_state());
+        }
     }
 
     void respond(ws::Connection& client, const std::string& text) {
@@ -351,7 +477,8 @@ struct Server::Impl {
         std::vector<pollfd> fds{{listen_fd, POLLIN, 0}};
         for (const auto& client : clients) fds.push_back({client->fd(), POLLIN, 0});
         // While a turn runs its events arrive through the service, so wait briefly.
-        const int wait = service->running_threads().empty() ? timeout_ms : std::min(timeout_ms, 30);
+        const bool active = !service->running_threads().empty() || (missions && missions->busy());
+        const int wait = active ? std::min(timeout_ms, 30) : timeout_ms;
         if (::poll(fds.data(), fds.size(), wait) > 0) {
             if (fds[0].revents & POLLIN) accept_client();
             for (std::size_t i = 1; i < fds.size(); ++i) {
@@ -364,6 +491,7 @@ struct Server::Impl {
         }
         std::erase_if(clients, [](const auto& client) { return !client->open(); });
         client_count = clients.size();
+        if (missions) tick_missions();
         for (const auto& event : service->poll()) {
             if (event.kind == ServiceEvent::Kind::ThreadChanged) {
                 broadcast("thread.changed", {{"thread_id", event.thread_id}});
@@ -398,6 +526,7 @@ bool Server::start(const ServerOptions& options, std::string& error) {
     impl_->listen_fd = ws::listen_tcp(options.bind, options.port, impl_->port, error);
     if (impl_->listen_fd < 0) return false;
     impl_->service = std::make_unique<CoreService>(std::filesystem::absolute(options.workspace), options.knowledge_binary);
+    if (options.missions) impl_->start_missions(std::filesystem::absolute(options.workspace));
     return true;
 }
 

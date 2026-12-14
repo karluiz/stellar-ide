@@ -54,6 +54,7 @@ add_library(stellar_ide_core
     src/core/remote.cpp
     src/core/run_digest.cpp
     src/core/run_prompt.cpp
+    src/core/scheduler_lock.cpp
     src/core/search_path.cpp
     src/core/service.cpp
     src/core/session.cpp

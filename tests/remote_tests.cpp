@@ -1,10 +1,14 @@
 // Stellar as a server: pairing links, the tailnet filter, the WebSocket layer, and a client that
 // pairs, runs a chat turn on the server and follows it, all over loopback.
+#include "endurance.hpp"
 #include "remote.hpp"
+#include "scheduler_lock.hpp"
 #include "websocket.hpp"
 #include "workspace.hpp"
 
 #include <atomic>
+#include <ctime>
+#include <functional>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -128,6 +132,104 @@ void server_tests(const std::filesystem::path& root) {
            "the remote chat was not stored in the workspace");
 }
 
+
+// Waits for missions.changed until `done` accepts the state; returns the last state seen.
+nlohmann::json wait_missions(stellar::RemoteClient& client, const std::function<bool(const nlohmann::json&)>& done, int seconds = 20) {
+    nlohmann::json state;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(seconds);
+    while (std::chrono::steady_clock::now() < deadline) {
+        for (const auto& message : client.drain()) {
+            if (message.method == "missions.changed") state = message.params;
+            if (!state.is_null() && done(state)) return state;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    return state;
+}
+
+void scheduler_lock_tests(const std::filesystem::path& root) {
+    std::filesystem::create_directories(root / "locked");
+    stellar::SchedulerLock first(root / "locked", "first holder");
+    stellar::SchedulerLock second(root / "locked", "second holder");
+    expect(first.try_acquire() && first.held(), "a free scheduler lock was not taken");
+    expect(!second.try_acquire(), "two holders took the same scheduler lock");
+    expect(second.holder().find("first holder") == 0, "the lock does not say who holds it");
+    first.release();
+    expect(second.try_acquire(), "a released scheduler lock could not be taken");
+}
+
+void mission_tests(const std::filesystem::path& root) {
+    const auto workspace = root / "missions-workspace";
+    std::filesystem::create_directories(workspace);
+    stellar::EnduranceStore store(workspace);
+    auto workflow = store.create_workflow("claude");
+    // A second mission, scheduled every minute and already due, fires with no interface at all.
+    auto scheduled = store.create_workflow("claude");
+    scheduled.name = "Nightly check";
+    scheduled.steps.resize(1);  // research only: no approval gate
+    scheduled.steps[0].needs.clear();
+    scheduled.recurrence.enabled = true;
+    scheduled.recurrence.expression = "* * * * *";
+    store.save_workflow(scheduled);
+
+    stellar::ServerOptions options;
+    options.workspace = workspace;
+    options.port = 0;
+    options.token = "mission-token-0123456789abcdef";
+    auto server = std::make_unique<stellar::Server>();
+    std::string error;
+    expect(server->start(options, error), "the mission server did not start");
+    std::atomic<bool> stop{false};
+    std::thread serving([&] { server->run(stop); });
+    struct Join {
+        std::atomic<bool>& stop;
+        std::thread& thread;
+        ~Join() { stop = true; if (thread.joinable()) thread.join(); }
+    } join{stop, serving};
+
+    stellar::RemoteClient client;
+    expect(client.connect({"Missions", "127.0.0.1", server->port(), options.token}, error), "the mission client could not pair");
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    auto listed = client.wait(client.call("missions.list"), 3000);
+    expect(listed && listed->error.empty() && listed->result["workflows"].size() == 2, "the server did not list the workspace's missions");
+    expect(listed->result["scheduler"].value("here", false), "the server did not take the free scheduler role");
+
+    auto started = client.wait(client.call("mission.start", {{"path", workflow.path.string()}, {"input", "Check the remote build"}}), 3000);
+    expect(started && started->error.empty(), "a mission did not start on the server");
+    auto state = wait_missions(client, [](const auto& value) { return !value["active"].is_null() && !value["active"]["approval"].is_null(); });
+    expect(!state["active"].is_null() && !state["active"]["approval"].is_null(), "the mission did not stop at its approval gate");
+    auto approved = client.wait(client.call("mission.approve", {{"approved", true}}), 3000);
+    expect(approved && approved->error.empty(), "the approval was not accepted");
+    state = wait_missions(client, [](const auto& value) {
+        return !value["runs"].empty() && value["runs"][0].value("status", "") == "succeeded" && !value["runs"][0].value("scheduled", true);
+    });
+    expect(!state["runs"].empty() && state["runs"][0].value("status", "") == "succeeded", "the approved mission did not finish on the server");
+
+    // Make the scheduled mission due now; the server reads the schedule when it takes the role.
+    const auto key = scheduled.path.generic_string();
+    stellar::write_file(workspace / ".stellar" / "endurance" / "schedule.json",
+                        nlohmann::json{{key, {{"next_at", static_cast<std::int64_t>(std::time(nullptr)) - 1}, {"last_at", 0}, {"queued", false}}}}.dump());
+    stop = true;
+    serving.join();
+    client.disconnect();
+    server.reset();  // releases its scheduler lock, as a stopped server does
+    stellar::Server again;
+    options.port = 0;
+    expect(again.start(options, error), "the mission server did not restart");
+    std::atomic<bool> stop_again{false};
+    std::thread serving_again([&] { again.run(stop_again); });
+    Join join_again{stop_again, serving_again};
+    stellar::RemoteClient follower;
+    expect(follower.connect({"Missions", "127.0.0.1", again.port(), options.token}, error), "the follower could not pair");
+    state = wait_missions(follower, [](const auto& value) {
+        for (const auto& run : value["runs"]) if (run.value("scheduled", false) && run.value("status", "") == "succeeded") return true;
+        return false;
+    });
+    bool fired = false;
+    for (const auto& run : state["runs"]) fired = fired || (run.value("scheduled", false) && run.value("workflow", "") == "Nightly check");
+    expect(fired, "the due scheduled mission did not fire on the headless server");
+}
+
 } // namespace
 
 int main() {
@@ -137,6 +239,8 @@ int main() {
         setenv("XDG_CONFIG_HOME", (root / "config").c_str(), 1);
         link_tests();
         server_tests(root);
+        scheduler_lock_tests(root);
+        mission_tests(root);
         std::filesystem::remove_all(root);
         std::cout << "All remote tests passed\n";
         return 0;

@@ -64,6 +64,7 @@ bool App::remote_action(const std::string& name) {
         remote_stream_label_ = R_INVALID_ID;
         Rwidget_clear_children(id("remote.transcript"));
         Rlabel_set_text(id("remote.thread.title"), "New chat");
+        set_active_view(id("remote.pages"), 0);
         remote_running_ = false;
         refresh_remote();
         Rwidget_focus(id("remote.prompt"));
@@ -71,6 +72,16 @@ bool App::remote_action(const std::string& name) {
     else if (name == "remote.send") remote_send();
     else if (name == "remote.stop") {
         if (!remote_thread_id_.empty()) remote_calls_[remote_client_.call("turn.stop", {{"thread_id", remote_thread_id_}})] = "stop";
+    }
+    else if (name == "remote.mission.run") {
+        json params{{"path", remote_mission_path_}};
+        if (const auto input = written(Rtext_input_get_text(id("remote.mission.input"))); !input.empty()) params["input"] = input;
+        remote_calls_[remote_client_.call("mission.start", params)] = "mission";
+        Rlabel_set_text(id("remote.mission.state"), "Launching on the server…");
+    }
+    else if (name == "remote.mission.stop") remote_calls_[remote_client_.call("mission.stop")] = "mission";
+    else if (name == "remote.mission.approve" || name == "remote.mission.reject") {
+        remote_calls_[remote_client_.call("mission.approve", {{"approved", name == "remote.mission.approve"}})] = "mission";
     }
     else if (name == "share.toggle") toggle_share();
     else if (name == "share.copy") {
@@ -118,6 +129,10 @@ void App::refresh_remote() {
         : "Chats that run on a paired Stellar server. Its agents keep working while this computer sleeps.");
     if (!connected) {
         Rwidget_clear_children(id("remote.threads"));
+        Rwidget_clear_children(id("remote.missions"));
+        Rlabel_set_text(id("remote.missions.empty"), paired ? "Connect to see the server's missions" : "");
+        Rwidget_set_visibility(id("remote.missions.empty"), R_VISIBLE);
+        Rlabel_set_text(id("remote.scheduler"), "");
         Rlabel_set_text(id("remote.threads.empty"), paired ? "Connect to see the server's chats" : "");
         Rwidget_set_visibility(id("remote.threads.empty"), R_VISIBLE);
     }
@@ -162,6 +177,7 @@ void App::remote_connect() {
     remote_calls_.clear();
     remote_calls_[remote_client_.call("hello")] = "hello";
     remote_calls_[remote_client_.call("threads.list")] = "threads.first";
+    remote_calls_[remote_client_.call("missions.list")] = "missions";
     refresh_remote();
 }
 
@@ -224,6 +240,7 @@ void App::remote_render_threads() {
 }
 
 void App::remote_open_thread(const std::string& thread_id) {
+    set_active_view(id("remote.pages"), 0);
     remote_thread_id_ = thread_id;
     remote_calls_[remote_client_.call("threads.get", {{"id", thread_id}})] = "thread";
 }
@@ -278,12 +295,24 @@ void App::pump_remote() {
                 }
             } else if (purpose == "thread" && message.result.value("id", "") == remote_thread_id_) {
                 remote_render_thread(message.result);
+            } else if (purpose == "missions") {
+                remote_missions_ = message.result;
+                remote_render_missions();
             } else if (purpose == "start") {
                 remote_thread_id_ = message.result.value("thread_id", remote_thread_id_);
             }
             continue;
         }
         const auto thread_id = message.params.value("thread_id", "");
+        if (message.method == "missions.changed") {
+            remote_missions_ = message.params;
+            remote_render_missions();
+            continue;
+        }
+        if (message.method == "mission.notify") {
+            set_status(remote_server_name_ + " · " + message.params.value("title", "") + " · " + message.params.value("text", ""));
+            continue;
+        }
         if (message.method == "thread.changed") {
             remote_calls_[remote_client_.call("threads.list")] = "threads";
         } else if (message.method == "turn.ended" && thread_id == remote_thread_id_) {
@@ -310,6 +339,90 @@ void App::pump_remote() {
     }
 }
 
+void App::remote_render_missions() {
+    const auto rows = id("remote.missions");
+    Rwidget_clear_children(rows);
+    const auto workflows = remote_missions_.value("workflows", json::array());
+    Rwidget_set_visibility(id("remote.missions.empty"), workflows.empty() ? R_VISIBLE : R_COLLAPSED);
+    Rlabel_set_text(id("remote.missions.empty"), "No missions on this server yet");
+    const auto active = remote_missions_.value("active", json());
+    for (const auto& workflow : workflows) {
+        auto title = workflow.value("name", "Mission");
+        if (workflow.value("busy", false)) title = "● " + title;
+        else if (!workflow.value("recurrence", "").empty()) title += "  ·  scheduled";
+        auto row = Rwidget_add_child(rows, Rbutton_create(title.c_str()));
+        Rbutton_set_style(row, R_BUTTON_FLAT);
+        Rwidget_set_tooltip(row, workflow.value("description", "").c_str());
+        Rwidget_set_name(row, ("remote.mission:" + workflow.value("path", "")).c_str());
+        Rbutton_set_clicked_callback(row, [](Rid button, void* user) {
+            const std::string name = Rwidget_get_name(button);
+            static_cast<App*>(user)->remote_open_mission(name.substr(name.find(':') + 1));
+        }, this);
+    }
+    const auto scheduler = remote_missions_.value("scheduler", json::object());
+    Rlabel_set_text(id("remote.scheduler"), scheduler.value("here", false)
+        ? "This server fires the scheduled missions, even while no device is connected."
+        : ("Scheduled missions are fired by " + scheduler.value("holder", std::string("another Stellar")) + ".").c_str());
+    // A run waiting at its gate is what needs you: open it.
+    if (active.is_object() && !active["approval"].is_null() && remote_mission_path_.empty()) {
+        remote_mission_path_ = active.value("workflow_path", "");
+    }
+    if (!remote_mission_path_.empty()) remote_open_mission(remote_mission_path_);
+}
+
+void App::remote_open_mission(const std::string& path) {
+    const bool changed = path != remote_mission_path_;
+    remote_mission_path_ = path;
+    set_active_view(id("remote.pages"), 1);
+    json workflow;
+    for (const auto& item : remote_missions_.value("workflows", json::array())) if (item.value("path", "") == path) workflow = item;
+    if (workflow.is_null()) return;
+    Rlabel_set_text(id("remote.mission.title"), workflow.value("name", "Mission").c_str());
+    auto detail = workflow.value("description", "");
+    detail += (detail.empty() ? "" : " · ") + std::to_string(workflow.value("steps", 0)) + " steps";
+    if (const auto recurrence = workflow.value("recurrence", ""); !recurrence.empty()) detail += " · scheduled " + recurrence;
+    Rlabel_set_text(id("remote.mission.detail"), detail.c_str());
+    if (changed) Rtext_input_set_text(id("remote.mission.input"), workflow.value("input_default", "").c_str());
+
+    // This mission's run: the active one, or its latest.
+    json run;
+    const auto active = remote_missions_.value("active", json());
+    if (active.is_object() && active.value("workflow_path", "") == path) run = active;
+    else for (const auto& item : remote_missions_.value("runs", json::array())) if (item.value("workflow_path", "") == path) { run = item; break; }
+    const bool running = run.is_object() && (run.value("status", "") == "running" || run.value("status", "") == "waiting");
+    const bool other_active = active.is_object() && !running && (active.value("status", "") == "running" || active.value("status", "") == "waiting");
+    Rwidget_set_visibility(id("remote.mission.stop"), running ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_enabled(id("remote.mission.run"), !running && !other_active && remote_client_.connected());
+    const auto approval = run.is_object() ? run.value("approval", json()) : json();
+    Rwidget_set_visibility(id("remote.approval"), approval.is_object() ? R_VISIBLE : R_COLLAPSED);
+    if (approval.is_object()) Rlabel_set_text(id("remote.approval.prompt"), approval.value("prompt", "").c_str());
+    std::string state = "Not run yet on this server";
+    if (run.is_object()) {
+        state = std::string(run.value("scheduled", false) ? "Scheduled run · " : "Run · ") + run.value("status", "");
+        if (const auto error = run.value("error", ""); !error.empty()) state += " · " + error;
+    }
+    if (other_active) state += " · another mission is flying on the server";
+    Rlabel_set_text(id("remote.mission.state"), state.c_str());
+
+    const auto steps = id("remote.mission.steps");
+    Rwidget_clear_children(steps);
+    if (!run.is_object()) return;
+    for (const auto& step : run.value("steps", json::array())) {
+        auto line = step.value("id", "") + " · " + step.value("status", "");
+        if (step.value("type", "") == "agent") line += " · " + step.value("agent", "");
+        auto heading = Rwidget_add_child(steps, Rlabel_create(line.c_str()));
+        Rlabel_set_text_size(heading, 12);
+        Rwidget_set_class(heading, step.value("status", "") == "failed" ? "danger" : "section");
+        const auto text = step.value("error", "").empty() ? step.value("output", "") : step.value("error", "");
+        if (!text.empty()) {
+            auto body = Rwidget_add_child(steps, Rlabel_create(text.c_str()));
+            Rlabel_set_text_size(body, 13);
+            Rlabel_set_wrap(body, R_TRUE);
+            Rlabel_set_markdown(body, R_TRUE);
+        }
+    }
+}
+
 void App::toggle_share() {
     if (share_) {
         share_.reset();
@@ -332,6 +445,7 @@ void App::toggle_share() {
     // All interfaces, tailnet peers only: see serve_main in core/remote.cpp.
     options.bind = "0.0.0.0";
     options.tailnet_only = true;
+    options.missions = false;  // the app runs this workspace's missions itself
     const auto settings = load_share_settings();
     options.token = settings.token;
     options.port = settings.port;

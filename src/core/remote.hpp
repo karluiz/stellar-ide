@@ -22,10 +22,15 @@
 //   threads.get    {id}                    → {id, title, ..., messages[{role, text, user, at}]}
 //   turn.start     {thread_id?, prompt, mode, harness, model?, effort?} → {thread_id}
 //   turn.stop      {thread_id}             → {stopped}
+//   missions.list                          → {workflows[], active, runs[], scheduler{here, holder}}
+//   mission.start  {path, input?}          → {run_id}
+//   mission.stop / mission.approve {approved} / mission.resume {run_id}
 // Notifications (server → client):
 //   turn.event     {thread_id, kind, text, name, detail, tool_id, is_error, cost_usd}
 //   thread.changed {thread_id}
 //   turn.ended     {thread_id}
+//   missions.changed {same as missions.list}
+//   mission.notify {title, text, error, key}   (a run needs approval, failed, or finished)
 namespace stellar {
 
 // A server this machine has paired with, or this machine's own share.
@@ -77,6 +82,9 @@ struct ServerOptions {
     std::string token;
     std::string name;                // shown to clients; defaults to the host name
     bool tailnet_only = false;       // accept only loopback and Tailscale (100.64.0.0/10, fd7a:115c:a1e0::/48) peers
+    // Run missions and fire their schedules (when this process holds the workspace's scheduler
+    // lock). The desktop app's own share leaves them to the app, which runs them already.
+    bool missions = true;
 };
 
 // The server loop. start() listens; run() serves until `stop` is set. It owns a CoreService for

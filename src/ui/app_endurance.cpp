@@ -940,7 +940,13 @@ void App::update_endurance_schedule_controls() {
     Rwidget_set_visibility(id("endurance.schedule.cron"), frequency == 4 ? R_VISIBLE : R_COLLAPSED);
     Rbutton_set_text(id("endurance.recurrence.toggle"), recurrence.enabled ? "Scheduled" : "Schedule");
     const auto* schedule = endurance_.schedule(workflow->path);
-    Rlabel_set_text(id("endurance.schedule.next"), schedule ? ("Next run · " + time_label(schedule->next_at, recurrence.timezone)).c_str() : "Manual trigger only");
+    std::string next = schedule ? "Next run · " + time_label(schedule->next_at, recurrence.timezone) : "Manual trigger only";
+    // Another Stellar (a `stellar-ide serve` on this workspace) fires the schedule meanwhile.
+    if (recurrence.enabled && !endurance_.scheduler() && scheduler_lock_) {
+        const auto holder = scheduler_lock_->holder();
+        next = "Fired by " + (holder.empty() ? std::string("another Stellar") : holder);
+    }
+    Rlabel_set_text(id("endurance.schedule.next"), next.c_str());
     Rlabel_set_text(id("endurance.schedule.summary"), recurrence.enabled
         ? (recurrence.expression + " · " + recurrence.timezone + " · overlap " + recurrence.overlap + " · missed " + recurrence.missed_runs).c_str()
         : "Turn on Scheduled and save to launch this mission automatically.");  // the header already says "Manual trigger only"
@@ -1255,6 +1261,18 @@ void App::refresh_endurance_run_details() {
     fill_endurance_log(log_rows, *run, "", active && (run->status == "running" || run->status == "waiting"));
 }
 
+// Takes the workspace's scheduler role when no other Stellar holds it; checked every few seconds,
+// so a server that stops hands the schedule back to the app.
+void App::claim_scheduler() {
+    const auto now = std::chrono::steady_clock::now();
+    if (now < next_scheduler_check_) return;
+    next_scheduler_check_ = now + std::chrono::seconds(5);
+    if (!scheduler_lock_) scheduler_lock_ = std::make_unique<SchedulerLock>(workspace_.root(), "Stellar desktop app");
+    const bool was = endurance_.scheduler();
+    endurance_.set_scheduler(scheduler_lock_->try_acquire());
+    if (was != endurance_.scheduler()) refresh_endurance_workflows(endurance_workflow_index_);
+}
+
 void App::pump_endurance() {
     if (endurance_graph_sync_pending_) {
         endurance_graph_sync_pending_ = false;
@@ -1264,6 +1282,7 @@ void App::pump_endurance() {
         endurance_yaml_pending_ = false;
         validate_endurance_yaml(true);
     }
+    claim_scheduler();
     endurance_.tick(endurance_workflows_);
     // A flight in progress: its clocks move once a second.
     if (const auto* run = endurance_.active_run(); run && (run->status == "running" || run->status == "waiting")) {

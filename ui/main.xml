@@ -957,10 +957,17 @@
                                 </HBox>
                                 <Label Name="remote.threads.empty" Text="Connect to see the server's chats" Class="muted" TextSize="12" Wrap="true"/>
                                 <ScrollBox Slot.Fill="1">
-                                    <VBox Name="remote.threads" Spacing="2"/>
+                                    <VBox Spacing="2">
+                                        <VBox Name="remote.threads" Spacing="2"/>
+                                        <Label Text="Missions" Class="section" Slot.Padding="0,16,0,4"/>
+                                        <Label Name="remote.missions.empty" Text="Connect to see the server's missions" Class="muted" TextSize="12" Wrap="true"/>
+                                        <VBox Name="remote.missions" Spacing="2"/>
+                                        <Label Name="remote.scheduler" Class="muted" TextSize="11" Wrap="true" Slot.Padding="0,8,0,0"/>
+                                    </VBox>
                                 </ScrollBox>
                             </VBox>
-                            <VBox Slot.Fill="1" Spacing="8">
+                            <Switcher Name="remote.pages" Slot.Fill="1">
+                            <VBox Spacing="8">
                                 <Label Name="remote.thread.title" Text="New chat" TextSize="15"/>
                                 <ScrollBox Name="remote.transcript.scroll" Slot.Fill="1" KeyboardScroll="true" AccessibleName="Remote conversation">
                                     <VBox Name="remote.transcript" Spacing="12" Slot.Padding="0,0,8,0"/>
@@ -979,6 +986,33 @@
                                     </VBox>
                                 </Border>
                             </VBox>
+                            <!-- A mission on the server: launch it, follow its steps, answer its approval gate. -->
+                            <VBox Spacing="12">
+                                <VBox Spacing="4">
+                                    <Label Name="remote.mission.title" TextSize="15"/>
+                                    <Label Name="remote.mission.detail" Class="muted" TextSize="12" Wrap="true"/>
+                                </VBox>
+                                <HBox Spacing="8">
+                                    <TextInput Name="remote.mission.input" Placeholder="What should this mission work on?" AccessibleName="Mission input" Slot.Fill="1"/>
+                                    <Button Name="remote.mission.stop" Text="Stop" OnClicked="remote.mission.stop" Visibility="Collapsed" Tooltip="Stop the mission on the server" Slot.VAlign="Center"/>
+                                    <Button Name="remote.mission.run" Text="Launch" Style="Primary" OnClicked="remote.mission.run" Tooltip="Run this mission on the server" Slot.VAlign="Center"/>
+                                </HBox>
+                                <Border Name="remote.approval" Class="activity" Padding="12" CornerRadius="12" Visibility="Collapsed">
+                                    <HBox Spacing="8">
+                                        <VBox Slot.Fill="1" Spacing="4" Slot.VAlign="Center">
+                                            <Label Text="Approval needed" TextSize="13"/>
+                                            <Label Name="remote.approval.prompt" Class="muted" TextSize="12" Wrap="true"/>
+                                        </VBox>
+                                        <Button Text="Reject" OnClicked="remote.mission.reject" Slot.VAlign="Center"/>
+                                        <Button Text="Approve" Style="Primary" OnClicked="remote.mission.approve" Slot.VAlign="Center"/>
+                                    </HBox>
+                                </Border>
+                                <Label Name="remote.mission.state" Class="muted" TextSize="12" Wrap="true"/>
+                                <ScrollBox Slot.Fill="1" KeyboardScroll="true" AccessibleName="Mission steps">
+                                    <VBox Name="remote.mission.steps" Spacing="8" Slot.Padding="0,0,8,0"/>
+                                </ScrollBox>
+                            </VBox>
+                            </Switcher>
                         </HBox>
                     </VBox>
                     </Switcher>

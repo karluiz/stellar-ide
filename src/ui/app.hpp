@@ -15,6 +15,7 @@
 #include "recall.hpp"
 #include "recovery.hpp"
 #include "remote.hpp"
+#include "scheduler_lock.hpp"
 #include "run_digest.hpp"
 #include "catalog.hpp"
 #include "session.hpp"
@@ -1078,6 +1079,10 @@ private:
         }
     };
     std::unique_ptr<Share> share_;
+    // Scheduled missions fire from one process per workspace (see SchedulerLock).
+    std::unique_ptr<SchedulerLock> scheduler_lock_;
+    std::chrono::steady_clock::time_point next_scheduler_check_{};
+    void claim_scheduler();
     RemoteStore remote_store_;
     RemoteClient remote_client_;
     std::string remote_server_name_;        // the server remote_client_ is connected to
@@ -1096,6 +1101,10 @@ private:
     void remote_open_thread(const std::string& id);
     void remote_render_thread(const nlohmann::json& thread);
     void remote_render_threads();
+    nlohmann::json remote_missions_;      // the server's last missions.list / missions.changed
+    std::string remote_mission_path_;     // the mission on screen
+    void remote_render_missions();
+    void remote_open_mission(const std::string& path);
     Rid remote_add_message(const std::string& role, const std::string& text, bool user);
     void remote_send();
     void pump_remote();

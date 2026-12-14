@@ -53,6 +53,11 @@ public:
     const EnduranceScheduleState* schedule(const std::filesystem::path& workflow_path) const;
     void update_schedule(const EnduranceWorkflow& workflow);
     void refresh_preferences(EndurancePreferences preferences) { preferences_ = std::move(preferences); }
+    // Whether this process fires scheduled runs (it holds the workspace's SchedulerLock). Runs
+    // started by hand work either way. Taking the role over reads the schedule again, since the
+    // previous holder kept it meanwhile.
+    void set_scheduler(bool owner);
+    bool scheduler() const { return scheduler_; }
 
 private:
     Workspace& workspace_;
@@ -72,6 +77,7 @@ private:
     SuccessCallback succeeded_;
     std::int64_t last_output_save_ = 0;
     bool output_dirty_ = false;
+    bool scheduler_ = true;
 
     const EnduranceStep* step(const std::string& id) const;
     RunOptions options(const EnduranceStep& step, const EnduranceStepResult& result, const std::string& prompt) const;

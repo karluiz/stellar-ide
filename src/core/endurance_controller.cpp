@@ -358,7 +358,7 @@ void EnduranceController::tick(const std::vector<EnduranceWorkflow>& workflows) 
         }
         schedule_ready();
     }
-    tick_schedule(workflows);
+    if (scheduler_) tick_schedule(workflows);
 }
 
 void EnduranceController::stop() {
@@ -455,6 +455,12 @@ void EnduranceController::update_schedule(const EnduranceWorkflow& workflow) {
     }
     store_.save_schedule(schedule_);
     if (changed_) changed_();
+}
+
+void EnduranceController::set_scheduler(bool owner) {
+    if (owner == scheduler_) return;
+    scheduler_ = owner;
+    if (owner) schedule_ = store_.load_schedule();
 }
 
 void EnduranceController::tick_schedule(const std::vector<EnduranceWorkflow>& workflows) {
