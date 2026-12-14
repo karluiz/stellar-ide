@@ -29,7 +29,7 @@ std::string peer_address(int fd);
 // A plain GET for "/" (no upgrade) is answered with `page` when one is given, an HTML page served
 // with a strict Content-Security-Policy; the call then returns false with `served` set.
 bool server_handshake(int fd, std::string& target, std::string& error, bool (*accept)(const std::string& target, void* user), void* user,
-                      const std::string& page = {}, bool* served = nullptr);
+                      const std::string& page = {}, bool* served = nullptr, int timeout_ms = 5000);
 // Sends the upgrade request for `target` to `host` and checks the server's answer.
 bool client_handshake(int fd, const std::string& host, const std::string& target, std::string& error);
 

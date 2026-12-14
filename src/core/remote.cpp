@@ -553,7 +553,7 @@ struct Server::Impl {
         }
         std::string target, error;
         bool served = false;
-        if (!ws::server_handshake(fd, target, error, &Impl::accept_target, this, web_client_page(), &served)) {
+        if (!ws::server_handshake(fd, target, error, &Impl::accept_target, this, web_client_page(), &served, options.handshake_timeout_ms)) {
             if (served) {
                 std::cerr << "Served the web client to " << address << "\n";
             } else {

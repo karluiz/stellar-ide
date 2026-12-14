@@ -648,6 +648,7 @@ void App::toggle_share() {
     options.bind = "0.0.0.0";
     options.tailnet_only = true;
     options.missions = false;  // the app runs this workspace's missions itself
+    options.handshake_timeout_ms = 300;  // served on the interface thread: a slow peer waits elsewhere
     DeviceRegistry registry;
     registry.load();
     options.port = registry.port();

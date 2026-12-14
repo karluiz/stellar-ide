@@ -141,6 +141,9 @@ struct ServerOptions {
     // Abuse limits: connections served at once, and failed handshakes an address may make in a
     // minute before it is refused, without a handshake, for the next minute.
     std::size_t max_clients = 32;
+    // How long an accepted connection may take to send its handshake. The desktop app serves its
+    // share on the interface thread, so it keeps this short: a slow peer must not freeze the window.
+    int handshake_timeout_ms = 5000;
     int max_failures_per_minute = 5;
 };
 

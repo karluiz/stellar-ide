@@ -4,6 +4,7 @@
 
 #include <arpa/inet.h>
 #include <cctype>
+#include <chrono>
 #include <cerrno>
 #include <cstdint>
 #include <cstring>
@@ -46,12 +47,14 @@ bool send_all(int fd, std::string_view data) {
 }
 
 // Reads an HTTP head (up to the blank line), waiting at most five seconds.
-bool read_head(int fd, std::string& head, std::string& error) {
+bool read_head(int fd, std::string& head, std::string& error, int timeout_ms = 5000) {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
     head.clear();
     char chunk[1024];
     while (head.find("\r\n\r\n") == std::string::npos) {
         pollfd wait{fd, POLLIN, 0};
-        if (::poll(&wait, 1, 5000) <= 0) {
+        const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()).count();
+        if (left <= 0 || ::poll(&wait, 1, static_cast<int>(left)) <= 0) {
             error = "No WebSocket handshake arrived";
             return false;
         }
@@ -216,10 +219,10 @@ std::string peer_address(int fd) {
 }
 
 bool server_handshake(int fd, std::string& target, std::string& error, bool (*accept)(const std::string&, void*), void* user,
-                      const std::string& page, bool* served) {
+                      const std::string& page, bool* served, int timeout_ms) {
     if (served) *served = false;
     std::string head;
-    if (!read_head(fd, head, error)) return false;
+    if (!read_head(fd, head, error, timeout_ms)) return false;
     const auto line_end = head.find("\r\n");
     const auto request = head.substr(0, line_end);
     const auto first = request.find(' ');
