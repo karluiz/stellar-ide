@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <chrono>
 #include <mutex>
 #include <string>
@@ -34,18 +35,23 @@ bool server_handshake(int fd, std::string& target, std::string& error, bool (*ac
                       const std::string& page = {}, bool* served = nullptr, int timeout_ms = 5000,
                       const std::string& health = {});
 // Sends the upgrade request for `target` to `host` and checks the server's answer.
-bool client_handshake(int fd, const std::string& host, const std::string& target, std::string& error);
+// `leftover` receives any bytes the server sent after its answer (the first frames), for Connection.
+bool client_handshake(int fd, const std::string& host, const std::string& target, std::string& error,
+                      std::string* leftover = nullptr);
 
 // One end of an open WebSocket. The client side masks its frames, as the protocol requires.
 class Connection {
 public:
-    Connection(int fd, bool client);
+    // `initial`: bytes already read past the handshake. `send_wait_ms`: how long a send may wait for
+    // room in a full socket buffer before the connection is given up (servers keep it short: a
+    // stalled peer must not stall everyone else).
+    Connection(int fd, bool client, std::string initial = {}, int send_wait_ms = 5000);
     ~Connection();
     Connection(const Connection&) = delete;
     Connection& operator=(const Connection&) = delete;
 
     int fd() const { return fd_; }
-    bool open() const { return open_; }
+    bool open() const { return open_.load(); }
     bool send_text(const std::string& text);
     // Reads what the socket has (without waiting) and appends every complete text message.
     // Returns false once the connection is closed.
@@ -61,7 +67,8 @@ private:
     std::chrono::steady_clock::time_point last_received_ = std::chrono::steady_clock::now();
     int fd_ = -1;
     bool client_ = false;
-    bool open_ = true;
+    std::atomic<bool> open_{true};  // the reader thread and the owner both close
+    int send_wait_ms_ = 5000;
     std::string buffer_;
     std::string fragments_;
     bool send_frame(int opcode, std::string_view payload);

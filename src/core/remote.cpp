@@ -540,7 +540,8 @@ struct Server::Impl {
 
     void accept_client() {
         const int fd = ::accept(listen_fd, nullptr, nullptr);
-        if (fd < 0) return;
+        if (fd < 0) return;  // EAGAIN or ECONNABORTED: the connection went away
+        // Accepted sockets inherit O_NONBLOCK on BSD; the handshake waits with poll() either way.
         const auto address = ws::peer_address(fd);
         if (options.tailnet_only && !tailnet_or_loopback(address)) {
             std::cerr << "Refused " << address << ": not on the tailnet\n";
@@ -585,7 +586,7 @@ struct Server::Impl {
             return;
         }
         std::cerr << "Paired client connected from " << address << "\n";
-        clients.push_back(std::make_unique<ws::Connection>(fd, false));
+        clients.push_back(std::make_unique<ws::Connection>(fd, false, std::string(), 250));
         device_of[clients.back().get()] = accepted_device;
         if (!accepted_device.empty()) {
             std::cerr << "  device: " << accepted_device << "\n";
@@ -908,15 +909,9 @@ int serve_main(int argc, char** argv, const std::filesystem::path& knowledge_bin
     bool status = false;
     bool install_service = false;
     bool uninstall_service = false;
-    std::vector<std::string> forwarded;  // the options a login service is started with
     bool port_given = false;
     for (int i = 0; i < argc; ++i) {
         const std::string argument = argv[i];
-        if (argument != "--install-service" && argument != "--uninstall-service" && argument != "--pair" &&
-            (i == 0 || std::string(argv[i - 1]) != "--pair")) {
-            forwarded.push_back(argument == "--workspace" || (i > 0 && std::string(argv[i - 1]) == "--workspace")
-                ? (argument == "--workspace" ? argument : std::filesystem::absolute(argument).string()) : argument);
-        }
         const auto value = [&]() -> std::string {
             if (i + 1 >= argc) throw std::runtime_error(argument + " needs a value");
             return argv[++i];
@@ -1032,12 +1027,14 @@ int serve_main(int argc, char** argv, const std::filesystem::path& knowledge_bin
 #endif
     const auto workspace_path = std::filesystem::absolute(options.workspace);
     if (install_service || uninstall_service) {
+        // The service starts with the options parsed here, values included.
         std::vector<std::string> command{current_executable().string()};
         if (std::filesystem::path(command[0]).filename() != "stellar-ide-server") command.push_back("serve");
-        if (std::find(forwarded.begin(), forwarded.end(), "--workspace") == forwarded.end()) {
-            forwarded.insert(forwarded.begin(), {"--workspace", workspace_path.string()});
-        }
-        command.insert(command.end(), forwarded.begin(), forwarded.end());
+        command.insert(command.end(), {"--workspace", workspace_path.string(), "--port", std::to_string(options.port)});
+        if (tailscale) command.push_back("--tailscale");
+        else command.insert(command.end(), {"--bind", options.bind});
+        if (!pairing_address.empty() && !tailscale) command.insert(command.end(), {"--pairing-address", pairing_address});
+        if (!options.name.empty()) command.insert(command.end(), {"--name", options.name});
         const auto service = service_definition(command, workspace_path, macos);
         const auto uid = std::to_string(::getuid());
         if (uninstall_service) {
@@ -1105,9 +1102,10 @@ struct RemoteClient::Impl {
     int next_id = 0;
 
     void read_loop() {
+        bool first = true;  // frames that came with the handshake's answer are read at once
         while (!stopping.load()) {
             pollfd wait{connection->fd(), POLLIN, 0};
-            if (::poll(&wait, 1, 200) <= 0) {
+            if (!std::exchange(first, false) && ::poll(&wait, 1, 200) <= 0) {
                 // The server pings every 20 s: a minute without a byte means it is gone.
                 if (std::chrono::steady_clock::now() - connection->last_received() > std::chrono::seconds(60)) {
                     connection->close();
@@ -1169,11 +1167,12 @@ bool RemoteClient::connect(const RemoteServer& server, std::string& error, int t
     const int fd = ws::connect_tcp(server.host, server.port, timeout_ms, error);
     if (fd < 0) return false;
     // The handshake reads with poll(), so the socket may stay non-blocking.
-    if (!ws::client_handshake(fd, server.host, "/rpc?token=" + percent_encode(server.token), error)) {
+    std::string leftover;
+    if (!ws::client_handshake(fd, server.host, "/rpc?token=" + percent_encode(server.token), error, &leftover)) {
         ::close(fd);
         return false;
     }
-    impl_->connection = std::make_unique<ws::Connection>(fd, true);
+    impl_->connection = std::make_unique<ws::Connection>(fd, true, std::move(leftover));
     impl_->stopping = false;
     impl_->reader = std::thread([this] { impl_->read_loop(); });
     return true;

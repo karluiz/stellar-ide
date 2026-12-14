@@ -35,6 +35,14 @@ std::string written(const char* text) {
 } // namespace
 
 bool App::remote_action(const std::string& name) {
+    // While a connection is being made on another thread, the client is not to be touched.
+    static const char* needs_connection[] = {"remote.new", "remote.send", "remote.stop", "remote.archive", "remote.files",
+                                             "remote.files.up", "remote.mission.run", "remote.mission.stop",
+                                             "remote.mission.approve", "remote.mission.reject"};
+    if (remote_connecting_.valid() && std::find(std::begin(needs_connection), std::end(needs_connection), name) != std::end(needs_connection)) {
+        set_status("Connecting to " + remote_target_.name + "…");
+        return true;
+    }
     if (name == "nav.remote") open_remote_view();
     else if (name == "remote.server") {
         if (remote_connecting_.valid()) remote_connecting_.wait();
@@ -345,6 +353,7 @@ void App::remote_render_threads() {
 }
 
 void App::remote_open_thread(const std::string& thread_id) {
+    if (remote_connecting_.valid() || !remote_client_.connected()) return;
     set_active_view(id("remote.pages"), 0);
     remote_thread_id_ = thread_id;
     remote_render_threads();
@@ -372,17 +381,23 @@ void App::pump_remote() {
     // This window's runtime: hosted runs' events go to the share's devices; a chat a device started
     // here shows up in the chat list.
     bool others_changed = false;
+    bool open_chat_changed = false;
     auto events = core_->poll();
     for (const auto& event : events) {
-        if (event.kind == ServiceEvent::Kind::ThreadChanged && event.thread_id != current_thread_id_) others_changed = true;
+        if (event.kind != ServiceEvent::Kind::ThreadChanged) continue;
+        if (event.thread_id != current_thread_id_) others_changed = true;
+        // A device ran a turn in the chat open here: read it again, or the next save here would
+        // write the older conversation over the device's turn.
+        else if (event.by_service && !lead_process_->running()) open_chat_changed = true;
     }
     if (share_) share_->server.publish(events);
-    if (others_changed) {
+    if (others_changed || open_chat_changed) {
         try {
             thread_store_.load();
         } catch (const std::exception&) {
         }
         refresh_threads();
+        if (open_chat_changed && thread_store_.find(current_thread_id_)) open_thread(current_thread_id_);
     }
     if (share_) refresh_share();
     if (remote_connecting_.valid()) {
@@ -640,7 +655,7 @@ void App::remote_open_mission(const std::string& requested) {
 }
 
 void App::remote_list_files(const std::string& path) {
-    if (!remote_client_.connected()) return;
+    if (remote_connecting_.valid() || !remote_client_.connected()) return;
     remote_calls_[remote_client_.call("files.list", {{"path", path}})] = "files:" + path;
 }
 
@@ -663,7 +678,7 @@ void App::remote_render_files(const json& entries) {
             const std::string tag = Rwidget_get_name(button);
             const auto path = tag.substr(2);
             if (tag[0] == 'd') app.remote_list_files(path);
-            else app.remote_calls_[app.remote_client_.call("files.read", {{"path", path}})] = "file";
+            else if (!app.remote_connecting_.valid() && app.remote_client_.connected()) app.remote_calls_[app.remote_client_.call("files.read", {{"path", path}})] = "file";
         }, this);
     }
 }

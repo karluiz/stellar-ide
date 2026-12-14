@@ -220,7 +220,7 @@ bool CoreService::stop_turn(const std::string& thread_id) {
 
 bool CoreService::archive(const std::string& thread_id, bool archived) {
     const bool done = update(thread_id, [&](ConversationThread& thread) { thread.archived = archived; });
-    if (done) pending_.push_back({ServiceEvent::Kind::ThreadChanged, thread_id, {}});
+    if (done) pending_.push_back({ServiceEvent::Kind::ThreadChanged, thread_id, {}, true});
     return done;
 }
 
@@ -238,7 +238,7 @@ std::vector<std::string> CoreService::running_threads() const {
 
 void CoreService::record(const std::string& thread_id, Turn& turn, const ClaudeEvent& event, std::vector<ServiceEvent>& out) {
     out.push_back({ServiceEvent::Kind::Agent, thread_id, event});
-    const auto changed = [&] { out.push_back({ServiceEvent::Kind::ThreadChanged, thread_id, {}}); };
+    const auto changed = [&] { out.push_back({ServiceEvent::Kind::ThreadChanged, thread_id, {}, true}); };
     // Delegated agents' words belong to their tool, not the conversation.
     if (!event.parent_tool_id.empty()) return;
     switch (event.kind) {

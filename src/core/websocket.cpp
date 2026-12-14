@@ -25,7 +25,7 @@ constexpr std::size_t max_message = 32u * 1024u * 1024u;
 
 std::uint32_t rotate(std::uint32_t value, int bits) { return (value << bits) | (value >> (32 - bits)); }
 
-bool send_all(int fd, std::string_view data) {
+bool send_all(int fd, std::string_view data, int wait_ms = 5000) {
     while (!data.empty()) {
 #ifdef MSG_NOSIGNAL
         const auto sent = ::send(fd, data.data(), data.size(), MSG_NOSIGNAL);
@@ -36,7 +36,7 @@ bool send_all(int fd, std::string_view data) {
             if (errno == EINTR) continue;
             if (errno == EAGAIN || errno == EWOULDBLOCK) {
                 pollfd wait{fd, POLLOUT, 0};
-                if (::poll(&wait, 1, 5000) <= 0) return false;
+                if (::poll(&wait, 1, wait_ms) <= 0) return false;
                 continue;
             }
             return false;
@@ -47,6 +47,7 @@ bool send_all(int fd, std::string_view data) {
 }
 
 // Reads an HTTP head (up to the blank line), waiting at most five seconds.
+// Reads an HTTP head; bytes received past its blank line stay in `head` after it (callers split).
 bool read_head(int fd, std::string& head, std::string& error, int timeout_ms = 5000) {
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
     head.clear();
@@ -159,6 +160,8 @@ int listen_tcp(const std::string& address, int port, int& bound_port, std::strin
     bound_port = local.ss_family == AF_INET6 ? ntohs(reinterpret_cast<sockaddr_in6*>(&local)->sin6_port)
                                              : ntohs(reinterpret_cast<sockaddr_in*>(&local)->sin_port);
     ::fcntl(fd, F_SETFD, FD_CLOEXEC);
+    // A connection reset between poll and accept leaves accept waiting for the next one: never wait.
+    set_nonblocking(fd);
     return fd;
 }
 
@@ -283,7 +286,7 @@ bool server_handshake(int fd, std::string& target, std::string& error, bool (*ac
     return true;
 }
 
-bool client_handshake(int fd, const std::string& host, const std::string& target, std::string& error) {
+bool client_handshake(int fd, const std::string& host, const std::string& target, std::string& error, std::string* leftover) {
     std::random_device random;
     std::string nonce(16, '\0');
     for (auto& c : nonce) c = static_cast<char>(random() & 0xFF);
@@ -305,11 +308,13 @@ bool client_handshake(int fd, const std::string& host, const std::string& target
         error = "The server answered the handshake incorrectly";
         return false;
     }
-    // Anything sent right after the head belongs to the first frames; Stellar's server sends none.
+    // The server may send its first frames (a broadcast, a ping) in the same read as its answer.
+    if (leftover) *leftover = head.substr(head.find("\r\n\r\n") + 4);
     return true;
 }
 
-Connection::Connection(int fd, bool client) : fd_(fd), client_(client) {}
+Connection::Connection(int fd, bool client, std::string initial, int send_wait_ms)
+    : fd_(fd), client_(client), buffer_(std::move(initial)), send_wait_ms_(send_wait_ms) {}
 
 Connection::~Connection() {
     if (fd_ >= 0) ::close(fd_);
@@ -323,7 +328,8 @@ void Connection::close() {
 
 bool Connection::ping() {
     if (!open_) return false;
-    return send_frame(0x9, {});
+    if (!send_frame(0x9, {})) open_ = false;  // a partial frame would corrupt what follows
+    return open_;
 }
 
 bool Connection::send_frame(int opcode, std::string_view payload) {
@@ -352,7 +358,7 @@ bool Connection::send_frame(int opcode, std::string_view payload) {
     } else {
         frame.append(payload);
     }
-    return send_all(fd_, frame);
+    return send_all(fd_, frame, send_wait_ms_);
 }
 
 bool Connection::send_text(const std::string& text) {

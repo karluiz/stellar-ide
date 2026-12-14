@@ -37,6 +37,9 @@ struct ServiceEvent {
     Kind kind = Kind::Agent;
     std::string thread_id;
     ClaudeEvent event;
+    // A ThreadChanged the service made itself (a device's turn or archive), not one announced by
+    // the desktop app for its own save: the app reloads the chat if it has it open.
+    bool by_service = false;
 };
 
 class CoreService;
