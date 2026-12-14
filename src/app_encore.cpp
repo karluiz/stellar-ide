@@ -889,6 +889,7 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
     Rwidget_set_hit_testable(editor, R_FALSE);
     const auto controls = Rwidget_add_child(lines, Rwidget_create(R_WIDGET_HBOX));
     Rpanel_set_spacing(controls, 2);
+    preview.harness = harness;
     const auto chip = [&](const std::string& text, bool quiet, bool mark) {
         const auto button = Rwidget_add_child(controls, Rwidget_create(R_WIDGET_BUTTON));
         Rbutton_set_style(button, R_BUTTON_FLAT);
@@ -900,6 +901,7 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
         Rlabel_set_text(label, text.c_str());
         // The run setup chip leads with the harness's mark, as refresh_run_setup_summary draws it.
         if (!mark) return;
+        preview.setup = label;
         const auto image = Rwidget_create(R_WIDGET_IMAGE);
         Rwidget_set_size(image, 14.0f, 14.0f);
         Rwidget_set_hit_testable(image, R_FALSE);

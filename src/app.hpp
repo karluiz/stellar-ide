@@ -453,6 +453,8 @@ private:
         Rid replaces = R_INVALID_ID;   // the old drawing of this place, removed once this one sits right
         Rid row = R_INVALID_ID;
         Rid composer_row = R_INVALID_ID;
+        Rid setup = R_INVALID_ID;   // its run setup chip's words, kept in step by refresh_run_setup_summary
+        Harness harness = Harness::ClaudeCode;
         std::string thread;
         int slot = 0;
         bool finished = false;

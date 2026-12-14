@@ -3319,6 +3319,9 @@ std::string App::run_setup_summary(Harness harness) const {
 void App::refresh_run_setup_summary() {
     const std::string summary = run_setup_summary(harness_);
     Rlabel_set_text(run_setup_summary_, summary.c_str());
+    // Side-by-side places keep their drawing while only moved, so their chips follow here.
+    for (const auto& preview : encore_previews_)
+        if (Rwidget_is_valid(preview.setup)) Rlabel_set_text(preview.setup, run_setup_summary(preview.harness).c_str());
     Rwidget_set_accessible_name(id("run.setup.toggle"), ("Run setup: " + summary).c_str());
     // The harness's mark leads the chip, before the model or harness name.
     if (!Rwidget_is_valid(run_setup_mark_) && Rwidget_is_valid(run_setup_summary_)) {
