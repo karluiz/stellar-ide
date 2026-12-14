@@ -225,13 +225,13 @@
                                         <!-- A Border draws an outline only when it has its own BorderWidth; the colour comes from the composer class. -->
                                         <Border Name="composer.shell" Class="composer" Padding="12" BorderWidth="1" MaxWidth="860" Slot.Fill="1">
                                             <VBox Spacing="4">
-                                                <!-- The flight strip (App::set_composer_strip): only while a run works or a follow-up waits. -->
+                                                <!-- The flight strip (App::set_composer_strip), one line: the state (in Chat, the crew's phrase), what is done now, the steps and the clock. Only while a run works or a follow-up waits. -->
                                                 <HBox Name="composer.strip" Spacing="10" Visibility="Collapsed" Appear="Fade" Slot.Padding="2,0,0,0">
                                                     <Border Name="composer.strip.dot" Width="8" Height="8" Padding="0" BorderWidth="0" CornerRadius="4" AccessibleHidden="true" Slot.VAlign="Center"/>
-                                                    <VBox Spacing="2" Slot.Fill="1" Slot.VAlign="Center">
-                                                        <Label Name="composer.strip.state" TextSize="13" Ellipsis="true"/>
-                                                        <Label Name="composer.strip.action" Class="muted" TextSize="11" Ellipsis="true"/>
-                                                    </VBox>
+                                                    <HBox Spacing="6" Slot.Fill="1" Slot.VAlign="Center">
+                                                        <Label Name="composer.strip.state" TextSize="13" Slot.VAlign="Center"/>
+                                                        <Label Name="composer.strip.action" Class="muted" TextSize="12" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                                                    </HBox>
                                                     <Label Name="composer.strip.time" Class="data" Font="monospace" TextSize="11" Slot.VAlign="Center"/>
                                                     <Button Name="composer.strip.cancel" Text="Cancel" Style="Flat" Height="26" OnClicked="queue.cancel" Visibility="Collapsed" Tooltip="Remove the queued follow-up" Slot.VAlign="Center"/>
                                                 </HBox>
@@ -324,10 +324,10 @@
                                 <VBox Spacing="4">
                                     <HBox Name="endurance.strip" Spacing="10" Visibility="Collapsed" Appear="Fade" Slot.Padding="2,0,0,0">
                                                     <Border Name="endurance.strip.dot" Width="8" Height="8" Padding="0" BorderWidth="0" CornerRadius="4" AccessibleHidden="true" Slot.VAlign="Center"/>
-                                                    <VBox Spacing="2" Slot.Fill="1" Slot.VAlign="Center">
-                                                        <Label Name="endurance.strip.state" TextSize="13" Ellipsis="true"/>
-                                                        <Label Name="endurance.strip.action" Class="muted" TextSize="11" Ellipsis="true"/>
-                                                    </VBox>
+                                                    <HBox Spacing="6" Slot.Fill="1" Slot.VAlign="Center">
+                                                        <Label Name="endurance.strip.state" TextSize="13" Slot.VAlign="Center"/>
+                                                        <Label Name="endurance.strip.action" Class="muted" TextSize="12" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                                                    </HBox>
                                                     <Label Name="endurance.strip.time" Class="data" Font="monospace" TextSize="11" Slot.VAlign="Center"/>
                                                     <Button Name="endurance.strip.cancel" Text="Cancel" Style="Flat" Height="26" OnClicked="queue.cancel" Visibility="Collapsed" Tooltip="" Slot.VAlign="Center"/>
                                                 </HBox>
@@ -1002,10 +1002,10 @@
                                 <VBox Spacing="4">
                                                 <HBox Name="tesseract.strip" Spacing="10" Visibility="Collapsed" Appear="Fade" Slot.Padding="2,0,0,0">
                                                     <Border Name="tesseract.strip.dot" Width="8" Height="8" Padding="0" BorderWidth="0" CornerRadius="4" AccessibleHidden="true" Slot.VAlign="Center"/>
-                                                    <VBox Spacing="2" Slot.Fill="1" Slot.VAlign="Center">
-                                                        <Label Name="tesseract.strip.state" TextSize="13" Ellipsis="true"/>
-                                                        <Label Name="tesseract.strip.action" Class="muted" TextSize="11" Ellipsis="true"/>
-                                                    </VBox>
+                                                    <HBox Spacing="6" Slot.Fill="1" Slot.VAlign="Center">
+                                                        <Label Name="tesseract.strip.state" TextSize="13" Slot.VAlign="Center"/>
+                                                        <Label Name="tesseract.strip.action" Class="muted" TextSize="12" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                                                    </HBox>
                                                     <Label Name="tesseract.strip.time" Class="data" Font="monospace" TextSize="11" Slot.VAlign="Center"/>
                                                     <Button Name="tesseract.strip.cancel" Text="Cancel" Style="Flat" Height="26" OnClicked="queue.cancel" Visibility="Collapsed" Tooltip="Remove the queued UI refinement" Slot.VAlign="Center"/>
                                                 </HBox>

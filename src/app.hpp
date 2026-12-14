@@ -653,6 +653,7 @@ private:
     Rid chatter_detail_ = R_INVALID_ID;
     std::size_t chatter_chars_ = 0;
     int chatter_pulse_ = -1;
+    std::string chatter_phrase_;   // the crew's phrase for the run now ("Doing orbital mechanics…")
     bool watch_due_pending_ = false;
     std::chrono::steady_clock::time_point watch_due_;
     std::string rerun_checkpoint_id_;
@@ -913,7 +914,7 @@ private:
     void close_chip_picker();
     void paint_send(const std::string& prefix, int state, const char* send_tip, const char* stop_tip);
     void set_composer_strip(const std::string& prefix, bool shown, int tone, const std::string& state,
-                            const std::string& action, const std::string& time, bool cancel);
+                            const std::string& action, const std::string& time, bool cancel, bool flight = false);
     void submit_composer();
     void maybe_start_queued();
     void retry_run();

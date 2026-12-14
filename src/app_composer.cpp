@@ -337,7 +337,7 @@ void App::paint_send(const std::string& prefix, int state, const char* send_tip,
 
 // The flight strip of a composer. tone: 0 working (Accent), 1 waiting (Warning), 2 landed (Success), 3 failed (Danger).
 void App::set_composer_strip(const std::string& prefix, bool shown, int tone, const std::string& state,
-                             const std::string& action, const std::string& time, bool cancel) {
+                             const std::string& action, const std::string& time, bool cancel, bool flight) {
     const auto strip = id((prefix + ".strip").c_str());
     if (!Rwidget_is_valid(strip)) return;
     const bool was = Rwidget_get_visibility(strip) == R_VISIBLE;
@@ -347,11 +347,13 @@ void App::set_composer_strip(const std::string& prefix, bool shown, int tone, co
     }
     if (!shown) return;
     set_label(id((prefix + ".strip.state").c_str()), state);
-    set_label(id((prefix + ".strip.action").c_str()), one_line_of(action, 140));
+    // One line: the state, then what is done now after a dot.
+    const auto now = one_line_of(action, 140);
+    set_label(id((prefix + ".strip.action").c_str()), now.empty() ? std::string() : "· " + now);
     set_label(id((prefix + ".strip.time").c_str()), time);
     const auto cancel_button = id((prefix + ".strip.cancel").c_str());
     if ((Rwidget_get_visibility(cancel_button) == R_VISIBLE) != cancel) Rwidget_set_visibility(cancel_button, cancel ? R_VISIBLE : R_COLLAPSED);
-    const std::string key = std::to_string(tone) + "|" + std::to_string(theme_index_);
+    const std::string key = std::to_string(tone) + "|" + std::to_string(theme_index_) + (flight ? "|f" : "");
     auto& painted = strip_paint_[prefix];
     if (painted == key) return;
     painted = key;
@@ -359,6 +361,16 @@ void App::set_composer_strip(const std::string& prefix, bool shown, int tone, co
     float c[4];
     Rwidget_get_color(Rwindow_get_content(window_), roles[std::clamp(tone, 0, 3)], &c[0], &c[1], &c[2], &c[3]);
     Rwidget_set_color(id((prefix + ".strip.dot").c_str()), R_COLOR_PANEL, c[0], c[1], c[2], 1.0f);
+    // The crew's phrase keeps the mission chatter's voice: monospace, in the accent.
+    const auto state_label = id((prefix + ".strip.state").c_str());
+    Rlabel_set_font(state_label, flight ? Rfont_get_monospace() : R_INVALID_ID);
+    if (flight) {
+        Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ACCENT, &c[0], &c[1], &c[2], &c[3]);
+        Rlabel_set_color(state_label, c[0], c[1], c[2], c[3]);
+    } else {
+        Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_TEXT, &c[0], &c[1], &c[2], &c[3]);
+        Rlabel_set_color(state_label, c[0], c[1], c[2], c[3]);
+    }
 }
 
 // Every frame: chips say their lists' choices, editors grow with their lines, the round buttons and
@@ -436,12 +448,21 @@ void App::refresh_composers() {
         const bool queue_here = queued && !queued_tesseract_;
         const bool failed = mine && last_run_failed_ && !lead_running && !wiki_running && !last_prompt_.empty();
         const bool shown = (mine && (lead_running || wiki_running)) || queue_here || failed;
-        std::string state = wiki_running ? "Reviewing knowledge" : "Working";
+        // While the lead works the state is the crew's phrase ("Doing orbital mechanics…"): the run is
+        // said here once, so the transcript keeps no chatter line of its own.
+        const bool flight = lead_running && !failed && !queue_here;
+        std::string state = wiki_running ? "Reviewing knowledge" : chatter_phrase_.empty() ? "Working…" : chatter_phrase_;
         if (failed) state = queue_here ? "Run failed · follow-up paused" : "Run failed";
         else if (!lead_running && !wiki_running && queue_here) state = "Follow-up queued";
-        else if (queue_here) state += " · 1 queued";
-        const std::string action = queue_here ? next : current_action_;
-        set_composer_strip("composer", shown, failed ? 3 : queue_here ? 1 : 0, state, action, clock, queue_here);
+        else if (queue_here) state = (wiki_running ? "Reviewing knowledge" : "Working") + std::string(" · 1 queued");
+        std::string action = queue_here ? next : current_action_;
+        // Paths read from the workspace, not from the root of the disk.
+        if (const auto root = workspace_.root().string() + "/"; root.size() > 1) {
+            for (auto at = action.find(root); at != std::string::npos; at = action.find(root)) action.erase(at, root.size());
+        }
+        const auto steps = std::to_string(activity_count_) + (activity_count_ == 1 ? " step · " : " steps · ");
+        set_composer_strip("composer", shown, failed ? 3 : queue_here ? 1 : 0, state, action,
+                           lead_running && activity_count_ > 0 ? steps + clock : clock, queue_here, flight);
     }
     {
         // Tesseract keeps its last result in the strip until the next prompt.

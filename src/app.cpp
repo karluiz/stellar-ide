@@ -4239,8 +4239,8 @@ void App::reveal_streaming_copy() {
 void App::update_activity_summary(const std::string& current) {
     if (!Rwidget_is_valid(activity_expander_)) return;
     const auto steps = std::to_string(activity_count_) + (activity_count_ == 1 ? " step" : " steps");
-    // While the lead works, the mission chatter line under the transcript names the current action.
-    const auto title = current.empty() || lead_process_->running() ? "Working · " + steps : "Working · " + current;
+    // While the lead works, the composer's flight strip says what it does now: the group only counts.
+    const auto title = current.empty() || lead_process_->running() ? steps : current;
     Rexpander_set_title(activity_expander_, title.c_str());
 }
 
@@ -5460,71 +5460,28 @@ void App::update_run_timer() {
     refresh_tesseract_chrome();
 }
 
-// Mission chatter: one line kept last in the transcript while the lead works. The pulsar blinks its
-// jets on the run timer (four wakeups a second, no animation-rate redraws); reduced motion stills it.
+// Mission chatter: the crew's phrase for the run, said in the composer's flight strip (and the
+// Activity panel's Now card). The transcript keeps no line of its own: the run is said once.
 void App::update_chatter() {
     if (!lead_process_->running()) {
         remove_chatter();
         return;
     }
-    const auto transcript = id("transcript");
-    if (!Rwidget_is_valid(chatter_row_)) {
-        chatter_row_ = Rwidget_add_child(transcript, Rwidget_create(R_WIDGET_HBOX));
-        Rwidget_set_user_handle(chatter_row_, reinterpret_cast<void*>(2));
-        Rpanel_set_spacing(chatter_row_, 10);
-        Rslot_set_padding(chatter_row_, 0, 4, 0, 4);
-        Rwidget_set_hit_testable(chatter_row_, R_FALSE);
-        chatter_glyph_ = Rwidget_add_child(chatter_row_, Rwidget_create(R_WIDGET_IMAGE));
-        Rwidget_set_size(chatter_glyph_, 15.0f, 15.0f);
-        Rwidget_set_accessible_hidden(chatter_glyph_, R_TRUE);
-        Rslot_set_valign(chatter_glyph_, R_VALIGN_CENTER);
-        chatter_verb_ = Rwidget_add_child(chatter_row_, Rlabel_create(""));
-        chatter_detail_ = Rwidget_add_child(chatter_row_, Rlabel_create(""));
-        for (const auto label : {chatter_verb_, chatter_detail_}) {
-            Rlabel_set_font(label, Rfont_get_monospace());
-            Rlabel_set_text_size(label, 13);
-            Rslot_set_valign(label, R_VALIGN_CENTER);
-        }
-        Rwidget_set_class(chatter_detail_, "muted");
-        // In a narrow place (Endurance) the figures end in "…" rather than running past the edge.
-        Rslot_set_fill(chatter_detail_, 1);
-        Rlabel_set_ellipsis(chatter_detail_, R_TRUE);
-        float accent[4];
-        Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ACCENT, &accent[0], &accent[1], &accent[2], &accent[3]);
-        Rlabel_set_color(chatter_verb_, accent[0], accent[1], accent[2], accent[3]);
-        Rimage_set_tint_color(chatter_glyph_, accent[0], accent[1], accent[2], accent[3]);
-        chatter_pulse_ = -1;
-    }
-    // Last in the transcript, under whatever the run added since.
-    const int count = Rwidget_get_child_count(transcript);
-    if (count > 0 && Rwidget_get_child(transcript, count - 1) != chatter_row_) Rwidget_add_child(transcript, chatter_row_);
-
     chatter_.advance(run_elapsed_seconds_, chatter_world(theme_index_));
-    const auto verb = (mission_chatter_ && !chatter_.verb().empty() ? chatter_.verb() : std::string("Working")) + "…";
-    if (verb != Rlabel_get_text(chatter_verb_)) Rlabel_set_text(chatter_verb_, verb.c_str());
-    // The composer's flight strip says what the agent does now and keeps the clock, so the transcript
-    // line keeps only what is its own: the crew's narration and how much has come down so far.
-    std::string detail;
-    if (const auto tokens = chatter_chars_ / 4; tokens > 0) {
-        detail = chatter_detail(0, tokens, "");
-        if (const auto dot = detail.find(" · "); dot != std::string::npos) detail = detail.substr(dot + 3);
-    }
-    if (detail != Rlabel_get_text(chatter_detail_)) Rlabel_set_text(chatter_detail_, detail.c_str());
-    // The Activity panel's Now card says the same.
-    if (verb != Rlabel_get_text(id("activity.now.verb"))) Rlabel_set_text(id("activity.now.verb"), verb.c_str());
+    chatter_phrase_ = (mission_chatter_ && !chatter_.verb().empty() ? chatter_.verb() : std::string("Working")) + "…";
+    if (chatter_phrase_ != Rlabel_get_text(id("activity.now.verb"))) Rlabel_set_text(id("activity.now.verb"), chatter_phrase_.c_str());
     const int pulse = mission_chatter_ && !Raccessibility_get_reduce_motion() ? static_cast<int>(run_elapsed_seconds_ / 0.8) % 2 : 0;
     if (pulse != chatter_pulse_) {
         chatter_pulse_ = pulse;
-        if (const auto texture = icon_texture(pulse ? "activity-dim" : "activity"); Rtexture_is_valid(texture)) {
-            Rimage_set_texture(chatter_glyph_, texture);
+        if (const auto texture = icon_texture(pulse ? "activity-dim" : "activity"); Rtexture_is_valid(texture))
             Rimage_set_texture(id("activity.now.glyph"), texture);
-        }
     }
 }
 
 void App::remove_chatter() {
     if (Rwidget_is_valid(chatter_row_)) Rwidget_destroy(chatter_row_);
     chatter_row_ = chatter_glyph_ = chatter_verb_ = chatter_detail_ = R_INVALID_ID;
+    chatter_phrase_.clear();
 }
 
 App::NavPlace App::nav_place() const {
