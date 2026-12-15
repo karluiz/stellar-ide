@@ -23,6 +23,8 @@ public:
     int family() const;
     int event(Rid widget, const REvent* event);
     void paint(Rid widget, RPainter* painter, float width, float height) const;
+    // The world's planet alone, filling the widget: no sky, stars or halo (the empty chat's mark).
+    void paint_planet_only(Rid widget, RPainter* painter, float width, float height) const;
     void paint_carousel(Rid widget, RPainter* painter, float width, float height);
 
 private:

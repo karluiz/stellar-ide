@@ -1290,7 +1290,7 @@ void App::show_chat_empty() {
     Rslot_set_halign(planet, R_HALIGN_LEFT);
     Rwidget_set_user_handle(planet, reinterpret_cast<void*>(static_cast<intptr_t>(theme_index_ + 1)));
     Rcustom_set_paint_callback(planet, [](Rid widget, RPainter* painter, float width, float height, void* user) {
-        static_cast<App*>(user)->theme_gallery_.paint(widget, painter, width, height);
+        static_cast<App*>(user)->theme_gallery_.paint_planet_only(widget, painter, width, height);
     }, this);
     chat_empty_title_ = Rwidget_add_child(chat_empty_, Rlabel_create(""));
     Rlabel_set_text_size(chat_empty_title_, 16.0f);
