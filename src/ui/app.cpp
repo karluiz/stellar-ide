@@ -3452,6 +3452,15 @@ void App::select_theme(int index) {
     refresh_navigation();
     save_profile();
     workspace_tabs_dirty_ = true;  // tab status colours come from the theme
+    // The header's ground and line, as the theme gives them; the bar itself is made clear and
+    // paint_workspace_glue lays them around the active workspace's tab.
+    const auto header = id("app.header");
+    Rwidget_clear_color(header, R_COLOR_HEADER);
+    Rwidget_clear_color(header, R_COLOR_SEPARATOR);
+    Rwidget_get_color(header, R_COLOR_HEADER, &header_fill_[0], &header_fill_[1], &header_fill_[2], &header_fill_[3]);
+    Rwidget_get_color(header, R_COLOR_SEPARATOR, &header_line_[0], &header_line_[1], &header_line_[2], &header_line_[3]);
+    Rwidget_set_color(header, R_COLOR_HEADER, 0.0f, 0.0f, 0.0f, 0.0f);
+    Rwidget_set_color(header, R_COLOR_SEPARATOR, 0.0f, 0.0f, 0.0f, 0.0f);
 }
 
 // The header's appearance button steps through the finishes of the current world: Dark, Light,

@@ -26,6 +26,10 @@
     <Shortcut Keys="Ctrl+Shift+Tab" Action="workspace.previous"/>
     <Overlay>
     <VBox Name="app.shell">
+        <!-- The header's ground and lower line are painted under it (App::paint_workspace_glue), around
+             the active workspace's tab, so that tab is the surface below showing through. -->
+        <Overlay Name="header.stage">
+        <Custom Name="header.ground" HitTestable="false" AccessibleHidden="true"/>
         <HeaderBar Name="app.header" Title="" Height="44" Buttons="All">
             <Overlay Width="32" Height="28">
                 <Button Name="sidebar.left" Text="" Width="32" Height="28" Style="Flat" Class="header-action" OnClicked="sidebar.left" Tooltip="Show or fold navigation (Ctrl+B)" AccessibleName="Show or fold navigation" AccessibleDescription="Shows or folds the workspace navigation on the left"/>
@@ -38,7 +42,6 @@
             <!-- The active workspace is a folder tab opening into the window below (App::paint_workspace_glue). -->
             <!-- In a HeaderBar a non-Fill alignment gets the bar's full height, clamped: the stage spans it. -->
             <Overlay Name="workspace.stage" Height="400" Slot.VAlign="Top">
-                <Custom Name="workspace.glue" HitTestable="false" AccessibleHidden="true"/>
                 <HBox Name="workspace.tabs" Spacing="4" Slot.VAlign="Bottom"/>
             </Overlay>
             <Overlay Width="32" Height="28" Slot.VAlign="Center">
@@ -80,6 +83,7 @@
                 <Image Name="appearance.glass" Source="icons/glass.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center" Visibility="Collapsed"/>
             </Overlay>
         </HeaderBar>
+        </Overlay>
 
         <Splitter Name="workspace.splitter" Slot.Fill="1" MinPaneSize="300">
             <VBox Name="left.sidebar" Class="surface" Slot.Fill="0.21" MinWidth="240" MaxWidth="310" Appear="SlideRight">

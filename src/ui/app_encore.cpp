@@ -77,7 +77,7 @@ int index_of_handle(Rid widget) {
 } // namespace
 
 void App::setup_encore() {
-    Rcustom_set_paint_callback(id("workspace.glue"), [](Rid widget, RPainter* painter, float width, float height, void* user) {
+    Rcustom_set_paint_callback(id("header.ground"), [](Rid widget, RPainter* painter, float width, float height, void* user) {
         static_cast<App*>(user)->paint_workspace_glue(widget, painter, width, height);
     }, this);
     Rcustom_set_paint_callback(id("encore.header.glue"), [](Rid widget, RPainter* painter, float width, float height, void* user) {
@@ -1935,35 +1935,74 @@ void App::finalize_encore_runs(const std::filesystem::path& root) {
     }
 }
 
-// The header's workspace tabs, as a place's chats: the active workspace on a folder tab in the
-// colour of what lies under it (the navigation, or the window), covering the header's lower line
-// there; a hovered one rises part of the way; a switch stretches the tab across like glue.
+// The header's ground and lower line, painted under the bar: laid around the active workspace's
+// folder tab, which is a hole showing what lies below it. Over the navigation the hole wears the
+// navigation's own surface (its translucency too); over the page it stays open, as the page is.
+// A hovered tab rises part of the way; a switch stretches the tab across like glue.
 void App::paint_workspace_glue(Rid widget, RPainter* painter, float width, float height) {
     auto& glue = workspace_glue_;
     const auto content = Rwindow_get_content(window_);
     float wx, wy, ww, wh;
     Rwidget_get_rect(widget, &wx, &wy, &ww, &wh);
-    float header[4], below[4], window[4];
-    Rwidget_get_color(id("app.header"), R_COLOR_HEADER, &header[0], &header[1], &header[2], &header[3]);
+    const float* fill = header_fill_;
+    const float* line = header_line_;
+    constexpr float kRadius = 9.0f, kTop = 8.0f;
+
+    // Where the tab should be.
+    bool known = glue.left.started != 0;
+    if (Rwidget_is_valid(glue.cell)) {
+        float cx, cy, cw, ch;
+        Rwidget_get_rect(glue.cell, &cx, &cy, &cw, &ch);
+        if (cw > 1.0f) {
+            const float left = std::round(cx - wx), right = std::round(cx - wx + cw);
+            if (std::abs(left - glue.target_left) > 0.5f) {
+                glue.rightward = left > glue.target_left;
+                glue.target_left = left;
+            }
+            if (Raccessibility_get_reduce_motion()) {
+                Rspring_set(&glue.left, left);
+                Rspring_set(&glue.right, right);
+            }
+            Rdraw_spring(painter, &glue.left, left, glue.rightward ? R_MOTION_SMOOTH : R_MOTION_BOUNCY);
+            Rdraw_spring(painter, &glue.right, right, glue.rightward ? R_MOTION_BOUNCY : R_MOTION_SMOOTH);
+            known = true;
+        }
+    }
+    if (!known) {
+        Rdraw_rect(painter, 0.0f, 0.0f, width, height, 0.0f, fill[0], fill[1], fill[2], fill[3]);
+        Rdraw_rect(painter, 0.0f, height - 1.0f, width, 1.0f, 0.0f, line[0], line[1], line[2], line[3]);
+        return;
+    }
+    // Whole units, so the hole's straight sides meet the pieces around it without a seam.
+    const float l = std::round(glue.left.value), r = std::max(std::round(glue.right.value), l + 2.0f * kRadius);
+    controls::strip_around_tab(painter, width, height, l, r, kTop, kRadius, 0.0f, fill);
+
+    // The navigation's surface in the part of the hole over it.
+    float window[4];
     Rwidget_get_color(content, R_COLOR_WINDOW, &window[0], &window[1], &window[2], &window[3]);
-    if (header[3] < 0.01f) std::copy(window, window + 4, header);
-    std::copy(window, window + 4, below);
+    float surface[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    float side_right = -1.0f;
     if (const auto side = id("left.sidebar"); Rwidget_is_valid(side) && Rwidget_get_visibility(side) == R_VISIBLE) {
         float sx, sy, sw, sh;
         Rwidget_get_rect(side, &sx, &sy, &sw, &sh);
-        float cx = wx, cy, cw = 0.0f, ch;
-        if (Rwidget_is_valid(glue.cell)) Rwidget_get_rect(glue.cell, &cx, &cy, &cw, &ch);
-        if (sw > 1.0f && cx + cw * 0.5f < sx + sw) {
-            float panel[4];
-            Rwidget_get_color(side, R_COLOR_PANEL, &panel[0], &panel[1], &panel[2], &panel[3]);
-            blend_over(panel, window, panel[3], below);
+        if (sw > 1.0f) {
+            side_right = sx + sw - wx;
+            Rwidget_get_color(side, R_COLOR_PANEL, &surface[0], &surface[1], &surface[2], &surface[3]);
         }
     }
-    float body[4];
-    blend_over(below, window, below[3], body);
+    if (side_right > l - kRadius && surface[3] > 0.0f) {
+        Rdraw_push_clip_rect(painter, 0.0f, 0.0f, std::max(0.0f, side_right), height);
+        controls::folder_tab(painter, l, r, kTop, height, kRadius, surface);
+        Rdraw_pop_clip_rect(painter);
+    }
 
-    constexpr float kRadius = 9.0f, kTop = 8.0f;
-    Rdraw_push_clip_rect(painter, 0.0f, 0.0f, width, height);
+    // The bar's lower line, out from the tab's feet on both sides, and up around the tab.
+    Rdraw_rect(painter, 0.0f, height - 1.0f, std::max(0.0f, l - kRadius), 1.0f, 0.0f, line[0], line[1], line[2], line[3]);
+    Rdraw_rect(painter, r + kRadius, height - 1.0f, std::max(0.0f, width - r - kRadius), 1.0f, 0.0f, line[0], line[1], line[2], line[3]);
+
+    // Hovered tabs rise from the ground as faint folder tabs, short of the line.
+    float body[4];
+    blend_over(surface, window, surface[3], body);
     for (size_t i = 0; i < glue.others.size() && i < glue.hover.size(); ++i) {
         const auto [cell, button] = glue.others[i];
         if (!Rwidget_is_valid(cell) || !Rwidget_is_valid(button)) continue;
@@ -1972,33 +2011,12 @@ void App::paint_workspace_glue(Rid widget, RPainter* painter, float width, float
         float cx, cy, cw, ch;
         Rwidget_get_rect(cell, &cx, &cy, &cw, &ch);
         float ghost[4];
-        blend_over(body, header, 0.55f * lift, ghost);
-        // Short of the line: only the active tab opens into the window.
+        blend_over(body, fill, 0.55f * lift, ghost);
+        Rdraw_push_clip_rect(painter, 0.0f, 0.0f, width, height - 1.0f);
         controls::folder_tab(painter, cx - wx, cx - wx + cw, kTop + (1.0f - lift) * 6.0f, height - 1.0f, kRadius, ghost);
+        Rdraw_pop_clip_rect(painter);
     }
-    Rdraw_pop_clip_rect(painter);
-    if (!Rwidget_is_valid(glue.cell)) return;
-    float cx, cy, cw, ch;
-    Rwidget_get_rect(glue.cell, &cx, &cy, &cw, &ch);
-    if (cw <= 1.0f) return;
-    const float left = cx - wx, right = left + cw;
-    if (std::abs(left - glue.target_left) > 0.5f) {
-        glue.rightward = left > glue.target_left;
-        glue.target_left = left;
-    }
-    if (Raccessibility_get_reduce_motion()) {
-        Rspring_set(&glue.left, left);
-        Rspring_set(&glue.right, right);
-    }
-    const float l = Rdraw_spring(painter, &glue.left, left, glue.rightward ? R_MOTION_SMOOTH : R_MOTION_BOUNCY);
-    const float r = std::max(Rdraw_spring(painter, &glue.right, right, glue.rightward ? R_MOTION_BOUNCY : R_MOTION_SMOOTH), l + 2.0f * kRadius);
-    // Down through the header's lower line, so the tab and the window below are one surface.
-    Rdraw_push_clip_rect(painter, -kRadius - 2.0f, 0.0f, width + 2.0f * kRadius + 4.0f, height);
-    controls::folder_tab(painter, l, r, kTop, height, kRadius, body);
-    float line[4];
-    Rwidget_get_color(id("app.header"), R_COLOR_SEPARATOR, &line[0], &line[1], &line[2], &line[3]);
     controls::folder_tab_edge(painter, l, r, kTop + 0.5f, height - 0.5f, kRadius, 1.0f, line);
-    Rdraw_pop_clip_rect(painter);
 }
 
 } // namespace stellar

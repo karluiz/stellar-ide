@@ -609,6 +609,7 @@ private:
     };
     std::array<EncoreGlue, 4> encore_glue_{};
     EncoreGlue workspace_glue_{};
+    float header_fill_[4] = {0.0f, 0.0f, 0.0f, 1.0f}, header_line_[4] = {0.0f, 0.0f, 0.0f, 0.0f};
     void paint_workspace_glue(Rid widget, RPainter* painter, float width, float height);
     Rid add_encore_glue(Rid band, int slot);
     void paint_encore_glue(Rid widget, RPainter* painter, float width, float height);
