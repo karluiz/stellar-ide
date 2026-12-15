@@ -322,15 +322,19 @@ Glass variants inherit their family's dark palette and reveal a restrained plane
 **Interface font:** Figtree by default, chosen in Settings among Figtree, Inter, Geist, IBM Plex Sans and Roboto; each ships its regular and bold files (`ui/fonts`), with Roboto behind them for missing characters.
 **Code font:** the chosen monospace (JetBrains Mono, Geist Mono, IBM Plex Mono or Roboto Mono), for paths, code, keyboard references, line-numbered material, figures and times. Never as decoration on labels.
 
-**Character:** Quiet, compact and reading-led. One family carries controls, titles and prose; emphasis comes from weight and the three text colour tiers, not from more sizes.
+**Display font:** Noto Serif Display Light, the opening poem's face (`ui/fonts`), for page titles and empty-state headlines only (`Class="title display"`, `App::display_font`). It is the one voice that ties every destination to the opening; it never sets controls, rows or prose.
+
+**Character:** Quiet, compact and reading-led. One interface family carries controls, panel titles and prose; emphasis comes from weight and the three text colour tiers, not from more sizes.
 
 ### Hierarchy
-- **View title** (bold, 18px): a destination's or inspector's title (`Class="title"`).
-- **Empty-state and group title** (bold, 16px; 14px inside a card or a pane): the question an empty state asks, a Compare side.
+- **Page title** (display serif, 26px): a destination's title (Review, Knowledge, Compare runs, Settings…), the mission's and the agent's name, and the empty chat's question.
+- **Empty-state headline** (display serif, 22px): under the state's drawn sign (below).
+- **Panel title** (bold, 18px): an inspector's or pane's title (`Class="title"`).
+- **Group title** (bold, 14–16px): a settings card, a Compare side.
 - **Subtitle / selected name** (regular, 16px).
 - **Body and controls** (regular, 14px, the theme's `FontSize`): transcript, lists, navigation, buttons, fields.
 - **Caption** (regular, 12px, secondary colour): section labels in sentence case, ages, details, secondary lines, status. Nothing smaller.
-- **Display** (20 or 24px): the opening and the largest empty states only.
+- **Empty-state signs:** each empty state opens with an 88px drawn sign in the orbital line work of the chat's planet: muted rings and lines with one accent element (`src/ui/empty_signs.cpp`). Review a docking ring, Knowledge a constellation (with a waiting star when proposals wait), Compare one star with two orbits, Worktrees a splitting trajectory, Missions three waypoints, Remote a relay dish, Notes a comet writing a line, Files a sheet in orbit, runs a launch arc, Activity a quiet orbit. The state sits 38% down its page.
 - **Code** (monospace, 14px in editors, 12px in compact data).
 
 **The Reading First Rule.** Compact type raises scan density, never at the cost of legibility: prose stays at 14px and wraps, captions stay at 12px, and no text is set in capitals to look important.

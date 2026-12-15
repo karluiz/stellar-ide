@@ -915,6 +915,7 @@ private:
     Rid font_family(const std::string& name);
     void apply_fonts();
     Rid title_font() const;
+    Rid display_font();
     void apply_title_weight(Rid widget);
     void change_fonts();
     // Compare: "New comparison" shows the brief again over a finished comparison; each lane has its chatter.

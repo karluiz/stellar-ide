@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "empty_signs.hpp"
 #include "controls.hpp"
 #include "app_icon.hpp"
 #include "platform.hpp"
@@ -557,6 +558,15 @@ bool App::create() {
         return R_TRUE;
     }, this);
     Rwidget_set_focusable(splash, R_TRUE);
+    // Each empty state's drawn sign; its name after "sign." says which (src/ui/empty_signs.cpp).
+    for (const char* kind : {"files", "runs", "worktrees", "mission", "knowledge", "notes", "remote", "review", "proposal", "compare", "orbit"}) {
+        const auto sign = id((std::string("sign.") + kind).c_str());
+        if (!Rwidget_is_valid(sign)) continue;
+        Rwidget_set_user_handle(sign, const_cast<char*>(kind));
+        Rcustom_set_paint_callback(sign, [](Rid widget, RPainter* painter, float width, float height, void*) {
+            paint_empty_sign(static_cast<const char*>(Rwidget_get_user_handle(widget)), widget, painter, width, height, 0.0f);
+        }, this);
+    }
     const auto current_preview = id("theme.current.art");
     Rwidget_set_user_handle(current_preview, reinterpret_cast<void*>(static_cast<intptr_t>(13)));
     Rcustom_set_paint_callback(current_preview, [](Rid widget, RPainter* painter, float width, float height, void* user) {
@@ -1294,9 +1304,9 @@ void App::show_chat_empty() {
         static_cast<App*>(user)->theme_gallery_.paint_planet_only(widget, painter, width, height);
     }, this);
     chat_empty_title_ = Rwidget_add_child(chat_empty_, Rlabel_create(""));
-    Rlabel_set_text_size(chat_empty_title_, 16.0f);
-    Rwidget_set_class(chat_empty_title_, "title");
-    Rlabel_set_font(chat_empty_title_, title_font());
+    Rlabel_set_text_size(chat_empty_title_, 26.0f);
+    Rwidget_set_class(chat_empty_title_, "title display");
+    Rlabel_set_font(chat_empty_title_, display_font());
     Rlabel_set_wrap(chat_empty_title_, R_TRUE);
     chat_empty_line_ = Rwidget_add_child(chat_empty_, Rlabel_create(""));
     Rwidget_set_class(chat_empty_line_, "muted");
@@ -3639,9 +3649,20 @@ Rid App::title_font() const {
     return Rfont_is_valid(bold) ? bold : base;
 }
 
+// Page titles and empty-state headlines speak in the opening's serif (Noto Serif Display Light), the
+// one display voice of the app; the interface family carries everything else. Loaded once.
+Rid App::display_font() {
+    if (const auto found = font_cache_.find("display"); found != font_cache_.end()) return found->second;
+    auto font = Rfont_create_from_file((catalog_.directory().parent_path() / "fonts" / "NotoSerifDisplay-Light.ttf").string().c_str());
+    if (Rfont_is_valid(font)) Rfont_set_fallback(font, Rfont_get_default());
+    else font = title_font();
+    return font_cache_["display"] = font;
+}
+
 void App::apply_title_weight(Rid widget) {
     if (!Rwidget_is_valid(widget)) return;
-    if (Rwidget_get_type(widget) == R_WIDGET_LABEL && Rwidget_has_class(widget, "title")) Rlabel_set_font(widget, title_font());
+    if (Rwidget_get_type(widget) == R_WIDGET_LABEL && Rwidget_has_class(widget, "title"))
+        Rlabel_set_font(widget, Rwidget_has_class(widget, "display") ? display_font() : title_font());
     const int count = Rwidget_get_child_count(widget);
     for (int index = 0; index < count; ++index) apply_title_weight(Rwidget_get_child(widget, index));
 }
