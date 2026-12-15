@@ -479,7 +479,7 @@ bool App::create() {
     session_.load();
     load_profile();
     static const char* actions[] = {
-        "run.send", "composer.submit", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.new.outside", "code.selection.mention", "code.selection.explain", "code.selection.fix", "code.selection.find", "code.selection.copy", "selection.copy", "selection.quote", "selection.new", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
+        "run.send", "composer.submit", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.new.outside", "code.origin.chat", "code.origin.change", "code.selection.mention", "code.selection.explain", "code.selection.fix", "code.selection.find", "code.selection.copy", "selection.copy", "selection.quote", "selection.new", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
         "wiki.new", "wiki.open", "wiki.save", "proposal.open", "proposal.accept",
         "proposal.discard", "checkpoint.review", "checkpoint.history_changed", "checkpoint.open", "checkpoint.restore", "review.mode.split", "review.mode.unified", "review.previous", "review.next", "review.comment", "review.undo", "review.keep", "review.redo",
         "verification.fix", "watch.open", "watch.close", "watch.live", "watch.play", "watch.review", "watch.continue", "watch.back",
@@ -3457,6 +3457,7 @@ void App::select_theme(int index) {
     refresh_navigation();
     save_profile();
     workspace_tabs_dirty_ = true;  // tab status colours come from the theme
+    code_origins_dirty_ = tree_dots_dirty_ = true;   // in the theme's accent
     style_diff(id("review.diff"));
     style_diff(id("watch.diff"));
     {
@@ -7396,6 +7397,7 @@ void App::pump() {
     refresh_code_selection_bar();
     refresh_review_bar();
     refresh_watch();
+    refresh_code_origins();
     if (!pending_quote_.first.empty() && encore_switch_.stage == 0) {
         quote_text(pending_quote_.first, pending_quote_.second, "New chat · it quotes the selected words");
         pending_quote_ = {};
@@ -7772,6 +7774,7 @@ void App::fill_file_tree(Rid parent, const std::filesystem::path& folder) {
         const auto item = Rtree_view_add_item(tree, parent, entry.path.filename().string().c_str());
         const auto index = file_tree_nodes_.size();
         file_tree_nodes_.push_back({item, entry.path, entry.directory, false});
+        tree_dots_dirty_ = true;
         Rtree_item_set_user_handle(item, reinterpret_cast<void*>(static_cast<intptr_t>(index + 1)));
         const auto icon = file_type_icon(entry.path, entry.directory);
         if (Rtexture_is_valid(icon)) Rtree_item_set_icon(item, icon, 0.0f, 0.0f, 1.0f, 1.0f);
@@ -7962,6 +7965,7 @@ void App::finish_checkpoint(const std::string& status) {
 }
 
 void App::refresh_checkpoint_history(const std::string& selected) {
+    code_origins_dirty_ = tree_dots_dirty_ = true;
     checkpoint_rows_.clear();
     Rcombo_box_clear_items(id("checkpoint.history"));
     std::string chosen = selected;
@@ -9486,6 +9490,8 @@ bool App::save_code_file(bool automatic) {
 }
 
 void App::code_modified() {
+    code_origins_dirty_ = true;
+    code_origins_due_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(loading_code_ ? 0 : 350);
     if (loading_code_ || current_code_path_.empty()) return;
     current_code_modified_ = true;
     set_primary_live(id("code.save"), true);
@@ -10945,6 +10951,8 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "workspace.next") app.cycle_workspace_tab(1);
     else if (name == "workspace.previous") app.cycle_workspace_tab(-1);
     else if (name == "thread.new.outside") app.new_outside_chat();
+    else if (name == "code.origin.chat") app.code_origin_action(true);
+    else if (name == "code.origin.change") app.code_origin_action(false);
     else if (name == "code.selection.mention") app.code_selection_action(App::CodeAction::Mention);
     else if (name == "code.selection.explain") app.code_selection_action(App::CodeAction::Explain);
     else if (name == "code.selection.fix") app.code_selection_action(App::CodeAction::Fix);

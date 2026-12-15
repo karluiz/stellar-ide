@@ -1247,6 +1247,18 @@ private:
     void finish_checkpoint(const std::string& status);
     void refresh_checkpoint_history(const std::string& selected = {});
     void open_checkpoint(const std::string& id);
+    // Where the code came from (app_origin.cpp): marks in the editor's margin, dots in the tree.
+    void find_code_origins();
+    void refresh_tree_dots();
+    void refresh_code_origins();
+    void code_origin_action(bool chat);
+    std::string task_request(const std::string& checkpoint) const;
+    std::vector<int> code_origins_;          // per line of the open file, its task in code_tasks_, or -1
+    std::vector<std::string> code_tasks_;    // checkpoints, the newest first
+    std::string code_origin_task_;
+    int code_origin_line_ = -1;
+    bool code_origins_dirty_ = true, tree_dots_dirty_ = true;
+    std::chrono::steady_clock::time_point code_origins_due_{}, code_origin_at_{};
     // Watch (app_watch.cpp): the code of a run beside its chat, live and afterwards, step by step.
     void setup_watch();
     void record_run_step(const ClaudeEvent& event, const std::string& checkpoint, std::map<std::string, std::pair<std::string, std::string>>& tools);

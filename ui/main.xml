@@ -1925,6 +1925,17 @@
             Slot.HAlign="Left" Slot.VAlign="Bottom" Slot.Padding="12,0,12,92" Visibility="Collapsed" Appear="FlyUp" AccessibleName="Agent for this chat">
         <VBox Name="agent.picker.rows" Spacing="2"/>
     </Border>
+    <!-- Beside a marked line in Files: the request that line answers (App::refresh_code_origins). -->
+    <Border Name="code.origin" Class="activity" Width="360" Padding="14,12,14,10" BorderWidth="1" CornerRadius="12" Shadow="20,0,6" Visibility="Collapsed" Appear="Fade" Slot.HAlign="Left" Slot.VAlign="Top" AccessibleName="Where this line came from">
+        <VBox Spacing="6">
+            <Label Name="code.origin.request" TextSize="14" Wrap="true"/>
+            <Label Name="code.origin.where" Class="muted" TextSize="12" Ellipsis="true"/>
+            <HBox Spacing="4" Slot.Padding="-10,0,0,0">
+                <Button Name="code.origin.change" Text="See the change" Style="Flat" Height="28" OnClicked="code.origin.change" Tooltip="Open it in Review"/>
+                <Button Name="code.origin.chat" Text="Open the chat" Style="Flat" Height="28" OnClicked="code.origin.chat" Tooltip="Open the chat that wrote it"/>
+            </HBox>
+        </VBox>
+    </Border>
     <!-- Over code selected in Files (App::refresh_code_selection_bar): what the crew can do with it, then
          Find and Copy. It stands on the selection and follows its scrolling. -->
     <Border Name="code.selection.bar" Class="activity" Padding="4" BorderWidth="1" CornerRadius="10" Shadow="18,0,6" Visibility="Collapsed" Appear="Fade" Slot.HAlign="Left" Slot.VAlign="Top" AccessibleName="Selected code">

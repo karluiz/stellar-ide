@@ -196,6 +196,7 @@ void App::annotate_review() {
 }
 
 void App::refresh_review_files() {
+    tree_dots_dirty_ = true;
     const auto list = id("review.files");
     Rwidget_clear_children(list);
     review_file_rows_.clear();
