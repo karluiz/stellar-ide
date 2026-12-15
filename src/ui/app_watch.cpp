@@ -94,7 +94,13 @@ bool App::watch_open() const { return Rwidget_get_visibility(id("watch.pane")) =
 
 // The chat narrows or widens beside the pane: a reader at its end stays there.
 void App::keep_chat_end() {
-    if (encore_scroll_state(id("transcript.scroll")) >= 0.0f) return;
+    const auto scroll = id("transcript.scroll");
+    if (Rwidget_get_child_count(scroll) == 0) return;
+    float x = 0.0f, offset = 0.0f, y, width, height, content, content_width;
+    Rscroll_box_get_offset(scroll, &x, &offset);
+    Rwidget_get_rect(scroll, &x, &y, &width, &height);
+    Rwidget_get_rect(Rwidget_get_child(scroll, 0), &x, &y, &content_width, &content);
+    if (offset < content - height - 320.0f) return;   // (the last turn's card may have unfolded below the fold)
     transcript_follow_frames_ = 4;
     transcript_jump_ = true;
 }

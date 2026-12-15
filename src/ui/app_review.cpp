@@ -152,7 +152,7 @@ void App::show_review_file(const std::string& path, int change) {
     std::string message;
     if (!checkpoint) {
     } else if (checkpoint->changes.empty()) {
-        message = checkpoint->status == "restored" ? "Every change of this task has been undone." : "This task changed no files. Its checks are under Verification.";
+        message = checkpoint->status == "restored" ? "Every change of this task has been undone." : "This task changed no files. Its checks are under Checks.";
     } else {
         review_texts_ = checkpoint_store_.texts(checkpoint->id, path);
         if (review_texts_.binary) message = "This file is not text, so there is no diff to show. Undo everything puts it back.";
@@ -475,6 +475,37 @@ std::string App::review_thread(const std::string& checkpoint) const {
     return {};
 }
 
+// Sends a request of Stellar's own in the chat on screen, and gives back what was being written there.
+bool App::send_words(const std::string& prompt) {
+    const auto composer = id("composer");
+    const std::string draft = Rtext_editor_get_text(composer);
+    set_active_view(id("center.tabs"), 0);
+    Rtext_editor_set_text(composer, prompt.c_str());
+    start_run();
+    if (*Rtext_editor_get_text(composer) != '\0') return false;
+    Rtext_editor_set_text(composer, draft.c_str());
+    return true;
+}
+
+// "Fix it": the check that failed, its words, and the request to run it again.
+void App::fix_failed_check(const std::string& checkpoint_id) {
+    const auto* checkpoint = checkpoint_store_.find(checkpoint_id);
+    if (!checkpoint) return;
+    if (run_mode_ != RunMode::Build) return set_status("Switch the run setup to Build: the lead changes files to fix this");
+    const auto proof = prove(checkpoint->checks);
+    if (proof.failing < 0) return;
+    const auto& check = checkpoint->checks[static_cast<size_t>(proof.failing)];
+    auto output = check.output;
+    if (output.size() > 3000) {
+        output = output.substr(output.size() - 3000);
+        output = "…" + output.substr(std::min(output.size(), output.find('\n')));
+    }
+    while (!output.empty() && (output.back() == '\n' || output.back() == ' ')) output.pop_back();
+    const auto fence = output.find("```") == std::string::npos ? std::string("```") : std::string("````");
+    if (const auto thread = review_thread(checkpoint_id); !thread.empty() && thread != current_thread_id_ && !switch_chat(thread)) return;
+    send_words("This failed after your changes. Find the cause, fix it, and run it again.\n\n" + fence + "\n$ " + check.command + "\n" + output + "\n" + fence);
+}
+
 void App::send_review_comments() {
     const auto* checkpoint = checkpoint_store_.find(selected_checkpoint_id_);
     if (!checkpoint || checkpoint->comments.empty()) return set_status("Comment on a line first");
@@ -491,13 +522,7 @@ void App::send_review_comments() {
     const auto id_of_task = checkpoint->id;
     // Where the work was done, so the lead has it in mind.
     if (const auto thread = review_thread(id_of_task); !thread.empty() && thread != current_thread_id_ && !switch_chat(thread)) return;
-    const auto composer = id("composer");
-    const std::string draft = Rtext_editor_get_text(composer);
-    set_active_view(id("center.tabs"), 0);
-    Rtext_editor_set_text(composer, prompt.c_str());
-    start_run();
-    if (*Rtext_editor_get_text(composer) != '\0') return;   // refused: the words stay in the composer, and the comments here
-    Rtext_editor_set_text(composer, draft.c_str());
+    if (!send_words(prompt)) return;   // refused: the words stay in the composer, and the comments here
     checkpoint_store_.set_comments(id_of_task, {});
     annotate_review();
     refresh_review_files();
@@ -614,6 +639,90 @@ bool App::review_action(const std::string& name) {
         refresh_review_comments();
     } else return false;
     return true;
+}
+
+// ---- Proof: what the run's own builds and tests say, on its turn
+
+std::string App::close_checkpoint(size_t index) const {
+    return index < thread_messages_.size() ? thread_messages_[index].close.checkpoint_id
+        : stored_run_close_ ? stored_run_close_->checkpoint_id : std::string{};
+}
+
+void App::add_proof(Rid turn, const ThreadRunClose& close, size_t index, bool latest, bool inert) {
+    const auto* checkpoint = checkpoint_store_.find(close.checkpoint_id);
+    if (!checkpoint) return;
+    const auto proof = prove(checkpoint->checks);
+    const bool unproven = !proof.any() && !close.files.empty();
+    // Code nobody built is worth a word on the turn that just ended, not on every old one.
+    if (!proof.any() && (!unproven || !latest || inert)) return;
+    const auto row = Rwidget_add_child(turn, Rwidget_create(R_WIDGET_HBOX));
+    Rpanel_set_spacing(row, 8);
+    Rwidget_set_accessible_name(row, "Checks of this run");
+    float delay = 0.0f;
+    const auto chip = [&](const std::string& words, int role, const char* sign) {
+        if (words.empty()) return;
+        float c[4];
+        Rwidget_get_color(Rwindow_get_content(window_), static_cast<RColorRole>(role), &c[0], &c[1], &c[2], &c[3]);
+        const auto box = Rwidget_add_child(row, Rwidget_create(R_WIDGET_BORDER));
+        Rborder_set_background(box, c[0], c[1], c[2], 0.12f);
+        Rborder_set_outline(box, 1, c[0], c[1], c[2], 0.38f);
+        Rborder_set_corner_radius(box, 8, 8, 8, 8);
+        Rborder_set_padding(box, 10, 0, 12, 0);
+        Rwidget_set_size(box, -1.0f, 28.0f);
+        Rslot_set_valign(box, R_VALIGN_CENTER);
+        const auto line = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(line, 7);
+        Rslot_set_valign(line, R_VALIGN_CENTER);
+        Rlabel_set_color(text_label(line, sign, 13, nullptr), c[0], c[1], c[2], 1.0f);
+        text_label(line, words, 13, nullptr);
+        Rwidget_set_accessible_name(box, words.c_str());
+        if (latest && !inert && !rendering_thread_ && !Raccessibility_get_reduce_motion()) {
+            Rwidget_set_transition(box, R_TRANSITION_POP, delay);   // one after the other, as they were earned
+            delay += 0.12f;
+        }
+    };
+    chip(build_words(proof), proof.build_ok ? R_COLOR_SUCCESS : R_COLOR_DANGER, proof.build_ok ? "✓" : "✗");
+    chip(test_words(proof), proof.tests_ok ? R_COLOR_SUCCESS : R_COLOR_DANGER, proof.tests_ok ? "✓" : "✗");
+    if (unproven) text_label(row, "Nothing was built or tested", 13, "muted");
+    if (inert) return;
+
+    const auto handle = reinterpret_cast<void*>(static_cast<std::uintptr_t>(index));
+    const auto act = [&](const char* words, const char* tooltip, controls::Button kind, void (*clicked)(Rid, void*)) {
+        const auto button = Rwidget_add_child(row, controls::button(words, kind));
+        Rwidget_set_tooltip(button, tooltip);
+        Rslot_set_valign(button, R_VALIGN_CENTER);
+        Rwidget_set_user_handle(button, handle);
+        Rbutton_set_clicked_callback(button, clicked, this);
+    };
+    if (!proof.ok() && latest) {
+        act("Fix it", "Send the failure to the lead, to fix and run again", controls::Button::Primary, [](Rid button, void* user) {
+            auto& app = *static_cast<App*>(user);
+            const auto checkpoint = app.close_checkpoint(static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button))));
+            app.encore_pending_.push_back([&app, checkpoint] { app.fix_failed_check(checkpoint); });
+        });
+    }
+    if (unproven) {
+        act("Build and test it", "Ask the lead to build the project and run its tests", controls::Button::Inline, [](Rid, void* user) {
+            auto& app = *static_cast<App*>(user);
+            app.encore_pending_.push_back([&app] {
+                if (app.run_mode_ != RunMode::Build) return app.set_status("Switch the run setup to Build first");
+                app.send_words("Build the project and run its tests to check your changes. If something fails, fix it and run it again.");
+            });
+        });
+    } else {
+        act("See output", "Open the checks and what they printed, in Review", controls::Button::Inline, [](Rid button, void* user) {
+            auto& app = *static_cast<App*>(user);
+            const auto checkpoint = app.close_checkpoint(static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button))));
+            app.encore_pending_.push_back([&app, checkpoint] {
+                const auto* found = app.checkpoint_store_.find(checkpoint);
+                if (!found) return;
+                app.run_close_checkpoint_id_ = checkpoint;
+                Raction_fire("checkpoint.review", app.id("review.diff"));
+                const auto failing = prove(found->checks).failing;
+                app.open_verification(failing >= 0 ? failing : static_cast<int>(found->checks.size()) - 1);
+            });
+        });
+    }
 }
 
 } // namespace stellar

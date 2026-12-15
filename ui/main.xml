@@ -1354,9 +1354,10 @@
                                         <Label Name="review.keys" Text="J K move · Y keep · U undo · C comment · Z put back" Class="muted" TextSize="12"/>
                                     </VBox>
                                 </HBox>
-                                <VBox Slot.Title="Verification">
+                                <VBox Slot.Title="Checks">
                                     <ListView Name="verification.results" Height="140" OnActivated="verification.open" Slot.Padding="0,12,0,8" Metric.BorderWidth="0" Metric.CornerRadius="10" AccessibleName="Build and test results"/>
                                     <HBox Name="verification.actions.row" Slot.Padding="0,0,0,8" Spacing="8">
+                                        <Button Name="verification.fix" Text="Fix it" Style="Primary" OnClicked="verification.fix" Visibility="Collapsed" Tooltip="Send the failure to the lead, to fix and run again"/>
                                         <Button Name="verification.rerun" Text="Rerun check" OnClicked="verification.rerun"/>
                                         <Button Name="verification.watch" Text="Watch checks" OnClicked="verification.watch" Tooltip="Rerun the selected check after autosave"/>
                                         <Label Name="verification.run_state" Class="muted" TextSize="12" Slot.Fill="1" Slot.VAlign="Center"/>

@@ -353,6 +353,7 @@ private:
     bool saw_delta_ = false;
     float reading_pane_width_ = 0.0f;
     float reading_pane_height_ = 0.0f;
+    std::chrono::steady_clock::time_point transcript_settle_until_{};   // the end may still move until then
     int transcript_follow_frames_ = 0;
     bool transcript_jump_ = false;               // the follow frames place a chat just opened: no glide to its end
     std::string status_destination_;
@@ -1292,6 +1293,10 @@ private:
     void open_review_note(bool before, int line);
     void close_review_note(bool add);
     void send_review_comments();
+    bool send_words(const std::string& prompt);
+    void fix_failed_check(const std::string& checkpoint);
+    void add_proof(Rid turn, const ThreadRunClose& close, size_t index, bool latest, bool inert);
+    std::string close_checkpoint(size_t index) const;
     std::string review_thread(const std::string& checkpoint) const;   // the chat that ran the task
     int review_row_change(int row) const;                              // -1: not part of a change
     struct ReviewChange {

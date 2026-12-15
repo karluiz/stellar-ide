@@ -482,7 +482,7 @@ bool App::create() {
         "run.send", "composer.submit", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.new.outside", "code.selection.mention", "code.selection.explain", "code.selection.fix", "code.selection.find", "code.selection.copy", "selection.copy", "selection.quote", "selection.new", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
         "wiki.new", "wiki.open", "wiki.save", "proposal.open", "proposal.accept",
         "proposal.discard", "checkpoint.review", "checkpoint.history_changed", "checkpoint.open", "checkpoint.restore", "review.mode.split", "review.mode.unified", "review.previous", "review.next", "review.comment", "review.undo", "review.keep", "review.redo",
-        "watch.open", "watch.close", "watch.live", "watch.play", "watch.review", "watch.continue", "watch.back",
+        "verification.fix", "watch.open", "watch.close", "watch.live", "watch.play", "watch.review", "watch.continue", "watch.back",
         "review.note.cancel", "review.note.add", "review.comments.clear", "review.comments.send",
         "verification.open", "verification.open_diagnostic", "verification.rerun", "verification.watch",
         "graph.fit", "graph.toggle", "file.save", "wiki.view", "wiki.preview", "harness.changed", "run.mode.changed", "model.changed", "lead.agent.open", "agent.docs.toggle", "effort.changed", "context.clear", "context.compact", "composer.focus", "composer.image.paste",
@@ -4670,14 +4670,18 @@ void App::add_tool_activity(const ClaudeEvent& event) {
     const auto root = workspace_.root().string();
     if (detail.rfind(root + "/", 0) == 0) detail.erase(0, root.size() + 1);
     std::replace(detail.begin(), detail.end(), '\n', ' ');
-    if (const auto kind = verification_command_kind(detail); !kind.empty()) {
+    // The command itself: what the harness shows for the call may only describe it ("Run the tests").
+    auto command = tool_command(event.text);
+    if (command.empty()) command = detail;
+    std::replace(command.begin(), command.end(), '\n', ' ');
+    if (const auto kind = verification_command_kind(command); !kind.empty()) {
         const auto check = std::find_if(active_checks_.begin(), active_checks_.end(), [&](const auto& item) {
             return item.id == event.tool_id;
         });
         if (check == active_checks_.end()) {
-            active_checks_.push_back({event.tool_id, detail, kind, VerificationStatus::Running, ""});
+            active_checks_.push_back({event.tool_id, command, kind, VerificationStatus::Running, ""});
         } else {
-            check->command = detail;
+            check->command = command;
             check->kind = kind;
         }
     }
@@ -4952,6 +4956,7 @@ void App::add_run_close(bool stopped) {
     update_run_close_figures();
     update_run_close_actions();
     follow_transcript(false);
+    transcript_settle_until_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(900);
 }
 
 Rid App::add_turn_icon_button(Rid parent, const char* icon, const char* tooltip, size_t index,
@@ -5078,6 +5083,8 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
             break;
         }
     }
+
+    add_proof(turn, close, index, latest, inert);
 
     // What the run changed: its commits and files, with their line counts, folded into one card.
     if (!close.files.empty() || !close.commits.empty()) {
@@ -6958,6 +6965,8 @@ void App::finish_tool(const ClaudeEvent& event) {
     if (check != active_checks_.end()) {
         check->status = event.is_error ? VerificationStatus::Failed : VerificationStatus::Passed;
         check->output = event.text;
+        // A pipe hides a failed test run's exit status; its totals do not.
+        if (check->kind == "test" && parse_test_counts(event.text).failed > 0) check->status = VerificationStatus::Failed;
         if (check->output.size() > 8'000) {
             check->output = check->output.substr(0, 4'000) + "\n…\n" + check->output.substr(check->output.size() - 4'000);
         }
@@ -7884,7 +7893,9 @@ void App::update_reading_column() {
         Rscroll_box_get_offset(scroll, &ox, &oy);
         // At the end, the toolkit may clamp the offset when the view is resized: that is still the end.
         if (transcript_following_ && encore_scroll_state(scroll) < 0.0f) transcript_followed_offset_ = oy;
-        if (transcript_following_ && transcript_followed_offset_ >= 0.0f && oy < transcript_followed_offset_ - 1.0f &&
+        // (a turn that just ended took its live line away: the shorter content moved the offset, not the reader)
+        const bool settling = std::chrono::steady_clock::now() < transcript_settle_until_;
+        if (transcript_following_ && !settling && transcript_followed_offset_ >= 0.0f && oy < transcript_followed_offset_ - 1.0f &&
             encore_scroll_state(scroll) >= 0.0f) {
             transcript_following_ = false;
             transcript_follow_frames_ = 0;
@@ -7892,6 +7903,8 @@ void App::update_reading_column() {
             transcript_following_ = true;
         }
     }
+    // A turn's card unfolds over some frames after the run ends: the end moves until it is open.
+    if (transcript_following_ && std::chrono::steady_clock::now() < transcript_settle_until_) transcript_follow_frames_ = std::max(transcript_follow_frames_, 1);
     // The opening screen covers the workspace; settle the scroll position once it is visible.
     if (transcript_follow_frames_ > 0 && width > 0.0f && !splash_.active()) {
         --transcript_follow_frames_;
@@ -8007,15 +8020,10 @@ void App::open_checkpoint(const std::string& checkpoint_id) {
     auto summary = counted(checkpoint->changes.size(), "changed file") + " · " +
         (checkpoint->status == "partially-restored" ? "partly undone" : checkpoint->status == "restored" ? "undone" : checkpoint->status);
     if (checkpoint->partial) summary += " · partial snapshot";
-    const auto passed = std::count_if(checkpoint->checks.begin(), checkpoint->checks.end(), [](const auto& check) {
-        return check.status == VerificationStatus::Passed;
-    });
-    const auto failed = std::count_if(checkpoint->checks.begin(), checkpoint->checks.end(), [](const auto& check) {
-        return check.status == VerificationStatus::Failed;
-    });
-    if (!checkpoint->checks.empty()) {
-        summary += " · " + std::to_string(passed) + " passed";
-        if (failed > 0) summary += " · " + std::to_string(failed) + " failed";
+    const auto proof = prove(checkpoint->checks);
+    for (const auto& words : {build_words(proof), test_words(proof)}) {
+        if (words.empty()) continue;
+        summary += " · " + words;
     }
     Rlabel_set_text(id("checkpoint.current.summary"), summary.c_str());
     for (const auto& check : checkpoint->checks) {
@@ -8052,6 +8060,7 @@ void App::open_verification(int index) {
     }
 
     const auto& check = checkpoint->checks[current_verification_];
+    Rwidget_set_visibility(id("verification.fix"), prove(checkpoint->checks).failing >= 0 ? R_VISIBLE : R_COLLAPSED);
     std::string status = verification_status_name(check.status);
     std::transform(status.begin(), status.end(), status.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
     Rlabel_set_text(id("verification.run_state"), status.c_str());
@@ -11021,6 +11030,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "verification.open") app.open_verification(Rlist_view_get_selected(sender));
     else if (name == "verification.open_diagnostic") app.open_diagnostic();
     else if (name == "verification.rerun") app.rerun_verification();
+    else if (name == "verification.fix") app.fix_failed_check(app.selected_checkpoint_id_);
     else if (name == "verification.watch") app.toggle_watch_checks();
     else if (name == "wiki.preview") {
         app.open_knowledge_view(1);

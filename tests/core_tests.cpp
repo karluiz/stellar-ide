@@ -348,6 +348,34 @@ void verification_tests() {
     expect(stellar::verification_command_kind("npm run test") == "test", "npm test was not recognized");
     expect(stellar::verification_command_kind("cat docs/testing.md").empty(), "unrelated command became a verification check");
 
+    expect(stellar::verification_command_kind("bun test src") == "test" && stellar::verification_command_kind("npx vitest run") == "test" &&
+           stellar::verification_command_kind("make test") == "test" && stellar::verification_command_kind("npx astro build") == "build", "a common check was not recognized");
+    expect(stellar::tool_command(R"({"command":"ctest --test-dir build","description":"Run the tests"})") == "ctest --test-dir build" &&
+           stellar::tool_command(R"({"file_path":"a"})").empty() && stellar::tool_command("not json").empty(), "the command of a tool call was not read");
+    const auto counts = [](const std::string& output, int passed, int failed) {
+        const auto found = stellar::parse_test_counts(output);
+        expect(found.known && found.passed == passed && found.failed == failed, ("test totals were misread: " + output).c_str());
+    };
+    counts("100% tests passed, 0 tests failed out of 8\n", 8, 0);
+    counts("88% tests passed, 1 tests failed out of 8\n", 7, 1);
+    counts("===== 2 failed, 40 passed, 1 skipped in 3.21s =====\n", 40, 2);
+    counts("5 passed in 0.10s\n", 5, 0);
+    counts("test result: ok. 12 passed; 0 failed; 0 ignored\ntest result: FAILED. 3 passed; 1 failed; 0 ignored\n", 15, 1);
+    counts("Tests:       1 failed, 41 passed, 42 total\n", 41, 1);
+    counts("\x1b[2m      Tests \x1b[22m \x1b[1m\x1b[31m2 failed\x1b[39m\x1b[22m | \x1b[32m9 passed\x1b[39m (11)\n", 9, 2);
+    counts("  12 passing (34ms)\n  2 failing\n", 12, 2);
+    counts(" 7 pass\n 1 fail\n", 7, 1);
+    counts("Ran 9 tests in 0.004s\n\nFAILED (failures=2, errors=1)\n", 6, 3);
+    counts("Passed!  - Failed:     0, Passed:    12, Skipped:     0, Total:    12\n", 12, 0);
+    counts("--- PASS: TestA (0.00s)\n--- FAIL: TestB (0.00s)\nFAIL\n", 1, 1);
+    expect(!stellar::parse_test_counts("nothing to see").known, "totals were invented");
+    using stellar::VerificationStatus;
+    const auto proof = stellar::prove({{"1", "ctest", "test", VerificationStatus::Failed, "50% tests passed, 1 tests failed out of 2"},
+        {"2", "make", "build", VerificationStatus::Passed, ""}, {"3", "ctest", "test", VerificationStatus::Passed, "100% tests passed, 0 tests failed out of 2"}});
+    expect(proof.ok() && proof.failing == -1 && stellar::test_words(proof) == "2 tests passed" && stellar::build_words(proof) == "Build passed", "a fixed test still counted as failed");
+    const auto broken = stellar::prove({{"1", "ctest | tail", "test", VerificationStatus::Passed, "88% tests passed, 1 tests failed out of 8"}});
+    expect(!broken.ok() && broken.failing == 0 && stellar::test_words(broken) == "1 of 8 tests failed", "a failure behind a pipe was missed");
+
     const auto diagnostics = stellar::parse_diagnostics(
         "src/main.cpp:4:9: error: expected semicolon\n"
         "src/main.cpp:8: warning: unused value\n"
