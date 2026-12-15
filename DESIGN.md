@@ -605,7 +605,13 @@ Motion is Raven's own transitions, so the system's reduced-motion setting, or Se
 - **An answer arriving now** rises into place (FlyUp); a chat being opened fades in whole, so a long history does not ripple.
 - **The quote chip** pops onto the composer; **empty-state signs** fade in just after their page.
 - **The flight strip's sign** keeps its per-step rhythm (thinking blinks, reading scans, a command flutters), still when chatter is off or motion is reduced.
-Nothing loops on an idle window: between these moments no frame is drawn.
+- **A run's moments** (`src/ui/moments.cpp`, drawn over the composer by `composer.moment`), each played once:
+  - **Launch:** a light runs once round the composer's outline from its top-left, its tail fading (0.9 s).
+  - **Streaming:** a short accent caret with a fading tail sits after the answer's last character while it streams (Raven's `Rlabel_get_text_end`), breathing gently.
+  - **Landing:** the outline lights in the accent and fades while a ring leaves the strip's sign (1 s); the turn's figures count up once (0.7 s); the chat's sidebar row says "landed" with an accent check for 5 s, then its age again.
+  - **Failure (or stop):** the outline lights in Danger and fades slowly, without moving (1.6 s).
+  - **Working chats:** a sidebar row shows a small moon circling a dot beside "running".
+Nothing loops on an idle window: between these moments no frame is drawn; while a run works, only its caret and its row's moon move.
 
 ### Agent crew card
 An agent's Definition tab opens on its card (Card | Source switch beside Docs). The header above already names it in the display face, so the card leads with a 64px tile holding its kind sign in the accent, then what it does at 20px, then quiet facts (category, "leads a team", model). Below, in sections: Tools as outlined chips, Skills as chips with their brand tiles (the `/` list's icons), and the Instructions rendered as Markdown. It is built from the editor's text, unsaved edits included; the file stays the only source of truth. A click on any part opens Source with the caret on that attribute's line. A definition without its `---` attributes cannot be read as a card and stays in Source, with Card disabled and a tooltip saying why (`src/ui/agent_card.cpp`).

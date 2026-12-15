@@ -572,6 +572,12 @@ bool App::create() {
             if (entry.path().extension() == ".png" && name.rfind("ft-", 0) == 0) icon_texture(name);
         }
     }
+    Rcustom_set_paint_callback(id("composer.moment"), [](Rid widget, RPainter* painter, float width, float height, void* user) {
+        static_cast<App*>(user)->paint_moment(widget, painter, width, height);
+    }, this);
+    Rcustom_set_paint_callback(id("transcript.caret"), [](Rid widget, RPainter* painter, float width, float height, void* user) {
+        static_cast<App*>(user)->paint_stream_caret(widget, painter, width, height);
+    }, this);
     // A status note that leads somewhere opens it on a click.
     Rwidget_set_event_callback(id("status"), [](Rid label, const REvent* event, void* user) -> int {
         auto& app = *static_cast<App*>(user);
@@ -997,6 +1003,19 @@ bool error_role(const char* role) {
 
 // The header and the Activity card show the same lead state; this is their only writer.
 void App::set_run_state(const char* state) {
+    // The run's moments: it leaves, it lands, or it fails (src/ui/moments.cpp).
+    const bool was_running = run_state_ == "RUNNING" || run_state_ == "DEMO · ACTIVE";
+    const std::string_view next = state;
+    if (!was_running && next == "RUNNING") play_moment(Moment::Launch);
+    else if (was_running && next == "COMPLETE") {
+        play_moment(Moment::Landing);
+        start_count_up();
+        // The chat's row says "landed" for a few seconds, then its age again.
+        landed_thread_ = current_thread_id_;
+        landed_until_ = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        Rtimer_create(5.2, R_FALSE, [](Rid, void* user) { static_cast<App*>(user)->threads_dirty_ = true; }, this);
+    }
+    else if (was_running && (next == "ERROR" || next == "STOPPED")) play_moment(Moment::Failure);
     run_state_ = state;
     set_label_danger(id("run.state"), error_role(state));
     static const std::pair<const char*, const char*> lead_states[] = {
@@ -2439,8 +2458,10 @@ void App::refresh_threads() {
         // The title and the chat's state or age; a running or failed chat reads without opening it.
         std::string suffix;
         const auto* background = encore_run(thread.id);
+        const bool landed = thread.id == landed_thread_ && std::chrono::steady_clock::now() < landed_until_;
         if (current && busy) suffix = "running";
         else if (background && !background->finished) suffix = "running";
+        else if (landed) suffix = "landed";
         else if (background) suffix = background->failed ? "failed" : "done";
         else if (current ? last_run_failed_ : thread.failed) suffix = "failed";
         else suffix = relative_age(thread.updated_at);
@@ -2478,10 +2499,32 @@ void App::refresh_threads() {
         const auto title = Rwidget_add_child(text, Rlabel_create(shortened(thread.title, 26).c_str()));
         Rslot_set_fill(title, 1);
         Rwidget_set_hit_testable(title, R_FALSE);
+        // A working chat carries a small moon in orbit (paint_row_orbit); one that just landed, a check.
+        if (suffix == "running" || suffix == "landed") {
+            const auto sign = Rwidget_add_child(text, Rwidget_create(suffix == "running" ? R_WIDGET_CUSTOM : R_WIDGET_IMAGE));
+            Rwidget_set_size(sign, 12.0f, 12.0f);
+            Rwidget_set_hit_testable(sign, R_FALSE);
+            Rwidget_set_accessible_hidden(sign, R_TRUE);
+            Rslot_set_valign(sign, R_VALIGN_CENTER);
+            if (suffix == "running") {
+                Rcustom_set_paint_callback(sign, [](Rid widget, RPainter* painter, float width, float height, void*) {
+                    paint_row_orbit(widget, painter, width, height);
+                }, this);
+            } else {
+                float accent[4];
+                Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ACCENT, &accent[0], &accent[1], &accent[2], &accent[3]);
+                if (const auto check = icon_texture("check"); Rtexture_is_valid(check)) Rimage_set_texture(sign, check);
+                Rimage_set_tint_color(sign, accent[0], accent[1], accent[2], accent[3]);
+            }
+        }
         const auto age = Rwidget_add_child(text, Rlabel_create(suffix.c_str()));
         Rlabel_set_text_size(age, 12);
         if (suffix == "failed") set_label_danger(age, true);
-        else Rwidget_set_class(age, "muted");
+        else if (suffix == "landed") {
+            float accent[4];
+            Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ACCENT, &accent[0], &accent[1], &accent[2], &accent[3]);
+            Rlabel_set_color(age, accent[0], accent[1], accent[2], accent[3]);
+        } else Rwidget_set_class(age, "muted");
         Rwidget_set_hit_testable(age, R_FALSE);
         Rslot_set_valign(age, R_VALIGN_CENTER);
         Rwidget_set_tooltip(open, thread.title.c_str());
@@ -5835,6 +5878,7 @@ void App::update_run_timer() {
 // Mission chatter: the crew's phrase for the run, said in the composer's flight strip (and the
 // Activity panel's Now card). The transcript keeps no line of its own: the run is said once.
 void App::update_chatter() {
+    if (lead_process_->running()) Rwidget_invalidate(id("transcript.caret"));
     if (!lead_process_->running()) {
         remove_chatter();
         return;
@@ -6786,6 +6830,7 @@ void App::handle_lead_event(const ClaudeEvent& event) {
         // The reaction line is never shown: held back while it may still be one, then taken off.
         if (reaction_open_ && !reaction_line_pending(current_text_)) take_reaction(current_text_);
         Rlabel_set_text(current_message_, reaction_open_ ? "" : current_text_.c_str());
+        Rwidget_invalidate(id("transcript.caret"));
         set_current_action("Writing the response");
         follow_transcript(false);
         break;

@@ -48,6 +48,9 @@
 
 namespace stellar {
 
+void paint_row_orbit(Rid widget, RPainter* painter, float width, float height);  // src/ui/moments.cpp
+
+
 // Where this binary reads its layout, themes and icons: the source tree when it runs from the build
 // folder, its installed copy otherwise.
 std::filesystem::path ui_dir();
@@ -734,6 +737,20 @@ private:
     bool vector_recall_ = true;
     // Mission chatter: the live line under a working run (src/chatter.hpp). Off shows "Working".
     bool mission_chatter_ = true;
+    // A run's moments, drawn over the composer (src/ui/moments.cpp).
+    enum class Moment { None, Launch, Landing, Failure };
+    Moment moment_ = Moment::None;
+    std::chrono::steady_clock::time_point moment_start_{};
+    void play_moment(Moment moment);
+    void paint_moment(Rid widget, RPainter* painter, float width, float height);
+    void paint_stream_caret(Rid widget, RPainter* painter, float width, float height);
+    // The landed turn's figures count up once (start_count_up).
+    Rid count_up_timer_ = R_INVALID_ID;
+    std::chrono::steady_clock::time_point count_up_start_{};
+    void start_count_up();
+    void step_count_up();
+    std::string landed_thread_;  // the chat whose run just landed: its row says so for a few seconds
+    std::chrono::steady_clock::time_point landed_until_{};
     bool rendering_thread_ = false;  // render_thread_messages: cards fade in, they do not rise
     bool reduce_motion_ = false;  // Settings' Reduce motion; the system's setting applies as well
     void apply_motion();
