@@ -1011,6 +1011,8 @@ private:
     void show_shortcut_keys(const std::string& combination);
     void show_shortcut_note(const char* note);
     void keycap_shortcut_reference();
+    void set_keyed_tooltip(Rid widget, const std::string& text);
+    void key_layout_tooltips(Rid widget);
     void refresh_shortcut_editor();
     void begin_shortcut_rebind();
     void reset_shortcut();

@@ -12,6 +12,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <regex>
 #include <cctype>
 #include <cmath>
 #include <cstdint>
@@ -588,6 +589,7 @@ bool App::create() {
         paint_knowledge_sky(widget, painter, width, height, static_cast<App*>(user)->knowledge_sky_records_);
     }, this);
     keycap_shortcut_reference();
+    key_layout_tooltips(Rwindow_get_content(window_));
     // A status note that leads somewhere opens it on a click.
     Rwidget_set_event_callback(id("status"), [](Rid label, const REvent* event, void* user) -> int {
         auto& app = *static_cast<App*>(user);
@@ -3849,6 +3851,29 @@ void App::change_fonts() {
     select_theme(theme_index_);  // the theme again, with the new fonts on it: everything restyles
     save_profile();
     set_status("Fonts · " + interface_font_ + " for the interface, " + code_font_ + " for code");
+}
+
+// A tooltip that ends in its shortcut, "Start a new conversation (Ctrl+N)", shows the shortcut as
+// keycaps on its right: Raven draws what follows a tab that way.
+std::string keyed_tooltip(const std::string& text) {
+    static const std::regex shortcut(R"(^(.*\S) \(((?:(?:Ctrl|Alt|Shift|Super|Cmd)\+)+[^ ()]+|F[0-9]+|Esc)\)$)");
+    std::smatch match;
+    if (!std::regex_match(text, match, shortcut)) return text;
+    return match[1].str() + "\t" + match[2].str();
+}
+
+void App::set_keyed_tooltip(Rid widget, const std::string& text) {
+    Rwidget_set_tooltip(widget, keyed_tooltip(text).c_str());
+}
+
+// Once at start: every tooltip of the layout that ends in its shortcut.
+void App::key_layout_tooltips(Rid widget) {
+    if (!Rwidget_is_valid(widget)) return;
+    if (const char* tip = Rwidget_get_tooltip(widget); tip && *tip) {
+        const auto keyed = keyed_tooltip(tip);
+        if (keyed != tip) Rwidget_set_tooltip(widget, keyed.c_str());
+    }
+    for (int i = 0; i < Rwidget_get_child_count(widget); ++i) key_layout_tooltips(Rwidget_get_child(widget, i));
 }
 
 // A run that ends while Stellar is behind other windows says so, if Sound on landing is on.
@@ -8358,14 +8383,14 @@ void App::refresh_workspace_tabs() {
         Rslot_set_padding(close_holder, -6, 0, 4, 0);  // inside its tab's pill, after the name
         const auto close = Rwidget_get_child(close_holder, 0);
         Rwidget_set_class(close, "header-action");
-        Rwidget_set_tooltip(close, active ? "Close this workspace tab (Ctrl+Shift+W)" : "Close this workspace tab");
+        set_keyed_tooltip(close, active ? "Close this workspace tab (Ctrl+Shift+W)" : "Close this workspace tab");
         Rwidget_set_accessible_name(close, ("Close " + label(root, 64)).c_str());
         Rwidget_set_user_handle(close, handle);
         Rbutton_set_clicked_callback(close, [](Rid button, void* user) {
             static_cast<App*>(user)->close_workspace_tab(static_cast<int>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button))));
         }, this);
     }
-    Rwidget_set_tooltip(id("workspace.add"), collapsed && count > 1 ? "Switch or open a workspace (Ctrl+T opens a folder)" : "Open another workspace (Ctrl+T)");
+    set_keyed_tooltip(id("workspace.add"), collapsed && count > 1 ? "Switch or open a workspace (Ctrl+T opens a folder)" : "Open another workspace (Ctrl+T)");
     Rwindow_request_redraw(window_);
 }
 
@@ -9439,7 +9464,7 @@ void App::update_agent_save_state() {
     const auto label = id("agent.state");
     set_primary_live(button, state == 2);
     Rbutton_set_text(button, state == 2 || state == 0 ? "Save agent" : state == 1 ? "Saved" : "Saved ✓");
-    Rwidget_set_tooltip(button, state == 2 ? "Save this definition (Ctrl+S)" : state == 0 ? "Select an agent first" : "Nothing to save · every change is on disk");
+    set_keyed_tooltip(button, state == 2 ? "Save this definition (Ctrl+S)" : state == 0 ? "Select an agent first" : "Nothing to save · every change is on disk");
     Rlabel_set_text(label, state == 2 ? "Unsaved changes" : state == 3 ? "Saved · used from the next run" : state == 4 ? "Autosaved" : "");
     float c[4];
     Rwidget_get_color(Rwindow_get_content(window_), state == 2 ? R_COLOR_WARNING : state >= 3 ? R_COLOR_ACCENT : R_COLOR_TEXT_PLACEHOLDER, &c[0], &c[1], &c[2], &c[3]);

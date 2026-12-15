@@ -1187,7 +1187,7 @@ void App::encore_layout(bool rebuild) {
         }
         Rlabel_set_text(id("encore.toggle.label"), "Endurance");
         Rwidget_set_accessible_name(id("encore.toggle"), "Endurance");
-        Rwidget_set_tooltip(id("encore.toggle"), "Show up to four chats side by side (Ctrl+Alt+E)");
+        set_keyed_tooltip(id("encore.toggle"), "Show up to four chats side by side (Ctrl+Alt+E)");
         return;
     }
     // A quarter is as wide as half the grid, so turns keep their full footer.
