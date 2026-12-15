@@ -647,23 +647,28 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
     const auto* group = encore_.active_group();
     if (!group || slot >= static_cast<int>(group->slots.size())) return R_INVALID_ID;
     const auto& place = group->slots[static_cast<size_t>(slot)];
-    // The place's key on a small badge, filled in the accent's ground on the live place.
+    // The place's key on a small keycap.
     const auto badge = Rwidget_add_child(header, Rwidget_create(R_WIDGET_BORDER));
-    Rwidget_set_size(badge, 22.0f, 22.0f);
-    Rborder_set_corner_radius(badge, 8, 8, 8, 8);
+    Rwidget_set_size(badge, 20.0f, 20.0f);
+    Rborder_set_corner_radius(badge, 6, 6, 6, 6);
     Rslot_set_valign(badge, R_VALIGN_CENTER);
-    Rwidget_set_tooltip(badge, ("Alt+" + std::to_string(slot + 1) + " focuses this place").c_str());
+    Rslot_set_padding(badge, 0, 0, 2, 0);
+    set_keyed_tooltip(badge, "Focus this place (Alt+" + std::to_string(slot + 1) + ")");
     {
-        float ground[4];
-        Rwidget_get_color(Rwindow_get_content(window_), live ? R_COLOR_SELECTION : R_COLOR_CONTROL, &ground[0], &ground[1], &ground[2], &ground[3]);
-        Rborder_set_background(badge, ground[0], ground[1], ground[2], ground[3]);
+        // A keycap: drawn in outline on a quiet place, solid accent on the live one.
+        float accent[4], edge[4];
+        const auto content = Rwindow_get_content(window_);
+        Rwidget_get_color(content, R_COLOR_ACCENT, &accent[0], &accent[1], &accent[2], &accent[3]);
+        Rwidget_get_color(content, R_COLOR_BORDER, &edge[0], &edge[1], &edge[2], &edge[3]);
+        if (live) Rborder_set_background(badge, accent[0], accent[1], accent[2], accent[3]);
+        else Rborder_set_outline(badge, 1, edge[0], edge[1], edge[2], edge[3]);
     }
     const auto key = Rwidget_add_child(badge, Rlabel_create(std::to_string(slot + 1).c_str()));
     Rlabel_set_font(key, Rfont_get_monospace());
-    Rlabel_set_text_size(key, 12);
+    Rlabel_set_text_size(key, 11);
     Rslot_set_halign(key, R_HALIGN_CENTER);
     Rslot_set_valign(key, R_VALIGN_CENTER);
-    if (live) colour_label(key, R_COLOR_ACCENT);
+    if (live) colour_label(key, R_COLOR_ACCENT_TEXT);
     else Rwidget_set_class(key, "muted");
     const auto tabs = Rwidget_add_child(header, Rwidget_create(R_WIDGET_HBOX));
     Rpanel_set_spacing(tabs, 2);
@@ -708,14 +713,55 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
             Rwidget_focus(input);
             continue;
         }
-        const auto tab = Rwidget_add_child(tabs, Rwidget_create(R_WIDGET_BUTTON));
-        Rbutton_set_style(tab, shown && place.threads.size() > 1 ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
-        Rbutton_set_text(tab, shortened(encore_title(thread), place.threads.size() > 1 ? 22 : 40).c_str());
-        Rwidget_set_metric(tab, R_METRIC_PADDING_X, 8.0f);
+        // A tab is its name on the band, the shown one in full text over a line in the accent that
+        // sits on the band's edge; the others are muted, with a dot when they have news (working,
+        // waiting on you, landed unread, lost).
+        const bool stacked = place.threads.size() > 1;
+        const auto cell = Rwidget_add_child(tabs, Rwidget_create(R_WIDGET_OVERLAY));
+        Rwidget_set_size(cell, -1.0f, 36.0f);
+        Rslot_set_valign(cell, R_VALIGN_CENTER);
+        const auto tab = Rwidget_add_child(cell, Rwidget_create(R_WIDGET_BUTTON));
+        Rbutton_set_style(tab, R_BUTTON_FLAT);
+        Rwidget_set_metric(tab, R_METRIC_PADDING_X, 10.0f);
         Rwidget_set_metric(tab, R_METRIC_CORNER_RADIUS, 8.0f);
-        Rwidget_set_size(tab, -1.0f, 32.0f);
+        Rwidget_set_size(tab, -1.0f, 28.0f);
         Rslot_set_valign(tab, R_VALIGN_CENTER);
-        if (!shown) Rwidget_set_opacity(tab, 0.62f);
+        const auto face = Rwidget_add_child(tab, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(face, 7);
+        Rwidget_set_hit_testable(face, R_FALSE);
+        Rslot_set_valign(face, R_VALIGN_CENTER);
+        if (!shown) {
+            const auto news = encore_state(thread);
+            if (news.role != R_COLOR_TEXT_PLACEHOLDER && news.text != "● Landed") {
+                const auto dot = Rwidget_add_child(face, Rwidget_create(R_WIDGET_BORDER));
+                Rwidget_set_size(dot, 6.0f, 6.0f);
+                Rborder_set_corner_radius(dot, 3, 3, 3, 3);
+                Rwidget_set_hit_testable(dot, R_FALSE);
+                Rwidget_set_accessible_hidden(dot, R_TRUE);
+                Rslot_set_valign(dot, R_VALIGN_CENTER);
+                float colour[4];
+                Rwidget_get_color(Rwindow_get_content(window_), static_cast<RColorRole>(news.role), &colour[0], &colour[1], &colour[2], &colour[3]);
+                Rborder_set_background(dot, colour[0], colour[1], colour[2], colour[3]);
+            }
+        }
+        const auto name = Rwidget_add_child(face, Rlabel_create(shortened(encore_title(thread), stacked ? 22 : 40).c_str()));
+        Rlabel_set_text_size(name, 13);
+        Rwidget_set_hit_testable(name, R_FALSE);
+        Rslot_set_valign(name, R_VALIGN_CENTER);
+        if (!shown) Rwidget_set_class(name, "muted");
+        if (shown && stacked) {
+            const auto line = Rwidget_add_child(cell, Rwidget_create(R_WIDGET_BORDER));
+            Rwidget_set_size(line, -1.0f, 2.0f);
+            Rborder_set_corner_radius(line, 1, 1, 0, 0);
+            Rwidget_set_hit_testable(line, R_FALSE);
+            Rwidget_set_accessible_hidden(line, R_TRUE);
+            Rslot_set_halign(line, R_HALIGN_FILL);
+            Rslot_set_valign(line, R_VALIGN_BOTTOM);
+            Rslot_set_padding(line, 10, 0, 10, 0);
+            float colour[4];
+            Rwidget_get_color(Rwindow_get_content(window_), live ? R_COLOR_ACCENT : R_COLOR_TEXT, &colour[0], &colour[1], &colour[2], &colour[3]);
+            Rborder_set_background(line, colour[0], colour[1], colour[2], live ? colour[3] : 0.38f);
+        }
         Rwidget_set_tooltip(tab, live && shown ? "Click to rename (F2) · right-click for more" : "Show this chat here · right-click for more");
         Rwidget_set_event_callback(tab, [](Rid button, const REvent* event, void* user) -> int {
             auto& app = *static_cast<App*>(user);
