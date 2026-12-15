@@ -315,6 +315,8 @@ void paint_planet(RPainter* painter, int index, float cx, float cy, float radius
         Rshader_look_init(&look);
         look.params[0] = static_cast<float>(family);
         look.params[1] = light ? 1.0f : 0.0f;
+        // The caller's clock, not the window's: a world rests and holds still with the scene around it.
+        look.params[2] = time;
         look.texture = R_INVALID_ID;
         look.pointer = R_FALSE;
         look.animate = animate ? R_TRUE : R_FALSE;

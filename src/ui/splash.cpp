@@ -127,9 +127,10 @@ void SplashScreen::paint(Rid, RPainter* painter, float width, float height) cons
         RShaderLook look;
         Rshader_look_init(&look);
         look.params[0] = 4.0f;
+        look.params[2] = time;
         look.texture = R_INVALID_ID;
         look.pointer = R_FALSE;
-        look.animate = reduce_motion_ ? R_FALSE : R_TRUE;
+        look.animate = R_FALSE;  // advance() redraws while the opening runs, and stops when it settles
         Rdraw_shader(painter, shader_, hole_x - hole_size * 0.5f, hole_y - hole_size * 0.5f,
                      hole_size, hole_size, &look);
     }

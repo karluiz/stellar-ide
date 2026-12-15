@@ -117,15 +117,15 @@ vec4 planet(RavenEffect fx, int family) {
     vec3 air = atmosphere(family);
     if (radius > 1.0) {
         float glow = exp(-(radius - 1.0) * 10.0) * 0.24;
-        glow *= 0.88 + 0.12 * sin(fx.time * 0.9 + canvas.x * 4.0);
+        glow *= 0.88 + 0.12 * sin(fx.params.z * 0.9 + canvas.x * 4.0);
         return vec4(air, glow);
     }
     float z = sqrt(max(0.0, 1.0 - dot(p, p)));
     vec3 normal = vec3(p, z);
-    float rotation = fx.time * (family == 1 ? 0.32 : family == 0 ? 0.22 : family == 2 ? 0.13 : 0.17);
+    float rotation = fx.params.z * (family == 1 ? 0.32 : family == 0 ? 0.22 : family == 2 ? 0.13 : 0.17);
     vec3 surface_p = rotate_y(normal, rotation);
     float specular = 0.0;
-    vec3 color = surface(family, surface_p, fx.time, specular);
+    vec3 color = surface(family, surface_p, fx.params.z, specular);
     vec3 light_dir = normalize(vec3(-0.52, -0.60, 0.72));
     float diffuse = max(0.0, dot(normal, light_dir));
     float light = 0.105 + 0.895 * pow(diffuse, 0.68);
@@ -133,13 +133,13 @@ vec4 planet(RavenEffect fx, int family) {
     vec3 half_dir = normalize(light_dir + vec3(0.0, 0.0, 1.0));
     float glint = pow(max(0.0, dot(normal, half_dir)), 58.0) * specular * 0.88;
     float rim = pow(1.0 - z, 3.0) * (0.20 + diffuse * 0.80);
-    color += glint + air * rim * (0.38 + 0.04 * sin(fx.time * 0.9));
+    color += glint + air * rim * (0.38 + 0.04 * sin(fx.params.z * 0.9));
     if (family == 2) {
         float polar = 1.0 - smoothstep(-0.90, -0.05, p.y);
-        float curtains = pow(0.5 + 0.5 * sin(p.x * 7.0 + p.y * 15.0 - fx.time * 1.1 + fbm3(normal * 3.0) * 3.0), 4.0);
+        float curtains = pow(0.5 + 0.5 * sin(p.x * 7.0 + p.y * 15.0 - fx.params.z * 1.1 + fbm3(normal * 3.0) * 3.0), 4.0);
         color += vec3(0.18, 1.0, 0.62) * curtains * polar * rim * 1.35;
     } else if (family == 3) {
-        color += air * rim * 0.14 * (0.5 + 0.5 * sin(fx.time * 1.2 + p.x * 8.0));
+        color += air * rim * 0.14 * (0.5 + 0.5 * sin(fx.params.z * 1.2 + p.x * 8.0));
     }
     float edge = 1.0 - smoothstep(0.995, 1.005, radius);
     return vec4(clamp(color, 0.0, 1.0), edge);
@@ -168,7 +168,7 @@ vec4 accretion(vec3 p, vec3 rd, float time) {
 
 vec4 gargantua(RavenEffect fx) {
     vec2 screen = (fx.uv * 2.0 - 1.0) * 1.05;
-    vec3 ro = vec3(0.0, 0.10 + sin(fx.time * 0.12) * 0.008, 3.4);
+    vec3 ro = vec3(0.0, 0.10 + sin(fx.params.z * 0.12) * 0.008, 3.4);
     vec3 forward = normalize(-ro);
     vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), forward));
     vec3 up = cross(forward, right);
@@ -192,7 +192,7 @@ vec4 gargantua(RavenEffect fx) {
         vec3 next = p + rd * step_size;
         float disk_radius = length(next.xz);
         if (abs(next.y) < 0.12 && disk_radius > 0.38 && disk_radius < 2.05 && alpha < 0.995) {
-            vec4 matter = accretion(next, rd, fx.time);
+            vec4 matter = accretion(next, rd, fx.params.z);
             float core = exp(-pow(next.y / 0.026, 2.0));
             float halo = exp(-pow(next.y / 0.075, 2.0)) * 0.12;
             float grazing = 1.0 - smoothstep(0.025, 0.18, abs(rd.y));
@@ -255,11 +255,11 @@ vec4 wormhole(RavenEffect fx) {
     vec3 normal = vec3(p, z);
     // Bend grows sharply toward the rim; the image slowly swirls around the throat.
     float bend = 3.6 * pow(radius, 2.2) + 0.25 * radius;
-    float swirl = fx.time * 0.06 + 0.35 / (0.25 + radius);
+    float swirl = fx.params.z * 0.06 + 0.35 / (0.25 + radius);
     float phi = atan(p.y, p.x) + swirl;
     vec3 dir = vec3(sin(bend) * cos(phi), sin(bend) * sin(phi) * 0.85 + 0.15 * cos(bend), cos(bend));
-    dir = rotate_y(normalize(dir), fx.time * 0.035);
-    vec3 color = far_sky(dir, fx.time, light);
+    dir = rotate_y(normalize(dir), fx.params.z * 0.035);
+    vec3 color = far_sky(dir, fx.params.z, light);
     // The Einstein ring where the bend reaches half a turn.
     float ring_radius = pow((3.14159 - 0.25) / 3.6, 1.0 / 2.2);
     float ring = exp(-pow((radius - ring_radius) / 0.014, 2.0));
