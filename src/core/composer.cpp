@@ -207,13 +207,16 @@ std::vector<ContentMatch> ComposerIndex::search_content(const std::string& query
     return result;
 }
 
-std::vector<std::filesystem::path> ComposerIndex::mentions(const std::string& text) const {
-    std::vector<std::filesystem::path> result;
+std::vector<ComposerIndex::MentionSpan> ComposerIndex::mention_spans(const std::string& text) const {
+    std::vector<MentionSpan> result;
     for (size_t i = 0; i < text.size(); ++i) {
         if (text[i] != '@' || (i > 0 && !std::isspace(static_cast<unsigned char>(text[i - 1])))) continue;
+        const size_t at = i;
         size_t begin = ++i;
         size_t end = begin;
+        bool quoted = false;
         if (begin < text.size() && text[begin] == '"') {
+            quoted = true;
             ++begin;
             end = text.find('"', begin);
             if (end == std::string::npos) continue;
@@ -221,10 +224,53 @@ std::vector<std::filesystem::path> ComposerIndex::mentions(const std::string& te
             end = text.find_first_of(" \t\r\n", begin);
             if (end == std::string::npos) end = text.size();
         }
-        const auto relative = text.substr(begin, end - begin);
-        if (has_file(relative)) result.push_back(root_ / std::filesystem::path(relative));
+        const auto token = text.substr(begin, end - begin);
+        if (auto relative = resolve_mention(token); !relative.empty()) {
+            result.push_back({at, end + (quoted ? 1 : 0), token, std::move(relative)});
+        }
         i = end;
     }
+    return result;
+}
+
+std::string ComposerIndex::resolve_mention(const std::string& token) const {
+    if (token.empty()) return {};
+    if (has_file(token)) return token;
+    if (token.back() == '/') return {};
+    std::string found;
+    for (const auto& file : files_) {
+        if (file.size() <= token.size() || file[file.size() - token.size() - 1] != '/') continue;
+        if (file.compare(file.size() - token.size(), token.size(), token) != 0 || !file_set_.count(file)) continue;
+        if (!found.empty()) return {};  // two files end so: the mention must say more
+        found = file;
+    }
+    return found;
+}
+
+std::string ComposerIndex::short_mention(const std::string& relative) const {
+    for (size_t cut = relative.rfind('/'); cut != std::string::npos; cut = cut == 0 ? std::string::npos : relative.rfind('/', cut - 1)) {
+        const auto tail = relative.substr(cut + 1);
+        if (resolve_mention(tail) == relative) return tail;
+    }
+    return relative;
+}
+
+std::string ComposerIndex::expand_mentions(const std::string& text) const {
+    std::string result;
+    size_t copied = 0;
+    for (const auto& span : mention_spans(text)) {
+        if (span.token == span.relative) continue;
+        result += text.substr(copied, span.from - copied);
+        const bool spaced = span.relative.find_first_of(" \t") != std::string::npos;
+        result += spaced ? "@\"" + span.relative + "\"" : "@" + span.relative;
+        copied = span.to;
+    }
+    return result + text.substr(copied);
+}
+
+std::vector<std::filesystem::path> ComposerIndex::mentions(const std::string& text) const {
+    std::vector<std::filesystem::path> result;
+    for (const auto& span : mention_spans(text)) result.push_back(root_ / std::filesystem::path(span.relative));
     return result;
 }
 
@@ -265,7 +311,7 @@ std::string ComposerIndex::strip_mention(const std::string& text, const std::str
             end = result.find_first_of(" \t\r\n", begin);
             if (end == std::string::npos) end = result.size();
         }
-        if (result.substr(begin, end - begin) != relative) continue;
+        if (resolve_mention(result.substr(begin, end - begin)) != relative) continue;
         erase_mention(result, token, end + (quoted ? 1 : 0));
         i = token;
     }
@@ -289,7 +335,7 @@ std::string ComposerIndex::strip_mentions(const std::string& text) const {
             end = result.find_first_of(" \t\r\n", begin);
             if (end == std::string::npos) end = result.size();
         }
-        if (!has_file(result.substr(begin, end - begin))) continue;
+        if (resolve_mention(result.substr(begin, end - begin)).empty()) continue;
         erase_mention(result, token, end + (quoted ? 1 : 0));
         i = token;
     }

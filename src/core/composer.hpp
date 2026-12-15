@@ -40,6 +40,20 @@ public:
     std::string strip_mention(const std::string& text, const std::string& relative) const;
     bool has_skill(const std::string& name) const;
     bool has_file(const std::string& relative) const;
+    // A mention's file: the path itself, or the one file whose path ends in it ("code-reviewer.md",
+    // "agents/code-reviewer.md"); "" when there is none or more than one.
+    std::string resolve_mention(const std::string& token) const;
+    // The shortest end of a path that still resolves to it alone: what a mention chip shows.
+    std::string short_mention(const std::string& relative) const;
+    // Every mention written in full, as agents read them.
+    std::string expand_mentions(const std::string& text) const;
+    struct MentionSpan {
+        size_t from = 0;      // the @
+        size_t to = 0;        // past the token (and its closing quote)
+        std::string token;    // as written
+        std::string relative; // the file it resolves to
+    };
+    std::vector<MentionSpan> mention_spans(const std::string& text) const;
 
 private:
     std::filesystem::path root_;

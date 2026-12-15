@@ -660,6 +660,7 @@ bool App::create() {
         auto& app = *static_cast<App*>(user);
         if (event->type == R_EVENT_FOCUS_GAINED || event->type == R_EVENT_FOCUS_LOST) app.update_composer_focus();
         if (app.composer_tab_key(editor, event)) return R_TRUE;
+        if (app.mention_chip_key(editor, event)) return R_TRUE;
         if (event->type == R_EVENT_KEY_DOWN && (event->key == R_KEY_ENTER || event->key == R_KEY_KP_ENTER) &&
             !(event->modifiers & R_MOD_SHIFT)) {
             app.start_run();
@@ -697,6 +698,7 @@ bool App::create() {
     // The Tesseract prompt grows with its text (wrapped rows included) up to 220px, then scrolls.
     Rtext_editor_set_changed_callback(id("tesseract.composer"), [](Rid editor, void* user) {
         auto& app = *static_cast<App*>(user);
+        app.refresh_mention_chips(editor);
         Rwidget_set_size(editor, -1.0f, composer_editor_height(editor, 220.0f));
         Rwindow_request_redraw(app.window_);
     }, this);
@@ -757,6 +759,7 @@ bool App::create() {
         auto& app = *static_cast<App*>(user);
         if (event->type == R_EVENT_FOCUS_GAINED || event->type == R_EVENT_FOCUS_LOST) app.update_composer_focus();
         if (app.composer_tab_key(editor, event)) return R_TRUE;
+        if (app.mention_chip_key(editor, event)) return R_TRUE;
         if (event->type == R_EVENT_KEY_DOWN && (event->key == R_KEY_ENTER || event->key == R_KEY_KP_ENTER) &&
             !(event->modifiers & R_MOD_SHIFT)) {
             app.start_run();
@@ -1158,6 +1161,7 @@ float composer_editor_height(Rid editor, float maximum) {
 }
 
 void App::composer_changed() {
+    refresh_mention_chips(id("composer"));
     Rwidget_set_size(id("composer"), -1.0f, composer_editor_height(id("composer")));
     update_context_summary();
     schedule_recovery_save();
@@ -1179,6 +1183,11 @@ void App::update_context_summary() {
         total += attachment.tokens;
     }
     Rlabel_set_text(id("context.summary"), attachments.empty() ? "" : ("~" + std::to_string(total) + " tokens").c_str());
+    {
+        std::string files;
+        for (size_t i = 0; i < paths.size(); ++i) files += (i ? "\n" : "") + paths[i] + " · ~" + std::to_string(attachments[i].tokens) + " tokens";
+        Rwidget_set_tooltip(id("context.summary"), files.c_str());
+    }
     Rwidget_set_visibility(id("context.clear"), attachments.size() > 1 ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_enabled(id("context.compact"), thread_messages_.size() > 4);
     // This runs on every keystroke: the chips are only built again when the files change.
@@ -6116,7 +6125,8 @@ void App::start_run() {
     if (tesseract) finish_tesseract_text_edit(true);
     const Rid active_composer = id(tesseract ? "tesseract.composer" : "composer");
     auto& pasted = images_for(tesseract);
-    std::string prompt = Rtext_editor_get_text(active_composer);
+    // Mention chips show a file's short name; the agent reads every mention in full.
+    std::string prompt = composer_index_.expand_mentions(Rtext_editor_get_text(active_composer));
     if (prompt.find_first_not_of(" \t\r\n") == std::string::npos) {
         set_status(tesseract ? "Describe the interface you want the agent to create" : "Write a task or attach an image first");
         Rwidget_focus(active_composer);

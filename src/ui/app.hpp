@@ -107,6 +107,11 @@ public:
     void follow_moved_file(const std::filesystem::path& from, const std::filesystem::path& to);
     void files_changed(const std::filesystem::path& show);
     Rid file_type_icon(const std::filesystem::path& path, bool directory);
+    // @ mentions in the chat and Tesseract composers read as chips (app_files.cpp).
+    void refresh_mention_chips(Rid editor);
+    bool mention_chip_key(Rid editor, const REvent* event);
+    bool mention_chips_busy_ = false;
+    std::map<Rid, size_t> mention_text_length_;
     // The Files view shows text, Markdown and SVG (with Edit | Preview) or a picture (app_files.cpp).
     enum class CodeKind { Text, Markdown, Svg, Image };
     static CodeKind code_kind_of(const std::filesystem::path& path);

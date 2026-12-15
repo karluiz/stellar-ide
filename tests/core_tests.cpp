@@ -313,6 +313,23 @@ void composer_tests() {
     expect(index.mentions("Read @../outside.cpp").empty(), "outside file mention was accepted");
     expect(index.strip_mentions("Read @src/main.cpp and @\"docs/with space.md\" then @../outside.cpp") ==
            "Read and then @../outside.cpp", "valid context mentions were not removed safely");
+    // Short mentions: a file's name alone when no other file ends so, and back in full to send.
+    expect(index.resolve_mention("main.cpp") == "src/main.cpp" && index.resolve_mention("src/main.cpp") == "src/main.cpp",
+           "a short mention did not resolve to its file");
+    expect(index.resolve_mention("ain.cpp").empty() && index.resolve_mention("nothing.cpp").empty(),
+           "a part of a name or a missing file resolved");
+    expect(index.short_mention("src/main.cpp") == "main.cpp", "a mention was not shortened to its name");
+    expect(index.mentions("Read @main.cpp").size() == 1 && index.mention_details("Read @main.cpp").size() == 1,
+           "a short mention was not attached");
+    expect(index.expand_mentions("Read @main.cpp and @\"with space.md\" now") ==
+           "Read @src/main.cpp and @\"docs/with space.md\" now", "short mentions were not written in full");
+    expect(index.strip_mention("Read @main.cpp now", "src/main.cpp") == "Read now", "a short mention was not removed");
+    stellar::write_file(root / "tests" / "main.cpp", "int main() { return 1; }\n");
+    index.refresh();
+    expect(index.resolve_mention("main.cpp").empty() && index.short_mention("src/main.cpp") == "src/main.cpp",
+           "a name two files share resolved to one of them");
+    std::filesystem::remove(root / "tests" / "main.cpp");
+    index.refresh();
     expect(index.search_files("MAIN").size() == 1, "case-insensitive file search failed");
     const auto matches = index.search_content("INT MAIN");
     expect(matches.size() == 1 && matches[0].path == "src/main.cpp" && matches[0].line == 1,

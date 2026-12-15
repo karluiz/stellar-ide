@@ -9,6 +9,7 @@
 #include <cctype>
 #include <chrono>
 #include <cstdlib>
+#include <cstring>
 #include <ctime>
 #include <iomanip>
 #include <sstream>
@@ -719,6 +720,75 @@ void App::code_preview_link(Rid, const char* url, void* user) {
         return;
     }
     app.open_code_file(path);
+}
+
+} // namespace stellar
+
+namespace stellar {
+
+// Each @ mention of a workspace file is drawn as a chip with the file's icon. A mention written
+// with its folders becomes its short form ("@code-reviewer.md") once it is complete: chosen from
+// the list, or left behind by the caret. start_run writes every mention in full again.
+void App::refresh_mention_chips(Rid editor) {
+    if (mention_chips_busy_ || !Rwidget_is_valid(editor)) return;
+    mention_chips_busy_ = true;
+    const std::string text = Rtext_editor_get_text(editor);
+    const size_t before = mention_text_length_.count(editor) ? mention_text_length_[editor] : text.size();
+    const bool chosen = text.size() >= before + 2;  // a completion or a paste, not a typed letter
+    int caret_line = 0, caret_column = 0;
+    Rtext_editor_get_cursor(editor, &caret_line, &caret_column);
+    const int lines = Rtext_editor_get_line_count(editor);
+    for (int line = 0; line < lines; ++line) {
+        const char* content = Rtext_editor_get_line(editor, line);
+        if (!content || !std::strchr(content, '@')) continue;
+        auto spans = composer_index_.mention_spans(content);
+        for (auto span = spans.rbegin(); span != spans.rend(); ++span) {
+            if (span->token.find('/') == std::string::npos) continue;
+            const bool at_caret = line == caret_line && static_cast<int>(span->to) == caret_column;
+            if (at_caret && !chosen) continue;  // still being typed
+            const auto shorter = composer_index_.short_mention(span->relative);
+            if (shorter.size() >= span->token.size()) continue;
+            const bool spaced = shorter.find_first_of(" \t") != std::string::npos;
+            const auto replacement = spaced ? "@\"" + shorter + "\"" : "@" + shorter;
+            Rtext_editor_select(editor, line, static_cast<int>(span->from), line, static_cast<int>(span->to));
+            Rtext_editor_insert_text(editor, replacement.c_str());
+            if (line == caret_line && caret_column >= static_cast<int>(span->to)) {
+                caret_column -= static_cast<int>(span->to - span->from) - static_cast<int>(replacement.size());
+            }
+            Rtext_editor_set_cursor(editor, caret_line, caret_column);
+        }
+    }
+    Rtext_editor_clear_chips(editor);
+    for (int line = 0; line < lines; ++line) {
+        const char* content = Rtext_editor_get_line(editor, line);
+        if (!content || !std::strchr(content, '@')) continue;
+        for (const auto& span : composer_index_.mention_spans(content)) {
+            Rtext_editor_add_chip(editor, line, static_cast<int>(span.from), static_cast<int>(span.to),
+                                  file_type_icon(std::filesystem::path(span.relative), false));
+        }
+    }
+    mention_text_length_[editor] = std::strlen(Rtext_editor_get_text(editor));
+    mention_chips_busy_ = false;
+}
+
+// A chip goes as one: Backspace just after it or Delete just before it takes the whole mention.
+bool App::mention_chip_key(Rid editor, const REvent* event) {
+    if (event->type != R_EVENT_KEY_DOWN || (event->key != R_KEY_BACKSPACE && event->key != R_KEY_DELETE)) return false;
+    if (event->modifiers & (R_MOD_CTRL | R_MOD_ALT | R_MOD_SUPER | R_MOD_SHIFT)) return false;
+    int from_line = 0, from_column = 0, to_line = 0, to_column = 0;
+    if (Rtext_editor_get_selection(editor, &from_line, &from_column, &to_line, &to_column)) return false;
+    int line = 0, column = 0;
+    Rtext_editor_get_cursor(editor, &line, &column);
+    const char* content = Rtext_editor_get_line(editor, line);
+    if (!content) return false;
+    for (const auto& span : composer_index_.mention_spans(content)) {
+        const bool hit = event->key == R_KEY_BACKSPACE ? static_cast<int>(span.to) == column : static_cast<int>(span.from) == column;
+        if (!hit) continue;
+        Rtext_editor_select(editor, line, static_cast<int>(span.from), line, static_cast<int>(span.to));
+        Rtext_editor_insert_text(editor, "");
+        return true;
+    }
+    return false;
 }
 
 } // namespace stellar
