@@ -751,6 +751,9 @@ private:
     void step_count_up();
     std::string landed_thread_;  // the chat whose run just landed: its row says so for a few seconds
     std::chrono::steady_clock::time_point landed_until_{};
+    float planet_spin_ = 0.0f;  // the status bar planet's own turn (it turns while pointed at)
+    std::chrono::steady_clock::time_point planet_hover_last_{};
+    int knowledge_sky_records_ = 0;  // accepted records, for the Knowledge header's constellation
     bool rendering_thread_ = false;  // render_thread_messages: cards fade in, they do not rise
     bool reduce_motion_ = false;  // Settings' Reduce motion; the system's setting applies as well
     void apply_motion();

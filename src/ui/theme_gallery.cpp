@@ -705,6 +705,12 @@ void ThemeGallery::paint(Rid widget, RPainter* painter, float width, float heigh
                 planet_textures_[std::clamp(family_for_theme(index), 0, 4)], planet_shader_);
 }
 
+void ThemeGallery::paint_at(Rid widget, RPainter* painter, float width, float height, float time) const {
+    const int index = static_cast<int>(reinterpret_cast<intptr_t>(Rwidget_get_user_handle(widget))) - 1;
+    paint_scene(painter, index, 0.0f, 0.0f, width, height, time, 0.0f,
+                planet_textures_[std::clamp(family_for_theme(index), 0, 4)], planet_shader_);
+}
+
 void ThemeGallery::paint_planet_only(Rid widget, RPainter* painter, float width, float height) const {
     const int index = static_cast<int>(reinterpret_cast<intptr_t>(Rwidget_get_user_handle(widget))) - 1;
     // paint_planet draws the planet over 2.44 radii, its atmosphere included.

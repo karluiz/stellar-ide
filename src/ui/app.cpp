@@ -584,6 +584,9 @@ bool App::create() {
     Rcustom_set_paint_callback(id("activity.orbit"), [](Rid widget, RPainter* painter, float width, float height, void* user) {
         static_cast<App*>(user)->paint_crew_orbit(widget, painter, width, height);
     }, this);
+    Rcustom_set_paint_callback(id("knowledge.sky"), [](Rid widget, RPainter* painter, float width, float height, void* user) {
+        paint_knowledge_sky(widget, painter, width, height, static_cast<App*>(user)->knowledge_sky_records_);
+    }, this);
     // A status note that leads somewhere opens it on a click.
     Rwidget_set_event_callback(id("status"), [](Rid label, const REvent* event, void* user) -> int {
         auto& app = *static_cast<App*>(user);
@@ -609,8 +612,22 @@ bool App::create() {
     }
     const auto current_preview = id("theme.current.art");
     Rwidget_set_user_handle(current_preview, reinterpret_cast<void*>(static_cast<intptr_t>(13)));
+    // The status bar's planet turns while its button is pointed at, and rests where it stopped.
     Rcustom_set_paint_callback(current_preview, [](Rid widget, RPainter* painter, float width, float height, void* user) {
-        static_cast<App*>(user)->theme_gallery_.paint(widget, painter, width, height);
+        auto& app = *static_cast<App*>(user);
+        const auto now = std::chrono::steady_clock::now();
+        const bool hovered = Rwidget_is_hovered(app.id("theme.current")) && !Raccessibility_get_reduce_motion();
+        if (hovered && app.planet_hover_last_.time_since_epoch().count() != 0)
+            app.planet_spin_ += std::min(0.1f, std::chrono::duration<float>(now - app.planet_hover_last_).count()) * 0.9f;
+        app.planet_hover_last_ = hovered ? now : std::chrono::steady_clock::time_point{};
+        app.theme_gallery_.paint_at(widget, painter, width, height, app.planet_spin_);
+        if (hovered) Rwindow_request_redraw(Rwidget_get_window(widget));
+    }, this);
+    // (pointing at the button repaints the planet, which then keeps itself turning)
+    Rwidget_set_event_callback(id("theme.current"), [](Rid, const REvent* event, void* user) -> int {
+        if (event->type == R_EVENT_MOUSE_ENTER || event->type == R_EVENT_MOUSE_LEAVE)
+            Rwidget_invalidate(static_cast<App*>(user)->id("theme.current.art"));
+        return R_FALSE;
     }, this);
     const auto carousel = id("theme.carousel");
     Rcustom_set_paint_callback(carousel, [](Rid widget, RPainter* painter, float width, float height, void* user) {
@@ -3447,6 +3464,7 @@ void App::open_theme_gallery() {
     theme_gallery_.set_family(theme_family(theme_index_), false);
     theme_gallery_.set_finish(theme_finish(theme_index_));
     Rwidget_set_visibility(id("theme.gallery"), R_VISIBLE);
+    Rwidget_play_transition(id("theme.gallery"), R_TRANSITION_ZOOM, 0.0f);
     Rwidget_focus(id("theme.carousel"));
     Rwidget_invalidate(id("theme.carousel"));
 }
@@ -6191,6 +6209,20 @@ void App::refresh_run_receipt() {
     const bool show = run_receipt_active_ || run_receipt_unrecorded_;
     Rwidget_set_visibility(id("run.receipt"), show ? R_VISIBLE : R_COLLAPSED);
     if (!show) return;
+    // A row shows once it has something to say: no column of dashes. The model carries its
+    // harness's mark.
+    struct Rows {
+        App& app;
+        ~Rows() {
+            for (const char* key : {"model", "effort", "mode", "duration", "input", "output", "cost"}) {
+                const auto value = app.id((std::string("run.receipt.") + key).c_str());
+                const char* text = Rlabel_get_text(value);
+                const bool known = text && *text && std::string_view(text) != "—";
+                Rwidget_set_visibility(app.id((std::string("run.receipt.row.") + key).c_str()), known ? R_VISIBLE : R_COLLAPSED);
+            }
+            if (const auto mark = app.harness_mark(app.harness_); Rtexture_is_valid(mark)) Rimage_set_texture(app.id("run.receipt.brand"), mark);
+        }
+    } rows{*this};
     if (run_receipt_unrecorded_) {
         Rlabel_set_text(id("run.receipt.model"), "—");
         Rlabel_set_text(id("run.receipt.effort"), "—");
@@ -9991,6 +10023,9 @@ void App::refresh_knowledge_empty() {
     Rwidget_set_visibility(id("knowledge.body"), empty ? R_COLLAPSED : R_VISIBLE);
     const auto stats = workspace_.knowledge().stats();
     const auto accepted = stats.entities + stats.relations;
+    knowledge_sky_records_ = static_cast<int>(accepted);
+    Rwidget_set_visibility(id("knowledge.sky"), accepted > 0 ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_invalidate(id("knowledge.sky"));
     const std::string query = Rtext_input_get_text(id("knowledge.search"));
     Rwidget_set_visibility(id("knowledge.search.row"), accepted > 0 ? R_VISIBLE : R_COLLAPSED);
     const bool filtered = empty && accepted > 0 && !query.empty();

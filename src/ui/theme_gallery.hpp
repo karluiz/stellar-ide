@@ -25,6 +25,8 @@ public:
     static constexpr int kChooseWorld = 2;
     int event(Rid widget, const REvent* event);
     void paint(Rid widget, RPainter* painter, float width, float height) const;
+    // The same, its planet turned to `time` (the status bar's, which turns while it is pointed at).
+    void paint_at(Rid widget, RPainter* painter, float width, float height, float time) const;
     // The world's planet alone, filling the widget: no sky, stars or halo (the empty chat's mark).
     void paint_planet_only(Rid widget, RPainter* painter, float width, float height) const;
     void paint_carousel(Rid widget, RPainter* painter, float width, float height);

@@ -1,5 +1,6 @@
 #include "empty_signs.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 
@@ -173,6 +174,31 @@ void paint_star_field(Rid widget, RPainter* painter, float width, float height) 
         const float x = next() * width, y = next() * height;
         const float size = next(), alpha = 0.10f + 0.22f * next();
         Rdraw_circle(painter, x, y, 0.45f + size * 0.75f, text.r, text.g, text.b, text.a * alpha);
+    }
+}
+
+void paint_knowledge_sky(Rid widget, RPainter* painter, float width, float height, int records) {
+    if (records <= 0) return;
+    Ink accent{}, text{};
+    Rwidget_get_color(widget, R_COLOR_ACCENT, &accent.r, &accent.g, &accent.b, &accent.a);
+    Rwidget_get_color(widget, R_COLOR_TEXT_DISABLED, &text.r, &text.g, &text.b, &text.a);
+    const int count = std::min(records, 24);
+    float xs[24], ys[24];
+    for (int i = 0; i < count; ++i) {
+        unsigned h = 2166136261u ^ static_cast<unsigned>(i * 2654435761u);
+        h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; h *= 3266489917u; h ^= h >> 16;
+        // left to right as records grow, scattered up and down
+        xs[i] = 8.0f + (width - 16.0f) * (static_cast<float>(i) + 0.15f + 0.7f * (h % 1000) / 1000.0f) / 24.0f * (24.0f / std::max(count, 6));
+        ys[i] = 8.0f + (height - 16.0f) * static_cast<float>((h / 1000) % 1000) / 1000.0f;
+    }
+    for (int i = 1; i < count; ++i)
+        Rdraw_line(painter, xs[i - 1], ys[i - 1], xs[i], ys[i], 1.0f, text.r, text.g, text.b, text.a * 0.35f);
+    for (int i = 0; i < count; ++i) {
+        const bool newest = i == count - 1;
+        const float r = newest ? 3.2f : 1.6f + 0.6f * static_cast<float>(i % 3);
+        const Ink c = newest ? accent : text;
+        Rdraw_circle(painter, xs[i], ys[i], r + 2.5f, c.r, c.g, c.b, c.a * 0.12f);
+        Rdraw_circle(painter, xs[i], ys[i], r, c.r, c.g, c.b, c.a * (newest ? 1.0f : 0.8f));
     }
 }
 

@@ -31,7 +31,9 @@
                 <Button Name="sidebar.left" Text="" Width="32" Height="28" Style="Flat" Class="header-action" OnClicked="sidebar.left" Tooltip="Show or fold navigation (Ctrl+B)" AccessibleName="Show or fold navigation" AccessibleDescription="Shows or folds the workspace navigation on the left"/>
                 <Image Source="icons/files.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
             </Overlay>
-            <Label Text="STELLAR" TextSize="14" Slot.Padding="4,0,16,0" Slot.VAlign="Center"/>
+            <!-- The mark: a four-point star on its orbit, in the orbital line of the icons. -->
+            <Image Name="header.mark" Source="icons/mark.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center" Slot.Padding="4,0,0,0"/>
+            <Label Text="STELLAR" TextSize="14" Slot.Padding="7,0,16,0" Slot.VAlign="Center"/>
             <!-- One tab per open workspace, built by App::refresh_workspace_tabs. -->
             <HBox Name="workspace.tabs" Spacing="8" Slot.VAlign="Center"/>
             <Overlay Width="32" Height="28" Slot.VAlign="Center">
@@ -962,6 +964,8 @@
                                     <Label Text="Records you accepted from runs, and the Markdown notes of this workspace." Class="muted" Wrap="true"/>
                                     <Label Name="knowledge.stats" Text="" Class="muted" TextSize="12" Wrap="true" Visibility="Collapsed"/>
                                 </VBox>
+                                <!-- The workspace's constellation: a star per accepted record (src/ui/empty_signs.cpp). -->
+                                <Custom Name="knowledge.sky" Width="168" Height="64" Visibility="Collapsed" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                                 <!-- Shown while a proposal waits and the empty state is not already offering it. -->
                                 <Button Name="knowledge.review" Text="Review proposal" Style="Primary" OnClicked="proposal.open" Tooltip="Review the proposed knowledge changes (Ctrl+Shift+R)" Visibility="Collapsed" Slot.VAlign="Center"/>
                                 <Button Name="knowledge.universe" Text="Universe" OnClicked="memory.open" Tooltip="Visualize reviewed memory (Ctrl+M)" Slot.VAlign="Center" Visibility="Collapsed"/>
@@ -1624,31 +1628,32 @@
                             <Separator Name="activity.divider" Visibility="Collapsed" Slot.Padding="0,8,0,0"/>
                             <VBox Name="run.receipt" Spacing="4" Visibility="Collapsed" Slot.Padding="4,0,4,0">
                                 <Label Name="run.receipt.title" Text="This run" Class="section" TextSize="12" Slot.Padding="0,6,0,4"/>
-                                <HBox Spacing="8">
+                                <HBox Name="run.receipt.row.model" Spacing="8">
                                     <Label Text="Model" Class="muted" TextSize="12" MinWidth="76" Wrap="true"/>
                                     <Label Name="run.receipt.model" Text="—" TextSize="12" Slot.Fill="1" Wrap="true" TextAlign="Right"/>
+                                    <Image Name="run.receipt.brand" Width="14" Height="14" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                                 </HBox>
-                                <HBox Spacing="8">
+                                <HBox Name="run.receipt.row.effort" Spacing="8">
                                     <Label Text="Effort" Class="muted" TextSize="12" MinWidth="76" Wrap="true"/>
                                     <Label Name="run.receipt.effort" Text="—" TextSize="12" Slot.Fill="1" Wrap="true" TextAlign="Right"/>
                                 </HBox>
-                                <HBox Spacing="8">
+                                <HBox Name="run.receipt.row.mode" Spacing="8">
                                     <Label Text="Mode" Class="muted" TextSize="12" MinWidth="76" Wrap="true"/>
                                     <Label Name="run.receipt.mode" Text="—" TextSize="12" Slot.Fill="1" Wrap="true" TextAlign="Right"/>
                                 </HBox>
-                                <HBox Spacing="8">
+                                <HBox Name="run.receipt.row.duration" Spacing="8">
                                     <Label Text="Duration" Class="muted" TextSize="12" MinWidth="76" Wrap="true"/>
                                     <Label Name="run.receipt.duration" Text="—" Font="monospace" TextSize="12" Slot.Fill="1" Wrap="true" TextAlign="Right"/>
                                 </HBox>
-                                <HBox Spacing="8">
+                                <HBox Name="run.receipt.row.input" Spacing="8">
                                     <Label Text="Input" Class="muted" TextSize="12" MinWidth="76" Wrap="true" Tooltip="Input tokens, including cached ones"/>
                                     <Label Name="run.receipt.input" Text="—" Font="monospace" TextSize="12" Slot.Fill="1" Wrap="true" TextAlign="Right"/>
                                 </HBox>
-                                <HBox Spacing="8">
+                                <HBox Name="run.receipt.row.output" Spacing="8">
                                     <Label Text="Output" Class="muted" TextSize="12" MinWidth="76" Wrap="true"/>
                                     <Label Name="run.receipt.output" Text="—" Font="monospace" TextSize="12" Slot.Fill="1" Wrap="true" TextAlign="Right"/>
                                 </HBox>
-                                <HBox Spacing="8">
+                                <HBox Name="run.receipt.row.cost" Spacing="8">
                                     <Label Text="Cost" Class="muted" TextSize="12" MinWidth="76" Wrap="true"/>
                                     <Label Name="run.receipt.cost" Text="—" Font="monospace" TextSize="12" Slot.Fill="1" Wrap="true" TextAlign="Right"/>
                                 </HBox>
