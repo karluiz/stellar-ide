@@ -482,6 +482,7 @@ bool App::create() {
         "run.send", "composer.submit", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.new.outside", "code.selection.mention", "code.selection.explain", "code.selection.fix", "code.selection.find", "code.selection.copy", "selection.copy", "selection.quote", "selection.new", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
         "wiki.new", "wiki.open", "wiki.save", "proposal.open", "proposal.accept",
         "proposal.discard", "checkpoint.review", "checkpoint.history_changed", "checkpoint.open", "checkpoint.restore", "review.mode.split", "review.mode.unified", "review.previous", "review.next", "review.comment", "review.undo", "review.keep", "review.redo",
+        "watch.open", "watch.close", "watch.live", "watch.play", "watch.review", "watch.continue", "watch.back",
         "review.note.cancel", "review.note.add", "review.comments.clear", "review.comments.send",
         "verification.open", "verification.open_diagnostic", "verification.rerun", "verification.watch",
         "graph.fit", "graph.toggle", "file.save", "wiki.view", "wiki.preview", "harness.changed", "run.mode.changed", "model.changed", "lead.agent.open", "agent.docs.toggle", "effort.changed", "context.clear", "context.compact", "composer.focus", "composer.image.paste",
@@ -591,6 +592,7 @@ bool App::create() {
     }, this);
     keycap_shortcut_reference();
     setup_review();
+    setup_watch();
     key_layout_tooltips(Rwindow_get_content(window_));
     for (const char* combo : {"harness", "settings.harness", "remote.harness"}) mark_brand_items(id(combo));
     // A status note that leads somewhere opens it on a click.
@@ -3456,6 +3458,14 @@ void App::select_theme(int index) {
     save_profile();
     workspace_tabs_dirty_ = true;  // tab status colours come from the theme
     style_diff(id("review.diff"));
+    style_diff(id("watch.diff"));
+    {
+        float accent[4];
+        Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ACCENT, &accent[0], &accent[1], &accent[2], &accent[3]);
+        Rwidget_set_color(id("watch.dot"), R_COLOR_PANEL, accent[0], accent[1], accent[2], 1.0f);
+    }
+    refresh_review_files();      // rows hold the colours they were built with
+    refresh_review_comments();
     // The header's ground and line, as the theme gives them; the bar itself is made clear and
     // paint_workspace_glue lays them around the active workspace's tab.
     const auto header = id("app.header");
@@ -3963,6 +3973,7 @@ void App::load_profile() {
     reduce_motion_ = profile.reduce_motion;
     landing_sound_ = profile.landing_sound;
     review_split_ = profile.review_split;
+    watch_wanted_ = profile.watch_code;
     interface_font_ = profile.interface_font;
     code_font_ = profile.code_font;
 }
@@ -4028,6 +4039,7 @@ void App::save_profile() {
     profile.reduce_motion = reduce_motion_;
     profile.landing_sound = landing_sound_;
     profile.review_split = review_split_;
+    profile.watch_code = watch_wanted_;
     profile.interface_font = interface_font_;
     profile.code_font = code_font_;
     profile.watch_checks = watch_checks_;
@@ -5090,6 +5102,25 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
         Rslot_set_padding(header, 0, 0, 8, 0);
         diff_counts(header, added, removed, 12);
         const auto* checkpoint = checkpoint_store_.find(close.checkpoint_id);
+        if (checkpoint && !inert && !checkpoint_store_.steps(checkpoint->id).empty()) {
+            const auto play = Rwidget_add_child(header, Rwidget_create(R_WIDGET_BUTTON));
+            Rbutton_set_text(play, "Play back");
+            Rbutton_set_style(play, R_BUTTON_FLAT);
+            Rwidget_set_tooltip(play, "See how the code was written, step by step");
+            Rslot_set_valign(play, R_VALIGN_CENTER);
+            Rwidget_set_user_handle(play, reinterpret_cast<void*>(static_cast<std::uintptr_t>(index)));
+            Rbutton_set_clicked_callback(play, [](Rid button, void* user) {
+                auto& app = *static_cast<App*>(user);
+                const auto at = static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button)));
+                const auto checkpoint = at < app.thread_messages_.size() ? app.thread_messages_[at].close.checkpoint_id
+                    : app.stored_run_close_ ? app.stored_run_close_->checkpoint_id : std::string{};
+                if (checkpoint.empty()) return;
+                if (app.encore_.on) return app.set_status("Leave Endurance to play a run back beside its chat");
+                app.open_watch(checkpoint, false);
+                app.show_watch_step(0);
+                app.watch_action("watch.play");
+            }, this);
+        }
         if (checkpoint && !checkpoint->changes.empty()) {
             const auto review = Rwidget_add_child(header, Rwidget_create(R_WIDGET_BUTTON));
             Rbutton_set_text(review, "Review");
@@ -7355,6 +7386,7 @@ void App::pump() {
     refresh_selection_bar();
     refresh_code_selection_bar();
     refresh_review_bar();
+    refresh_watch();
     if (!pending_quote_.first.empty() && encore_switch_.stage == 0) {
         quote_text(pending_quote_.first, pending_quote_.second, "New chat · it quotes the selected words");
         pending_quote_ = {};
@@ -7367,6 +7399,7 @@ void App::pump() {
     auto lead_events = lead_process_->drain();
     for (const auto& event : lead_events) {
         run_events_.push_back(event);
+        record_run_step(event, active_checkpoint_id_, run_tools_);
         handle_lead_event(event);
     }
     pump_detached_runs();
@@ -8713,6 +8746,7 @@ void App::pump_detached_runs() {
                 run->finished = true;
                 run->failed = event.is_error;
             }
+            if (!run->curating && run->root == workspace_.root()) record_run_step(event, run->checkpoint_id, run->tools);
             events.push_back(std::move(event));
         }
         if (!run->finished && exited) run->finished = run->failed = true;
@@ -10981,6 +11015,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
         if (index >= 0 && index < static_cast<int>(app.checkpoint_rows_.size())) app.open_checkpoint(app.checkpoint_rows_[index]);
     }
     else if (name.rfind("review.", 0) == 0 && app.review_action(name)) return;
+    else if (name.rfind("watch.", 0) == 0 && app.watch_action(name)) return;
     else if (name == "checkpoint.open") app.open_checkpoint_file();
     else if (name == "checkpoint.restore") app.restore_checkpoint();
     else if (name == "verification.open") app.open_verification(Rlist_view_get_selected(sender));

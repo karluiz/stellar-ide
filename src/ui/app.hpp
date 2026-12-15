@@ -498,6 +498,7 @@ private:
         Harness run_harness = Harness::ClaudeCode;
         RunMode run_mode = RunMode::Build;
         std::string checkpoint_id;
+        std::map<std::string, std::pair<std::string, std::string>> tools;
         std::string last_prompt;
         std::vector<ImageAttachment> last_images;
         std::string queued_prompt;
@@ -1214,6 +1215,7 @@ private:
     float rail_opacity_ = 1.0f;  // half at rest, whole while pointed at (refresh_hover_actions)
     bool rail_was_running_ = false;
     int rail_hovered_ = -1;
+    bool rail_room_ = true;
     float rail_left_ = -1.0f;
     int rail_theme_ = -1;
     void note_rail_message(Rid card, Rid body, bool user);
@@ -1244,6 +1246,30 @@ private:
     void finish_checkpoint(const std::string& status);
     void refresh_checkpoint_history(const std::string& selected = {});
     void open_checkpoint(const std::string& id);
+    // Watch (app_watch.cpp): the code of a run beside its chat, live and afterwards, step by step.
+    void setup_watch();
+    void record_run_step(const ClaudeEvent& event, const std::string& checkpoint, std::map<std::string, std::pair<std::string, std::string>>& tools);
+    bool watch_open() const;
+    void keep_chat_end();
+    void open_watch(const std::string& checkpoint, bool live);
+    void close_watch();
+    void show_watch_step(size_t step, const std::string& path = {});
+    void go_to_watch_step(size_t step);
+    size_t step_under(float x) const;
+    void refresh_watch();
+    void paint_watch_glow(Rid widget, RPainter* painter, float height);
+    void paint_watch_timeline(Rid widget, RPainter* painter, float width, float height);
+    int watch_timeline_event(Rid widget, const REvent* event);
+    void continue_from_step();
+    bool watch_action(const std::string& name);
+    std::map<std::string, std::pair<std::string, std::string>> run_tools_;   // a tool's name and detail, until it ends
+    std::string watch_checkpoint_, watch_thread_, watch_path_, watch_back_, watch_back_from_;
+    size_t watch_step_ = 0;
+    bool watch_live_ = false, watch_playing_ = false, watch_dragging_ = false;
+    bool watch_wanted_ = false;   // open the pane by itself when a run writes code
+    std::vector<std::pair<int, int>> watch_fresh_;   // the lines the step wrote: first, count
+    std::chrono::steady_clock::time_point watch_fresh_at_{}, watch_play_at_{};
+    RSpring watch_head_{};
     // Review (app_review.cpp): a task's files, each change kept, undone or commented on.
     void setup_review();
     void open_review(const std::string& checkpoint);

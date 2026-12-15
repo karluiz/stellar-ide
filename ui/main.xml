@@ -225,6 +225,7 @@
                     <VBox Class="workspace" Slot.Title="Agent">
                         <!-- Encore (App::encore_layout) shows up to four chats in this grid: the live chat sits in the
                              focused place inside chat.frame, the others are previews built in code. -->
+                        <HBox Slot.Fill="1">
                         <UniformGrid Name="encore.grid" Slot.Fill="1" Spacing="8">
                             <Border Name="chat.frame" Padding="0" CornerRadius="14" Slot.Column="0" Slot.Row="0">
                                 <VBox Name="chat.pane">
@@ -304,6 +305,7 @@
                                                             <Label Name="composer.strip.state" TextSize="13" Slot.VAlign="Center"/>
                                                             <Label Name="composer.strip.action" Class="muted" TextSize="13" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
                                                         </HBox>
+                                                        <Button Name="watch.open" Text="Watch" Style="Flat" Height="26" OnClicked="watch.open" Visibility="Collapsed" Tooltip="See the code as it is written" Slot.VAlign="Center"/>
                                                         <Label Name="composer.strip.time" Class="data" Font="monospace" TextSize="12" Slot.VAlign="Center"/>
                                                         <Button Name="composer.strip.cancel" Text="Cancel" Style="Flat" Height="26" OnClicked="queue.cancel" Visibility="Collapsed" Tooltip="Remove the queued follow-up" Slot.VAlign="Center"/>
                                                     </HBox>
@@ -360,6 +362,40 @@
                                 </VBox>
                             </Border>
                         </UniformGrid>
+                        <!-- Watch (src/ui/app_watch.cpp): the code of a run beside its chat, live, then step by step. -->
+                        <Border Name="watch.pane" Class="activity" Padding="14,10,14,12" BorderWidth="1" CornerRadius="14" Slot.Fill="1" Slot.Padding="0,12,12,12" MinWidth="380" Visibility="Collapsed" AccessibleName="The code of this run">
+                            <VBox Spacing="8">
+                                <HBox Spacing="8" Height="32">
+                                    <Border Name="watch.dot" Width="8" Height="8" Padding="0" BorderWidth="0" CornerRadius="4" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                    <Label Name="watch.title" Text="Live" TextSize="14" Slot.VAlign="Center"/>
+                                    <Label Name="watch.step" Class="muted" TextSize="13" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                                    <Button Name="watch.review" Text="Review" Style="Flat" Height="28" OnClicked="watch.review" Tooltip="Keep, undo or comment on these changes" Slot.VAlign="Center"/>
+                                    <Overlay Width="28" Height="28" Slot.VAlign="Center">
+                                        <Button Name="watch.close" Text="" Width="28" Height="28" Style="Flat" OnClicked="watch.close" Tooltip="Close" AccessibleName="Close the code pane"/>
+                                        <Image Source="icons/close.png" Width="12" Height="12" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                    </Overlay>
+                                </HBox>
+                                <HBox Spacing="8">
+                                    <Image Name="watch.file.icon" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                    <Label Name="watch.file" Font="monospace" TextSize="13" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                                    <Label Name="watch.detail" Class="muted" TextSize="12" Slot.VAlign="Center"/>
+                                </HBox>
+                                <WrapBox Name="watch.files" Spacing="4" Visibility="Collapsed" AccessibleName="Files of this step"/>
+                                <Overlay Slot.Fill="1">
+                                    <DiffView Name="watch.diff" Metric.CornerRadius="8" AccessibleName="The file at this step"/>
+                                    <Custom Name="watch.glow" HitTestable="false" AccessibleHidden="true"/>
+                                    <Label Name="watch.message" Class="muted" TextSize="14" Wrap="true" TextAlign="Center" MaxWidth="320" Visibility="Collapsed" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                </Overlay>
+                                <Custom Name="watch.timeline" Height="32" Tooltip="Drag, or use the arrow keys, to see the code at any step" AccessibleName="Timeline"/>
+                                <HBox Spacing="8" Height="32">
+                                    <Button Name="watch.play" Text="Play" Style="Flat" OnClicked="watch.play" Tooltip="Play the steps one after the other (Space on the timeline)" Slot.VAlign="Center"/>
+                                    <Button Name="watch.live" Text="Back to live" Style="Flat" OnClicked="watch.live" Tooltip="Follow the code as it is written" Slot.VAlign="Center"/>
+                                    <Spacer Slot.Fill="1"/>
+                                    <Button Name="watch.continue" Text="Continue from here" Style="Primary" OnClicked="watch.continue" Tooltip="Put the files back to this step and tell the lead where to go from there" Slot.VAlign="Center"/>
+                                </HBox>
+                            </VBox>
+                        </Border>
+                        </HBox>
                     </VBox>
                     <VBox Class="workspace" Slot.Title="Editor">
                         <Border Class="tool-header" Padding="0" BorderWidth="0" CornerRadius="10" Slot.Padding="16,12,16,12">

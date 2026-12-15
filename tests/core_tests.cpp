@@ -554,6 +554,48 @@ void change_review_tests() {
     std::filesystem::remove_all(root);
 }
 
+// A run recorded step by step: each tool's files, the workspace after any step, and going back.
+void step_tests() {
+    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-step-tests";
+    std::filesystem::remove_all(root);
+    stellar::write_file(root / "a.txt", "one\n");
+    stellar::write_file(root / "b.txt", "bee\n");
+    stellar::write_file(root / "same.txt", "same\n");
+    stellar::CheckpointStore store(root);
+    const auto id = store.begin("Steps");
+    expect(!store.record_step(id, "Read", "a.txt", "a.txt"), "a tool that changed nothing made a step");
+    stellar::write_file(root / "a.txt", "one\ntwo\n");
+    expect(store.record_step(id, "Edit", "a.txt", (root / "a.txt").string()), "an edit was not recorded");
+    std::filesystem::remove(root / "b.txt");
+    stellar::write_file(root / "sub" / "c.txt", "sea\n");
+    stellar::write_file(root / "same.txt", "other\n");
+    expect(store.record_step(id, "Bash", "a command"), "what a command changed was not recorded");
+    stellar::write_file(root / "a.txt", "one\ntwo\nthree\n");
+    stellar::write_file(root / "same.txt", "same\n");
+    store.finish(id, "complete");
+    const auto& steps = store.steps(id);
+    expect(steps.size() == 3 && steps[0].changes.size() == 1 && steps[1].changes.size() == 3 && steps[2].tool.empty() && steps[2].changes.size() == 2,
+           "the steps of the run are wrong");
+    expect(store.text_at(id, 0, "a.txt") == "one\n" && store.text_at(id, 1, "a.txt") == "one\ntwo\n" && store.text_at(id, 3, "a.txt") == "one\ntwo\nthree\n",
+           "a file could not be read as it was after a step");
+    expect(store.text_at(id, 1, "b.txt") == "bee\n" && !store.text_at(id, 2, "b.txt") && !store.text_at(id, 1, "sub/c.txt") && store.text_at(id, 1, "same.txt") == "same\n",
+           "added and deleted files are wrong at a step");
+
+    stellar::CheckpointStore loaded(root);   // as after a restart
+    loaded.load();
+    expect(loaded.steps(id).size() == 3, "the steps were not saved");
+    const auto back = loaded.rewind(id, 1);
+    expect(stellar::read_file(root / "a.txt") == "one\ntwo\n" && stellar::read_file(root / "b.txt") == "bee\n" && !std::filesystem::exists(root / "sub" / "c.txt"),
+           "going back to a step left the wrong files");
+    loaded.restore(back);
+    expect(stellar::read_file(root / "a.txt") == "one\ntwo\nthree\n" && !std::filesystem::exists(root / "b.txt"), "going back could not be undone");
+    stellar::write_file(root / "a.txt", "mine\n");
+    bool refused = false;
+    try { loaded.rewind(id, 1); } catch (const std::exception&) { refused = true; }
+    expect(refused && stellar::read_file(root / "a.txt") == "mine\n", "going back overwrote a later edit");
+    std::filesystem::remove_all(root);
+}
+
 // "Initialize Git here": the folder becomes a repository a mission can start from at once.
 void initialize_repository_tests() {
     const auto root = std::filesystem::temp_directory_path() / "stellar-ide-git-init-tests";
@@ -1510,6 +1552,7 @@ int main() {
         checkpoint_tests();
         hunk_review_tests();
         change_review_tests();
+        step_tests();
         initialize_repository_tests();
         mission_tests();
         recovery_tests();

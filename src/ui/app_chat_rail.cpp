@@ -45,6 +45,12 @@ void App::refresh_chat_rail() {
         Rwidget_get_rect(id("transcript"), &cx, &cy, &cw, &ch);
         // Its 26px ticks end 8px before the column's text: the rail belongs to the column it maps.
         const float left = std::max(10.0f, cx - ox - 34.0f);
+        // Without a margin (the code pane is open beside the chat) it would lie on the words.
+        const bool room = cw <= 0.0f || cx - ox >= 38.0f;
+        if (room != rail_room_) {
+            rail_room_ = room;
+            rail_dirty_ = true;
+        }
         if (cw > 0.0f && std::abs(left - rail_left_) > 0.5f) {
             rail_left_ = left;
             Rslot_set_padding(id("chat.rail"), left, 0.0f, 0.0f, 0.0f);
@@ -62,7 +68,7 @@ void App::refresh_chat_rail() {
     Rwidget_clear_children(rail);
     rail_ticks_.clear();
     show_rail_preview(-1);
-    const bool shown = static_cast<int>(rail_entries_.size()) >= kRailMinimum && !encore_.on;
+    const bool shown = static_cast<int>(rail_entries_.size()) >= kRailMinimum && !encore_.on && rail_room_;
     Rwidget_set_visibility(rail, shown ? R_VISIBLE : R_COLLAPSED);
     if (!shown) return;
     // Ticks share at most 60% of the chat's height: a long chat packs them closer, down to 3px apart.

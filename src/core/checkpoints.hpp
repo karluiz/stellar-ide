@@ -5,7 +5,9 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -42,6 +44,15 @@ struct ReviewComment {
     int line = 0;
     std::string code;      // the line itself
     std::string text;
+};
+
+// What one tool of a run changed. A step's files are kept as it left them, so the workspace can be
+// shown, or put back, as it was after any step.
+struct CheckpointStep {
+    std::string tool;      // "Edit", "Bash"…; empty for what was found changed when the run ended
+    std::string detail;    // the command or the file it named
+    std::int64_t at = 0;   // milliseconds since the run began
+    std::vector<CheckpointChange> changes;
 };
 
 struct TaskCheckpoint {
@@ -89,6 +100,18 @@ public:
     // Takes the last undo_change back. False when there is none, or the file changed since.
     bool redo_change();
     bool can_redo_change(const std::string& id) const { return !undone_.empty() && undone_.back().id == id; }
+    // Records what changed since the last step of a run being recorded (or finished a moment ago).
+    // False when nothing did. `path` is the file the tool named, if any.
+    bool record_step(const std::string& id, const std::string& tool, const std::string& detail, const std::string& path = {});
+    const std::vector<CheckpointStep>& steps(const std::string& id) const;
+    // Every file the steps touched, in the order they first did.
+    std::vector<std::string> step_files(const std::string& id) const;
+    // A file after `step` (0: before the run); none when it did not exist then.
+    std::optional<std::string> text_at(const std::string& id, size_t step, const std::string& relative) const;
+    // Puts the files of the run back as they were after `step`. It is a task of its own: the
+    // returned checkpoint undoes it. Refused when a file changed after the run.
+    std::string rewind(const std::string& id, size_t step);
+
     void set_kept(const std::string& id, std::vector<std::string> keys);
     void set_comments(const std::string& id, std::vector<ReviewComment> comments);
     void restore_hunks(const std::string& id, const std::vector<std::string>& hunk_ids);
@@ -108,6 +131,18 @@ private:
         std::vector<ReviewComment> comments;
     };
     std::vector<Undone> undone_;
+
+    // The steps of runs, read from steps.json the first time they are asked for, and what the
+    // recorder knows between two steps.
+    struct Recording {
+        std::vector<CheckpointStep> steps;
+        std::set<std::string> known;                     // files there after the last step
+        std::filesystem::file_time_type seen{};          // when it was recorded
+        bool ready = false;                              // known and seen are filled
+        bool slow = false;                               // a large workspace: only named and touched files are read
+    };
+    mutable std::map<std::string, Recording> recordings_;
+    Recording& recording(const std::string& id) const;
 
     TaskCheckpoint& editable(const std::string& id);
     std::filesystem::path directory(const std::string& id) const;

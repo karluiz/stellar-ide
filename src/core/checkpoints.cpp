@@ -5,6 +5,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <ctime>
 #include <fstream>
@@ -288,6 +289,7 @@ TaskCheckpoint CheckpointStore::finish(const std::string& id, const std::string&
     checkpoint.finished_at = std::time(nullptr);
     checkpoint.partial = data.value("partial", false);
     checkpoint.checks = checks;
+    try { record_step(id, "", ""); } catch (const std::exception&) {}   // what no tool accounted for
 
     WorkspaceScan before_scan;
     if (fs::is_directory(dir / "before")) {
@@ -325,6 +327,8 @@ TaskCheckpoint CheckpointStore::finish(const std::string& id, const std::string&
         return checkpoint;
     }
 
+    // The steps need where their files started from, also those that ended as they began.
+    for (const auto& path : step_files(id)) changed.insert(path);
     for (const auto& change : checkpoint.changes) {
         if (change.kind == CheckpointChangeKind::Deleted) continue;
         const auto source = workspace_file(root_, change.path);
@@ -701,6 +705,172 @@ void CheckpointStore::set_comments(const std::string& id, std::vector<ReviewComm
     auto& checkpoint = editable(id);
     checkpoint.comments = std::move(comments);
     save(checkpoint);
+}
+
+// ---- The steps of a run
+
+CheckpointStore::Recording& CheckpointStore::recording(const std::string& id) const {
+    const auto found = recordings_.find(id);
+    if (found != recordings_.end()) return found->second;
+    auto& entry = recordings_[id];
+    const auto file = directory(id) / "steps.json";
+    if (!fs::is_regular_file(file)) return entry;
+    try {
+        const auto data = nlohmann::json::parse(read_file(file));
+        for (const auto& item : data.at("steps")) {
+            entry.steps.push_back({item.value("tool", ""), item.value("detail", ""), item.value("at", std::int64_t{0}), read_changes(item)});
+        }
+    } catch (const std::exception&) {
+        entry.steps.clear();
+    }
+    return entry;
+}
+
+const std::vector<CheckpointStep>& CheckpointStore::steps(const std::string& id) const { return recording(id).steps; }
+
+std::vector<std::string> CheckpointStore::step_files(const std::string& id) const {
+    std::vector<std::string> files;
+    for (const auto& step : recording(id).steps) {
+        for (const auto& change : step.changes) if (std::find(files.begin(), files.end(), change.path) == files.end()) files.push_back(change.path);
+    }
+    return files;
+}
+
+std::optional<std::string> CheckpointStore::text_at(const std::string& id, size_t step, const std::string& relative) const {
+    const auto normalized = valid_relative(relative);
+    const auto& steps = recording(id).steps;
+    for (size_t at = std::min(step, steps.size()); at > 0; --at) {
+        const auto& changes = steps[at - 1].changes;
+        const auto change = std::find_if(changes.begin(), changes.end(), [&](const auto& item) { return item.path == normalized; });
+        if (change == changes.end()) continue;
+        if (change->kind == CheckpointChangeKind::Deleted) return std::nullopt;
+        return read_if(directory(id) / "steps" / std::to_string(at) / fs::path(normalized));
+    }
+    return read_if(directory(id) / "before" / fs::path(normalized));
+}
+
+bool CheckpointStore::record_step(const std::string& id, const std::string& tool, const std::string& detail, const std::string& path) {
+    const auto dir = directory(id);
+    const auto manifest = dir / "checkpoint.json";
+    if (!fs::is_regular_file(manifest)) return false;
+    auto& entry = recording(id);
+    std::error_code error;
+    if (!entry.ready) {
+        entry.ready = true;
+        if (fs::is_directory(dir / "before", error)) {
+            for (const auto& file : fs::recursive_directory_iterator(dir / "before", error)) {
+                if (file.is_regular_file()) entry.known.insert(fs::relative(file.path(), dir / "before").generic_string());
+            }
+        }
+        for (const auto& step : entry.steps) {
+            for (const auto& change : step.changes) {
+                if (change.kind == CheckpointChangeKind::Deleted) entry.known.erase(change.path);
+                else entry.known.insert(change.path);
+            }
+        }
+        entry.seen = fs::last_write_time(entry.steps.empty() ? manifest : dir / "steps.json", error);
+    }
+
+    // What may have changed: everything written since the last step, by any means. In a workspace
+    // too large to look through after each tool, the file the tool named and those already touched.
+    const auto started = std::chrono::steady_clock::now();
+    const auto now = fs::file_time_type::clock::now();
+    std::set<std::string> candidates;
+    bool whole = !entry.slow || tool.empty();
+    std::set<std::string> there;
+    if (whole) {
+        // (file times are coarse on some file systems: a file written in the same instant is looked at again)
+        const auto since = entry.seen - std::chrono::seconds(2);
+        fs::recursive_directory_iterator iterator(root_, fs::directory_options::skip_permission_denied, error);
+        const fs::recursive_directory_iterator end;
+        size_t files = 0;
+        while (iterator != end) {
+            if (error) { whole = false; break; }
+            const auto& file = *iterator;
+            std::error_code ignored;
+            if (file.is_directory(ignored)) {
+                if (ignored_directory(file.path())) iterator.disable_recursion_pending();
+            } else if (file.is_regular_file(ignored) && !file.is_symlink(ignored)) {
+                auto relative = fs::relative(file.path(), root_, ignored).generic_string();
+                if (++files > max_snapshot_files * 2) { whole = false; break; }
+                if (file.last_write_time(ignored) >= since || !entry.known.count(relative)) candidates.insert(relative);
+                there.insert(std::move(relative));
+            }
+            iterator.increment(error);
+        }
+        if (std::chrono::steady_clock::now() - started > std::chrono::milliseconds(120)) entry.slow = true;
+    } else {
+        for (const auto& file : step_files(id)) candidates.insert(file);
+    }
+    if (!path.empty()) {
+        const auto named = fs::path(path).is_absolute() ? fs::path(path).lexically_normal() : (root_ / path).lexically_normal();
+        const auto relative = named.lexically_relative(root_).generic_string();
+        if (!relative.empty() && relative.rfind("..", 0) != 0 && relative.rfind(".stellar/", 0) != 0) candidates.insert(relative);
+    }
+
+    CheckpointStep step;
+    step.tool = tool;
+    step.detail = detail;
+    const auto number = entry.steps.size() + 1;
+    for (const auto& relative : candidates) {
+        const auto file = root_ / fs::path(relative);
+        const bool exists = fs::is_regular_file(file, error);
+        if (exists && (fs::file_size(file, error) > max_file_size || compiled_artifact(file))) continue;
+        const auto last = text_at(id, entry.steps.size(), relative);
+        if (!exists) {
+            if (last) step.changes.push_back({relative, CheckpointChangeKind::Deleted});
+            continue;
+        }
+        // A file the snapshot left out (too large a workspace) has no "before" to compare with.
+        auto content = read_file(file);
+        if (last && *last == content) continue;
+        step.changes.push_back({relative, last ? CheckpointChangeKind::Modified : CheckpointChangeKind::Added});
+        write_file(dir / "steps" / std::to_string(number) / fs::path(relative), content);
+    }
+    if (whole) {
+        for (const auto& relative : entry.known) {
+            if (!there.count(relative) && !candidates.count(relative) && text_at(id, entry.steps.size(), relative)) step.changes.push_back({relative, CheckpointChangeKind::Deleted});
+        }
+    }
+    entry.seen = now;
+    if (step.changes.empty()) return false;
+    std::sort(step.changes.begin(), step.changes.end(), [](const auto& a, const auto& b) { return a.path < b.path; });
+    for (const auto& change : step.changes) {
+        if (change.kind == CheckpointChangeKind::Deleted) entry.known.erase(change.path);
+        else entry.known.insert(change.path);
+    }
+    const auto began = fs::last_write_time(dir / "before", error);
+    step.at = error ? 0 : std::chrono::duration_cast<std::chrono::milliseconds>(now - began).count();
+    if (!entry.steps.empty()) step.at = std::max(step.at, entry.steps.back().at);
+    entry.steps.push_back(std::move(step));
+
+    nlohmann::json steps = nlohmann::json::array();
+    for (const auto& item : entry.steps) {
+        nlohmann::json changes = nlohmann::json::array();
+        for (const auto& change : item.changes) changes.push_back({{"path", change.path}, {"kind", change_kind(change.kind)}});
+        steps.push_back({{"tool", item.tool}, {"detail", item.detail}, {"at", item.at}, {"changes", std::move(changes)}});
+    }
+    write_file(dir / "steps.json", nlohmann::json{{"version", 1}, {"steps", std::move(steps)}}.dump(2) + "\n");
+    return true;
+}
+
+std::string CheckpointStore::rewind(const std::string& id, size_t step) {
+    const auto* checkpoint = find(id);
+    if (!checkpoint) throw std::runtime_error("Checkpoint not found");
+    const auto title = checkpoint->title;
+    const auto files = step_files(id);
+    const auto last = recording(id).steps.size();
+    for (const auto& path : files) {
+        if (read_if(workspace_file(root_, path)) != text_at(id, last, path)) throw std::runtime_error("Cannot go back: " + path + " changed after this run");
+    }
+    const auto back = begin("Back to step " + std::to_string(step) + " · " + title);
+    for (const auto& path : files) {
+        const auto file = workspace_file(root_, path);
+        const auto content = text_at(id, step, path);
+        if (read_if(file) != content) write_or_remove(file, content);
+    }
+    finish(back, "complete");
+    return back;
 }
 
 } // namespace stellar
