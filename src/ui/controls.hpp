@@ -33,6 +33,10 @@ Rid icon_button(Rid texture, const char* accessible_name, Button kind);
 // right, the 10px selection radius, and the row-hover fill while `selected`.
 Rid list_row(Rid window, const std::string& title, const std::string& detail, bool selected);
 
+// A shortcut as keycaps: "Ctrl+Shift+P" becomes three small chips (control fill, 1px border, 4px
+// corners, 11px text), side by side. Returns the row to add to a layout.
+Rid keycaps(Rid window, const std::string& combination);
+
 // A run's or step's state as one coloured dot, the same everywhere: accent while it works or waits
 // for someone, success when it is done, danger when it failed or was stopped, muted before it starts.
 // States: running, waiting, succeeded, failed, stopped, ready (and anything else, muted).

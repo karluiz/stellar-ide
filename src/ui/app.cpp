@@ -61,6 +61,7 @@ std::string lowercase(std::string value) {
 
 // Every palette row is this tall, so the list can be sized to a whole number of rows.
 constexpr float palette_row_height = 46.0f;
+constexpr float palette_heading_height = 28.0f;
 
 // Keeps the end of a path (the file name, the line number) and elides the start, on a code point
 // boundary so the result stays valid UTF-8.
@@ -384,45 +385,47 @@ struct PaletteCommand {
     const char* name;
     const char* detail;
     const char* action;
+    const char* icon;   // ui/icons, in the orbital line
+    const char* group;  // the heading it sits under while the search is empty
 };
 
 const std::vector<PaletteCommand>& palette_commands() {
     static const std::vector<PaletteCommand> commands = {
-        {"New chat", "Start an empty conversation", "thread.new"},
-        {"Archive chat", "Move the open conversation to Archived", "thread.archive"},
-        {"Rename chat", "Give the open conversation a name of your own", "thread.rename"},
-        {"Show archived chats", "Switch active and archived conversation views", "thread.view"},
-        {"Open workspace", "Open another workspace root in a new tab", "workspace.open"},
-        {"Close workspace tab", "Close the current workspace and show its neighbour", "workspace.close"},
-        {"Next workspace tab", "Switch to the workspace on the right", "workspace.next"},
-        {"Previous workspace tab", "Switch to the workspace on the left", "workspace.previous"},
-        {"Build mode", "Implement, verify, and review changes", "mode.build"},
-        {"Ask mode", "Read-only answers without side effects", "mode.ask"},
-        {"Review mode", "Read-only findings without side effects", "mode.review"},
-        {"Create agent", "Add a shared agent definition", "agent.new"},
-        {"Create wiki note", "Add a workspace Markdown note", "wiki.new"},
-        {"Save active editor", "Write the current file, agent, or note", "file.save"},
-        {"Compact conversation", "Keep task and recent messages for the next session", "context.compact"},
-        {"Recall prompts", "Reuse and pin saved prompts", "recall.open"},
-        {"Review code changes", "Open checkpoints and verification", "checkpoint.review"},
-        {"Worktrees", "Create, review, and apply isolated Git tasks", "mission.open"},
-        {"Memory Universe", "Inspect reviewed run memories", "memory.open"},
-        {"Tesseract UI", "Create and refine interfaces with the agent", "tesseract.open"},
-        {"Compare runs", "Run one task through two agents and keep the better result", "nav.compare"},
-        {"Remote servers", "Chats and missions on a paired Stellar server", "nav.remote"},
-        {"Share this computer over Tailscale", "Serve this workspace to your paired devices, or stop", "share.toggle"},
-        {"Pair a device", "Name a device and copy its link (sharing first)", "nav.settings"},
-        {"Export Tesseract to React", "React + Tailwind code for the selected frame, or every frame", "tesseract.export"},
-        {"Missions", "Plan and launch recurring multi-agent missions", "endurance.open"},
-        {"Knowledge", "Browse accepted entities, relations, and run memories", "knowledge.open_tab"},
-        {"Activity", "Inspect live agent work and run details", "activity.open"},
-        {"Alerts", "Open notification history", "alerts.view"},
-        {"Choose your world", "Open the planet theme gallery", "theme.browser"},
-        {"Settings", "Appearance, harness, zoom, and keyboard", "settings.toggle"},
-        {"Show or fold navigation", "Toggle the left sidebar", "sidebar.left"},
-        {"Show or fold context panel", "Toggle the right sidebar", "sidebar.right"},
-        {"Stop current run", "Cancel active work and queued follow-up", "run.stop"},
-        {"Retry last run", "Repeat the previous prompt", "run.retry"}
+        {"New chat", "Start an empty conversation", "thread.new", "new-chat", "Chat"},
+        {"Archive chat", "Move the open conversation to Archived", "thread.archive", "archive", "Chat"},
+        {"Rename chat", "Give the open conversation a name of your own", "thread.rename", "edit", "Chat"},
+        {"Show archived chats", "Switch active and archived conversation views", "thread.view", "chats-archived", "Chat"},
+        {"Open workspace", "Open another workspace root in a new tab", "workspace.open", "plus", "Workspace"},
+        {"Close workspace tab", "Close the current workspace and show its neighbour", "workspace.close", "close", "Workspace"},
+        {"Next workspace tab", "Switch to the workspace on the right", "workspace.next", "chevron-right", "Workspace"},
+        {"Previous workspace tab", "Switch to the workspace on the left", "workspace.previous", "chevron-right", "Workspace"},
+        {"Build mode", "Implement, verify, and review changes", "mode.build", "kind-build", "Run"},
+        {"Ask mode", "Read-only answers without side effects", "mode.ask", "nav-chat", "Run"},
+        {"Review mode", "Read-only findings without side effects", "mode.review", "nav-review", "Run"},
+        {"Create agent", "Add a shared agent definition", "agent.new", "nav-agents", "Create"},
+        {"Create wiki note", "Add a workspace Markdown note", "wiki.new", "note-add", "Create"},
+        {"Save active editor", "Write the current file, agent, or note", "file.save", "write", "Create"},
+        {"Compact conversation", "Keep task and recent messages for the next session", "context.compact", "collapse", "Chat"},
+        {"Recall prompts", "Reuse and pin saved prompts", "recall.open", "recall", "Chat"},
+        {"Review code changes", "Open checkpoints and verification", "checkpoint.review", "nav-review", "Go to"},
+        {"Worktrees", "Create, review, and apply isolated Git tasks", "mission.open", "nav-worktrees", "Go to"},
+        {"Memory Universe", "Inspect reviewed run memories", "memory.open", "nav-knowledge", "Go to"},
+        {"Tesseract UI", "Create and refine interfaces with the agent", "tesseract.open", "nav-canvas", "Go to"},
+        {"Compare runs", "Run one task through two agents and keep the better result", "nav.compare", "nav-compare", "Go to"},
+        {"Remote servers", "Chats and missions on a paired Stellar server", "nav.remote", "nav-remote", "Remote"},
+        {"Share this computer over Tailscale", "Serve this workspace to your paired devices, or stop", "share.toggle", "nav-remote", "Remote"},
+        {"Pair a device", "Name a device and copy its link (sharing first)", "nav.settings", "nav-settings", "Remote"},
+        {"Export Tesseract to React", "React + Tailwind code for the selected frame, or every frame", "tesseract.export", "nav-canvas", "Create"},
+        {"Missions", "Plan and launch recurring multi-agent missions", "endurance.open", "nav-workflows", "Go to"},
+        {"Knowledge", "Browse accepted entities, relations, and run memories", "knowledge.open_tab", "nav-knowledge", "Go to"},
+        {"Activity", "Inspect live agent work and run details", "activity.open", "activity", "View"},
+        {"Alerts", "Open notification history", "alerts.view", "activity-dim", "View"},
+        {"Choose your world", "Open the planet theme gallery", "theme.browser", "moon", "View"},
+        {"Settings", "Appearance, harness, zoom, and keyboard", "settings.toggle", "nav-settings", "View"},
+        {"Show or fold navigation", "Toggle the left sidebar", "sidebar.left", "panels", "View"},
+        {"Show or fold context panel", "Toggle the right sidebar", "sidebar.right", "panels", "View"},
+        {"Stop current run", "Cancel active work and queued follow-up", "run.stop", "stop", "Run"},
+        {"Retry last run", "Repeat the previous prompt", "run.retry", "run", "Run"}
     };
     return commands;
 }
@@ -1946,7 +1949,7 @@ void App::update_palette_placeholder() {
 // One row for any of the three palettes: the name, a muted line under it, and an optional
 // right-aligned shortcut. ListView rows are text-only, so the rows are buttons in a scroll box.
 void App::add_palette_row(const std::string& name_text, const std::string& detail_text, const std::string& trailing,
-                          const std::string& full, Rid icon) {
+                          const std::string& full, Rid icon, bool tinted) {
     const auto row_index = palette_command_rows_.size();
     const auto row = Rwidget_add_child(id("palette.command.rows"), Rwidget_create(R_WIDGET_BUTTON));
     palette_command_rows_.push_back(row);
@@ -1969,7 +1972,13 @@ void App::add_palette_row(const std::string& name_text, const std::string& detai
     if (Rtexture_is_valid(icon)) {
         const auto glyph = Rwidget_add_child(content, Rwidget_create(R_WIDGET_IMAGE));
         Rimage_set_texture(glyph, icon);
-        Rwidget_set_size(glyph, 20.0f, 20.0f);
+        // Commands' icons are line icons in the text colour, a step quieter; files keep their tile.
+        if (tinted) {
+            Rimage_set_tint_text(glyph, R_TRUE);
+            Rwidget_set_opacity(glyph, 0.75f);
+        }
+        Rwidget_set_size(glyph, tinted ? 16.0f : 20.0f, tinted ? 16.0f : 20.0f);
+        if (tinted) Rslot_set_padding(glyph, 2, 0, 2, 0);
         Rwidget_set_hit_testable(glyph, R_FALSE);
         Rslot_set_valign(glyph, R_VALIGN_CENTER);
     }
@@ -1984,12 +1993,9 @@ void App::add_palette_row(const std::string& name_text, const std::string& detai
     Rwidget_set_class(detail, "muted");
     Rwidget_set_hit_testable(detail, R_FALSE);
     if (!trailing.empty()) {
-        const auto key = Rwidget_add_child(content, Rlabel_create(trailing.c_str()));
-        Rlabel_set_font(key, Rfont_get_monospace());
-        Rlabel_set_text_size(key, 12);
-        Rwidget_set_class(key, "data");
-        Rwidget_set_hit_testable(key, R_FALSE);
-        Rslot_set_valign(key, R_VALIGN_CENTER);
+        // The shortcut as keycaps.
+        const auto keys = Rwidget_add_child(content, controls::keycaps(window_, trailing));
+        Rslot_set_valign(keys, R_VALIGN_CENTER);
     }
     Rbutton_set_clicked_callback(row, [](Rid button, void* user) {
         auto& app = *static_cast<App*>(user);
@@ -2023,7 +2029,9 @@ void App::fit_palette_list() {
     const auto rows = std::min<size_t>(palette_command_rows_.size(), compact_interface_ ? 4 : 8);
     const auto scroller = id("palette.command.scroller");
     Rwidget_set_visibility(scroller, rows == 0 ? R_COLLAPSED : R_VISIBLE);
-    Rwidget_set_size(scroller, -1, static_cast<float>(rows) * palette_row_height);
+    // (the group headings above the first rows take their share of the height)
+    const auto headings = rows == 0 ? 0 : std::min<size_t>(palette_headings_, 2);
+    Rwidget_set_size(scroller, -1, static_cast<float>(rows) * palette_row_height + static_cast<float>(headings) * palette_heading_height);
 }
 
 void App::refresh_palette() {
@@ -2031,12 +2039,38 @@ void App::refresh_palette() {
     palette_command_rows_.clear();
     palette_selected_ = -1;
     Rwidget_clear_children(id("palette.command.rows"));
+    palette_headings_ = 0;
     Rscroll_box_set_offset(id("palette.command.scroller"), 0.0f, 0.0f);
     const std::string query = Rtext_input_get_text(id("palette.search"));
     if (palette_mode_ == PaletteMode::Commands) {
         const auto needle = lowercase(query);
+        // With nothing typed the commands sit under their groups, in this order; a search lists the
+        // matches alone, each still with its icon.
+        std::vector<const PaletteCommand*> listed;
         for (const auto& command : palette_commands()) {
             if (!needle.empty() && lowercase(std::string(command.name) + " " + command.detail).find(needle) == std::string::npos) continue;
+            listed.push_back(&command);
+        }
+        static const char* groups[] = {"Chat", "Run", "Go to", "Create", "View", "Workspace", "Remote"};
+        const auto rank = [&](const PaletteCommand* command) {
+            for (size_t i = 0; i < std::size(groups); ++i) if (std::strcmp(groups[i], command->group) == 0) return i;
+            return std::size(groups);
+        };
+        if (needle.empty()) std::stable_sort(listed.begin(), listed.end(), [&](auto* a, auto* b) { return rank(a) < rank(b); });
+        palette_headings_ = 0;
+        const char* heading = nullptr;
+        for (const auto* entry : listed) {
+            const auto& command = *entry;
+            if (needle.empty() && (!heading || std::strcmp(heading, command.group) != 0)) {
+                heading = command.group;
+                const auto label = Rwidget_add_child(id("palette.command.rows"), Rlabel_create(heading));
+                Rwidget_set_class(label, "section");
+                Rlabel_set_text_size(label, 12);
+                Rwidget_set_size(label, -1.0f, palette_heading_height);
+                Rslot_set_padding(label, 12, 0, 0, 0);
+                Rwidget_set_accessible_hidden(label, R_TRUE);
+                ++palette_headings_;
+            }
             palette_entries_.push_back({command.action, {}, 0});
             std::string shortcut;
             for (const auto& definition : shortcut_definitions()) {
@@ -2047,7 +2081,7 @@ void App::refresh_palette() {
             }
 
             add_palette_row(command.name, shortened(command.detail, 62), shortcut,
-                            std::string(command.name) + " · " + command.detail);
+                            std::string(command.name) + " · " + command.detail, icon_texture(command.icon), true);
         }
     } else if (palette_mode_ == PaletteMode::Files) {
         for (const auto& file : composer_index_.search_files(query)) {

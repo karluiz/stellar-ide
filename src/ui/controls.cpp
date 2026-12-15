@@ -102,4 +102,39 @@ Rid status_dot(Rid window, const std::string& state) {
     return dot;
 }
 
+Rid keycaps(Rid window, const std::string& combination) {
+    const auto row = Rwidget_create(R_WIDGET_HBOX);
+    Rpanel_set_spacing(row, 3.0f);
+    Rwidget_set_hit_testable(row, R_FALSE);
+    Rwidget_set_accessible_hidden(row, R_TRUE);  // the row's own name says the shortcut
+    const auto content = Rwindow_get_content(window);
+    float fill[4], edge[4];
+    Rwidget_get_color(content, R_COLOR_CONTROL, &fill[0], &fill[1], &fill[2], &fill[3]);
+    Rwidget_get_color(content, R_COLOR_SEPARATOR, &edge[0], &edge[1], &edge[2], &edge[3]);
+    size_t start = 0;
+    while (start <= combination.size()) {
+        auto end = combination.find('+', start);
+        // ("Ctrl++" names the plus key itself)
+        if (end == start && end != std::string::npos) end = combination.find('+', end + 1);
+        const auto key = combination.substr(start, end == std::string::npos ? std::string::npos : end - start);
+        if (!key.empty()) {
+            const auto cap = Rwidget_add_child(row, Rwidget_create(R_WIDGET_BORDER));
+            Rborder_set_padding(cap, 6, 1, 6, 2);
+            Rborder_set_corner_radius(cap, 4, 4, 4, 4);
+            Rborder_set_background(cap, fill[0], fill[1], fill[2], fill[3]);
+            Rborder_set_outline(cap, 1, edge[0], edge[1], edge[2], edge[3]);
+            Rwidget_set_min_size(cap, 20.0f, 0.0f);
+            Rslot_set_valign(cap, R_VALIGN_CENTER);
+            const auto label = Rwidget_add_child(cap, Rlabel_create(key.c_str()));
+            Rlabel_set_text_size(label, 11);
+            Rlabel_set_text_align(label, R_TEXT_ALIGN_CENTER);
+            Rwidget_set_class(label, "muted");
+            Rslot_set_halign(label, R_HALIGN_CENTER);
+        }
+        if (end == std::string::npos) break;
+        start = end + 1;
+    }
+    return row;
+}
+
 } // namespace stellar::controls

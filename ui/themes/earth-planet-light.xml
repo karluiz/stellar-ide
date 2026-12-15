@@ -9,7 +9,7 @@
         Selection="#CFE6DC" RowHovered="#EAEEEC" Track="#CDD5D1" Handle="#1F7D64"
         Separator="#CDD5D1" Header="#EEF1EF" HeaderHovered="#E1E6E3" TabActive="#CFE6DC"
         Popup="#FFFFFF" PopupBorder="#7B8882" Focus="#176B55"
-        Success="#256B45" Warning="#7A5A14" Danger="#A8322B" Link="#136A79" Code="#EDF0EE"/>
+        Success="#256B45" Warning="#7A5A14" Danger="#A8322B" Link="#136A79" Code="#EDF0EE" Tooltip="#FFFFFF" TooltipText="#17211D"/>
     <Metrics ScrollbarSize="10" FontSize="14" ControlHeight="32" RowHeight="36" SplitterSize="3" PaddingX="11" PaddingY="5" Spacing="8"/>
     <Syntax Comment="#5C6963" String="#256B45" Number="#7A5A14" Keyword="#176B55" Type="#136A79" Function="#3D5A50" Heading="#176B55" Strong="#17211D" Link="#136A79"/>
     <!-- Scrollbars stay quiet until hovered: no track, a muted thumb, and the accent only under the pointer. -->

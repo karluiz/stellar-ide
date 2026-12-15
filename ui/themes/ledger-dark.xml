@@ -6,7 +6,7 @@
         Selection="#262626" RowHovered="#171717" Track="#262626" Handle="#737373"
         Separator="#242424" Header="#0A0A0A" HeaderHovered="#1B1B1B" TabActive="#202020"
         Popup="#111111" PopupBorder="#333333" Focus="#E8794A"
-        Success="#65C18C" Warning="#E5B567" Danger="#F07575" Link="#E88B5B" Code="#0D0D0D"/>
+        Success="#65C18C" Warning="#E5B567" Danger="#F07575" Link="#E88B5B" Code="#0D0D0D" Tooltip="#111111" TooltipText="#F2F2F0"/>
     <Metrics FontSize="14" ControlHeight="32" RowHeight="36" SplitterSize="3" PaddingX="11" PaddingY="5" Spacing="8"/>
     <Syntax Comment="#8E8E8A" String="#65C18C" Number="#E5B567" Keyword="#E8794A" Type="#E88B5B" Function="#D8D8D4" Heading="#F2F2F0" Strong="#FFFFFF" Link="#E88B5B"/>
     <!-- Buttons share the 32px ControlHeight of every input and combo box. Default is the secondary action (a raised fill, no outline), Primary the one main

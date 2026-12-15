@@ -872,8 +872,9 @@ private:
     void palette_changed();
     void refresh_palette();
     void add_palette_row(const std::string& name, const std::string& detail, const std::string& trailing, const std::string& full,
-                         Rid icon = R_INVALID_ID);
+                         Rid icon = R_INVALID_ID, bool tinted = false);
     void fit_palette_list();
+    size_t palette_headings_ = 0;  // group headings in the command palette's list
     void set_palette_selection(int index);
     void move_palette_selection(int delta);
     void update_palette_placeholder();
