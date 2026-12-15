@@ -165,7 +165,7 @@ const std::vector<ShortcutDefinition>& shortcut_definitions() {
         {"workspace.open", "Ctrl+T"}, {"workspace.close", "Ctrl+Shift+W"},
         {"workspace.next", "Ctrl+Tab"}, {"workspace.previous", "Ctrl+Shift+Tab"},
         {"encore.toggle", "Ctrl+Alt+E"}, {"encore.rename", "F2"}, {"nav.remote", "Ctrl+Alt+R"},
-        {"encore.focus.1", "Alt+1"}, {"encore.focus.2", "Alt+2"}, {"encore.focus.3", "Alt+3"}, {"encore.focus.4", "Alt+4"}
+        {"encore.focus.1", "Alt+1"}, {"encore.focus.2", "Alt+2"}, {"encore.focus.3", "Alt+3"}, {"encore.focus.4", "Alt+4"}, {"captain.open", "Ctrl+J"}
     };
     return definitions;
 }
@@ -392,6 +392,7 @@ struct PaletteCommand {
 
 const std::vector<PaletteCommand>& palette_commands() {
     static const std::vector<PaletteCommand> commands = {
+        {"Ask the Captain", "What was done, where things are, and what to do next", "captain.open", "mark", "Go to"},
         {"New chat", "Start an empty conversation", "thread.new", "new-chat", "Chat"},
         {"Archive chat", "Move the open conversation to Archived", "thread.archive", "archive", "Chat"},
         {"Rename chat", "Give the open conversation a name of your own", "thread.rename", "edit", "Chat"},
@@ -488,6 +489,7 @@ bool App::create() {
         "graph.fit", "graph.toggle", "file.save", "wiki.view", "wiki.preview", "harness.changed", "run.mode.changed", "model.changed", "lead.agent.open", "agent.docs.toggle", "effort.changed", "context.clear", "context.compact", "composer.focus", "composer.image.paste",
         "agent.blank", "agent.skills.open", "catalog.search", "skills.filter.catalog", "skills.filter.workspace", "skills.filter.attached", "catalog.agent.add", "catalog.skill.install", "catalog.skill.attach",
         "palette.commands", "palette.files", "palette.search", "palette.changed", "palette.open", "palette.close",
+        "captain.open", "captain.hail.yes", "captain.hail.no", "captain.hail.dismiss", "captain.set",
         "recall.open", "recall.close", "recall.changed", "recall.use", "recall.pin", "recall.erase",
         "knowledge.search", "knowledge.search.clear", "knowledge.open", "knowledge.open_tab", "navigation.search", "code.save", "code.mode.edit", "code.mode.preview", "agent.mode.card", "agent.mode.source", "sidebar.left", "sidebar.right",
         "files.column.toggle", "agents.column.toggle", "tesseract.prompt.hide", "tesseract.prompt.show", "nav.chat", "nav.canvas", "nav.workflows", "nav.compare", "nav.files", "nav.agents", "nav.review", "review.start_build", "nav.knowledge", "nav.worktrees", "nav.settings", "activity.open", "alerts.view", "context.close",
@@ -592,6 +594,7 @@ bool App::create() {
     }, this);
     keycap_shortcut_reference();
     setup_review();
+    setup_captain();
     setup_watch();
     key_layout_tooltips(Rwindow_get_content(window_));
     for (const char* combo : {"harness", "settings.harness", "remote.harness"}) mark_brand_items(id(combo));
@@ -3484,6 +3487,7 @@ void App::select_theme(int index) {
     Rwidget_get_color(header, R_COLOR_SEPARATOR, &header_line_[0], &header_line_[1], &header_line_[2], &header_line_[3]);
     Rwidget_set_color(header, R_COLOR_HEADER, 0.0f, 0.0f, 0.0f, 0.0f);
     Rwidget_set_color(header, R_COLOR_SEPARATOR, 0.0f, 0.0f, 0.0f, 0.0f);
+    restyle_captain();
 }
 
 // The header's appearance button steps through the finishes of the current world: Dark, Light,
@@ -3543,6 +3547,8 @@ std::string App::current_effort() const {
 
 namespace {
 
+} // namespace
+
 // The models and efforts each harness offers. Copilot's model names change with GitHub's catalogue,
 // so it offers its own default (the one set in Copilot itself) rather than names that may break.
 std::vector<std::string> harness_models(Harness harness) {
@@ -3565,8 +3571,6 @@ std::vector<std::string> harness_effort_labels(Harness harness) {
     if (harness == Harness::Copilot) return {"Default effort"};
     return {"Default effort", "Low", "Medium", "High", "XHigh", "Max"};
 }
-
-} // namespace
 
 void App::refresh_model_controls() {
     refresh_send_button(false);
@@ -3954,7 +3958,7 @@ void App::toggle_vector_recall() {
 }
 
 void App::load_profile() {
-    if (Rwidget_is_valid(window_)) {
+    if (Rwindow_is_valid(window_)) {
         for (const auto& [action, combination] : profile_store_.data.shortcuts) {
             RKey key;
             Ruint modifiers;
@@ -4014,6 +4018,7 @@ void App::apply_profile() {
     Rcheckbox_set_checked(id("settings.chatter"), mission_chatter_);
     Rcheckbox_set_checked(id("settings.motion"), reduce_motion_);
     Rcheckbox_set_checked(id("settings.cues"), landing_sound_);
+    refresh_captain_settings();
     apply_motion();
     for (int i = 0; i < static_cast<int>(std::size(kInterfaceFonts)); ++i) if (interface_font_ == kInterfaceFonts[i].name) Rcombo_box_set_selected(id("settings.font.ui"), i);
     for (int i = 0; i < static_cast<int>(std::size(kCodeFonts)); ++i) if (code_font_ == kCodeFonts[i].name) Rcombo_box_set_selected(id("settings.font.code"), i);
@@ -7460,6 +7465,7 @@ void App::pump() {
     refresh_review_bar();
     refresh_watch();
     refresh_code_origins();
+    pump_captain();
     advance_scenes();
     if (!pending_quote_.first.empty() && encore_switch_.stage == 0) {
         quote_text(pending_quote_.first, pending_quote_.second, "New chat · it quotes the selected words");
@@ -8065,6 +8071,11 @@ void App::refresh_checkpoint_history(const std::string& selected) {
 void App::open_checkpoint(const std::string& checkpoint_id) {
     const auto* checkpoint = checkpoint_store_.find(checkpoint_id);
     selected_checkpoint_id_ = checkpoint ? checkpoint_id : "";
+    // Opened from a chat, a check or the Captain, the list above names the same task.
+    if (const auto row = std::find(checkpoint_rows_.begin(), checkpoint_rows_.end(), checkpoint_id); row != checkpoint_rows_.end()) {
+        const int index = static_cast<int>(row - checkpoint_rows_.begin());
+        if (Rcombo_box_get_selected(id("checkpoint.history")) != index) Rcombo_box_set_selected(id("checkpoint.history"), index);
+    }
     // With a single task its name stands alone; with several, the list of them does.
     const bool several = checkpoint_store_.checkpoints().size() > 1;
     Rwidget_set_visibility(id("checkpoint.history"), several && checkpoint ? R_VISIBLE : R_COLLAPSED);
@@ -9040,6 +9051,7 @@ void App::open_workspace_path(const std::filesystem::path& path) {
         Rtext_editor_set_text(id("code.editor"), "");
         show_code_editor(false);
         recall_store_ = RecallStore(workspace_.root());
+        captain_workspace_changed();
         refresh_workspace();
         seed_recall();
         switch_step("recall");
@@ -10879,6 +10891,10 @@ int App::window_event(Rid window, const REvent* event, void* user) {
         if (!app.restore_overlay_focus()) Rwidget_focus(app.id(app.run_setup_return_tab_ == 5 ? "tesseract.composer" : "composer"));
         return R_TRUE;
     }
+    if (event->key == R_KEY_ESCAPE && app.captain_open()) {
+        app.close_captain();
+        return R_TRUE;
+    }
     if (event->key == R_KEY_ESCAPE && Rwidget_get_visibility(app.id("recall.palette")) == R_VISIBLE) {
         app.close_recall();
         return R_TRUE;
@@ -10949,6 +10965,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     auto& app = *static_cast<App*>(user);
     const std::string name = action_name;
     watchdog::note("action " + name);
+    if (app.captain_action(sender, name)) return;
     if (name == "run.send" && app.active_view(app.id("center.tabs")) == 4) app.send_review_comments();   // Review's own Ctrl+Enter
     else if (name == "run.send") app.start_run();
     else if (name == "encore.toggle") app.toggle_encore();
@@ -11520,7 +11537,7 @@ bool App::composer_tab_key(Rid editor, const REvent* event) {
 }
 
 Rid App::open_overlay() const {
-    for (const char* name : {"command.palette", "recall.palette", "run.setup", "agent.picker", "chip.picker", "theme.gallery"}) {
+    for (const char* name : {"command.palette", "recall.palette", "run.setup", "agent.picker", "chip.picker", "theme.gallery", "captain.panel"}) {
         if (Rwidget_get_visibility(id(name)) == R_VISIBLE) return id(name);
     }
     return R_INVALID_ID;
@@ -11595,8 +11612,8 @@ void App::pump_keyboard() {
         auto at = Rwindow_get_focused_widget(window_);
         while (Rwidget_is_valid(at) && at != overlay) at = Rwidget_get_parent(at);
         if (at == overlay) return;
-        const char* first = "palette.search";
-        const char* last = "palette.search";
+        const char* first = overlay == id("captain.panel") ? "captain.ask" : "palette.search";
+        const char* last = first;
         if (overlay == id("recall.palette")) {
             first = "recall.search";
             last = Rwidget_is_enabled(id("recall.erase")) ? "recall.erase" : "recall.search";

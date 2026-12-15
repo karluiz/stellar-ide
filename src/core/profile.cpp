@@ -69,7 +69,7 @@ void WorkspaceProfileStore::load() {
     data.theme = root.value("theme", data.theme);
     const int themes[] = {3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21};
     if (std::find(std::begin(themes), std::end(themes), data.theme) == std::end(themes)) data.theme = 12;
-    data.harness = std::clamp(root.value("harness", data.harness), 0, 1);
+    data.harness = std::clamp(root.value("harness", data.harness), 0, 2);
     data.run_mode = std::clamp(root.value("run_mode", data.run_mode), 0, 2);
     data.lead_agent = root.value("lead_agent", data.lead_agent);
     data.claude_model = root.value("claude_model", data.claude_model);
@@ -87,6 +87,19 @@ void WorkspaceProfileStore::load() {
     data.watch_code = root.value("watch_code", data.watch_code);
     data.review_split = root.value("review_split", data.review_split);
     data.landing_sound = root.value("landing_sound", data.landing_sound);
+    data.captain_harness = std::clamp(root.value("captain_harness", data.captain_harness), -1, 2);
+    data.captain_model = root.value("captain_model", data.captain_model);
+    data.captain_effort = root.value("captain_effort", data.captain_effort);
+    data.captain_chats = root.value("captain_chats", data.captain_chats);
+    data.captain_changes = root.value("captain_changes", data.captain_changes);
+    data.captain_knowledge = root.value("captain_knowledge", data.captain_knowledge);
+    data.captain_archived = root.value("captain_archived", data.captain_archived);
+    data.captain_workspaces = root.value("captain_workspaces", data.captain_workspaces);
+    data.captain_on_question = root.value("captain_on_question", data.captain_on_question);
+    data.captain_on_failure = root.value("captain_on_failure", data.captain_on_failure);
+    data.captain_on_collision = root.value("captain_on_collision", data.captain_on_collision);
+    data.captain_on_return = root.value("captain_on_return", data.captain_on_return);
+    data.captain_sound = root.value("captain_sound", data.captain_sound);
     data.interface_font = root.value("interface_font", data.interface_font);
     data.code_font = root.value("code_font", data.code_font);
     if (root.contains("shortcuts")) {
@@ -109,7 +122,10 @@ void WorkspaceProfileStore::save() const {
         {"kimi_model", data.kimi_model}, {"kimi_effort", data.kimi_effort}, {"copilot_model", data.copilot_model},
         {"left_sidebar", data.left_sidebar}, {"right_sidebar", data.right_sidebar},
         {"vector_recall", data.vector_recall}, {"watch_checks", data.watch_checks},
-        {"opening_sound", data.opening_sound}, {"mission_chatter", data.mission_chatter}, {"reduce_motion", data.reduce_motion}, {"landing_sound", data.landing_sound}, {"review_split", data.review_split}, {"watch_code", data.watch_code}, {"interface_font", data.interface_font}, {"code_font", data.code_font}, {"shortcuts", shortcuts}
+        {"opening_sound", data.opening_sound}, {"mission_chatter", data.mission_chatter}, {"reduce_motion", data.reduce_motion}, {"landing_sound", data.landing_sound}, {"review_split", data.review_split}, {"watch_code", data.watch_code}, 
+        {"captain_harness", data.captain_harness}, {"captain_model", data.captain_model}, {"captain_effort", data.captain_effort},
+        {"captain_chats", data.captain_chats}, {"captain_changes", data.captain_changes}, {"captain_knowledge", data.captain_knowledge}, {"captain_archived", data.captain_archived}, {"captain_workspaces", data.captain_workspaces}, {"captain_on_question", data.captain_on_question}, {"captain_on_failure", data.captain_on_failure}, {"captain_on_collision", data.captain_on_collision}, {"captain_on_return", data.captain_on_return}, {"captain_sound", data.captain_sound},
+        {"interface_font", data.interface_font}, {"code_font", data.code_font}, {"shortcuts", shortcuts}
     };
     write_text(path_, root.dump(2) + "\n");
 }

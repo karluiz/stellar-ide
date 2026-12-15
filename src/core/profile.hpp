@@ -28,6 +28,20 @@ struct WorkspaceProfile {
     bool watch_code = false;     // the Watch pane opens by itself when a run writes code
     bool review_split = true;    // Review shows before and after side by side
     bool landing_sound = false;  // a bell when a run lands or fails, while the window is in the background
+    // The Captain (src/ui/app_captain.cpp): who answers for it, what it reads, when it may speak first.
+    int captain_harness = -1;        // -1: the harness new chats use
+    std::string captain_model;
+    std::string captain_effort;
+    bool captain_chats = true;
+    bool captain_changes = true;
+    bool captain_knowledge = true;
+    bool captain_archived = false;
+    bool captain_workspaces = false;
+    bool captain_on_question = true;
+    bool captain_on_failure = true;
+    bool captain_on_collision = true;
+    bool captain_on_return = true;
+    bool captain_sound = false;
     std::string interface_font = "Figtree";
     std::string code_font = "Roboto Mono";
     std::map<std::string, std::string> shortcuts;

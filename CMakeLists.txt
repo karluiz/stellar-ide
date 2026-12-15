@@ -33,6 +33,7 @@ add_custom_target(stellar_ide_planet_shader DEPENDS "${STELLAR_IDE_PLANET_SHADER
 # the Tesseract document. It never includes a toolkit, so a headless server and the tests build on
 # it alone; the desktop UI below is one client of it.
 add_library(stellar_ide_core
+    src/core/captain.cpp
     src/core/catalog.cpp
     src/core/chatter.cpp
     src/core/checkpoints.cpp
@@ -96,6 +97,7 @@ add_library(stellar_ide_ui
     src/ui/app_origin.cpp
     src/ui/agent_card.cpp
     src/ui/moments.cpp
+    src/ui/captain_mark.cpp
     src/ui/crew_orbit.cpp
     src/ui/watchdog.cpp
 )
@@ -107,7 +109,7 @@ if(APPLE)
     target_link_libraries(stellar_ide_ui PUBLIC "-framework AppKit" "-framework Carbon" "-framework CoreGraphics")
 endif()
 
-add_executable(stellar-ide src/ui/main.cpp src/ui/app.cpp src/ui/app_endurance.cpp src/ui/app_compare.cpp src/ui/app_encore.cpp src/ui/app_composer.cpp src/ui/app_chat_rail.cpp src/ui/app_reactions.cpp src/ui/app_fit.cpp src/ui/app_files.cpp src/ui/app_remote.cpp src/ui/controls.cpp)
+add_executable(stellar-ide src/ui/main.cpp src/ui/app.cpp src/ui/app_endurance.cpp src/ui/app_compare.cpp src/ui/app_encore.cpp src/ui/app_composer.cpp src/ui/app_chat_rail.cpp src/ui/app_reactions.cpp src/ui/app_fit.cpp src/ui/app_files.cpp src/ui/app_remote.cpp src/ui/app_captain.cpp src/ui/controls.cpp)
 target_link_libraries(stellar-ide PRIVATE stellar_ide_ui)
 # Exported symbols let the watchdog's backtraces name the functions they pass through.
 set_target_properties(stellar-ide PROPERTIES ENABLE_EXPORTS ON)
@@ -148,6 +150,9 @@ target_compile_definitions(stellar-ide-core-tests PRIVATE STELLAR_IDE_UI_DIR="${
     add_executable(stellar-ide-service-tests tests/service_tests.cpp)
     target_link_libraries(stellar-ide-service-tests PRIVATE stellar_ide_core)
     add_test(NAME stellar-ide-service-tests COMMAND stellar-ide-service-tests)
+    add_executable(stellar-ide-captain-tests tests/captain_tests.cpp)
+    target_link_libraries(stellar-ide-captain-tests PRIVATE stellar_ide_core)
+    add_test(NAME stellar-ide-captain-tests COMMAND stellar-ide-captain-tests)
     add_executable(stellar-ide-turns-tests tests/turns_tests.cpp)
     target_link_libraries(stellar-ide-turns-tests PRIVATE stellar_ide_core)
     add_test(NAME stellar-ide-turns-tests COMMAND stellar-ide-turns-tests)

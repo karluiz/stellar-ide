@@ -11,6 +11,7 @@
     <Shortcut Keys="Ctrl+Shift+P" Action="palette.commands"/>
     <Shortcut Keys="Ctrl+Shift+O" Action="palette.files"/>
     <Shortcut Keys="Ctrl+Shift+F" Action="palette.search"/>
+    <Shortcut Keys="Ctrl+J" Action="captain.open"/>
     <Shortcut Keys="Ctrl+L" Action="composer.focus"/>
     <Shortcut Keys="Ctrl+R" Action="recall.open"/>
     <Shortcut Keys="Ctrl+Shift+E" Action="run.setup.toggle"/>
@@ -61,6 +62,11 @@
             <Button Name="mission.header.return" Text="Return to workspace" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="mission.return" Slot.HAlign="Right" Visibility="Collapsed"/>
             <Button Name="run.retry" Text="Retry" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="run.retry" Slot.HAlign="Right" Visibility="Collapsed" Appear="Fade"/>
             <Button Name="run.stop" Text="Stop" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="run.stop" Slot.HAlign="Right" Visibility="Collapsed" Appear="Fade"/>
+            <!-- The Captain (src/ui/app_captain.cpp): its compass is at rest, or says that it calls. -->
+            <Overlay Width="32" Height="28" Slot.HAlign="Right">
+                <Button Name="captain.button" Text="" Width="32" Height="28" Style="Flat" Class="header-action" OnClicked="captain.open" Tooltip="Ask the Captain about this workspace (Ctrl+J)" AccessibleName="Captain"/>
+                <Custom Name="captain.mark" Width="20" Height="20" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+            </Overlay>
             <Button Name="encore.toggle" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="encore.toggle" Tooltip="Show up to four chats side by side (Ctrl+Alt+E)" AccessibleName="Endurance" Slot.HAlign="Right">
                 <HBox Spacing="8" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center">
                     <Image Source="icons/encore.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
@@ -828,6 +834,112 @@
                                         </HBox>
                                     </VBox>
                                 </Border>
+                                <!-- The Captain (src/ui/app_captain.cpp): who answers for it, what it reads, when it speaks first. -->
+                                <Border Name="settings.captain" Class="section-header" Padding="16" BorderWidth="0" CornerRadius="14">
+                                    <VBox Spacing="16">
+                                        <HBox Spacing="12">
+                                            <Custom Name="settings.captain.mark" Width="30" Height="30" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                            <VBox Slot.Fill="1" Spacing="4">
+                                                <Label Text="Captain" Class="title" TextSize="14"/>
+                                                <Label Text="One voice that knows every chat, change and decision here. The briefing and search need no model; questions do." Class="muted" TextSize="12" Wrap="true"/>
+                                            </VBox>
+                                            <HBox Name="settings.captain.keys" Slot.VAlign="Center"/>
+                                        </HBox>
+                                        <HBox Spacing="16">
+                                            <VBox Slot.Fill="1" Spacing="4">
+                                                <Label Text="Harness"/>
+                                                <Label Name="captain.set.harness.note" Text="Who answers when you ask. Changing it changes nothing in your chats." Class="muted" TextSize="12" Wrap="true"/>
+                                            </VBox>
+                                            <ComboBox Name="captain.set.harness" Items="Same as new chats|Claude Code|Kimi Code|GitHub Copilot" Selected="0" Width="200" OnChanged="captain.set" AccessibleName="Captain's harness" Slot.VAlign="Center"/>
+                                        </HBox>
+                                        <HBox Spacing="16">
+                                            <VBox Slot.Fill="1" Spacing="4">
+                                                <Label Text="Model"/>
+                                                <Label Text="A quick one is enough to find things; a strong one plans better orders." Class="muted" TextSize="12" Wrap="true"/>
+                                            </VBox>
+                                            <ComboBox Name="captain.set.model" Items="Default model" Selected="0" Width="200" OnChanged="captain.set" AccessibleName="Captain's model" Slot.VAlign="Center"/>
+                                        </HBox>
+                                        <HBox Spacing="16">
+                                            <VBox Slot.Fill="1" Spacing="4">
+                                                <Label Text="Effort"/>
+                                                <Label Text="How long it thinks before it answers." Class="muted" TextSize="12" Wrap="true"/>
+                                            </VBox>
+                                            <ComboBox Name="captain.set.effort" Items="Default effort" Selected="0" Width="200" OnChanged="captain.set" AccessibleName="Captain's effort" Slot.VAlign="Center"/>
+                                        </HBox>
+                                        <Label Text="It may read" Class="section" Slot.Padding="0,8,0,0"/>
+                                        <HBox Spacing="16">
+                                            <VBox Slot.Fill="1" Spacing="4">
+                                                <Label Text="Chats and missions"/>
+                                                <Label Text="What was asked, what was answered, and the summary each run ends with." Class="muted" TextSize="12" Wrap="true"/>
+                                            </VBox>
+                                            <Checkbox Name="captain.set.chats" Text="Enabled" Style="Switch" Checked="true" OnChanged="captain.set" AccessibleName="Chats and missions" Slot.VAlign="Center"/>
+                                        </HBox>
+                                        <HBox Spacing="16">
+                                            <VBox Slot.Fill="1" Spacing="4">
+                                                <Label Text="Changes and checks"/>
+                                                <Label Text="Diffs, builds and test results." Class="muted" TextSize="12" Wrap="true"/>
+                                            </VBox>
+                                            <Checkbox Name="captain.set.changes" Text="Enabled" Style="Switch" Checked="true" OnChanged="captain.set" AccessibleName="Changes and checks" Slot.VAlign="Center"/>
+                                        </HBox>
+                                        <HBox Spacing="16">
+                                            <VBox Slot.Fill="1" Spacing="4">
+                                                <Label Text="Knowledge and notes"/>
+                                                <Label Text="The decisions and facts you accepted, and the wiki." Class="muted" TextSize="12" Wrap="true"/>
+                                            </VBox>
+                                            <Checkbox Name="captain.set.knowledge" Text="Enabled" Style="Switch" Checked="true" OnChanged="captain.set" AccessibleName="Knowledge and notes" Slot.VAlign="Center"/>
+                                        </HBox>
+                                        <HBox Spacing="16">
+                                            <VBox Slot.Fill="1" Spacing="4">
+                                                <Label Text="Archived chats"/>
+                                                <Label Text="In its answers, in search and in the log." Class="muted" TextSize="12" Wrap="true"/>
+                                            </VBox>
+                                            <Checkbox Name="captain.set.archived" Text="Enabled" Style="Switch" OnChanged="captain.set" AccessibleName="Archived chats" Slot.VAlign="Center"/>
+                                        </HBox>
+                                        <HBox Spacing="16">
+                                            <VBox Slot.Fill="1" Spacing="4">
+                                                <Label Text="My other open workspaces"/>
+                                                <Label Text="Search and answers then cover every tab, and say which one each thing came from." Class="muted" TextSize="12" Wrap="true"/>
+                                            </VBox>
+                                            <Checkbox Name="captain.set.workspaces" Text="Enabled" Style="Switch" OnChanged="captain.set" AccessibleName="My other open workspaces" Slot.VAlign="Center"/>
+                                        </HBox>
+                                        <Label Text="It may speak first" Class="section" Slot.Padding="0,8,0,0"/>
+                                        <HBox Spacing="16">
+                                            <VBox Slot.Fill="1" Spacing="4">
+                                                <Label Text="When a chat needs a decision"/>
+                                                <Label Text="Once, under its compass in the header." Class="muted" TextSize="12" Wrap="true"/>
+                                            </VBox>
+                                            <Checkbox Name="captain.set.on_question" Text="Enabled" Style="Switch" Checked="true" OnChanged="captain.set" AccessibleName="When a chat needs a decision" Slot.VAlign="Center"/>
+                                        </HBox>
+                                        <HBox Spacing="16">
+                                            <VBox Slot.Fill="1" Spacing="4">
+                                                <Label Text="When a run or its checks fail"/>
+                                                <Label Text="Only for chats that are not on screen." Class="muted" TextSize="12" Wrap="true"/>
+                                            </VBox>
+                                            <Checkbox Name="captain.set.on_failure" Text="Enabled" Style="Switch" Checked="true" OnChanged="captain.set" AccessibleName="When a run or its checks fail" Slot.VAlign="Center"/>
+                                        </HBox>
+                                        <HBox Spacing="16">
+                                            <VBox Slot.Fill="1" Spacing="4">
+                                                <Label Text="When two chats change the same file"/>
+                                                <Label Text="While both still work, so one can be paused." Class="muted" TextSize="12" Wrap="true"/>
+                                            </VBox>
+                                            <Checkbox Name="captain.set.on_collision" Text="Enabled" Style="Switch" Checked="true" OnChanged="captain.set" AccessibleName="When two chats change the same file" Slot.VAlign="Center"/>
+                                        </HBox>
+                                        <HBox Spacing="16">
+                                            <VBox Slot.Fill="1" Spacing="4">
+                                                <Label Text="When I come back"/>
+                                                <Label Text="A briefing after two hours away, if something landed." Class="muted" TextSize="12" Wrap="true"/>
+                                            </VBox>
+                                            <Checkbox Name="captain.set.on_return" Text="Enabled" Style="Switch" Checked="true" OnChanged="captain.set" AccessibleName="When I come back" Slot.VAlign="Center"/>
+                                        </HBox>
+                                        <HBox Spacing="16">
+                                            <VBox Slot.Fill="1" Spacing="4">
+                                                <Label Text="With a sound"/>
+                                                <Label Text="A soft bell, only while Stellar is behind other windows." Class="muted" TextSize="12" Wrap="true"/>
+                                            </VBox>
+                                            <Checkbox Name="captain.set.sound" Text="Enabled" Style="Switch" OnChanged="captain.set" AccessibleName="With a sound" Slot.VAlign="Center"/>
+                                        </HBox>
+                                    </VBox>
+                                </Border>
                                 <!-- Remote servers (app_remote.cpp): this computer's share and the servers paired with it. -->
                                 <Border Class="section-header" Padding="16" BorderWidth="0" CornerRadius="14">
                                     <VBox Spacing="16">
@@ -872,7 +984,7 @@
                                     <VBox Spacing="12">
                                         <Label Text="Custom shortcuts" Class="section"/>
                                         <Label Name="shortcut.rebind.hint" Text="Select an action, then Rebind. Ctrl, Alt, or Super is required." Class="muted" TextSize="12" Wrap="true"/>
-                                        <ComboBox Name="shortcut.action" Width="330" Slot.HAlign="Left" Items="Send to lead|Save active editor|New chat|Create agent|Create wiki note|Review knowledge|Review code|Accept proposal|Wiki preview|Command palette|Open workspace file|Search workspace content|Focus composer|Recall saved prompts|Open run setup|Open Knowledge|Open Memory Universe|Open theme gallery|Show or fold Files|Show or fold Panels|Open Settings|Open another workspace|Close workspace tab|Next workspace tab|Previous workspace tab|Show or leave Endurance|Rename the Endurance group|Open Remote|Focus Endurance place 1|Focus Endurance place 2|Focus Endurance place 3|Focus Endurance place 4" Selected="0" OnChanged="shortcut.changed" AccessibleName="Shortcut action"/>
+                                        <ComboBox Name="shortcut.action" Width="330" Slot.HAlign="Left" Items="Send to lead|Save active editor|New chat|Create agent|Create wiki note|Review knowledge|Review code|Accept proposal|Wiki preview|Command palette|Open workspace file|Search workspace content|Focus composer|Recall saved prompts|Open run setup|Open Knowledge|Open Memory Universe|Open theme gallery|Show or fold Files|Show or fold Panels|Open Settings|Open another workspace|Close workspace tab|Next workspace tab|Previous workspace tab|Show or leave Endurance|Rename the Endurance group|Open Remote|Focus Endurance place 1|Focus Endurance place 2|Focus Endurance place 3|Focus Endurance place 4|Ask the Captain" Selected="0" OnChanged="shortcut.changed" AccessibleName="Shortcut action"/>
                                         <HBox Width="330" Slot.HAlign="Left" Spacing="8">
                                             <!-- The shortcut as keycaps (controls::keycaps); the label says what is happening while one is pressed. -->
                                             <HBox Name="shortcut.current.keys" Slot.Fill="1" Slot.VAlign="Center"/>
@@ -893,6 +1005,7 @@
                                         <HBox><Label Text="Left, Right" Class="data" Font="monospace" MinWidth="132"/><Label Text="Change the tab when a row of tabs has the focus" Slot.Fill="1"/></HBox>
                                         <HBox><Label Text="Page Down, Page Up" Class="data" Font="monospace" MinWidth="132"/><Label Text="Select the next or previous mission step, planet, or canvas element" Slot.Fill="1"/></HBox>
                                         <HBox><Label Text="Ctrl+Enter" Class="data" Font="monospace" MinWidth="132"/><Label Text="Send to lead" Slot.Fill="1"/></HBox>
+                                        <HBox><Label Text="Ctrl+J" Class="data" Font="monospace" MinWidth="132"/><Label Text="Ask the Captain, or look for anything" Slot.Fill="1"/></HBox>
                                         <HBox><Label Text="Ctrl+L" Class="data" Font="monospace" MinWidth="132"/><Label Text="Focus the lead composer, mentioning the code selected in Files" Slot.Fill="1"/></HBox>
                                         <HBox><Label Text="Ctrl+R" Class="data" Font="monospace" MinWidth="132"/><Label Text="Recall saved prompts" Slot.Fill="1"/></HBox>
                                         <HBox><Label Text="Ctrl+Shift+E" Class="data" Font="monospace" MinWidth="132"/><Label Text="Open run setup" Slot.Fill="1"/></HBox>
@@ -2036,6 +2149,47 @@
                 <VBox Name="palette.command.rows" Slot.HAlign="Fill"/>
             </ScrollBox>
             <Label Name="palette.status" Class="muted" TextSize="12" Wrap="true"/>
+        </VBox>
+    </Border>
+    <!-- The Captain: one field over everything the workspace holds. Its body is built in app_captain.cpp. -->
+    <Custom Name="captain.scrim" AccessibleHidden="true" Visibility="Collapsed" Appear="Fade"/>
+    <Border Name="captain.panel" Class="activity" Width="880" Padding="0" BorderWidth="1" CornerRadius="18" Shadow="40,0,16"
+            Slot.HAlign="Center" Slot.VAlign="Top" Slot.Padding="12,84,12,12" Visibility="Collapsed" Appear="FlyDown" AccessibleName="Captain">
+        <VBox Spacing="0">
+            <HBox Spacing="14" Height="68" Slot.Padding="20,0,18,0">
+                <Custom Name="captain.emblem" Width="38" Height="38" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                <Overlay Slot.Fill="1" Slot.VAlign="Center">
+                    <TextInput Name="captain.ask" Class="captain-ask" Height="44" AccessibleName="Ask the Captain, or look for anything"/>
+                    <Label Name="captain.placeholder" Text="Ask the Captain, or look for anything" TextSize="20" Class="muted" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Left" Slot.VAlign="Center"/>
+                </Overlay>
+                <HBox Name="captain.escape" Slot.VAlign="Center"/>
+            </HBox>
+            <Separator AccessibleHidden="true"/>
+            <ScrollBox Name="captain.scroll" Height="240">
+                <VBox Name="captain.body" Spacing="20" Slot.Padding="22,22,22,22" Slot.HAlign="Fill"/>
+            </ScrollBox>
+            <Separator AccessibleHidden="true"/>
+            <HBox Name="captain.foot" Height="42" Spacing="16" Slot.Padding="22,0,22,0"/>
+        </VBox>
+    </Border>
+    <!-- What the Captain says first: one card under its compass, for what cannot wait. -->
+    <Border Name="captain.hail" Class="activity" Width="400" Padding="16" BorderWidth="1" CornerRadius="16" Shadow="28,0,10"
+            Slot.HAlign="Right" Slot.VAlign="Top" Slot.Padding="12,56,16,12" Visibility="Collapsed" Appear="FlyDown" AccessibleName="Message from the Captain">
+        <VBox Spacing="10">
+            <HBox Spacing="10">
+                <Custom Name="captain.hail.mark" Width="24" Height="24" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                <Label Text="Captain" Class="muted" TextSize="12" Slot.Fill="1" Slot.VAlign="Center"/>
+                <Overlay Width="26" Height="26" Slot.VAlign="Center">
+                    <Button Text="" Style="Flat" Width="26" Height="26" OnClicked="captain.hail.dismiss" Tooltip="Dismiss" AccessibleName="Dismiss"/>
+                    <Image Source="icons/close.png" Width="12" Height="12" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                </Overlay>
+            </HBox>
+            <Label Name="captain.hail.title" TextSize="17" Wrap="true"/>
+            <Label Name="captain.hail.detail" Class="muted" Wrap="true"/>
+            <HBox Spacing="8" Slot.Padding="0,4,0,0">
+                <Button Name="captain.hail.yes" Text="Open" Style="Primary" OnClicked="captain.hail.yes"/>
+                <Button Name="captain.hail.no" Text="Later" OnClicked="captain.hail.no"/>
+            </HBox>
         </VBox>
     </Border>
     <Overlay Name="splash.container" Slot.Fill="1">

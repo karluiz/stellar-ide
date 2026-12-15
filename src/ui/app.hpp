@@ -1,5 +1,7 @@
 #pragma once
 
+#include "captain.hpp"
+#include "captain_mark.hpp"
 #include "chatter.hpp"
 #include "checkpoints.hpp"
 #include "claude.hpp"
@@ -21,6 +23,7 @@
 #include "service.hpp"
 #include "session.hpp"
 #include "compare.hpp"
+#include "controls.hpp"
 #include "splash.hpp"
 #include "theme_gallery.hpp"
 #include "cue_audio.hpp"
@@ -56,6 +59,12 @@ void paint_row_orbit(Rid widget, RPainter* painter, float width, float height); 
 // Where this binary reads its layout, themes and icons: the source tree when it runs from the build
 // folder, its installed copy otherwise.
 std::filesystem::path ui_dir();
+
+// The models and efforts each harness offers, and how they read in a list.
+std::vector<std::string> harness_models(Harness harness);
+std::vector<std::string> harness_model_labels(Harness harness);
+std::vector<std::string> harness_efforts(Harness harness);
+std::vector<std::string> harness_effort_labels(Harness harness);
 
 // The lead's instruction for the reaction line (app_reactions.cpp).
 std::string reaction_prompt();
@@ -1257,6 +1266,88 @@ private:
     float scene_lean_x_ = 0.0f, scene_lean_y_ = 0.0f, scene_mouse_x_ = 0.0f, scene_mouse_y_ = 0.0f;
     bool scene_painted_ = false;
     std::chrono::steady_clock::time_point scene_tick_{}, scene_awake_ = std::chrono::steady_clock::now();
+    // The Captain (app_captain.cpp): the briefing, search, answers, orders and the log, in one panel.
+    enum class CaptainView { Brief, Find, Answer, Log };
+    struct CaptainTurn {
+        std::string question;
+        std::string text;                      // what the model wrote so far
+        std::vector<CaptainRecord> sources;    // what it was given, numbered from 1
+        CaptainReply reply;
+        std::string doing;                     // "Reading src/app.cpp", while it has not answered
+        std::string error;
+        bool finished = false;
+    };
+    struct CaptainHail {
+        std::string key, title, detail, yes, no;
+        std::function<void()> accept, refuse;
+        bool failed = false;
+    };
+    void setup_captain();
+    void open_captain();
+    void close_captain();
+    bool captain_open() const;
+    bool captain_action(Rid sender, const std::string& name);
+    void captain_workspace_changed();
+    void restyle_captain();
+    void refresh_captain_settings();
+    void change_captain_settings(Rid sender);
+    void pump_captain();
+    void read_captain_library();
+    void apply_captain_live();
+    void captain_changed();
+    void captain_go(CaptainView view);
+    void render_captain();
+    void render_captain_brief(Rid body);
+    void render_captain_find(Rid body);
+    void render_captain_answer(Rid body);
+    void render_captain_orders(Rid body, CaptainPlan& plan, bool launched);
+    void render_captain_log(Rid body);
+    void render_captain_foot();
+    void update_captain_stream();
+    void ask_captain(const std::string& question);
+    void stop_captain();
+    void handle_captain_event(const ClaudeEvent& event);
+    void select_captain_row(int index);
+    void open_captain_record(const CaptainRecord& record);
+    void open_captain_chat(const std::filesystem::path& workspace, const std::string& thread);
+    void launch_captain_plan(size_t count);
+    bool start_captain_order(size_t index);
+    void advance_captain_plan();
+    std::string captain_order_state(const std::string& thread) const;
+    void captain_hail(CaptainHail hail);
+    void show_captain_hail();
+    void end_captain_hail(int choice);          // 1 yes, 0 no, -1 dismissed
+    void watch_for_hails();
+    void pause_for(const std::string& thread, const std::string& until, const std::string& file);
+    std::string captain_doing(const std::vector<ClaudeEvent>& events) const;
+    Harness captain_harness() const;
+    CaptainCrew captain_crew() const;
+    CaptainMood captain_mood() const;
+    Rid captain_button(const char* text, controls::Button kind, std::function<void()> run, const char* tooltip = nullptr);
+    Rid captain_row(Rid parent, std::function<void()> run, const std::string& name);
+    std::uintptr_t captain_callback(std::function<void()> run);
+    CaptainStore captain_store_;
+    CaptainLibrary captain_library_;
+    std::future<CaptainLibrary> captain_reading_;
+    bool captain_read_once_ = false, captain_dirty_ = false;
+    CaptainView captain_view_ = CaptainView::Brief;
+    std::vector<CaptainTurn> captain_turns_;
+    size_t captain_turn_ = 0;                  // the one shown
+    std::unique_ptr<HostedRun> captain_process_;
+    std::vector<std::function<void()>> captain_callbacks_;
+    struct CaptainRow { Rid row = R_INVALID_ID; std::function<void()> run; bool line = true; };   // line: a list row, not a button
+    std::vector<CaptainRow> captain_rows_;
+    std::vector<std::string> captain_editing_;  // orders whose instructions are unfolded, by title
+    int captain_selected_ = -1;
+    Rid captain_head_ = R_INVALID_ID, captain_text_ = R_INVALID_ID, captain_doing_ = R_INVALID_ID;
+    float captain_height_ = 240.0f;
+    std::int64_t captain_log_end_ = 0;         // a moment of the last day the log shows; 0: today
+    std::int64_t captain_visit_ = 0;           // last_seen when the panel opened: what "since" means
+    std::chrono::steady_clock::time_point captain_typed_{}, captain_tick_{}, captain_started_{}, captain_active_ = std::chrono::steady_clock::now();
+    std::int64_t captain_left_ = 0;            // when the person was last there
+    std::vector<CaptainHail> captain_hails_;   // the first is on screen
+    std::set<std::string> captain_hailed_;
+    std::string captain_live_signature_;
     // Where the code came from (app_origin.cpp): marks in the editor's margin, dots in the tree.
     void find_code_origins();
     void refresh_tree_dots();

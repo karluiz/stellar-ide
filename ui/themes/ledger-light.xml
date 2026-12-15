@@ -13,6 +13,8 @@
          action of a view, Flat only toolbars and icons. "danger" marks destructive actions with the Danger colour. -->
     <!-- The Files tree sits directly on the workspace surface, with compact rows like a code editor explorer. -->
     <Style Widget="TreeView" Class="file-tree" Input="#F7F5ED00" Border="#00000000" ControlBorder="#00000000" Focus="#00000000" RowHeight="26" Indent="14"/>
+    <!-- The Captain's field has no frame of its own: the panel is its frame. -->
+    <Style Widget="TextInput" Class="captain-ask" Input="#00000000" Border="#00000000" Focus="#00000000" ControlBorder="#00000000"/>
     <!-- Secondary buttons are a raised fill with no outline; fields keep theirs, which name them as fields. -->
     <Style Widget="Button" CornerRadius="7" PaddingX="12" Control="#E1E4D8" ControlHovered="#D1D8BC" ControlPressed="#C1CCA5" ControlBorder="#00000000"/>
     <Style Widget="Button" Class="danger" Text="#A33B2B"/>

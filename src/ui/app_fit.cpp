@@ -68,7 +68,7 @@ bool App::header_overflows() const {
         const auto box = rect_of(widget);
         if (box.w > 0.0f) left = std::max(left, box.x + box.w);
     }
-    for (const char* name : {"mission.header.review", "mission.header.return", "run.retry", "run.stop", "encore.toggle"}) {
+    for (const char* name : {"mission.header.review", "mission.header.return", "run.retry", "run.stop", "captain.button", "encore.toggle"}) {
         const auto widget = id(name);
         if (!shown(widget)) continue;
         const auto box = rect_of(widget);
