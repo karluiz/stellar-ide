@@ -1995,6 +1995,15 @@ void App::paint_workspace_glue(Rid widget, RPainter* painter, float width, float
         controls::folder_tab(painter, l, r, kTop, height, kRadius, surface);
         Rdraw_pop_clip_rect(painter);
     }
+    // And the page's surface in the part over the page: solid on most themes, clear on glass.
+    float page[4];
+    Rwidget_get_color(id("center.workspace"), R_COLOR_PANEL, &page[0], &page[1], &page[2], &page[3]);
+    if (r + kRadius > side_right && page[3] > 0.0f) {
+        const float from = std::max(0.0f, side_right);
+        Rdraw_push_clip_rect(painter, from, 0.0f, width - from, height);
+        controls::folder_tab(painter, l, r, kTop, height, kRadius, page);
+        Rdraw_pop_clip_rect(painter);
+    }
 
     // The bar's lower line, out from the tab's feet on both sides, and up around the tab.
     Rdraw_rect(painter, 0.0f, height - 1.0f, std::max(0.0f, l - kRadius), 1.0f, 0.0f, line[0], line[1], line[2], line[3]);
