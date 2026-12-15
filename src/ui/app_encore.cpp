@@ -918,7 +918,7 @@ void App::paint_encore_glue(Rid widget, RPainter* painter, float width, float he
     }
     if (!known) {
         Rdraw_rect(painter, 0.0f, 0.0f, width, height + 12.0f, 8.0f, strip[0], strip[1], strip[2], strip[3]);
-        Rdraw_rect(painter, kInset, height - 1.0f, width - 2.0f * kInset, 1.0f, 0.0f, edge[0], edge[1], edge[2], edge[3]);
+        Rdraw_line(painter, kInset, height - 0.5f, (kInset) + width - 2.0f * kInset, height - 0.5f, 1.0f, edge[0], edge[1], edge[2], edge[3]);
         encore_outline();
         Rdraw_pop_clip_rect(painter);
         return;
@@ -928,8 +928,8 @@ void App::paint_encore_glue(Rid widget, RPainter* painter, float width, float he
     // surface showing through, so it is seamless with the chat below on any theme, glass too.
     controls::strip_around_tab(painter, width, height, left, right, kTop, kRadius, 8.0f, strip);
     // The strip's lower edge, broken where the tab opens into the chat.
-    Rdraw_rect(painter, kInset, height - 1.0f, std::max(0.0f, left - kRadius - kInset), 1.0f, 0.0f, edge[0], edge[1], edge[2], edge[3]);
-    Rdraw_rect(painter, right + kRadius, height - 1.0f, std::max(0.0f, width - kInset - right - kRadius), 1.0f, 0.0f, edge[0], edge[1], edge[2], edge[3]);
+    Rdraw_line(painter, kInset, height - 0.5f, (kInset) + std::max(0.0f, left - kRadius - kInset), height - 0.5f, 1.0f, edge[0], edge[1], edge[2], edge[3]);
+    Rdraw_line(painter, right + kRadius, height - 0.5f, (right + kRadius) + std::max(0.0f, width - kInset - right - kRadius), height - 0.5f, 1.0f, edge[0], edge[1], edge[2], edge[3]);
     // A hovered tab rises as the same folder tab, part of the way to the chat's surface, and the
     // edge under it fades as it does.
     float wx, wy, ww, wh;
@@ -946,11 +946,13 @@ void App::paint_encore_glue(Rid widget, RPainter* painter, float width, float he
         blend_over(body, strip, 0.6f * std::min(lift, 1.0f), ghost);
         // It rises from the band's foot: the last few units of the lift raise its top.
         const float sink = (1.0f - std::min(lift, 1.0f)) * 6.0f;
-        Rdraw_push_clip_rect(painter, 0.0f, 0.0f, width, height);
+        // Never over the shown tab or its feet: a ghost beside it stops where they start.
+        const float ghost_from = l < left ? 0.0f : right + kRadius, ghost_to = l < left ? left - kRadius : width;
+        Rdraw_push_clip_rect(painter, ghost_from, 0.0f, std::max(0.0f, ghost_to - ghost_from), height);
         controls::folder_tab(painter, l, r, kTop + sink, height, kRadius, ghost);
         Rdraw_pop_clip_rect(painter);
         const float fade = 1.0f - std::min(lift, 1.0f);
-        if (fade > 0.01f) Rdraw_rect(painter, l - kRadius, height - 1.0f, r - l + 2.0f * kRadius, 1.0f, 0.0f, edge[0], edge[1], edge[2], edge[3] * fade);
+        if (fade > 0.01f) Rdraw_line(painter, l - kRadius, height - 0.5f, (l - kRadius) + r - l + 2.0f * kRadius, height - 0.5f, 1.0f, edge[0], edge[1], edge[2], edge[3] * fade);
     }
     // The tab: rounded above, flaring into the chat below.
     controls::folder_tab_edge(painter, left, right, kTop + 0.5f, height - 0.5f, kRadius, 1.0f, edge);
@@ -1970,7 +1972,7 @@ void App::paint_workspace_glue(Rid widget, RPainter* painter, float width, float
     }
     if (!known) {
         Rdraw_rect(painter, 0.0f, 0.0f, width, height, 0.0f, fill[0], fill[1], fill[2], fill[3]);
-        Rdraw_rect(painter, 0.0f, height - 1.0f, width, 1.0f, 0.0f, line[0], line[1], line[2], line[3]);
+        Rdraw_line(painter, 0.0f, height - 0.5f, (0.0f) + width, height - 0.5f, 1.0f, line[0], line[1], line[2], line[3]);
         return;
     }
     // Whole units, so the hole's straight sides meet the pieces around it without a seam.
@@ -2006,8 +2008,8 @@ void App::paint_workspace_glue(Rid widget, RPainter* painter, float width, float
     }
 
     // The bar's lower line, out from the tab's feet on both sides, and up around the tab.
-    Rdraw_rect(painter, 0.0f, height - 1.0f, std::max(0.0f, l - kRadius), 1.0f, 0.0f, line[0], line[1], line[2], line[3]);
-    Rdraw_rect(painter, r + kRadius, height - 1.0f, std::max(0.0f, width - r - kRadius), 1.0f, 0.0f, line[0], line[1], line[2], line[3]);
+    Rdraw_line(painter, 0.0f, height - 0.5f, (0.0f) + std::max(0.0f, l - kRadius), height - 0.5f, 1.0f, line[0], line[1], line[2], line[3]);
+    Rdraw_line(painter, r + kRadius, height - 0.5f, (r + kRadius) + std::max(0.0f, width - r - kRadius), height - 0.5f, 1.0f, line[0], line[1], line[2], line[3]);
 
     // Hovered tabs rise from the ground as faint folder tabs, short of the line.
     float body[4];
@@ -2021,7 +2023,10 @@ void App::paint_workspace_glue(Rid widget, RPainter* painter, float width, float
         Rwidget_get_rect(cell, &cx, &cy, &cw, &ch);
         float ghost[4];
         blend_over(body, fill, 0.55f * lift, ghost);
-        Rdraw_push_clip_rect(painter, 0.0f, 0.0f, width, height - 1.0f);
+        // Never over the active tab or its feet: a ghost beside it stops where they start.
+        const bool before = cx - wx < l;
+        const float ghost_from = before ? 0.0f : r + kRadius, ghost_to = before ? l - kRadius : width;
+        Rdraw_push_clip_rect(painter, ghost_from, 0.0f, std::max(0.0f, ghost_to - ghost_from), height - 1.0f);
         controls::folder_tab(painter, cx - wx, cx - wx + cw, kTop + (1.0f - lift) * 6.0f, height - 1.0f, kRadius, ghost);
         Rdraw_pop_clip_rect(painter);
     }

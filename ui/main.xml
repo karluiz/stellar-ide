@@ -42,7 +42,7 @@
             <!-- The active workspace is a folder tab opening into the window below (App::paint_workspace_glue). -->
             <!-- In a HeaderBar a non-Fill alignment gets the bar's full height, clamped: the stage spans it. -->
             <Overlay Name="workspace.stage" Height="400" Slot.VAlign="Top">
-                <HBox Name="workspace.tabs" Spacing="4" Slot.VAlign="Bottom"/>
+                <HBox Name="workspace.tabs" Spacing="10" Slot.VAlign="Bottom"/>
             </Overlay>
             <Overlay Width="32" Height="28" Slot.VAlign="Center">
                 <Button Name="workspace.add" Text="" Width="32" Height="28" Style="Flat" Class="header-action" OnClicked="workspace.menu" Tooltip="Open another workspace (Ctrl+T)" AccessibleName="Open another workspace"/>
