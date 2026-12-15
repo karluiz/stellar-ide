@@ -57,6 +57,7 @@ std::string reaction_prompt();
 
 class App {
 public:
+    void edit_agent_at(int line);  // the agent card's click: Source, caret on that line
     App(std::filesystem::path workspace, bool demo);
     ~App();
 
@@ -450,6 +451,11 @@ private:
     void update_agent_save_state();
     void refresh_agents_header();
     int agent_save_state_ = -1;
+    // The agent as a crew card (src/ui/agent_card.cpp) or as its Markdown source.
+    bool agent_card_ = true;
+    std::string agent_card_text_;  // the source the card was built from
+    void set_agent_card(bool card);
+    void refresh_agent_card(bool force = false);
     bool agent_saved_flash_ = false;
     bool agent_saved_automatic_ = false;
     std::chrono::steady_clock::time_point agent_saved_until_{};

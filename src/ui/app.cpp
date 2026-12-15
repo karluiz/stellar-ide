@@ -483,7 +483,7 @@ bool App::create() {
         "agent.blank", "agent.skills.open", "catalog.search", "skills.filter.catalog", "skills.filter.workspace", "skills.filter.attached", "catalog.agent.add", "catalog.skill.install", "catalog.skill.attach",
         "palette.commands", "palette.files", "palette.search", "palette.changed", "palette.open", "palette.close",
         "recall.open", "recall.close", "recall.changed", "recall.use", "recall.pin", "recall.erase",
-        "knowledge.search", "knowledge.search.clear", "knowledge.open", "knowledge.open_tab", "navigation.search", "code.save", "code.mode.edit", "code.mode.preview", "sidebar.left", "sidebar.right",
+        "knowledge.search", "knowledge.search.clear", "knowledge.open", "knowledge.open_tab", "navigation.search", "code.save", "code.mode.edit", "code.mode.preview", "agent.mode.card", "agent.mode.source", "sidebar.left", "sidebar.right",
         "files.column.toggle", "agents.column.toggle", "tesseract.prompt.hide", "tesseract.prompt.show", "nav.chat", "nav.canvas", "nav.workflows", "nav.compare", "nav.files", "nav.agents", "nav.review", "review.start_build", "nav.knowledge", "nav.worktrees", "nav.settings", "activity.open", "alerts.view", "context.close",
         "compare.start", "compare.stop", "compare.discard", "compare.history", "compare.a.keep", "compare.b.keep", "compare.a.review", "compare.b.review", "compare.git.init",
         "mission.create", "mission.review", "mission.apply", "mission.apply_hunk", "mission.discard", "mission.return", "mission.enter", "mission.review.active", "mission.open", "mission.git.init",
@@ -9134,6 +9134,7 @@ void App::open_agent(int index) {
     agent_autosave_pending_ = false;
     loading_agent_ = false;
     refresh_catalog_lists();
+    refresh_agent_card();
 }
 
 bool App::save_agent(bool automatic) {
@@ -9275,6 +9276,7 @@ void App::update_agent_skills() {
         for (size_t index = 0; index < names.size(); ++index) text += (index ? ", " : "") + names[index];
     }
     Rlabel_set_text(id("agent.skills"), text.c_str());
+    refresh_agent_card();
 }
 
 void App::open_agent_marketplace() {
@@ -10924,6 +10926,8 @@ void App::action(Rid sender, const char* action_name, void* user) {
         Rwidget_focus(app.id("graph"));
     }
     else if (name == "code.save") app.save_code_file();
+    else if (name == "agent.mode.card") app.set_agent_card(true);
+    else if (name == "agent.mode.source") app.set_agent_card(false);
     else if (name == "code.mode.edit") app.set_code_preview(false);
     else if (name == "code.mode.preview") app.set_code_preview(true);
     else if (name == "file.save") {

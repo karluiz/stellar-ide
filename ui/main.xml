@@ -570,13 +570,20 @@
                             <TabView Name="agents.views" Class="tabs" Slot.Fill="1" Slot.Padding="16,0,16,0">
                                 <VBox Slot.Title="Definition">
                                     <HBox Spacing="8" Slot.Padding="0,12,0,0">
-                                        <Label Name="agent.skills" Text="No skills attached" Class="muted" TextSize="12" Wrap="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                                        <HBox Name="agent.mode" Spacing="2" Slot.VAlign="Center">
+                                            <Button Name="agent.mode.card" Text="Card" Style="Flat" OnClicked="agent.mode.card" Tooltip="The agent as its crew sees it"/>
+                                            <Button Name="agent.mode.source" Text="Source" Style="Flat" OnClicked="agent.mode.source" Tooltip="The definition's Markdown, to edit"/>
+                                        </HBox>
+                                        <Label Name="agent.skills" Text="No skills attached" Class="muted" TextSize="12" Wrap="true" Slot.Fill="1" Slot.VAlign="Center" Slot.Padding="8,0,0,0"/>
                                         <Button Name="agent.docs.toggle" Text="Docs" Style="Flat" Class="header-action" OnClicked="agent.docs.toggle" Tooltip="How an agent definition is written" Slot.VAlign="Center"/>
                                         <Button Text="Attach skills" OnClicked="agent.skills.open" Tooltip="Choose skills for this agent" Slot.VAlign="Center"/>
                                     </HBox>
                                     <HBox Slot.Fill="1" Spacing="16" Slot.Padding="0,8,0,16">
                                         <Overlay Slot.Fill="1">
                                             <TextEditor Name="agent.editor" Slot.Fill="1" Markdown="true" LineNumbers="true" Wrap="true" Completion="true"/>
+                                            <ScrollBox Name="agent.card.scroll" Slot.Fill="1" KeyboardScroll="true" Visibility="Collapsed" AccessibleName="Agent card">
+                                                <VBox Name="agent.card" Spacing="0" MaxWidth="760" Slot.Padding="8,20,20,24"/>
+                                            </ScrollBox>
                                             <Label Name="agent.empty" Text="Select or create an agent definition" Class="muted" TextSize="12" Wrap="true" TextAlign="Center" MaxWidth="480" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                         </Overlay>
                                         <Border Name="agent.docs" Class="activity" Width="360" Padding="16,16,4,16" BorderWidth="1" CornerRadius="14" Visibility="Collapsed" Appear="Fade">

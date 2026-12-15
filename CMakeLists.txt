@@ -90,6 +90,7 @@ add_library(stellar_ide_ui
     src/ui/tesseract.cpp
     src/ui/theme_gallery.cpp
     src/ui/empty_signs.cpp
+    src/ui/agent_card.cpp
     src/ui/watchdog.cpp
 )
 add_dependencies(stellar_ide_ui stellar_ide_planet_shader)
