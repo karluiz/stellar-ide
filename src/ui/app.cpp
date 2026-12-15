@@ -672,6 +672,8 @@ bool App::create() {
     Rtext_input_set_changed_callback(id("remote.search"), [](Rid, const char*, void* user) {
         static_cast<App*>(user)->remote_render_threads();
     }, this);
+    // The search glyph sits over the field's start (main.xml); the text begins after it.
+    Rtext_input_set_leading_inset(id("navigation.search"), 22.0f);
     Rtext_input_set_changed_callback(id("navigation.search"), [](Rid, const char*, void* user) {
         static_cast<App*>(user)->refresh_lists();
     }, this);

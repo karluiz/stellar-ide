@@ -173,7 +173,10 @@
                     <Button Name="notes.new" Text="New" OnClicked="wiki.new" Tooltip="Create a Markdown note (Ctrl+Shift+N)" Visibility="Collapsed"/>
                 </HBox>
                 <HBox Name="navigation.search.row" Slot.Padding="8,0,8,8">
-                    <TextInput Height="32" Metric.PaddingX="8" Name="navigation.search" Placeholder="Search chats…" OnChanged="navigation.search" Tooltip="Filter the current list" Slot.Fill="1"/>
+                    <Overlay Slot.Fill="1">
+                        <TextInput Height="32" Metric.PaddingX="8" Name="navigation.search" Placeholder="Search chats…" OnChanged="navigation.search" Tooltip="Filter the current list"/>
+                        <Image Name="navigation.search.icon" Source="icons/search.png" Width="14" Height="14" TintText="true" Opacity="0.6" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Left" Slot.VAlign="Center" Slot.Padding="12,0,0,0"/>
+                    </Overlay>
                 </HBox>
                 <Switcher Name="left.tabs" Slot.Fill="1">
                     <VBox>
