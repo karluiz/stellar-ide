@@ -792,3 +792,52 @@ bool App::mention_chip_key(Rid editor, const REvent* event) {
 }
 
 } // namespace stellar
+
+namespace stellar {
+
+std::string App::composer_draft_for(const std::string& thread) const {
+    const auto found = composer_drafts_.find(workspace_.root().string() + "\n" + thread);
+    return found == composer_drafts_.end() ? std::string() : found->second;
+}
+
+// Chat's composer is one editor for every chat and workspace tab. What is written in it stays with
+// the chat it was written in: when the chat on screen changes (another chat, a new one, another
+// workspace, another Endurance place) the text is put aside under the old chat and the new chat's
+// own comes back, empty if it had none.
+void App::sync_composer_draft() {
+    // (The knowledge proposal belongs to the chat on screen when it came.)
+    if (!proposal_) proposal_thread_.clear();
+    else if (proposal_thread_.empty()) proposal_thread_ = current_thread_id_;
+    const auto key = workspace_.root().string() + "\n" + current_thread_id_;
+    if (key == composer_draft_key_) return;
+    const auto old = std::exchange(composer_draft_key_, key);
+    if (old.empty()) return;  // the first frame: the composer holds the recovered draft
+    const auto old_root = old.substr(0, old.find('\n'));
+    const auto old_thread = old.substr(old.find('\n') + 1);
+    // A new chat that has just been given its id keeps what is being written in it.
+    if (old_thread.empty() && old_root == workspace_.root().string()) return;
+    const auto composer = id("composer");
+    const std::string text = Rtext_editor_get_text(composer);
+    if (text.find_first_not_of(" \t\r\n") == std::string::npos) composer_drafts_.erase(old);
+    else composer_drafts_[old] = text;
+    // The place the chat left (Endurance) shows it at once.
+    for (const auto& preview : encore_previews_) {
+        if (old_root == workspace_.root().string() && preview.thread == old_thread && Rwidget_is_valid(preview.editor)) {
+            Rtext_editor_set_text(preview.editor, composer_draft_for(old_thread).c_str());
+        }
+    }
+    std::string restored;
+    if (const auto found = composer_drafts_.find(key); found != composer_drafts_.end()) {
+        restored = found->second;
+        composer_drafts_.erase(found);
+    }
+    if (restored == text) return;
+    Rtext_editor_set_text(composer, restored.c_str());
+    const int last = std::max(0, Rtext_editor_get_line_count(composer) - 1);
+    const char* line = Rtext_editor_get_line(composer, last);
+    Rtext_editor_set_cursor(composer, last, line ? static_cast<int>(std::strlen(line)) : 0);
+    mention_text_length_[composer] = restored.size();
+    composer_changed();
+}
+
+} // namespace stellar

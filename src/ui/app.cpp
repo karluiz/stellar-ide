@@ -5053,7 +5053,8 @@ void App::update_run_close_actions() {
         Rwidget_set_visibility(run_close_changes_, show_changes ? R_VISIBLE : R_COLLAPSED);
     }
     if (Rwidget_is_valid(run_close_knowledge_)) {
-        Rwidget_set_visibility(run_close_knowledge_, proposal_ ? R_VISIBLE : R_COLLAPSED);
+        // Under the chat whose run proposed it, not under whichever chat is on screen.
+        Rwidget_set_visibility(run_close_knowledge_, proposal_ && proposal_thread_ == current_thread_id_ ? R_VISIBLE : R_COLLAPSED);
     }
 }
 
@@ -7007,6 +7008,7 @@ void App::pump() {
     sync_accessibility();
     pump_file_tree();
     pump_file_actions();
+    sync_composer_draft();
     pump_code_image();
     clamp_side_panes();
     if (Rwidget_is_valid(copied_image_) && std::chrono::steady_clock::now() >= copied_until_) {
@@ -7387,7 +7389,9 @@ void App::update_reading_column() {
     Rwidget_get_rect(id("transcript.scroll"), &x, &y, &width, &height);
     if (height > 0.0f && height != reading_pane_height_) {
         reading_pane_height_ = height;
-        Rwidget_set_min_size(id("transcript.row"), -1.0f, std::max(0.0f, height - 36.0f));
+        // Exactly the room: the row's 24 above and 24 below come on top of this (more left the chat
+        // scrolled by 12 even when short, so it sat higher than an Endurance place showing it).
+        Rwidget_set_min_size(id("transcript.row"), -1.0f, std::max(0.0f, height - 48.0f));
     }
     if (width > 0.0f && width != reading_pane_width_) {
         reading_pane_width_ = width;

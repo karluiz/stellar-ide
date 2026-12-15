@@ -928,6 +928,14 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
         }
         apply_message_style(card, user);
         if (user && !message.reaction.empty()) make_reaction_badge(host, message.reaction, thread_agent(thread), false);
+        if (user) {
+            // The room of the live chat's row of actions under your message (add_user_message_footer):
+            // 28 tall, pulled 12 up. Without it the text moves when the place goes live.
+            const auto room = Rwidget_add_child(list, Rwidget_create(R_WIDGET_SPACER));
+            Rwidget_set_size(room, 28.0f, 28.0f);
+            Rslot_set_padding(room, 0, -12, 0, 0);
+            Rwidget_set_hit_testable(room, R_FALSE);
+        }
         previous_role = user ? std::string() : message.role;
         if (!user) preview.answer = body;
     }
@@ -977,8 +985,12 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
     Rpanel_set_spacing(lines, 4);
     const auto editor = Rwidget_add_child(lines, Rwidget_create(R_WIDGET_TEXT_EDITOR));
     Rwidget_set_class(editor, "composer-input");
-    Rwidget_set_size(editor, -1.0f, 40.0f);
+    // As tall as the live composer's editor (44 at rest), so a place does not move when it goes live.
+    Rwidget_set_size(editor, -1.0f, 44.0f);
     Rtext_editor_set_read_only(editor, R_TRUE);
+    // A place shows what was being written in its chat when the focus left it.
+    if (const auto draft = composer_draft_for(thread); !draft.empty()) Rtext_editor_set_text(editor, draft.c_str());
+    preview.editor = editor;
     Rtext_editor_set_placeholder(editor, run && !run->finished && thread != current_thread_id_
         ? "Write a follow-up · Enter queues it until this run finishes"
         : harness == Harness::KimiCode ? "Describe a task · @ files · / skills · paste an image" : "Describe a task · @ files · paste an image");

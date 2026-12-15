@@ -111,6 +111,12 @@ public:
     void refresh_mention_chips(Rid editor);
     bool mention_chip_key(Rid editor, const REvent* event);
     bool mention_chips_busy_ = false;
+    // What is being written belongs to its chat, in its workspace (app_files.cpp).
+    void sync_composer_draft();
+    std::string composer_draft_for(const std::string& thread) const;
+    std::string composer_draft_key_;
+    std::string proposal_thread_;               // the chat on screen when the knowledge proposal came
+    std::map<std::string, std::string> composer_drafts_;
     std::map<Rid, size_t> mention_text_length_;
     // The Files view shows text, Markdown and SVG (with Edit | Preview) or a picture (app_files.cpp).
     enum class CodeKind { Text, Markdown, Svg, Image };
@@ -515,6 +521,7 @@ private:
         Rid replaces = R_INVALID_ID;   // the old drawing of this place, removed once this one sits right
         Rid row = R_INVALID_ID;
         Rid composer_row = R_INVALID_ID;
+        Rid editor = R_INVALID_ID;   // its composer's text: the draft of its chat
         Rid setup = R_INVALID_ID;   // its run setup chip's words, kept in step by refresh_run_setup_summary
         Harness harness = Harness::ClaudeCode;
         std::string thread;
