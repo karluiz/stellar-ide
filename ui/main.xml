@@ -89,7 +89,7 @@
         </Overlay>
 
         <Splitter Name="workspace.splitter" Slot.Fill="1" MinPaneSize="300">
-            <VBox Name="left.sidebar" Class="surface" Slot.Fill="0.21" MinWidth="240" MaxWidth="310" Appear="SlideRight">
+            <VBox Name="left.sidebar" Class="surface" Slot.Fill="0.21" MinWidth="240" MaxWidth="340" Appear="SlideRight">
                 <VBox Slot.Padding="8,12,8,4" Spacing="2">
                     <Label Text="Work" Class="section" Slot.Padding="8,0,8,4"/>
                     <Button Class="instant-hover" Name="nav.chat" Height="32" Metric.PaddingX="8" OnClicked="nav.chat" Tooltip="Chat with your lead agent">

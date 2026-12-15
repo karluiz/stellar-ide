@@ -3971,9 +3971,9 @@ void App::apply_profile() {
     const float logical_width = window_scale > 0.0f ? framebuffer_width / window_scale - 3.0f : 0.0f;
     // The panes start at their default widths once; a workspace switch keeps the widths the user
     // dragged them to (apply_profile runs again on each switch).
-    if (logical_width > 240.0f && !panes_sized_) {
+    if (logical_width > 300.0f && !panes_sized_) {
         panes_sized_ = true;
-        left_sidebar_share_ = 240.0f / logical_width;
+        left_sidebar_share_ = 300.0f / logical_width;
         center_workspace_share_ = 1.0f - left_sidebar_share_ - (right_sidebar_visible_ ? right_sidebar_share_ : 0.0f);
         Rslot_set_fill(id("left.sidebar"), left_sidebar_share_);
         Rslot_set_fill(id("center.workspace"), center_workspace_share_);
