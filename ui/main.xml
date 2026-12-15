@@ -217,7 +217,11 @@
                             <Border Name="chat.frame" Padding="0" CornerRadius="14" Slot.Column="0" Slot.Row="0">
                                 <VBox Name="chat.pane">
                                     <Border Name="encore.header.band" Padding="0" BorderWidth="0" Visibility="Collapsed">
-                                        <HBox Name="encore.header" Height="36" Spacing="8" Slot.Padding="10,0,6,0"/>
+                                        <!-- The tab painter (App::paint_encore_glue) lies under the header. -->
+                                        <Overlay Name="encore.header.stage">
+                                            <Custom Name="encore.header.glue" HitTestable="false" AccessibleHidden="true"/>
+                                            <HBox Name="encore.header" Height="36" Spacing="8" Slot.Padding="10,0,6,0"/>
+                                        </Overlay>
                                     </Border>
                                     <Separator Name="encore.header.line" Visibility="Collapsed" AccessibleHidden="true"/>
                                     <Overlay Name="transcript.overlay" Slot.Fill="1">

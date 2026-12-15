@@ -76,6 +76,9 @@ int index_of_handle(Rid widget) {
 } // namespace
 
 void App::setup_encore() {
+    Rcustom_set_paint_callback(id("encore.header.glue"), [](Rid widget, RPainter* painter, float width, float height, void* user) {
+        static_cast<App*>(user)->paint_encore_glue(widget, painter, width, height);
+    }, this);
     // Dropping a chat on the live chat stacks it there; with Encore off it opens beside it.
     Rwidget_set_drop_callback(id("chat.frame"), [](Rid, const RDropEvent* event, void* user) -> int {
         if (!event->drag_type || std::strcmp(event->drag_type, kChatDrag) != 0) return R_FALSE;
@@ -626,6 +629,7 @@ Rid App::encore_icon_button(Rid parent, const char* icon, const char* tooltip, i
     Rwidget_set_tooltip(button, tooltip);
     Rwidget_set_accessible_name(button, tooltip);
     Rslot_set_valign(button, R_VALIGN_CENTER);
+    Rslot_set_padding(button, 0, 6, 0, 0);
     const auto glyph = Rwidget_add_child(button, Rwidget_create(R_WIDGET_IMAGE));
     Rwidget_set_size(glyph, 13.0f, 13.0f);
     Rwidget_set_hit_testable(glyph, R_FALSE);
@@ -652,7 +656,8 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
     Rwidget_set_size(badge, 20.0f, 20.0f);
     Rborder_set_corner_radius(badge, 6, 6, 6, 6);
     Rslot_set_valign(badge, R_VALIGN_CENTER);
-    Rslot_set_padding(badge, 0, 0, 2, 0);
+    // Everything on the band centres on the tab, which rises from the band's foot.
+    Rslot_set_padding(badge, 0, 6, 2, 0);
     set_keyed_tooltip(badge, "Focus this place (Alt+" + std::to_string(slot + 1) + ")");
     {
         // A keycap: drawn in outline on a quiet place, solid accent on the live one.
@@ -683,6 +688,7 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
         if (encore_renaming_ == thread) {
             const auto input = Rwidget_add_child(tabs, Rwidget_create(R_WIDGET_TEXT_INPUT));
             Rwidget_set_size(input, 240.0f, 32.0f);
+            encore_glue_[static_cast<size_t>(slot)].cell = input;
             Rtext_input_set_text(input, encore_title(thread).c_str());
             Rtext_input_select_all(input);
             Rwidget_set_accessible_name(input, "Name of this chat");
@@ -713,19 +719,22 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
             Rwidget_focus(input);
             continue;
         }
-        // A tab is its name on the band, the shown one in full text over a line in the accent that
-        // sits on the band's edge; the others are muted, with a dot when they have news (working,
-        // waiting on you, landed unread, lost).
+        // A tab is its name on the band. The shown one sits on a folder tab joined to the chat
+        // below (paint_encore_glue); the others are muted, with a dot when they have news
+        // (working, waiting on you, landed unread, lost).
         const bool stacked = place.threads.size() > 1;
         const auto cell = Rwidget_add_child(tabs, Rwidget_create(R_WIDGET_OVERLAY));
         Rwidget_set_size(cell, -1.0f, 36.0f);
         Rslot_set_valign(cell, R_VALIGN_CENTER);
+        if (shown) encore_glue_[static_cast<size_t>(slot)].cell = cell;
         const auto tab = Rwidget_add_child(cell, Rwidget_create(R_WIDGET_BUTTON));
         Rbutton_set_style(tab, R_BUTTON_FLAT);
-        Rwidget_set_metric(tab, R_METRIC_PADDING_X, 10.0f);
-        Rwidget_set_metric(tab, R_METRIC_CORNER_RADIUS, 8.0f);
-        Rwidget_set_size(tab, -1.0f, 28.0f);
-        Rslot_set_valign(tab, R_VALIGN_CENTER);
+        Rwidget_set_metric(tab, R_METRIC_PADDING_X, 14.0f);
+        Rwidget_set_metric(tab, R_METRIC_CORNER_RADIUS, 9.0f);
+        Rwidget_set_size(tab, -1.0f, 30.0f);
+        Rslot_set_valign(tab, R_VALIGN_BOTTOM);
+        // The shown tab is the folder tab itself: no hover ground of its own, only the press.
+        if (shown) Rwidget_set_color(tab, R_COLOR_CONTROL_HOVERED, 0.0f, 0.0f, 0.0f, 0.0f);
         const auto face = Rwidget_add_child(tab, Rwidget_create(R_WIDGET_HBOX));
         Rpanel_set_spacing(face, 7);
         Rwidget_set_hit_testable(face, R_FALSE);
@@ -749,19 +758,6 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
         Rwidget_set_hit_testable(name, R_FALSE);
         Rslot_set_valign(name, R_VALIGN_CENTER);
         if (!shown) Rwidget_set_class(name, "muted");
-        if (shown && stacked) {
-            const auto line = Rwidget_add_child(cell, Rwidget_create(R_WIDGET_BORDER));
-            Rwidget_set_size(line, -1.0f, 2.0f);
-            Rborder_set_corner_radius(line, 1, 1, 0, 0);
-            Rwidget_set_hit_testable(line, R_FALSE);
-            Rwidget_set_accessible_hidden(line, R_TRUE);
-            Rslot_set_halign(line, R_HALIGN_FILL);
-            Rslot_set_valign(line, R_VALIGN_BOTTOM);
-            Rslot_set_padding(line, 10, 0, 10, 0);
-            float colour[4];
-            Rwidget_get_color(Rwindow_get_content(window_), live ? R_COLOR_ACCENT : R_COLOR_TEXT, &colour[0], &colour[1], &colour[2], &colour[3]);
-            Rborder_set_background(line, colour[0], colour[1], colour[2], live ? colour[3] : 0.38f);
-        }
         Rwidget_set_tooltip(tab, live && shown ? "Click to rename (F2) · right-click for more" : "Show this chat here · right-click for more");
         Rwidget_set_event_callback(tab, [](Rid button, const REvent* event, void* user) -> int {
             auto& app = *static_cast<App*>(user);
@@ -800,14 +796,14 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
             Rlabel_set_ellipsis(agent, R_TRUE);
             Rslot_set_fill(agent, 1);
             Rslot_set_valign(agent, R_VALIGN_CENTER);
-            Rslot_set_padding(agent, 2, 0, 0, 0);
+            Rslot_set_padding(agent, 2, 6, 0, 0);
         }
     }
     const auto state = encore_state(place.shown());
     const auto label = Rwidget_add_child(header, Rlabel_create(state.text.c_str()));
     Rlabel_set_text_size(label, 12);
     Rslot_set_valign(label, R_VALIGN_CENTER);
-    Rslot_set_padding(label, 8, 0, 4, 0);
+    Rslot_set_padding(label, 8, 6, 4, 0);
     colour_label(label, state.role);
     encore_icon_button(header, "panels", "Fill the screen with this chat", slot, [](Rid button, void* user) {
         auto& app = *static_cast<App*>(user);
@@ -832,16 +828,111 @@ void App::style_encore_frame(Rid frame, bool focused) {
     Rborder_set_corner_radius(frame, 8, 8, 8, 8);
 }
 
-// A place's header band: a faint accent ground on the live place, as a multiplexer marks its
-// active pane; plain on the others.
+// A place's header band is painted by paint_encore_glue: a recessed strip with the shown chat's
+// folder tab rising out of the chat below it.
 void App::style_encore_band(Rid band, bool live) {
-    float tint[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-    if (live) {
-        Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ACCENT, &tint[0], &tint[1], &tint[2], &tint[3]);
-        tint[3] = 0.08f;
-    }
-    Rborder_set_background(band, tint[0], tint[1], tint[2], tint[3]);
+    static_cast<void>(live);
+    Rborder_set_background(band, 0.0f, 0.0f, 0.0f, 0.0f);
     Rborder_set_corner_radius(band, 8, 8, 0, 0);
+}
+
+// The painter behind a band's tabs; band holds an Overlay whose first child this is.
+Rid App::add_encore_glue(Rid stage, int slot) {
+    const auto glue = Rwidget_add_child(stage, Rwidget_create(R_WIDGET_CUSTOM));
+    Rwidget_set_hit_testable(glue, R_FALSE);
+    Rwidget_set_accessible_hidden(glue, R_TRUE);
+    Rslot_set_halign(glue, R_HALIGN_FILL);
+    Rslot_set_valign(glue, R_VALIGN_FILL);
+    Rwidget_set_user_handle(glue, reinterpret_cast<void*>(pack(slot)));
+    Rcustom_set_paint_callback(glue, [](Rid widget, RPainter* painter, float width, float height, void* user) {
+        static_cast<App*>(user)->paint_encore_glue(widget, painter, width, height);
+    }, this);
+    return glue;
+}
+
+namespace {
+
+// One colour laid over another, as the eye sees it: (a over b), opaque.
+void blend_over(const float* a, const float* b, float alpha, float* out) {
+    for (int i = 0; i < 3; ++i) out[i] = a[i] * alpha + b[i] * (1.0f - alpha);
+    out[3] = 1.0f;
+}
+
+// The concave foot of a folder tab: the corner at (x, y) filled outside a quarter circle whose
+// centre sits radius away, to the left (side -1) or the right (side +1).
+void tab_foot(RPainter* painter, float x, float y, float radius, float side, const float* c) {
+    constexpr int kSteps = 10;
+    const float cx = x + side * radius, cy = y - radius;
+    float px = x, py = cy;
+    for (int i = 1; i <= kSteps; ++i) {
+        const float angle = 1.5707963f * static_cast<float>(i) / kSteps;
+        const float qx = cx - side * radius * std::cos(angle), qy = cy + radius * std::sin(angle);
+        Rdraw_triangle(painter, x, y, px, py, qx, qy, c[0], c[1], c[2], c[3]);
+        px = qx;
+        py = qy;
+    }
+}
+
+} // namespace
+
+void App::paint_encore_glue(Rid widget, RPainter* painter, float width, float height) {
+    const int slot = slot_of_handle(widget);
+    if (slot < 0 || slot >= static_cast<int>(encore_glue_.size())) return;
+    auto& glue = encore_glue_[static_cast<size_t>(slot)];
+    const auto content = Rwindow_get_content(window_);
+    float panel[4], ground[4], edge[4];
+    Rwidget_get_color(content, R_COLOR_PANEL, &panel[0], &panel[1], &panel[2], &panel[3]);
+    Rwidget_get_color(content, R_COLOR_WINDOW, &ground[0], &ground[1], &ground[2], &ground[3]);
+    Rwidget_get_color(content, R_COLOR_BORDER, &edge[0], &edge[1], &edge[2], &edge[3]);
+    // The chat's own surface, as style_encore_frame lays it over the window, and the strip a shade
+    // deeper so the tab reads as the near side of the place.
+    float body[4], strip[4];
+    blend_over(panel, ground, std::min(panel[3], 0.62f), body);
+    const float light = 0.2126f * body[0] + 0.7152f * body[1] + 0.0722f * body[2];
+    const float black[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+    blend_over(black, body, light > 0.5f ? 0.06f : 0.30f, strip);
+
+    constexpr float kRadius = 9.0f, kTop = 6.0f;
+    Rdraw_push_clip_rect(painter, 0.0f, 0.0f, width, height);
+    Rdraw_rect(painter, 0.0f, 0.0f, width, height + 12.0f, 8.0f, strip[0], strip[1], strip[2], strip[3]);
+
+    // Where the tab should be: the shown chat's cell, as the band sees it.
+    bool known = glue.left.started != 0;
+    if (Rwidget_is_valid(glue.cell)) {
+        float wx, wy, ww, wh, cx, cy, cw, ch;
+        Rwidget_get_rect(widget, &wx, &wy, &ww, &wh);
+        Rwidget_get_rect(glue.cell, &cx, &cy, &cw, &ch);
+        if (cw > 1.0f) {
+            const float left = cx - wx, right = left + cw;
+            if (std::abs(left - glue.target_left) > 0.5f) {
+                glue.rightward = left > glue.target_left;
+                glue.target_left = left;
+            }
+            if (Raccessibility_get_reduce_motion()) {
+                Rspring_set(&glue.left, left);
+                Rspring_set(&glue.right, right);
+            }
+            // The edge in the direction of travel leaps ahead with a little give; the other one
+            // follows smoothly, so the tab stretches across and then gathers itself in.
+            Rdraw_spring(painter, &glue.left, left, glue.rightward ? R_MOTION_SMOOTH : R_MOTION_BOUNCY);
+            Rdraw_spring(painter, &glue.right, right, glue.rightward ? R_MOTION_BOUNCY : R_MOTION_SMOOTH);
+            known = true;
+        }
+    }
+    if (!known) {
+        Rdraw_rect(painter, 0.0f, height - 1.0f, width, 1.0f, 0.0f, edge[0], edge[1], edge[2], edge[3]);
+        Rdraw_pop_clip_rect(painter);
+        return;
+    }
+    const float left = glue.left.value, right = std::max(glue.right.value, left + 2.0f * kRadius);
+    // The strip's lower edge, broken where the tab opens into the chat.
+    Rdraw_rect(painter, 0.0f, height - 1.0f, std::max(0.0f, left - kRadius), 1.0f, 0.0f, edge[0], edge[1], edge[2], edge[3]);
+    Rdraw_rect(painter, right + kRadius, height - 1.0f, std::max(0.0f, width - right - kRadius), 1.0f, 0.0f, edge[0], edge[1], edge[2], edge[3]);
+    // The tab: rounded above, flaring into the chat below.
+    Rdraw_rect(painter, left, kTop, right - left, height - kTop + kRadius + 2.0f, kRadius, body[0], body[1], body[2], body[3]);
+    tab_foot(painter, left, height, kRadius, -1.0f, body);
+    tab_foot(painter, right, height, kRadius, 1.0f, body);
+    Rdraw_pop_clip_rect(painter);
 }
 
 // In a place the composer is docked at its foot under a line: flat, no card, the place's width.
@@ -870,14 +961,15 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
     const auto box = Rwidget_add_child(frame, Rwidget_create(R_WIDGET_VBOX));
     const auto band = Rwidget_add_child(box, Rwidget_create(R_WIDGET_BORDER));
     style_encore_band(band, false);
-    const auto header = Rwidget_add_child(band, Rwidget_create(R_WIDGET_HBOX));
+    const auto stage = Rwidget_add_child(band, Rwidget_create(R_WIDGET_OVERLAY));
+    add_encore_glue(stage, slot);
+    const auto header = Rwidget_add_child(stage, Rwidget_create(R_WIDGET_HBOX));
     Rwidget_set_size(header, -1.0f, 36.0f);
     Rpanel_set_spacing(header, 8);
     Rslot_set_padding(header, 10, 0, 6, 0);
     preview.header = header;
     preview.state = build_encore_header(header, slot, false);
-    // The conversation scrolls under a line, never under the header itself.
-    Rwidget_set_accessible_hidden(Rwidget_add_child(box, Rwidget_create(R_WIDGET_SEPARATOR)), R_TRUE);
+    // The conversation scrolls under the band's edge (paint_encore_glue), never under the header.
     // The same nesting and measures as transcript.scroll / transcript.row / transcript in main.xml.
     const auto scroll = Rwidget_add_child(box, Rwidget_create(R_WIDGET_SCROLL_BOX));
     Rslot_set_fill(scroll, 1);
@@ -1214,7 +1306,7 @@ void App::encore_layout(bool rebuild) {
     // Places tile the room, as in a multiplexer: 6 around and between them; the air is inside.
     Rslot_set_padding(grid, on || ghost ? 6 : 0, on || ghost ? 6 : 0, on || ghost ? 6 : 0, on || ghost ? 6 : 0);
     Rwidget_set_visibility(id("encore.header.band"), on ? R_VISIBLE : R_COLLAPSED);
-    Rwidget_set_visibility(id("encore.header.line"), on ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("encore.header.line"), R_COLLAPSED);
     // Places keep the floating composer every other view has (it was docked flat under a line).
     dock_composer(id("composer.shell"), id("composer.dock.line"), false);
     reading_pane_width_ = 0.0f;  // the live chat's margins follow at the next frame
@@ -1283,6 +1375,7 @@ void App::encore_layout(bool rebuild) {
         build_encore_ghost(column, row, false);
     }
     // The live chat's header names the place it sits in, which during a move is still the old one.
+    Rwidget_set_user_handle(id("encore.header.glue"), reinterpret_cast<void*>(pack(live_slot)));
     encore_focus_state_ = build_encore_header(id("encore.header"), live_slot, true);
     style_encore_band(id("encore.header.band"), true);
     encore_header_dirty_ = false;
@@ -1305,6 +1398,7 @@ void App::pump_encore() {
         encore_header_dirty_ = false;
         const auto* group = encore_.active_group();
         const int live = group ? std::max(0, encore_slot_of(*group, current_thread_id_)) : 0;
+        Rwidget_set_user_handle(id("encore.header.glue"), reinterpret_cast<void*>(pack(live)));
         encore_focus_state_ = build_encore_header(id("encore.header"), live, true);
         style_encore_band(id("encore.header.band"), true);
     }

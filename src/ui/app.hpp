@@ -596,6 +596,17 @@ private:
     void colour_label(Rid label, int role);
     Rid encore_icon_button(Rid parent, const char* icon, const char* tooltip, int slot, void (*clicked)(Rid, void*));
     void style_encore_band(Rid band, bool live);
+    // The shown chat's tab in a place: a folder tab joined to the chat under it, its two edges on
+    // springs so a switch stretches it across like glue before the trailing edge catches up.
+    struct EncoreGlue {
+        RSpring left{}, right{};
+        Rid cell = R_INVALID_ID;
+        float target_left = -1.0f;
+        bool rightward = true;
+    };
+    std::array<EncoreGlue, 4> encore_glue_{};
+    Rid add_encore_glue(Rid band, int slot);
+    void paint_encore_glue(Rid widget, RPainter* painter, float width, float height);
     void dock_composer(Rid shell, Rid line, bool docked);
     bool in_endurance(const std::string& thread) const;
     void new_outside_chat();
