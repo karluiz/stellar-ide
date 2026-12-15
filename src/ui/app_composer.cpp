@@ -365,9 +365,10 @@ void App::set_composer_strip(const std::string& prefix, bool shown, int tone, co
     float c[4];
     Rwidget_get_color(Rwindow_get_content(window_), roles[std::clamp(tone, 0, 3)], &c[0], &c[1], &c[2], &c[3]);
     Rwidget_set_color(id((prefix + ".strip.dot").c_str()), R_COLOR_PANEL, c[0], c[1], c[2], 1.0f);
-    // The crew's phrase keeps the mission chatter's voice: monospace, in the accent.
+    // The crew's phrase is in the accent, in the interface's own face and size like the words after
+    // it, so both sit on one baseline (monospace at another size stood above them).
     const auto state_label = id((prefix + ".strip.state").c_str());
-    Rlabel_set_font(state_label, flight ? Rfont_get_monospace() : R_INVALID_ID);
+    Rlabel_set_font(state_label, R_INVALID_ID);
     if (flight) {
         Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ACCENT, &c[0], &c[1], &c[2], &c[3]);
         Rlabel_set_color(state_label, c[0], c[1], c[2], c[3]);

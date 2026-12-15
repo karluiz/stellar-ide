@@ -279,8 +279,8 @@
                                                     <!-- The crew's pulsar, in place of the dot while the lead works (App::update_chatter blinks it). -->
                                                     <Image Name="composer.strip.glyph" Source="icons/activity.png" Width="15" Height="15" Visibility="Collapsed" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                                                     <HBox Spacing="8" Slot.Fill="1" Slot.VAlign="Center">
-                                                        <Label Name="composer.strip.state" TextSize="14" Slot.VAlign="Center"/>
-                                                        <Label Name="composer.strip.action" Class="muted" TextSize="12" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                                                        <Label Name="composer.strip.state" TextSize="13" Slot.VAlign="Center"/>
+                                                        <Label Name="composer.strip.action" Class="muted" TextSize="13" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
                                                     </HBox>
                                                     <Label Name="composer.strip.time" Class="data" Font="monospace" TextSize="12" Slot.VAlign="Center"/>
                                                     <Button Name="composer.strip.cancel" Text="Cancel" Style="Flat" Height="26" OnClicked="queue.cancel" Visibility="Collapsed" Tooltip="Remove the queued follow-up" Slot.VAlign="Center"/>
@@ -399,8 +399,8 @@
                                     <HBox Name="endurance.strip" Spacing="8" Visibility="Collapsed" Appear="Fade" Slot.Padding="2,0,0,0">
                                                     <Border Name="endurance.strip.dot" Width="8" Height="8" Padding="0" BorderWidth="0" CornerRadius="4" AccessibleHidden="true" Slot.VAlign="Center"/>
                                                     <HBox Spacing="8" Slot.Fill="1" Slot.VAlign="Center">
-                                                        <Label Name="endurance.strip.state" TextSize="14" Slot.VAlign="Center"/>
-                                                        <Label Name="endurance.strip.action" Class="muted" TextSize="12" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                                                        <Label Name="endurance.strip.state" TextSize="13" Slot.VAlign="Center"/>
+                                                        <Label Name="endurance.strip.action" Class="muted" TextSize="13" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
                                                     </HBox>
                                                     <Label Name="endurance.strip.time" Class="data" Font="monospace" TextSize="12" Slot.VAlign="Center"/>
                                                     <Button Name="endurance.strip.cancel" Text="Cancel" Style="Flat" Height="26" OnClicked="queue.cancel" Visibility="Collapsed" Tooltip="" Slot.VAlign="Center"/>
@@ -1263,8 +1263,8 @@
                                                 <HBox Name="tesseract.strip" Spacing="8" Visibility="Collapsed" Appear="Fade" Slot.Padding="2,0,0,0">
                                                     <Border Name="tesseract.strip.dot" Width="8" Height="8" Padding="0" BorderWidth="0" CornerRadius="4" AccessibleHidden="true" Slot.VAlign="Center"/>
                                                     <HBox Spacing="8" Slot.Fill="1" Slot.VAlign="Center">
-                                                        <Label Name="tesseract.strip.state" TextSize="14" Slot.VAlign="Center"/>
-                                                        <Label Name="tesseract.strip.action" Class="muted" TextSize="12" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                                                        <Label Name="tesseract.strip.state" TextSize="13" Slot.VAlign="Center"/>
+                                                        <Label Name="tesseract.strip.action" Class="muted" TextSize="13" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
                                                     </HBox>
                                                     <Label Name="tesseract.strip.time" Class="data" Font="monospace" TextSize="12" Slot.VAlign="Center"/>
                                                     <Button Name="tesseract.strip.cancel" Text="Cancel" Style="Flat" Height="26" OnClicked="queue.cancel" Visibility="Collapsed" Tooltip="Remove the queued UI refinement" Slot.VAlign="Center"/>

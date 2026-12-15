@@ -6620,7 +6620,8 @@ void App::handle_lead_event(const ClaudeEvent& event) {
         Rlabel_set_text(id("run.subtitle"), (lead_agent_ + " · " + event.name + " · resumable session").c_str());
         show_pending("CONNECTED", event.name + " session connected · waiting for the agent…");
         set_current_action("Connected · waiting for the agent");
-        set_status(std::string("Lead agent running · ") + harness_name() + " session " + shortened(session_id_, 18));
+        // The composer's strip says what the run does; the status bar does not repeat it.
+        set_status("");
         break;
     case EventKind::ThoughtDelta:
         chatter_.set_kind(ChatterKind::Think);
@@ -6675,7 +6676,7 @@ void App::handle_lead_event(const ClaudeEvent& event) {
         add_tool_activity(event);
         chatter_.set_kind(chatter_kind(activity_noun(event)));
         set_current_action(tool_action(event) + (event.detail.empty() ? "" : " · " + shortened(event.detail, 56)));
-        set_status(tool_action(event) + " in progress…");
+
         break;
     case EventKind::SubagentStarted:
         dismiss_pending();
@@ -6683,7 +6684,7 @@ void App::handle_lead_event(const ClaudeEvent& event) {
         add_subagent(event);
         add_tool_activity(event);
         set_current_action("Delegated work · " + event.name);
-        set_status("Delegated work in progress · " + event.name);
+
         break;
     case EventKind::ToolFinished:
         finish_tool(event);
