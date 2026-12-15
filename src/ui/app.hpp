@@ -601,6 +601,9 @@ private:
     struct EncoreGlue {
         RSpring left{}, right{};
         Rid cell = R_INVALID_ID;
+        // The other tabs (cell, button): a hovered one rises as a faint folder tab of its own.
+        std::vector<std::pair<Rid, Rid>> others;
+        std::array<RSpring, 8> hover{};
         float target_left = -1.0f;
         bool rightward = true;
     };

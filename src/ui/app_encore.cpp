@@ -651,6 +651,7 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
     const auto* group = encore_.active_group();
     if (!group || slot >= static_cast<int>(group->slots.size())) return R_INVALID_ID;
     const auto& place = group->slots[static_cast<size_t>(slot)];
+    encore_glue_[static_cast<size_t>(slot)].others.clear();
     // The place's key on a small keycap.
     const auto badge = Rwidget_add_child(header, Rwidget_create(R_WIDGET_BORDER));
     Rwidget_set_size(badge, 20.0f, 20.0f);
@@ -733,8 +734,10 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
         Rwidget_set_metric(tab, R_METRIC_CORNER_RADIUS, 9.0f);
         Rwidget_set_size(tab, -1.0f, 30.0f);
         Rslot_set_valign(tab, R_VALIGN_BOTTOM);
-        // The shown tab is the folder tab itself: no hover ground of its own, only the press.
-        if (shown) Rwidget_set_color(tab, R_COLOR_CONTROL_HOVERED, 0.0f, 0.0f, 0.0f, 0.0f);
+        // No hover ground of its own: the band paints a folder tab under it (paint_encore_glue).
+        Rwidget_set_color(tab, R_COLOR_CONTROL_HOVERED, 0.0f, 0.0f, 0.0f, 0.0f);
+        Rwidget_set_color(tab, R_COLOR_CONTROL_PRESSED, 0.0f, 0.0f, 0.0f, 0.0f);
+        if (!shown) encore_glue_[static_cast<size_t>(slot)].others.emplace_back(cell, tab);
         const auto face = Rwidget_add_child(tab, Rwidget_create(R_WIDGET_HBOX));
         Rpanel_set_spacing(face, 7);
         Rwidget_set_hit_testable(face, R_FALSE);
@@ -894,7 +897,9 @@ void App::paint_encore_glue(Rid widget, RPainter* painter, float width, float he
 
     constexpr float kRadius = 9.0f, kTop = 6.0f;
     Rdraw_push_clip_rect(painter, 0.0f, 0.0f, width, height);
-    Rdraw_rect(painter, 0.0f, 0.0f, width, height + 12.0f, 8.0f, strip[0], strip[1], strip[2], strip[3]);
+    // Inside the place's 1-unit outline, so the focused place keeps its accent edge all round.
+    constexpr float kInset = 1.0f;
+    Rdraw_rect(painter, kInset, kInset, width - 2.0f * kInset, height + 12.0f, 8.0f - kInset, strip[0], strip[1], strip[2], strip[3]);
 
     // Where the tab should be: the shown chat's cell, as the band sees it.
     bool known = glue.left.started != 0;
@@ -920,18 +925,45 @@ void App::paint_encore_glue(Rid widget, RPainter* painter, float width, float he
         }
     }
     if (!known) {
-        Rdraw_rect(painter, 0.0f, height - 1.0f, width, 1.0f, 0.0f, edge[0], edge[1], edge[2], edge[3]);
+        Rdraw_rect(painter, kInset, height - 1.0f, width - 2.0f * kInset, 1.0f, 0.0f, edge[0], edge[1], edge[2], edge[3]);
         Rdraw_pop_clip_rect(painter);
         return;
     }
     const float left = glue.left.value, right = std::max(glue.right.value, left + 2.0f * kRadius);
+    const auto folder = [&](float l, float r, const float* c) {
+        Rdraw_rect(painter, l, kTop, r - l, height - kTop + kRadius + 2.0f, kRadius, c[0], c[1], c[2], c[3]);
+        tab_foot(painter, l, height, kRadius, -1.0f, c);
+        tab_foot(painter, r, height, kRadius, 1.0f, c);
+    };
     // The strip's lower edge, broken where the tab opens into the chat.
-    Rdraw_rect(painter, 0.0f, height - 1.0f, std::max(0.0f, left - kRadius), 1.0f, 0.0f, edge[0], edge[1], edge[2], edge[3]);
-    Rdraw_rect(painter, right + kRadius, height - 1.0f, std::max(0.0f, width - right - kRadius), 1.0f, 0.0f, edge[0], edge[1], edge[2], edge[3]);
+    Rdraw_rect(painter, kInset, height - 1.0f, std::max(0.0f, left - kRadius - kInset), 1.0f, 0.0f, edge[0], edge[1], edge[2], edge[3]);
+    Rdraw_rect(painter, right + kRadius, height - 1.0f, std::max(0.0f, width - kInset - right - kRadius), 1.0f, 0.0f, edge[0], edge[1], edge[2], edge[3]);
+    // A hovered tab rises as the same folder tab, part of the way to the chat's surface, and the
+    // edge under it fades as it does.
+    float wx, wy, ww, wh;
+    Rwidget_get_rect(widget, &wx, &wy, &ww, &wh);
+    for (size_t i = 0; i < glue.others.size() && i < glue.hover.size(); ++i) {
+        const auto [cell, button] = glue.others[i];
+        if (!Rwidget_is_valid(cell) || !Rwidget_is_valid(button)) continue;
+        const float lift = Rdraw_spring(painter, &glue.hover[i], Rwidget_is_hovered(button) ? 1.0f : 0.0f, R_MOTION_SNAPPY);
+        if (lift < 0.02f) continue;
+        float cx, cy, cw, ch;
+        Rwidget_get_rect(cell, &cx, &cy, &cw, &ch);
+        const float l = cx - wx, r = l + cw;
+        float ghost[4];
+        blend_over(body, strip, 0.6f * std::min(lift, 1.0f), ghost);
+        // It rises from the band's foot: the last few units of the lift raise its top.
+        const float sink = (1.0f - std::min(lift, 1.0f)) * 6.0f;
+        Rdraw_push_clip_rect(painter, 0.0f, 0.0f, width, height);
+        Rdraw_rect(painter, l, kTop + sink, r - l, height - kTop - sink + kRadius + 2.0f, kRadius, ghost[0], ghost[1], ghost[2], ghost[3]);
+        tab_foot(painter, l, height, kRadius, -1.0f, ghost);
+        tab_foot(painter, r, height, kRadius, 1.0f, ghost);
+        Rdraw_pop_clip_rect(painter);
+        const float fade = 1.0f - std::min(lift, 1.0f);
+        if (fade > 0.01f) Rdraw_rect(painter, l - kRadius, height - 1.0f, r - l + 2.0f * kRadius, 1.0f, 0.0f, edge[0], edge[1], edge[2], edge[3] * fade);
+    }
     // The tab: rounded above, flaring into the chat below.
-    Rdraw_rect(painter, left, kTop, right - left, height - kTop + kRadius + 2.0f, kRadius, body[0], body[1], body[2], body[3]);
-    tab_foot(painter, left, height, kRadius, -1.0f, body);
-    tab_foot(painter, right, height, kRadius, 1.0f, body);
+    folder(left, right, body);
     Rdraw_pop_clip_rect(painter);
 }
 
