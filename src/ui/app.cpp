@@ -563,6 +563,15 @@ bool App::create() {
         const auto pages = id(switcher);
         for (int i = 0; i < Rwidget_get_child_count(pages); ++i) Rwidget_set_transition(Rwidget_get_child(pages, i), R_TRANSITION_FADE, 0.0f);
     }
+    // File-type tiles are loaded up front: a code block's header asks for one while it paints, and a
+    // texture made during a paint shows only from the next frame.
+    {
+        std::error_code error;
+        for (const auto& entry : std::filesystem::directory_iterator(catalog_.directory().parent_path() / "icons", error)) {
+            const auto name = entry.path().stem().string();
+            if (entry.path().extension() == ".png" && name.rfind("ft-", 0) == 0) icon_texture(name);
+        }
+    }
     // A status note that leads somewhere opens it on a click.
     Rwidget_set_event_callback(id("status"), [](Rid label, const REvent* event, void* user) -> int {
         auto& app = *static_cast<App*>(user);
@@ -4213,7 +4222,8 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
     // Your messages and the lead's answers can be selected, so Quote can take part of one.
     if (user || role == "ORCHESTRATOR") {
         Rlabel_set_selectable(body, R_TRUE);
-        Rlabel_set_code_copy(body, R_TRUE);   // a Copy in the corner of each code block, on hover
+        Rlabel_set_code_copy(body, R_TRUE);   // Copy in each code block's header band
+        give_code_header(body);
     }
     // Transcript labels cannot be selected, so lead answers carry a small Copy action that puts the
     // whole message (as Markdown, code blocks included) on the clipboard.

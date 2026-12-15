@@ -203,6 +203,32 @@ Rid App::skill_icon(const std::string& name) {
     return icon_texture("skill");
 }
 
+// A fenced code block's language, as its file-type tile: the fence's word read as an extension
+// (cpp, ts, py…) or a language's own name (python, typescript, bash…). Nothing for plain text.
+Rid App::code_language_icon(const std::string& language) {
+    static const std::pair<const char*, const char*> names[] = {
+        {"python", "x.py"}, {"javascript", "x.js"}, {"typescript", "x.ts"}, {"shell", "x.sh"}, {"console", "x.sh"},
+        {"rust", "x.rs"}, {"golang", "x.go"}, {"kotlin", "x.kt"}, {"ruby", "x.rb"}, {"csharp", "x.cs"},
+        {"c#", "x.cs"}, {"dockerfile", "Dockerfile"}, {"docker", "Dockerfile"}, {"makefile", "Makefile"},
+        {"make", "Makefile"}, {"diff", ""}, {"text", ""}, {"plaintext", ""}, {"glsl", "x.glsl"}, {"objective-c", "x.h"},
+    };
+    const auto name = lower(language);
+    std::string file = "x." + name;
+    for (const auto& [key, as] : names) if (name == key) file = as;
+    if (file.empty()) return R_INVALID_ID;
+    const auto type = file_type(file);
+    if (type.empty()) return R_INVALID_ID;
+    const auto texture = icon_texture("ft-" + type);
+    return Rtexture_is_valid(texture) ? texture : R_INVALID_ID;
+}
+
+// Answers' code blocks open with their header band: the language's tile and name, the file, Copy.
+void App::give_code_header(Rid label) {
+    Rlabel_set_code_header(label, R_TRUE, [](Rid, const char* language, void* user) -> Rid {
+        return static_cast<App*>(user)->code_language_icon(language ? language : "");
+    }, this);
+}
+
 void App::file_tree_context(Rid tree, Rid item, float x, float y, void* user) {
     auto& app = *static_cast<App*>(user);
     // Raven selects the entry on the right button's release, just before this: that selection
