@@ -28,7 +28,7 @@ public:
     // The same, its planet turned to `time` (the status bar's, which turns while it is pointed at).
     void paint_at(Rid widget, RPainter* painter, float width, float height, float time) const;
     // The world's planet alone, filling the widget: no sky, stars or halo (the empty chat's mark).
-    void paint_planet_only(Rid widget, RPainter* painter, float width, float height) const;
+    void paint_planet_only(Rid widget, RPainter* painter, float x, float y, float radius, float time) const;
     void paint_carousel(Rid widget, RPainter* painter, float width, float height);
 
 private:

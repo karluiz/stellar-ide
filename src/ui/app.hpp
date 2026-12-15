@@ -25,6 +25,7 @@
 #include "theme_gallery.hpp"
 #include "cue_audio.hpp"
 #include "tesseract.hpp"
+#include "empty_signs.hpp"
 #include "encore.hpp"
 #include "pricing.hpp"
 #include "threads.hpp"
@@ -1247,6 +1248,15 @@ private:
     void finish_checkpoint(const std::string& status);
     void refresh_checkpoint_history(const std::string& selected = {});
     void open_checkpoint(const std::string& id);
+    // The scenes of the empty pages (empty_signs.cpp) and the clock they share.
+    SceneView scene_view(Rid widget);
+    void advance_scenes();
+    struct SceneTime { double since = 0.0; std::chrono::steady_clock::time_point seen{}; bool rested = false; };
+    std::map<Rid, SceneTime> scenes_;
+    double scene_clock_ = 0.0, scene_speed_ = 1.0;
+    float scene_lean_x_ = 0.0f, scene_lean_y_ = 0.0f, scene_mouse_x_ = 0.0f, scene_mouse_y_ = 0.0f;
+    bool scene_painted_ = false;
+    std::chrono::steady_clock::time_point scene_tick_{}, scene_awake_ = std::chrono::steady_clock::now();
     // Where the code came from (app_origin.cpp): marks in the editor's margin, dots in the tree.
     void find_code_origins();
     void refresh_tree_dots();

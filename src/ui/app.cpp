@@ -609,13 +609,13 @@ bool App::create() {
         const auto sign = id((std::string("sign.") + kind).c_str());
         if (!Rwidget_is_valid(sign)) continue;
         Rwidget_set_user_handle(sign, const_cast<char*>(kind));
-        Rcustom_set_paint_callback(sign, [](Rid widget, RPainter* painter, float width, float height, void*) {
-            paint_empty_sign(static_cast<const char*>(Rwidget_get_user_handle(widget)), widget, painter, width, height, 0.0f);
+        Rcustom_set_paint_callback(sign, [](Rid widget, RPainter* painter, float width, float height, void* user) {
+            paint_empty_sign(static_cast<const char*>(Rwidget_get_user_handle(widget)), widget, painter, width, height, static_cast<App*>(user)->scene_view(widget));
         }, this);
     }
     for (const char* page : {"review", "proposal", "knowledge", "compare", "worktrees", "remote", "mission"}) {
-        Rcustom_set_paint_callback(id((std::string("field.") + page).c_str()), [](Rid widget, RPainter* painter, float width, float height, void*) {
-            paint_star_field(widget, painter, width, height);
+        Rcustom_set_paint_callback(id((std::string("field.") + page).c_str()), [](Rid widget, RPainter* painter, float width, float height, void* user) {
+            paint_star_field(widget, painter, width, height, static_cast<App*>(user)->scene_view(widget));
         }, this);
     }
     const auto current_preview = id("theme.current.art");
@@ -1404,14 +1404,22 @@ void App::show_chat_empty() {
     Rpanel_set_spacing(chat_empty_, 4);
     Rslot_set_padding(chat_empty_, 4, 0, 4, 0);  // the transcript's own end gap puts it 24 above the composer
     const auto planet = Rwidget_add_child(chat_empty_, Rwidget_create(R_WIDGET_CUSTOM));
-    Rwidget_set_size(planet, 56.0f, 56.0f);
+    // The world stands flush with the words under it; its moon's ring reaches past them.
+    Rwidget_set_size(planet, 190.0f, 92.0f);
     Rwidget_set_hit_testable(planet, R_FALSE);
     Rwidget_set_accessible_hidden(planet, R_TRUE);
-    Rslot_set_padding(planet, 0, 0, 0, 16);
+    Rslot_set_padding(planet, -38, 0, 0, 14);
     Rslot_set_halign(planet, R_HALIGN_LEFT);
     Rwidget_set_user_handle(planet, reinterpret_cast<void*>(static_cast<intptr_t>(theme_index_ + 1)));
     Rcustom_set_paint_callback(planet, [](Rid widget, RPainter* painter, float width, float height, void* user) {
-        static_cast<App*>(user)->theme_gallery_.paint_planet_only(widget, painter, width, height);
+        auto& app = *static_cast<App*>(user);
+        const auto view = app.scene_view(widget);
+        constexpr float kRadius = 29.0f;
+        const float x = 38.0f + kRadius, y = height * 0.5f;
+        static_cast<void>(width);
+        paint_moon(widget, painter, x, y, kRadius, view, false);
+        app.theme_gallery_.paint_planet_only(widget, painter, x, y, kRadius, view.still ? 0.0f : view.time);
+        paint_moon(widget, painter, x, y, kRadius, view, true);
     }, this);
     chat_empty_title_ = Rwidget_add_child(chat_empty_, Rlabel_create(""));
     Rlabel_set_text_size(chat_empty_title_, 26.0f);
@@ -7358,6 +7366,60 @@ void App::handle_wiki_event(const ClaudeEvent& event) {
     }
 }
 
+// The time of an empty page's scene, from when the page came on screen.
+SceneView App::scene_view(Rid widget) {
+    SceneView view;
+    view.still = Raccessibility_get_reduce_motion() != 0;
+    auto& scene = scenes_[widget];
+    // Not drawn for a while: the page was away, and its scene starts over; unless it was only resting.
+    const auto now = std::chrono::steady_clock::now();
+    if (now - scene.seen > std::chrono::milliseconds(400) && !scene.rested) scene.since = scene_clock_;
+    scene.seen = now;
+    scene.rested = scene_speed_ < 0.3;
+    scene_painted_ = true;
+    view.time = static_cast<float>(scene_clock_ - scene.since);
+    view.lean_x = scene_lean_x_;
+    view.lean_y = scene_lean_y_;
+    float alpha = 1.0f;
+    Rtheme_get_color(R_COLOR_WINDOW, &view.ground[0], &view.ground[1], &view.ground[2], &alpha);
+    return view;
+}
+
+// Once a frame. Scenes run while someone is there: they slow to a rest 45 seconds after the pointer
+// last moved, or when the window is left, and take up again where they were.
+void App::advance_scenes() {
+    const auto now = std::chrono::steady_clock::now();
+    const double elapsed = std::min(0.05, std::chrono::duration<double>(now - std::exchange(scene_tick_, now)).count());
+    float x = 0.0f, y = 0.0f, wx, wy, w, h;
+    Rwindow_get_mouse_position(window_, &x, &y);
+    const bool moved = std::abs(x - scene_mouse_x_) + std::abs(y - scene_mouse_y_) > 0.5f;
+    if (moved) scene_awake_ = now;
+    scene_mouse_x_ = x;
+    scene_mouse_y_ = y;
+    const bool painted = std::exchange(scene_painted_, false);
+    // A scene takes the room its page can spare: the words under it always show.
+    if (painted) for (const char* kind : {"files", "runs", "worktrees", "mission", "knowledge", "notes", "remote", "review", "proposal", "compare"}) {
+        const auto sign = id((std::string("sign.") + kind).c_str());
+        float px, py, pw = 0.0f, ph = 0.0f, sx, sy, sw = 0.0f, sh = 0.0f;
+        Rwidget_get_rect(sign, &sx, &sy, &sw, &sh);
+        Rwidget_get_rect(Rwidget_get_parent(sign), &px, &py, &pw, &ph);
+        if (sh < 1.0f || ph < 1.0f) continue;
+        const float tall = std::round(std::clamp(std::min(ph * 0.44f, pw * 0.5f), 96.0f, 264.0f));
+        if (std::abs(tall - sh) > 1.5f) Rwidget_set_size(sign, std::round(tall * 500.0f / 264.0f), tall);
+    }
+    if (Raccessibility_get_reduce_motion()) return;
+    const bool awake = Rwindow_is_active(window_) && now - scene_awake_ < std::chrono::seconds(45);
+    scene_speed_ += ((awake ? 1.0 : 0.0) - scene_speed_) * (1.0 - std::exp(-elapsed * 2.5));
+    Rwidget_get_rect(Rwindow_get_content(window_), &wx, &wy, &w, &h);
+    if (w > 1.0f && h > 1.0f) {
+        const float follow = static_cast<float>(1.0 - std::exp(-elapsed * 3.5));
+        scene_lean_x_ += (std::clamp(x / w * 2.0f - 1.0f, -1.0f, 1.0f) - scene_lean_x_) * follow;
+        scene_lean_y_ += (std::clamp(y / h * 2.0f - 1.0f, -1.0f, 1.0f) - scene_lean_y_) * follow;
+    }
+    scene_clock_ += elapsed * scene_speed_;
+    if ((painted && scene_speed_ > 0.01) || (awake && scene_speed_ < 0.5)) Rwindow_request_redraw(window_);
+}
+
 void App::pump() {
     sync_endurance_label_scale();
     platform::run_deferred_accessibility_actions();
@@ -7398,6 +7460,7 @@ void App::pump() {
     refresh_review_bar();
     refresh_watch();
     refresh_code_origins();
+    advance_scenes();
     if (!pending_quote_.first.empty() && encore_switch_.stage == 0) {
         quote_text(pending_quote_.first, pending_quote_.second, "New chat · it quotes the selected words");
         pending_quote_ = {};
