@@ -1,0 +1,10 @@
+{
+  "files": ["landing.wav", "failure.wav"],
+  "kind": "Synthesized interface cues",
+  "generator": "A short Python script: additive sine bells (fundamental, a quiet octave and an inharmonic partial) with exponential decay and three quiet echoes; no samples, no models.",
+  "landing": "E5 then B5, a rising fifth, 1.3 s, peak at 32% of full scale",
+  "failure": "G3 with its minor third, 1.5 s, peak at 30% of full scale",
+  "sample_rate": 32000,
+  "channels": 2,
+  "license": "Made for Stellar; same terms as the application."
+}

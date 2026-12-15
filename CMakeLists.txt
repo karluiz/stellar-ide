@@ -84,6 +84,7 @@ endif()
 add_library(stellar_ide_ui
     src/ui/memory.cpp
     src/ui/opening_audio.cpp
+    src/ui/cue_audio.cpp
     src/ui/planet_art.cpp
     src/ui/platform.cpp
     src/ui/splash.cpp

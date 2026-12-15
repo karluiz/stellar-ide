@@ -490,7 +490,7 @@ bool App::create() {
         "files.column.toggle", "agents.column.toggle", "tesseract.prompt.hide", "tesseract.prompt.show", "nav.chat", "nav.canvas", "nav.workflows", "nav.compare", "nav.files", "nav.agents", "nav.review", "review.start_build", "nav.knowledge", "nav.worktrees", "nav.settings", "activity.open", "alerts.view", "context.close",
         "compare.start", "compare.stop", "compare.discard", "compare.history", "compare.a.keep", "compare.b.keep", "compare.a.review", "compare.b.review", "compare.git.init",
         "mission.create", "mission.review", "mission.apply", "mission.apply_hunk", "mission.discard", "mission.return", "mission.enter", "mission.review.active", "mission.open", "mission.git.init",
-        "settings.toggle", "settings.close", "settings.harness.changed", "settings.vector", "settings.chatter", "settings.motion", "settings.font", "activity.live", "compare.new", "compare.a.show.answer", "compare.a.show.diff", "compare.b.show.answer", "compare.b.show.diff", "appearance.toggle",
+        "settings.toggle", "settings.close", "settings.harness.changed", "settings.vector", "settings.chatter", "settings.motion", "settings.cues", "settings.font", "activity.live", "compare.new", "compare.a.show.answer", "compare.a.show.diff", "compare.b.show.answer", "compare.b.show.diff", "appearance.toggle",
         "settings.interface.decrease", "settings.interface.reset", "settings.interface.increase",
         "settings.editor.decrease", "settings.editor.reset", "settings.editor.increase",
         "alerts.open", "alerts.clear",
@@ -1039,6 +1039,7 @@ void App::set_run_state(const char* state) {
         Rtimer_create(5.2, R_FALSE, [](Rid, void* user) { static_cast<App*>(user)->threads_dirty_ = true; }, this);
     }
     else if (was_running && (next == "ERROR" || next == "STOPPED")) play_moment(Moment::Failure);
+    if (was_running && (next == "COMPLETE" || next == "ERROR")) play_cue(next == "ERROR");
     run_state_ = state;
     set_label_danger(id("run.state"), error_role(state));
     static const std::pair<const char*, const char*> lead_states[] = {
@@ -3840,6 +3841,13 @@ void App::change_fonts() {
     set_status("Fonts · " + interface_font_ + " for the interface, " + code_font_ + " for code");
 }
 
+// A run that ends while Stellar is behind other windows says so, if Sound on landing is on.
+void App::play_cue(bool failed) {
+    if (!landing_sound_ || (Rwindow_is_valid(window_) && Rwindow_is_active(window_))) return;
+    auto& cue = failed ? failure_cue_ : landing_cue_;
+    if (cue.load(ui_dir() / "audio" / (failed ? "failure.wav" : "landing.wav"))) cue.play();
+}
+
 // Reduced motion is the system's setting or Settings' own switch: either keeps everything still.
 void App::apply_motion() {
     RAccessibilitySettings system;
@@ -3887,6 +3895,7 @@ void App::load_profile() {
     opening_sound_ = profile.opening_sound;
     mission_chatter_ = profile.mission_chatter;
     reduce_motion_ = profile.reduce_motion;
+    landing_sound_ = profile.landing_sound;
     interface_font_ = profile.interface_font;
     code_font_ = profile.code_font;
 }
@@ -3914,6 +3923,7 @@ void App::apply_profile() {
     Rcheckbox_set_checked(id("settings.vector"), vector_recall_);
     Rcheckbox_set_checked(id("settings.chatter"), mission_chatter_);
     Rcheckbox_set_checked(id("settings.motion"), reduce_motion_);
+    Rcheckbox_set_checked(id("settings.cues"), landing_sound_);
     apply_motion();
     for (int i = 0; i < static_cast<int>(std::size(kInterfaceFonts)); ++i) if (interface_font_ == kInterfaceFonts[i].name) Rcombo_box_set_selected(id("settings.font.ui"), i);
     for (int i = 0; i < static_cast<int>(std::size(kCodeFonts)); ++i) if (code_font_ == kCodeFonts[i].name) Rcombo_box_set_selected(id("settings.font.code"), i);
@@ -3946,6 +3956,7 @@ void App::save_profile() {
     profile.vector_recall = vector_recall_;
     profile.mission_chatter = mission_chatter_;
     profile.reduce_motion = reduce_motion_;
+    profile.landing_sound = landing_sound_;
     profile.interface_font = interface_font_;
     profile.code_font = code_font_;
     profile.watch_checks = watch_checks_;
@@ -11095,6 +11106,12 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "settings.harness.changed") app.change_harness(Rcombo_box_get_selected(sender));
     else if (name == "settings.vector") app.toggle_vector_recall();
     else if (name == "settings.chatter") app.toggle_mission_chatter();
+    else if (name == "settings.cues") {
+        app.landing_sound_ = Rcheckbox_is_checked(app.id("settings.cues"));
+        app.save_profile();
+        if (app.landing_sound_) app.landing_cue_.load(ui_dir() / "audio" / "landing.wav"), app.landing_cue_.play();
+        app.set_status(app.landing_sound_ ? "Sound on landing on · you hear runs end while Stellar is in the background" : "Sound on landing off");
+    }
     else if (name == "settings.motion") {
         app.reduce_motion_ = Rcheckbox_is_checked(app.id("settings.motion"));
         app.apply_motion();

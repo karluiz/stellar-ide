@@ -23,6 +23,7 @@
 #include "compare.hpp"
 #include "splash.hpp"
 #include "theme_gallery.hpp"
+#include "cue_audio.hpp"
 #include "tesseract.hpp"
 #include "encore.hpp"
 #include "pricing.hpp"
@@ -755,6 +756,9 @@ private:
     std::chrono::steady_clock::time_point planet_hover_last_{};
     int knowledge_sky_records_ = 0;  // accepted records, for the Knowledge header's constellation
     bool rendering_thread_ = false;  // render_thread_messages: cards fade in, they do not rise
+    bool landing_sound_ = false;  // Settings' Sound on landing (off by default)
+    CueAudio landing_cue_, failure_cue_;
+    void play_cue(bool failed);
     bool reduce_motion_ = false;  // Settings' Reduce motion; the system's setting applies as well
     void apply_motion();
     Chatter chatter_;

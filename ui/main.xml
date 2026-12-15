@@ -737,6 +737,13 @@
                                             </VBox>
                                             <Checkbox Name="settings.motion" Text="Enabled" Style="Switch" OnChanged="settings.motion" Slot.VAlign="Center"/>
                                         </HBox>
+                                        <HBox Spacing="16">
+                                            <VBox Slot.Fill="1" Spacing="4">
+                                                <Label Text="Sound on landing"/>
+                                                <Label Text="A soft bell when a run lands, a low one when it fails, only while Stellar is behind other windows." Class="muted" TextSize="12" Wrap="true"/>
+                                            </VBox>
+                                            <Checkbox Name="settings.cues" Text="Enabled" Style="Switch" OnChanged="settings.cues" Slot.VAlign="Center"/>
+                                        </HBox>
                                     </VBox>
                                 </Border>
 
