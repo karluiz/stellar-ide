@@ -7761,6 +7761,16 @@ bool App::drag_panes(const REvent* event) {
         if (lw > 0.0f && std::abs(event->x - (lx + lw + 1.5f)) <= 4.0f) which = 1;
         else if (rw > 0.0f && std::abs(event->x - (rx - 1.5f)) <= 4.0f) which = 2;
         if (which == 0) return false;
+        // Only on the divider itself: above it a workspace tab may cross its line, below it lies the
+        // status bar, and a panel or a menu may float over it. Those presses are theirs.
+        const auto splitter = id("workspace.splitter");
+        float sx = 0.0f, sy = 0.0f, sw = 0.0f, sh = 0.0f;
+        Rwidget_get_rect(splitter, &sx, &sy, &sw, &sh);
+        if (event->y < sy || event->y >= sy + sh || Rwindow_has_popup(window_)) return false;
+        const auto under = Rwindow_get_hovered_widget(window_);
+        auto at = under;
+        while (Rwidget_is_valid(at) && at != splitter) at = Rwidget_get_parent(at);
+        if (Rwidget_is_valid(under) && at != splitter) return false;
         pane_drag_ = which;
         pane_drag_x_ = event->x;
         pane_drag_left_ = lw;
