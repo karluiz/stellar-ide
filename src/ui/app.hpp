@@ -1275,6 +1275,7 @@ private:
         CaptainReply reply;
         std::string doing;                     // "Reading src/app.cpp", while it has not answered
         std::string error;
+        double cost = -1.0;                    // what the harness says it cost, in dollars
         bool finished = false;
     };
     struct CaptainHail {

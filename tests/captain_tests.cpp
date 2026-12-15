@@ -186,7 +186,7 @@ void settings_tests() {
     const auto root = std::filesystem::temp_directory_path() / ("stellar-captain-profile-" + std::to_string(getpid()));
     std::filesystem::create_directories(root);
     WorkspaceProfileStore profile(root);
-    expect(profile.data.captain_harness == -1 && profile.data.captain_chats && !profile.data.captain_archived, "the Captain's defaults changed");
+    expect(profile.data.captain_harness == -1 && profile.data.captain_model == "haiku" && profile.data.captain_chats && !profile.data.captain_archived, "the Captain's defaults changed");
     profile.data.harness = 2;
     profile.data.captain_harness = 2;
     profile.data.captain_model = "opus";

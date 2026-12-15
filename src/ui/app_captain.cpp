@@ -466,6 +466,11 @@ void App::render_captain_foot() {
     else if (captain_view_ == CaptainView::Answer && captain_turn_ < captain_turns_.size()) {
         const auto& turn = captain_turns_[captain_turn_];
         note = std::string(harness_label(captain_harness())) + " · " + std::to_string(turn.sources.size()) + (turn.sources.size() == 1 ? " record read" : " records read");
+        if (turn.cost >= 0.0) {
+            char cost[32];
+            std::snprintf(cost, sizeof cost, turn.cost < 0.01 ? " · under $0.01" : " · $%.2f", turn.cost);
+            note += cost;
+        }
     }
     label(foot, note, "muted", 12.0f);
 }
@@ -1124,6 +1129,7 @@ void App::handle_captain_event(const ClaudeEvent& event) {
         break;
     case EventKind::RunFinished:
         turn.finished = true;
+        turn.cost = event.cost_usd;
         if (event.is_error) turn.error = event.text.empty() ? "The answer did not arrive." : cut(one_line(event.text), 300);
         else {
             if (turn.text.empty()) turn.text = event.text;
@@ -1676,7 +1682,7 @@ void App::change_captain_settings(Rid sender) {
         if (chosen != profile.captain_harness) {
             profile.captain_harness = chosen;
             // Models belong to their harness.
-            profile.captain_model.clear();
+            profile.captain_model = captain_harness() == Harness::ClaudeCode ? "haiku" : "";
             profile.captain_effort.clear();
             refresh_captain_settings();
         }

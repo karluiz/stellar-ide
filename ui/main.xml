@@ -855,7 +855,7 @@
                                         <HBox Spacing="16">
                                             <VBox Slot.Fill="1" Spacing="4">
                                                 <Label Text="Model"/>
-                                                <Label Text="A quick one is enough to find things; a strong one plans better orders." Class="muted" TextSize="12" Wrap="true"/>
+                                                <Label Text="Haiku answers quickly and cheaply; a stronger one plans better orders and costs several times more." Class="muted" TextSize="12" Wrap="true"/>
                                             </VBox>
                                             <ComboBox Name="captain.set.model" Items="Default model" Selected="0" Width="200" OnChanged="captain.set" AccessibleName="Captain's model" Slot.VAlign="Center"/>
                                         </HBox>

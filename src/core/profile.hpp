@@ -30,7 +30,7 @@ struct WorkspaceProfile {
     bool landing_sound = false;  // a bell when a run lands or fails, while the window is in the background
     // The Captain (src/ui/app_captain.cpp): who answers for it, what it reads, when it may speak first.
     int captain_harness = -1;        // -1: the harness new chats use
-    std::string captain_model;
+    std::string captain_model = "haiku";   // Claude's light model: it answers in seconds, for a fraction of the cost
     std::string captain_effort;
     bool captain_chats = true;
     bool captain_changes = true;
