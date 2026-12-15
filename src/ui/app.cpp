@@ -590,6 +590,7 @@ bool App::create() {
     }, this);
     keycap_shortcut_reference();
     key_layout_tooltips(Rwindow_get_content(window_));
+    for (const char* combo : {"harness", "settings.harness", "remote.harness"}) mark_brand_items(id(combo));
     // A status note that leads somewhere opens it on a click.
     Rwidget_set_event_callback(id("status"), [](Rid label, const REvent* event, void* user) -> int {
         auto& app = *static_cast<App*>(user);
@@ -3585,6 +3586,24 @@ Rid App::make_chip(Rid button, bool quiet) {
 
 // What the next run will use, in the words of the pickers: the model (or the harness while the
 // model is its default), then the effort and the mode only when they are not the defaults.
+Rid App::brand_mark_for(std::string_view text, bool* tinted) const {
+    const auto starts = [&](std::string_view word) { return text.substr(0, word.size()) == word; };
+    const char* name = starts("Claude") ? "third-party/claude" : starts("Kimi") ? "third-party/kimi"
+        : (starts("Copilot") || starts("GitHub Copilot")) ? "third-party/copilot" : nullptr;
+    if (tinted) *tinted = name && starts("Claude") == false && starts("Kimi") == false;
+    return name ? const_cast<App*>(this)->icon_texture(name) : R_INVALID_ID;
+}
+
+// Each item of a list that names a harness gets that harness's mark in the open list.
+void App::mark_brand_items(Rid combo) {
+    if (!Rwidget_is_valid(combo)) return;
+    for (int i = 0; i < Rcombo_box_get_item_count(combo); ++i) {
+        bool tinted = false;
+        const auto mark = brand_mark_for(Rcombo_box_get_item_text(combo, i), &tinted);
+        if (Rtexture_is_valid(mark)) Rcombo_box_set_item_icon(combo, i, mark, tinted ? R_TRUE : R_FALSE);
+    }
+}
+
 Rid App::harness_mark(Harness harness) {
     return icon_texture(harness == Harness::KimiCode ? "third-party/kimi" : harness == Harness::Copilot ? "third-party/copilot" : "third-party/claude");
 }

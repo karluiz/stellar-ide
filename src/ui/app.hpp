@@ -919,6 +919,10 @@ private:
     void refresh_run_setup_summary();
     std::string run_setup_summary(Harness harness) const;
     Rid make_chip(Rid button, bool quiet);
+    // The brand of a harness choice in words ("Claude · Opus", "Kimi Code", "GitHub Copilot"): its
+    // mark, and whether that mark is monochrome (drawn in the text's colour). R_INVALID_ID if none.
+    Rid brand_mark_for(std::string_view text, bool* tinted) const;
+    void mark_brand_items(Rid combo);
     void reveal_streaming_copy();
     Rid streaming_copy_ = R_INVALID_ID;
     Rid lead_agent_label_ = R_INVALID_ID;
@@ -1051,6 +1055,8 @@ private:
         Rid label = R_INVALID_ID;
         Rid combo = R_INVALID_ID;   // the hidden list it picks from, or
         Rid mirror = R_INVALID_ID;  // the chip label it repeats
+        Rid mark = R_INVALID_ID;    // the brand's mark before the choice, made when one shows
+        Rid mark_texture = R_INVALID_ID;
         std::string action;
     };
     std::vector<ComposerChip> composer_chips_;

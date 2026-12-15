@@ -243,7 +243,25 @@ void App::open_chip_picker(int chip) {
             Rwidget_set_metric(row, R_METRIC_BORDER_WIDTH, 0.0f);
             current = row;
         }
-        const auto label = Rwidget_add_child(row, Rlabel_create(text ? text : ""));
+        // A row that names a harness leads with its mark.
+        bool tinted = false;
+        const auto mark = brand_mark_for(text ? text : "", &tinted);
+        Rid holder = row;
+        if (Rtexture_is_valid(mark)) {
+            holder = Rwidget_add_child(row, Rwidget_create(R_WIDGET_HBOX));
+            Rpanel_set_spacing(holder, 10);
+            Rwidget_set_hit_testable(holder, R_FALSE);
+            Rslot_set_halign(holder, R_HALIGN_LEFT);
+            Rslot_set_valign(holder, R_VALIGN_CENTER);
+            const auto image = Rwidget_add_child(holder, Rwidget_create(R_WIDGET_IMAGE));
+            Rwidget_set_size(image, 16.0f, 16.0f);
+            Rimage_set_texture(image, mark);
+            Rimage_set_tint_text(image, tinted ? R_TRUE : R_FALSE);
+            Rwidget_set_hit_testable(image, R_FALSE);
+            Rwidget_set_accessible_hidden(image, R_TRUE);
+            Rslot_set_valign(image, R_VALIGN_CENTER);
+        }
+        const auto label = Rwidget_add_child(holder, Rlabel_create(text ? text : ""));
         Rlabel_set_text_size(label, 14);
         Rwidget_set_clipping(label, R_TRUE);
         Rwidget_set_hit_testable(label, R_FALSE);
@@ -392,6 +410,31 @@ void App::refresh_composers() {
             enabled = Rwidget_is_enabled(chip.combo) && Rcombo_box_get_item_count(chip.combo) > 0;
         }
         set_label(chip.label, text ? text : "");
+        // A choice that names a harness wears its mark before the words, as the run setup does.
+        if (!Rwidget_is_valid(chip.mirror)) {
+            bool tinted = false;
+            const auto mark = brand_mark_for(text ? text : "", &tinted);
+            if (Rtexture_is_valid(mark) && !Rwidget_is_valid(chip.mark)) {
+                const auto content = Rwidget_get_parent(chip.label);
+                int at = 0;
+                while (at < Rwidget_get_child_count(content) && Rwidget_get_child(content, at) != chip.label) ++at;
+                chip.mark = Rwidget_create(R_WIDGET_IMAGE);
+                Rwidget_set_size(chip.mark, 14.0f, 14.0f);
+                Rwidget_set_hit_testable(chip.mark, R_FALSE);
+                Rwidget_set_accessible_hidden(chip.mark, R_TRUE);
+                Rslot_set_valign(chip.mark, R_VALIGN_CENTER);
+                Rwidget_insert_child(content, chip.mark, at);
+            }
+            if (Rwidget_is_valid(chip.mark)) {
+                const bool shown = Rtexture_is_valid(mark);
+                if (shown && chip.mark_texture != mark) {
+                    chip.mark_texture = mark;
+                    Rimage_set_texture(chip.mark, mark);
+                    Rimage_set_tint_text(chip.mark, tinted ? R_TRUE : R_FALSE);
+                }
+                if ((Rwidget_get_visibility(chip.mark) == R_VISIBLE) != shown) Rwidget_set_visibility(chip.mark, shown ? R_VISIBLE : R_COLLAPSED);
+            }
+        }
         if ((Rwidget_is_enabled(chip.button) != 0) != enabled) Rwidget_set_enabled(chip.button, enabled ? R_TRUE : R_FALSE);
     }
     // The header's run state is news while something runs, waits or failed. COMPLETE is only the
