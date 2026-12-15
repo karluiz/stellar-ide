@@ -894,6 +894,7 @@ private:
     void pump_endurance();
     void open_theme_gallery();
     void close_theme_gallery();
+    void choose_theme_gallery();
     void move_theme_gallery(int delta);
     void update_composer_focus();
     const char* harness_name() const;

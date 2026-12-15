@@ -644,15 +644,21 @@ int ThemeGallery::move(int delta, bool animate) {
 
 int ThemeGallery::family() const { return family_; }
 
+// What a point in the carousel is on: the world in front (kChooseWorld, which picks it), a world
+// beside it (-1 or 1, the way to turn), or nothing (0). The world in front is drawn over the others.
 int ThemeGallery::hit_direction(float x, float y) const {
     if (width_ <= 0.0f || height_ <= 0.0f) return 0;
+    const auto inside = [&](const CardRect& rect) {
+        return x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height;
+    };
+    float nearest = 10.0f;
     int direction = 0;
-    float nearest = 0.25f;
     for (int family = 0; family < 6; ++family) {
         const float relative = wrapped_relative(family, position_);
-        const auto rect = card_rect(width_, height_, relative);
         const float distance = std::abs(relative);
-        if (distance >= nearest || x < rect.x || x > rect.x + rect.width || y < rect.y || y > rect.y + rect.height) continue;
+        if (distance > 1.75f || !inside(card_rect(width_, height_, relative))) continue;
+        if (distance < 0.25f) return kChooseWorld;
+        if (distance >= nearest) continue;
         nearest = distance;
         direction = relative < 0.0f ? -1 : 1;
     }
@@ -675,6 +681,7 @@ int ThemeGallery::event(Rid widget, const REvent* event) {
     if (event->type == R_EVENT_MOUSE_MOVE) {
         hovered_direction_ = hit_direction(event->local_x, event->local_y);
         Rwidget_set_cursor(widget, hovered_direction_ == 0 ? R_CURSOR_ARROW : R_CURSOR_HAND);
+        Rwidget_invalidate(widget);
         return 0;
     }
     if (event->type == R_EVENT_MOUSE_LEAVE) {

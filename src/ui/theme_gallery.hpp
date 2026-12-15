@@ -21,6 +21,8 @@ public:
     void set_finish(int finish);
     int move(int delta, bool animate);
     int family() const;
+    // -1 or 1: turn to the world on that side; kChooseWorld: the world in front was clicked.
+    static constexpr int kChooseWorld = 2;
     int event(Rid widget, const REvent* event);
     void paint(Rid widget, RPainter* painter, float width, float height) const;
     // The world's planet alone, filling the widget: no sky, stars or halo (the empty chat's mark).

@@ -569,7 +569,8 @@ bool App::create() {
     Rwidget_set_event_callback(carousel, [](Rid widget, const REvent* event, void* user) -> int {
         auto& app = *static_cast<App*>(user);
         const int direction = app.theme_gallery_.event(widget, event);
-        if (direction != 0) app.move_theme_gallery(direction);
+        if (direction == ThemeGallery::kChooseWorld) app.choose_theme_gallery();
+        else if (direction != 0) app.move_theme_gallery(direction);
         return direction != 0 || event->type == R_EVENT_MOUSE_DOWN || event->type == R_EVENT_MOUSE_MOVE ||
             event->type == R_EVENT_MOUSE_UP || event->type == R_EVENT_MOUSE_WHEEL ? R_TRUE : R_FALSE;
     }, this);
@@ -3189,6 +3190,12 @@ void App::select_theme(int index) {
     Rlabel_set_text(id("theme.current.label"), labels[index]);
     Rwidget_set_user_handle(id("theme.current.art"), reinterpret_cast<void*>(static_cast<intptr_t>(index + 1)));
     Rwidget_invalidate(id("theme.current.art"));
+    // The empty chat's planet is the world's: it follows a change of world.
+    if (Rwidget_is_valid(chat_empty_) && Rwidget_get_child_count(chat_empty_) > 0) {
+        const auto planet = Rwidget_get_child(chat_empty_, 0);
+        Rwidget_set_user_handle(planet, reinterpret_cast<void*>(static_cast<intptr_t>(index + 1)));
+        Rwidget_invalidate(planet);
+    }
     static const char* family_labels[] = {"Earth", "Miller's Planet", "Mann's Planet", "Edmunds' Planet", "Gargantua", "Wormhole"};
     const int family = theme_family(index);
     const int finish = theme_finish(index);
@@ -3296,6 +3303,13 @@ void App::open_theme_gallery() {
 void App::close_theme_gallery() {
     Rwidget_set_visibility(id("theme.gallery"), R_COLLAPSED);
     if (!restore_overlay_focus()) Rwidget_focus(id("theme.current"));
+}
+
+// The world in front is already on (moving applies it): choosing it closes the gallery on it.
+void App::choose_theme_gallery() {
+    close_theme_gallery();
+    set_status(std::string(Rlabel_get_text(id("theme.gallery.family"))) + " · " +
+               (theme_finish(theme_index_) == 0 ? "Dark" : theme_finish(theme_index_) == 1 ? "Light" : "Glass") + " is your world");
 }
 
 void App::move_theme_gallery(int delta) {
@@ -10294,6 +10308,12 @@ int App::window_event(Rid window, const REvent* event, void* user) {
                                   event->key == R_KEY_UP || event->key == R_KEY_DOWN)) return R_TRUE;
             if (event->key == R_KEY_LEFT || event->key == R_KEY_RIGHT) {
                 app.move_theme_gallery(event->key == R_KEY_LEFT ? -1 : 1);
+                return R_TRUE;
+            }
+            // Enter or Space keeps the world in front, as a click on it does.
+            if ((event->key == R_KEY_ENTER || event->key == R_KEY_KP_ENTER || event->key == R_KEY_SPACE) &&
+                Rwindow_get_focused_widget(app.window_) == app.id("theme.carousel")) {
+                app.choose_theme_gallery();
                 return R_TRUE;
             }
             if (event->key == R_KEY_UP || event->key == R_KEY_DOWN) {
