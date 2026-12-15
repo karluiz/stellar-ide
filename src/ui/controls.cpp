@@ -111,28 +111,53 @@ Rid keycaps(Rid window, const std::string& combination) {
     float fill[4], edge[4];
     Rwidget_get_color(content, R_COLOR_CONTROL, &fill[0], &fill[1], &fill[2], &fill[3]);
     Rwidget_get_color(content, R_COLOR_SEPARATOR, &edge[0], &edge[1], &edge[2], &edge[3]);
-    size_t start = 0;
-    while (start <= combination.size()) {
-        auto end = combination.find('+', start);
-        // ("Ctrl++" names the plus key itself)
-        if (end == start && end != std::string::npos) end = combination.find('+', end + 1);
-        const auto key = combination.substr(start, end == std::string::npos ? std::string::npos : end - start);
-        if (!key.empty()) {
-            const auto cap = Rwidget_add_child(row, Rwidget_create(R_WIDGET_BORDER));
-            Rborder_set_padding(cap, 6, 1, 6, 2);
-            Rborder_set_corner_radius(cap, 4, 4, 4, 4);
-            Rborder_set_background(cap, fill[0], fill[1], fill[2], fill[3]);
-            Rborder_set_outline(cap, 1, edge[0], edge[1], edge[2], edge[3]);
-            Rwidget_set_min_size(cap, 20.0f, 0.0f);
-            Rslot_set_valign(cap, R_VALIGN_CENTER);
-            const auto label = Rwidget_add_child(cap, Rlabel_create(key.c_str()));
-            Rlabel_set_text_size(label, 11);
-            Rlabel_set_text_align(label, R_TEXT_ALIGN_CENTER);
-            Rwidget_set_class(label, "muted");
-            Rslot_set_halign(label, R_HALIGN_CENTER);
+    const auto word = [&](const char* text) {
+        const auto label = Rwidget_add_child(row, Rlabel_create(text));
+        Rlabel_set_text_size(label, 11);
+        Rwidget_set_class(label, "muted");
+        Rslot_set_valign(label, R_VALIGN_CENTER);
+        Rslot_set_padding(label, 2, 0, 2, 0);
+    };
+    const auto cap = [&](const std::string& key) {
+        const auto border = Rwidget_add_child(row, Rwidget_create(R_WIDGET_BORDER));
+        Rborder_set_padding(border, 6, 1, 6, 2);
+        Rborder_set_corner_radius(border, 4, 4, 4, 4);
+        Rborder_set_background(border, fill[0], fill[1], fill[2], fill[3]);
+        Rborder_set_outline(border, 1, edge[0], edge[1], edge[2], edge[3]);
+        Rwidget_set_min_size(border, 20.0f, 0.0f);
+        Rslot_set_valign(border, R_VALIGN_CENTER);
+        const auto label = Rwidget_add_child(border, Rlabel_create(key.c_str()));
+        Rlabel_set_text_size(label, 11);
+        Rlabel_set_text_align(label, R_TEXT_ALIGN_CENTER);
+        Rwidget_set_class(label, "muted");
+        Rslot_set_halign(label, R_HALIGN_CENTER);
+    };
+    // One chord: its keys joined by "+" ("Ctrl++" names the plus key itself).
+    const auto chord = [&](const std::string& text) {
+        size_t start = 0;
+        while (start <= text.size()) {
+            auto end = text.find('+', start);
+            if (end == start && end != std::string::npos) end = text.find('+', end + 1);
+            const auto key = text.substr(start, end == std::string::npos ? std::string::npos : end - start);
+            if (!key.empty()) cap(key);
+            if (end == std::string::npos) break;
+            start = end + 1;
         }
+    };
+    // Several chords: "Esc, then Tab" (one after the other), "Left, Right" (either).
+    size_t start = 0;
+    bool first = true;
+    while (start < combination.size()) {
+        auto end = combination.find(", ", start);
+        auto part = combination.substr(start, end == std::string::npos ? std::string::npos : end - start);
+        if (!first) {
+            if (part.rfind("then ", 0) == 0) { word("then"); part = part.substr(5); }
+            else word("or");
+        }
+        chord(part);
+        first = false;
         if (end == std::string::npos) break;
-        start = end + 1;
+        start = end + 2;
     }
     return row;
 }

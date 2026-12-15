@@ -1008,6 +1008,9 @@ private:
     void apply_profile();
     void save_profile();
     void apply_custom_shortcuts();
+    void show_shortcut_keys(const std::string& combination);
+    void show_shortcut_note(const char* note);
+    void keycap_shortcut_reference();
     void refresh_shortcut_editor();
     void begin_shortcut_rebind();
     void reset_shortcut();

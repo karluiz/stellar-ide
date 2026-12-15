@@ -587,6 +587,7 @@ bool App::create() {
     Rcustom_set_paint_callback(id("knowledge.sky"), [](Rid widget, RPainter* painter, float width, float height, void* user) {
         paint_knowledge_sky(widget, painter, width, height, static_cast<App*>(user)->knowledge_sky_records_);
     }, this);
+    keycap_shortcut_reference();
     // A status note that leads somewhere opens it on a click.
     Rwidget_set_event_callback(id("status"), [](Rid label, const REvent* event, void* user) -> int {
         auto& app = *static_cast<App*>(user);
@@ -3465,6 +3466,15 @@ void App::open_theme_gallery() {
     theme_gallery_.set_family(theme_family(theme_index_), false);
     theme_gallery_.set_finish(theme_finish(theme_index_));
     Rwidget_set_visibility(id("theme.gallery"), R_VISIBLE);
+    // It opens out of the status bar's planet, the control that names the world.
+    {
+        float gx = 0.0f, gy = 0.0f, gw = 0.0f, gh = 0.0f, px = 0.0f, py = 0.0f, pw = 0.0f, ph = 0.0f;
+        Rwidget_get_rect(Rwindow_get_content(window_), &gx, &gy, &gw, &gh);
+        Rwidget_get_rect(id("theme.current.art"), &px, &py, &pw, &ph);
+        if (gw > 0.0f && gh > 0.0f && pw > 0.0f) {
+            Rwidget_set_transition_origin(id("theme.gallery"), (px + pw * 0.5f - gx) / gw, (py + ph * 0.5f - gy) / gh);
+        }
+    }
     Rwidget_play_transition(id("theme.gallery"), R_TRANSITION_ZOOM, 0.0f);
     Rwidget_focus(id("theme.carousel"));
     Rwidget_invalidate(id("theme.carousel"));
@@ -3989,19 +3999,52 @@ void App::apply_custom_shortcuts() {
     }
 }
 
+// The custom shortcut shows as keycaps; while one is being pressed, or refused, a note takes their place.
+void App::show_shortcut_keys(const std::string& combination) {
+    const auto keys = id("shortcut.current.keys");
+    Rwidget_clear_children(keys);
+    Rwidget_add_child(keys, controls::keycaps(window_, combination));
+    Rwidget_set_accessible_name(keys, combination.c_str());
+    Rwidget_set_visibility(keys, R_VISIBLE);
+    Rwidget_set_visibility(id("shortcut.current"), R_COLLAPSED);
+}
+
+void App::show_shortcut_note(const char* note) {
+    Rlabel_set_text(id("shortcut.current"), note);
+    Rwidget_set_visibility(id("shortcut.current"), R_VISIBLE);
+    Rwidget_set_visibility(id("shortcut.current.keys"), R_COLLAPSED);
+}
+
+// The default reference's shortcuts, written in the layout, become keycaps once at start.
+void App::keycap_shortcut_reference() {
+    const auto list = Rwidget_get_parent(id("shortcut.reference.title"));
+    for (int i = 0; i < Rwidget_get_child_count(list); ++i) {
+        const auto row = Rwidget_get_child(list, i);
+        if (Rwidget_get_type(row) != R_WIDGET_HBOX || Rwidget_get_child_count(row) < 2) continue;
+        const auto label = Rwidget_get_child(row, 0);
+        if (Rwidget_get_type(label) != R_WIDGET_LABEL || !Rwidget_has_class(label, "data")) continue;
+        const std::string combination = Rlabel_get_text(label);
+        const auto holder = Rwidget_insert_child(row, Rwidget_create(R_WIDGET_HBOX), 0);
+        Rwidget_set_min_size(holder, 168.0f, 0.0f);
+        Rslot_set_valign(holder, R_VALIGN_CENTER);
+        Rwidget_add_child(holder, controls::keycaps(window_, combination));
+        Rwidget_set_visibility(label, R_COLLAPSED);
+    }
+}
+
 void App::refresh_shortcut_editor() {
     const auto selected = Rcombo_box_get_selected(id("shortcut.action"));
     if (selected < 0 || selected >= static_cast<int>(shortcut_definitions().size())) return;
     const auto& definition = shortcut_definitions()[selected];
     const auto custom = profile_store_.data.shortcuts.find(definition.action);
-    Rlabel_set_text(id("shortcut.current"), native_shortcut_text(custom == profile_store_.data.shortcuts.end() ? definition.combination : custom->second).c_str());
+    show_shortcut_keys(native_shortcut_text(custom == profile_store_.data.shortcuts.end() ? definition.combination : custom->second));
     Rbutton_set_text(id("shortcut.rebind"), "Rebind");
     capturing_shortcut_ = false;
 }
 
 void App::begin_shortcut_rebind() {
     capturing_shortcut_ = true;
-    Rlabel_set_text(id("shortcut.current"), "Press a new shortcut · Esc cancels");
+    show_shortcut_note("Press a new shortcut · Esc cancels");
     Rbutton_set_text(id("shortcut.rebind"), "Listening…");
     set_status("Shortcut capture · Ctrl, Alt, or Super required");
 }
@@ -4041,9 +4084,9 @@ bool App::capture_shortcut(const REvent* event) {
     if (combination.empty() || !parse_shortcut(combination, key, modifiers)) return true;
     if (!(modifiers & (R_MOD_CTRL | R_MOD_ALT | R_MOD_SUPER))) {
 #ifdef __APPLE__
-        Rlabel_set_text(id("shortcut.current"), "Add ⌘ or ⌥");
+        show_shortcut_note("Add ⌘ or ⌥");
 #else
-        Rlabel_set_text(id("shortcut.current"), "Add Ctrl, Alt, or Super");
+        show_shortcut_note("Add Ctrl, Alt, or Super");
 #endif
         return true;
     }
@@ -4051,7 +4094,7 @@ bool App::capture_shortcut(const REvent* event) {
     const bool editor_conflict = plain_ctrl && (key == R_KEY_A || key == R_KEY_C || key == R_KEY_V || key == R_KEY_X ||
         key == R_KEY_Z || key == R_KEY_Y || key == R_KEY_F || key == R_KEY_W || key == R_KEY_Q || key == R_KEY_EQUAL || key == R_KEY_MINUS);
     if (editor_conflict) {
-        Rlabel_set_text(id("shortcut.current"), (native_shortcut_text(combination) + " is reserved by the editor").c_str());
+        show_shortcut_note((native_shortcut_text(combination) + " is reserved by the editor").c_str());
         return true;
     }
     const auto selected = Rcombo_box_get_selected(id("shortcut.action"));
@@ -4062,7 +4105,7 @@ bool App::capture_shortcut(const REvent* event) {
         const auto custom = profile_store_.data.shortcuts.find(other.action);
         const auto active = custom == profile_store_.data.shortcuts.end() ? other.combination : custom->second;
         if (active == combination) {
-            Rlabel_set_text(id("shortcut.current"), (native_shortcut_text(combination) + " is already assigned").c_str());
+            show_shortcut_note((native_shortcut_text(combination) + " is already assigned").c_str());
             return true;
         }
     }

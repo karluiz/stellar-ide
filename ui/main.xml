@@ -822,7 +822,9 @@
                                         <Label Name="shortcut.rebind.hint" Text="Select an action, then Rebind. Ctrl, Alt, or Super is required." Class="muted" TextSize="12" Wrap="true"/>
                                         <ComboBox Name="shortcut.action" Width="330" Slot.HAlign="Left" Items="Send to lead|Save active editor|New chat|Create agent|Create wiki note|Review knowledge|Review code|Accept proposal|Wiki preview|Command palette|Open workspace file|Search workspace content|Focus composer|Recall saved prompts|Open run setup|Open Knowledge|Open Memory Universe|Open theme gallery|Show or fold Files|Show or fold Panels|Open Settings|Open another workspace|Close workspace tab|Next workspace tab|Previous workspace tab|Show or leave Endurance|Rename the Endurance group|Open Remote|Focus Endurance place 1|Focus Endurance place 2|Focus Endurance place 3|Focus Endurance place 4" Selected="0" OnChanged="shortcut.changed" AccessibleName="Shortcut action"/>
                                         <HBox Width="330" Slot.HAlign="Left" Spacing="8">
-                                            <Label Name="shortcut.current" Text="Ctrl+Enter" Class="data" Font="monospace" Slot.Fill="1" Slot.VAlign="Center"/>
+                                            <!-- The shortcut as keycaps (controls::keycaps); the label says what is happening while one is pressed. -->
+                                            <HBox Name="shortcut.current.keys" Slot.Fill="1" Slot.VAlign="Center"/>
+                                            <Label Name="shortcut.current" Text="Ctrl+Enter" Class="muted" TextSize="12" Wrap="true" Slot.Fill="1" Slot.VAlign="Center" Visibility="Collapsed"/>
                                             <Button Name="shortcut.rebind" Text="Rebind" Style="Primary" OnClicked="shortcut.rebind"/>
                                             <Button Text="Reset" OnClicked="shortcut.reset"/>
                                         </HBox>
@@ -831,7 +833,7 @@
 
                                 <Border Class="section-header" Padding="16" BorderWidth="0" CornerRadius="14">
                                     <VBox Spacing="12">
-                                        <Label Text="Default keyboard reference" Class="section"/>
+                                        <Label Name="shortcut.reference.title" Text="Default keyboard reference" Class="section"/>
                                         <Label Name="shortcut.platform.note" Text="On macOS, Cmd works wherever Ctrl is shown." Class="muted" TextSize="12" Wrap="true"/>
                                         <HBox><Label Text="Ctrl+," Class="data" Font="monospace" MinWidth="132"/><Label Text="Open or close Settings" Slot.Fill="1"/></HBox>
                                         <HBox><Label Text="Esc" Class="data" Font="monospace" MinWidth="132"/><Label Text="Return from Settings" Slot.Fill="1"/></HBox>

@@ -603,11 +603,11 @@ Settings › Appearance › **Sound on landing**, off by default: when a run lan
 - **The mark** (`ui/icons/mark.svg`): a four-point star crossed by a tilted orbit whose far half is dimmer, drawn in the icons' orbital line. It stands at 16px in the text colour before "STELLAR" in the header.
 - **This run** shows a row once it has a value: input, output and cost appear when the harness reports them, never as a column of dashes. The model row carries its harness's mark.
 - **The workspace's constellation:** once records are accepted, the Knowledge header shows one star per record (up to 24) joined faintly left to right, the newest in the accent; a new record adds a star and never moves the others (`paint_knowledge_sky`).
-- **The status bar's planet** turns while its button is pointed at and rests where it stopped; the world gallery opens with a zoom.
+- **The status bar's planet** turns while its button is pointed at and rests where it stopped; the world gallery opens by growing out of that planet (a Zoom whose origin is the planet's place, Raven's `Rwidget_set_transition_origin`).
 
 ### Command palette, keycaps and tooltips
 - **Commands** lead with their orbital icon (16px, in the text colour at 75%), the way files lead with their tile. With nothing typed they sit under group headings in this order: Chat, Run, Go to, Create, View, Workspace, Remote; a search lists the matches alone, icons kept.
-- **Keycaps:** a shortcut is shown as keys, not as monospace text: one small chip per key (control fill, a 1px separator-coloured border, 4px corners, 11px muted text), `controls::keycaps`. The palette uses them for every command that has one.
+- **Keycaps:** a shortcut is shown as keys, not as monospace text: one small chip per key (control fill, a 1px separator-coloured border, 4px corners, 11px muted text), `controls::keycaps`. The palette uses them for every command that has one, and Settings › Keyboard & shortcuts shows the custom shortcut and the whole default reference as keycaps (a note takes the keys' place while a new shortcut is pressed or refused). A sequence reads "Esc then Tab" and alternatives "Left or Right", the joining word small and muted between the keys.
 - **Tooltips** take each theme's popup fill and text colour (`Tooltip`, `TooltipText`), the same card as menus and the rail preview; a control with a shortcut names it in its tooltip ("Start a new conversation (Ctrl+N)").
 
 ### Crew in orbit
