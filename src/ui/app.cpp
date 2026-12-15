@@ -578,6 +578,9 @@ bool App::create() {
     Rcustom_set_paint_callback(id("transcript.caret"), [](Rid widget, RPainter* painter, float width, float height, void* user) {
         static_cast<App*>(user)->paint_stream_caret(widget, painter, width, height);
     }, this);
+    Rcustom_set_paint_callback(id("activity.orbit"), [](Rid widget, RPainter* painter, float width, float height, void* user) {
+        static_cast<App*>(user)->paint_crew_orbit(widget, painter, width, height);
+    }, this);
     // A status note that leads somewhere opens it on a click.
     Rwidget_set_event_callback(id("status"), [](Rid label, const REvent* event, void* user) -> int {
         auto& app = *static_cast<App*>(user);
@@ -3163,6 +3166,8 @@ static RColorRole node_status_role(const char* status) {
 }
 
 void App::reset_graph() {
+    crew_.clear();
+    Rwidget_set_visibility(id("activity.orbit"), R_COLLAPSED);
     subagent_nodes_.clear();
     subagent_status_.clear();
     subagent_markers_.clear();
@@ -6673,6 +6678,10 @@ void App::add_subagent(const ClaudeEvent& event) {
     const auto input = Rnode_graph_add_input(graph, node, "task", "agent");
     Rnode_graph_connect(graph, lead_output_, input);
     subagent_nodes_[event.tool_id] = node;
+    {
+        const auto agent = std::find_if(agents_.begin(), agents_.end(), [&](const auto& item) { return item.name == event.name; });
+        crew_launch(event.tool_id, event.name, agent == agents_.end() ? icon_texture("delegate") : agent_kind_icon(agent->orchestrator, agent->category));
+    }
 
     auto row = Rwidget_add_child(id("activity.rows"), Rwidget_create(R_WIDGET_HBOX));
     Rpanel_set_spacing(row, 8);
@@ -6743,6 +6752,7 @@ void App::finish_tool(const ClaudeEvent& event) {
     }
     const auto found = subagent_nodes_.find(event.tool_id);
     if (found == subagent_nodes_.end()) return;
+    crew_end(event.tool_id, event.is_error);
     const auto graph = id("graph");
     Rnode_graph_set_node_active(graph, found->second, R_FALSE);
     Rnode_graph_set_node_badge(graph, found->second, event.is_error ? "!" : "done");

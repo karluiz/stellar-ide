@@ -814,6 +814,17 @@ private:
     int lead_node_ = 0;
     int lead_output_ = 0;
     std::map<std::string, int> subagent_nodes_;
+    // The crew in orbit (src/ui/crew_orbit.cpp): one moon per subagent, in the order they left.
+    struct CrewMoon {
+        std::string id, name;
+        Rid sign = R_INVALID_ID;
+        int state = 0;  // 0 working, 1 complete, 2 failed
+        std::chrono::steady_clock::time_point started{}, ended{};
+    };
+    std::vector<CrewMoon> crew_;
+    void crew_launch(const std::string& id, const std::string& name, Rid sign);
+    void crew_end(const std::string& id, bool failed);
+    void paint_crew_orbit(Rid widget, RPainter* painter, float width, float height);
     std::map<std::string, Rid> subagent_status_;
     std::map<std::string, Rid> subagent_markers_;
     std::map<std::string, Rid> subagent_kinds_;

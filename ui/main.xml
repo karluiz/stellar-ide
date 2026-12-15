@@ -1606,6 +1606,8 @@
                                     <Label Name="activity.lead" Text="Ready" Class="muted" TextSize="12" Slot.VAlign="Center"/>
                                 </HBox>
                                 <Label Name="activity.empty" Text="Delegated work appears here." Class="muted" TextSize="12" Wrap="true" Slot.Padding="30,0,0,0"/>
+                                <!-- The crew in orbit (src/ui/crew_orbit.cpp): the lead a planet, each subagent a moon. -->
+                                <Custom Name="activity.orbit" Height="168" Visibility="Collapsed" AccessibleHidden="true" Slot.Padding="0,4,0,4"/>
                                 <VBox Name="activity.rows" Spacing="8" Slot.Padding="4,2,4,0"/>
                                 <Label Name="graph.summary" Text="Lineage · no subagents" Class="section" TextSize="12" Visibility="Collapsed" Slot.Padding="4,4,0,0"/>
                                 <Button Name="graph.toggle" Text="Open the crew map" OnClicked="graph.toggle" Visibility="Collapsed" Slot.HAlign="Right"/>

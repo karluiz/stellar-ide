@@ -92,6 +92,7 @@ add_library(stellar_ide_ui
     src/ui/empty_signs.cpp
     src/ui/agent_card.cpp
     src/ui/moments.cpp
+    src/ui/crew_orbit.cpp
     src/ui/watchdog.cpp
 )
 add_dependencies(stellar_ide_ui stellar_ide_planet_shader)
