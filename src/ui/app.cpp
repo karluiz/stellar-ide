@@ -1110,12 +1110,12 @@ void App::complete_composer(const char* prefix, Rid editor) {
         (start == 1 || std::isspace(static_cast<unsigned char>(line[start - 2])));
     if (!namespaced && !shorthand) return;
     for (const auto& item : composer_index_.skills(query, namespaced)) {
-        Rtext_editor_add_completion(editor, item.text.c_str(), item.detail.c_str());
+        Rtext_editor_add_completion_icon(editor, item.text.c_str(), item.detail.c_str(), nullptr, skill_icon(item.text));
     }
     if (!namespaced) {
         for (const auto& command : system_commands()) {
             if (command.text.rfind(query, 0) == 0) {
-                Rtext_editor_add_completion(editor, command.text.c_str(), command.detail.c_str());
+                Rtext_editor_add_completion_icon(editor, command.text.c_str(), command.detail.c_str(), nullptr, icon_texture("command"));
             }
         }
     }

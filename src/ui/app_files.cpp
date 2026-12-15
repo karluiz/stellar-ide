@@ -160,6 +160,49 @@ Rid App::file_type_icon(const std::filesystem::path& path, bool directory) {
     return Rtexture_is_valid(texture) ? texture : file_icon_;
 }
 
+// A skill's icon: the brand its name speaks of (aws-cdk, amazon-bedrock, github-pr), else a spark.
+// Words are matched whole, after the namespace (anthropic-skills:docx reads docx).
+Rid App::skill_icon(const std::string& name) {
+    static const std::pair<const char*, const char*> brands[] = {
+        {"aws", "aws"}, {"amazon", "aws"}, {"bedrock", "aws"}, {"sagemaker", "aws"}, {"cloudwatch", "aws"},
+        {"lambda", "aws"}, {"cloudformation", "aws"}, {"cdk", "aws"}, {"cognito", "aws"}, {"amplify", "aws"},
+        {"google", "google"}, {"gcp", "google"}, {"gemini", "google"},
+        {"gmail", "gmail"},
+        {"azure", "azure"}, {"microsoft", "microsoft"}, {"github", "github"}, {"gh", "github"},
+        {"gitlab", "gitlab"}, {"docker", "docker"}, {"kubernetes", "kubernetes"}, {"k8s", "kubernetes"},
+        {"helm", "kubernetes"}, {"terraform", "terraform"}, {"figma", "figma"}, {"slack", "slack"},
+        {"notion", "notion"}, {"stripe", "stripe"}, {"vercel", "vercel"}, {"supabase", "supabase"},
+        {"firebase", "firebase"}, {"cloudflare", "cloudflare"}, {"postgres", "postgres"},
+        {"postgresql", "postgres"}, {"mongodb", "mongodb"}, {"mongo", "mongodb"}, {"redis", "redis"},
+        {"react", "react"}, {"nextjs", "nextjs"}, {"python", "python"},
+        {"node", "node"}, {"nodejs", "node"}, {"claude", "claude"}, {"anthropic", "claude"},
+        {"atlassian", "atlassian"}, {"jira", "jira"}, {"confluence", "confluence"}, {"linear", "linear"},
+        {"sentry", "sentry"}, {"datadog", "datadog"}, {"shopify", "shopify"}, {"chrome", "chrome"},
+        {"android", "android"}, {"ios", "apple"}, {"iphone", "apple"}, {"swift", "apple"},
+        {"unity", "unity"}, {"godot", "godot"}, {"blender", "blender"}, {"xlsx", "excel"},
+        {"excel", "excel"}, {"docx", "word"}, {"pptx", "powerpoint"},
+        {"powerpoint", "powerpoint"}, {"pdf", "pdf"}, {"paseo", "paseo"}, {"playwright", "playwright"},
+        {"openapi", "openapi"},
+    };
+    auto words = lower(name);
+    if (const auto colon = words.rfind(':'); colon != std::string::npos) words = words.substr(colon + 1);
+    std::vector<std::string> parts;
+    std::string word;
+    for (const char c : words + "-") {
+        if (std::isalnum(static_cast<unsigned char>(c))) { word += c; continue; }
+        if (!word.empty()) parts.push_back(std::move(word));
+        word.clear();
+    }
+    for (const auto& part : parts) {
+        for (const auto& [key, brand] : brands) {
+            if (part != key) continue;
+            const auto texture = icon_texture(std::string("br-") + brand);
+            if (Rtexture_is_valid(texture)) return texture;
+        }
+    }
+    return icon_texture("skill");
+}
+
 void App::file_tree_context(Rid tree, Rid item, float x, float y, void* user) {
     auto& app = *static_cast<App*>(user);
     // Raven selects the entry on the right button's release, just before this: that selection

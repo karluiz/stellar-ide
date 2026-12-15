@@ -107,6 +107,7 @@ public:
     void follow_moved_file(const std::filesystem::path& from, const std::filesystem::path& to);
     void files_changed(const std::filesystem::path& show);
     Rid file_type_icon(const std::filesystem::path& path, bool directory);
+    Rid skill_icon(const std::string& name);
     // @ mentions in the chat and Tesseract composers read as chips (app_files.cpp).
     void refresh_mention_chips(Rid editor);
     bool mention_chip_key(Rid editor, const REvent* event);
