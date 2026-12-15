@@ -813,7 +813,8 @@ private:
     void close_palette();
     void palette_changed();
     void refresh_palette();
-    void add_palette_row(const std::string& name, const std::string& detail, const std::string& trailing, const std::string& full);
+    void add_palette_row(const std::string& name, const std::string& detail, const std::string& trailing, const std::string& full,
+                         Rid icon = R_INVALID_ID);
     void fit_palette_list();
     void set_palette_selection(int index);
     void move_palette_selection(int delta);

@@ -1845,7 +1845,7 @@ void App::update_palette_placeholder() {
 // One row for any of the three palettes: the name, a muted line under it, and an optional
 // right-aligned shortcut. ListView rows are text-only, so the rows are buttons in a scroll box.
 void App::add_palette_row(const std::string& name_text, const std::string& detail_text, const std::string& trailing,
-                          const std::string& full) {
+                          const std::string& full, Rid icon) {
     const auto row_index = palette_command_rows_.size();
     const auto row = Rwidget_add_child(id("palette.command.rows"), Rwidget_create(R_WIDGET_BUTTON));
     palette_command_rows_.push_back(row);
@@ -1864,6 +1864,14 @@ void App::add_palette_row(const std::string& name_text, const std::string& detai
     Rwidget_set_hit_testable(content, R_FALSE);
     Rslot_set_halign(content, R_HALIGN_FILL);
     Rslot_set_valign(content, R_VALIGN_CENTER);
+    // Files and matches lead with their file type's icon, as in the explorer.
+    if (Rtexture_is_valid(icon)) {
+        const auto glyph = Rwidget_add_child(content, Rwidget_create(R_WIDGET_IMAGE));
+        Rimage_set_texture(glyph, icon);
+        Rwidget_set_size(glyph, 20.0f, 20.0f);
+        Rwidget_set_hit_testable(glyph, R_FALSE);
+        Rslot_set_valign(glyph, R_VALIGN_CENTER);
+    }
     const auto text = Rwidget_add_child(content, Rwidget_create(R_WIDGET_VBOX));
     Rpanel_set_spacing(text, 2.0f);
     Rwidget_set_hit_testable(text, R_FALSE);
@@ -1946,7 +1954,8 @@ void App::refresh_palette() {
             // The name people look for leads; its folder is said once, muted, underneath.
             const std::filesystem::path relative(file.text);
             const auto folder = relative.parent_path().generic_string();
-            add_palette_row(relative.filename().string(), folder.empty() ? "Workspace folder" : front_shortened(folder, 76), "", file.text);
+            add_palette_row(relative.filename().string(), folder.empty() ? "Workspace folder" : front_shortened(folder, 76), "", file.text,
+                            file_type_icon(relative, false));
         }
     } else {
         const auto clean = query;
@@ -1968,7 +1977,8 @@ void App::refresh_palette() {
             const auto place = match.path + ":" + std::to_string(match.line);
             auto line = match.text;
             line.erase(0, line.find_first_not_of(" \t"));
-            add_palette_row(front_shortened(place, 64), shortened(line, 84), "", place + " · " + line);
+            add_palette_row(front_shortened(place, 64), shortened(line, 84), "", place + " · " + line,
+                            file_type_icon(std::filesystem::path(match.path), false));
         }
     }
     fit_palette_list();
