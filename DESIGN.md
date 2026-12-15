@@ -335,6 +335,7 @@ Glass variants inherit their family's dark palette and reveal a restrained plane
 - **Body and controls** (regular, 14px, the theme's `FontSize`): transcript, lists, navigation, buttons, fields.
 - **Caption** (regular, 12px, secondary colour): section labels in sentence case, ages, details, secondary lines, status. Nothing smaller.
 - **Empty-state signs:** each empty state opens with an 88px drawn sign in the orbital line work of the chat's planet: muted rings and lines with one accent element (`src/ui/empty_signs.cpp`). Review a docking ring, Knowledge a constellation (with a waiting star when proposals wait), Compare one star with two orbits, Worktrees a splitting trajectory, Missions three waypoints, Remote a relay dish, Notes a comet writing a line, Files a sheet in orbit, runs a launch arc, Activity a quiet orbit. The state sits 38% down its page.
+- **Star field behind empty pages:** Review (both tabs), Knowledge, Compare, Worktrees, Remote and Missions without Git draw a still, faint sky behind their empty state (`paint_star_field`): the sky of Missions and Tesseract at about a third of their strength, in the muted text colour, so a light theme shows graphite dots. Fixed by a hash, it never moves on resize and draws nothing between frames.
 - **Code** (monospace, 14px in editors, 12px in compact data).
 
 **The Reading First Rule.** Compact type raises scan density, never at the cost of legibility: prose stays at 14px and wraps, captions stay at 12px, and no text is set in capitals to look important.

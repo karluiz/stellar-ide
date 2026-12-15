@@ -157,4 +157,23 @@ void paint_empty_sign(const char* kind, Rid widget, RPainter* painter, float wid
     }
 }
 
+void paint_star_field(Rid widget, RPainter* painter, float width, float height) {
+    Ink text{};
+    Rwidget_get_color(widget, R_COLOR_TEXT_DISABLED, &text.r, &text.g, &text.b, &text.a);
+    // One star per ~9,000 square units, placed by a fixed hash so the sky never shifts on resize.
+    const int count = static_cast<int>(std::fmin(220.0f, width * height / 9000.0f));
+    unsigned state = 2166136261u;
+    auto next = [&] {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        return static_cast<float>(state % 100000) / 100000.0f;
+    };
+    for (int i = 0; i < count; ++i) {
+        const float x = next() * width, y = next() * height;
+        const float size = next(), alpha = 0.10f + 0.22f * next();
+        Rdraw_circle(painter, x, y, 0.45f + size * 0.75f, text.r, text.g, text.b, text.a * alpha);
+    }
+}
+
 } // namespace stellar

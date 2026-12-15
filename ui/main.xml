@@ -875,15 +875,18 @@
                             </HBox>
                         </Border>
                         <!-- Shown in place of everything below while the workspace has no Git repository. -->
-                        <VBox Name="mission.nogit" Slot.Fill="1" Slot.Padding="24,0,24,16" Spacing="4" Visibility="Collapsed">
-                            <Spacer Slot.Fill="0.38"/>
-                            <Custom Name="sign.worktrees" Class="empty-sign" Width="88" Height="88" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.Padding="0,0,0,14"/>
-                            <Label Class="title display" Text="Worktrees need a Git repository" TextSize="22" Wrap="true" TextAlign="Center" Slot.HAlign="Center"/>
-                            <Label Text="An isolated task runs in its own copy of this folder, a Git worktree, and nothing reaches the workspace until you review the diff and apply it. Initializing runs git init in the workspace folder and commits its current files as the first commit." Class="muted" TextSize="14" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
-                            <Button Name="mission.nogit.init" Text="Initialize Git here" Style="Primary" OnClicked="mission.git.init" Tooltip="Create a Git repository in the workspace folder" Slot.HAlign="Center" Slot.Padding="0,8,0,0"/>
-                            <Label Name="mission.nogit.error" Text="" TextSize="12" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center" Slot.Padding="0,8,0,0" Visibility="Collapsed"/>
-                            <Spacer Slot.Fill="0.62"/>
-                        </VBox>
+                        <Overlay Name="mission.nogit" Slot.Fill="1" Slot.Padding="24,0,24,16" Visibility="Collapsed">
+                            <Custom Name="field.worktrees" Class="starfield" HitTestable="false" AccessibleHidden="true"/>
+                            <VBox Spacing="4">
+                                <Spacer Slot.Fill="0.38"/>
+                                <Custom Name="sign.worktrees" Class="empty-sign" Width="88" Height="88" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.Padding="0,0,0,14"/>
+                                <Label Class="title display" Text="Worktrees need a Git repository" TextSize="22" Wrap="true" TextAlign="Center" Slot.HAlign="Center"/>
+                                <Label Text="An isolated task runs in its own copy of this folder, a Git worktree, and nothing reaches the workspace until you review the diff and apply it. Initializing runs git init in the workspace folder and commits its current files as the first commit." Class="muted" TextSize="14" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
+                                <Button Name="mission.nogit.init" Text="Initialize Git here" Style="Primary" OnClicked="mission.git.init" Tooltip="Create a Git repository in the workspace folder" Slot.HAlign="Center" Slot.Padding="0,8,0,0"/>
+                                <Label Name="mission.nogit.error" Text="" TextSize="12" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center" Slot.Padding="0,8,0,0" Visibility="Collapsed"/>
+                                <Spacer Slot.Fill="0.62"/>
+                            </VBox>
+                        </Overlay>
                         <HBox Name="mission.form" Slot.Padding="16,0,16,12">
                             <Border Name="mission.shell" Class="composer" Padding="12" BorderWidth="1" MaxWidth="860" Slot.Fill="1">
                                 <VBox Spacing="4">
@@ -906,13 +909,16 @@
                                 </VBox>
                             </Border>
                         </HBox>
-                        <VBox Name="mission.empty" Slot.Fill="1" Slot.Padding="24,0,24,16" Spacing="4" Visibility="Collapsed">
-                            <Spacer Slot.Fill="0.38"/>
-                            <Custom Name="sign.mission" Class="empty-sign" Width="88" Height="88" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.Padding="0,0,0,14"/>
-                            <Label Class="title display" Name="mission.empty.title" Text="No isolated tasks yet" TextSize="22" TextAlign="Center" Slot.HAlign="Center"/>
-                            <Label Name="mission.empty.body" Text="Use one for risky or exploratory changes: the agent works in a separate Git worktree, and nothing reaches this workspace until you review the diff and apply it." Class="muted" TextSize="14" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
-                            <Spacer Slot.Fill="0.62"/>
-                        </VBox>
+                        <Overlay Name="mission.empty" Slot.Fill="1" Slot.Padding="24,0,24,16" Visibility="Collapsed">
+                            <Custom Name="field.mission" Class="starfield" HitTestable="false" AccessibleHidden="true"/>
+                            <VBox Spacing="4">
+                                <Spacer Slot.Fill="0.38"/>
+                                <Custom Name="sign.mission" Class="empty-sign" Width="88" Height="88" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.Padding="0,0,0,14"/>
+                                <Label Class="title display" Name="mission.empty.title" Text="No isolated tasks yet" TextSize="22" TextAlign="Center" Slot.HAlign="Center"/>
+                                <Label Name="mission.empty.body" Text="Use one for risky or exploratory changes: the agent works in a separate Git worktree, and nothing reaches this workspace until you review the diff and apply it." Class="muted" TextSize="14" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
+                                <Spacer Slot.Fill="0.62"/>
+                            </VBox>
+                        </Overlay>
                         <Label Name="mission.selection" Text="Select a task to inspect its diff and available actions." Class="muted" Wrap="true" MaxWidth="640" Slot.Padding="16,0,16,16" Visibility="Collapsed"/>
                         <ListView Name="mission.list" Height="140" OnActivated="mission.review" Slot.Padding="16,0,16,12" Metric.BorderWidth="0" Metric.CornerRadius="10" AccessibleName="Isolated tasks" Visibility="Collapsed"/>
                         <HBox Name="mission.hunks.row" Slot.Padding="16,0,16,8" Spacing="8" Visibility="Collapsed">
@@ -951,15 +957,18 @@
                                 </HBox>
                                 <!-- Shown in place of the list and the detail pane while there is nothing to list;
                                      App::refresh_knowledge_empty picks the words and the one action. -->
-                                <VBox Name="knowledge.empty" Slot.Fill="1" Slot.Padding="24,12,24,16" Spacing="4" Visibility="Collapsed">
-                                    <Spacer Slot.Fill="0.38"/>
-                                    <Custom Name="sign.knowledge" Class="empty-sign" Width="88" Height="88" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.Padding="0,0,0,14"/>
-                                    <Label Class="title display" Name="knowledge.empty.title" Text="No knowledge yet" TextSize="22" Wrap="true" TextAlign="Center" Slot.HAlign="Center"/>
-                                    <Label Name="knowledge.empty.body" Class="muted" TextSize="14" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
-                                    <Button Name="knowledge.empty.review" Text="Review proposal" Style="Primary" OnClicked="proposal.open" Tooltip="Review the proposed knowledge changes (Ctrl+Shift+R)" Visibility="Collapsed" Slot.HAlign="Center" Slot.Padding="0,8,0,0"/>
-                                    <Button Name="knowledge.empty.clear" Text="Clear search" OnClicked="knowledge.search.clear" Visibility="Collapsed" Slot.HAlign="Center" Slot.Padding="0,8,0,0"/>
-                                    <Spacer Slot.Fill="0.62"/>
-                                </VBox>
+                                <Overlay Name="knowledge.empty" Slot.Fill="1" Slot.Padding="24,12,24,16" Visibility="Collapsed">
+                                    <Custom Name="field.knowledge" Class="starfield" HitTestable="false" AccessibleHidden="true"/>
+                                    <VBox Spacing="4">
+                                        <Spacer Slot.Fill="0.38"/>
+                                        <Custom Name="sign.knowledge" Class="empty-sign" Width="88" Height="88" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.Padding="0,0,0,14"/>
+                                        <Label Class="title display" Name="knowledge.empty.title" Text="No knowledge yet" TextSize="22" Wrap="true" TextAlign="Center" Slot.HAlign="Center"/>
+                                        <Label Name="knowledge.empty.body" Class="muted" TextSize="14" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
+                                        <Button Name="knowledge.empty.review" Text="Review proposal" Style="Primary" OnClicked="proposal.open" Tooltip="Review the proposed knowledge changes (Ctrl+Shift+R)" Visibility="Collapsed" Slot.HAlign="Center" Slot.Padding="0,8,0,0"/>
+                                        <Button Name="knowledge.empty.clear" Text="Clear search" OnClicked="knowledge.search.clear" Visibility="Collapsed" Slot.HAlign="Center" Slot.Padding="0,8,0,0"/>
+                                        <Spacer Slot.Fill="0.62"/>
+                                    </VBox>
+                                </Overlay>
                                 <HBox Name="knowledge.body" Slot.Fill="1" Slot.Padding="0,0,0,16" Spacing="16">
                                     <ListView Name="knowledge.results" Class="nav-list" Width="360" OnActivated="knowledge.open" Metric.BorderWidth="0" Metric.CornerRadius="10" AccessibleName="Accepted knowledge records"/>
                                     <VBox Slot.Fill="1" Spacing="8">
@@ -1044,17 +1053,20 @@
                             </HBox>
                         </Border>
                         <!-- Shown instead of the chats while no server is paired. -->
-                        <VBox Name="remote.empty" Slot.Fill="1" Slot.Padding="24,0,24,16" Spacing="4" Visibility="Collapsed">
-                            <Spacer Slot.Fill="0.38"/>
-                            <Custom Name="sign.remote" Class="empty-sign" Width="88" Height="88" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.Padding="0,0,0,14"/>
-                            <Label Class="title display" Text="No paired servers yet" TextSize="22" Wrap="true" TextAlign="Center" Slot.HAlign="Center"/>
-                            <Label Text="On the other computer, open Settings and choose Share over Tailscale, or run stellar-ide serve --tailscale there. Then paste its stellar:// link here." Class="muted" TextSize="14" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
-                            <HBox Spacing="8" Width="440" Slot.HAlign="Center" Slot.Padding="0,12,0,0">
-                                <TextInput Name="remote.pair.link" Placeholder="stellar://…" AccessibleName="Pairing link" Slot.Fill="1"/>
-                                <Button Text="Pair" Style="Primary" OnClicked="remote.pair" Tooltip="Add the server this link names"/>
-                            </HBox>
-                            <Spacer Slot.Fill="0.62"/>
-                        </VBox>
+                        <Overlay Name="remote.empty" Slot.Fill="1" Slot.Padding="24,0,24,16" Visibility="Collapsed">
+                            <Custom Name="field.remote" Class="starfield" HitTestable="false" AccessibleHidden="true"/>
+                            <VBox Spacing="4">
+                                <Spacer Slot.Fill="0.38"/>
+                                <Custom Name="sign.remote" Class="empty-sign" Width="88" Height="88" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.Padding="0,0,0,14"/>
+                                <Label Class="title display" Text="No paired servers yet" TextSize="22" Wrap="true" TextAlign="Center" Slot.HAlign="Center"/>
+                                <Label Text="On the other computer, open Settings and choose Share over Tailscale, or run stellar-ide serve --tailscale there. Then paste its stellar:// link here." Class="muted" TextSize="14" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
+                                <HBox Spacing="8" Width="440" Slot.HAlign="Center" Slot.Padding="0,12,0,0">
+                                    <TextInput Name="remote.pair.link" Placeholder="stellar://…" AccessibleName="Pairing link" Slot.Fill="1"/>
+                                    <Button Text="Pair" Style="Primary" OnClicked="remote.pair" Tooltip="Add the server this link names"/>
+                                </HBox>
+                                <Spacer Slot.Fill="0.62"/>
+                            </VBox>
+                        </Overlay>
                         <HBox Name="remote.body" Slot.Fill="1" Slot.Padding="16,0,16,16" Spacing="16">
                             <!-- The server's chats and missions, as the chat list draws rows (controls::list_row). -->
                             <ScrollBox Width="280">
@@ -1176,14 +1188,17 @@
                                     <Label Name="checkpoint.current.summary" Class="muted" Wrap="true"/>
                                 </VBox>
                             </Border>
-                            <VBox Name="checkpoint.empty" Slot.Fill="1" Slot.Padding="24,12,24,16" Spacing="4">
-                                <Spacer Slot.Fill="0.38"/>
-                                <Custom Name="sign.review" Class="empty-sign" Width="88" Height="88" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.Padding="0,0,0,14"/>
-                                <Label Class="title display" Name="checkpoint.title" Text="No Build results to review" TextSize="22" Wrap="true" TextAlign="Center" Slot.HAlign="Center"/>
-                                <Label Name="checkpoint.summary" Text="Complete a Build run. Its file changes and check results will appear here, where you can restore all or part of the changes." Class="muted" TextSize="14" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
-                                <Button Name="checkpoint.empty.start" Text="New Build task" OnClicked="review.start_build" Visibility="Collapsed" Slot.HAlign="Center" Slot.Padding="0,8,0,0"/>
-                                <Spacer Slot.Fill="0.62"/>
-                            </VBox>
+                            <Overlay Name="checkpoint.empty" Slot.Fill="1" Slot.Padding="24,12,24,16">
+                                <Custom Name="field.review" Class="starfield" HitTestable="false" AccessibleHidden="true"/>
+                                <VBox Spacing="4">
+                                    <Spacer Slot.Fill="0.38"/>
+                                    <Custom Name="sign.review" Class="empty-sign" Width="88" Height="88" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.Padding="0,0,0,14"/>
+                                    <Label Class="title display" Name="checkpoint.title" Text="No Build results to review" TextSize="22" Wrap="true" TextAlign="Center" Slot.HAlign="Center"/>
+                                    <Label Name="checkpoint.summary" Text="Complete a Build run. Its file changes and check results will appear here, where you can restore all or part of the changes." Class="muted" TextSize="14" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
+                                    <Button Name="checkpoint.empty.start" Text="New Build task" OnClicked="review.start_build" Visibility="Collapsed" Slot.HAlign="Center" Slot.Padding="0,8,0,0"/>
+                                    <Spacer Slot.Fill="0.62"/>
+                                </VBox>
+                            </Overlay>
                             <HBox Name="checkpoint.history.row" Slot.Padding="0,0,0,8" Spacing="8" Visibility="Collapsed">
                                 <ComboBox Name="checkpoint.history" Slot.Fill="1" OnChanged="checkpoint.history_changed" Tooltip="Task checkpoint to inspect" AccessibleName="Task checkpoint"/>
                                 <Button Width="116" Name="checkpoint.restore" Text="Restore task" OnClicked="checkpoint.restore" Tooltip="Restore files to their state before this task"/>
@@ -1221,14 +1236,17 @@
                                     <Label Name="proposal.current.files" Class="muted" Wrap="true"/>
                                 </VBox>
                             </Border>
-                            <VBox Name="proposal.empty" Slot.Fill="1" Slot.Padding="24,12,24,16" Spacing="4">
-                                <Spacer Slot.Fill="0.38"/>
-                                <Custom Name="sign.proposal" Class="empty-sign" Width="88" Height="88" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.Padding="0,0,0,14"/>
-                                <Label Class="title display" Name="proposal.title" Text="No knowledge waiting for review" TextSize="22" Wrap="true" TextAlign="Center" Slot.HAlign="Center"/>
-                                <Label Name="proposal.files" Text="Complete a Build run. Suggested notes and run memories will appear here for you to accept or discard." Class="muted" TextSize="14" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
-                                <Button Name="proposal.empty.start" Text="New Build task" OnClicked="review.start_build" Slot.HAlign="Center" Slot.Padding="0,8,0,0"/>
-                                <Spacer Slot.Fill="0.62"/>
-                            </VBox>
+                            <Overlay Name="proposal.empty" Slot.Fill="1" Slot.Padding="24,12,24,16">
+                                <Custom Name="field.proposal" Class="starfield" HitTestable="false" AccessibleHidden="true"/>
+                                <VBox Spacing="4">
+                                    <Spacer Slot.Fill="0.38"/>
+                                    <Custom Name="sign.proposal" Class="empty-sign" Width="88" Height="88" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.Padding="0,0,0,14"/>
+                                    <Label Class="title display" Name="proposal.title" Text="No knowledge waiting for review" TextSize="22" Wrap="true" TextAlign="Center" Slot.HAlign="Center"/>
+                                    <Label Name="proposal.files" Text="Complete a Build run. Suggested notes and run memories will appear here for you to accept or discard." Class="muted" TextSize="14" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
+                                    <Button Name="proposal.empty.start" Text="New Build task" OnClicked="review.start_build" Slot.HAlign="Center" Slot.Padding="0,8,0,0"/>
+                                    <Spacer Slot.Fill="0.62"/>
+                                </VBox>
+                            </Overlay>
                             <TabView Name="proposal.views" Class="tabs" Slot.Fill="1" Visibility="Collapsed">
                                 <ScrollBox Name="proposal.preview.scroll" Slot.Title="Preview" Slot.Fill="1" Slot.Padding="0,12,0,0" KeyboardScroll="true" Metric.CornerRadius="10" AccessibleName="Proposal preview">
                                     <Label Name="proposal.preview" Class="muted" Wrap="true" MaxWidth="860" Slot.Padding="4,4,16,16" AccessibleName="Proposed knowledge, formatted"/>
@@ -1334,15 +1352,18 @@
                             </HBox>
                         </Border>
                         <!-- Shown in place of everything below while the workspace has no Git repository. -->
-                        <VBox Name="compare.nogit" Slot.Fill="1" Slot.Padding="24,0,24,16" Spacing="4" Visibility="Collapsed">
-                            <Spacer Slot.Fill="0.38"/>
-                            <Custom Name="sign.compare" Class="empty-sign" Width="88" Height="88" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.Padding="0,0,0,14"/>
-                            <Label Class="title display" Text="Compare needs a Git repository" TextSize="22" Wrap="true" TextAlign="Center" Slot.HAlign="Center"/>
-                            <Label Text="Each agent works on its own copy of this folder, a Git worktree, so you can compare the two results and apply only the one you keep. Initializing runs git init in the workspace folder and commits its current files as the first commit." Class="muted" TextSize="14" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
-                            <Button Name="compare.nogit.init" Text="Initialize Git here" Style="Primary" OnClicked="compare.git.init" Tooltip="Create a Git repository in the workspace folder" Slot.HAlign="Center" Slot.Padding="0,8,0,0"/>
-                            <Label Name="compare.nogit.error" Text="" TextSize="12" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center" Slot.Padding="0,8,0,0" Visibility="Collapsed"/>
-                            <Spacer Slot.Fill="0.62"/>
-                        </VBox>
+                        <Overlay Name="compare.nogit" Slot.Fill="1" Slot.Padding="24,0,24,16" Visibility="Collapsed">
+                            <Custom Name="field.compare" Class="starfield" HitTestable="false" AccessibleHidden="true"/>
+                            <VBox Spacing="4">
+                                <Spacer Slot.Fill="0.38"/>
+                                <Custom Name="sign.compare" Class="empty-sign" Width="88" Height="88" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.Padding="0,0,0,14"/>
+                                <Label Class="title display" Text="Compare needs a Git repository" TextSize="22" Wrap="true" TextAlign="Center" Slot.HAlign="Center"/>
+                                <Label Text="Each agent works on its own copy of this folder, a Git worktree, so you can compare the two results and apply only the one you keep. Initializing runs git init in the workspace folder and commits its current files as the first commit." Class="muted" TextSize="14" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
+                                <Button Name="compare.nogit.init" Text="Initialize Git here" Style="Primary" OnClicked="compare.git.init" Tooltip="Create a Git repository in the workspace folder" Slot.HAlign="Center" Slot.Padding="0,8,0,0"/>
+                                <Label Name="compare.nogit.error" Text="" TextSize="12" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center" Slot.Padding="0,8,0,0" Visibility="Collapsed"/>
+                                <Spacer Slot.Fill="0.62"/>
+                            </VBox>
+                        </Overlay>
                         <!-- One brief card, built like the chat composer: the task, A vs B, where, and Compare. -->
                         <HBox Name="compare.form" Slot.Padding="16,4,16,16">
                             <VBox Spacing="8" MaxWidth="860" Slot.Fill="1">

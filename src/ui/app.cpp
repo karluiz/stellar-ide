@@ -567,6 +567,11 @@ bool App::create() {
             paint_empty_sign(static_cast<const char*>(Rwidget_get_user_handle(widget)), widget, painter, width, height, 0.0f);
         }, this);
     }
+    for (const char* page : {"review", "proposal", "knowledge", "compare", "worktrees", "remote", "mission"}) {
+        Rcustom_set_paint_callback(id((std::string("field.") + page).c_str()), [](Rid widget, RPainter* painter, float width, float height, void*) {
+            paint_star_field(widget, painter, width, height);
+        }, this);
+    }
     const auto current_preview = id("theme.current.art");
     Rwidget_set_user_handle(current_preview, reinterpret_cast<void*>(static_cast<intptr_t>(13)));
     Rcustom_set_paint_callback(current_preview, [](Rid widget, RPainter* painter, float width, float height, void* user) {
