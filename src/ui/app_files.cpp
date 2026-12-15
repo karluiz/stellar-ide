@@ -909,4 +909,131 @@ void App::sync_composer_draft() {
     composer_changed();
 }
 
+// ---- The bar over selected code: Mention, Explain and Fix take it to the chat by file and lines;
+// Find looks for it in the workspace.
+
+bool App::code_selection_live() const {
+    const auto editor = id("code.editor");
+    if (active_view(id("center.tabs")) != 1 || current_code_path_.empty() || Rwidget_get_visibility(editor) != R_VISIBLE) return false;
+    if (!Rwidget_is_focused(editor) || !Rtext_editor_get_selection(editor, nullptr, nullptr, nullptr, nullptr)) return false;
+    const char* text = Rtext_editor_get_selected_text(editor);
+    return text && std::string_view(text).find_first_not_of(" \t\r\n") != std::string_view::npos;
+}
+
+bool App::dismiss_code_selection_bar() {
+    const auto bar = id("code.selection.bar");
+    if (Rwidget_get_visibility(bar) != R_VISIBLE) return false;
+    Rwidget_set_visibility(bar, R_COLLAPSED);
+    code_selection_dismissed_ = true;   // until something else is selected
+    Rwidget_focus(id("code.editor"));
+    return true;
+}
+
+// Once a frame. The bar stands above the first selected row, or under the last one when there is no
+// room above, or at the top of the editor when the selection fills it; it scrolls with the code.
+void App::refresh_code_selection_bar() {
+    const auto bar = id("code.selection.bar"), editor = id("code.editor");
+    const bool shown = Rwidget_get_visibility(bar) == R_VISIBLE;
+    const auto hide = [&] { if (shown) Rwidget_set_visibility(bar, R_COLLAPSED); };
+    float bx = 0.0f, by = 0.0f, bw = 0.0f, bh = 0.0f, mx = 0.0f, my = 0.0f;
+    Rwidget_get_rect(bar, &bx, &by, &bw, &bh);
+    Rwindow_get_mouse_position(window_, &mx, &my);
+    const bool on_bar = shown && mx >= bx && my >= by && mx < bx + bw && my < by + bh;
+    const bool pressed = Rwindow_is_mouse_button_down(window_, R_MOUSE_LEFT);
+    if (pressed && on_bar) return;   // a click on it: the button does its work on release
+    // The find bar selects each match it goes to: that is not a selection to act on.
+    if (!code_selection_live() || Rtext_editor_is_find_shown(editor)) {
+        // (A button of the bar can hold the keyboard for the frame between its click and its work.)
+        hide();
+        if (!Rtext_editor_get_selection(editor, nullptr, nullptr, nullptr, nullptr)) code_selection_ = {};
+        return;
+    }
+    CodeSelection now;
+    Rtext_editor_get_selection(editor, &now.from_line, &now.from_column, &now.to_line, &now.to_column);
+    const auto time = std::chrono::steady_clock::now();
+    if (now != code_selection_) {
+        code_selection_ = now;
+        code_selection_at_ = time;
+        code_selection_dismissed_ = false;
+    }
+    if (pressed) return hide();   // still selecting
+    if (code_selection_dismissed_) return;
+    if (!shown && time - code_selection_at_ < std::chrono::milliseconds(160)) {
+        Rwindow_request_redraw(window_);   // selecting with the keyboard: wait for it to settle
+        return;
+    }
+    // A last line selected up to its start has nothing of it selected.
+    const int last = now.to_line > now.from_line && now.to_column == 0 ? now.to_line - 1 : now.to_line;
+    const bool one_line = last == now.from_line;
+    const auto find = id("code.selection.find");
+    if ((Rwidget_get_visibility(find) == R_VISIBLE) != one_line) Rwidget_set_visibility(find, one_line ? R_VISIBLE : R_COLLAPSED);
+
+    float ex, ey, ew, eh, x, first, row, end;
+    Rwidget_get_rect(editor, &ex, &ey, &ew, &eh);
+    const bool first_in = Rtext_editor_get_position_rect(editor, now.from_line, now.from_column, &x, &first, nullptr, &row) != 0;
+    const bool last_in = Rtext_editor_get_position_rect(editor, last, last == now.to_line ? now.to_column : 0, nullptr, &end, nullptr, nullptr) != 0;
+    if (end + row <= ey || first >= ey + eh) return hide();   // scrolled away; it comes back with the code
+    constexpr float kGap = 6.0f;
+    const float height = bh > 1.0f ? bh : 40.0f, width = bw > 1.0f ? bw : 330.0f;
+    float top = ey + kGap;
+    if (first_in && first - height - kGap >= ey) top = first - height - kGap;
+    else if (last_in && end + row + kGap + height <= ey + eh) top = end + row + kGap;
+    const float left = std::clamp(x - 8.0f, ex + 8.0f, std::max(ex + 8.0f, ex + ew - width - 16.0f));
+    if (!shown || std::abs(left - bx) > 0.5f || std::abs(top - by) > 0.5f) Rslot_set_padding(bar, std::round(left), std::round(top), 0.0f, 0.0f);
+    if (!shown) Rwidget_set_visibility(bar, R_VISIBLE);
+}
+
+void App::code_selection_action(CodeAction action) {
+    const auto editor = id("code.editor"), composer = id("composer");
+    CodeSelection at;
+    if (current_code_path_.empty() || !Rtext_editor_get_selection(editor, &at.from_line, &at.from_column, &at.to_line, &at.to_column)) return;
+    const std::string text = Rtext_editor_get_selected_text(editor);
+    Rwidget_set_visibility(id("code.selection.bar"), R_COLLAPSED);
+    code_selection_ = at;
+    code_selection_dismissed_ = true;
+    if (action == CodeAction::Copy) {
+        Rclipboard_set_text(text.c_str());
+        Rwidget_focus(editor);
+        set_status("The selected code is copied");
+        return;
+    }
+    const auto trimmed = [](const std::string& value) {
+        const auto from = value.find_first_not_of(" \t\r\n");
+        return from == std::string::npos ? std::string() : value.substr(from, value.find_last_not_of(" \t\r\n") - from + 1);
+    };
+    const auto words = trimmed(text);
+    if (action == CodeAction::Find) {
+        open_palette(PaletteMode::Content);
+        Rtext_input_set_text(id("palette.search"), words.c_str());
+        refresh_palette();
+        update_palette_placeholder();
+        return;
+    }
+    // The agent reads the file from disk: what is in the editor goes there first, so the lines match.
+    if (current_code_modified_ && !save_code_file(true)) return;
+    const int last = at.to_line > at.from_line && at.to_column == 0 ? at.to_line - 1 : at.to_line;
+    const auto relative = std::filesystem::relative(current_code_path_, workspace_.root()).generic_string();
+    const auto file = relative.find_first_of(" \t") == std::string::npos ? "@" + relative : "@\"" + relative + "\"";
+    const auto lines = last == at.from_line ? "line " + std::to_string(last + 1)
+                                            : "lines " + std::to_string(at.from_line + 1) + "–" + std::to_string(last + 1);
+    // Part of one line is named as well: "Explain `getline` on line 12 of @src/parse.cpp".
+    const char* whole = Rtext_editor_get_line(editor, at.from_line);
+    const bool part = last == at.from_line && whole && trimmed(whole) != words && words.size() <= 80 && words.find('`') == std::string::npos;
+    std::string ask = part ? "`" + words + "` on " + lines + " of " + file + " " : lines + " of " + file + " ";
+    if (action == CodeAction::Explain) ask = "Explain " + ask;
+    else if (action == CodeAction::Fix) ask = "Find and fix what is wrong with " + ask;
+    else ask = part ? ask : file + " " + lines + " ";
+    // After whatever is already written, as words of their own.
+    const std::string draft = Rtext_editor_get_text(composer);
+    if (!draft.empty() && !std::isspace(static_cast<unsigned char>(draft.back()))) ask = " " + ask;
+    set_active_view(id("center.tabs"), 0);
+    Rwidget_focus(composer);
+    const int end_line = std::max(0, Rtext_editor_get_line_count(composer) - 1);
+    const char* end_text = Rtext_editor_get_line(composer, end_line);
+    Rtext_editor_set_cursor(composer, end_line, end_text ? static_cast<int>(std::strlen(end_text)) : 0);
+    Rtext_editor_insert_text(composer, ask.c_str());
+    set_status(action == CodeAction::Mention ? "Mentioned " + lines + " of " + relative + " in the composer"
+                                             : std::string("Ready in the composer · Enter sends it"));
+}
+
 } // namespace stellar

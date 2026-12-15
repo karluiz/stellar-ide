@@ -479,7 +479,7 @@ bool App::create() {
     session_.load();
     load_profile();
     static const char* actions[] = {
-        "run.send", "composer.submit", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.new.outside", "selection.copy", "selection.quote", "selection.new", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
+        "run.send", "composer.submit", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.new.outside", "code.selection.mention", "code.selection.explain", "code.selection.fix", "code.selection.find", "code.selection.copy", "selection.copy", "selection.quote", "selection.new", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
         "wiki.new", "wiki.open", "wiki.save", "proposal.open", "proposal.accept",
         "proposal.discard", "checkpoint.review", "checkpoint.history_changed", "checkpoint.file_changed", "checkpoint.open", "checkpoint.restore", "checkpoint.restore_hunk",
         "verification.open", "verification.open_diagnostic", "verification.rerun", "verification.watch",
@@ -7348,6 +7348,7 @@ void App::pump() {
     }
     note_quote_selection();
     refresh_selection_bar();
+    refresh_code_selection_bar();
     if (!pending_quote_.first.empty() && encore_switch_.stage == 0) {
         quote_text(pending_quote_.first, pending_quote_.second, "New chat · it quotes the selected words");
         pending_quote_ = {};
@@ -10843,6 +10844,7 @@ int App::window_event(Rid window, const REvent* event, void* user) {
     if (event->key == R_KEY_TAB && !(event->modifiers & (R_MOD_CTRL | R_MOD_ALT | R_MOD_SUPER))) {
         app.overlay_tab_ = (event->modifiers & R_MOD_SHIFT) ? -1 : 1;
     }
+    if (event->key == R_KEY_ESCAPE && app.dismiss_code_selection_bar()) return R_TRUE;
     if (event->key == R_KEY_ESCAPE && Rwidget_get_visibility(app.id("run.setup")) == R_VISIBLE) {
         Rwidget_set_visibility(app.id("run.setup"), R_COLLAPSED);
         app.set_active_view(app.id("center.tabs"), app.run_setup_return_tab_);
@@ -10965,6 +10967,8 @@ void App::action(Rid sender, const char* action_name, void* user) {
         if (!app.restore_overlay_focus()) Rwidget_focus(app.id(app.run_setup_return_tab_ == 5 ? "tesseract.composer" : "composer"));
     }
     else if (name == "composer.focus") {
+        // From code selected in Files, the selection comes along as a mention.
+        if (app.code_selection_live()) return app.code_selection_action(App::CodeAction::Mention);
         app.set_active_view(app.id("center.tabs"), 0);
         Rwidget_focus(app.id("composer"));
     }
@@ -10981,6 +10985,11 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "workspace.next") app.cycle_workspace_tab(1);
     else if (name == "workspace.previous") app.cycle_workspace_tab(-1);
     else if (name == "thread.new.outside") app.new_outside_chat();
+    else if (name == "code.selection.mention") app.code_selection_action(App::CodeAction::Mention);
+    else if (name == "code.selection.explain") app.code_selection_action(App::CodeAction::Explain);
+    else if (name == "code.selection.fix") app.code_selection_action(App::CodeAction::Fix);
+    else if (name == "code.selection.find") app.code_selection_action(App::CodeAction::Find);
+    else if (name == "code.selection.copy") app.code_selection_action(App::CodeAction::Copy);
     else if (name == "selection.copy") app.selection_action(0);
     else if (name == "selection.quote") app.selection_action(1);
     else if (name == "selection.new") app.selection_action(2);

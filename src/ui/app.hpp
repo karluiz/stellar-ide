@@ -1177,6 +1177,19 @@ private:
     void quote_text(std::string text, const std::string& who, const char* what);
     void clear_quote();
     void note_quote_selection();
+    // Files: a floating bar over the selected code (app_files.cpp).
+    enum class CodeAction { Mention, Explain, Fix, Find, Copy };
+    struct CodeSelection {
+        int from_line = 0, from_column = 0, to_line = 0, to_column = 0;
+        bool operator==(const CodeSelection&) const = default;
+    };
+    void refresh_code_selection_bar();
+    void code_selection_action(CodeAction action);
+    bool dismiss_code_selection_bar();   // Escape; false when it is not shown
+    bool code_selection_live() const;    // code is selected in the file on screen, and has the keyboard
+    CodeSelection code_selection_{};
+    bool code_selection_dismissed_ = false;
+    std::chrono::steady_clock::time_point code_selection_at_{};
     void refresh_selection_bar();
     void selection_action(int action);   // 0 copy, 1 quote, 2 new chat from here
     std::string selection_bar_text_;

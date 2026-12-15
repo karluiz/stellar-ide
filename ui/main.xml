@@ -857,7 +857,7 @@
                                         <HBox><Label Text="Left, Right" Class="data" Font="monospace" MinWidth="132"/><Label Text="Change the tab when a row of tabs has the focus" Slot.Fill="1"/></HBox>
                                         <HBox><Label Text="Page Down, Page Up" Class="data" Font="monospace" MinWidth="132"/><Label Text="Select the next or previous mission step, planet, or canvas element" Slot.Fill="1"/></HBox>
                                         <HBox><Label Text="Ctrl+Enter" Class="data" Font="monospace" MinWidth="132"/><Label Text="Send to lead" Slot.Fill="1"/></HBox>
-                                        <HBox><Label Text="Ctrl+L" Class="data" Font="monospace" MinWidth="132"/><Label Text="Focus the lead composer" Slot.Fill="1"/></HBox>
+                                        <HBox><Label Text="Ctrl+L" Class="data" Font="monospace" MinWidth="132"/><Label Text="Focus the lead composer, mentioning the code selected in Files" Slot.Fill="1"/></HBox>
                                         <HBox><Label Text="Ctrl+R" Class="data" Font="monospace" MinWidth="132"/><Label Text="Recall saved prompts" Slot.Fill="1"/></HBox>
                                         <HBox><Label Text="Ctrl+Shift+E" Class="data" Font="monospace" MinWidth="132"/><Label Text="Open run setup" Slot.Fill="1"/></HBox>
                                         <HBox><Label Text="Ctrl+B" Class="data" Font="monospace" MinWidth="132"/><Label Text="Show or fold Files" Slot.Fill="1"/></HBox>
@@ -1832,6 +1832,41 @@
     <Border Name="agent.picker" Class="activity" Width="300" Padding="8" BorderWidth="1" CornerRadius="16" Shadow="28,0,10"
             Slot.HAlign="Left" Slot.VAlign="Bottom" Slot.Padding="12,0,12,92" Visibility="Collapsed" Appear="FlyUp" AccessibleName="Agent for this chat">
         <VBox Name="agent.picker.rows" Spacing="2"/>
+    </Border>
+    <!-- Over code selected in Files (App::refresh_code_selection_bar): what the crew can do with it, then
+         Find and Copy. It stands on the selection and follows its scrolling. -->
+    <Border Name="code.selection.bar" Class="activity" Padding="4" BorderWidth="1" CornerRadius="10" Shadow="18,0,6" Visibility="Collapsed" Appear="Fade" Slot.HAlign="Left" Slot.VAlign="Top" AccessibleName="Selected code">
+        <HBox Spacing="2">
+            <Button Name="code.selection.mention" Style="Flat" Height="30" Metric.PaddingX="10" OnClicked="code.selection.mention" Tooltip="Mention these lines in the chat (Ctrl+L)" AccessibleName="Mention these lines in the chat">
+                <HBox Spacing="6" HitTestable="false">
+                    <Image Source="icons/mention.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                <Label Text="Mention" TextSize="12" Slot.VAlign="Center"/>
+                </HBox>
+            </Button>
+            <Button Name="code.selection.explain" Style="Flat" Height="30" Metric.PaddingX="10" OnClicked="code.selection.explain" Tooltip="Ask the lead to explain this code" AccessibleName="Ask the lead to explain this code">
+                <HBox Spacing="6" HitTestable="false">
+                    <Image Source="icons/explain.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                <Label Text="Explain" TextSize="12" Slot.VAlign="Center"/>
+                </HBox>
+            </Button>
+            <Button Name="code.selection.fix" Style="Flat" Height="30" Metric.PaddingX="10" OnClicked="code.selection.fix" Tooltip="Ask the lead to find and fix what is wrong here" AccessibleName="Ask the lead to fix this code">
+                <HBox Spacing="6" HitTestable="false">
+                    <Image Source="icons/tool.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                <Label Text="Fix" TextSize="12" Slot.VAlign="Center"/>
+                </HBox>
+            </Button>
+            <Separator Orientation="Vertical" Slot.Padding="4,6,4,6" AccessibleHidden="true"/>
+            <Button Name="code.selection.find" Style="Flat" Height="30" Metric.PaddingX="8" OnClicked="code.selection.find" Tooltip="Find this text in the workspace" AccessibleName="Find this text in the workspace">
+                <HBox Spacing="6" HitTestable="false">
+                    <Image Source="icons/search.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                </HBox>
+            </Button>
+            <Button Name="code.selection.copy" Style="Flat" Height="30" Metric.PaddingX="8" OnClicked="code.selection.copy" Tooltip="Copy (Ctrl+C)" AccessibleName="Copy the selected code">
+                <HBox Spacing="6" HitTestable="false">
+                    <Image Source="icons/copy.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                </HBox>
+            </Button>
+        </HBox>
     </Border>
     <!-- The chip picker: the choices of the list behind a composer chip (Compare's sides and repository,
          the mission, a step's agent and harness, a worktree's repository), in the agent picker's look. -->
