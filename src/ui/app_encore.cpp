@@ -800,23 +800,6 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
             }, this);
         }
     }
-    // Who the shown chat is with, quietly after its title, when the place holds one chat.
-    if (place.threads.size() == 1) {
-        std::string who;
-        if (place.shown() == current_thread_id_) who = (lead_agent_.empty() ? std::string("orchestrator") : lead_agent_) + " · " + harness_name();
-        else if (const auto* saved = thread_store_.find(place.shown())) {
-            who = (saved->agent.empty() ? std::string("orchestrator") : saved->agent) + " · " + harness_label(saved->harness);
-        }
-        if (!who.empty()) {
-            const auto agent = Rwidget_add_child(tabs, Rlabel_create(who.c_str()));
-            Rlabel_set_text_size(agent, 12);
-            Rwidget_set_class(agent, "muted");
-            Rlabel_set_ellipsis(agent, R_TRUE);
-            Rslot_set_fill(agent, 1);
-            Rslot_set_valign(agent, R_VALIGN_CENTER);
-            Rslot_set_padding(agent, 10, 6, 0, 0);  // clear of the tab's right foot
-        }
-    }
     const auto state = encore_state(place.shown());
     const auto label = Rwidget_add_child(header, Rlabel_create(state.text.c_str()));
     Rlabel_set_text_size(label, 12);
