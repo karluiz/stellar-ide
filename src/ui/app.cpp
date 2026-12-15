@@ -3699,11 +3699,11 @@ Rid App::title_font() const {
     return Rfont_is_valid(bold) ? bold : base;
 }
 
-// Page titles and empty-state headlines speak in the opening's serif (Noto Serif Display Light), the
+// Page titles and empty-state headlines speak in the opening's face (Space Grotesk Light), the
 // one display voice of the app; the interface family carries everything else. Loaded once.
 Rid App::display_font() {
     if (const auto found = font_cache_.find("display"); found != font_cache_.end()) return found->second;
-    auto font = Rfont_create_from_file((catalog_.directory().parent_path() / "fonts" / "NotoSerifDisplay-Light.ttf").string().c_str());
+    auto font = Rfont_create_from_file((catalog_.directory().parent_path() / "fonts" / "SpaceGrotesk-Light.ttf").string().c_str());
     if (Rfont_is_valid(font)) Rfont_set_fallback(font, Rfont_get_default());
     else font = title_font();
     return font_cache_["display"] = font;

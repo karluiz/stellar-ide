@@ -1,4 +1,4 @@
-// The agent as a crew card: its sign, its name in the display serif, what it does, then its tools,
+// The agent as a crew card: its sign, its name in the display face, what it does, then its tools,
 // skills and instructions. Built from the definition in the editor (unsaved text included), so the
 // file stays the one source of truth; a click on any part opens Source with the caret on its line.
 #include "app.hpp"
@@ -158,7 +158,7 @@ void App::refresh_agent_card(bool force) {
         return border;
     };
 
-    // Who: the sign, the name in the display serif, then what it does.
+    // Who: the sign, the name in the display face, then what it does.
     const auto head = Rwidget_add_child(root, Rwidget_create(R_WIDGET_HBOX));
     Rpanel_set_spacing(head, 18);
     const auto sign_box = Rwidget_add_child(head, Rwidget_create(R_WIDGET_BORDER));
@@ -183,7 +183,7 @@ void App::refresh_agent_card(bool force) {
     const auto who = Rwidget_add_child(head, Rwidget_create(R_WIDGET_VBOX));
     Rslot_set_fill(who, 1.0f);
     Rpanel_set_spacing(who, 6);
-    // The header above already names the agent in the serif: the card leads with what it does.
+    // The header above already names the agent in the display face: the card leads with what it does.
     const auto description = value("description");
     const auto about = Rwidget_add_child(who, Rlabel_create(description.empty() ? "No description yet · say what this agent is for, so the lead knows when to hand it work" : description.c_str()));
     Rlabel_set_text_size(about, 20);

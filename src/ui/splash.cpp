@@ -60,8 +60,8 @@ void SplashScreen::load(const std::filesystem::path& ui_directory) {
     if (std::filesystem::exists(STELLAR_IDE_BUILD_PLANET_SHADER)) shader_path = STELLAR_IDE_BUILD_PLANET_SHADER;
 #endif
     shader_ = Rshader_create_from_file(shader_path.c_str(), R_SHADER_ANIMATED);
-    font_regular_ = Rfont_create_from_file((ui_directory / "fonts" / "NotoSerifDisplay-Light.ttf").c_str());
-    font_italic_ = Rfont_create_from_file((ui_directory / "fonts" / "NotoSerifDisplay-LightItalic.ttf").c_str());
+    font_regular_ = Rfont_create_from_file((ui_directory / "fonts" / "SpaceGrotesk-Light.ttf").c_str());
+    font_italic_ = Rfont_create_from_file((ui_directory / "fonts" / "SpaceGrotesk-Regular.ttf").c_str());
     if (!Rfont_is_valid(font_regular_)) font_regular_ = Rfont_get_default();
     if (!Rfont_is_valid(font_italic_)) font_italic_ = font_regular_;
 }
@@ -142,7 +142,7 @@ void SplashScreen::paint(Rid, RPainter* painter, float width, float height) cons
                1.0f, 0.90f, 0.64f, 0.32f, brand_alpha * 0.72f);
 
     const float font_size = std::clamp(width * (portrait ? 0.020f : 0.014f), 20.0f, 32.0f);
-    const float line_height = font_size * 1.18f;
+    const float line_height = font_size * 1.26f;  // a grotesque wants more air than the old serif
     const float stanza_gap = font_size * 0.54f;
     constexpr int line_count = 19;
     const float poem_height = line_count * line_height + 5.0f * stanza_gap;

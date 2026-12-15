@@ -404,7 +404,7 @@ void App::refresh_composers() {
         if ((Rwidget_get_visibility(state) == R_VISIBLE) != shown) Rwidget_set_visibility(state, shown ? R_VISIBLE : R_COLLAPSED);
         const auto title = id("run.title");
         const std::string_view name = Rlabel_get_text(title) ? Rlabel_get_text(title) : "";
-        // Away from Chat the page names itself in its serif title: the chat's title and its last
+        // Away from Chat the page names itself in its display title: the chat's title and its last
         // clock come back to the header only while its run is live.
         const bool live = lead_process_->running() || wiki_process_->running();
         const bool chat_here = active_view(id("center.tabs")) == 0 || live;
