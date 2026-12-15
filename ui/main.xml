@@ -350,6 +350,11 @@
                                     <Label Class="title" Name="code.title" Text="Files" TextSize="18"/>
                                     <Label Name="code.path" Class="data" Font="monospace" Visibility="Collapsed"/>
                                 </VBox>
+                                <!-- Markdown and SVG: Edit shows the source, Preview what it becomes (App::apply_code_view). -->
+                                <HBox Name="code.mode" Spacing="2" Visibility="Collapsed" Slot.VAlign="Center" Slot.Padding="0,0,8,0">
+                                    <Button Name="code.mode.edit" Text="Edit" Style="Flat" OnClicked="code.mode.edit" Tooltip="The file's source"/>
+                                    <Button Name="code.mode.preview" Text="Preview" Style="Flat" OnClicked="code.mode.preview" Tooltip="What the file becomes"/>
+                                </HBox>
                                 <Button Name="code.save" Text="Save file" Style="Primary" OnClicked="code.save" Enabled="false" Visibility="Collapsed" Slot.VAlign="Center"/>
                             </HBox>
                         </Border>
@@ -365,6 +370,10 @@
                                 <Spacer Slot.Fill="0.62"/>
                             </VBox>
                             <TextEditor Name="code.editor" Slot.Fill="1" Slot.Padding="16,0,16,16" LineNumbers="true" Wrap="true" Visibility="Collapsed"/>
+                            <ScrollBox Name="code.preview.scroll" Slot.Fill="1" Slot.Padding="16,0,16,16" KeyboardScroll="true" Visibility="Collapsed" AccessibleName="Markdown preview">
+                                <Label Name="code.preview" Markdown="true" Wrap="true" MaxWidth="860" Slot.HAlign="Center" Slot.Padding="24,8,24,32"/>
+                            </ScrollBox>
+                            <Image Name="code.image" Slot.Fill="1" Slot.Padding="24,8,24,24" Stretch="Fit" Visibility="Collapsed" AccessibleName="Image"/>
                         </HBox>
                     </VBox>
                     <VBox Class="workspace" Slot.Title="Endurance">

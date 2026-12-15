@@ -107,6 +107,20 @@ public:
     void follow_moved_file(const std::filesystem::path& from, const std::filesystem::path& to);
     void files_changed(const std::filesystem::path& show);
     Rid file_type_icon(const std::filesystem::path& path, bool directory);
+    // The Files view shows text, Markdown and SVG (with Edit | Preview) or a picture (app_files.cpp).
+    enum class CodeKind { Text, Markdown, Svg, Image };
+    static CodeKind code_kind_of(const std::filesystem::path& path);
+    bool open_code_image(const std::filesystem::path& path);
+    void apply_code_view();
+    void set_code_preview(bool preview);
+    void pump_code_image();
+    static void code_preview_link(Rid label, const char* url, void* user);
+    CodeKind code_kind_ = CodeKind::Text;
+    bool code_preview_ = false;
+    Rid code_image_texture_ = R_INVALID_ID;
+    int code_image_stretch_ = -1;
+    float code_svg_size_[2] = {0.0f, 0.0f};
+    float code_image_inset_[4] = {24.0f, 8.0f, 24.0f, 24.0f};
     std::optional<std::string> ask_name(const std::string& title, const std::string& text, const std::string& initial, const std::string& action);
     void clamp_side_panes();
     void apply_platform_conventions();

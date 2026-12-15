@@ -531,3 +531,194 @@ std::optional<std::string> App::ask_name(const std::string& title, const std::st
 }
 
 } // namespace stellar
+
+namespace stellar {
+namespace {
+
+bool image_extension(const std::string& extension) {
+    static const char* pictures[] = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tga", ".apng"};
+    for (const char* picture : pictures) if (extension == picture) return true;
+    return false;
+}
+
+std::string percent_decoded(const std::string& text) {
+    std::string out;
+    for (size_t i = 0; i < text.size(); ++i) {
+        if (text[i] == '%' && i + 2 < text.size() && std::isxdigit(static_cast<unsigned char>(text[i + 1])) &&
+            std::isxdigit(static_cast<unsigned char>(text[i + 2]))) {
+            out += static_cast<char>(std::stoi(text.substr(i + 1, 2), nullptr, 16));
+            i += 2;
+        } else {
+            out += text[i];
+        }
+    }
+    return out;
+}
+
+std::string byte_size(std::uintmax_t bytes) {
+    std::ostringstream out;
+    if (bytes < 1024) out << bytes << " B";
+    else if (bytes < 1024 * 1024) out << std::fixed << std::setprecision(bytes < 10 * 1024 ? 1 : 0) << static_cast<double>(bytes) / 1024.0 << " KB";
+    else out << std::fixed << std::setprecision(1) << static_cast<double>(bytes) / (1024.0 * 1024.0) << " MB";
+    return out.str();
+}
+
+} // namespace
+
+App::CodeKind App::code_kind_of(const std::filesystem::path& path) {
+    const auto extension = lower(path.extension().string());
+    if (extension == ".md" || extension == ".markdown" || extension == ".mdx") return CodeKind::Markdown;
+    if (extension == ".svg") return CodeKind::Svg;
+    if (image_extension(extension)) return CodeKind::Image;
+    return CodeKind::Text;
+}
+
+// A picture opens in the image view: its size and weight under its name, nothing to edit or save.
+bool App::open_code_image(const std::filesystem::path& path) {
+    if (code_kind_of(path) != CodeKind::Image) return false;
+    const auto texture = Rtexture_create_from_file(path.string().c_str());
+    if (!Rtexture_is_valid(texture)) throw std::runtime_error("This picture could not be read");
+    if (Rtexture_is_valid(code_image_texture_)) Rtexture_destroy(code_image_texture_);
+    code_image_texture_ = texture;
+    code_image_stretch_ = -1;
+    int width = 0, height = 0;
+    Rtexture_get_size(texture, &width, &height);
+    current_code_path_ = path;
+    loading_code_ = true;
+    Rtext_editor_set_text(id("code.editor"), "");
+    loading_code_ = false;
+    current_code_modified_ = false;
+    code_autosave_pending_ = false;
+    code_kind_ = CodeKind::Image;
+    code_preview_ = true;
+    const auto relative = std::filesystem::relative(path, workspace_.root()).generic_string();
+    std::error_code error;
+    const auto bytes = std::filesystem::file_size(path, error);
+    Rlabel_set_text(id("code.title"), path.filename().c_str());
+    Rlabel_set_text(id("code.path"), (relative + "  ·  " + std::to_string(width) + " × " + std::to_string(height) +
+                                      (error ? std::string() : "  ·  " + byte_size(bytes))).c_str());
+    show_code_editor(true);
+    set_active_view(id("center.tabs"), 1);
+    set_status("Opened " + relative);
+    return true;
+}
+
+// Shows the editor, the Markdown preview or the picture, as the open file and its mode ask.
+void App::apply_code_view() {
+    const bool open = !current_code_path_.empty() && Rwidget_get_visibility(id("code.empty")) != R_VISIBLE;
+    const bool previewable = open && (code_kind_ == CodeKind::Markdown || code_kind_ == CodeKind::Svg);
+    const bool preview = open && (code_kind_ == CodeKind::Image || (previewable && code_preview_));
+    const bool picture = preview && (code_kind_ == CodeKind::Image || code_kind_ == CodeKind::Svg);
+    if (preview && code_kind_ == CodeKind::Markdown) {
+        Rlabel_set_text(id("code.preview"), Rtext_editor_get_text(id("code.editor")));
+    }
+    if (preview && code_kind_ == CodeKind::Svg) {
+        // Read once at its own size, then drawn again sharp enough for the size it is shown at.
+        const std::string svg = Rtext_editor_get_text(id("code.editor"));
+        auto texture = Rtexture_create_from_svg(svg.c_str(), svg.size(), 1.0f);
+        int width = 0, height = 0;
+        if (Rtexture_is_valid(texture)) Rtexture_get_size(texture, &width, &height);
+        code_svg_size_[0] = static_cast<float>(width);
+        code_svg_size_[1] = static_cast<float>(height);
+        const float sharp = std::max(2.0f, 1024.0f / static_cast<float>(std::max(1, std::max(width, height))));
+        if (Rtexture_is_valid(texture)) {
+            Rtexture_destroy(texture);
+            texture = Rtexture_create_from_svg(svg.c_str(), svg.size(), std::min(sharp, 64.0f));
+        }
+        if (Rtexture_is_valid(code_image_texture_)) Rtexture_destroy(code_image_texture_);
+        code_image_texture_ = texture;
+        code_image_stretch_ = -1;
+    }
+    if (picture) Rimage_set_texture(id("code.image"), code_image_texture_);
+    Rwidget_set_visibility(id("code.editor"), open && !preview ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("code.preview.scroll"), preview && !picture ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("code.image"), picture ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("code.save"), open && code_kind_ != CodeKind::Image ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("code.mode"), previewable ? R_VISIBLE : R_COLLAPSED);
+    // The mode in use is the filled one, as the tabs of a segmented switch.
+    Rbutton_set_style(id("code.mode.edit"), previewable && !code_preview_ ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
+    Rbutton_set_style(id("code.mode.preview"), previewable && code_preview_ ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
+}
+
+void App::set_code_preview(bool preview) {
+    if (code_kind_ != CodeKind::Markdown && code_kind_ != CodeKind::Svg) return;
+    code_preview_ = preview;
+    apply_code_view();
+    Rwidget_focus(id(preview ? (code_kind_ == CodeKind::Svg ? "code.image" : "code.preview.scroll") : "code.editor"));
+}
+
+// A picture smaller than the room keeps its own size (never blown up blurry); a larger one fits.
+void App::pump_code_image() {
+    const auto image = id("code.image");
+    if (Rwidget_get_visibility(image) != R_VISIBLE || !Rtexture_is_valid(code_image_texture_)) return;
+    float x = 0.0f, y = 0.0f, width = 0.0f, height = 0.0f;
+    Rwidget_get_rect(image, &x, &y, &width, &height);
+    if (width <= 0.0f) return;
+    // A drawing (SVG) is shown at least 256 across, within the room, in a box of its proportions.
+    if (code_kind_ == CodeKind::Svg) {
+        const float room_w = width + code_image_inset_[0] + code_image_inset_[2] - 48.0f;
+        const float room_h = height + code_image_inset_[1] + code_image_inset_[3] - 32.0f;
+        float w = std::max(1.0f, code_svg_size_[0]), h = std::max(1.0f, code_svg_size_[1]);
+        const float grow = std::max(1.0f, 256.0f / std::max(w, h));
+        w *= grow;
+        h *= grow;
+        const float fit = std::min({1.0f, room_w / w, room_h / h});
+        w *= fit;
+        h *= fit;
+        const float left = 24.0f + std::max(0.0f, (room_w - w) / 2.0f), top = 8.0f + std::max(0.0f, (room_h - h) / 2.0f);
+        if (std::abs(left - code_image_inset_[0]) > 0.5f || std::abs(top - code_image_inset_[1]) > 0.5f) {
+            code_image_inset_[0] = code_image_inset_[2] = left;
+            code_image_inset_[1] = top;
+            code_image_inset_[3] = top + 16.0f;
+            Rslot_set_padding(image, left, top, left, top + 16.0f);
+        }
+        if (code_image_stretch_ != R_STRETCH_FIT) {
+            code_image_stretch_ = R_STRETCH_FIT;
+            Rimage_set_stretch(image, R_STRETCH_FIT);
+        }
+        return;
+    }
+    if (code_image_inset_[0] != 24.0f || code_image_inset_[1] != 8.0f) {
+        code_image_inset_[0] = code_image_inset_[2] = 24.0f;
+        code_image_inset_[1] = 8.0f;
+        code_image_inset_[3] = 24.0f;
+        Rslot_set_padding(image, 24.0f, 8.0f, 24.0f, 24.0f);
+        return;
+    }
+    int pixels_w = 0, pixels_h = 0;
+    Rtexture_get_size(code_image_texture_, &pixels_w, &pixels_h);
+    const int stretch = static_cast<float>(pixels_w) <= width && static_cast<float>(pixels_h) <= height ? R_STRETCH_NONE : R_STRETCH_FIT;
+    if (stretch == code_image_stretch_) return;
+    code_image_stretch_ = stretch;
+    Rimage_set_stretch(image, static_cast<RStretch>(stretch));
+}
+
+// Links in a Markdown preview: the web opens in the browser, a workspace file opens here.
+void App::code_preview_link(Rid, const char* url, void* user) {
+    auto& app = *static_cast<App*>(user);
+    std::string target = url ? url : "";
+    if (target.empty()) return;
+    if (target.find("://") != std::string::npos || target.rfind("mailto:", 0) == 0) {
+        Ropen_url(target.c_str());
+        return;
+    }
+    if (target.rfind("file:", 0) == 0) target = target.substr(5);
+    if (const auto hash = target.find('#'); hash != std::string::npos) target.erase(hash);
+    if (target.empty()) return;
+    target = percent_decoded(target);
+    const auto root = app.workspace_.root();
+    const auto base = app.current_code_path_.empty() ? root : app.current_code_path_.parent_path();
+    const auto path = (target.front() == '/' ? root / target.substr(1) : base / target).lexically_normal();
+    std::error_code error;
+    if (!inside(path, root) || !std::filesystem::exists(path, error)) {
+        app.set_status("Not in this workspace: " + target);
+        return;
+    }
+    if (std::filesystem::is_directory(path, error)) {
+        app.files_changed(path / ".");
+        return;
+    }
+    app.open_code_file(path);
+}
+
+} // namespace stellar

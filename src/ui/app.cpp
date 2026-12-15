@@ -482,7 +482,7 @@ bool App::create() {
         "agent.blank", "agent.skills.open", "catalog.search", "skills.filter.catalog", "skills.filter.workspace", "skills.filter.attached", "catalog.agent.add", "catalog.skill.install", "catalog.skill.attach",
         "palette.commands", "palette.files", "palette.search", "palette.changed", "palette.open", "palette.close",
         "recall.open", "recall.close", "recall.changed", "recall.use", "recall.pin", "recall.erase",
-        "knowledge.search", "knowledge.search.clear", "knowledge.open", "knowledge.open_tab", "navigation.search", "code.save", "sidebar.left", "sidebar.right",
+        "knowledge.search", "knowledge.search.clear", "knowledge.open", "knowledge.open_tab", "navigation.search", "code.save", "code.mode.edit", "code.mode.preview", "sidebar.left", "sidebar.right",
         "files.column.toggle", "agents.column.toggle", "tesseract.prompt.hide", "tesseract.prompt.show", "nav.chat", "nav.canvas", "nav.workflows", "nav.compare", "nav.files", "nav.agents", "nav.review", "review.start_build", "nav.knowledge", "nav.worktrees", "nav.settings", "activity.open", "alerts.view", "context.close",
         "compare.start", "compare.stop", "compare.discard", "compare.history", "compare.a.keep", "compare.b.keep", "compare.a.review", "compare.b.review", "compare.git.init",
         "mission.create", "mission.review", "mission.apply", "mission.apply_hunk", "mission.discard", "mission.return", "mission.enter", "mission.review.active", "mission.open", "mission.git.init",
@@ -808,6 +808,7 @@ bool App::create() {
         return R_FALSE;
     }, this);
     Rlabel_set_link_callback(id("note.preview"), wiki_link, this);
+    Rlabel_set_link_callback(id("code.preview"), code_preview_link, this);
     update_context_summary();
     Rset_frame_callback(frame, this);
 
@@ -6986,6 +6987,7 @@ void App::pump() {
     sync_accessibility();
     pump_file_tree();
     pump_file_actions();
+    pump_code_image();
     clamp_side_panes();
     if (Rwidget_is_valid(copied_image_) && std::chrono::steady_clock::now() >= copied_until_) {
         if (Rtexture_is_valid(copy_icon_)) Rimage_set_texture(copied_image_, copy_icon_);
@@ -8837,6 +8839,9 @@ void App::show_code_editor(bool open) {
     Rwidget_set_visibility(id("code.save"), open ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("code.path"), open ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("code.empty"), open ? R_COLLAPSED : R_VISIBLE);
+    // Which of editor, preview and picture shows, and the Edit | Preview switch (app_files.cpp).
+    if (!open) code_kind_ = CodeKind::Text;
+    apply_code_view();
     if (open) return;
     Rlabel_set_text(id("code.title"), "Files");
     Rlabel_set_text(id("code.empty.hint"),
@@ -8862,6 +8867,8 @@ void App::open_code_file(const std::filesystem::path& path, int line) {
             throw std::runtime_error("File is outside the workspace");
         }
         if (!std::filesystem::is_regular_file(candidate)) throw std::runtime_error("Not a regular file");
+        // Pictures open in the image view (app_files.cpp), not as text.
+        if (open_code_image(candidate)) return;
         if (std::filesystem::file_size(candidate) > 2 * 1024 * 1024) throw std::runtime_error("File exceeds the 2 MiB editor limit");
         const auto content = read_file(candidate);
         if (content.find('\0') != std::string::npos) throw std::runtime_error("Binary files are not supported by the editor");
@@ -8877,9 +8884,12 @@ void App::open_code_file(const std::filesystem::path& path, int line) {
         code_autosave_pending_ = false;
         Rlabel_set_text(id("code.title"), candidate.filename().c_str());
         Rlabel_set_text(id("code.path"), std::filesystem::relative(candidate, root).c_str());
+        // Markdown and SVG open on their preview, unless a line was asked for.
+        code_kind_ = code_kind_of(candidate);
+        code_preview_ = code_kind_ != CodeKind::Text && line <= 0;
         show_code_editor(true);
         set_active_view(id("center.tabs"), 1);
-        Rwidget_focus(id("code.editor"));
+        Rwidget_focus(id(code_preview_ ? "code.preview.scroll" : "code.editor"));
         if (line > 0) {
             Rtext_editor_set_cursor(id("code.editor"), line - 1, 0);
             Rtext_editor_scroll_to_line(id("code.editor"), line - 1);
@@ -10759,6 +10769,8 @@ void App::action(Rid sender, const char* action_name, void* user) {
         Rwidget_focus(app.id("graph"));
     }
     else if (name == "code.save") app.save_code_file();
+    else if (name == "code.mode.edit") app.set_code_preview(false);
+    else if (name == "code.mode.preview") app.set_code_preview(true);
     else if (name == "file.save") {
         if (app.active_view(app.id("center.tabs")) == 1) app.save_code_file();
         else if (app.active_view(app.id("center.tabs")) == 2 && app.active_view(app.id("endurance.views")) == 1) app.validate_endurance_yaml(true);
