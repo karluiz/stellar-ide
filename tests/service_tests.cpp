@@ -42,7 +42,8 @@ int main() {
             "cat >/dev/null\n"
             "echo '{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"fake-session\",\"model\":\"fake\"}'\n"
             "echo '{\"type\":\"stream_event\",\"session_id\":\"fake-session\",\"event\":{\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"Hel\"}}}'\n"
-            "echo '{\"type\":\"assistant\",\"parent_tool_use_id\":null,\"message\":{\"id\":\"m1\",\"content\":[{\"type\":\"text\",\"text\":\"Hello from the server\\\\n\\\\nFor the team: said hello.\"}]}}'\n"
+            // printf, not echo: sh's echo turns \\n into a newline in dash but not in bash.
+            "printf '%s\\n' '{\"type\":\"assistant\",\"parent_tool_use_id\":null,\"message\":{\"id\":\"m1\",\"content\":[{\"type\":\"text\",\"text\":\"Hello from the server\\n\\nFor the team: said hello.\"}]}}'\n"
             "echo '{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"done\",\"is_error\":false}'\n");
         std::filesystem::permissions(bin / "claude", std::filesystem::perms::owner_all);
         const std::string path = bin.string() + ":" + (std::getenv("PATH") ? std::getenv("PATH") : "");
