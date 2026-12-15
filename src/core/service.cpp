@@ -82,6 +82,11 @@ bool HostedRun::running() const {
     return found != service_.hosted_.end() && found->second.process->running();
 }
 
+bool HostedRun::steer(const std::string& text) {
+    const auto found = service_.hosted_.find(key_);
+    return found != service_.hosted_.end() && found->second.process->steer(text);
+}
+
 std::deque<ClaudeEvent> HostedRun::drain() {
     service_.pump_hosted(key_);
     return std::exchange(service_.hosted_[key_].buffer, {});

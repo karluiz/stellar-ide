@@ -958,7 +958,8 @@ private:
     bool suppress_replaced_shortcut(const REvent* event) const;
     void apply_message_style(Rid card, bool user);
 
-    void start_run();
+    void start_run(bool queue = false);
+    bool steer_run(const std::string& prompt);
     void stop_run();
     void cancel_queued();
     void update_queue();

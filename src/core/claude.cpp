@@ -458,6 +458,34 @@ struct ClaudeProcess::Impl {
     std::thread worker;
     std::atomic<bool> running{false};
     pid_t pid = -1;
+    // The agent's input, kept open while the run can be steered: Claude Code reads stream-json user
+    // messages from it; an ACP agent (Kimi, Copilot) its JSON-RPC requests.
+    std::mutex input_mutex;
+    int input_fd = -1;
+    bool claude_stream = false;
+    bool acp = false;
+    std::string acp_session;
+    bool acp_prompting = false;
+    std::deque<std::string> steers;   // ACP: messages waiting for the prompt in flight to be cancelled
+
+    bool write_input(const std::string& data) {
+        std::lock_guard lock(input_mutex);
+        if (input_fd < 0) return false;
+        size_t written = 0;
+        while (written < data.size()) {
+            const auto count = write(input_fd, data.data() + written, data.size() - written);
+            if (count < 0 && errno == EINTR) continue;
+            if (count <= 0) return false;
+            written += static_cast<size_t>(count);
+        }
+        return true;
+    }
+
+    void close_input() {
+        std::lock_guard lock(input_mutex);
+        if (input_fd >= 0) close(input_fd);
+        input_fd = -1;
+    }
 
     void push(std::vector<ClaudeEvent> incoming) {
         if (incoming.empty()) return;
@@ -517,14 +545,19 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
 
     // Kimi runs over ACP except for the curator (stream-json); Copilot always does, curator included.
     const bool acp = (options.harness == Harness::KimiCode && !options.wiki_schema) || options.harness == Harness::Copilot;
+    // Claude Code takes its prompt as a stream-json message on its input, which stays open so the
+    // person can steer the run (steer): a message written while tools run reaches Claude when they
+    // finish, in the same turn. The curator keeps the plain prompt.
+    const bool claude_stream = options.harness == Harness::ClaudeCode && !options.wiki_schema && options.steerable;
+    const bool piped = acp || claude_stream;
     int input_pipe[2];
-    if (acp && pipe(input_pipe) != 0) {
+    if (piped && pipe(input_pipe) != 0) {
         error = std::strerror(errno);
         return false;
     }
     int output_pipe[2];
     if (pipe(output_pipe) != 0) {
-        if (acp) {
+        if (piped) {
             close(input_pipe[0]);
             close(input_pipe[1]);
         }
@@ -594,7 +627,8 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
             arguments.insert(arguments.end(), allowed_tools.begin(), allowed_tools.end());
         }
     }
-    if (options.harness == Harness::ClaudeCode) arguments.insert(arguments.end(), {"--", options.prompt});
+    if (claude_stream) arguments.insert(arguments.end(), {"--input-format", "stream-json"});
+    else if (options.harness == Harness::ClaudeCode) arguments.insert(arguments.end(), {"--", options.prompt});
 
     if (std::getenv("STELLAR_IDE_DEBUG")) {
         std::fprintf(stderr, "[Harness launch]");
@@ -608,7 +642,7 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
     const auto pid = fork();
     if (pid < 0) {
         error = std::strerror(errno);
-        if (acp) {
+        if (piped) {
             close(input_pipe[0]);
             close(input_pipe[1]);
         }
@@ -627,7 +661,7 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
         sigemptyset(&none);
         sigprocmask(SIG_SETMASK, &none, nullptr);
         if (chdir(options.working_directory.c_str()) != 0) _exit(126);
-        if (acp) {
+        if (piped) {
             dup2(input_pipe[0], STDIN_FILENO);
             close(input_pipe[0]);
             close(input_pipe[1]);
@@ -652,12 +686,21 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
 
     // Also set from the parent so the group exists before stop() can run.
     setpgid(pid, pid);
-    if (acp) close(input_pipe[0]);
+    if (piped) close(input_pipe[0]);
     close(output_pipe[1]);
     impl_->pid = pid;
+    {
+        std::lock_guard lock(impl_->input_mutex);
+        impl_->input_fd = piped ? input_pipe[1] : -1;
+    }
+    impl_->claude_stream = claude_stream;
+    impl_->acp = acp;
+    impl_->acp_session.clear();
+    impl_->acp_prompting = false;
+    impl_->steers.clear();
     impl_->running = true;
     impl_->worker = std::thread([this, fd = output_pipe[0], input_fd = acp ? input_pipe[1] : -1, pid,
-        harness = options.harness, options, acp] {
+        harness = options.harness, options, acp, claude_stream] {
         std::string buffer;
         char chunk[8192];
         ClaudeEventParser claude_parser;
@@ -666,9 +709,15 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
             return harness == Harness::KimiCode ? kimi_parser.parse(line) : claude_parser.parse(line);
         };
         bool received_result = false;
+        (void)input_fd;
+        if (claude_stream) {
+            // The task, as the first message of the stream.
+            const json message = {{"type", "user"}, {"message", {{"role", "user"}, {"content", options.prompt}}}, {"parent_tool_use_id", nullptr}};
+            impl_->write_input(message.dump() + "\n");
+        }
         if (acp) {
             received_result = run_acp(fd, input_fd, options);
-            close(input_fd);
+            impl_->close_input();
         } else {
             while (true) {
                 const auto count = read(fd, chunk, sizeof(chunk));
@@ -682,6 +731,8 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
                     try {
                         auto events = parse(line);
                         for (const auto& event : events) received_result |= event.kind == EventKind::RunFinished;
+                        // The turn is over: closing the input lets Claude Code end (nothing more to steer).
+                        if (received_result && claude_stream) impl_->close_input();
                         impl_->push(std::move(events));
                     } catch (const std::exception&) {
                         if (harness == Harness::KimiCode && line.rfind("error", 0) != 0 && line.rfind("Error", 0) != 0) continue;
@@ -694,6 +745,7 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
             }
         }
         close(fd);
+        impl_->close_input();
         if (!buffer.empty()) {
             try {
                 impl_->push(parse(buffer));
@@ -746,17 +798,9 @@ bool ClaudeProcess::run_acp(int output_fd, int input_fd, const RunOptions& optio
         impl_->push(std::move(event));
         return true;
     };
-    auto send = [&](const json& request) {
-        const auto data = request.dump() + "\n";
-        size_t written = 0;
-        while (written < data.size()) {
-            const auto count = write(input_fd, data.data() + written, data.size() - written);
-            if (count < 0 && errno == EINTR) continue;
-            if (count <= 0) return false;
-            written += static_cast<size_t>(count);
-        }
-        return true;
-    };
+    (void)input_fd;
+    // Steer writes to the same input from the interface's thread: every write goes through one lock.
+    auto send = [&](const json& request) { return impl_->write_input(request.dump() + "\n"); };
     auto read_line = [&](std::string& line) {
         while (true) {
             const auto newline = buffer.find('\n');
@@ -927,11 +971,33 @@ bool ClaudeProcess::run_acp(int output_fd, int input_fd, const RunOptions& optio
         }
         prompt_blocks.push_back({{"type", "resource_link"}, {"uri", path.string()}, {"name", path.filename().string()}});
     }
+    {
+        std::lock_guard lock(impl_->mutex);
+        impl_->acp_session = session_id;
+        impl_->acp_prompting = true;
+    }
     send({{"jsonrpc", "2.0"}, {"id", 5}, {"method", "session/prompt"}, {"params", {
         {"sessionId", session_id}, {"prompt", prompt_blocks}
     }}});
     if (!read_response(5, response)) return fail(label + " closed the ACP connection before completing the run");
     if (!response_ok(response)) return true;
+    // Steering: the prompt in flight was cancelled (or ended) with messages waiting; they go as the
+    // next prompt of the same session, and so on until a prompt ends with none left.
+    for (int prompt_id = 6;; ++prompt_id) {
+        std::string steer;
+        {
+            std::lock_guard lock(impl_->mutex);
+            for (const auto& message : impl_->steers) steer += (steer.empty() ? "" : "\n\n") + message;
+            impl_->steers.clear();
+            impl_->acp_prompting = !steer.empty();
+        }
+        if (steer.empty() || !impl_->running.load()) break;
+        send({{"jsonrpc", "2.0"}, {"id", prompt_id}, {"method", "session/prompt"}, {"params", {
+            {"sessionId", session_id}, {"prompt", json::array({{{"type", "text"}, {"text", steer}}})}
+        }}});
+        if (!read_response(prompt_id, response)) return fail(label + " closed the ACP connection before completing the run");
+        if (!response_ok(response)) return true;
+    }
 
     ClaudeEvent finished;
     finished.kind = EventKind::RunFinished;
@@ -944,6 +1010,7 @@ bool ClaudeProcess::run_acp(int output_fd, int input_fd, const RunOptions& optio
 }
 
 void ClaudeProcess::stop() {
+    impl_->close_input();
     if (impl_->pid > 0 && impl_->running.exchange(false)) {
         if (kill(-impl_->pid, SIGTERM) != 0) kill(impl_->pid, SIGTERM);
     }
@@ -952,6 +1019,31 @@ void ClaudeProcess::stop() {
 }
 
 bool ClaudeProcess::running() const { return impl_->running.load(); }
+
+// A message for the run while it works. Claude Code reads it once the tools in flight finish and
+// answers it in the same turn. An ACP agent has its prompt in flight cancelled, then gets the
+// message as the next prompt of the same session, with everything so far in its context.
+bool ClaudeProcess::steer(const std::string& text) {
+    if (!impl_->running.load() || text.empty()) return false;
+    if (impl_->claude_stream) {
+        const json message = {{"type", "user"}, {"message", {{"role", "user"}, {"content", text}}}, {"parent_tool_use_id", nullptr}};
+        return impl_->write_input(message.dump() + "\n");
+    }
+    if (!impl_->acp) return false;
+    std::string session;
+    bool prompting = false;
+    {
+        std::lock_guard lock(impl_->mutex);
+        impl_->steers.push_back(text);
+        session = impl_->acp_session;
+        prompting = impl_->acp_prompting;
+    }
+    if (prompting && !session.empty()) {
+        const json cancel = {{"jsonrpc", "2.0"}, {"method", "session/cancel"}, {"params", {{"sessionId", session}}}};
+        impl_->write_input(cancel.dump() + "\n");
+    }
+    return true;
+}
 
 std::deque<ClaudeEvent> ClaudeProcess::drain() {
     std::lock_guard lock(impl_->mutex);

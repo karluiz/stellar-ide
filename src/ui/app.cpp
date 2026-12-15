@@ -664,7 +664,7 @@ bool App::create() {
         if (app.mention_chip_key(editor, event)) return R_TRUE;
         if (event->type == R_EVENT_KEY_DOWN && (event->key == R_KEY_ENTER || event->key == R_KEY_KP_ENTER) &&
             !(event->modifiers & R_MOD_SHIFT)) {
-            app.start_run();
+            app.start_run((event->modifiers & R_MOD_ALT) != 0);
             return R_TRUE;
         }
         return R_FALSE;
@@ -763,7 +763,7 @@ bool App::create() {
         if (app.mention_chip_key(editor, event)) return R_TRUE;
         if (event->type == R_EVENT_KEY_DOWN && (event->key == R_KEY_ENTER || event->key == R_KEY_KP_ENTER) &&
             !(event->modifiers & R_MOD_SHIFT)) {
-            app.start_run();
+            app.start_run((event->modifiers & R_MOD_ALT) != 0);
             return R_TRUE;
         }
         return R_FALSE;
@@ -5590,9 +5590,9 @@ void App::refresh_send_button(bool tesseract) {
     if (busy && !queued_prompt_.empty()) {
         placeholder = tesseract ? "Refinement queued · cancel it to queue another" : "A follow-up is queued · cancel it to queue another";
     } else if (lead_running) {
-        placeholder = tesseract ? "Enter queues a refinement for after this run" : "Write a follow-up · Enter queues it until this run finishes";
+        placeholder = tesseract ? "Enter queues a refinement for after this run" : "Steer the run · Enter sends it now · Alt+Enter queues it";
     } else if (busy) {
-        placeholder = tesseract ? "Enter queues a refinement after knowledge review" : "Write a follow-up · Enter queues it until knowledge review finishes";
+        placeholder = tesseract ? "Enter queues a refinement after knowledge review" : "Write a task · Enter sends it now, the knowledge review steps aside";
     } else if (!tesseract) {
         placeholder = harness_ == Harness::KimiCode ? "Describe a task · @ files · / skills · paste an image" : "Describe a task · @ files · paste an image";
     }
@@ -6130,7 +6130,33 @@ void App::draft_prompt(const std::string& prompt) {
     Rwidget_focus(composer);
 }
 
-void App::start_run() {
+// A message for the run while it works. Claude Code reads it when the step in flight finishes and
+// answers it in the same turn; Kimi and Copilot stop the step in flight and take it next, with all
+// of the run in their context. It shows in the chat where it was sent.
+bool App::steer_run(const std::string& prompt) {
+    if (!lead_process_->steer(prompt)) return false;
+    if (harness_ != Harness::ClaudeCode && saw_delta_ && current_message_ != R_INVALID_ID) {
+        // What the agent wrote before it was stopped stays as its answer; what it writes next goes under the message.
+        if (reaction_open_) {
+            take_reaction(current_text_);
+            Rlabel_set_text(current_message_, current_text_.c_str());
+        }
+        turns::answer(thread_messages_, transcript_text_, current_text_);
+        reveal_streaming_copy();
+        current_message_ = R_INVALID_ID;
+        current_text_.clear();
+        saw_delta_ = false;
+    }
+    turns::prompt(thread_messages_, transcript_text_, prompt, {}, static_cast<std::int64_t>(std::time(nullptr)));
+    add_message("YOU", prompt, true, {}, {}, thread_messages_.size() - 1);
+    save_thread();
+    follow_transcript(false);
+    set_status(harness_ == Harness::ClaudeCode ? "Steered · Claude reads it as soon as the step in flight finishes"
+                                               : std::string(harness_name()) + " · steered: the step in flight stops and your message goes next");
+    return true;
+}
+
+void App::start_run(bool queue) {
     watchdog::note("start run");
     struct ContextOverrideGuard {
         std::optional<std::string>& value;
@@ -6177,6 +6203,20 @@ void App::start_run() {
     }
     if (prompt.front() == '/' && run_mode_ != RunMode::Build) {
         set_status("Slash commands require Build mode");
+        return;
+    }
+    // While the agent works, Enter steers it (the message goes in now) and Alt+Enter queues it for
+    // after the run. A knowledge review is not the person's work: a new prompt lets it go.
+    if (!queue && !tesseract && !lead_process_->running() && wiki_process_->running()) {
+        wiki_process_->stop();
+        set_status("Knowledge review let go · sending your message");
+    }
+    if (!queue && !tesseract && attached.empty() && lead_process_->running() && steer_run(prompt)) {
+        Rtext_editor_set_text(active_composer, "");
+        pasted.clear();
+        update_context_summary();
+        Rwindow_close_popups(window_);
+        update_queue();
         return;
     }
     if (lead_process_->running() || wiki_process_->running()) {
@@ -6312,6 +6352,7 @@ void App::start_run() {
 
     RunOptions options;
     options.working_directory = workspace_.root();
+    options.steerable = true;   // the person can steer this run (steer_run)
     const std::string knowledge_binary = std::filesystem::exists(STELLAR_IDE_INSTALLED_KNOWLEDGE_BIN)
         ? STELLAR_IDE_INSTALLED_KNOWLEDGE_BIN : STELLAR_IDE_KNOWLEDGE_BIN;
     const auto tool = shell_quote(knowledge_binary) + " --workspace " + shell_quote(workspace_.root().string());

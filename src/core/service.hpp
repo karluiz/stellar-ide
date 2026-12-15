@@ -58,6 +58,7 @@ public:
     bool start(const RunOptions& options, std::string& error);
     void stop();
     bool running() const;
+    bool steer(const std::string& text);
     std::deque<ClaudeEvent> drain();
     // The chat this run answers in, so clients can follow it; empty for runs outside a chat.
     void set_thread(const std::string& thread_id);

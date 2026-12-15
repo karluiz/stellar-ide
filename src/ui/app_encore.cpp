@@ -992,7 +992,7 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
     if (const auto draft = composer_draft_for(thread); !draft.empty()) Rtext_editor_set_text(editor, draft.c_str());
     preview.editor = editor;
     Rtext_editor_set_placeholder(editor, run && !run->finished && thread != current_thread_id_
-        ? "Write a follow-up · Enter queues it until this run finishes"
+        ? "Steer the run · Enter sends it now · Alt+Enter queues it"
         : harness == Harness::KimiCode ? "Describe a task · @ files · / skills · paste an image" : "Describe a task · @ files · paste an image");
     Rwidget_set_hit_testable(editor, R_FALSE);
     const auto controls = Rwidget_add_child(lines, Rwidget_create(R_WIDGET_HBOX));

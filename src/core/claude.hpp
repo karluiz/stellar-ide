@@ -75,6 +75,9 @@ public:
 struct RunOptions {
     std::filesystem::path working_directory;
     std::string prompt;
+    // The chat's run, which the person can steer (ClaudeProcess::steer): Claude Code then takes its
+    // prompt as stream-json on an input left open. Other runs pass the prompt as an argument.
+    bool steerable = false;
     std::string session_id;
     std::string agent;
     std::string model;
@@ -99,6 +102,10 @@ public:
     bool start(const RunOptions& options, std::string& error);
     void stop();
     bool running() const;
+    // A message for the run while it works (Claude Code: at the next tool boundary, same turn;
+    // Kimi and Copilot: the prompt in flight is cancelled and this one follows in the same session).
+    // False when the run cannot take one (not running, a knowledge review).
+    bool steer(const std::string& text);
     std::deque<ClaudeEvent> drain();
 
 private:
