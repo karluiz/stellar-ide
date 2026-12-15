@@ -25,6 +25,7 @@ struct WorkspaceProfile {
     bool opening_sound = true;
     bool mission_chatter = true;
     bool reduce_motion = false;  // on top of the system's setting
+    bool review_split = true;    // Review shows before and after side by side
     bool landing_sound = false;  // a bell when a run lands or fails, while the window is in the background
     std::string interface_font = "Figtree";
     std::string code_font = "Roboto Mono";

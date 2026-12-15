@@ -496,6 +496,64 @@ void hunk_review_tests() {
     std::filesystem::remove_all(root);
 }
 
+// Review: changes undone one at a time, put back, kept and commented on.
+void change_review_tests() {
+    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-change-tests";
+    std::filesystem::remove_all(root);
+    const auto file = root / "src" / "main.cpp";
+    stellar::write_file(file, "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\n");
+    stellar::write_file(root / "gone.txt", "kept once\n");
+    stellar::CheckpointStore store(root);
+    const auto id = store.begin("Two changes");
+    const std::string after = "a\nB\nc\nd\ne\nf\ng\nh\nnew\ni\n";   // b changed, "new" added, j removed
+    stellar::write_file(file, after);
+    stellar::write_file(root / "made.txt", "one\ntwo\n");
+    std::filesystem::remove(root / "gone.txt");
+    store.finish(id, "complete");
+    expect(store.find(id)->changes.size() == 3, "the task's changes were not recorded");
+
+    const stellar::ChangeSpan first{2, 1, 2, 1}, second{8, 0, 9, 1}, last{10, 1, 10, 0};
+    const auto key = stellar::CheckpointStore::change_key("src/main.cpp", store.texts(id, "src/main.cpp"), last);
+    store.undo_change(id, "src/main.cpp", first);
+    expect(stellar::read_file(file) == "a\nb\nc\nd\ne\nf\ng\nh\nnew\ni\n", "undoing one change touched the others");
+    expect(stellar::CheckpointStore::change_key("src/main.cpp", store.texts(id, "src/main.cpp"), last) == key, "a change lost its name when another was undone");
+    store.set_comments(id, {{"src/main.cpp", false, 10, "i", "Below the change"}, {"src/main.cpp", false, 2, "b", "Above it"}});
+    store.undo_change(id, "src/main.cpp", second);
+    expect(store.find(id)->comments[0].line == 9 && store.find(id)->comments[1].line == 2, "a comment did not stay on its line");
+    expect(stellar::read_file(file) == "a\nb\nc\nd\ne\nf\ng\nh\ni\n", "a second change of the file could not be undone");
+    expect(store.can_redo_change(id) && store.redo_change() && stellar::read_file(file) == "a\nb\nc\nd\ne\nf\ng\nh\nnew\ni\n", "an undone change was not put back");
+    store.undo_change(id, "src/main.cpp", second);
+    store.undo_change(id, "src/main.cpp", {10, 1, 9, 0});
+    expect(stellar::read_file(file) == "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\n" && store.find(id)->changes.size() == 2, "a file back to what it was stayed in the diff");
+
+    store.undo_change(id, "made.txt", {0, 0, 1, 2});
+    expect(!std::filesystem::exists(root / "made.txt"), "an added file was not removed");
+    store.undo_change(id, "gone.txt", {1, 1, 0, 0});
+    expect(stellar::read_file(root / "gone.txt") == "kept once\n" && store.find(id)->status == "restored", "a deleted file did not come back");
+
+    // Edited since: the change is found where its lines still are, and refused where they are not.
+    const auto later = store.begin("Edited after");
+    stellar::write_file(file, "a\nB\nc\nd\ne\nf\ng\nh\ni\nj\n");
+    store.finish(later, "complete");
+    stellar::write_file(file, "top\na\nB\nc\nd\ne\nf\ng\nh\ni\nj\n");
+    store.undo_change(later, "src/main.cpp", first);
+    expect(stellar::read_file(file) == "top\na\nb\nc\nd\ne\nf\ng\nh\ni\nj\n", "a change in an edited file was not undone in place");
+    const auto conflict = store.begin("Conflict");
+    stellar::write_file(file, "top\na\nBB\nc\nd\n");
+    store.finish(conflict, "complete");
+    stellar::write_file(file, "top\na\nmine\nc\nd\n");
+    bool refused = false;
+    try { store.undo_change(conflict, "src/main.cpp", {3, 1, 3, 1}); } catch (const std::exception&) { refused = true; }
+    expect(refused && stellar::read_file(file) == "top\na\nmine\nc\nd\n", "an undo overwrote lines edited after the run");
+
+    store.set_kept(conflict, {"abc"});
+    store.set_comments(conflict, {{"src/main.cpp", false, 3, "BB", "Use the old name"}});
+    stellar::CheckpointStore loaded(root);
+    loaded.load();
+    expect(loaded.find(conflict)->kept.size() == 1 && loaded.find(conflict)->comments.at(0).text == "Use the old name", "review marks were not saved");
+    std::filesystem::remove_all(root);
+}
+
 // "Initialize Git here": the folder becomes a repository a mission can start from at once.
 void initialize_repository_tests() {
     const auto root = std::filesystem::temp_directory_path() / "stellar-ide-git-init-tests";
@@ -1451,6 +1509,7 @@ int main() {
         verification_tests();
         checkpoint_tests();
         hunk_review_tests();
+        change_review_tests();
         initialize_repository_tests();
         mission_tests();
         recovery_tests();

@@ -1226,43 +1226,98 @@
                         <Border Class="tool-header" Padding="0" BorderWidth="0" CornerRadius="10" Slot.Padding="16,12,16,12">
                             <VBox Spacing="4">
                                 <Label Class="title display" Text="Review" TextSize="26"/>
-                                <Label Text="Inspect code changes, verification results, and proposed knowledge before restoring or accepting them." Class="muted" Wrap="true"/>
                             </VBox>
                         </Border>
                         <TabView Name="review.tabs" Slot.Padding="16,0,16,0" Class="tabs" Slot.Fill="1">
                         <VBox Class="workspace" Slot.Title="Code changes">
-                            <Border Name="checkpoint.header" Class="tool-header" Padding="0" BorderWidth="0" CornerRadius="10" Slot.Padding="0,12,0,12" Visibility="Collapsed">
-                                <VBox Spacing="4">
-                                    <Label Class="title" Name="checkpoint.current.title" TextSize="18" Wrap="true"/>
-                                    <Label Name="checkpoint.current.summary" Class="muted" Wrap="true"/>
+                            <!-- The task under review: its name (a list when there are several), what it changed, how the
+                                 diff is shown, and the way back. -->
+                            <HBox Name="checkpoint.header" Spacing="12" Slot.Padding="0,12,0,12" Visibility="Collapsed">
+                                <VBox Spacing="4" Slot.Fill="1" Slot.VAlign="Center">
+                                    <Label Class="title" Name="checkpoint.current.title" TextSize="18" Ellipsis="true"/>
+                                    <ComboBox Name="checkpoint.history" OnChanged="checkpoint.history_changed" Tooltip="Task to review" AccessibleName="Task to review" Visibility="Collapsed" MaxWidth="560" Slot.HAlign="Fill"/>
+                                    <Label Name="checkpoint.current.summary" Class="muted" TextSize="12" Ellipsis="true"/>
                                 </VBox>
-                            </Border>
+                                <HBox Name="review.mode" Spacing="2" Slot.VAlign="Center">
+                                    <Button Name="review.mode.split" Text="Split" Height="28" OnClicked="review.mode.split" Tooltip="Before and after, side by side"/>
+                                    <Button Name="review.mode.unified" Text="Unified" Height="28" OnClicked="review.mode.unified" Tooltip="One column: removed lines, then added ones"/>
+                                </HBox>
+                                <Button Name="checkpoint.restore" Text="Undo everything" OnClicked="checkpoint.restore" Tooltip="Put every file back as it was before this task" Slot.VAlign="Center"/>
+                            </HBox>
                             <Overlay Name="checkpoint.empty" Slot.Fill="1" Slot.Padding="24,12,24,16">
                                 <Custom Name="field.review" Class="starfield" HitTestable="false" AccessibleHidden="true"/>
                                 <VBox Spacing="4">
                                     <Spacer Slot.Fill="0.38"/>
                                     <Custom Name="sign.review" Class="empty-sign" Width="88" Height="88" Appear="Fade" AppearDelay="0.05" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.Padding="0,0,0,14"/>
                                     <Label Class="title display" Name="checkpoint.title" Text="No Build results to review" TextSize="22" Wrap="true" TextAlign="Center" Slot.HAlign="Center"/>
-                                    <Label Name="checkpoint.summary" Text="Complete a Build run. Its file changes and check results will appear here, where you can restore all or part of the changes." Class="muted" TextSize="14" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
+                                    <Label Name="checkpoint.summary" Text="Complete a Build run. Its file changes and check results will appear here, where you can keep, undo or comment on each change." Class="muted" TextSize="14" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
                                     <Button Name="checkpoint.empty.start" Text="New Build task" OnClicked="review.start_build" Visibility="Collapsed" Slot.HAlign="Center" Slot.Padding="0,8,0,0"/>
                                     <Spacer Slot.Fill="0.62"/>
                                 </VBox>
                             </Overlay>
-                            <HBox Name="checkpoint.history.row" Slot.Padding="0,0,0,8" Spacing="8" Visibility="Collapsed">
-                                <ComboBox Name="checkpoint.history" Slot.Fill="1" OnChanged="checkpoint.history_changed" Tooltip="Task checkpoint to inspect" AccessibleName="Task checkpoint"/>
-                                <Button Width="116" Name="checkpoint.restore" Text="Restore task" OnClicked="checkpoint.restore" Tooltip="Restore files to their state before this task"/>
-                            </HBox>
-                            <HBox Name="checkpoint.files.row" Slot.Padding="0,0,0,8" Spacing="8" Visibility="Collapsed">
-                                <ComboBox Name="checkpoint.files" Slot.Fill="1" OnChanged="checkpoint.file_changed" Tooltip="Changed file to inspect" AccessibleName="Changed file"/>
-                                <Button Width="116" Name="checkpoint.open" Text="Open file" OnClicked="checkpoint.open" Tooltip="Open the selected file in Editor"/>
-                                <Button Width="116" Name="checkpoint.restore.inline" Text="Restore task" OnClicked="checkpoint.restore" Visibility="Collapsed" Tooltip="Restore files to their state before this task"/>
-                            </HBox>
-                            <HBox Name="checkpoint.hunks.row" Slot.Padding="0,0,0,8" Spacing="8" Visibility="Collapsed">
-                                <ComboBox Name="checkpoint.hunks" Slot.Fill="1" Tooltip="Diff hunk to restore" AccessibleName="Checkpoint diff hunk"/>
-                                <Button Width="116" Name="checkpoint.restore_hunk" Text="Restore hunk" OnClicked="checkpoint.restore_hunk" Tooltip="Restore only the selected hunk after validating its file"/>
-                            </HBox>
                             <TabView Name="checkpoint.content.tabs" Class="tabs" Slot.Fill="1" Visibility="Collapsed">
-                                <TextEditor Name="checkpoint.diff" Language="Diff" Font="monospace" Slot.Title="Diff" Slot.Fill="1" Slot.Padding="0,12,0,16" ReadOnly="true" LineNumbers="false" Wrap="false" Placeholder="Complete an agent run to inspect source changes here"/>
+                                <HBox Slot.Title="Changes" Spacing="12" Slot.Padding="0,12,0,16">
+                                    <VBox Width="272" Spacing="8">
+                                        <ScrollBox Name="review.files.scroll" Slot.Fill="1" KeyboardScroll="true" AccessibleName="Changed files">
+                                            <VBox Name="review.files" Spacing="2" Slot.HAlign="Fill"/>
+                                        </ScrollBox>
+                                        <!-- Comments waiting to be sent, each a way back to its line. -->
+                                        <Border Name="review.comments" Class="activity" Padding="12" BorderWidth="1" CornerRadius="12" Visibility="Collapsed" Appear="FlyUp">
+                                            <VBox Spacing="8">
+                                                <Label Name="review.comments.title" TextSize="13"/>
+                                                <ScrollBox Name="review.comments.scroll" Height="64">
+                                                    <VBox Name="review.comments.rows" Spacing="2" Slot.HAlign="Fill"/>
+                                                </ScrollBox>
+                                                <HBox Spacing="8">
+                                                    <Button Name="review.comments.clear" Text="Discard" Style="Flat" OnClicked="review.comments.clear" Tooltip="Throw these comments away"/>
+                                                    <Button Name="review.comments.send" Text="Send to the lead" Style="Primary" Slot.Fill="1" OnClicked="review.comments.send" Tooltip="Send every comment as one request, in this task's chat (Ctrl+Enter)"/>
+                                                </HBox>
+                                            </VBox>
+                                        </Border>
+                                    </VBox>
+                                    <VBox Slot.Fill="1" Spacing="8">
+                                        <HBox Spacing="8" Height="32">
+                                            <Image Name="review.file.icon" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                            <Label Name="review.file.path" Font="monospace" TextSize="13" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                                            <Label Name="review.position" Class="muted" TextSize="12" Slot.VAlign="Center"/>
+                                            <Overlay Width="32" Height="32" Slot.VAlign="Center">
+                                                <Button Name="review.previous" Text="" Width="32" Height="32" Style="Flat" OnClicked="review.previous" Tooltip="Previous change (K)" AccessibleName="Previous change (K)"/>
+                                                <Image Source="icons/chevron-up.png" Width="15" Height="15" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                            </Overlay>
+                                            <Overlay Width="32" Height="32" Slot.VAlign="Center">
+                                                <Button Name="review.next" Text="" Width="32" Height="32" Style="Flat" OnClicked="review.next" Tooltip="Next change (J)" AccessibleName="Next change (J)"/>
+                                                <Image Source="icons/chevron.png" Width="15" Height="15" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                            </Overlay>
+                                            <Button Name="checkpoint.open" Text="Open file" Style="Flat" OnClicked="checkpoint.open" Tooltip="Open this file in Files, at the change" Slot.VAlign="Center"/>
+                                        </HBox>
+                                        <Overlay Name="review.stage" Slot.Fill="1">
+                                            <DiffView Name="review.diff" Metric.CornerRadius="12" AccessibleName="Changes in this file" AccessibleDescription="J and K move between changes, Y keeps a change, U undoes it, C comments on it."/>
+                                            <Border Name="review.message" Class="section-header" Padding="24" BorderWidth="1" CornerRadius="12" Visibility="Collapsed">
+                                                <Label Name="review.message.text" Class="muted" TextSize="14" Wrap="true" TextAlign="Center" MaxWidth="420" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                            </Border>
+                                            <!-- The change under the pointer, or the current one: what to do with it (App::refresh_review_bar). -->
+                                            <Border Name="review.change" Class="activity" Padding="3" BorderWidth="1" CornerRadius="9" Shadow="14,0,4" Visibility="Collapsed" Slot.HAlign="Left" Slot.VAlign="Top" AccessibleName="This change">
+                                                <HBox Spacing="2">
+                                                    <Button Name="review.comment" Text="Comment" Style="Flat" Height="26" OnClicked="review.comment" Tooltip="Leave a comment for the lead (C)"/>
+                                                    <Button Name="review.undo" Text="Undo" Style="Flat" Height="26" OnClicked="review.undo" Tooltip="Put the old lines back (U)"/>
+                                                    <Button Name="review.keep" Text="Keep" Height="26" OnClicked="review.keep" Tooltip="Mark as reviewed and go to the next change (Y)"/>
+                                                </HBox>
+                                            </Border>
+                                            <Border Name="review.note" Class="composer" Width="440" Padding="12" BorderWidth="1" CornerRadius="12" Shadow="24,0,8" Visibility="Collapsed" Appear="Fade" Slot.HAlign="Left" Slot.VAlign="Top" AccessibleName="Comment">
+                                                <VBox Spacing="8">
+                                                    <Label Name="review.note.where" Class="data" Font="monospace" TextSize="12" Ellipsis="true"/>
+                                                    <TextEditor Name="review.note.text" Class="composer-input" Height="64" Wrap="true" AutoPairs="false" Placeholder="What should change here?" AccessibleName="Comment for the lead"/>
+                                                    <HBox Spacing="8">
+                                                        <Spacer Slot.Fill="1"/>
+                                                        <Button Name="review.note.cancel" Text="Cancel" Style="Flat" OnClicked="review.note.cancel" Tooltip="Cancel (Escape)"/>
+                                                        <Button Name="review.note.add" Text="Add comment" Style="Primary" OnClicked="review.note.add" Tooltip="Add comment (Enter)"/>
+                                                    </HBox>
+                                                </VBox>
+                                            </Border>
+                                        </Overlay>
+                                        <Label Name="review.keys" Text="J K move · Y keep · U undo · C comment · Z put back" Class="muted" TextSize="12"/>
+                                    </VBox>
+                                </HBox>
                                 <VBox Slot.Title="Verification">
                                     <ListView Name="verification.results" Height="140" OnActivated="verification.open" Slot.Padding="0,12,0,8" Metric.BorderWidth="0" Metric.CornerRadius="10" AccessibleName="Build and test results"/>
                                     <HBox Name="verification.actions.row" Slot.Padding="0,0,0,8" Spacing="8">

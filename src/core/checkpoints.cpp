@@ -203,6 +203,13 @@ void CheckpointStore::load() {
         if (data.contains("applied_hunks")) checkpoint.applied_hunks = data.at("applied_hunks").get<std::vector<std::string>>();
         checkpoint.changes = read_changes(data);
         checkpoint.checks = read_checks(data);
+        if (data.contains("kept")) checkpoint.kept = data.at("kept").get<std::vector<std::string>>();
+        if (data.contains("comments")) {
+            for (const auto& item : data.at("comments")) {
+                checkpoint.comments.push_back({item.value("path", ""), item.value("before", false), item.value("line", 0),
+                                               item.value("code", ""), item.value("text", "")});
+            }
+        }
         if (checkpoint.status != "recording" && (!checkpoint.changes.empty() || !checkpoint.checks.empty())) {
             checkpoints_.push_back(std::move(checkpoint));
         }
@@ -222,7 +229,13 @@ void CheckpointStore::save(const TaskCheckpoint& checkpoint) const {
         checks.push_back({{"id", check.id}, {"command", check.command}, {"kind", check.kind},
             {"status", verification_status_name(check.status)}, {"output", check.output}});
     }
+    nlohmann::json comments = nlohmann::json::array();
+    for (const auto& comment : checkpoint.comments) {
+        comments.push_back({{"path", comment.path}, {"before", comment.before}, {"line", comment.line},
+                            {"code", comment.code}, {"text", comment.text}});
+    }
     const nlohmann::json data = {
+        {"kept", checkpoint.kept}, {"comments", std::move(comments)},
         {"version", 1}, {"id", checkpoint.id}, {"title", checkpoint.title}, {"status", checkpoint.status},
         {"created_at", checkpoint.created_at}, {"finished_at", checkpoint.finished_at},
         {"partial", checkpoint.partial}, {"applied_hunks", checkpoint.applied_hunks}, {"changes", std::move(changes)}, {"checks", std::move(checks)}
@@ -510,6 +523,184 @@ void CheckpointStore::restore(const std::string& id) {
         return item.id == id;
     });
     *existing = std::move(restored);
+}
+
+namespace {
+
+// Lines with their line ends, so putting them together again gives the same text.
+std::vector<std::string> split_lines(const std::string& text) {
+    std::vector<std::string> lines;
+    for (size_t at = 0; at < text.size();) {
+        const auto end = text.find('\n', at);
+        const auto next = end == std::string::npos ? text.size() : end + 1;
+        lines.push_back(text.substr(at, next - at));
+        at = next;
+    }
+    return lines;
+}
+
+std::string join_lines(const std::vector<std::string>& lines) {
+    std::string text;
+    for (const auto& line : lines) text += line;
+    return text;
+}
+
+using Lines = std::vector<std::string>;
+
+Lines slice(const Lines& lines, size_t from, size_t count) {
+    from = std::min(from, lines.size());
+    return Lines(lines.begin() + static_cast<std::ptrdiff_t>(from), lines.begin() + static_cast<std::ptrdiff_t>(std::min(lines.size(), from + count)));
+}
+
+void replace_lines(Lines& lines, size_t from, size_t count, const Lines& with) {
+    // A last line without its end cannot have another after it.
+    const auto at = lines.begin() + static_cast<std::ptrdiff_t>(from);
+    lines.erase(at, at + static_cast<std::ptrdiff_t>(count));
+    lines.insert(lines.begin() + static_cast<std::ptrdiff_t>(from), with.begin(), with.end());
+    for (size_t i = 0; i + 1 < lines.size(); ++i) if (lines[i].empty() || lines[i].back() != '\n') lines[i] += '\n';
+}
+
+// First line (from 0) of a side of a span: with nothing on that side, the place the lines go.
+size_t first_line(int line, int count) { return static_cast<size_t>(std::max(0, count > 0 ? line - 1 : line)); }
+
+std::optional<std::string> read_if(const fs::path& path) {
+    if (!fs::is_regular_file(path)) return std::nullopt;
+    return read_file(path);
+}
+
+void write_or_remove(const fs::path& path, const std::optional<std::string>& content) {
+    if (!content) {
+        fs::remove(path);
+        return;
+    }
+    std::error_code error;
+    const auto mode = fs::status(path, error).permissions();
+    const bool existed = !error && fs::is_regular_file(path);
+    fs::create_directories(path.parent_path());
+    write_file(path, *content);
+    if (existed) fs::permissions(path, mode, error);   // a script stays executable
+}
+
+} // namespace
+
+TaskCheckpoint& CheckpointStore::editable(const std::string& id) {
+    const auto found = std::find_if(checkpoints_.begin(), checkpoints_.end(), [&](const auto& item) { return item.id == id; });
+    if (found == checkpoints_.end()) throw std::runtime_error("Checkpoint not found");
+    return *found;
+}
+
+CheckpointStore::Texts CheckpointStore::texts(const std::string& id, const std::string& relative) const {
+    if (!find(id)) throw std::runtime_error("Checkpoint not found");
+    const auto normalized = valid_relative(relative);
+    const auto dir = directory(id);
+    Texts result;
+    result.before = read_if(dir / "before" / fs::path(normalized)).value_or("");
+    result.after = read_if(dir / "after" / fs::path(normalized)).value_or("");
+    result.binary = binary(result.before) || binary(result.after);
+    return result;
+}
+
+std::string CheckpointStore::change_key(const std::string& relative, const Texts& texts, const ChangeSpan& span) {
+    const auto before = split_lines(texts.before), after = split_lines(texts.after);
+    const auto from = first_line(span.right_line, span.right_count);
+    // The line above tells apart two changes that say the same.
+    std::string said = relative + "\n" + (from > 0 && from <= after.size() ? after[from - 1] : "") + "\x01";
+    said += join_lines(slice(before, first_line(span.left_line, span.left_count), static_cast<size_t>(span.left_count))) + "\x01";
+    said += join_lines(slice(after, from, static_cast<size_t>(span.right_count)));
+    std::uint64_t hash = 1469598103934665603ULL;
+    for (const unsigned char c : said) hash = (hash ^ c) * 1099511628211ULL;
+    char text[17];
+    std::snprintf(text, sizeof(text), "%016llx", static_cast<unsigned long long>(hash));
+    return text;
+}
+
+void CheckpointStore::undo_change(const std::string& id, const std::string& relative, const ChangeSpan& span) {
+    auto& checkpoint = editable(id);
+    const auto normalized = valid_relative(relative);
+    const auto change = std::find_if(checkpoint.changes.begin(), checkpoint.changes.end(), [&](const auto& item) { return item.path == normalized; });
+    if (change == checkpoint.changes.end()) throw std::runtime_error("File is not part of this checkpoint");
+    const auto dir = directory(id);
+    const auto before_path = dir / "before" / fs::path(normalized), after_path = dir / "after" / fs::path(normalized);
+    const auto file_path = workspace_file(root_, normalized);
+    const auto before = read_if(before_path), after = read_if(after_path), file = read_if(file_path);
+    if (before && binary(*before)) throw std::runtime_error("A binary file can only be restored whole");
+    const bool untouched = file == after;
+    if (!untouched && (!file || !after)) throw std::runtime_error("Cannot undo in " + normalized + ": the file was added or removed after this run");
+
+    const auto old_lines = split_lines(before.value_or("")), new_lines = split_lines(after.value_or(""));
+    const auto left = first_line(span.left_line, span.left_count), right = first_line(span.right_line, span.right_count);
+    const auto left_count = static_cast<size_t>(std::max(0, span.left_count)), right_count = static_cast<size_t>(std::max(0, span.right_count));
+    if (left + left_count > old_lines.size() || right + right_count > new_lines.size()) throw std::runtime_error("That change is no longer in the diff");
+    const auto back = slice(old_lines, left, left_count);
+    auto undone_after = new_lines;
+    replace_lines(undone_after, right, right_count, back);
+    auto undone_file = undone_after;
+    if (!untouched) {
+        // The file moved on: find the change's lines with up to three lines around them, in one place only.
+        constexpr size_t kAround = 3;
+        const size_t above = std::min(right, kAround);
+        const auto needle = slice(new_lines, right - above, above + right_count + kAround);
+        undone_file = split_lines(*file);
+        std::vector<size_t> places;
+        for (size_t at = 0; at + needle.size() <= undone_file.size() && places.size() < 2; ++at) {
+            if (std::equal(needle.begin(), needle.end(), undone_file.begin() + static_cast<std::ptrdiff_t>(at))) places.push_back(at);
+        }
+        if (needle.empty() || places.size() != 1) throw std::runtime_error("Cannot undo in " + normalized + ": these lines changed after this run");
+        replace_lines(undone_file, places.front() + above, right_count, back);
+    }
+
+    // An undone file that did not exist before goes; one that is back to what it was leaves the diff.
+    const auto settled = [&](const std::vector<std::string>& lines) -> std::optional<std::string> {
+        auto text = join_lines(lines);
+        if (!before && text.empty()) return std::nullopt;
+        return text;
+    };
+    Undone record{id, normalized, file, after, std::nullopt, checkpoint.status, checkpoint.changes, checkpoint.comments};
+    const auto next_file = settled(undone_file), next_after = settled(undone_after);
+    if (next_file && !file && before) {
+        fs::create_directories(file_path.parent_path());
+        fs::copy_file(before_path, file_path, fs::copy_options::overwrite_existing);   // with its permissions
+    }
+    write_or_remove(file_path, next_file);
+    write_or_remove(after_path, next_after);
+    record.left = next_file;
+    if (next_after == before) checkpoint.changes.erase(change);
+    else if (change->kind == CheckpointChangeKind::Deleted) change->kind = CheckpointChangeKind::Modified;
+    checkpoint.status = checkpoint.changes.empty() ? "restored" : "partially-restored";
+    // Comments further down the new file stay on their lines.
+    for (auto& comment : checkpoint.comments) {
+        if (comment.path == normalized && !comment.before && comment.line > static_cast<int>(right + right_count)) comment.line += static_cast<int>(left_count) - static_cast<int>(right_count);
+    }
+    undone_.push_back(std::move(record));
+    save(checkpoint);
+}
+
+bool CheckpointStore::redo_change() {
+    if (undone_.empty()) return false;
+    const auto record = std::move(undone_.back());
+    undone_.pop_back();
+    auto& checkpoint = editable(record.id);
+    const auto file_path = workspace_file(root_, record.path);
+    if (read_if(file_path) != record.left) return false;
+    write_or_remove(file_path, record.file);
+    write_or_remove(directory(record.id) / "after" / fs::path(record.path), record.after);
+    checkpoint.status = record.status;
+    checkpoint.changes = record.changes;
+    checkpoint.comments = record.comments;
+    save(checkpoint);
+    return true;
+}
+
+void CheckpointStore::set_kept(const std::string& id, std::vector<std::string> keys) {
+    auto& checkpoint = editable(id);
+    checkpoint.kept = std::move(keys);
+    save(checkpoint);
+}
+
+void CheckpointStore::set_comments(const std::string& id, std::vector<ReviewComment> comments) {
+    auto& checkpoint = editable(id);
+    checkpoint.comments = std::move(comments);
+    save(checkpoint);
 }
 
 } // namespace stellar

@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -26,6 +27,23 @@ struct CheckpointChange {
     CheckpointChangeKind kind = CheckpointChangeKind::Modified;
 };
 
+// A run of lines that differs between the file before and after a task, as the diff view counts
+// them: lines from 1; a count of 0 means nothing on that side, the line then being the one after
+// which the other side's lines go.
+struct ChangeSpan {
+    int left_line = 0, left_count = 0;
+    int right_line = 0, right_count = 0;
+};
+
+// A note left on a line while reviewing, kept until it is sent to the agent.
+struct ReviewComment {
+    std::string path;
+    bool before = false;   // on the old side (a removed line)
+    int line = 0;
+    std::string code;      // the line itself
+    std::string text;
+};
+
 struct TaskCheckpoint {
     std::string id;
     std::string title;
@@ -36,6 +54,8 @@ struct TaskCheckpoint {
     std::vector<std::string> applied_hunks;
     std::vector<CheckpointChange> changes;
     std::vector<VerificationCheck> checks;
+    std::vector<std::string> kept;          // change_key of each change marked as kept
+    std::vector<ReviewComment> comments;
 };
 
 class CheckpointStore {
@@ -52,6 +72,25 @@ public:
     std::vector<DiffFile> hunks(const std::string& id) const;
     void update_check(const std::string& id, const VerificationCheck& check);
     void restore(const std::string& id);
+
+    struct Texts {
+        std::string before;
+        std::string after;
+        bool binary = false;
+    };
+    // The file as it was before the task and as the task left it (less what has been undone).
+    Texts texts(const std::string& id, const std::string& relative) const;
+    // Names a change by what it says, so it keeps its name when other changes of the file go.
+    static std::string change_key(const std::string& relative, const Texts& texts, const ChangeSpan& span);
+    // Puts the old lines of one change back in the workspace's file. The checkpoint's own copy
+    // follows, so the change leaves the diff and the next one can be undone too. A file edited
+    // since the task is changed only where the lines are still found, with their surroundings, once.
+    void undo_change(const std::string& id, const std::string& relative, const ChangeSpan& span);
+    // Takes the last undo_change back. False when there is none, or the file changed since.
+    bool redo_change();
+    bool can_redo_change(const std::string& id) const { return !undone_.empty() && undone_.back().id == id; }
+    void set_kept(const std::string& id, std::vector<std::string> keys);
+    void set_comments(const std::string& id, std::vector<ReviewComment> comments);
     void restore_hunks(const std::string& id, const std::vector<std::string>& hunk_ids);
 
 private:
@@ -59,6 +98,18 @@ private:
     std::filesystem::path storage_;
     std::vector<TaskCheckpoint> checkpoints_;
 
+    struct Undone {
+        std::string id;
+        std::string path;
+        std::optional<std::string> file, after;   // as they were before the undo; none: no such file
+        std::optional<std::string> left;          // the file as the undo left it
+        std::string status;
+        std::vector<CheckpointChange> changes;
+        std::vector<ReviewComment> comments;
+    };
+    std::vector<Undone> undone_;
+
+    TaskCheckpoint& editable(const std::string& id);
     std::filesystem::path directory(const std::string& id) const;
     void save(const TaskCheckpoint& checkpoint) const;
 };

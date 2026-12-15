@@ -821,7 +821,6 @@ private:
     std::string rerun_checkpoint_id_;
     std::string rerun_check_id_;
     std::vector<Diagnostic> verification_diagnostics_;
-    std::vector<std::string> checkpoint_hunk_ids_;
     std::vector<std::string> mission_hunk_ids_;
     int current_verification_ = -1;
     enum class PaletteMode { Commands, Files, Content };
@@ -1245,8 +1244,48 @@ private:
     void finish_checkpoint(const std::string& status);
     void refresh_checkpoint_history(const std::string& selected = {});
     void open_checkpoint(const std::string& id);
-    void show_checkpoint_diff(int index);
+    // Review (app_review.cpp): a task's files, each change kept, undone or commented on.
+    void setup_review();
+    void open_review(const std::string& checkpoint);
+    void show_review_file(const std::string& path, int change = 0);
     void open_checkpoint_file();
+    bool review_action(const std::string& name);
+    bool review_key(const REvent* event);
+    void set_review_mode(bool split);
+    void style_diff(Rid diff);           // a diff's grounds, from the theme's own green and red
+    void refresh_review_files();
+    void refresh_review_comments();
+    void refresh_review_bar();
+    void annotate_review();
+    void go_to_review_change(int change);
+    void step_review(int delta);
+    void keep_review_change();
+    void undo_review_change();
+    void redo_review_change();
+    void reload_after_review(const std::string& path);
+    void open_review_note(bool before, int line);
+    void close_review_note(bool add);
+    void send_review_comments();
+    std::string review_thread(const std::string& checkpoint) const;   // the chat that ran the task
+    int review_row_change(int row) const;                              // -1: not part of a change
+    struct ReviewChange {
+        ChangeSpan span;
+        std::string key;
+        bool kept = false;
+        int row = -1;        // its first row as the diff is shown now
+    };
+    std::string review_file_;
+    CheckpointStore::Texts review_texts_;
+    std::vector<ReviewChange> review_changes_;
+    std::vector<int> review_rows_;                  // the change of each row, -1 for none
+    std::map<std::string, std::vector<std::string>> review_keys_;   // per file, the names of its changes
+    std::map<std::string, std::pair<int, int>> review_counts_;      // per file, lines added and removed
+    std::vector<std::string> review_file_rows_;
+    int review_change_ = -1;
+    int review_bar_change_ = -1;
+    bool review_split_ = true;
+    bool review_note_before_ = false;
+    int review_note_line_ = 0;
     void open_verification(int index);
     void open_diagnostic();
     void rerun_verification();
@@ -1254,7 +1293,6 @@ private:
     void schedule_watch();
     void pump_verification();
     void restore_checkpoint();
-    void restore_checkpoint_hunk();
     void open_agent(int index);
     bool save_agent(bool automatic = false);
     void agent_modified();

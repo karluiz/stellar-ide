@@ -481,7 +481,8 @@ bool App::create() {
     static const char* actions[] = {
         "run.send", "composer.submit", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.new.outside", "code.selection.mention", "code.selection.explain", "code.selection.fix", "code.selection.find", "code.selection.copy", "selection.copy", "selection.quote", "selection.new", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
         "wiki.new", "wiki.open", "wiki.save", "proposal.open", "proposal.accept",
-        "proposal.discard", "checkpoint.review", "checkpoint.history_changed", "checkpoint.file_changed", "checkpoint.open", "checkpoint.restore", "checkpoint.restore_hunk",
+        "proposal.discard", "checkpoint.review", "checkpoint.history_changed", "checkpoint.open", "checkpoint.restore", "review.mode.split", "review.mode.unified", "review.previous", "review.next", "review.comment", "review.undo", "review.keep", "review.redo",
+        "review.note.cancel", "review.note.add", "review.comments.clear", "review.comments.send",
         "verification.open", "verification.open_diagnostic", "verification.rerun", "verification.watch",
         "graph.fit", "graph.toggle", "file.save", "wiki.view", "wiki.preview", "harness.changed", "run.mode.changed", "model.changed", "lead.agent.open", "agent.docs.toggle", "effort.changed", "context.clear", "context.compact", "composer.focus", "composer.image.paste",
         "agent.blank", "agent.skills.open", "catalog.search", "skills.filter.catalog", "skills.filter.workspace", "skills.filter.attached", "catalog.agent.add", "catalog.skill.install", "catalog.skill.attach",
@@ -589,6 +590,7 @@ bool App::create() {
         paint_knowledge_sky(widget, painter, width, height, static_cast<App*>(user)->knowledge_sky_records_);
     }, this);
     keycap_shortcut_reference();
+    setup_review();
     key_layout_tooltips(Rwindow_get_content(window_));
     for (const char* combo : {"harness", "settings.harness", "remote.harness"}) mark_brand_items(id(combo));
     // A status note that leads somewhere opens it on a click.
@@ -3453,6 +3455,7 @@ void App::select_theme(int index) {
     refresh_navigation();
     save_profile();
     workspace_tabs_dirty_ = true;  // tab status colours come from the theme
+    style_diff(id("review.diff"));
     // The header's ground and line, as the theme gives them; the bar itself is made clear and
     // paint_workspace_glue lays them around the active workspace's tab.
     const auto header = id("app.header");
@@ -3959,6 +3962,7 @@ void App::load_profile() {
     mission_chatter_ = profile.mission_chatter;
     reduce_motion_ = profile.reduce_motion;
     landing_sound_ = profile.landing_sound;
+    review_split_ = profile.review_split;
     interface_font_ = profile.interface_font;
     code_font_ = profile.code_font;
 }
@@ -3979,7 +3983,7 @@ void App::apply_profile() {
         Rslot_set_fill(id("center.workspace"), center_workspace_share_);
         Rslot_set_fill(id("right.sidebar"), right_sidebar_share_);
     }
-    static const char* editors[] = {"composer", "tesseract.composer", "code.editor", "agent.editor", "note.editor", "proposal.diff", "checkpoint.diff", "verification.detail"};
+    static const char* editors[] = {"composer", "tesseract.composer", "code.editor", "agent.editor", "note.editor", "proposal.diff", "verification.detail"};
     for (const auto* editor : editors) Rtext_editor_set_zoom(id(editor), editor_zoom_);
     refresh_zoom_controls();
     Rcombo_box_set_selected(id("harness"), static_cast<int>(harness_));
@@ -4023,6 +4027,7 @@ void App::save_profile() {
     profile.mission_chatter = mission_chatter_;
     profile.reduce_motion = reduce_motion_;
     profile.landing_sound = landing_sound_;
+    profile.review_split = review_split_;
     profile.interface_font = interface_font_;
     profile.code_font = code_font_;
     profile.watch_checks = watch_checks_;
@@ -7349,6 +7354,7 @@ void App::pump() {
     note_quote_selection();
     refresh_selection_bar();
     refresh_code_selection_bar();
+    refresh_review_bar();
     if (!pending_quote_.first.empty() && encore_switch_.stage == 0) {
         quote_text(pending_quote_.first, pending_quote_.second, "New chat · it quotes the selected words");
         pending_quote_ = {};
@@ -7919,7 +7925,7 @@ void App::refresh_checkpoint_history(const std::string& selected) {
     for (const auto& checkpoint : checkpoint_store_.checkpoints()) {
         if (checkpoint.id == chosen) selected_index = static_cast<int>(checkpoint_rows_.size());
         checkpoint_rows_.push_back(checkpoint.id);
-        const auto label = checkpoint.title + (checkpoint.status == "restored" ? " · restored" : "");
+        const auto label = checkpoint.title + (checkpoint.status == "restored" ? " · undone" : "");
         Rcombo_box_add_item(id("checkpoint.history"), label.c_str());
     }
     Rcombo_box_set_selected(id("checkpoint.history"), selected_index);
@@ -7946,37 +7952,27 @@ void App::refresh_checkpoint_history(const std::string& selected) {
 void App::open_checkpoint(const std::string& checkpoint_id) {
     const auto* checkpoint = checkpoint_store_.find(checkpoint_id);
     selected_checkpoint_id_ = checkpoint ? checkpoint_id : "";
-    // With a single checkpoint the selector only repeated the title above it; Restore task moves
-    // to the file row in that case.
-    const bool several_checkpoints = checkpoint_store_.checkpoints().size() > 1;
-    Rwidget_set_visibility(id("checkpoint.history.row"), several_checkpoints ? R_VISIBLE : R_COLLAPSED);
-    Rwidget_set_visibility(id("checkpoint.restore.inline"), !several_checkpoints && checkpoint ? R_VISIBLE : R_COLLAPSED);
-    Rwidget_set_visibility(id("checkpoint.files.row"), !checkpoint || checkpoint->changes.empty() ? R_COLLAPSED : R_VISIBLE);
-    Rwidget_set_visibility(id("checkpoint.hunks.row"), R_COLLAPSED);
+    // With a single task its name stands alone; with several, the list of them does.
+    const bool several = checkpoint_store_.checkpoints().size() > 1;
+    Rwidget_set_visibility(id("checkpoint.history"), several && checkpoint ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("checkpoint.current.title"), several ? R_COLLAPSED : R_VISIBLE);
     Rwidget_set_visibility(id("checkpoint.content.tabs"), checkpoint ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("checkpoint.header"), checkpoint ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("checkpoint.empty"), checkpoint ? R_COLLAPSED : R_VISIBLE);
     Rwidget_set_visibility(id("checkpoint.empty.start"), checkpoint ? R_COLLAPSED : R_VISIBLE);
-    Rcombo_box_clear_items(id("checkpoint.files"));
     Rlist_view_clear_items(id("verification.results"));
     if (!checkpoint) {
         Rlabel_set_text(id("checkpoint.title"), "No Build results to review");
-        Rlabel_set_text(id("checkpoint.summary"), "Complete a Build run. Its file changes and check results will appear here, where you can restore all or part of the changes.");
-        Rtext_editor_set_text(id("checkpoint.diff"), "");
-        Rcombo_box_clear_items(id("checkpoint.hunks"));
-        checkpoint_hunk_ids_.clear();
-        Rwidget_set_enabled(id("checkpoint.files"), R_FALSE);
-        Rwidget_set_enabled(id("checkpoint.open"), R_FALSE);
-        Rwidget_set_enabled(id("checkpoint.restore"), R_FALSE);
-        Rwidget_set_enabled(id("checkpoint.restore.inline"), R_FALSE);
-        Rwidget_set_enabled(id("checkpoint.restore_hunk"), R_FALSE);
+        Rlabel_set_text(id("checkpoint.summary"), "Complete a Build run. Its file changes and check results will appear here, where you can keep, undo or comment on each change.");
         open_verification(-1);
         set_active_view(id("checkpoint.content.tabs"), 0);
+        open_review({});
         return;
     }
 
     Rlabel_set_text(id("checkpoint.current.title"), checkpoint->title.c_str());
-    auto summary = counted(checkpoint->changes.size(), "changed file") + " · " + checkpoint->status;
+    auto summary = counted(checkpoint->changes.size(), "changed file") + " · " +
+        (checkpoint->status == "partially-restored" ? "partly undone" : checkpoint->status == "restored" ? "undone" : checkpoint->status);
     if (checkpoint->partial) summary += " · partial snapshot";
     const auto passed = std::count_if(checkpoint->checks.begin(), checkpoint->checks.end(), [](const auto& check) {
         return check.status == VerificationStatus::Passed;
@@ -7989,68 +7985,15 @@ void App::open_checkpoint(const std::string& checkpoint_id) {
         if (failed > 0) summary += " · " + std::to_string(failed) + " failed";
     }
     Rlabel_set_text(id("checkpoint.current.summary"), summary.c_str());
-    for (const auto& change : checkpoint->changes) {
-        const char* kind = change.kind == CheckpointChangeKind::Added ? "Added · "
-            : change.kind == CheckpointChangeKind::Deleted ? "Deleted · " : "Modified · ";
-        Rcombo_box_add_item(id("checkpoint.files"), (kind + change.path).c_str());
-    }
     for (const auto& check : checkpoint->checks) {
         std::string status = verification_status_name(check.status);
         std::transform(status.begin(), status.end(), status.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
         Rlist_view_add_item(id("verification.results"), (status + " · " + check.kind + " · " + shortened(check.command, 90)).c_str());
     }
-    Rcombo_box_set_selected(id("checkpoint.files"), checkpoint->changes.empty() ? -1 : 0);
-    Rwidget_set_enabled(id("checkpoint.files"), !checkpoint->changes.empty());
-    Rwidget_set_enabled(id("checkpoint.open"), !checkpoint->changes.empty());
-    Rwidget_set_enabled(id("checkpoint.restore"), !checkpoint->changes.empty() && checkpoint->status != "restored");
-    Rwidget_set_enabled(id("checkpoint.restore.inline"), !checkpoint->changes.empty() && checkpoint->status != "restored");
+    Rwidget_set_visibility(id("checkpoint.restore"), !checkpoint->changes.empty() ? R_VISIBLE : R_COLLAPSED);
     open_verification(0);
-    show_checkpoint_diff(0);
-}
-
-void App::show_checkpoint_diff(int index) {
     set_active_view(id("checkpoint.content.tabs"), 0);
-    const auto* checkpoint = checkpoint_store_.find(selected_checkpoint_id_);
-    Rcombo_box_clear_items(id("checkpoint.hunks"));
-    checkpoint_hunk_ids_.clear();
-    if (!checkpoint || index < 0 || index >= static_cast<int>(checkpoint->changes.size())) {
-        Rtext_editor_set_text(id("checkpoint.diff"), "");
-        Rwidget_set_visibility(id("checkpoint.hunks.row"), R_COLLAPSED);
-        Rwidget_set_enabled(id("checkpoint.restore_hunk"), R_FALSE);
-        return;
-    }
-    try {
-        const auto difference = checkpoint_store_.diff(selected_checkpoint_id_, checkpoint->changes[index].path);
-        Rtext_editor_set_language(id("checkpoint.diff"), "Diff");
-        Rtext_editor_set_text(id("checkpoint.diff"), difference.c_str());
-        // The hunks of the file on screen, in its order (the diff above shows only them).
-        for (const auto& file : checkpoint_store_.hunks(selected_checkpoint_id_)) {
-            if (file.path != checkpoint->changes[index].path) continue;
-            for (const auto& hunk : file.hunks) {
-                checkpoint_hunk_ids_.push_back(hunk.id);
-                Rcombo_box_add_item(id("checkpoint.hunks"), hunk_label(hunk).c_str());
-            }
-        }
-    } catch (const std::exception& error) {
-        // An error is prose, not a diff: a message starting with "-" or "+" must not be painted as a change.
-        Rtext_editor_set_language(id("checkpoint.diff"), "");
-        Rtext_editor_set_text(id("checkpoint.diff"), error.what());
-    }
-    Rcombo_box_set_selected(id("checkpoint.hunks"), checkpoint_hunk_ids_.empty() ? -1 : 0);
-    Rwidget_set_visibility(id("checkpoint.hunks.row"), checkpoint_hunk_ids_.empty() ? R_COLLAPSED : R_VISIBLE);
-    Rwidget_set_enabled(id("checkpoint.restore_hunk"), !checkpoint_hunk_ids_.empty());
-}
-
-void App::open_checkpoint_file() {
-    const auto* checkpoint = checkpoint_store_.find(selected_checkpoint_id_);
-    const int index = Rcombo_box_get_selected(id("checkpoint.files"));
-    if (!checkpoint || index < 0 || index >= static_cast<int>(checkpoint->changes.size())) return;
-    const auto& change = checkpoint->changes[index];
-    if (change.kind == CheckpointChangeKind::Deleted) {
-        set_status("This file was deleted by the task · restore the checkpoint to reopen it");
-        return;
-    }
-    open_code_file(workspace_.root() / change.path);
+    open_review(checkpoint_id);
 }
 
 void App::open_verification(int index) {
@@ -8198,7 +8141,7 @@ void App::restore_checkpoint() {
     const auto checkpoint_id = checkpoint->id;
     const auto message = "Restore " + counted(checkpoint->changes.size(), "file") +
         " to the state before this task? Files changed afterward will be left untouched and the restore will be cancelled.";
-    if (!confirm("Restore task checkpoint", message, "Restore files", true)) return;
+    if (!confirm("Undo everything", message, "Undo everything", true)) return;
     try {
         const auto affected_editor = !current_code_path_.empty() && std::any_of(checkpoint->changes.begin(), checkpoint->changes.end(), [&](const auto& change) {
             return workspace_.root() / change.path == current_code_path_;
@@ -8228,37 +8171,10 @@ void App::restore_checkpoint() {
         if (note != notes_.end()) open_note(static_cast<int>(note - notes_.begin()));
         refresh_composer_index();
         refresh_checkpoint_history(checkpoint_id);
-        set_status("Task restored · source files returned to their pre-run state");
+        set_status("Everything undone · the files are as they were before the task");
     } catch (const std::exception& error) {
         set_status(error.what());
         Rmessage_box(window_, "Checkpoint not restored", error.what(), R_MESSAGE_OK);
-    }
-}
-
-void App::restore_checkpoint_hunk() {
-    if (lead_process_->running() || wiki_process_->running()) {
-        set_status("Finish the active run before restoring a hunk");
-        return;
-    }
-    const auto index = Rcombo_box_get_selected(id("checkpoint.hunks"));
-    if (selected_checkpoint_id_.empty() || index < 0 || index >= static_cast<int>(checkpoint_hunk_ids_.size())) {
-        set_status("Select a diff hunk to restore");
-        return;
-    }
-    if (!can_discard_code() || !flush_autosave()) return;
-    const auto hunk_id = checkpoint_hunk_ids_[index];
-    if (!confirm("Restore selected hunk", "Restore only this hunk? Its file must still match the post-run state.", "Restore hunk", true)) return;
-    try {
-        checkpoint_store_.restore_hunks(selected_checkpoint_id_, {hunk_id});
-        const auto path = hunk_id.substr(0, hunk_id.rfind('#'));
-        if (!current_code_path_.empty() && current_code_path_ == workspace_.root() / path && std::filesystem::is_regular_file(current_code_path_)) {
-            open_code_file(current_code_path_);
-        }
-        refresh_checkpoint_history(selected_checkpoint_id_);
-        set_status("Hunk restored · " + path);
-    } catch (const std::exception& error) {
-        set_status(error.what());
-        Rmessage_box(window_, "Hunk not restored", error.what(), R_MESSAGE_OK);
     }
 }
 
@@ -10791,7 +10707,7 @@ void App::refresh_zoom_controls() {
 
 void App::zoom_editors(float amount) {
     editor_zoom_ = amount == 0.0f ? 1.0f : std::clamp(editor_zoom_ + amount, 0.5f, 2.5f);
-    static const char* editors[] = {"composer", "tesseract.composer", "code.editor", "agent.editor", "note.editor", "proposal.diff", "checkpoint.diff", "verification.detail"};
+    static const char* editors[] = {"composer", "tesseract.composer", "code.editor", "agent.editor", "note.editor", "proposal.diff", "verification.detail"};
     for (const auto* editor : editors) Rtext_editor_set_zoom(id(editor), editor_zoom_);
     const auto percent = std::to_string(static_cast<int>(editor_zoom_ * 100 + 0.5f));
     refresh_zoom_controls();
@@ -10921,7 +10837,8 @@ void App::action(Rid sender, const char* action_name, void* user) {
     auto& app = *static_cast<App*>(user);
     const std::string name = action_name;
     watchdog::note("action " + name);
-    if (name == "run.send") app.start_run();
+    if (name == "run.send" && app.active_view(app.id("center.tabs")) == 4) app.send_review_comments();   // Review's own Ctrl+Enter
+    else if (name == "run.send") app.start_run();
     else if (name == "encore.toggle") app.toggle_encore();
     else if (name == "encore.group.new") app.encore_new_group();
     else if (name == "encore.selection.open") app.encore_open_selection(false);
@@ -11055,7 +10972,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
                 app.open_verification(0);
                 Rwidget_focus(app.id("verification.results"));
             } else {
-                Rwidget_focus(app.id("checkpoint.files"));
+                Rwidget_focus(app.id("review.diff"));
             }
         }
     }
@@ -11063,10 +10980,9 @@ void App::action(Rid sender, const char* action_name, void* user) {
         const auto index = Rcombo_box_get_selected(sender);
         if (index >= 0 && index < static_cast<int>(app.checkpoint_rows_.size())) app.open_checkpoint(app.checkpoint_rows_[index]);
     }
-    else if (name == "checkpoint.file_changed") app.show_checkpoint_diff(Rcombo_box_get_selected(sender));
+    else if (name.rfind("review.", 0) == 0 && app.review_action(name)) return;
     else if (name == "checkpoint.open") app.open_checkpoint_file();
     else if (name == "checkpoint.restore") app.restore_checkpoint();
-    else if (name == "checkpoint.restore_hunk") app.restore_checkpoint_hunk();
     else if (name == "verification.open") app.open_verification(Rlist_view_get_selected(sender));
     else if (name == "verification.open_diagnostic") app.open_diagnostic();
     else if (name == "verification.rerun") app.rerun_verification();
@@ -11629,7 +11545,7 @@ void App::setup_keyboard() {
     for (const auto& [name, label] : {std::pair{"agent.search", "Search agents"}, std::pair{"catalog.agents.search", "Search agent templates"},
                                       std::pair{"catalog.skills.search", "Search skills"}, std::pair{"notes.search", "Search notes"},
                                       std::pair{"mission.title", "Isolated task"}, std::pair{"agents", "Agent definitions"},
-                                      std::pair{"mission.diff", "Worktree diff"}, std::pair{"checkpoint.diff", "Task diff"},
+                                      std::pair{"mission.diff", "Worktree diff"}, 
                                       std::pair{"verification.detail", "Check output"}, std::pair{"proposal.diff", "Proposed knowledge, as text"}}) {
         Rwidget_set_accessible_name(id(name), label);
     }
