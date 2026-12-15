@@ -1,4 +1,5 @@
 #include "file_tree.hpp"
+#include "handoff.hpp"
 #include "chatter.hpp"
 #include "shortcut_text.hpp"
 #include "checkpoints.hpp"
@@ -25,6 +26,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <cstdlib>
 #include <fstream>
 #include <unistd.h>
@@ -1568,6 +1570,33 @@ void chatter_tests() {
     }
 }
 
+void handoff_tests() {
+    const auto root = std::filesystem::temp_directory_path() / ("stellar-handoff-" + std::to_string(getpid()));
+    std::filesystem::create_directories(root / "a folder");
+    const auto socket = root / "s.sock";
+    expect(!stellar::hand_off(root, socket) && !stellar::handoff_ready(socket), "a folder was handed to nobody");
+    {
+        std::atomic<int> arrived{0};
+        stellar::HandoffListener window, second;
+        expect(window.start([&] { ++arrived; }, socket), "the window does not listen");
+        expect(!second.start({}, socket), "a second window took the first one's socket");
+        expect(stellar::handoff_ready(socket), "the window is not found");
+        expect(stellar::hand_off(root / "a folder", socket) && stellar::hand_off("", socket), "the window did not answer");
+        expect(window.take() == std::vector<std::string>({(root / "a folder").string(), ""}) && window.take().empty(), "the folders did not arrive in order, once");
+    }
+    expect(!std::filesystem::exists(socket), "the socket outlived its window");
+    stellar::write_file(socket, "not a socket");
+    stellar::HandoffListener window;
+    expect(!window.start({}, socket) && std::filesystem::exists(socket), "a file that is not a socket was removed");
+    const auto ask = [&](std::vector<std::string> words) { return stellar::shell_request(words, root / "a folder"); };
+    const auto here = std::filesystem::canonical(root / "a folder");
+    expect(ask({"."})->folder == here && ask({".."})->folder == here.parent_path() && ask({here.string()})->folder == here, "a folder was not understood");
+    expect(ask({}) && ask({})->folder.empty() && ask({})->error.empty(), "stellar alone asks for no folder");
+    expect(!ask({"missing"})->error.empty() && !ask({"../s.sock"})->error.empty(), "a wrong folder was accepted");
+    expect(!ask({"--help"}) && !ask({"serve"}) && !ask({"--prompt", "x"}), "flags belong to stellar-ide");
+    std::filesystem::remove_all(root);
+}
+
 int main() {
     try {
         workspace_tests();
@@ -1587,6 +1616,7 @@ int main() {
         notification_tests();
         recall_tests();
         profile_tests();
+        handoff_tests();
         session_tests();
         image_token_tests();
         session_zoom_tests();

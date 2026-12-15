@@ -1,4 +1,5 @@
 #include "session.hpp"
+#include "handoff.hpp"
 #include "app.hpp"
 #include "platform.hpp"
 #include "remote.hpp"
@@ -25,7 +26,53 @@
 #include <string>
 #include <thread>
 
+#include <fcntl.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
 namespace {
+
+// `stellar .`: hands the folder to the window already open, or starts one that outlives the terminal.
+int open_from_shell(const stellar::ShellRequest& request, const char* name) {
+    if (!request.error.empty()) {
+        std::cerr << "stellar: " << request.error << "\n";
+        return 1;
+    }
+    if (stellar::hand_off(request.folder)) return 0;
+#ifndef __APPLE__
+    const auto set = [](const char* variable) { const char* value = std::getenv(variable); return value && *value; };
+    if (!set("WAYLAND_DISPLAY") && !set("DISPLAY")) {
+        std::cerr << "stellar: there is no display to open a window on\n";
+        return 1;
+    }
+#endif
+    std::error_code error;
+    auto binary = std::filesystem::read_symlink("/proc/self/exe", error);
+    if (error && std::strchr(name, '/')) binary = std::filesystem::canonical(name, error);
+    const std::string program = binary.empty() ? "stellar-ide" : binary.string(), folder = request.folder.string();
+    const pid_t child = fork();
+    if (child < 0) {
+        std::cerr << "stellar: cannot start Stellar: " << std::strerror(errno) << "\n";
+        return 1;
+    }
+    if (child == 0) {
+        setsid();
+        if (const int nowhere = open("/dev/null", O_RDWR); nowhere >= 0) for (const int stream : {0, 1, 2}) dup2(nowhere, stream);
+        execlp(program.c_str(), "stellar-ide", folder.empty() ? nullptr : folder.c_str(), nullptr);
+        _exit(127);
+    }
+    // Back to the prompt once the window listens, so a second `stellar` finds it.
+    for (int i = 0; i < 100; ++i) {
+        int status = 0;
+        if (waitpid(child, &status, WNOHANG) == child) {
+            std::cerr << "stellar: Stellar could not start; run stellar-ide to see why\n";
+            return 1;
+        }
+        if (stellar::handoff_ready()) return 0;
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    return 0;
+}
 
 void on_error(RError code, RSeverity severity, const char* detail) {
     std::fprintf(stderr, "[Stellar] %s (%s): %s\n", Rerror_to_string(code), Rseverity_to_string(severity), detail);
@@ -81,6 +128,11 @@ void handle_termination_signals() {
 } // namespace
 
 int main(int argc, char** argv) {
+    if (argc > 0 && std::filesystem::path(argv[0]).filename() == "stellar") {
+        std::error_code error;
+        const auto here = std::filesystem::current_path(error);
+        if (const auto request = stellar::shell_request({argv + 1, argv + argc}, here)) return open_from_shell(*request, argv[0]);
+    }
     // `stellar-ide serve …` runs the core for a workspace without a window (see remote.hpp).
     if (argc > 1 && std::string(argv[1]) == "serve") {
         std::error_code error;
@@ -162,7 +214,8 @@ int main(int argc, char** argv) {
         else if (argument == "--compare") compare = true;
         else if (argument == "--demo") demo = true;
         else if (argument == "--help") {
-            std::cout << "stellar-ide [--workspace PATH] [--harness claude|kimi] [--mode build|ask|review] [--watch] [--endurance] [--memory] [--tesseract] [--compare] [--theme earth|earth-light|earth-glass|miller|miller-light|miller-glass|mann|mann-dark|mann-glass|edmunds|edmunds-dark|edmunds-glass|gargantua|gargantua-light|gargantua-glass|wormhole|wormhole-light|wormhole-glass] [--prompt TEXT] [--draft TEXT] [--workflow-task TEXT] [--open-file PATH] [--demo]\n";
+            std::cout << "stellar [FOLDER]   open a folder in the Stellar already open, or start it\n"
+                         "stellar-ide [--workspace PATH] [--harness claude|kimi] [--mode build|ask|review] [--watch] [--endurance] [--memory] [--tesseract] [--compare] [--theme earth|earth-light|earth-glass|miller|miller-light|miller-glass|mann|mann-dark|mann-glass|edmunds|edmunds-dark|edmunds-glass|gargantua|gargantua-light|gargantua-glass|wormhole|wormhole-light|wormhole-glass] [--prompt TEXT] [--draft TEXT] [--workflow-task TEXT] [--open-file PATH] [--demo]\n";
             return 0;
         } else if (!argument.empty() && argument[0] != '-') {
             workspace = argument;
@@ -258,6 +311,9 @@ int main(int argc, char** argv) {
             else if (workflow_task.empty() && !memory && !tesseract && !compare) app.play_opening_score();
             // After the first view has set its own status, so the notice is the one left showing.
             app.announce_watchdog_reports();
+            stellar::HandoffListener shell;
+            if (!demo) shell.start([] { Rwake_up(); });
+            const auto answer_shell = [&] { for (const auto& folder : shell.take()) app.open_from_shell(folder); };
             // Unattended runs for tests and screenshots: STELLAR_IDE_FRAMES draws a number of frames,
             // STELLAR_IDE_RUN_MS runs for a time instead (frame pacing depends on the display), and
             // STELLAR_IDE_ACTIONS="1500:workspace.next,4000:nav.files" fires actions at the given
@@ -285,6 +341,7 @@ int main(int argc, char** argv) {
                     while (next < scripted.size() && scripted[next].first <= elapsed) Raction_fire(scripted[next++].second.c_str(), R_INVALID_ID);
                     Rwindow_request_redraw(app.window());
                     Rwait_frame(0.02);
+                    answer_shell();
                     // STELLAR_IDE_CAPTURE_FROM=ms also writes every frame after that time, up to 40,
                     // as CAPTURE.N.ppm: a transition can be checked frame by frame.
                     static int sequence_frames = 0;
@@ -298,6 +355,7 @@ int main(int argc, char** argv) {
             } else {
                 while (Rwait_frame(app.has_animation_frames() ? 1.0 / 30.0 : app.has_run_timers() ? 0.25 : -1.0)) {
                     if (quit_requested.load()) Rquit(0);
+                    answer_shell();
                 }
             }
             main_loop_finished.store(true);

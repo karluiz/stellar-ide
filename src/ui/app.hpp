@@ -93,6 +93,8 @@ public:
     void export_tesseract_react();
     void start_tesseract_with_prompt(const std::string& prompt);
     void start_endurance_with_task(const std::string& task);
+    // `stellar FOLDER` from a terminal: its tab, and this window in front. "" only brings it forward.
+    void open_from_shell(const std::filesystem::path& folder);
     void open_code_file(const std::filesystem::path& path, int line = 0);
     void show_code_editor(bool open);
     std::string shortcut_label(const std::string& action) const;

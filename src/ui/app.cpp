@@ -8907,6 +8907,16 @@ void App::finalize_detached_run(DetachedRun& run) {
     }
 }
 
+void App::open_from_shell(const std::filesystem::path& folder) {
+    if (splash_.active()) dismiss_splash();
+    std::error_code error;
+    if (!folder.empty() && std::filesystem::is_directory(folder, error)) {
+        if (const int open = session_.find(SessionStore::normalize(folder)); open >= 0) activate_workspace_tab(open);
+        else open_workspace_tab(folder);
+    }
+    Rwindow_focus(window_);
+}
+
 void App::open_workspace_tab(const std::filesystem::path& path) {
     const auto root = SessionStore::normalize(path);
     if (session_.find(root) < 0 && session_.tabs().size() >= SessionStore::max_tabs) {

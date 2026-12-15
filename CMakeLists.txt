@@ -45,6 +45,7 @@ add_library(stellar_ide_core
     src/core/endurance.cpp
     src/core/endurance_controller.cpp
     src/core/file_tree.cpp
+    src/core/handoff.cpp
     src/core/knowledge.cpp
     src/core/missions.cpp
     src/core/notifications.cpp
@@ -122,6 +123,23 @@ target_compile_definitions(stellar-ide PRIVATE
 )
 
 install(TARGETS stellar-ide RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+# `stellar .` in a terminal: the same binary under a shorter name. Another program's `stellar` stays.
+install(CODE [[
+    set(link "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/bin/stellar")
+    if(IS_SYMLINK "${link}" OR NOT EXISTS "${link}")
+        set(target "stellar-ide")
+        if(IS_SYMLINK "${link}")
+            file(READ_SYMLINK "${link}" target)
+        endif()
+        if(target STREQUAL "stellar-ide")
+            file(CREATE_LINK "stellar-ide" "${link}" SYMBOLIC)
+        else()
+            message(STATUS "Left ${link} alone: it belongs to another program")
+        endif()
+    else()
+        message(STATUS "Left ${link} alone: it belongs to another program")
+    endif()
+]])
 install(DIRECTORY ui/ DESTINATION ${CMAKE_INSTALL_DATADIR}/stellar-ide/ui)
 install(FILES "${STELLAR_IDE_PLANET_SHADER}" DESTINATION ${CMAKE_INSTALL_DATADIR}/stellar-ide/ui/shaders)
 install(FILES assets/stellar-ide.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/128x128/apps)
