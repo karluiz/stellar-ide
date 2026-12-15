@@ -6,6 +6,7 @@
 // (encore_runs_). Focusing a place moves the live run, if any, to the background and brings the
 // chosen chat's run, if any, back on screen: the same detach / attach that workspace tabs use.
 #include "app.hpp"
+#include "controls.hpp"
 #include "run_digest.hpp"
 
 #include <algorithm>
@@ -76,6 +77,9 @@ int index_of_handle(Rid widget) {
 } // namespace
 
 void App::setup_encore() {
+    Rcustom_set_paint_callback(id("workspace.glue"), [](Rid widget, RPainter* painter, float width, float height, void* user) {
+        static_cast<App*>(user)->paint_workspace_glue(widget, painter, width, height);
+    }, this);
     Rcustom_set_paint_callback(id("encore.header.glue"), [](Rid widget, RPainter* painter, float width, float height, void* user) {
         static_cast<App*>(user)->paint_encore_glue(widget, painter, width, height);
     }, this);
@@ -301,6 +305,7 @@ void App::encore_focus(int slot, int index) {
         return;
     }
     auto& place = group->slots[static_cast<size_t>(slot)];
+    const int was = place.top;
     if (index >= 0 && index < static_cast<int>(place.threads.size())) place.top = index;
     const int from_slot = encore_slot_of(*group, current_thread_id_);
     group->focus = slot;
@@ -314,6 +319,9 @@ void App::encore_focus(int slot, int index) {
         if (thread != current_thread_id_) {
             if (!current_thread_id_.empty()) encore_scroll_memory_[current_thread_id_] = encore_scroll_state(id("transcript.scroll"));
             if (!switch_chat(thread)) encore_show(*group, current_thread_id_);
+            // Another chat of the same place glides in from the side of its tab, following the
+            // tab's glue, rather than replacing the conversation in one frame.
+            else if (!Raccessibility_get_reduce_motion()) Rwidget_play_transition(id("transcript.overlay"), index > was ? R_TRANSITION_SLIDE_LEFT : R_TRANSITION_SLIDE_RIGHT, 0.0f);
             save_encore();
         }
         encore_layout();
@@ -332,6 +340,7 @@ void App::encore_focus(int slot, int index) {
     encore_switch_.from = current_thread_id_;
     encore_switch_.to = thread;
     encore_switch_.from_slot = from_slot;
+    if (from_slot == slot && index != was) encore_switch_.slide = index > was ? 1 : -1;
     encore_layout();
     refresh_encore_sidebar();
 }
@@ -369,6 +378,11 @@ void App::advance_encore_switch() {
         // The live chat appears in the same frame the place over it goes: they are drawn alike,
         // so the swap shows nothing.
         Rwidget_set_opacity(id("chat.frame"), 1.0f);
+        // Another chat of the same place glides in from the side of its tab, as the tab's glue
+        // goes there, instead of replacing the conversation in one frame.
+        if (move.slide != 0 && !Raccessibility_get_reduce_motion()) {
+            Rwidget_play_transition(id("transcript.overlay"), move.slide > 0 ? R_TRANSITION_SLIDE_LEFT : R_TRANSITION_SLIDE_RIGHT, 0.0f);
+        }
         const auto arriving = std::find_if(encore_previews_.begin(), encore_previews_.end(), [&](const auto& preview) {
             return preview.thread == move.to;
         });
@@ -861,21 +875,6 @@ void blend_over(const float* a, const float* b, float alpha, float* out) {
     out[3] = 1.0f;
 }
 
-// The concave foot of a folder tab: the corner at (x, y) filled outside a quarter circle whose
-// centre sits radius away, to the left (side -1) or the right (side +1).
-void tab_foot(RPainter* painter, float x, float y, float radius, float side, const float* c) {
-    constexpr int kSteps = 10;
-    const float cx = x + side * radius, cy = y - radius;
-    float px = x, py = cy;
-    for (int i = 1; i <= kSteps; ++i) {
-        const float angle = 1.5707963f * static_cast<float>(i) / kSteps;
-        const float qx = cx - side * radius * std::cos(angle), qy = cy + radius * std::sin(angle);
-        Rdraw_triangle(painter, x, y, px, py, qx, qy, c[0], c[1], c[2], c[3]);
-        px = qx;
-        py = qy;
-    }
-}
-
 } // namespace
 
 void App::paint_encore_glue(Rid widget, RPainter* painter, float width, float height) {
@@ -940,11 +939,7 @@ void App::paint_encore_glue(Rid widget, RPainter* painter, float width, float he
         return;
     }
     const float left = glue.left.value, right = std::max(glue.right.value, left + 2.0f * kRadius);
-    const auto folder = [&](float l, float r, const float* c) {
-        Rdraw_rect(painter, l, kTop, r - l, height - kTop + kRadius + 2.0f, kRadius, c[0], c[1], c[2], c[3]);
-        tab_foot(painter, l, height, kRadius, -1.0f, c);
-        tab_foot(painter, r, height, kRadius, 1.0f, c);
-    };
+    const auto folder = [&](float l, float r, const float* c) { controls::folder_tab(painter, l, r, kTop, height, kRadius, c); };
     // The strip's lower edge, broken where the tab opens into the chat.
     Rdraw_rect(painter, kInset, height - 1.0f, std::max(0.0f, left - kRadius - kInset), 1.0f, 0.0f, edge[0], edge[1], edge[2], edge[3]);
     Rdraw_rect(painter, right + kRadius, height - 1.0f, std::max(0.0f, width - kInset - right - kRadius), 1.0f, 0.0f, edge[0], edge[1], edge[2], edge[3]);
@@ -965,15 +960,14 @@ void App::paint_encore_glue(Rid widget, RPainter* painter, float width, float he
         // It rises from the band's foot: the last few units of the lift raise its top.
         const float sink = (1.0f - std::min(lift, 1.0f)) * 6.0f;
         Rdraw_push_clip_rect(painter, 0.0f, 0.0f, width, height);
-        Rdraw_rect(painter, l, kTop + sink, r - l, height - kTop - sink + kRadius + 2.0f, kRadius, ghost[0], ghost[1], ghost[2], ghost[3]);
-        tab_foot(painter, l, height, kRadius, -1.0f, ghost);
-        tab_foot(painter, r, height, kRadius, 1.0f, ghost);
+        controls::folder_tab(painter, l, r, kTop + sink, height, kRadius, ghost);
         Rdraw_pop_clip_rect(painter);
         const float fade = 1.0f - std::min(lift, 1.0f);
         if (fade > 0.01f) Rdraw_rect(painter, l - kRadius, height - 1.0f, r - l + 2.0f * kRadius, 1.0f, 0.0f, edge[0], edge[1], edge[2], edge[3] * fade);
     }
     // The tab: rounded above, flaring into the chat below.
     folder(left, right, body);
+    controls::folder_tab_edge(painter, left, right, kTop + 0.5f, height - 0.5f, kRadius, 1.0f, edge);
     encore_outline();
     Rdraw_pop_clip_rect(painter);
 }
@@ -1955,4 +1949,71 @@ void App::finalize_encore_runs(const std::filesystem::path& root) {
     }
 }
 
+// The header's workspace tabs, as a place's chats: the active workspace on a folder tab in the
+// colour of what lies under it (the navigation, or the window), covering the header's lower line
+// there; a hovered one rises part of the way; a switch stretches the tab across like glue.
+void App::paint_workspace_glue(Rid widget, RPainter* painter, float width, float height) {
+    auto& glue = workspace_glue_;
+    const auto content = Rwindow_get_content(window_);
+    float wx, wy, ww, wh;
+    Rwidget_get_rect(widget, &wx, &wy, &ww, &wh);
+    float header[4], below[4], window[4];
+    Rwidget_get_color(id("app.header"), R_COLOR_HEADER, &header[0], &header[1], &header[2], &header[3]);
+    Rwidget_get_color(content, R_COLOR_WINDOW, &window[0], &window[1], &window[2], &window[3]);
+    if (header[3] < 0.01f) std::copy(window, window + 4, header);
+    std::copy(window, window + 4, below);
+    if (const auto side = id("left.sidebar"); Rwidget_is_valid(side) && Rwidget_get_visibility(side) == R_VISIBLE) {
+        float sx, sy, sw, sh;
+        Rwidget_get_rect(side, &sx, &sy, &sw, &sh);
+        float cx = wx, cy, cw = 0.0f, ch;
+        if (Rwidget_is_valid(glue.cell)) Rwidget_get_rect(glue.cell, &cx, &cy, &cw, &ch);
+        if (sw > 1.0f && cx + cw * 0.5f < sx + sw) {
+            float panel[4];
+            Rwidget_get_color(side, R_COLOR_PANEL, &panel[0], &panel[1], &panel[2], &panel[3]);
+            blend_over(panel, window, panel[3], below);
+        }
+    }
+    float body[4];
+    blend_over(below, window, below[3], body);
+
+    constexpr float kRadius = 9.0f, kTop = 8.0f;
+    Rdraw_push_clip_rect(painter, 0.0f, 0.0f, width, height);
+    for (size_t i = 0; i < glue.others.size() && i < glue.hover.size(); ++i) {
+        const auto [cell, button] = glue.others[i];
+        if (!Rwidget_is_valid(cell) || !Rwidget_is_valid(button)) continue;
+        const float lift = std::min(1.0f, Rdraw_spring(painter, &glue.hover[i], Rwidget_is_hovered(button) ? 1.0f : 0.0f, R_MOTION_SNAPPY));
+        if (lift < 0.02f) continue;
+        float cx, cy, cw, ch;
+        Rwidget_get_rect(cell, &cx, &cy, &cw, &ch);
+        float ghost[4];
+        blend_over(body, header, 0.55f * lift, ghost);
+        // Short of the line: only the active tab opens into the window.
+        controls::folder_tab(painter, cx - wx, cx - wx + cw, kTop + (1.0f - lift) * 6.0f, height - 1.0f, kRadius, ghost);
+    }
+    Rdraw_pop_clip_rect(painter);
+    if (!Rwidget_is_valid(glue.cell)) return;
+    float cx, cy, cw, ch;
+    Rwidget_get_rect(glue.cell, &cx, &cy, &cw, &ch);
+    if (cw <= 1.0f) return;
+    const float left = cx - wx, right = left + cw;
+    if (std::abs(left - glue.target_left) > 0.5f) {
+        glue.rightward = left > glue.target_left;
+        glue.target_left = left;
+    }
+    if (Raccessibility_get_reduce_motion()) {
+        Rspring_set(&glue.left, left);
+        Rspring_set(&glue.right, right);
+    }
+    const float l = Rdraw_spring(painter, &glue.left, left, glue.rightward ? R_MOTION_SMOOTH : R_MOTION_BOUNCY);
+    const float r = std::max(Rdraw_spring(painter, &glue.right, right, glue.rightward ? R_MOTION_BOUNCY : R_MOTION_SMOOTH), l + 2.0f * kRadius);
+    // Down through the header's lower line, so the tab and the window below are one surface.
+    Rdraw_push_clip_rect(painter, -kRadius - 2.0f, 0.0f, width + 2.0f * kRadius + 4.0f, height);
+    controls::folder_tab(painter, l, r, kTop, height, kRadius, body);
+    float line[4];
+    Rwidget_get_color(id("app.header"), R_COLOR_SEPARATOR, &line[0], &line[1], &line[2], &line[3]);
+    controls::folder_tab_edge(painter, l, r, kTop + 0.5f, height - 0.5f, kRadius, 1.0f, line);
+    Rdraw_pop_clip_rect(painter);
+}
+
 } // namespace stellar
+

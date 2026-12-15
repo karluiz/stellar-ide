@@ -8286,6 +8286,8 @@ void App::refresh_workspace_tabs() {
     if (!Rwidget_is_valid(strip)) return;
     Rwidget_clear_children(strip);
     for (auto& run : detached_runs_) run->timer_label = R_INVALID_ID;
+    workspace_glue_.cell = R_INVALID_ID;
+    workspace_glue_.others.clear();
     const auto& tabs = session_.tabs();
     const int count = static_cast<int>(tabs.size());
     workspace_tab_layout_ = workspace_tab_layout();
@@ -8308,11 +8310,15 @@ void App::refresh_workspace_tabs() {
         auto* background = active || collapsed ? nullptr : detached_run(root);
         auto tooltip = collapsed && count > 1 ? std::string("Switch workspace") : root.string();
         auto accessible = "Workspace " + label(root, 64);
-        // One pill per workspace: the tab and its close icon inside the same rounded shape.
+        // One cell per workspace, the tab and its close icon side by side. The active one stands on
+        // a folder tab that opens into the window below; a hovered one rises as a faint one
+        // (paint_workspace_glue).
         const auto pill = Rwidget_add_child(strip, Rwidget_create(R_WIDGET_BORDER));
-        Rborder_set_corner_radius(pill, 7.0f, 7.0f, 7.0f, 7.0f);
-        Rborder_set_padding(pill, 0.0f, 0.0f, 0.0f, 0.0f);
-        Rslot_set_valign(pill, R_VALIGN_CENTER);
+        Rborder_set_padding(pill, 6.0f, 0.0f, 6.0f, 0.0f);
+        Rborder_set_background(pill, 0.0f, 0.0f, 0.0f, 0.0f);
+        Rborder_set_outline(pill, 0, 0.0f, 0.0f, 0.0f, 0.0f);
+        Rwidget_set_size(pill, -1.0f, 36.0f);
+        Rslot_set_valign(pill, R_VALIGN_BOTTOM);
         const auto pill_row = Rwidget_add_child(pill, Rwidget_create(R_WIDGET_HBOX));
         Rpanel_set_spacing(pill_row, 0);
         Rid tab = R_INVALID_ID;
@@ -8357,15 +8363,14 @@ void App::refresh_workspace_tabs() {
             tooltip += std::string(" · ") + state;
             accessible += std::string(", ") + state;
         }
-        Rbutton_set_style(tab, active ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
-        if (!active) Rwidget_set_class(tab, "header-action");
-        if (active) {
-            // The pill wears the active tab's fill, so its close icon sits inside the same shape.
-            float fill[4];
-            Rwidget_get_color(tab, R_COLOR_CONTROL, &fill[0], &fill[1], &fill[2], &fill[3]);
-            Rborder_set_background(pill, fill[0], fill[1], fill[2], fill[3]);
-            Rwidget_set_color(tab, R_COLOR_CONTROL, 0.0f, 0.0f, 0.0f, 0.0f);
-        }
+        Rbutton_set_style(tab, R_BUTTON_FLAT);
+        Rwidget_set_class(tab, active ? "workspace-tab" : "header-action");
+        Rwidget_set_color(tab, R_COLOR_CONTROL_HOVERED, 0.0f, 0.0f, 0.0f, 0.0f);
+        Rwidget_set_color(tab, R_COLOR_CONTROL_PRESSED, 0.0f, 0.0f, 0.0f, 0.0f);
+        Rwidget_set_metric(tab, R_METRIC_PADDING_X, 8.0f);
+        if (!active) Rwidget_set_opacity(tab, 0.72f);
+        if (active) workspace_glue_.cell = pill;
+        else workspace_glue_.others.emplace_back(pill, tab);
         Rwidget_set_size(tab, -1.0f, 28.0f);
         Rslot_set_valign(tab, R_VALIGN_CENTER);
         Rwidget_set_tooltip(tab, tooltip.c_str());
@@ -8717,7 +8722,11 @@ void App::activate_workspace_tab(int index) {
         set_status(root.string() + " no longer exists · close its tab");
         return;
     }
+    const int from = session_.active();
     if (!show_workspace(root)) return;
+    // The new workspace glides in from the side of its tab, as the tab's glue moves there,
+    // instead of replacing the old one in a single frame.
+    if (!Raccessibility_get_reduce_motion()) Rwidget_play_transition(id("workspace.splitter"), index > from ? R_TRANSITION_SLIDE_LEFT : R_TRANSITION_SLIDE_RIGHT, 0.0f);
     session_.activate(index);
     save_session();
     workspace_tabs_dirty_ = true;

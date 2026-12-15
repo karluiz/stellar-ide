@@ -608,6 +608,8 @@ private:
         bool rightward = true;
     };
     std::array<EncoreGlue, 4> encore_glue_{};
+    EncoreGlue workspace_glue_{};
+    void paint_workspace_glue(Rid widget, RPainter* painter, float width, float height);
     Rid add_encore_glue(Rid band, int slot);
     void paint_encore_glue(Rid widget, RPainter* painter, float width, float height);
     void dock_composer(Rid shell, Rid line, bool docked);
@@ -624,6 +626,7 @@ private:
     // A focus move in Encore, done in steps so nothing is seen empty or scrolling (encore_focus).
     struct EncoreSwitch {
         int stage = 0;          // 0 none, 1 drawing the place of the chat leaving, 2 rebuilding the live chat
+        int slide = 0;          // within one place: +1 the chat arrives from a tab on the right, -1 the left
         std::string from, to;
         int from_slot = -1;
         int reveal = 0;          // frames the arriving place stays over the shown live chat

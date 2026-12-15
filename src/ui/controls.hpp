@@ -33,6 +33,14 @@ Rid icon_button(Rid texture, const char* accessible_name, Button kind);
 // right, the 10px selection radius, and the row-hover fill while `selected`.
 Rid list_row(Rid window, const std::string& title, const std::string& detail, bool selected);
 
+// A folder tab from `left` to `right`, its rounded top at `top`, its feet flaring out at `bottom`
+// so it opens into the surface below; it reaches a little past `bottom` (clip it there).
+void folder_tab(RPainter* painter, float left, float right, float top, float bottom, float radius, const float* colour);
+
+// The line under a strip of tabs, rising around a folder tab: in from the left at `bottom`, up
+// over the tab's rounded top and back down, out to the right. Only the part around the tab.
+void folder_tab_edge(RPainter* painter, float left, float right, float top, float bottom, float radius, float thickness, const float* colour);
+
 // A shortcut as keycaps: "Ctrl+Shift+P" becomes three small chips (control fill, 1px border, 4px
 // corners, 11px text), side by side. Returns the row to add to a layout.
 Rid keycaps(Rid window, const std::string& combination);

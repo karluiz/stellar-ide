@@ -1,5 +1,7 @@
 #include "controls.hpp"
 
+#include <cmath>
+
 namespace stellar::controls {
 
 float height(Button kind) {
@@ -160,6 +162,47 @@ Rid keycaps(Rid window, const std::string& combination) {
         start = end + 2;
     }
     return row;
+}
+
+namespace {
+
+// The concave foot of a folder tab: the corner at (x, y) filled outside a quarter circle whose
+// centre sits radius away, to the left (side -1) or the right (side +1).
+void tab_foot(RPainter* painter, float x, float y, float radius, float side, const float* c) {
+    constexpr int kSteps = 10;
+    const float cx = x + side * radius, cy = y - radius;
+    float px = x, py = cy;
+    for (int i = 1; i <= kSteps; ++i) {
+        const float angle = 1.5707963f * static_cast<float>(i) / kSteps;
+        const float qx = cx - side * radius * std::cos(angle), qy = cy + radius * std::sin(angle);
+        Rdraw_triangle(painter, x, y, px, py, qx, qy, c[0], c[1], c[2], c[3]);
+        px = qx;
+        py = qy;
+    }
+}
+
+} // namespace
+
+void folder_tab(RPainter* painter, float left, float right, float top, float bottom, float radius, const float* colour) {
+    Rdraw_rect(painter, left, top, right - left, bottom - top + radius + 2.0f, radius, colour[0], colour[1], colour[2], colour[3]);
+    tab_foot(painter, left, bottom, radius, -1.0f, colour);
+    tab_foot(painter, right, bottom, radius, 1.0f, colour);
+}
+
+void folder_tab_edge(RPainter* painter, float l, float r, float top, float bottom, float radius, float thickness, const float* c) {
+    constexpr float kArc = 0.5523f;  // a quarter circle as a cubic
+    const float R = radius, k = kArc * radius, t = thickness;
+    const auto curve = [&](float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3) {
+        Rdraw_curve(painter, x0, y0, x1, y1, x2, y2, x3, y3, t, c[0], c[1], c[2], c[3]);
+    };
+    const auto line = [&](float x0, float y0, float x1, float y1) { Rdraw_line(painter, x0, y0, x1, y1, t, c[0], c[1], c[2], c[3]); };
+    curve(l - R, bottom, l - R + k, bottom, l, bottom - R + k, l, bottom - R);
+    line(l, bottom - R, l, top + R);
+    curve(l, top + R, l, top + R - k, l + R - k, top, l + R, top);
+    line(l + R, top, r - R, top);
+    curve(r - R, top, r - R + k, top, r, top + R - k, r, top + R);
+    line(r, top + R, r, bottom - R);
+    curve(r, bottom - R, r, bottom - R + k, r + R - k, bottom, r + R, bottom);
 }
 
 } // namespace stellar::controls
