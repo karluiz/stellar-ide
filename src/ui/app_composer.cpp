@@ -404,8 +404,15 @@ void App::refresh_composers() {
         if ((Rwidget_get_visibility(state) == R_VISIBLE) != shown) Rwidget_set_visibility(state, shown ? R_VISIBLE : R_COLLAPSED);
         const auto title = id("run.title");
         const std::string_view name = Rlabel_get_text(title) ? Rlabel_get_text(title) : "";
-        const bool titled = (workspace_tab_layout_ & 2) == 0 && name != "New chat";
+        // Away from Chat the page names itself in its serif title: the chat's title and its last
+        // clock come back to the header only while its run is live.
+        const bool live = lead_process_->running() || wiki_process_->running();
+        const bool chat_here = active_view(id("center.tabs")) == 0 || live;
+        const bool titled = (workspace_tab_layout_ & 2) == 0 && name != "New chat" && chat_here;
         if ((Rwidget_get_visibility(title) == R_VISIBLE) != titled) Rwidget_set_visibility(title, titled ? R_VISIBLE : R_COLLAPSED);
+        const auto timing = id("run.timing");
+        const bool timed = chat_here && (live || displayed_elapsed_seconds_ > 0);
+        if ((Rwidget_get_visibility(timing) == R_VISIBLE) != timed) Rwidget_set_visibility(timing, timed ? R_VISIBLE : R_COLLAPSED);
     }
     // Cargo chips sit on the composer as small raised tiles: the control fill and the quiet border.
     if (cargo_theme_ != theme_index_) {

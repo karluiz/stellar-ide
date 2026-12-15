@@ -558,6 +558,15 @@ bool App::create() {
         return R_TRUE;
     }, this);
     Rwidget_set_focusable(splash, R_TRUE);
+    // A status note that leads somewhere opens it on a click.
+    Rwidget_set_event_callback(id("status"), [](Rid label, const REvent* event, void* user) -> int {
+        auto& app = *static_cast<App*>(user);
+        if (event->type != R_EVENT_MOUSE_DOWN || app.status_action_.empty()) return R_FALSE;
+        const auto action_name = app.status_action_;
+        app.set_status("");
+        App::action(label, action_name.c_str(), &app);
+        return R_TRUE;
+    }, this);
     // Each empty state's drawn sign; its name after "sign." says which (src/ui/empty_signs.cpp).
     for (const char* kind : {"files", "runs", "worktrees", "mission", "knowledge", "notes", "remote", "review", "proposal", "compare", "orbit"}) {
         const auto sign = id((std::string("sign.") + kind).c_str());
@@ -875,7 +884,7 @@ bool App::create() {
 }
 
 // The status bar is one line: a Git or tool error can carry several, and each used to add a row to the bar.
-void App::set_status(const std::string& text) {
+void App::set_status(const std::string& text, const char* action) {
     std::string line;
     bool gap = false;
     for (const char c : text) {
@@ -883,7 +892,38 @@ void App::set_status(const std::string& text) {
         if (gap) { line += " · "; gap = false; }
         line += c;
     }
-    Rlabel_set_text(id("status"), line.c_str());
+    const auto status = id("status");
+    Rlabel_set_text(status, line.c_str());
+    status_action_ = action ? action : "";
+    // A note that leads somewhere reads as a link in the accent; the others stay muted.
+    if (status_action_.empty()) {
+        Rwidget_clear_color(status, R_COLOR_TEXT);
+        Rwidget_set_class(status, "muted");
+        Rwidget_set_tooltip(status, "");
+    } else {
+        float accent[4];
+        Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ACCENT, &accent[0], &accent[1], &accent[2], &accent[3]);
+        Rlabel_set_color(status, accent[0], accent[1], accent[2], accent[3]);
+        Rwidget_set_tooltip(status, "Click to open");
+    }
+    // Failures stay put; anything else is a passing note.
+    auto lowered = line;
+    std::transform(lowered.begin(), lowered.end(), lowered.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    status_sticky_ = !status_action_.empty() || lowered.find("fail") != std::string::npos || lowered.find("error") != std::string::npos ||
+        lowered.find("could not") != std::string::npos || lowered.find("couldn't") != std::string::npos ||
+        lowered.find("cannot") != std::string::npos || lowered.find("not found") != std::string::npos;
+    if (Rtimer_is_valid(status_timer_)) Rtimer_destroy(status_timer_);
+    status_timer_ = R_INVALID_ID;
+    if (line.empty() || status_sticky_) return;
+    status_timer_ = Rtimer_create(8.0, R_TRUE, [](Rid, void* user) { static_cast<App*>(user)->expire_status(); }, this);
+}
+
+// Called every 8 s while a passing note shows: it goes once the window has been active to see it.
+void App::expire_status() {
+    if (!Rwindow_is_valid(window_) || !Rwindow_is_active(window_)) return;
+    if (Rtimer_is_valid(status_timer_)) Rtimer_destroy(status_timer_);
+    status_timer_ = R_INVALID_ID;
+    Rlabel_set_text(id("status"), "");
 }
 
 void App::announce_watchdog_reports() {
@@ -7004,8 +7044,8 @@ void App::handle_wiki_event(const ClaudeEvent& event) {
         refresh_knowledge_empty();
         update_queue();
         set_status(skipped_operations > 0
-            ? "Knowledge review ready · " + counted(static_cast<size_t>(skipped_operations), "invalid graph operation") + " left out · open it under Review, Knowledge tab"
-            : "Knowledge review ready · open it under Review, Knowledge tab");
+            ? "Knowledge review ready · " + counted(static_cast<size_t>(skipped_operations), "invalid graph operation") + " left out · open it"
+            : "Knowledge review ready · open it", "proposal.open");
         notify_event("Stellar · Knowledge review ready", proposal_->summary, false, "knowledge", "proposal");
     } catch (const std::exception& error) {
         set_status(std::string("Run complete · invalid knowledge proposal: ") + error.what());

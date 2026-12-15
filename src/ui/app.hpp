@@ -797,7 +797,13 @@ private:
     std::map<std::string, Rid> subagent_kinds_;
 
     Rid id(const char* name) const;
-    void set_status(const std::string& text);
+    // The status bar: a passing note clears 8 s after it was seen; a failure stays until the next
+    // note. With `action` the note is a link that runs it (e.g. proposal.open).
+    void set_status(const std::string& text, const char* action = nullptr);
+    void expire_status();
+    std::string status_action_;
+    Rid status_timer_ = R_INVALID_ID;
+    bool status_sticky_ = false;
     void refresh_workspace();
     void refresh_lists();
     void refresh_threads();

@@ -525,7 +525,8 @@ Endurance puts up to four chats of a workspace on screen at once, so several age
 
 - **Who speaks:** an answer opens with its speaker's sign (the lead's kind icon, Team for an orchestrator, 14px, tinted at 70%) and its name in normal case at 13px ("Orchestrator", "Elentari"), muted: a byline, not a log tag. Failures keep their Danger heading ("RUN ERROR"). Endurance places use the same heading.
 - **Figures when wanted:** an older answer keeps its time, steps and cost always visible; its token counts (in, out, cached) fade in with its actions. The two latest turns show everything.
-- **Settled state stays home:** the header's READY or COMPLETE belongs to the chat and shows only in Chat; RUNNING, a failure, a stop or a knowledge review shows from every view.
+- **Settled state stays home:** the header's READY or COMPLETE belongs to the chat and shows only in Chat, and so do the chat's title and its last clock; away from Chat the page names itself in its serif title. RUNNING, a failure, a stop or a knowledge review shows from every view, with the chat's title and live clock.
+- **Passing notes pass:** the status bar's notes clear 8 s after the window was active to see them; a failure (fail, error, could not, cannot, not found) stays until the next note. A note that leads somewhere is a link in the accent ("Knowledge review ready · open it" opens Review, Knowledge) and stays until clicked or replaced (`set_status(text, action)`).
 - **One name per thing:** Endurance is the side-by-side chats; Missions never says it. A mission's header reads "Saved · mission-1.yaml", with the file's place (`endurance/…`) in its tooltip and in the YAML tab.
 
 ### Message rail and your messages
