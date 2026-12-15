@@ -1992,19 +1992,17 @@ void App::paint_workspace_glue(Rid widget, RPainter* painter, float width, float
             Rwidget_get_color(side, R_COLOR_PANEL, &surface[0], &surface[1], &surface[2], &surface[3]);
         }
     }
-    if (side_right > l - kRadius && surface[3] > 0.0f) {
-        Rdraw_push_clip_rect(painter, 0.0f, 0.0f, std::max(0.0f, side_right), height);
-        controls::folder_tab(painter, l, r, kTop, height, kRadius, surface);
-        Rdraw_pop_clip_rect(painter);
-    }
-    // And the page's surface in the part over the page: solid on most themes, clear on glass.
+    // One surface for the whole tab: the one under its middle, the navigation's or the page's
+    // (clear on glass, where the page is). It opens into that one only; where it stands over the
+    // other, the bar's line closes it, so the tab is never two-toned and never steps at the edge.
     float page[4];
     Rwidget_get_color(id("center.workspace"), R_COLOR_PANEL, &page[0], &page[1], &page[2], &page[3]);
-    if (r + kRadius > side_right && page[3] > 0.0f) {
-        const float from = std::max(0.0f, side_right);
-        Rdraw_push_clip_rect(painter, from, 0.0f, width - from, height);
-        controls::folder_tab(painter, l, r, kTop, height, kRadius, page);
-        Rdraw_pop_clip_rect(painter);
+    const bool on_side = side_right > 0.0f && (l + r) * 0.5f < side_right;
+    const float* own = on_side ? surface : page;
+    if (own[3] > 0.0f) controls::folder_tab(painter, l, r, kTop, height, kRadius, own);
+    if (side_right > l - kRadius && side_right < r + kRadius) {
+        const float from = on_side ? side_right : l - kRadius, to = on_side ? r + kRadius : side_right;
+        Rdraw_line(painter, from, height - 0.5f, to, height - 0.5f, 1.0f, line[0], line[1], line[2], line[3]);
     }
 
     // The bar's lower line, out from the tab's feet on both sides, and up around the tab.
