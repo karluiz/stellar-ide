@@ -1,0 +1,533 @@
+// The Files explorer's actions, as a code editor has them: a right click on a file, a folder or the
+// empty space below the tree opens a menu (open, mention in chat, reveal, find in folder, new file
+// and folder, cut / copy / paste / duplicate, copy path, rename, delete), and the same actions
+// answer their keys while the tree has the focus. Deleting moves to the desktop's Trash.
+#include "app.hpp"
+#include "file_tree.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <chrono>
+#include <cstdlib>
+#include <ctime>
+#include <iomanip>
+#include <sstream>
+
+namespace stellar {
+namespace {
+
+enum FileAction {
+    kOpen, kMention, kReveal, kFindIn, kNewFile, kNewFolder, kCut, kCopy, kPaste, kDuplicate,
+    kCopyPath, kCopyRelative, kRename, kDelete, kRefresh, kCollapse
+};
+
+bool inside(const std::filesystem::path& path, const std::filesystem::path& folder) {
+    const auto p = path.lexically_normal(), f = folder.lexically_normal();
+    return std::mismatch(f.begin(), f.end(), p.begin(), p.end()).first == f.end();
+}
+
+// "name", then "name copy", "name copy 2"…, keeping the extension: a name the folder has free.
+std::filesystem::path free_name(const std::filesystem::path& folder, const std::filesystem::path& wanted, bool copy) {
+    std::error_code error;
+    auto candidate = folder / wanted.filename();
+    if (!copy && !std::filesystem::exists(candidate, error)) return candidate;
+    const bool directory = std::filesystem::is_directory(wanted, error);
+    const auto stem = directory ? wanted.filename().string() : wanted.stem().string();
+    const auto extension = directory ? std::string() : wanted.extension().string();
+    for (int n = 1;; ++n) {
+        candidate = folder / (stem + (n == 1 ? " copy" : " copy " + std::to_string(n)) + extension);
+        if (!std::filesystem::exists(candidate, error)) return candidate;
+    }
+}
+
+std::string url_path(const std::string& path) {
+    std::ostringstream out;
+    for (const unsigned char c : path) {
+        if (std::isalnum(c) || c == '/' || c == '-' || c == '_' || c == '.' || c == '~') out << c;
+        else out << '%' << std::uppercase << std::hex << std::setw(2) << std::setfill('0') << static_cast<int>(c);
+    }
+    return out.str();
+}
+
+// The freedesktop.org Trash: the entry moves to Trash/files and its origin is written in
+// Trash/info, so the file manager can put it back. Throws when the Trash is on another disk.
+void move_to_trash(const std::filesystem::path& path) {
+    const char* data = std::getenv("XDG_DATA_HOME");
+    const char* home = std::getenv("HOME");
+    if ((!data || !*data) && (!home || !*home)) throw std::runtime_error("No Trash folder");
+    const auto trash = (data && *data) ? std::filesystem::path(data) / "Trash" : std::filesystem::path(home) / ".local/share/Trash";
+    std::filesystem::create_directories(trash / "files");
+    std::filesystem::create_directories(trash / "info");
+    auto name = path.filename().string();
+    std::error_code error;
+    for (int n = 2; std::filesystem::exists(trash / "files" / name, error) || std::filesystem::exists(trash / "info" / (name + ".trashinfo"), error); ++n) {
+        name = path.stem().string() + "." + std::to_string(n) + path.extension().string();
+    }
+    const auto now = std::time(nullptr);
+    std::tm local{};
+    localtime_r(&now, &local);
+    std::ostringstream info;
+    info << "[Trash Info]\nPath=" << url_path(std::filesystem::absolute(path).string())
+         << "\nDeletionDate=" << std::put_time(&local, "%Y-%m-%dT%H:%M:%S") << "\n";
+    write_file(trash / "info" / (name + ".trashinfo"), info.str());
+    std::filesystem::rename(path, trash / "files" / name, error);
+    if (error) {
+        std::filesystem::remove(trash / "info" / (name + ".trashinfo"));
+        throw std::runtime_error(error.message());
+    }
+}
+
+std::string lower(std::string text) {
+    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return text;
+}
+
+// The icon a file's name or extension asks for (ui/icons/ft-*.svg), or "" for the plain sheet.
+std::string file_type(const std::string& file) {
+    const auto name = lower(file);
+    if (name == "cmakelists.txt") return "cmake";
+    if (name == "makefile" || name == "gnumakefile") return "make";
+    if (name == "dockerfile" || name.rfind("dockerfile.", 0) == 0 || name == "compose.yaml" || name == "docker-compose.yml") return "docker";
+    if (name == ".gitignore" || name == ".gitattributes" || name == ".gitmodules" || name == ".gitkeep") return "git";
+    if (name == "license" || name == "license.md" || name == "license.txt" || name == "copying") return "license";
+    if (name == ".env" || name.rfind(".env.", 0) == 0) return "env";
+    const auto dot = name.rfind('.');
+    if (dot == std::string::npos || dot == 0) return {};
+    static const std::pair<const char*, const char*> types[] = {
+        {"c", "c"}, {"cpp", "cpp"}, {"cc", "cpp"}, {"cxx", "cpp"}, {"c++", "cpp"}, {"ino", "cpp"},
+        {"h", "h"}, {"hpp", "h"}, {"hh", "h"}, {"hxx", "h"}, {"inl", "h"},
+        {"js", "js"}, {"mjs", "js"}, {"cjs", "js"}, {"jsx", "js"}, {"ts", "ts"}, {"tsx", "ts"}, {"mts", "ts"}, {"cts", "ts"},
+        {"py", "py"}, {"pyi", "py"}, {"rs", "rs"}, {"go", "go"}, {"java", "java"}, {"kt", "kt"}, {"kts", "kt"},
+        {"swift", "swift"}, {"rb", "rb"}, {"php", "php"}, {"lua", "lua"}, {"zig", "zig"}, {"cs", "cs"}, {"dart", "dart"},
+        {"sh", "sh"}, {"bash", "sh"}, {"zsh", "sh"}, {"fish", "sh"}, {"ps1", "sh"},
+        {"json", "json"}, {"jsonc", "json"}, {"json5", "json"}, {"yaml", "yaml"}, {"yml", "yaml"}, {"toml", "toml"},
+        {"ini", "conf"}, {"cfg", "conf"}, {"conf", "conf"}, {"properties", "conf"},
+        {"md", "md"}, {"mdx", "md"}, {"markdown", "md"}, {"html", "html"}, {"htm", "html"}, {"xml", "xml"}, {"xaml", "xml"},
+        {"css", "css"}, {"scss", "scss"}, {"sass", "scss"}, {"less", "scss"}, {"vue", "vue"}, {"svelte", "svelte"},
+        {"png", "image"}, {"jpg", "image"}, {"jpeg", "image"}, {"gif", "image"}, {"webp", "image"}, {"bmp", "image"},
+        {"ico", "image"}, {"avif", "image"}, {"tga", "image"}, {"svg", "svg"}, {"pdf", "pdf"},
+        {"zip", "zip"}, {"tar", "zip"}, {"gz", "zip"}, {"xz", "zip"}, {"7z", "zip"}, {"bz2", "zip"}, {"zst", "zip"},
+        {"lock", "lock"}, {"cmake", "cmake"}, {"mk", "make"}, {"glsl", "shader"}, {"frag", "shader"}, {"vert", "shader"},
+        {"wgsl", "shader"}, {"hlsl", "shader"}, {"metal", "shader"}, {"sql", "sql"}, {"csv", "csv"}, {"tsv", "csv"},
+        {"wav", "audio"}, {"mp3", "audio"}, {"ogg", "audio"}, {"flac", "audio"}, {"m4a", "audio"},
+        {"mp4", "video"}, {"mov", "video"}, {"webm", "video"}, {"mkv", "video"},
+    };
+    const auto extension = name.substr(dot + 1);
+    for (const auto& [key, type] : types) if (extension == key) return type;
+    return {};
+}
+
+// Folders everyone knows by name take a colour: the source, the tests, the assets, the tools' own.
+bool folder_colour(const std::string& folder, float colour[3]) {
+    static const std::pair<const char*, unsigned> folders[] = {
+        {"src", 0x4F86E0}, {"source", 0x4F86E0}, {"lib", 0x4F86E0}, {"include", 0xA07CD6},
+        {"test", 0x6CC06C}, {"tests", 0x6CC06C}, {"spec", 0x6CC06C}, {"__tests__", 0x6CC06C},
+        {"assets", 0xE8A23C}, {"images", 0xE8A23C}, {"img", 0xE8A23C}, {"icons", 0xE8A23C}, {"public", 0xE8A23C}, {"static", 0xE8A23C},
+        {"docs", 0x4FC1D9}, {"doc", 0x4FC1D9}, {"wiki", 0x4FC1D9}, {".git", 0xE8603C}, {".github", 0xA274E0},
+        {".claude", 0xDE7A4C}, {".agents", 0xA274E0}, {".stellar", 0x4FBF9A}, {".vscode", 0x3B8ED8},
+        {"scripts", 0x7DC07A}, {"tools", 0x7DC07A}, {"bin", 0x7DC07A}, {"third_party", 0x8C8FD9}, {"vendor", 0x8C8FD9},
+        {"node_modules", 0x6CC06C}, {"ui", 0xD96FA6}, {"packaging", 0xB08A5A},
+    };
+    const auto name = lower(folder);
+    for (const auto& [key, rgb] : folders) {
+        if (name != key) continue;
+        colour[0] = static_cast<float>((rgb >> 16) & 0xFF) / 255.0f;
+        colour[1] = static_cast<float>((rgb >> 8) & 0xFF) / 255.0f;
+        colour[2] = static_cast<float>(rgb & 0xFF) / 255.0f;
+        return true;
+    }
+    return false;
+}
+
+} // namespace
+
+// A file's type icon, or a known folder's colour; the theme's plain sheet and folder otherwise.
+Rid App::file_type_icon(const std::filesystem::path& path, bool directory) {
+    const auto name = path.filename().string();
+    if (directory) {
+        float colour[3];
+        if (!folder_colour(name, colour)) return folder_icon_;
+        const auto key = lower(name);
+        if (const auto found = folder_icons_.find(key); found != folder_icons_.end()) return found->second;
+        constexpr int size = 40;
+        const auto pixels = file_tree_icon(FileTreeIcon::Folder, size, colour[0], colour[1], colour[2], 0.9f);
+        return folder_icons_[key] = Rtexture_create_from_pixels(pixels.data(), size, size);
+    }
+    const auto type = file_type(name);
+    if (type.empty()) return file_icon_;
+    const auto texture = icon_texture("ft-" + type);
+    return Rtexture_is_valid(texture) ? texture : file_icon_;
+}
+
+void App::file_tree_context(Rid tree, Rid item, float x, float y, void* user) {
+    auto& app = *static_cast<App*>(user);
+    // Raven selects the entry on the right button's release, just before this: that selection
+    // did not open it (file_tree_selected), and the next one may.
+    app.file_tree_right_press_ = false;
+    std::filesystem::path target = app.workspace_.root();
+    bool directory = true, root = true;
+    if (Rtree_item_is_valid(item)) {
+        const auto index = static_cast<size_t>(reinterpret_cast<intptr_t>(Rtree_item_get_user_handle(item)));
+        if (index > 0 && index <= app.file_tree_nodes_.size()) {
+            target = app.file_tree_nodes_[index - 1].path;
+            directory = app.file_tree_nodes_[index - 1].directory;
+            root = false;
+        }
+    }
+    // The selection goes back to the open file, so a click on the entry later opens it (Raven only
+    // reports a selection that changes).
+    app.file_tree_building_ = true;
+    Rtree_view_clear_selection(tree);
+    for (const auto& node : app.file_tree_nodes_) {
+        if (!node.directory && !app.current_code_path_.empty() && node.path == app.current_code_path_) {
+            Rtree_view_set_selected_item(tree, node.item);
+            break;
+        }
+    }
+    app.file_tree_building_ = false;
+    app.open_file_menu(target, directory, root, x, y);
+}
+
+void App::open_file_menu(const std::filesystem::path& target, bool directory, bool root, float x, float y) {
+    if (Rwidget_is_valid(file_menu_)) Rwidget_destroy(file_menu_);
+    file_menu_ = Rwidget_create(R_WIDGET_MENU);
+    file_menu_target_ = target;
+    file_menu_directory_ = directory;
+    file_menu_items_.clear();
+    Rwidget_set_metric(file_menu_, R_METRIC_ROW_HEIGHT, 28.0f);
+    const auto add = [&](const char* text, const char* icon, int action, const char* keys = nullptr) {
+        const auto item = Rmenu_add_item(file_menu_, text);
+        if (icon) {
+            if (const auto texture = icon_texture(icon); Rtexture_is_valid(texture)) Rmenu_item_set_icon(item, texture, 0, 0, 1, 1, R_TRUE);
+        }
+        if (keys) Rmenu_item_set_shortcut_text(item, keys);
+        file_menu_items_.push_back({item, action});
+        Rmenu_item_set_clicked_callback(item, [](Rid item, void* user) {
+            auto& app = *static_cast<App*>(user);
+            for (const auto& entry : app.file_menu_items_) {
+                if (entry.first != item) continue;
+                const int action = entry.second;
+                const auto target = app.file_menu_target_;
+                const bool directory = app.file_menu_directory_;
+                app.file_pending_ = [&app, action, target, directory] { app.file_action(action, target, directory); };
+                return;
+            }
+        }, this);
+    };
+    const auto separator = [&] { Rmenu_add_separator(file_menu_); };
+    if (root) {
+        add("New file…", "note-add", kNewFile);
+        add("New folder…", "nav-files", kNewFolder);
+        if (!file_clip_.empty()) add("Paste", "copy", kPaste, "Ctrl+V");
+        separator();
+        add("Find in workspace…", "search", kFindIn);
+        add("Reveal in file manager", "nav-files", kReveal);
+        separator();
+        add("Refresh", "recall", kRefresh);
+        add("Collapse folders", "chevron-right", kCollapse);
+    } else {
+        if (directory) {
+            add("New file…", "note-add", kNewFile);
+            add("New folder…", "nav-files", kNewFolder);
+            add("Find in folder…", "search", kFindIn);
+        } else {
+            add("Open", "read", kOpen);
+        }
+        add("Mention in chat", "nav-chat", kMention);
+        add("Reveal in file manager", "nav-files", kReveal);
+        separator();
+        add("Cut", nullptr, kCut, "Ctrl+X");
+        add("Copy", "copy", kCopy, "Ctrl+C");
+        if (!file_clip_.empty()) add("Paste", nullptr, kPaste, "Ctrl+V");
+        add("Duplicate", "fork", kDuplicate);
+        separator();
+        add("Copy path", nullptr, kCopyPath, "Shift+Alt+C");
+        add("Copy relative path", nullptr, kCopyRelative);
+        separator();
+        add("Rename…", "edit", kRename, "F2");
+        add("Delete", "archive", kDelete, "Delete");
+    }
+    Rmenu_open(file_menu_, window_, x, y);
+}
+
+// F2, Delete, Ctrl+X / C / V and Shift+Alt+C on the selected entry while the tree has the focus.
+int App::file_tree_key(Rid tree, const REvent* event, void* user) {
+    list_focus_key(tree, event, user);
+    auto& app = *static_cast<App*>(user);
+    if (event->type == R_EVENT_MOUSE_DOWN) app.file_tree_right_press_ = event->button == R_MOUSE_RIGHT;
+    if (event->type != R_EVENT_KEY_DOWN) return R_FALSE;
+    const auto mods = event->modifiers & (R_MOD_CTRL | R_MOD_ALT | R_MOD_SHIFT | R_MOD_SUPER);
+    int action = -1;
+    if (event->key == R_KEY_F2 && mods == 0) action = kRename;
+    else if (event->key == R_KEY_DELETE && mods == 0) action = kDelete;
+    else if (event->key == R_KEY_X && mods == R_MOD_CTRL) action = kCut;
+    else if (event->key == R_KEY_C && mods == R_MOD_CTRL) action = kCopy;
+    else if (event->key == R_KEY_V && mods == R_MOD_CTRL) action = kPaste;
+    else if (event->key == R_KEY_C && mods == (R_MOD_SHIFT | R_MOD_ALT)) action = kCopyPath;
+    if (action < 0) return R_FALSE;
+    std::filesystem::path target = app.workspace_.root();
+    bool directory = true;
+    const auto item = Rtree_view_get_selected_item(tree);
+    if (Rtree_item_is_valid(item)) {
+        const auto index = static_cast<size_t>(reinterpret_cast<intptr_t>(Rtree_item_get_user_handle(item)));
+        if (index > 0 && index <= app.file_tree_nodes_.size()) {
+            target = app.file_tree_nodes_[index - 1].path;
+            directory = app.file_tree_nodes_[index - 1].directory;
+        }
+    }
+    if (target == app.workspace_.root() && action != kPaste) return R_FALSE;
+    app.file_pending_ = [&app, action, target, directory] { app.file_action(action, target, directory); };
+    return R_TRUE;
+}
+
+// Runs outside the menu's and the tree's callbacks: the tree is rebuilt and dialogs wait here.
+void App::pump_file_actions() {
+    if (!file_pending_) return;
+    auto run = std::exchange(file_pending_, {});
+    run();
+}
+
+void App::file_action(int action, const std::filesystem::path& target, bool directory) {
+    const auto root = workspace_.root();
+    const auto relative = target == root ? std::string(".") : std::filesystem::relative(target, root).generic_string();
+    // New entries and pastes go into a folder, or beside a file.
+    const auto folder = directory ? target : target.parent_path();
+    try {
+        switch (action) {
+        case kOpen:
+            open_code_file(target);
+            return;
+        case kMention: {
+            set_active_view(id("center.tabs"), 0);
+            const auto composer = id("composer");
+            Rwidget_focus(composer);
+            Rtext_editor_insert_text(composer, ("@" + relative + (directory ? "/ " : " ")).c_str());
+            set_status("Mentioned " + relative + " in the composer");
+            return;
+        }
+        case kReveal:
+            if (!Ropen_url(("file://" + url_path((directory ? target : target.parent_path()).string())).c_str())) {
+                set_status("No file manager answered");
+            }
+            return;
+        case kFindIn:
+            open_palette(PaletteMode::Content);
+            if (target != root) {
+                palette_scope_ = relative;
+                const auto placeholder = "Search in " + relative + "/…";
+                Rtext_input_set_placeholder(id("palette.search"), placeholder.c_str());
+                Rlabel_set_text(id("palette.placeholder"), placeholder.c_str());
+            }
+            return;
+        case kNewFile:
+        case kNewFolder: {
+            const bool file = action == kNewFile;
+            const auto where = folder == root ? std::string("the workspace") : std::filesystem::relative(folder, root).generic_string();
+            const auto name = ask_name(file ? "New file" : "New folder", "In " + where + ". A / makes the folders on the way.", "",
+                                       file ? "Create file" : "Create folder");
+            if (!name) return;
+            const auto path = (folder / *name).lexically_normal();
+            if (!inside(path, root) || path == root) throw std::runtime_error("That name leaves the workspace");
+            if (std::filesystem::exists(path)) throw std::runtime_error(*name + " already exists there");
+            if (file) {
+                std::filesystem::create_directories(path.parent_path());
+                write_file(path, "");
+            } else {
+                std::filesystem::create_directories(path);
+            }
+            files_changed(path);
+            if (file) open_code_file(path);
+            set_status((file ? "Created " : "Created folder ") + std::filesystem::relative(path, root).generic_string());
+            return;
+        }
+        case kCut:
+        case kCopy:
+            file_clip_ = target;
+            file_clip_cut_ = action == kCut;
+            set_status((action == kCut ? "Cut " : "Copied ") + relative + " · paste it on a folder with Ctrl+V");
+            return;
+        case kPaste:
+        case kDuplicate: {
+            const auto source = action == kPaste ? file_clip_ : target;
+            if (source.empty()) return;
+            if (!std::filesystem::exists(source)) {
+                file_clip_.clear();
+                throw std::runtime_error("What was copied is no longer there");
+            }
+            const bool move = action == kPaste && file_clip_cut_;
+            const auto into = action == kDuplicate ? target.parent_path() : folder;
+            if (std::filesystem::is_directory(source) && inside(into, source)) throw std::runtime_error("A folder cannot go inside itself");
+            if (move && source.parent_path() == into) return;
+            const auto destination = free_name(into, source, !move && source.parent_path() == into);
+            if (move) {
+                std::error_code error;
+                std::filesystem::rename(source, destination, error);
+                if (error) {
+                    std::filesystem::copy(source, destination, std::filesystem::copy_options::recursive);
+                    std::filesystem::remove_all(source);
+                }
+                follow_moved_file(source, destination);
+                file_clip_.clear();
+            } else {
+                std::filesystem::copy(source, destination, std::filesystem::copy_options::recursive);
+            }
+            files_changed(destination);
+            set_status((move ? "Moved to " : "Copied to ") + std::filesystem::relative(destination, root).generic_string());
+            return;
+        }
+        case kCopyPath:
+        case kCopyRelative: {
+            const auto text = action == kCopyPath ? target.string() : relative;
+            Rclipboard_set_text(text.c_str());
+            set_status("Copied " + text);
+            return;
+        }
+        case kRename: {
+            const auto name = ask_name("Rename", relative, target.filename().string(), "Rename");
+            if (!name || *name == target.filename().string()) return;
+            if (name->find('/') != std::string::npos || *name == "." || *name == "..") throw std::runtime_error("A name cannot hold a /");
+            const auto destination = target.parent_path() / *name;
+            // A change of case only is a rename too, on disks that ignore case.
+            std::error_code error;
+            if (std::filesystem::exists(destination, error) && !std::filesystem::equivalent(destination, target, error)) {
+                throw std::runtime_error(*name + " already exists there");
+            }
+            std::filesystem::rename(target, destination);
+            follow_moved_file(target, destination);
+            files_changed(destination);
+            set_status("Renamed to " + *name);
+            return;
+        }
+        case kDelete: {
+            const auto name = target.filename().string();
+            if (!confirm("Delete " + name + "?", (directory ? "The folder and everything in it go" : "It goes") +
+                         std::string(" to the Trash, where your file manager can restore it."), "Move to Trash", true)) return;
+            try {
+                move_to_trash(target);
+            } catch (const std::exception& error) {
+                if (!confirm("Delete " + name + " for good?", std::string("It cannot go to the Trash (") + error.what() +
+                             "). Deleting it cannot be undone.", "Delete for good", true)) return;
+                std::filesystem::remove_all(target);
+            }
+            if (!current_code_path_.empty() && inside(std::filesystem::weakly_canonical(current_code_path_), std::filesystem::weakly_canonical(target))) {
+                current_code_path_.clear();
+                current_code_modified_ = false;
+                code_autosave_pending_ = false;
+                show_code_editor(false);
+            }
+            if (!file_clip_.empty() && inside(file_clip_, target)) file_clip_.clear();
+            files_changed({});
+            set_status("Moved " + relative + " to the Trash");
+            return;
+        }
+        case kRefresh:
+            files_changed({});
+            return;
+        case kCollapse:
+            file_tree_expanded_.clear();
+            for (const auto& node : file_tree_nodes_) {
+                if (node.directory && Rtree_item_is_valid(node.item)) Rtree_item_set_expanded(node.item, R_FALSE);
+            }
+            rebuild_file_tree();
+            return;
+        default:
+            return;
+        }
+    } catch (const std::exception& error) {
+        set_status(error.what());
+    }
+}
+
+// The open file follows a rename or a move, its own or its folder's.
+void App::follow_moved_file(const std::filesystem::path& from, const std::filesystem::path& to) {
+    if (current_code_path_.empty()) return;
+    const auto open = std::filesystem::weakly_canonical(current_code_path_);
+    const auto old = std::filesystem::weakly_canonical(from);
+    if (!inside(open, old)) return;
+    current_code_path_ = std::filesystem::weakly_canonical(to / std::filesystem::relative(open, old));
+    if (std::filesystem::relative(open, old) == ".") current_code_path_ = std::filesystem::weakly_canonical(to);
+    Rlabel_set_text(id("code.title"), current_code_path_.filename().c_str());
+    Rlabel_set_text(id("code.path"), std::filesystem::relative(current_code_path_, workspace_.root()).c_str());
+}
+
+// The tree is read again with the folders on the way to `show` open, and it is selected.
+void App::files_changed(const std::filesystem::path& show) {
+    composer_index_.refresh();
+    const auto root = workspace_.root();
+    // rebuild_file_tree keeps each folder as its row is now, so the rows on the way are opened first.
+    for (auto folder = show.parent_path(); !folder.empty() && folder != root && inside(folder, root); folder = folder.parent_path()) {
+        file_tree_expanded_.insert(folder);
+        for (const auto& node : file_tree_nodes_) {
+            if (node.directory && node.path == folder && Rtree_item_is_valid(node.item)) Rtree_item_set_expanded(node.item, R_TRUE);
+        }
+    }
+    rebuild_file_tree();
+    if (show.empty()) return;
+    const auto tree = id("workspace.files");
+    for (const auto& node : file_tree_nodes_) {
+        if (node.path != show) continue;
+        file_tree_building_ = true;
+        Rtree_view_set_selected_item(tree, node.item);
+        Rtree_view_scroll_to_item(tree, node.item);
+        file_tree_building_ = false;
+        break;
+    }
+}
+
+// A name asked in a dialog: Enter or the action button gives it, Escape or Cancel gives nothing.
+std::optional<std::string> App::ask_name(const std::string& title, const std::string& text, const std::string& initial,
+                                         const std::string& action) {
+    std::string value = initial;
+    const auto box = Rwidget_create(R_WIDGET_VBOX);
+    Rpanel_set_spacing(box, 12);
+    Rwidget_set_size(box, 420.0f, -1.0f);
+    const auto heading = Rwidget_add_child(box, Rlabel_create(title.c_str()));
+    Rlabel_set_text_size(heading, 18);
+    const auto body = Rwidget_add_child(box, Rlabel_create(text.c_str()));
+    Rlabel_set_wrap(body, R_TRUE);
+    Rwidget_set_opacity(body, 0.82f);
+    const auto input = Rwidget_add_child(box, Rwidget_create(R_WIDGET_TEXT_INPUT));
+    Rslot_set_halign(input, R_HALIGN_FILL);
+    Rtext_input_set_text(input, initial.c_str());
+    Rwidget_set_accessible_name(input, "Name");
+    Rtext_input_set_changed_callback(input, [](Rid, const char* text, void* user) {
+        *static_cast<std::string*>(user) = text ? text : "";
+    }, &value);
+    Rwidget_set_event_callback(input, [](Rid widget, const REvent* event, void*) -> int {
+        if (event->type != R_EVENT_KEY_DOWN || (event->key != R_KEY_ENTER && event->key != R_KEY_KP_ENTER)) return R_FALSE;
+        Rdialog_close(widget, 1);
+        return R_TRUE;
+    }, nullptr);
+    const auto row = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
+    Rpanel_set_spacing(row, 8);
+    Rslot_set_halign(row, R_HALIGN_RIGHT);
+    Rslot_set_padding(row, 0, 4, 0, 0);
+    const auto cancel = Rwidget_add_child(row, Rbutton_create("Cancel"));
+    const auto proceed = Rwidget_add_child(row, Rbutton_create(action.c_str()));
+    Rwidget_set_min_size(cancel, 84.0f, -1.0f);
+    Rwidget_set_min_size(proceed, 84.0f, -1.0f);
+    Rbutton_set_style(cancel, R_BUTTON_FLAT);
+    Rbutton_set_style(proceed, R_BUTTON_PRIMARY);
+    Rbutton_set_clicked_callback(cancel, [](Rid button, void*) { Rdialog_close(button, 0); }, nullptr);
+    Rbutton_set_clicked_callback(proceed, [](Rid button, void*) { Rdialog_close(button, 1); }, nullptr);
+    // The dialog takes the focus as it opens; the name field gets it right after, its text selected.
+    static Rid field = R_INVALID_ID;
+    field = input;
+    const auto focus = Rtimer_create(0.05, R_FALSE, [](Rid, void*) {
+        if (Rwidget_is_valid(field)) {
+            Rwidget_focus(field);
+            Rtext_input_select_all(field);
+        }
+    }, nullptr);
+    const int result = Rdialog_run(window_, box);
+    field = R_INVALID_ID;
+    if (Rtimer_is_valid(focus)) Rtimer_destroy(focus);
+    if (result != 1) return std::nullopt;
+    const auto first = value.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) return std::nullopt;
+    auto name = value.substr(first, value.find_last_not_of(" \t\r\n") - first + 1);
+    if (name.empty()) return std::nullopt;
+    return name;
+}
+
+} // namespace stellar

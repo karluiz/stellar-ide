@@ -544,6 +544,7 @@ bool App::create() {
     Rlist_view_set_selection_changed_callback(id("mission.list"), list_selection, this);
     Rlist_view_set_selection_changed_callback(id("alerts.list"), list_selection, this);
     Rtree_view_set_selection_changed_callback(id("workspace.files"), file_tree_selected, this);
+    Rtree_view_set_context_callback(id("workspace.files"), file_tree_context, this);
     update_file_tree_icons();
     Rnode_graph_set_selection_callback(id("graph"), live_graph_selected, this);
     const auto splash = id("splash.screen");
@@ -1087,7 +1088,9 @@ void App::complete_composer(const char* prefix, Rid editor) {
             const auto expected = static_cast<int>(at + 1 + directory.size());
             if (expected == start) {
                 for (const auto& item : composer_index_.files(directory, query)) {
-                    Rtext_editor_add_completion(editor, item.text.c_str(), item.detail.c_str());
+                    const bool folder = !item.text.empty() && item.text.back() == '/';
+                    Rtext_editor_add_completion_icon(editor, item.text.c_str(), item.detail.c_str(), nullptr,
+                        file_type_icon(folder ? item.text.substr(0, item.text.size() - 1) : item.text, folder));
                 }
                 return;
             }
@@ -1744,6 +1747,7 @@ void App::open_palette(PaletteMode mode) {
     remember_overlay_focus();
     palette_return_tab_ = active_view(id("center.tabs"));
     palette_mode_ = mode;
+    palette_scope_.clear();
     palette_search_pending_ = false;
     Rwidget_set_visibility(id("run.setup"), R_COLLAPSED);
     Rwidget_set_visibility(id("recall.palette"), R_COLLAPSED);
@@ -1950,7 +1954,12 @@ void App::refresh_palette() {
             fit_palette_list();
             return;
         }
-        for (const auto& match : composer_index_.search_content(clean)) {
+        // Find in folder reads further and keeps the matches under that folder.
+        const auto scope = palette_scope_.empty() ? std::string() : palette_scope_ + "/";
+        size_t kept = 0;
+        for (const auto& match : composer_index_.search_content(clean, scope.empty() ? 80 : 4000)) {
+            if (!scope.empty() && match.path.compare(0, scope.size(), scope) != 0) continue;
+            if (++kept > 80) break;
             PaletteEntry entry;
             entry.path = workspace_.root() / match.path;
             entry.line = match.line;
@@ -6976,6 +6985,7 @@ void App::pump() {
     }
     sync_accessibility();
     pump_file_tree();
+    pump_file_actions();
     clamp_side_panes();
     if (Rwidget_is_valid(copied_image_) && std::chrono::steady_clock::now() >= copied_until_) {
         if (Rtexture_is_valid(copy_icon_)) Rimage_set_texture(copied_image_, copy_icon_);
@@ -7263,7 +7273,7 @@ void App::fill_file_tree(Rid parent, const std::filesystem::path& folder) {
         const auto index = file_tree_nodes_.size();
         file_tree_nodes_.push_back({item, entry.path, entry.directory, false});
         Rtree_item_set_user_handle(item, reinterpret_cast<void*>(static_cast<intptr_t>(index + 1)));
-        const auto icon = entry.directory ? folder_icon_ : file_icon_;
+        const auto icon = file_type_icon(entry.path, entry.directory);
         if (Rtexture_is_valid(icon)) Rtree_item_set_icon(item, icon, 0.0f, 0.0f, 1.0f, 1.0f);
         if (!entry.directory) continue;
         if (file_tree_expanded_.count(entry.path)) {
@@ -7304,6 +7314,8 @@ void App::file_tree_selected(Rid tree, Rid item, void* user) {
     (void)tree;
     auto& app = *static_cast<App*>(user);
     if (app.file_tree_building_ || !Rtree_item_is_valid(item)) return;
+    // A right click selects the entry for its menu; it does not open it (file_tree_key).
+    if (app.file_tree_right_press_ || Rwindow_is_mouse_button_down(app.window_, R_MOUSE_RIGHT)) return;
     const auto index = static_cast<size_t>(reinterpret_cast<intptr_t>(Rtree_item_get_user_handle(item)));
     if (index == 0 || index > app.file_tree_nodes_.size()) return;
     const auto node = app.file_tree_nodes_[index - 1];
@@ -10970,7 +10982,8 @@ void App::setup_keyboard() {
         Rwidget_set_accessible_description(id(name), "Left and right arrows change the tab.");
     }
     // The themes clear the file tree's Focus colour; list_focus_key gives it back while focused.
-    Rwidget_set_event_callback(id("workspace.files"), list_focus_key, this);
+    // file_tree_key also answers F2, Delete and the clipboard keys (app_files.cpp).
+    Rwidget_set_event_callback(id("workspace.files"), file_tree_key, this);
     for (const char* name : {"endurance.graph", "graph"}) Rwidget_set_event_callback(id(name), step_graph_key, this);
     Rwidget_set_accessible_description(id("endurance.graph"), "Agent and approval steps. Page Down and Page Up select the next and previous step and open it in the inspector; arrows move the selected step; Delete removes it; Home frames the mission. With the mouse, drag an output to an input to add a dependency.");
     Rwidget_set_accessible_description(id("graph"), "The lead and the agents it handed work to. Page Down and Page Up select the next and previous agent; Home frames the complete lineage.");

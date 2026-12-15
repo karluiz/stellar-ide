@@ -98,6 +98,16 @@ public:
     void update_file_tree_icons();
     void update_workflow_canvas_colors();
     void pump_file_tree();
+    // The Files explorer's menu and keys (app_files.cpp).
+    static void file_tree_context(Rid tree, Rid item, float x, float y, void* user);
+    static int file_tree_key(Rid tree, const REvent* event, void* user);
+    void open_file_menu(const std::filesystem::path& target, bool directory, bool root, float x, float y);
+    void file_action(int action, const std::filesystem::path& target, bool directory);
+    void pump_file_actions();
+    void follow_moved_file(const std::filesystem::path& from, const std::filesystem::path& to);
+    void files_changed(const std::filesystem::path& show);
+    Rid file_type_icon(const std::filesystem::path& path, bool directory);
+    std::optional<std::string> ask_name(const std::string& title, const std::string& text, const std::string& initial, const std::string& action);
     void clamp_side_panes();
     void apply_platform_conventions();
     static void file_tree_selected(Rid tree, Rid item, void* user);
@@ -322,6 +332,16 @@ private:
         bool loaded = false;
     };
     std::vector<FileTreeNode> file_tree_nodes_;
+    Rid file_menu_ = R_INVALID_ID;
+    std::map<std::string, Rid> folder_icons_;   // known folders in their colour (file_type_icon)
+    std::filesystem::path file_menu_target_;
+    bool file_menu_directory_ = false;
+    std::vector<std::pair<Rid, int>> file_menu_items_;
+    std::function<void()> file_pending_;
+    std::filesystem::path file_clip_;           // cut or copied in the explorer, for Paste
+    bool file_clip_cut_ = false;
+    bool file_tree_right_press_ = false;        // a right press, until its menu opens
+    std::string palette_scope_;                 // Find in folder: content search limited to this folder
     std::set<std::filesystem::path> file_tree_expanded_;
     Rid folder_icon_ = R_INVALID_ID;
     Rid copy_icon_ = R_INVALID_ID;
