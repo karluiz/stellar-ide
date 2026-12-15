@@ -8726,7 +8726,9 @@ void App::activate_workspace_tab(int index) {
     if (!show_workspace(root)) return;
     // The new workspace glides in from the side of its tab, as the tab's glue moves there,
     // instead of replacing the old one in a single frame.
-    if (!Raccessibility_get_reduce_motion()) Rwidget_play_transition(id("workspace.splitter"), index > from ? R_TRANSITION_SLIDE_LEFT : R_TRANSITION_SLIDE_RIGHT, 0.0f);
+    // Only the page moves: the panes beside it may have just been shown or folded by the
+    // workspace's profile, and they change at once.
+    if (!Raccessibility_get_reduce_motion()) Rwidget_play_transition(id("center.tabs"), index > from ? R_TRANSITION_SLIDE_LEFT : R_TRANSITION_SLIDE_RIGHT, 0.0f);
     session_.activate(index);
     save_session();
     workspace_tabs_dirty_ = true;
@@ -8862,7 +8864,13 @@ void App::open_workspace_path(const std::filesystem::path& path) {
         refresh_tesseract_chrome();
         switch_step("tesseract");
         load_profile();
+        // A workspace's own navigation and context panes are there or not as it opens, without
+        // their slide: sliding in over a page laid out a moment ago reads as a glitch.
+        Rwidget_set_transition(id("left.sidebar"), R_TRANSITION_NONE, 0.0f);
+        Rwidget_set_transition(id("right.sidebar"), R_TRANSITION_NONE, 0.0f);
         apply_profile();
+        Rwidget_set_transition(id("left.sidebar"), R_TRANSITION_SLIDE_RIGHT, 0.0f);
+        Rwidget_set_transition(id("right.sidebar"), R_TRANSITION_SLIDE_LEFT, 0.0f);
         switch_step("profile");
         if (rebind) {
             endurance_store_ = EnduranceStore(workspace_.root());

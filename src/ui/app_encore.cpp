@@ -691,7 +691,8 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
     if (live) colour_label(key, R_COLOR_ACCENT_TEXT);
     else Rwidget_set_class(key, "muted");
     const auto tabs = Rwidget_add_child(header, Rwidget_create(R_WIDGET_HBOX));
-    Rpanel_set_spacing(tabs, 2);
+    // Room for the folder tab's feet (9 each side, paint_encore_glue) between neighbours.
+    Rpanel_set_spacing(tabs, 10);
     Rslot_set_fill(tabs, 1);
     // A narrow place cuts its chats' names at the state rather than writing over it.
     Rwidget_set_clipping(tabs, R_TRUE);
@@ -813,7 +814,7 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
             Rlabel_set_ellipsis(agent, R_TRUE);
             Rslot_set_fill(agent, 1);
             Rslot_set_valign(agent, R_VALIGN_CENTER);
-            Rslot_set_padding(agent, 2, 6, 0, 0);
+            Rslot_set_padding(agent, 10, 6, 0, 0);  // clear of the tab's right foot
         }
     }
     const auto state = encore_state(place.shown());
