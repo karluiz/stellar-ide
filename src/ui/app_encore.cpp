@@ -892,7 +892,6 @@ void App::paint_encore_glue(Rid widget, RPainter* painter, float width, float he
     // Edge to edge, as the place's own corner; its outline is drawn again over it at the end
     // (encore_outline), so the corner is one curve at any scale.
     constexpr float kInset = 0.0f;
-    Rdraw_rect(painter, 0.0f, 0.0f, width, height + 12.0f, 8.0f, strip[0], strip[1], strip[2], strip[3]);
 
     // Where the tab should be: the shown chat's cell, as the band sees it.
     bool known = glue.left.started != 0;
@@ -918,13 +917,16 @@ void App::paint_encore_glue(Rid widget, RPainter* painter, float width, float he
         }
     }
     if (!known) {
+        Rdraw_rect(painter, 0.0f, 0.0f, width, height + 12.0f, 8.0f, strip[0], strip[1], strip[2], strip[3]);
         Rdraw_rect(painter, kInset, height - 1.0f, width - 2.0f * kInset, 1.0f, 0.0f, edge[0], edge[1], edge[2], edge[3]);
         encore_outline();
         Rdraw_pop_clip_rect(painter);
         return;
     }
     const float left = glue.left.value, right = std::max(glue.right.value, left + 2.0f * kRadius);
-    const auto folder = [&](float l, float r, const float* c) { controls::folder_tab(painter, l, r, kTop, height, kRadius, c); };
+    // The strip is laid around the shown chat's tab, never under it: the tab is the place's own
+    // surface showing through, so it is seamless with the chat below on any theme, glass too.
+    controls::strip_around_tab(painter, width, height, left, right, kTop, kRadius, 8.0f, strip);
     // The strip's lower edge, broken where the tab opens into the chat.
     Rdraw_rect(painter, kInset, height - 1.0f, std::max(0.0f, left - kRadius - kInset), 1.0f, 0.0f, edge[0], edge[1], edge[2], edge[3]);
     Rdraw_rect(painter, right + kRadius, height - 1.0f, std::max(0.0f, width - kInset - right - kRadius), 1.0f, 0.0f, edge[0], edge[1], edge[2], edge[3]);
@@ -951,7 +953,6 @@ void App::paint_encore_glue(Rid widget, RPainter* painter, float width, float he
         if (fade > 0.01f) Rdraw_rect(painter, l - kRadius, height - 1.0f, r - l + 2.0f * kRadius, 1.0f, 0.0f, edge[0], edge[1], edge[2], edge[3] * fade);
     }
     // The tab: rounded above, flaring into the chat below.
-    folder(left, right, body);
     controls::folder_tab_edge(painter, left, right, kTop + 0.5f, height - 0.5f, kRadius, 1.0f, edge);
     encore_outline();
     Rdraw_pop_clip_rect(painter);

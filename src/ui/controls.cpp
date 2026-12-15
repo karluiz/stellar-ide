@@ -205,4 +205,29 @@ void folder_tab_edge(RPainter* painter, float l, float r, float top, float botto
     curve(r, bottom - R, r, bottom - R + k, r + R - k, bottom, r + R, bottom);
 }
 
+void strip_around_tab(RPainter* painter, float width, float height, float l, float r, float top, float R, float corner, const float* c) {
+    const auto band = [&](float x, float y, float w, float h) {
+        if (w <= 0.0f || h <= 0.0f) return;
+        Rdraw_push_clip_rect(painter, x, y, w, h);
+        Rdraw_rect(painter, 0.0f, 0.0f, width, height + corner + 4.0f, corner, c[0], c[1], c[2], c[3]);
+        Rdraw_pop_clip_rect(painter);
+    };
+    constexpr float kOverlap = 1.0f;
+    band(0.0f, 0.0f, width, top + kOverlap);                                   // above the tab
+    band(0.0f, top, l - R + kOverlap, height - top);                           // to its left
+    band(r + R - kOverlap, top, width - (r + R) + kOverlap, height - top);     // to its right
+    // Beside the tab and around its rounded top: a ring whose inner edge is the tab's outline.
+    Rdraw_push_clip_rect(painter, l - R, top, r - l + 2.0f * R, height - R - top + kOverlap);
+    // Thick enough that its outer curve clears the clip: the inner one, radius R, is the tab's.
+    Rdraw_rect_outline(painter, l - 2.0f * R, top - 2.0f * R, r - l + 4.0f * R, height + 4.0f * R, 3.0f * R, 2.0f * R, c[0], c[1], c[2], c[3]);
+    Rdraw_pop_clip_rect(painter);
+    // Under the curve of each foot: a quarter of a disc.
+    Rdraw_push_clip_rect(painter, l - R, height - R, R, R);
+    Rdraw_circle(painter, l - R, height - R, R, c[0], c[1], c[2], c[3]);
+    Rdraw_pop_clip_rect(painter);
+    Rdraw_push_clip_rect(painter, r, height - R, R, R);
+    Rdraw_circle(painter, r + R, height - R, R, c[0], c[1], c[2], c[3]);
+    Rdraw_pop_clip_rect(painter);
+}
+
 } // namespace stellar::controls

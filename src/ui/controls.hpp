@@ -37,6 +37,12 @@ Rid list_row(Rid window, const std::string& title, const std::string& detail, bo
 // so it opens into the surface below; it reaches a little past `bottom` (clip it there).
 void folder_tab(RPainter* painter, float left, float right, float top, float bottom, float radius, const float* colour);
 
+// A band of `colour` (top corners rounded by `corner`) with a folder tab cut out of it from
+// `left` to `right`: whatever lies under the band shows through the tab, so the tab is the very
+// surface below it. The colour is opaque; the pieces overlap a little where they meet.
+void strip_around_tab(RPainter* painter, float width, float height, float left, float right, float top, float radius,
+                      float corner, const float* colour);
+
 // The line under a strip of tabs, rising around a folder tab: in from the left at `bottom`, up
 // over the tab's rounded top and back down, out to the right. Only the part around the tab.
 void folder_tab_edge(RPainter* painter, float left, float right, float top, float bottom, float radius, float thickness, const float* colour);
