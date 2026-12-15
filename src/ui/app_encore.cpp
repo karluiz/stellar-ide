@@ -896,10 +896,19 @@ void App::paint_encore_glue(Rid widget, RPainter* painter, float width, float he
     blend_over(black, body, light > 0.5f ? 0.06f : 0.30f, strip);
 
     constexpr float kRadius = 9.0f, kTop = 6.0f;
+    // The place's outline as style_encore_frame draws it: the accent on the focused (live) place.
+    const bool focused = widget == id("encore.header.glue");
+    float outline[4];
+    Rwidget_get_color(content, focused ? R_COLOR_ACCENT : R_COLOR_BORDER, &outline[0], &outline[1], &outline[2], &outline[3]);
+    if (focused) outline[3] = 0.7f;
+    const auto encore_outline = [&] {
+        Rdraw_rect_outline(painter, 0.0f, 0.0f, width, height + 12.0f, 8.0f, 1.0f, outline[0], outline[1], outline[2], outline[3]);
+    };
     Rdraw_push_clip_rect(painter, 0.0f, 0.0f, width, height);
-    // Inside the place's 1-unit outline, so the focused place keeps its accent edge all round.
-    constexpr float kInset = 1.0f;
-    Rdraw_rect(painter, kInset, kInset, width - 2.0f * kInset, height + 12.0f, 8.0f - kInset, strip[0], strip[1], strip[2], strip[3]);
+    // Edge to edge, as the place's own corner; its outline is drawn again over it at the end
+    // (encore_outline), so the corner is one curve at any scale.
+    constexpr float kInset = 0.0f;
+    Rdraw_rect(painter, 0.0f, 0.0f, width, height + 12.0f, 8.0f, strip[0], strip[1], strip[2], strip[3]);
 
     // Where the tab should be: the shown chat's cell, as the band sees it.
     bool known = glue.left.started != 0;
@@ -926,6 +935,7 @@ void App::paint_encore_glue(Rid widget, RPainter* painter, float width, float he
     }
     if (!known) {
         Rdraw_rect(painter, kInset, height - 1.0f, width - 2.0f * kInset, 1.0f, 0.0f, edge[0], edge[1], edge[2], edge[3]);
+        encore_outline();
         Rdraw_pop_clip_rect(painter);
         return;
     }
@@ -964,6 +974,7 @@ void App::paint_encore_glue(Rid widget, RPainter* painter, float width, float he
     }
     // The tab: rounded above, flaring into the chat below.
     folder(left, right, body);
+    encore_outline();
     Rdraw_pop_clip_rect(painter);
 }
 
