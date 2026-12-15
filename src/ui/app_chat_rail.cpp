@@ -43,7 +43,8 @@ void App::refresh_chat_rail() {
         float ox = 0.0f, oy = 0.0f, ow = 0.0f, oh = 0.0f, cx = 0.0f, cy = 0.0f, cw = 0.0f, ch = 0.0f;
         Rwidget_get_rect(id("transcript.overlay"), &ox, &oy, &ow, &oh);
         Rwidget_get_rect(id("transcript"), &cx, &cy, &cw, &ch);
-        const float left = std::max(10.0f, cx - ox - 56.0f);
+        // Its 26px ticks end 8px before the column's text: the rail belongs to the column it maps.
+        const float left = std::max(10.0f, cx - ox - 34.0f);
         if (cw > 0.0f && std::abs(left - rail_left_) > 0.5f) {
             rail_left_ = left;
             Rslot_set_padding(id("chat.rail"), left, 0.0f, 0.0f, 0.0f);

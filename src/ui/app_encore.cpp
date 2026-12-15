@@ -894,8 +894,7 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
         const auto host = user ? Rwidget_add_child(card, Rwidget_create(R_WIDGET_OVERLAY)) : card;
         const auto inner = Rwidget_add_child(host, Rwidget_create(R_WIDGET_VBOX));
         Rpanel_set_spacing(inner, 8);
-        const auto heading = Rwidget_add_child(inner, Rlabel_create(role_heading(message.role, thread_agent(thread)).c_str()));
-        Rlabel_set_text_size(heading, 12);
+        const auto heading = add_message_heading(inner, message.role, thread_agent(thread));
         Rwidget_set_visibility(heading, user || previous_role == message.role ? R_COLLAPSED : R_VISIBLE);
         const auto body = Rwidget_add_child(inner, Rlabel_create(message.text.c_str()));
         Rlabel_set_text_size(body, 14);

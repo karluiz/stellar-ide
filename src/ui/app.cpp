@@ -4075,9 +4075,42 @@ void App::update_interface_density() {
 
 std::string App::role_heading(const std::string& role, const std::string& agent) const {
     if (role != "ORCHESTRATOR") return role;
+    // The lead speaks under its own name in normal case ("Orchestrator", "Elentari"), beside its sign.
     auto name = agent.empty() ? std::string("orchestrator") : agent;
-    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
     return name;
+}
+
+// A message's heading: the speaker's sign (the lead's kind, from its definition) and its name, on
+// one quiet row. heading_label finds the name in it, or takes a bare label (older layouts) as is.
+Rid App::add_message_heading(Rid box, const std::string& role, const std::string& agent) {
+    const auto row = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
+    Rpanel_set_spacing(row, 6);
+    if (role == "ORCHESTRATOR") {
+        const auto name = agent.empty() ? std::string("orchestrator") : agent;
+        const auto found = std::find_if(agents_.begin(), agents_.end(), [&](const auto& item) { return item.name == name; });
+        const auto sign = found == agents_.end() ? agent_kind_icon(true, "") : agent_kind_icon(found->orchestrator, found->category);
+        if (Rtexture_is_valid(sign)) {
+            const auto glyph = Rwidget_add_child(row, Rwidget_create(R_WIDGET_IMAGE));
+            Rwidget_set_size(glyph, 14.0f, 14.0f);
+            Rimage_set_tint_text(glyph, R_TRUE);
+            Rwidget_set_opacity(glyph, 0.7f);
+            Rwidget_set_accessible_hidden(glyph, R_TRUE);
+            Rslot_set_valign(glyph, R_VALIGN_CENTER);
+            Rimage_set_texture(glyph, sign);
+        }
+    }
+    const auto label = Rwidget_add_child(row, Rlabel_create(role_heading(role, agent).c_str()));
+    Rlabel_set_text_size(label, 13);
+    Rslot_set_valign(label, R_VALIGN_CENTER);
+    return row;
+}
+
+Rid App::heading_label(Rid heading) {
+    if (!Rwidget_is_valid(heading) || Rwidget_get_type(heading) == R_WIDGET_LABEL) return heading;
+    if (Rwidget_get_type(heading) != R_WIDGET_HBOX) return R_INVALID_ID;
+    const int count = Rwidget_get_child_count(heading);
+    return count > 0 ? Rwidget_get_child(heading, count - 1) : R_INVALID_ID;
 }
 
 std::string App::thread_agent(const std::string& thread) const {
@@ -4108,13 +4141,12 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
         if (Rwidget_is_valid(previous) && Rwidget_get_type(previous) == R_WIDGET_BORDER &&
             Rwidget_get_user_handle(previous) == nullptr) {
             const auto previous_box = Rwidget_get_child(previous, 0);
-            const auto previous_heading = Rwidget_is_valid(previous_box) ? Rwidget_get_child(previous_box, 0) : R_INVALID_ID;
+            const auto previous_heading = heading_label(Rwidget_is_valid(previous_box) ? Rwidget_get_child(previous_box, 0) : R_INVALID_ID);
             const char* previous_role = Rwidget_is_valid(previous_heading) ? Rlabel_get_text(previous_heading) : nullptr;
             repeated_role = previous_role && role_heading(role, lead_agent_) == previous_role;
         }
     }
-    auto heading = Rwidget_add_child(box, Rlabel_create(role_heading(role, lead_agent_).c_str()));
-    Rlabel_set_text_size(heading, 12);
+    auto heading = add_message_heading(box, role, lead_agent_);
     Rwidget_set_visibility(heading, user || repeated_role ? R_COLLAPSED : R_VISIBLE);
     auto body = Rwidget_add_child(box, Rlabel_create(text.c_str()));
     Rlabel_set_text_size(body, 14);
@@ -4238,8 +4270,8 @@ void App::show_pending(const std::string& role, const std::string& text) {
     }
     Rlabel_set_text(pending_message_, text.c_str());
     const auto box = Rwidget_get_parent(pending_message_);
-    const auto heading = Rwidget_get_child(box, 0);
-    if (Rwidget_is_valid(heading)) Rlabel_set_text(heading, role.c_str());
+    const auto heading = heading_label(Rwidget_get_child(box, 0));
+    if (Rwidget_is_valid(heading)) Rlabel_set_text(heading, role_heading(role, lead_agent_).c_str());
 }
 
 void App::dismiss_pending() {
@@ -4268,7 +4300,7 @@ void App::apply_message_style(Rid card, bool user) {
     if (Rwidget_is_valid(box) && Rwidget_get_type(box) == R_WIDGET_OVERLAY) box = Rwidget_get_child(box, 0);
     if (Rwidget_is_valid(box)) {
         // A message without a heading (Remote's own messages) starts with its body: that keeps the text colour.
-        const auto heading = Rwidget_get_child_count(box) > 1 ? Rwidget_get_child(box, 0) : R_INVALID_ID;
+        const auto heading = heading_label(Rwidget_get_child_count(box) > 1 ? Rwidget_get_child(box, 0) : R_INVALID_ID);
         if (Rwidget_is_valid(heading)) {
             // A failure is not the agent speaking: its heading takes Danger, not the agent's accent.
             // The agent's name is a quiet byline: the accent is kept for what acts.
@@ -4969,6 +5001,10 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
             }
             group.footer = turn;
             for (int i = first_icon; i < Rwidget_get_child_count(row); ++i) group.buttons.push_back(Rwidget_get_child(row, i));
+            // The token counts are detail too: an older turn keeps its time, steps and cost, and shows
+            // its tokens with its actions.
+            for (const auto chip : {widgets.input, widgets.output, widgets.cache})
+                if (Rwidget_is_valid(chip)) group.buttons.push_back(chip);
             hover_actions_.push_back(std::move(group));
         }
     }
@@ -5497,6 +5533,13 @@ void App::refresh_hover_actions() {
         Rwidget_get_rect(widget, &x, &y, &w, &h);
         return mx >= x - 24.0f && mx < x + w + 24.0f && my >= y - 4.0f && my < y + h + 4.0f;
     };
+    // The message rail rests at half strength and comes up while the pointer is on it or a tick has focus.
+    if (const auto rail = id("chat.rail"); Rwidget_is_valid(rail) && Rwidget_get_visibility(rail) == R_VISIBLE) {
+        bool near = inside(rail) || rail_hovered_ >= 0;
+        for (const auto tick : rail_ticks_) near = near || tick == focused;
+        const float opacity = near ? 1.0f : 0.5f;
+        if (opacity != rail_opacity_) Rwidget_set_opacity(rail, rail_opacity_ = opacity);
+    }
     hover_actions_.erase(std::remove_if(hover_actions_.begin(), hover_actions_.end(),
         [](const HoverActions& group) { return !Rwidget_is_valid(group.footer); }), hover_actions_.end());
     const auto count = hover_actions_.size();

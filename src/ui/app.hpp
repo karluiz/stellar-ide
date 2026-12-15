@@ -915,6 +915,8 @@ private:
     Rid font_family(const std::string& name);
     void apply_fonts();
     Rid title_font() const;
+    Rid add_message_heading(Rid box, const std::string& role, const std::string& agent);
+    static Rid heading_label(Rid heading);
     Rid display_font();
     void apply_title_weight(Rid widget);
     void change_fonts();
@@ -1087,6 +1089,7 @@ private:
     std::vector<RailEntry> rail_entries_;
     std::vector<Rid> rail_ticks_;
     bool rail_dirty_ = false;
+    float rail_opacity_ = 1.0f;  // half at rest, whole while pointed at (refresh_hover_actions)
     bool rail_was_running_ = false;
     int rail_hovered_ = -1;
     float rail_left_ = -1.0f;
