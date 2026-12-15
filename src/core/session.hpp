@@ -42,6 +42,8 @@ public:
     // active one closed. The last tab cannot be closed; -1 means nothing changed.
     int close(int index);
     void activate(int index);
+    // Moves a tab to another place in the row; the active workspace stays the active one.
+    void move(int from, int to);
 
     // Recently opened roots that still exist and have no tab, newest first.
     std::vector<std::filesystem::path> recent() const;

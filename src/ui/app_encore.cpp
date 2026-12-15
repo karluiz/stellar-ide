@@ -1961,7 +1961,8 @@ void App::paint_workspace_glue(Rid widget, RPainter* painter, float width, float
                 glue.rightward = left > glue.target_left;
                 glue.target_left = left;
             }
-            if (Raccessibility_get_reduce_motion()) {
+            // A tab being dragged, or sliding into its place, carries its shape with it.
+            if (Raccessibility_get_reduce_motion() || workspace_slides_.count(glue.cell) != 0) {
                 Rspring_set(&glue.left, left);
                 Rspring_set(&glue.right, right);
             }

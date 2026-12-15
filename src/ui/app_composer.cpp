@@ -399,6 +399,7 @@ void App::set_composer_strip(const std::string& prefix, bool shown, int tone, co
 // Every frame: chips say their lists' choices, editors grow with their lines, the round buttons and
 // strips follow what runs. Each write happens only on a change.
 void App::refresh_composers() {
+    settle_workspace_tabs();
     place_header_patch();
     for (auto& chip : composer_chips_) {
         const char* text = nullptr;

@@ -129,6 +129,17 @@ void SessionStore::activate(int index) {
     if (index >= 0 && index < static_cast<int>(tabs_.size())) active_ = index;
 }
 
+void SessionStore::move(int from, int to) {
+    const int count = static_cast<int>(tabs_.size());
+    if (from < 0 || to < 0 || from >= count || to >= count || from == to) return;
+    auto path = std::move(tabs_[static_cast<std::size_t>(from)]);
+    tabs_.erase(tabs_.begin() + from);
+    tabs_.insert(tabs_.begin() + to, std::move(path));
+    if (active_ == from) active_ = to;
+    else if (from < active_ && to >= active_) --active_;
+    else if (from > active_ && to <= active_) ++active_;
+}
+
 std::vector<fs::path> SessionStore::recent() const {
     std::vector<fs::path> paths;
     for (const auto& path : recent_) {

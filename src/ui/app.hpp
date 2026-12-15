@@ -613,6 +613,23 @@ private:
     float header_fill_[4] = {0.0f, 0.0f, 0.0f, 1.0f}, header_line_[4] = {0.0f, 0.0f, 0.0f, 0.0f};
     void paint_workspace_glue(Rid widget, RPainter* painter, float width, float height);
     void place_header_patch();
+    // Dragging a workspace tab along the header: it follows the pointer, and trades places with a
+    // neighbour when it passes the neighbour's middle. `rest` is where the row would put it.
+    struct WorkspaceDrag {
+        Rid pill = R_INVALID_ID;
+        bool armed = false, moving = false, moved = false;
+        float press_x = 0.0f, grab = 0.0f, rest = 0.0f;
+        size_t tabs = 0;
+    };
+    WorkspaceDrag workspace_drag_{};
+    bool workspace_drag_click_ = false;           // the release that ends a drag is not a click
+    std::vector<Rid> workspace_pills_;            // one per tab, in order; empty when folded
+    std::map<Rid, float> workspace_slides_;       // how far each tab is drawn from its place
+    std::chrono::steady_clock::time_point workspace_slide_at_{};
+    Rid workspace_lifted_ = R_INVALID_ID;         // the tab held, until every tab is in its place
+    int workspace_tab_drag(Rid pill, const REvent* event);
+    void slide_workspace_tab(Rid pill, float offset);
+    void settle_workspace_tabs();
     // The active workspace tab's span on the header ground (`ground_x` the ground's left in the
     // window), from its glue: which pane its middle stands over, the divider between the panes
     // (-1 when the navigation is folded), and the sides that stand on that divider without a foot.

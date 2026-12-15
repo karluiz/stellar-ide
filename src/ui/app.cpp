@@ -7317,7 +7317,9 @@ void App::pump() {
     platform::run_deferred_accessibility_actions();
     pump_remote();
     // Resizing the window can fold or unfold the tab strip.
-    if (workspace_tabs_dirty_ || workspace_tab_layout() != workspace_tab_layout_) refresh_workspace_tabs();
+    // Rebuilding the strip waits for a tab being dragged, unless the tabs themselves changed.
+    if (workspace_drag_.moving && workspace_drag_.tabs != session_.tabs().size()) workspace_drag_ = {};
+    if (!workspace_drag_.moving && (workspace_tabs_dirty_ || workspace_tab_layout() != workspace_tab_layout_)) refresh_workspace_tabs();
     if (pending_image_removal_ >= 0) {
         const int packed = std::exchange(pending_image_removal_, -1);
         remove_image(packed % 2 == 1, packed / 2);
@@ -8319,6 +8321,10 @@ void App::refresh_workspace_tabs() {
     for (auto& run : detached_runs_) run->timer_label = R_INVALID_ID;
     workspace_glue_.cell = R_INVALID_ID;
     workspace_glue_.others.clear();
+    workspace_drag_ = {};
+    workspace_pills_.clear();
+    workspace_slides_.clear();
+    workspace_lifted_ = R_INVALID_ID;
     const auto& tabs = session_.tabs();
     const int count = static_cast<int>(tabs.size());
     workspace_tab_layout_ = workspace_tab_layout();
@@ -8409,10 +8415,15 @@ void App::refresh_workspace_tabs() {
         Rwidget_set_user_handle(tab, handle);
         Rbutton_set_clicked_callback(tab, [](Rid button, void* user) {
             auto& app = *static_cast<App*>(user);
+            if (std::exchange(app.workspace_drag_click_, false)) return;
             if (app.workspace_tabs_collapsed()) app.open_workspace_menu();
             else app.activate_workspace_tab(static_cast<int>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button))));
         }, this);
         if (count < 2 || collapsed) continue;
+        workspace_pills_.push_back(pill);
+        Rwidget_set_event_callback(tab, [](Rid button, const REvent* event, void* user) -> int {
+            return static_cast<App*>(user)->workspace_tab_drag(Rwidget_get_parent(Rwidget_get_parent(button)), event);
+        }, this);
         const auto close_holder = Rwidget_add_child(pill_row, controls::icon_button(icon_texture("close"), "Close", controls::Button::Glyph));
         Rwidget_set_opacity(close_holder, active ? 1.0f : 0.62f);
         Rslot_set_valign(close_holder, R_VALIGN_CENTER);
@@ -8427,6 +8438,121 @@ void App::refresh_workspace_tabs() {
         }, this);
     }
     set_keyed_tooltip(id("workspace.add"), collapsed && count > 1 ? "Switch or open a workspace (Ctrl+T opens a folder)" : "Open another workspace (Ctrl+T)");
+    Rwindow_request_redraw(window_);
+}
+
+// Draws a tab `offset` units from its place without moving its neighbours.
+void App::slide_workspace_tab(Rid pill, float offset) {
+    if (!Rwidget_is_valid(pill)) return;
+    Rslot_set_padding(pill, offset, 0.0f, -offset, 0.0f);
+    if (offset == 0.0f) workspace_slides_.erase(pill);
+    else workspace_slides_[pill] = offset;
+}
+
+int App::workspace_tab_drag(Rid pill, const REvent* event) {
+    auto& drag = workspace_drag_;
+    const auto rect_of = [](Rid widget) {
+        std::array<float, 4> r{};
+        Rwidget_get_rect(widget, &r[0], &r[1], &r[2], &r[3]);
+        return r;
+    };
+    if (event->type == R_EVENT_MOUSE_DOWN && event->button == R_MOUSE_LEFT) {
+        workspace_drag_click_ = false;
+        const auto slide = workspace_slides_.find(pill);
+        const float left = rect_of(pill)[0];
+        drag = {};
+        drag.pill = pill;
+        drag.armed = true;
+        drag.press_x = event->x;
+        drag.grab = event->x - left;
+        drag.rest = left - (slide == workspace_slides_.end() ? 0.0f : slide->second);
+        drag.tabs = session_.tabs().size();
+        return R_FALSE;
+    }
+    if (!drag.armed || drag.pill != pill) return R_FALSE;
+    if (event->type == R_EVENT_MOUSE_UP && event->button == R_MOUSE_LEFT) {
+        const bool moving = drag.moving, moved = drag.moved;
+        drag = {};
+        if (moving) {
+            workspace_drag_click_ = true;  // cleared by the click this release makes, or the next frame
+            if (moved) save_session();
+            Rwindow_request_redraw(window_);
+        }
+        return R_FALSE;  // the button lets go of the mouse
+    }
+    if (event->type != R_EVENT_MOUSE_MOVE) return R_FALSE;
+    if (!drag.moving && std::abs(event->x - drag.press_x) < 6.0f) return R_FALSE;
+    auto at = std::find(workspace_pills_.begin(), workspace_pills_.end(), pill);
+    if (at == workspace_pills_.end() || workspace_pills_.size() != session_.tabs().size()) return R_FALSE;
+    drag.moving = true;
+    workspace_lifted_ = pill;
+
+    constexpr float kSpacing = 10.0f;  // workspace.tabs in main.xml
+    const auto strip = id("workspace.tabs");
+    const auto row = rect_of(strip);
+    const float width = rect_of(pill)[2];
+    const float left = std::clamp(event->x - drag.grab, row[0], std::max(row[0], row[0] + row[2] - width));
+    // Trades places with `other`, its neighbour on the right (+1) or the left (-1). The neighbour
+    // is the one taken out and put back: the dragged tab stays in the tree and keeps the mouse.
+    const auto trade = [&](int step) {
+        const int from = static_cast<int>(at - workspace_pills_.begin()), to = from + step;
+        const auto other = workspace_pills_[static_cast<size_t>(to)];
+        const float other_width = rect_of(other)[2];
+        Rwidget_insert_child(strip, other, from);
+        std::swap(workspace_pills_[static_cast<size_t>(from)], workspace_pills_[static_cast<size_t>(to)]);
+        at = workspace_pills_.begin() + to;
+        session_.move(from, to);
+        const auto slide = workspace_slides_.find(other);
+        const float before = slide == workspace_slides_.end() ? 0.0f : slide->second;
+        const float sign = static_cast<float>(step);
+        slide_workspace_tab(other, Raccessibility_get_reduce_motion() ? 0.0f : before + sign * (width + kSpacing));
+        drag.rest += sign * (other_width + kSpacing);
+        drag.moved = true;
+    };
+    while (at + 1 != workspace_pills_.end() &&
+           left + width > drag.rest + width + kSpacing + rect_of(*(at + 1))[2] * 0.5f) trade(1);
+    while (at != workspace_pills_.begin() && left < drag.rest - kSpacing - rect_of(*(at - 1))[2] * 0.5f) trade(-1);
+    if (drag.moved) {
+        // The buttons know their tab by its index.
+        const auto renumber = [](auto&& self, Rid widget, void* handle) -> void {
+            if (Rwidget_get_type(widget) == R_WIDGET_BUTTON) Rwidget_set_user_handle(widget, handle);
+            for (int i = 0; i < Rwidget_get_child_count(widget); ++i) self(self, Rwidget_get_child(widget, i), handle);
+        };
+        for (size_t i = 0; i < workspace_pills_.size(); ++i) renumber(renumber, workspace_pills_[i], reinterpret_cast<void*>(static_cast<std::uintptr_t>(i)));
+    }
+    slide_workspace_tab(pill, left - drag.rest);
+    Rwindow_request_redraw(window_);
+    return R_TRUE;
+}
+
+// Once a frame: tabs that are out of their place ease into it, all but the one being held.
+void App::settle_workspace_tabs() {
+    const auto now = std::chrono::steady_clock::now();
+    const float elapsed = std::min(0.05f, std::chrono::duration<float>(now - std::exchange(workspace_slide_at_, now)).count());
+    workspace_drag_click_ = false;
+    // The held tab covers what it passes over: a neighbour under it fades, name and all, and
+    // comes back as it slides clear.
+    if (Rwidget_is_valid(workspace_lifted_)) {
+        const bool settled = !workspace_drag_.moving && workspace_slides_.empty();
+        float x, y, w, h;
+        Rwidget_get_rect(workspace_lifted_, &x, &y, &w, &h);
+        for (const auto pill : workspace_pills_) {
+            float px, py, pw, ph;
+            Rwidget_get_rect(pill, &px, &py, &pw, &ph);
+            const float overlap = std::min(x + w, px + pw) - std::max(x, px);
+            const bool clear = settled || pill == workspace_lifted_;
+            Rwidget_set_opacity(pill, clear ? 1.0f : 1.0f - std::clamp(overlap / 12.0f, 0.0f, 1.0f));
+        }
+        if (settled) workspace_lifted_ = R_INVALID_ID;
+    }
+    if (workspace_slides_.empty()) return;
+    const float keep = Raccessibility_get_reduce_motion() ? 0.0f : std::exp(-elapsed * 18.0f);
+    const auto slides = workspace_slides_;
+    for (const auto& [pill, offset] : slides) {
+        if (workspace_drag_.moving && pill == workspace_drag_.pill) continue;
+        const float next = offset * keep;
+        slide_workspace_tab(pill, std::abs(next) < 0.4f ? 0.0f : next);
+    }
     Rwindow_request_redraw(window_);
 }
 

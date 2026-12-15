@@ -1297,6 +1297,15 @@ void session_tests() {
     expect(session.open(a) == 0 && session.open(b) == 1, "workspaces did not open as tabs");
     expect(session.open(a / "") == 0 && session.tabs().size() == 2, "reopening a workspace created a second tab");
     expect(session.open(c) == 1 && session.tabs()[1] == c && session.tabs()[2] == b, "new tab did not open beside the active one");
+    // Now a, c (active), b: moving tabs keeps the active workspace active.
+    session.move(1, 2);
+    expect(session.tabs()[2] == c && session.active() == 2, "moving the active tab lost the selection");
+    session.move(0, 2);
+    expect(session.tabs()[2] == a && session.tabs()[static_cast<size_t>(session.active())] == c, "moving a tab past the active one lost the selection");
+    session.move(2, 0);
+    session.move(2, 1);
+    session.move(0, 3);
+    expect(session.tabs()[0] == a && session.tabs()[1] == c && session.tabs()[2] == b && session.active() == 1, "tabs did not move back");
     expect(session.close(1) == 0 && session.tabs().size() == 2, "closing the active tab did not select its left neighbour");
     expect(session.recent().size() == 1 && session.recent()[0] == c, "closed workspace was not listed as recent");
     session.activate(1);
