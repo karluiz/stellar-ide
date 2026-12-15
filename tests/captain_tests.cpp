@@ -138,6 +138,76 @@ void reply_tests() {
     expect(captain_reply("```orders\nnot json\n```", sources, crew).plan.orders.empty(), "a broken block was not refused");
 }
 
+void creation_tests() {
+    std::vector<CaptainRecord> sources(2);
+    sources[1].thread = "chat-b";
+    const CaptainCrew crew{{{"elentari", ""}, {"code-reviewer", ""}}, {Harness::ClaudeCode}, Harness::ClaudeCode, {}, {"decision:round-per-line"}};
+    const std::string answer = "Here it is.\n\nThree things.\n\n```create\n{\"create\":["
+        "{\"what\":\"knowledge\",\"title\":\"Round once, on the total\",\"reason\":\"A cent was lost.\",\"type\":\"decision\",\"source\":2},"
+        "{\"what\":\"knowledge\",\"title\":\"Decisión: sólo céntimos\",\"type\":\"Decision\",\"replaces\":\"decision:round-per-line\"},"
+        "{\"what\":\"design\",\"title\":\"Settings page\",\"brief\":\"Draw it\"},"
+        "{\"what\":\"mission\",\"title\":\"Morning review\",\"schedule\":\"0 9 * * 1-5\",\"steps\":["
+        "{\"id\":\"Read It\",\"kind\":\"read\",\"agent\":\"code-reviewer\",\"task\":\"Read\"},{\"id\":\"ok\",\"kind\":\"approval\",\"needs\":[\"Read It\"]},"
+        "{\"id\":\"fix\",\"kind\":\"build\",\"agent\":\"nobody\",\"task\":\"Fix\",\"needs\":[\"ok\",\"Read It\"]}]},"
+        "{\"what\":\"mission\",\"title\":\"Broken\",\"schedule\":\"whenever\",\"steps\":[{\"id\":\"a\",\"kind\":\"read\",\"task\":\"x\"}]},"
+        "{\"what\":\"rocket\",\"title\":\"No\"}]}\n```";
+    expect(captain_reply(answer.substr(0, answer.size() - 9), sources, crew).body == "Three things.", "an unfinished creation showed");
+    expect(captain_reply("Fine.\n\nText.\n\n```cre", sources, crew).body == "Text.", "the start of a creation showed while it streamed");
+    const auto reply = captain_reply(answer, sources, crew);
+    expect(reply.creations.size() == 5 && reply.body == "Three things." && reply.plan.orders.empty(), "the creations were not read");
+    const auto& fact = reply.creations[0].fact;
+    expect(fact.id == "decision:round-once-on-the-total" && fact.source == "chat:chat-b" && fact.properties.at("rationale") == "A cent was lost." && fact.properties.at("status") == "accepted", "knowledge lost its id, source or reason");
+    KnowledgeGraph::validate(fact);
+    KnowledgeGraph::validate(reply.creations[1].fact);
+    expect(reply.creations[1].fact.id == "decision:round-per-line", "a corrected record became a second one");
+    expect(reply.creations[2].brief == "Draw it", "the design lost its brief");
+    const auto& mission = reply.creations[3].mission;
+    expect(reply.creations[3].error.empty() && mission.recurrence.enabled && mission.steps.size() == 3 && mission.steps[0].id == "read-it" && mission.steps[0].mode == "ask", "the mission was not read");
+    expect(mission.steps[2].agent == "orchestrator" && mission.steps[2].needs == std::vector<std::string>({"ok", "read-it"}) && mission.steps[2].prompt.find("${{ steps.read-it.output }}") != std::string::npos, "a step lost its agent, its needs or the report before it");
+    expect(mission.steps[2].x > mission.steps[1].x && mission.steps[1].x > mission.steps[0].x, "the steps are not laid out");
+    expect(!reply.creations[4].error.empty(), "a schedule that says nothing was accepted");
+    expect(captain_mission_effects(mission) == "It changes files only after you approve.", "an approval before a build was missed");
+    auto bold = mission;
+    bold.steps[2].needs = {"read-it"};
+    expect(captain_mission_effects(bold) == "It changes files without asking you first.", "a build without approval was not told");
+    bold.steps.pop_back();
+    expect(captain_mission_effects(bold).find("no files") != std::string::npos, "a mission that only reads was not told");
+
+    const auto words = [](const char* cron) { EnduranceRecurrence when; when.expression = cron; return captain_schedule_words(when); };
+    expect(words("0 9 * * 1-5") == "Weekdays at 09:00" && words("30 18 * * *") == "Every day at 18:30" && words("0 9 * * 1") == "Every Monday at 09:00" &&
+           words("0 8 1 * *") == "On day 1 of each month at 08:00" && words("15 * * * *") == "Every hour, at 15 past" && words("*/10 * * * *") == "Every 10 minutes" &&
+           words("0 9 * * 1,4") == "Every Monday, Thursday at 09:00" && words("5 4 * 2 *") == "On the schedule 5 4 * 2 *", "a schedule is misworded");
+    EnduranceRecurrence daily;
+    daily.expression = "0 9 * * *";
+    const auto month = captain_runs_a_month(daily, local_time(2026, 12, 7, 10));
+    expect(month == 30, "a daily schedule runs thirty times in thirty days");
+
+    const auto root = std::filesystem::temp_directory_path() / ("stellar-captain-create-" + std::to_string(getpid()));
+    std::filesystem::create_directories(root);
+    Workspace workspace(root);
+    workspace.initialize();
+    auto other = fact;
+    other.id = "fact:waiting";
+    other.entity_type = "fact";
+    workspace.knowledge().stage(other);
+    captain_keep(workspace.knowledge(), fact);
+    expect(workspace.knowledge().entities().size() == 1 && workspace.knowledge().staged().size() == 1, "keeping a record dropped what waits for review");
+    auto edited = reply.creations[0];
+    captain_edit_creation(edited, "Round once\n\nBecause it is right.\n");
+    expect(edited.fact.name == "Round once" && edited.fact.properties.at("rationale") == "Because it is right." && edited.fact.id == fact.id, "knowledge could not be edited");
+    const EnduranceStore store(root);
+    const auto first = captain_save_mission(store, mission), second = captain_save_mission(store, mission);
+    expect(first == "morning-review.yaml" && second == "morning-review-2.yaml", "a mission replaced another");
+    const auto saved = store.load_workflows();
+    expect(std::any_of(saved.begin(), saved.end(), [](const auto& one) { return one.name == "Morning review" && one.recurrence.enabled && !one.input_required && one.steps.size() == 3; }), "the mission did not come back from its file");
+    auto again = reply.creations[3];
+    captain_edit_creation(again, captain_creation_text(again));
+    expect(again.error.empty() && again.mission.steps.size() == 3, "a mission's own text was refused");
+    captain_edit_creation(again, "version: 1\nsteps: nonsense");
+    expect(!again.error.empty() && captain_creation_text(again) == "version: 1\nsteps: nonsense", "a broken mission was accepted, or what was typed was lost");
+    std::filesystem::remove_all(root);
+}
+
 void log_tests() {
     CaptainLibrary library;
     const auto monday = local_time(2026, 12, 7, 10);
@@ -208,6 +278,7 @@ int main() {
         question_tests();
         library_tests();
         reply_tests();
+        creation_tests();
         log_tests();
         store_tests();
         settings_tests();

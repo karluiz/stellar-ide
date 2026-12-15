@@ -1305,6 +1305,10 @@ private:
     void render_captain_answer(Rid body);
     void render_captain_orders(Rid body, CaptainPlan& plan, bool launched);
     void render_captain_log(Rid body);
+    void render_captain_creations(Rid body, size_t turn);
+    void make_captain_creation(size_t turn, size_t index);
+    void open_captain_creation(const CaptainCreation& creation);
+    bool start_captain_design(const std::string& brief);
     void render_captain_foot();
     void update_captain_stream();
     void ask_captain(const std::string& question);

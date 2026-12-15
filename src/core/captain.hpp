@@ -1,6 +1,8 @@
 #pragma once
 
 #include "claude.hpp"
+#include "endurance.hpp"
+#include "knowledge.hpp"
 #include "threads.hpp"
 
 #include <cstdint>
@@ -150,6 +152,39 @@ void captain_sequence(CaptainPlan& plan);
 // Orders whose needs have landed; marks "held" those that can no longer start.
 std::vector<size_t> captain_ready(CaptainPlan& plan);
 
+// Something of Stellar's own that the Captain proposes to make: knowledge to keep, a design session,
+// a mission. Like an order, it exists only once the person says so.
+struct CaptainCreation {
+    enum class Kind { Knowledge, Design, Mission };
+    Kind kind = Kind::Knowledge;
+    std::string title;
+    std::string note;             // why, in a sentence
+    GraphOperation fact;          // Knowledge
+    std::string brief;            // Design: what Tesseract is asked for
+    EnduranceWorkflow mission;    // Mission; its path is chosen when it is saved
+    std::string error;            // why it cannot be made as it stands
+    std::string draft;            // the text as it was last typed, while it makes no sense yet
+    std::string state = "proposed";   // then "made"
+    std::string made;             // what it became: the record's id, the mission's file
+};
+// The text a creation can be changed through, and back. Knowledge: its name, then its reason.
+// A mission: its YAML. `error` says when the text makes no sense.
+std::string captain_creation_text(const CaptainCreation& creation);
+void captain_edit_creation(CaptainCreation& creation, const std::string& text);
+
+// "Weekdays at 09:00", "Every hour, at 15 past"; the expression itself when it says something rarer.
+std::string captain_schedule_words(const EnduranceRecurrence& recurrence);
+// How often a schedule fires in the next 30 days, counted up to `limit`.
+int captain_runs_a_month(const EnduranceRecurrence& recurrence, std::int64_t now, int limit = 1000);
+// What to know before a mission is saved: that it changes files, and whether it asks first.
+std::string captain_mission_effects(const EnduranceWorkflow& mission);
+
+// Accepts one record without touching what waits for review: accepting a proposal clears the staged
+// writes, and those belong to another review.
+void captain_keep(KnowledgeGraph& graph, const GraphOperation& fact);
+// Saves a mission under a file name of its own and returns it. Never replaces a mission.
+std::filesystem::path captain_save_mission(const EnduranceStore& store, EnduranceWorkflow mission);
+
 // A question for the model, with the sources it may cite as [1], [2]…
 struct CaptainQuestion {
     std::string prompt;
@@ -159,6 +194,8 @@ struct CaptainCrew {
     std::vector<std::pair<std::string, std::string>> agents;  // name, description
     std::vector<Harness> harnesses;                            // installed here
     Harness harness = Harness::ClaudeCode;                     // the one new chats use
+    std::vector<std::string> missions;                         // each saved mission and when it runs
+    std::vector<std::string> facts;                            // ids of accepted records, to say when one is replaced
 };
 CaptainQuestion captain_ask(const CaptainLibrary& library, const std::string& question, const std::string& earlier,
                             const CaptainCrew& crew, std::int64_t now);
@@ -169,6 +206,7 @@ struct CaptainReply {
     std::string body;                  // Markdown; each citation is a link to captain:N (from 1)
     std::vector<CaptainRecord> sources;
     CaptainPlan plan;
+    std::vector<CaptainCreation> creations;
 };
 // Reads an answer, whole or still streaming: a block of orders is kept out of the text from its
 // first line, and read once it is complete.

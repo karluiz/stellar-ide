@@ -409,6 +409,136 @@ CaptainPlan proposed_plan(const std::string& source, const std::vector<CaptainRe
     return plan;
 }
 
+std::string slug(const std::string& text, size_t limit) {
+    std::string out;
+    for (const char c : folded(text)) {
+        if (c == '\x01') continue;
+        if (std::isalnum(static_cast<unsigned char>(c)) && static_cast<unsigned char>(c) < 0x80) out += c;
+        else if (!out.empty() && out.back() != '-') out += '-';
+        if (out.size() >= limit) break;
+    }
+    while (!out.empty() && out.back() == '-') out.pop_back();
+    return out;
+}
+
+// Steps in columns, each after the ones it needs.
+void lay_out(EnduranceWorkflow& mission) {
+    std::map<std::string, int> column;
+    std::map<int, int> used;
+    for (size_t pass = 0; pass < mission.steps.size(); ++pass) {
+        for (const auto& step : mission.steps) {
+            int at = 0;
+            for (const auto& need : step.needs) at = std::max(at, column[need] + 1);
+            column[step.id] = std::min(at, static_cast<int>(mission.steps.size()));
+        }
+    }
+    for (auto& step : mission.steps) {
+        step.x = 40.0f + 250.0f * static_cast<float>(column[step.id]);
+        step.y = 100.0f + 150.0f * static_cast<float>(used[column[step.id]]++);
+    }
+}
+
+std::string problems(const EnduranceWorkflow& mission) {
+    const auto errors = endurance_validate(mission);
+    return errors.empty() ? std::string() : errors.front();
+}
+
+CaptainCreation proposed_mission(const nlohmann::json& item, const CaptainCrew& crew) {
+    CaptainCreation creation;
+    creation.kind = CaptainCreation::Kind::Mission;
+    auto& mission = creation.mission;
+    mission.name = cut(one_line(text_field(item, "title")), 80);
+    mission.description = cut(one_line(text_field(item, "why")), 200);
+    mission.default_harness = harness_key(crew.harness);
+    mission.input_required = false;   // its steps say all there is to do: nobody is there to ask
+    if (const auto cron = one_line(text_field(item, "schedule")); !cron.empty()) {
+        mission.recurrence.enabled = true;
+        mission.recurrence.expression = cron;
+        if (text_field(item, "if_missed") == "run") mission.recurrence.missed_runs = "run_once";
+    }
+    std::map<std::string, std::string> ids;   // as the model wrote them, as they are valid
+    if (item.contains("steps") && item["steps"].is_array()) {
+        for (const auto& entry : item["steps"]) {
+            if (!entry.is_object() || mission.steps.size() >= 12) continue;
+            EnduranceStep step;
+            const auto written = text_field(entry, "id");
+            step.id = slug(written.empty() ? "step " + std::to_string(mission.steps.size() + 1) : written, 40);
+            if (step.id.empty() || !std::isalpha(static_cast<unsigned char>(step.id[0]))) step.id = "step-" + (step.id.empty() ? std::to_string(mission.steps.size() + 1) : step.id);
+            ids[written] = step.id;
+            step.prompt = trimmed(text_field(entry, "task"));
+            const auto mode = text_field(entry, "kind");
+            if (mode == "approval") {
+                step.type = "approval";
+                step.agent.clear();
+                step.mode.clear();
+                if (step.prompt.empty()) step.prompt = "Approve before this goes on.";
+            } else {
+                step.mode = mode == "build" ? "build" : "ask";
+                const auto agent = text_field(entry, "agent");
+                // "orchestrator" also names the workspace's lead, whatever it is called.
+                const bool known = std::any_of(crew.agents.begin(), crew.agents.end(), [&](const auto& one) { return one.first == agent; });
+                step.agent = known ? agent : "orchestrator";
+            }
+            if (entry.contains("needs") && entry["needs"].is_array()) for (const auto& need : entry["needs"]) if (need.is_string()) step.needs.push_back(need.get<std::string>());
+            mission.steps.push_back(std::move(step));
+        }
+    }
+    for (auto& step : mission.steps) for (auto& need : step.needs) if (const auto known = ids.find(need); known != ids.end()) need = known->second;
+    // What a step needs is told to it: its work is written from the reports before it.
+    for (auto& step : mission.steps) {
+        if (step.type != "agent") continue;
+        for (const auto& need : step.needs) {
+            const auto before = std::find_if(mission.steps.begin(), mission.steps.end(), [&](const auto& other) { return other.id == need; });
+            const auto mark = "steps." + need + ".output";
+            if (before != mission.steps.end() && before->type == "agent" && step.prompt.find(mark) == std::string::npos) step.prompt += "\n\nReport of " + need + ":\n${{ " + mark + " }}";
+        }
+    }
+    creation.error = problems(mission);
+    if (creation.error.empty()) lay_out(mission);
+    return creation;
+}
+
+std::vector<CaptainCreation> proposed_creations(const std::string& source, const std::vector<CaptainRecord>& sources, const CaptainCrew& crew) {
+    std::vector<CaptainCreation> out;
+    const auto data = nlohmann::json::parse(source, nullptr, false);
+    if (!data.is_object() || !data.contains("create") || !data["create"].is_array()) return out;
+    for (const auto& item : data["create"]) {
+        if (!item.is_object() || out.size() >= 6) continue;
+        const auto what = text_field(item, "what");
+        CaptainCreation creation;
+        if (what == "mission") {
+            creation = proposed_mission(item, crew);
+        } else if (what == "design") {
+            creation.kind = CaptainCreation::Kind::Design;
+            creation.brief = trimmed(text_field(item, "brief"));
+            if (creation.brief.empty()) continue;
+        } else if (what == "knowledge") {
+            auto& fact = creation.fact;
+            fact.name = cut(one_line(text_field(item, "title")), 160);
+            if (fact.name.empty()) continue;
+            fact.entity_type = slug(text_field(item, "type"), 24);
+            if (fact.entity_type.empty()) fact.entity_type = "decision";
+            fact.id = fact.entity_type + ":" + slug(fact.name, 60);
+            // A record it corrects keeps its id, so there is one truth and not two.
+            if (const auto replaces = text_field(item, "replaces"); std::find(crew.facts.begin(), crew.facts.end(), replaces) != crew.facts.end()) fact.id = replaces;
+            if (fact.id.back() == ':') continue;   // a name without a single letter
+            fact.properties["status"] = "accepted";
+            if (const auto reason = trimmed(text_field(item, "reason")); !reason.empty()) fact.properties["rationale"] = reason;
+            fact.source = "captain";
+            if (item.contains("source") && item["source"].is_number_integer()) {
+                const auto number = item["source"].get<long long>();
+                if (number >= 1 && number <= static_cast<long long>(sources.size()) && !sources[static_cast<size_t>(number - 1)].thread.empty())
+                    fact.source = "chat:" + sources[static_cast<size_t>(number - 1)].thread;
+            }
+        } else continue;
+        creation.title = cut(one_line(text_field(item, "title")), 160);
+        if (creation.title.empty()) creation.title = creation.kind == CaptainCreation::Kind::Design ? "A new design" : "A new mission";
+        creation.note = cut(one_line(text_field(item, "why")), 240);
+        out.push_back(std::move(creation));
+    }
+    return out;
+}
+
 } // namespace
 
 const char* captain_kind_label(CaptainKind kind) {
@@ -696,6 +826,131 @@ std::vector<size_t> captain_ready(CaptainPlan& plan) {
     return ready;
 }
 
+std::string captain_creation_text(const CaptainCreation& creation) {
+    if (!creation.draft.empty()) return creation.draft;
+    if (creation.kind == CaptainCreation::Kind::Design) return creation.brief;
+    if (creation.kind == CaptainCreation::Kind::Mission) return endurance_workflow_yaml(creation.mission);
+    const auto reason = creation.fact.properties.find("rationale");
+    return creation.fact.name + (reason == creation.fact.properties.end() ? "" : "\n\n" + reason->second);
+}
+
+void captain_edit_creation(CaptainCreation& creation, const std::string& text) {
+    creation.error.clear();
+    if (creation.kind == CaptainCreation::Kind::Design) {
+        creation.brief = trimmed(text);
+        if (creation.brief.empty()) creation.error = "Say what should be designed";
+    } else if (creation.kind == CaptainCreation::Kind::Mission) {
+        try {
+            creation.mission = endurance_parse_workflow(text, creation.mission.path);
+            creation.title = creation.mission.name;
+        } catch (const std::exception& error) {
+            creation.error = one_line(error.what());
+        }
+    } else {
+        const auto whole = trimmed(text);
+        const auto end = whole.find('\n');
+        creation.fact.name = one_line(whole.substr(0, end));
+        creation.title = creation.fact.name;
+        const auto reason = end == std::string::npos ? std::string() : trimmed(whole.substr(end));
+        if (reason.empty()) creation.fact.properties.erase("rationale");
+        else creation.fact.properties["rationale"] = reason;
+        if (creation.fact.name.empty()) creation.error = "The first line is what should be kept";
+    }
+    creation.draft = creation.error.empty() ? std::string() : text;
+}
+
+std::string captain_schedule_words(const EnduranceRecurrence& recurrence) {
+    std::istringstream input(recurrence.expression);
+    std::vector<std::string> parts;
+    for (std::string part; input >> part;) parts.push_back(part);
+    const auto zone = recurrence.timezone == "UTC" ? std::string(" UTC") : std::string();
+    const auto other = "On the schedule " + recurrence.expression + zone;
+    if (parts.size() != 5) return other;
+    const auto number = [](const std::string& text) {
+        return !text.empty() && text.size() <= 2 && std::all_of(text.begin(), text.end(), [](unsigned char c) { return std::isdigit(c); }) ? std::atoi(text.c_str()) : -1;
+    };
+    const int minute = number(parts[0]), hour = number(parts[1]);
+    const bool every_day = parts[2] == "*" && parts[3] == "*";
+    const auto every = [&](const std::string& field) { return field.rfind("*/", 0) == 0 ? number(field.substr(2)) : -1; };
+    if (every_day && parts[4] == "*" && parts[1] == "*") {
+        if (parts[0] == "*") return "Every minute";
+        if (every(parts[0]) > 0) return "Every " + std::to_string(every(parts[0])) + " minutes";
+        if (minute == 0) return "Every hour";
+        if (minute > 0) return "Every hour, at " + std::to_string(minute) + " past";
+    }
+    if (every_day && parts[4] == "*" && minute >= 0 && every(parts[1]) > 0) return "Every " + std::to_string(every(parts[1])) + " hours";
+    if (minute < 0 || hour < 0) return other;
+    char time[16];
+    std::snprintf(time, sizeof time, " at %02d:%02d", hour, minute);
+    const auto at = time + zone;
+    if (parts[3] != "*") return other;
+    if (parts[2] != "*") return parts[4] == "*" && number(parts[2]) > 0 ? "On day " + parts[2] + " of each month" + at : other;
+    const auto& days = parts[4];
+    if (days == "*" || days == "0-6" || days == "1-7" || days == "0-7") return "Every day" + at;
+    if (days == "1-5") return "Weekdays" + at;
+    static const char* names[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"};
+    std::string said;
+    std::istringstream list(days);
+    for (std::string day; std::getline(list, day, ',');) {
+        const int index = number(day);
+        if (index < 0 || index > 7) return other;
+        said += (said.empty() ? "" : ", ") + std::string(names[index]);
+    }
+    return said.empty() ? other : "Every " + said + at;
+}
+
+int captain_runs_a_month(const EnduranceRecurrence& recurrence, std::int64_t now, int limit) {
+    int count = 0;
+    try {
+        for (auto at = endurance_next_cron(recurrence.expression, now, recurrence.timezone); at < now + 30 * kDay && count < limit; at = endurance_next_cron(recurrence.expression, at, recurrence.timezone)) ++count;
+    } catch (const std::exception&) {
+    }
+    return count;
+}
+
+std::string captain_mission_effects(const EnduranceWorkflow& mission) {
+    size_t builds = 0;
+    bool asks = true;   // before every step that changes files
+    for (const auto& step : mission.steps) {
+        if (step.mode != "build") continue;
+        ++builds;
+        std::set<std::string> seen;
+        std::vector<std::string> before = step.needs;
+        bool approved = false;
+        while (!before.empty() && !approved) {
+            const auto id = before.back();
+            before.pop_back();
+            if (!seen.insert(id).second) continue;
+            const auto found = std::find_if(mission.steps.begin(), mission.steps.end(), [&](const auto& other) { return other.id == id; });
+            if (found == mission.steps.end()) continue;
+            approved = found->type == "approval";
+            before.insert(before.end(), found->needs.begin(), found->needs.end());
+        }
+        asks = asks && approved;
+    }
+    if (builds == 0) return "It only reads and reports: it changes no files.";
+    return asks ? "It changes files only after you approve." : "It changes files without asking you first.";
+}
+
+void captain_keep(KnowledgeGraph& graph, const GraphOperation& fact) {
+    const auto waiting = graph.staged();
+    graph.apply({fact}, graph.revision());
+    for (const auto& operation : waiting) graph.stage(operation);
+}
+
+std::filesystem::path captain_save_mission(const EnduranceStore& store, EnduranceWorkflow mission) {
+    if (const auto error = problems(mission); !error.empty()) throw std::runtime_error(error);
+    auto name = slug(mission.name, 48);
+    if (name.empty()) name = "mission";
+    std::error_code error;
+    for (int suffix = 1;; ++suffix) {
+        mission.path = name + (suffix == 1 ? "" : "-" + std::to_string(suffix)) + ".yaml";
+        if (!std::filesystem::exists(store.workflows_root() / mission.path, error)) break;
+    }
+    store.save_workflow(mission);
+    return mission.path;
+}
+
 CaptainQuestion captain_ask(const CaptainLibrary& library, const std::string& question, const std::string& earlier, const CaptainCrew& crew, std::int64_t now) {
     CaptainQuestion out;
     std::set<size_t> chosen;
@@ -761,7 +1016,19 @@ CaptainQuestion captain_ask(const CaptainLibrary& library, const std::string& qu
               "\"why\": \"one sentence\", \"kind\": \"build\", \"agent\": \"name\", \"harness\": \"claude\", \"chat\": 0, \"files\": [\"paths it will change\"], \"needs\": []}]}\n"
               "```\n"
               "  kind is \"build\" (changes files) or \"read\" (only reads files and reports: it cannot run commands, so tests and builds belong to a build order). chat is the number of the source of an existing chat to go on in, or 0 for a new one. "
-              "needs lists the numbers (from 1) of earlier orders that must finish first. As few orders as the work needs, five at most. The person launches them, not you: say what you propose.\n\n";
+              "needs lists the numbers (from 1) of earlier orders that must finish first. As few orders as the work needs, five at most. The person launches them, not you: say what you propose.\n"
+              "- Only when the person asks to remember or decide something, to design or draw an interface, or to have something done again and again or on a schedule, propose it with one fenced block named create holding JSON, after the text:\n"
+              "```create\n"
+              "{\"create\": [\n"
+              " {\"what\": \"knowledge\", \"title\": \"the decision or fact in one sentence\", \"reason\": \"why, and what it rules out\", \"type\": \"decision\", \"source\": 0, \"why\": \"one sentence\"},\n"
+              " {\"what\": \"design\", \"title\": \"short title\", \"brief\": \"the complete brief for the designer, who does not see this conversation: what the screen is for, its parts, its states, and the decisions above that bind it\", \"why\": \"one sentence\"},\n"
+              " {\"what\": \"mission\", \"title\": \"short name\", \"schedule\": \"0 9 * * 1-5\", \"if_missed\": \"skip\", \"steps\": [{\"id\": \"read\", \"kind\": \"read\", \"agent\": \"name\", \"task\": \"complete instructions\", \"needs\": []}], \"why\": \"one sentence\"}\n"
+              "]}\n"
+              "```\n"
+              "  Only what was asked for, usually one. knowledge: type is decision, fact, convention or preference; source is the number of the source it comes from, or 0; add \"replaces\" with a record's id when it corrects an accepted one. "
+              "mission: schedule is a five-field cron in local time, empty when it is started by hand; if_missed is \"skip\" or \"run\" (once, when Stellar opens again). A step's kind is \"read\", \"build\" (changes files) or \"approval\" (waits for the person); needs names earlier steps, whose reports it then receives. "
+              "Nobody is there while a scheduled mission runs: prefer steps that read and report, and put an approval before a build unless the person says otherwise. Two build steps never run side by side.\n"
+              "  Work to do once is orders, not a mission. The person approves what you propose; you have made nothing yet.\n\n";
     prompt << "TODAY: ";
     char date[64];
     const std::time_t time = now;
@@ -773,6 +1040,10 @@ CaptainQuestion captain_ask(const CaptainLibrary& library, const std::string& qu
     prompt << "Harnesses: ";
     for (const auto harness : crew.harnesses) prompt << harness_key(harness) << " ";
     prompt << "(new chats use " << harness_key(crew.harness) << ")\n";
+    if (!crew.missions.empty()) {
+        prompt << "\nSAVED MISSIONS\n";
+        for (const auto& mission : crew.missions) prompt << "- " << cut(one_line(mission), 200) << "\n";
+    }
     prompt << "\nEVERY CHAT, NEWEST FIRST\n";
     size_t listed = 0;
     for (const auto& chat : library.chats) {
@@ -798,7 +1069,7 @@ CaptainQuestion captain_ask(const CaptainLibrary& library, const std::string& qu
         if (text.size() > budget) break;
         budget -= text.size();
         out.sources.push_back(record);
-        prompt << "\n[" << out.sources.size() << "] " << captain_kind_label(record.kind) << ", " << captain_when(record.at, now) << ": " << record.title << "\n"
+        prompt << "\n[" << out.sources.size() << "] " << captain_kind_label(record.kind) << ", " << captain_when(record.at, now) << ": " << record.title << (record.kind == CaptainKind::Decision || record.kind == CaptainKind::Knowledge ? (record.target.empty() ? "" : " (id " + record.target + ")") : "") << "\n"
                << (record.summary.empty() || record.kind == CaptainKind::Change ? "" : record.summary + "\n") << text << "\n";
     }
     if (out.sources.empty()) prompt << "(nothing has been recorded yet)\n";
@@ -813,20 +1084,21 @@ CaptainReply captain_reply(const std::string& source, const std::vector<CaptainR
     auto text = source;
     split_reaction(text);
     split_team_note(text);
-    if (const auto block = text.find("```orders"); block != std::string::npos) {
+    for (const std::string name : {"orders", "create"}) {
+        const auto block = text.find("```" + name);
+        if (block == std::string::npos) continue;
         const auto start = text.find('\n', block);
         const auto end = start == std::string::npos ? std::string::npos : text.find("\n```", start);
-        if (end != std::string::npos) reply.plan = proposed_plan(text.substr(start, end - start), sources, crew);
-        const auto rest = end == std::string::npos ? std::string() : text.substr(std::min(text.size(), end + 4));
-        text = text.substr(0, block) + rest;
-    } else {
-        // The first characters of the block, while it streams in.
-        for (const char* start : {"```order", "```orde", "```ord", "```or", "```o", "```", "``", "`"}) {
-            const std::string ending = start;
-            if (text.size() >= ending.size() && text.compare(text.size() - ending.size(), ending.size(), ending) == 0 &&
-                (text.size() == ending.size() || text[text.size() - ending.size() - 1] == '\n')) { text.resize(text.size() - ending.size()); break; }
+        if (end != std::string::npos) {
+            const auto body = text.substr(start, end - start);
+            if (name == "orders") reply.plan = proposed_plan(body, sources, crew);
+            else reply.creations = proposed_creations(body, sources, crew);
         }
+        text = text.substr(0, block) + (end == std::string::npos ? std::string() : text.substr(std::min(text.size(), end + 4)));
     }
+    // The first characters of a block, while it streams in.
+    const auto line = text.rfind('\n') == std::string::npos ? 0 : text.rfind('\n') + 1;
+    if (const auto last = text.substr(line); !last.empty() && (std::string("```orders").rfind(last, 0) == 0 || std::string("```create").rfind(last, 0) == 0)) text.resize(line);
     text = trimmed(text);
     std::map<size_t, size_t> numbers;
     const auto cited = [&](const std::string& part) {

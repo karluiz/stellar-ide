@@ -256,6 +256,10 @@ bool App::captain_action(Rid sender, const std::string& name) {
         if (captain_view_ == CaptainView::Answer && captain_turn_ < captain_turns_.size()) {
             const auto count = captain_turns_[captain_turn_].reply.plan.orders.size();
             if (count > 0 && captain_turns_[captain_turn_].finished) encore_pending_.push_back([this, count] { launch_captain_plan(count); });
+            // One thing proposed, and nothing else: the same keys say yes to it.
+            const auto& creations = captain_turns_[captain_turn_].reply.creations;
+            if (count == 0 && creations.size() == 1 && creations[0].state == "proposed" && captain_turns_[captain_turn_].finished)
+                encore_pending_.push_back([this, turn = captain_turn_] { make_captain_creation(turn, 0); });
         }
         return true;
     }
@@ -458,6 +462,7 @@ void App::render_captain_foot() {
     if (captain_view_ == CaptainView::Log) key("←→", "another week");
     key("Enter", captain_view_ == CaptainView::Find ? "open" : "open it");
     if (captain_view_ == CaptainView::Answer && captain_turn_ < captain_turns_.size() && !captain_turns_[captain_turn_].reply.plan.orders.empty()) key("Ctrl+Enter", "launch the orders");
+    else if (captain_view_ == CaptainView::Answer && captain_turn_ < captain_turns_.size() && captain_turns_[captain_turn_].reply.creations.size() == 1 && captain_turns_[captain_turn_].reply.creations[0].state == "proposed") key("Ctrl+Enter", "make it");
     const auto space = Rwidget_add_child(foot, Rwidget_create(R_WIDGET_SPACER));
     Rslot_set_fill(space, 1.0f);
     std::string note = "Changes nothing until you approve";
@@ -778,7 +783,7 @@ void App::render_captain_answer(Rid body) {
             Rwidget_scroll_into_view(id("settings.captain"));
         }));
     }
-    if (!working && turn.error.empty() && turn.reply.plan.orders.empty()) {
+    if (!working && turn.error.empty() && turn.reply.plan.orders.empty() && turn.reply.creations.empty()) {
         const auto row = box(left, false, 8.0f);
         const auto find = [&](CaptainKind kind) {
             return std::find_if(turn.reply.sources.begin(), turn.reply.sources.end(), [&](const auto& source) { return source.kind == kind; });
@@ -818,7 +823,221 @@ void App::render_captain_answer(Rid body) {
             Rlabel_set_ellipsis(label(words, one_line(source.summary), "muted", 12.0f), R_TRUE);
         }
     }
+    if (!turn.reply.creations.empty()) render_captain_creations(body, captain_turn_);
     if (!turn.reply.plan.orders.empty()) render_captain_orders(body, turn.reply.plan, false);
+}
+
+// What the Captain proposes to make with Stellar itself. Each card says all that would come to be,
+// can be changed in place, and makes it only when its button is pressed.
+void App::render_captain_creations(Rid body, size_t turn) {
+    auto& creations = captain_turns_[turn].reply.creations;
+    const auto list = box(body, true, 8.0f);
+    const auto now = wall_now();
+    bool first = true;
+    for (size_t i = 0; i < creations.size(); ++i) {
+        auto& creation = creations[i];
+        const auto frame = Rwidget_add_child(list, Rwidget_create(R_WIDGET_BORDER));
+        Rwidget_set_class(frame, "section-header");
+        Rborder_set_padding(frame, 16, 14, 14, 14);
+        Rborder_set_corner_radius(frame, 12.0f, 12.0f, 12.0f, 12.0f);
+        raise_card(frame);
+        const auto stack = box(frame, true, 10.0f);
+        const auto row = box(stack, false, 14.0f);
+        const bool knowledge = creation.kind == CaptainCreation::Kind::Knowledge, design = creation.kind == CaptainCreation::Kind::Design;
+        const auto sign = Rwidget_add_child(row, Rwidget_create(R_WIDGET_IMAGE));
+        Rimage_set_texture(sign, icon_texture(knowledge ? "nav-knowledge" : design ? "nav-canvas" : "nav-workflows"));
+        Rimage_set_tint_text(sign, R_TRUE);
+        Rwidget_set_size(sign, 18.0f, 18.0f);
+        Rslot_set_valign(sign, R_VALIGN_TOP);
+        Rslot_set_padding(sign, 0, 2, 0, 0);
+        const auto words = box(row, true, 4.0f);
+        Rslot_set_fill(words, 1.0f);
+        const auto accepted = workspace_.knowledge().entities();
+        const auto replaced = std::find_if(accepted.begin(), accepted.end(), [&](const auto& one) { return knowledge && one.id == creation.fact.id; });
+        const bool made = creation.state == "made";
+        std::string what = design ? "Tesseract design" : knowledge ? "Knowledge · " + creation.fact.entity_type : creation.mission.recurrence.enabled ? "Scheduled mission" : "Mission";
+        if (made) what += knowledge ? " · kept" : design ? " · started" : " · saved";
+        label(words, what, "muted", 12.0f);
+        label(words, creation.title, nullptr, 16.0f, true);
+        if (knowledge) {
+            if (const auto reason = creation.fact.properties.find("rationale"); reason != creation.fact.properties.end()) label(words, cut(reason->second, 600), "muted", 13.0f, true);
+            if (!made) {
+                if (replaced != accepted.end()) label(words, "Replaces “" + cut(replaced->name, 120) + "”", nullptr, 13.0f, true);
+                label(words, "Agents read it in the runs it has to do with, and you find it under Knowledge.", "muted", 12.0f, true);
+            }
+        } else if (design) {
+            label(words, cut(creation.brief, 420), "muted", 13.0f, true);
+            if (!made) label(words, tesseract_.empty() ? "Opens Tesseract in a chat of its own and starts drawing." : "Opens Tesseract in a chat of its own and adds to the document that is there.", "muted", 12.0f, true);
+        } else {
+            const auto& mission = creation.mission;
+            if (mission.recurrence.enabled && creation.error.empty()) {
+                auto when = captain_schedule_words(mission.recurrence);
+                try {
+                    const auto next = endurance_next_cron(mission.recurrence.expression, now, mission.recurrence.timezone);
+                    const std::time_t time = next;
+                    std::tm local{};
+                    localtime_r(&time, &local);
+                    char day[32];
+                    std::strftime(day, sizeof day, "%A %d %b, %H:%M", &local);
+                    when += std::string(" · first on ") + day;
+                } catch (const std::exception&) {
+                }
+                label(words, when, nullptr, 14.0f, true);
+            }
+            for (size_t step = 0; step < mission.steps.size() && step < 8; ++step) {
+                const auto& one = mission.steps[step];
+                const auto line = box(words, false, 8.0f);
+                const auto name = label(line, std::to_string(step + 1) + "  " + one.id, nullptr, 13.0f);
+                Rwidget_set_size(name, 150.0f, -1.0f);
+                Rlabel_set_ellipsis(name, R_TRUE);
+                const auto who = label(line, one.type == "approval" ? "Waits for you" : one.agent + (one.mode == "build" ? ", changes files" : ", reads only"), "muted", 13.0f);
+                Rwidget_set_size(who, 230.0f, -1.0f);
+                Rlabel_set_ellipsis(who, R_TRUE);
+                const auto does = label(line, one_line(one.prompt), "muted", 13.0f);
+                Rlabel_set_ellipsis(does, R_TRUE);
+                Rslot_set_fill(does, 1.0f);
+            }
+            if (!made && creation.error.empty()) {
+                std::string effects = captain_mission_effects(mission);
+                if (mission.recurrence.enabled) {
+                    const int runs = captain_runs_a_month(mission.recurrence, now);
+                    effects += " About " + std::to_string(runs) + (runs == 1 ? " run" : " runs") + " a month with " + harness_label(harness_from_key(mission.default_harness, harness_)) +
+                        ", while Stellar is open on this workspace; a run missed while it is closed " + (mission.recurrence.missed_runs == "run_once" ? "starts when it opens again." : "is skipped.");
+                }
+                label(words, effects, "muted", 12.0f, true);
+            }
+        }
+        if (!creation.error.empty()) {
+            const auto wrong = label(words, "Cannot be made yet: " + cut(creation.error, 240), nullptr, 13.0f, true);
+            float c[4];
+            Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_DANGER, &c[0], &c[1], &c[2], &c[3]);
+            Rlabel_set_color(wrong, c[0], c[1], c[2], c[3]);
+        }
+        const auto tools = box(stack, false, 8.0f);
+        Rslot_set_padding(tools, 32, 0, 0, 0);
+        if (made) {
+            const auto open = Rwidget_add_child(tools, captain_button(knowledge ? "Open in Knowledge" : design ? "Open Tesseract" : "Open the mission", controls::Button::Secondary, [this, creation] { open_captain_creation(creation); }));
+            captain_rows_.push_back({open, [this, creation] { open_captain_creation(creation); }, false});
+            continue;
+        }
+        const auto act = [this, turn, i] { make_captain_creation(turn, i); };
+        const auto make = Rwidget_add_child(tools, captain_button(knowledge ? (replaced != accepted.end() ? "Replace it" : "Keep it") : design ? "Start the design" : creation.mission.recurrence.enabled ? "Save and schedule" : "Save the mission",
+            first ? controls::Button::Primary : controls::Button::Secondary, act));
+        Rwidget_set_enabled(make, creation.error.empty());
+        if (creation.error.empty()) captain_rows_.push_back({make, act, false});
+        first = false;
+        const auto key = "create:" + std::to_string(i);
+        const bool editing = std::find(captain_editing_.begin(), captain_editing_.end(), key) != captain_editing_.end();
+        Rwidget_add_child(tools, captain_button(editing ? "Done" : "Edit", controls::Button::Flat, [this, key, editing] {
+            if (editing) captain_editing_.erase(std::remove(captain_editing_.begin(), captain_editing_.end(), key), captain_editing_.end());
+            else captain_editing_.push_back(key);
+            render_captain();
+        }, knowledge ? "The first line is the record, the rest its reason" : design ? "Change what Tesseract is asked for" : "Change the mission as YAML"));
+        Rwidget_add_child(tools, captain_button("Drop", controls::Button::Flat, [this, turn, i] {
+            if (turn >= captain_turns_.size() || i >= captain_turns_[turn].reply.creations.size()) return;
+            auto& all = captain_turns_[turn].reply.creations;
+            all.erase(all.begin() + static_cast<std::ptrdiff_t>(i));
+            captain_editing_.clear();
+            render_captain();
+        }, "Leave this out"));
+        if (!editing) continue;
+        const auto editor = Rwidget_add_child(stack, Rwidget_create(R_WIDGET_TEXT_EDITOR));
+        Rtext_editor_set_line_numbers(editor, R_FALSE);
+        Rtext_editor_set_word_wrap(editor, R_TRUE);
+        Rwidget_set_size(editor, -1.0f, knowledge ? 110.0f : 220.0f);
+        Rwidget_set_accessible_name(editor, ("Edit " + creation.title).c_str());
+        Rtext_editor_set_text(editor, captain_creation_text(creation).c_str());
+        Rwidget_set_user_handle(editor, reinterpret_cast<void*>(static_cast<std::uintptr_t>(turn << 8 | i)));
+        Rtext_editor_set_changed_callback(editor, [](Rid sender, void* user) {
+            auto& app = *static_cast<App*>(user);
+            const auto at = reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(sender));
+            if ((at >> 8) >= app.captain_turns_.size()) return;
+            auto& all = app.captain_turns_[at >> 8].reply.creations;
+            if ((at & 0xff) < all.size()) captain_edit_creation(all[at & 0xff], Rtext_editor_get_text(sender));
+        }, this);
+    }
+}
+
+void App::make_captain_creation(size_t turn, size_t index) {
+    if (turn >= captain_turns_.size() || index >= captain_turns_[turn].reply.creations.size()) return;
+    auto& creation = captain_turns_[turn].reply.creations[index];
+    if (creation.state == "made" || !creation.error.empty()) return render_captain();
+    try {
+        if (creation.kind == CaptainCreation::Kind::Knowledge) {
+            auto& graph = workspace_.knowledge();
+            const auto before = graph.revision();
+            captain_keep(graph, creation.fact);
+            // A review waiting was written against the knowledge before this record. It still holds,
+            // unless it is about the very same one.
+            if (proposal_ && proposal_->graph_revision == before &&
+                std::none_of(proposal_->graph.begin(), proposal_->graph.end(), [&](const auto& operation) { return operation.id == creation.fact.id; })) {
+                proposal_->graph_revision = graph.revision();
+            }
+            creation.made = creation.fact.id;
+            refresh_knowledge();
+            set_status("Kept in Knowledge · " + cut(creation.title, 70));
+        } else if (creation.kind == CaptainCreation::Kind::Mission) {
+            if (endurance_yaml_pending_ && !validate_endurance_yaml(true)) throw std::runtime_error("The mission open in Missions has an error in its YAML. Fix it first.");
+            const auto path = captain_save_mission(endurance_store_, creation.mission);
+            creation.mission.path = path;
+            creation.made = path.string();
+            auto saved = endurance_store_.load_workflows();
+            const auto at = std::find_if(saved.begin(), saved.end(), [&](const auto& one) { return one.path == path; });
+            refresh_endurance_workflows(at == saved.end() ? -1 : static_cast<int>(at - saved.begin()));
+            endurance_.update_schedule(creation.mission);
+            set_status(creation.mission.recurrence.enabled ? "Mission scheduled · " + captain_schedule_words(creation.mission.recurrence) : "Mission saved · start it from Missions");
+        } else {
+            const auto brief = creation.brief;
+            creation.state = "made";
+            if (!start_captain_design(brief)) {
+                creation.state = "proposed";
+                captain_dirty_ = true;
+            }
+            return;
+        }
+        creation.state = "made";
+        captain_editing_.clear();
+        read_captain_library();   // what was just made can be found at once
+    } catch (const std::exception& error) {
+        creation.error = one_line(error.what());
+    }
+    render_captain();
+}
+
+// A design is a Tesseract run in a chat of its own; the chat on screen keeps its place.
+bool App::start_captain_design(const std::string& brief) {
+    if (!active_mission_id_.empty()) {
+        set_status("Return from the isolated task first · designs belong to the workspace");
+        return false;
+    }
+    const auto composer = id("tesseract.composer");
+    const std::string draft = Rtext_editor_get_text(composer);
+    close_captain();
+    if (encore_.on) leave_encore();
+    const auto before = current_thread_id_;
+    new_thread();
+    if (!before.empty() && current_thread_id_ == before) return false;
+    change_run_mode(static_cast<int>(RunMode::Build));   // Tesseract draws in Build
+    start_tesseract_with_prompt(brief);
+    const bool started = lead_process_->running();
+    if (started && !draft.empty()) Rtext_editor_set_text(composer, draft.c_str());
+    return started;
+}
+
+void App::open_captain_creation(const CaptainCreation& creation) {
+    if (creation.kind == CaptainCreation::Kind::Knowledge) {
+        CaptainRecord record;
+        record.kind = CaptainKind::Knowledge;
+        record.workspace = workspace_.root();
+        record.target = creation.fact.id;
+        return open_captain_record(record);
+    }
+    close_captain();
+    if (creation.kind == CaptainCreation::Kind::Design) return open_tesseract();
+    open_endurance();
+    const auto at = std::find_if(endurance_workflows_.begin(), endurance_workflows_.end(), [&](const auto& one) { return one.path == creation.mission.path; });
+    if (at != endurance_workflows_.end()) select_endurance_workflow(static_cast<int>(at - endurance_workflows_.begin()));
+    else set_status("That mission is no longer there");
 }
 
 // The orders: proposed, each can be read, changed or dropped; launched, each says how it stands.
@@ -1051,6 +1270,8 @@ CaptainCrew App::captain_crew() const {
     for (const auto& agent : agents_) if (agent.name != "wiki-curator") crew.agents.emplace_back(agent.name, agent.description);
     for (const auto harness : {Harness::ClaudeCode, Harness::KimiCode, Harness::Copilot}) if (installed(harness)) crew.harnesses.push_back(harness);
     crew.harness = harness_;
+    for (const auto& mission : endurance_workflows_) crew.missions.push_back(mission.name + (mission.recurrence.enabled ? ": " + captain_schedule_words(mission.recurrence) : ": started by hand"));
+    for (const auto& entity : workspace_.knowledge().entities()) crew.facts.push_back(entity.id);
     return crew;
 }
 
@@ -1145,7 +1366,7 @@ void App::update_captain_stream() {
     if (captain_turns_.empty()) return;
     auto& turn = captain_turns_.back();
     turn.reply = captain_reply(turn.text, turn.sources, captain_crew());
-    if (turn.finished && turn.error.empty() && turn.reply.headline.empty() && turn.reply.plan.orders.empty()) turn.error = "It ended without an answer.";
+    if (turn.finished && turn.error.empty() && turn.reply.headline.empty() && turn.reply.plan.orders.empty() && turn.reply.creations.empty()) turn.error = "It ended without an answer.";
     if (!captain_open() || captain_view_ != CaptainView::Answer || captain_turn_ + 1 != captain_turns_.size()) return;
     if (turn.finished) { captain_dirty_ = true; return; }
     if (!Rwidget_is_valid(captain_head_)) return;
@@ -1153,7 +1374,7 @@ void App::update_captain_stream() {
     Rlabel_set_text(captain_text_, turn.reply.body.c_str());
     Rwidget_set_visibility(captain_head_, turn.reply.headline.empty() ? R_COLLAPSED : R_VISIBLE);
     Rwidget_set_visibility(captain_text_, turn.reply.body.empty() ? R_COLLAPSED : R_VISIBLE);
-    if (Rwidget_is_valid(captain_doing_)) Rlabel_set_text(captain_doing_, turn.text.empty() ? turn.doing.c_str() : turn.text.find("```orders") != std::string::npos ? "Writing the orders…" : "Answering…");
+    if (Rwidget_is_valid(captain_doing_)) Rlabel_set_text(captain_doing_, turn.text.empty() ? turn.doing.c_str() : turn.text.find("```orders") != std::string::npos ? "Writing the orders…" : turn.text.find("```create") != std::string::npos ? "Writing the proposal…" : "Answering…");
 }
 
 // ---- Going where a source is --------------------------------------------------------------------
