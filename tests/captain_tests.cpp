@@ -113,6 +113,8 @@ void reply_tests() {
     expect(reply.headline == "The cause is found.", "the headline keeps its citation");
     expect(reply.sources.size() == 3 && reply.sources[0].title == "c" && reply.sources[1].title == "a", "sources are not numbered as they are cited");
     expect(reply.body == "It was rounding[¹](captain:1), you chose the total[²](captain:2)\u00A0[³](captain:3). Not `list[1]`, nor this.", "citations were not turned into links");
+    reply = captain_reply("Fine.\n\nBoth.[1][2] More.", sources, crew);
+    expect(reply.body == "Both.[¹](captain:1)\u00A0[²](captain:2) More.", "two citations in a row read as one number");
     reply = captain_reply("Fine.\n\nText.\n\n```ord", sources, crew);
     expect(reply.body == "Text.", "the start of a block showed while it streamed");
     const std::string orders = "Two orders.\n\nThe second waits.\n\n```orders\n{\"done\":\"tests pass\",\"orders\":["

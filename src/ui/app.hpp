@@ -1333,7 +1333,7 @@ private:
     CaptainLibrary captain_library_;
     std::future<CaptainLibrary> captain_reading_;
     bool captain_read_once_ = false, captain_dirty_ = false;
-    CaptainView captain_view_ = CaptainView::Brief;
+    CaptainView captain_view_ = CaptainView::Brief, captain_under_ = CaptainView::Brief;   // under: shown again when a search is cleared
     std::vector<CaptainTurn> captain_turns_;
     size_t captain_turn_ = 0;                  // the one shown
     std::unique_ptr<HostedRun> captain_process_;

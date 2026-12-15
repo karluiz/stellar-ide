@@ -331,11 +331,10 @@ void App::captain_changed() {
     const bool blank = text.find_first_not_of(" \t") == std::string::npos;
     if (blank) {
         // An empty field under an answer is room for the next question, not a way out of it.
-        if (captain_view_ == CaptainView::Find) captain_view_ = CaptainView::Brief;
-        else return;
-    } else if (captain_view_ == CaptainView::Answer && captain_turn_ < captain_turns_.size() && text == captain_turns_[captain_turn_].question) {
-        return;
+        if (captain_view_ != CaptainView::Find) return;
+        captain_view_ = captain_under_;   // what was there before the words were typed
     } else {
+        if (captain_view_ != CaptainView::Find) captain_under_ = captain_view_;
         captain_view_ = CaptainView::Find;
     }
     captain_selected_ = -1;
@@ -344,12 +343,11 @@ void App::captain_changed() {
 
 void App::captain_go(CaptainView view) {
     captain_view_ = view;
-    if (view == CaptainView::Answer && captain_turn_ < captain_turns_.size()) Rtext_input_set_text(id("captain.ask"), captain_turns_[captain_turn_].question.c_str());
-    else if (view != CaptainView::Find) Rtext_input_set_text(id("captain.ask"), "");
+    // What was asked moves over its answer; the field is free for the next question.
+    if (view != CaptainView::Find) Rtext_input_set_text(id("captain.ask"), "");
     Rscroll_box_set_offset(id("captain.scroll"), 0.0f, 0.0f);
     render_captain();
     Rwidget_focus(id("captain.ask"));
-    Rtext_input_select_all(id("captain.ask"));
 }
 
 // ---- Building blocks ----------------------------------------------------------------------------
@@ -424,6 +422,7 @@ void App::render_captain() {
     captain_dirty_ = false;
     if (!captain_open()) return;
     Rwidget_set_visibility(id("captain.placeholder"), *Rtext_input_get_text(id("captain.ask")) ? R_COLLAPSED : R_VISIBLE);
+    Rlabel_set_text(id("captain.placeholder"), captain_view_ == CaptainView::Answer ? "Ask a follow-up, or look for anything" : "Ask the Captain, or look for anything");
     const auto body = id("captain.body");
     Rwidget_clear_children(body);
     captain_callbacks_.clear();
@@ -744,6 +743,8 @@ void App::render_captain_answer(Rid body) {
     const auto columns = box(body, false, 28.0f);
     const auto left = box(columns, true, 14.0f);
     Rslot_set_fill(left, 1.0f);
+    const auto asked = label(left, turn.question, "muted", 14.0f, true);
+    Rlabel_set_selectable(asked, R_TRUE);
     captain_head_ = label(left, turn.reply.headline, "title display", 22.0f, true);
     Rlabel_set_font(captain_head_, display_font());
     captain_text_ = label(left, turn.reply.body, nullptr, 0.0f, true);

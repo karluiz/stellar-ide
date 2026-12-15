@@ -870,6 +870,9 @@ CaptainReply captain_reply(const std::string& source, const std::vector<CaptainR
             if (links.empty()) { while (!out.empty() && out.back() == ' ') out.pop_back(); }
             else {
                 while (!out.empty() && out.back() == ' ') out.pop_back();
+                // Right after another citation ("[1][2]"): apart, or they read as twelve.
+                const auto before = out.rfind("](captain:");
+                if (before != std::string::npos && out.find(')', before) + 1 == out.size()) out += "\u00A0";
                 out += links;
             }
             i = at;
