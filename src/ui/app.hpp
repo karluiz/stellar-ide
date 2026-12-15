@@ -732,6 +732,9 @@ private:
     bool vector_recall_ = true;
     // Mission chatter: the live line under a working run (src/chatter.hpp). Off shows "Working".
     bool mission_chatter_ = true;
+    bool rendering_thread_ = false;  // render_thread_messages: cards fade in, they do not rise
+    bool reduce_motion_ = false;  // Settings' Reduce motion; the system's setting applies as well
+    void apply_motion();
     Chatter chatter_;
     Rid chatter_row_ = R_INVALID_ID;
     Rid chatter_glyph_ = R_INVALID_ID;

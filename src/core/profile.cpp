@@ -83,6 +83,7 @@ void WorkspaceProfileStore::load() {
     data.watch_checks = root.value("watch_checks", data.watch_checks);
     data.opening_sound = root.value("opening_sound", data.opening_sound);
     data.mission_chatter = root.value("mission_chatter", data.mission_chatter);
+    data.reduce_motion = root.value("reduce_motion", data.reduce_motion);
     data.interface_font = root.value("interface_font", data.interface_font);
     data.code_font = root.value("code_font", data.code_font);
     if (root.contains("shortcuts")) {
@@ -105,7 +106,7 @@ void WorkspaceProfileStore::save() const {
         {"kimi_model", data.kimi_model}, {"kimi_effort", data.kimi_effort}, {"copilot_model", data.copilot_model},
         {"left_sidebar", data.left_sidebar}, {"right_sidebar", data.right_sidebar},
         {"vector_recall", data.vector_recall}, {"watch_checks", data.watch_checks},
-        {"opening_sound", data.opening_sound}, {"mission_chatter", data.mission_chatter}, {"interface_font", data.interface_font}, {"code_font", data.code_font}, {"shortcuts", shortcuts}
+        {"opening_sound", data.opening_sound}, {"mission_chatter", data.mission_chatter}, {"reduce_motion", data.reduce_motion}, {"interface_font", data.interface_font}, {"code_font", data.code_font}, {"shortcuts", shortcuts}
     };
     write_text(path_, root.dump(2) + "\n");
 }

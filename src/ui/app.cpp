@@ -487,7 +487,7 @@ bool App::create() {
         "files.column.toggle", "agents.column.toggle", "tesseract.prompt.hide", "tesseract.prompt.show", "nav.chat", "nav.canvas", "nav.workflows", "nav.compare", "nav.files", "nav.agents", "nav.review", "review.start_build", "nav.knowledge", "nav.worktrees", "nav.settings", "activity.open", "alerts.view", "context.close",
         "compare.start", "compare.stop", "compare.discard", "compare.history", "compare.a.keep", "compare.b.keep", "compare.a.review", "compare.b.review", "compare.git.init",
         "mission.create", "mission.review", "mission.apply", "mission.apply_hunk", "mission.discard", "mission.return", "mission.enter", "mission.review.active", "mission.open", "mission.git.init",
-        "settings.toggle", "settings.close", "settings.harness.changed", "settings.vector", "settings.chatter", "settings.font", "activity.live", "compare.new", "compare.a.show.answer", "compare.a.show.diff", "compare.b.show.answer", "compare.b.show.diff", "appearance.toggle",
+        "settings.toggle", "settings.close", "settings.harness.changed", "settings.vector", "settings.chatter", "settings.motion", "settings.font", "activity.live", "compare.new", "compare.a.show.answer", "compare.a.show.diff", "compare.b.show.answer", "compare.b.show.diff", "appearance.toggle",
         "settings.interface.decrease", "settings.interface.reset", "settings.interface.increase",
         "settings.editor.decrease", "settings.editor.reset", "settings.editor.increase",
         "alerts.open", "alerts.clear",
@@ -558,6 +558,11 @@ bool App::create() {
         return R_TRUE;
     }, this);
     Rwidget_set_focusable(splash, R_TRUE);
+    // Pages cross-fade as the sidebar switches them (still under reduced motion).
+    for (const char* switcher : {"center.tabs", "more.tabs"}) {
+        const auto pages = id(switcher);
+        for (int i = 0; i < Rwidget_get_child_count(pages); ++i) Rwidget_set_transition(Rwidget_get_child(pages, i), R_TRANSITION_FADE, 0.0f);
+    }
     // A status note that leads somewhere opens it on a click.
     Rwidget_set_event_callback(id("status"), [](Rid label, const REvent* event, void* user) -> int {
         auto& app = *static_cast<App*>(user);
@@ -3726,6 +3731,13 @@ void App::change_fonts() {
     set_status("Fonts · " + interface_font_ + " for the interface, " + code_font_ + " for code");
 }
 
+// Reduced motion is the system's setting or Settings' own switch: either keeps everything still.
+void App::apply_motion() {
+    RAccessibilitySettings system;
+    Raccessibility_get_system_settings(&system);
+    Raccessibility_set_reduce_motion(system.reduce_motion || reduce_motion_ ? R_TRUE : R_FALSE);
+}
+
 void App::toggle_mission_chatter() {
     mission_chatter_ = Rcheckbox_is_checked(id("settings.chatter"));
     save_profile();
@@ -3765,6 +3777,7 @@ void App::load_profile() {
     watch_checks_ = profile.watch_checks;
     opening_sound_ = profile.opening_sound;
     mission_chatter_ = profile.mission_chatter;
+    reduce_motion_ = profile.reduce_motion;
     interface_font_ = profile.interface_font;
     code_font_ = profile.code_font;
 }
@@ -3791,6 +3804,8 @@ void App::apply_profile() {
     refresh_model_controls();
     Rcheckbox_set_checked(id("settings.vector"), vector_recall_);
     Rcheckbox_set_checked(id("settings.chatter"), mission_chatter_);
+    Rcheckbox_set_checked(id("settings.motion"), reduce_motion_);
+    apply_motion();
     for (int i = 0; i < static_cast<int>(std::size(kInterfaceFonts)); ++i) if (interface_font_ == kInterfaceFonts[i].name) Rcombo_box_set_selected(id("settings.font.ui"), i);
     for (int i = 0; i < static_cast<int>(std::size(kCodeFonts)); ++i) if (code_font_ == kCodeFonts[i].name) Rcombo_box_set_selected(id("settings.font.code"), i);
     select_watch_checks(watch_checks_);
@@ -3821,6 +3836,7 @@ void App::save_profile() {
     profile.right_sidebar = right_sidebar_visible_;
     profile.vector_recall = vector_recall_;
     profile.mission_chatter = mission_chatter_;
+    profile.reduce_motion = reduce_motion_;
     profile.interface_font = interface_font_;
     profile.code_font = code_font_;
     profile.watch_checks = watch_checks_;
@@ -4281,7 +4297,8 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
             Rwidget_set_class(caption, "muted");
         }
     }
-    Rwidget_set_transition(card, R_TRANSITION_FADE, 0.0f);
+    // A chat being opened fades in whole; an answer arriving now rises into place.
+    Rwidget_set_transition(card, !user && !rendering_thread_ ? R_TRANSITION_FLY_UP : R_TRANSITION_FADE, 0.0f);
     Rwidget_add_child(id("transcript"), card);
     if (user && index != static_cast<size_t>(-1)) {
         add_user_message_footer(index);
@@ -5202,6 +5219,8 @@ void App::restore_thread_run_close(const ThreadRunClose& close, size_t index) {
 
 // Draws a chat's saved messages; each run's close entry becomes its turn, the last one live.
 void App::render_thread_messages(const ConversationThread* thread) {
+    rendering_thread_ = true;
+    struct Done { bool& flag; ~Done() { flag = false; } } done{rendering_thread_};
     size_t last_close = static_cast<size_t>(-1);
     for (size_t i = 0; i < thread_messages_.size(); ++i) if (thread_messages_[i].has_close) last_close = i;
     for (size_t i = 0; i < thread_messages_.size(); ++i) {
@@ -10942,6 +10961,12 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "settings.harness.changed") app.change_harness(Rcombo_box_get_selected(sender));
     else if (name == "settings.vector") app.toggle_vector_recall();
     else if (name == "settings.chatter") app.toggle_mission_chatter();
+    else if (name == "settings.motion") {
+        app.reduce_motion_ = Rcheckbox_is_checked(app.id("settings.motion"));
+        app.apply_motion();
+        app.save_profile();
+        app.set_status(app.reduce_motion_ ? "Reduce motion on · nothing moves by itself" : "Reduce motion off · your system's setting still applies");
+    }
     else if (name == "settings.font") app.change_fonts();
     else if (name == "activity.live") app.show_context(0);
     else if (name == "settings.interface.decrease") app.zoom_interface(-0.1f);
