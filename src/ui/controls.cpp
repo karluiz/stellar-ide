@@ -189,23 +189,25 @@ void folder_tab(RPainter* painter, float left, float right, float top, float bot
     tab_foot(painter, right, bottom, radius, 1.0f, colour);
 }
 
-void folder_tab_edge(RPainter* painter, float l, float r, float top, float bottom, float radius, float thickness, const float* c) {
+void folder_tab_edge(RPainter* painter, float l, float r, float top, float bottom, float radius, float thickness, const float* c,
+                     bool left_foot, bool right_foot) {
     constexpr float kArc = 0.5523f;  // a quarter circle as a cubic
     const float R = radius, k = kArc * radius, t = thickness;
     const auto curve = [&](float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3) {
         Rdraw_curve(painter, x0, y0, x1, y1, x2, y2, x3, y3, t, c[0], c[1], c[2], c[3]);
     };
     const auto line = [&](float x0, float y0, float x1, float y1) { Rdraw_line(painter, x0, y0, x1, y1, t, c[0], c[1], c[2], c[3]); };
-    curve(l - R, bottom, l - R + k, bottom, l, bottom - R + k, l, bottom - R);
-    line(l, bottom - R, l, top + R);
+    if (left_foot) curve(l - R, bottom, l - R + k, bottom, l, bottom - R + k, l, bottom - R);
+    line(l, left_foot ? bottom - R : bottom + 0.5f, l, top + R);
     curve(l, top + R, l, top + R - k, l + R - k, top, l + R, top);
     line(l + R, top, r - R, top);
     curve(r - R, top, r - R + k, top, r, top + R - k, r, top + R);
-    line(r, top + R, r, bottom - R);
-    curve(r, bottom - R, r, bottom - R + k, r + R - k, bottom, r + R, bottom);
+    line(r, top + R, r, right_foot ? bottom - R : bottom + 0.5f);
+    if (right_foot) curve(r, bottom - R, r, bottom - R + k, r + R - k, bottom, r + R, bottom);
 }
 
-void strip_around_tab(RPainter* painter, float width, float height, float l, float r, float top, float R, float corner, const float* c) {
+void strip_around_tab(RPainter* painter, float width, float height, float l, float r, float top, float R, float corner, const float* c,
+                      bool left_foot, bool right_foot) {
     const auto band = [&](float x, float y, float w, float h) {
         if (w <= 0.0f || h <= 0.0f) return;
         Rdraw_push_clip_rect(painter, x, y, w, h);
@@ -214,20 +216,25 @@ void strip_around_tab(RPainter* painter, float width, float height, float l, flo
     };
     constexpr float kOverlap = 1.0f;
     band(0.0f, 0.0f, width, top + kOverlap);                                   // above the tab
-    band(0.0f, top, l - R + kOverlap, height - top);                           // to its left
-    band(r + R - kOverlap, top, width - (r + R) + kOverlap, height - top);     // to its right
+    const float left_end = left_foot ? l - R : l, right_start = right_foot ? r + R : r;
+    band(0.0f, top, left_end + kOverlap, height - top);                                  // to its left
+    band(right_start - kOverlap, top, width - right_start + kOverlap, height - top);      // to its right
     // Beside the tab and around its rounded top: a ring whose inner edge is the tab's outline.
     Rdraw_push_clip_rect(painter, l - R, top, r - l + 2.0f * R, height - R - top + kOverlap);
     // Thick enough that its outer curve clears the clip: the inner one, radius R, is the tab's.
     Rdraw_rect_outline(painter, l - 2.0f * R, top - 2.0f * R, r - l + 4.0f * R, height + 4.0f * R, 3.0f * R, 2.0f * R, c[0], c[1], c[2], c[3]);
     Rdraw_pop_clip_rect(painter);
     // Under the curve of each foot: a quarter of a disc.
-    Rdraw_push_clip_rect(painter, l - R, height - R, R, R);
-    Rdraw_circle(painter, l - R, height - R, R, c[0], c[1], c[2], c[3]);
-    Rdraw_pop_clip_rect(painter);
-    Rdraw_push_clip_rect(painter, r, height - R, R, R);
-    Rdraw_circle(painter, r + R, height - R, R, c[0], c[1], c[2], c[3]);
-    Rdraw_pop_clip_rect(painter);
+    if (left_foot) {
+        Rdraw_push_clip_rect(painter, l - R, height - R, R, R);
+        Rdraw_circle(painter, l - R, height - R, R, c[0], c[1], c[2], c[3]);
+        Rdraw_pop_clip_rect(painter);
+    }
+    if (right_foot) {
+        Rdraw_push_clip_rect(painter, r, height - R, R, R);
+        Rdraw_circle(painter, r + R, height - R, R, c[0], c[1], c[2], c[3]);
+        Rdraw_pop_clip_rect(painter);
+    }
 }
 
 } // namespace stellar::controls

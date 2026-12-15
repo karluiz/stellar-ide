@@ -1975,36 +1975,27 @@ void App::paint_workspace_glue(Rid widget, RPainter* painter, float width, float
         Rdraw_line(painter, 0.0f, height - 0.5f, (0.0f) + width, height - 0.5f, 1.0f, line[0], line[1], line[2], line[3]);
         return;
     }
-    // Whole units, so the hole's straight sides meet the pieces around it without a seam.
-    const float l = std::round(glue.left.value), r = std::max(std::round(glue.right.value), l + 2.0f * kRadius);
-    controls::strip_around_tab(painter, width, height, l, r, kTop, kRadius, 0.0f, fill);
+    // Whole units, so the hole's straight sides meet the pieces around it without a seam; a side
+    // near the divider stands on it (workspace_tab_span).
+    const auto span = workspace_tab_span(wx);
+    const float l = span.left, r = span.right;
+    controls::strip_around_tab(painter, width, height, l, r, kTop, kRadius, 0.0f, fill, span.left_foot, span.right_foot);
 
-    // The navigation's surface in the part of the hole over it.
     float window[4];
     Rwidget_get_color(content, R_COLOR_WINDOW, &window[0], &window[1], &window[2], &window[3]);
     float surface[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-    float side_right = -1.0f;
-    if (const auto side = id("left.sidebar"); Rwidget_is_valid(side) && Rwidget_get_visibility(side) == R_VISIBLE) {
-        float sx, sy, sw, sh;
-        Rwidget_get_rect(side, &sx, &sy, &sw, &sh);
-        if (sw > 1.0f) {
-            side_right = sx + sw - wx;
-            Rwidget_get_color(side, R_COLOR_PANEL, &surface[0], &surface[1], &surface[2], &surface[3]);
-        }
-    }
-    // One surface for the whole tab: the one under its middle, the navigation's or the page's
-    // (clear on glass, where the page is). It opens into that one only; where it stands over the
-    // other, the bar's line closes it, so the tab is never two-toned and never steps at the edge.
-    // (The surface itself is header.patch under this painter: place_header_patch.)
-    const bool on_side = side_right > 0.0f && (l + r) * 0.5f < side_right;
-    if (side_right > l - kRadius && side_right < r + kRadius) {
-        const float from = on_side ? side_right : l - kRadius, to = on_side ? r + kRadius : side_right;
+    if (const auto side = id("left.sidebar"); Rwidget_is_valid(side)) Rwidget_get_color(side, R_COLOR_PANEL, &surface[0], &surface[1], &surface[2], &surface[3]);
+    // One surface for the whole tab, the one under its middle (header.patch, place_header_patch).
+    // Where a foot still reaches over the other pane, the bar's line closes the tab there.
+    const float left_end = span.left_foot ? l - kRadius : l, right_end = span.right_foot ? r + kRadius : r;
+    if (span.divider > left_end && span.divider < right_end) {
+        const float from = span.on_side ? span.divider : left_end, to = span.on_side ? right_end : span.divider;
         Rdraw_line(painter, from, height - 0.5f, to, height - 0.5f, 1.0f, line[0], line[1], line[2], line[3]);
     }
 
-    // The bar's lower line, out from the tab's feet on both sides, and up around the tab.
-    Rdraw_line(painter, 0.0f, height - 0.5f, (0.0f) + std::max(0.0f, l - kRadius), height - 0.5f, 1.0f, line[0], line[1], line[2], line[3]);
-    Rdraw_line(painter, r + kRadius, height - 0.5f, (r + kRadius) + std::max(0.0f, width - r - kRadius), height - 0.5f, 1.0f, line[0], line[1], line[2], line[3]);
+    // The bar's lower line, out from the tab on both sides, and up around the tab.
+    Rdraw_line(painter, 0.0f, height - 0.5f, std::max(0.0f, left_end), height - 0.5f, 1.0f, line[0], line[1], line[2], line[3]);
+    Rdraw_line(painter, right_end, height - 0.5f, std::max(right_end, width), height - 0.5f, 1.0f, line[0], line[1], line[2], line[3]);
 
     // Hovered tabs rise from the ground as faint folder tabs, short of the line.
     float body[4];
@@ -2020,12 +2011,41 @@ void App::paint_workspace_glue(Rid widget, RPainter* painter, float width, float
         blend_over(body, fill, 0.55f * lift, ghost);
         // Never over the active tab or its feet: a ghost beside it stops where they start.
         const bool before = cx - wx < l;
-        const float ghost_from = before ? 0.0f : r + kRadius, ghost_to = before ? l - kRadius : width;
+        const float ghost_from = before ? 0.0f : right_end, ghost_to = before ? left_end : width;
         Rdraw_push_clip_rect(painter, ghost_from, 0.0f, std::max(0.0f, ghost_to - ghost_from), height - 1.0f);
         controls::folder_tab(painter, cx - wx, cx - wx + cw, kTop + (1.0f - lift) * 6.0f, height - 1.0f, kRadius, ghost);
         Rdraw_pop_clip_rect(painter);
     }
-    controls::folder_tab_edge(painter, l, r, kTop + 0.5f, height - 0.5f, kRadius, 1.0f, line);
+    controls::folder_tab_edge(painter, l, r, kTop + 0.5f, height - 0.5f, kRadius, 1.0f, line, span.left_foot, span.right_foot);
+}
+
+App::TabSpan App::workspace_tab_span(float ground_x) const {
+    constexpr float kRadius = 9.0f;
+    const auto& glue = workspace_glue_;
+    TabSpan span;
+    span.left = std::round(glue.left.value);
+    span.right = std::max(std::round(glue.right.value), span.left + 2.0f * kRadius);
+    const auto side = id("left.sidebar"), page = id("center.workspace");
+    if (!Rwidget_is_valid(side) || Rwidget_get_visibility(side) != R_VISIBLE || !Rwidget_is_valid(page)) return span;
+    float sx, sy, sw, sh, px, py, pw, ph;
+    Rwidget_get_rect(side, &sx, &sy, &sw, &sh);
+    Rwidget_get_rect(page, &px, &py, &pw, &ph);
+    if (sw <= 1.0f) return span;
+    // The splitter draws its divider as one unit in the middle of the handle between the panes.
+    const float edge = sx + sw - ground_x;
+    span.divider = edge + std::floor(std::max(0.0f, px - (sx + sw)) * 0.5f) + 0.5f;
+    span.on_side = (span.left + span.right) * 0.5f < span.divider;
+    // A side that would put its foot across the divider, or just overhang it, stands on the
+    // divider instead: the tab and the pane under it become one shape, the divider its side.
+    constexpr float kOverhang = 14.0f;  // the cell's own padding after its close button
+    if (span.on_side && span.right > span.divider - 2.0f * kRadius && span.right - span.divider <= kOverhang) {
+        span.right = std::round(span.divider - 0.5f) + 0.5f;
+        span.right_foot = false;
+    } else if (!span.on_side && span.left < span.divider + 2.0f * kRadius && span.divider - span.left <= kOverhang) {
+        span.left = std::round(span.divider - 0.5f) + 0.5f;
+        span.left_foot = false;
+    }
+    return span;
 }
 
 // The piece of surface under the active workspace's tab: as wide as the tab with its feet, styled
@@ -2042,19 +2062,14 @@ void App::place_header_patch() {
     constexpr float kRadius = 9.0f;
     float gx, gy, gw, gh;
     Rwidget_get_rect(ground, &gx, &gy, &gw, &gh);
-    const float l = std::round(glue.left.value), r = std::max(std::round(glue.right.value), l + 2.0f * kRadius);
-    bool on_side = false;
-    if (const auto side = id("left.sidebar"); Rwidget_is_valid(side) && Rwidget_get_visibility(side) == R_VISIBLE) {
-        float sx, sy, sw, sh;
-        Rwidget_get_rect(side, &sx, &sy, &sw, &sh);
-        on_side = sw > 1.0f && gx + (l + r) * 0.5f < sx + sw;
-    }
-    const std::string kind = on_side ? "surface" : "workspace";
+    const auto span = workspace_tab_span(gx);
+    const float l = span.left, r = span.right;
+    const std::string kind = span.on_side ? "surface" : "workspace";
     if (kind != header_patch_class_) {
         header_patch_class_ = kind;
         Rwidget_set_class(patch, kind.c_str());
     }
-    const float x = std::max(0.0f, l - kRadius), w = r + kRadius - x;
+    const float x = std::max(0.0f, span.left_foot ? l - kRadius : l - 1.0f), w = (span.right_foot ? r + kRadius : r + 1.0f) - x;
     float px, py, pw, ph;
     Rwidget_get_rect(patch, &px, &py, &pw, &ph);
     if (std::abs((px - gx) - x) > 0.25f || std::abs(pw - w) > 0.25f || Rwidget_get_visibility(patch) != R_VISIBLE) {

@@ -609,9 +609,18 @@ private:
     };
     std::array<EncoreGlue, 4> encore_glue_{};
     EncoreGlue workspace_glue_{};
+    bool panes_sized_ = false;
     float header_fill_[4] = {0.0f, 0.0f, 0.0f, 1.0f}, header_line_[4] = {0.0f, 0.0f, 0.0f, 0.0f};
     void paint_workspace_glue(Rid widget, RPainter* painter, float width, float height);
     void place_header_patch();
+    // The active workspace tab's span on the header ground (`ground_x` the ground's left in the
+    // window), from its glue: which pane its middle stands over, the divider between the panes
+    // (-1 when the navigation is folded), and the sides that stand on that divider without a foot.
+    struct TabSpan {
+        float left = 0.0f, right = 0.0f, divider = -1.0f;
+        bool left_foot = true, right_foot = true, on_side = false;
+    };
+    TabSpan workspace_tab_span(float ground_x) const;
     std::string header_patch_class_;
     Rid add_encore_glue(Rid band, int slot);
     void paint_encore_glue(Rid widget, RPainter* painter, float width, float height);

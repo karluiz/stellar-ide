@@ -40,12 +40,15 @@ void folder_tab(RPainter* painter, float left, float right, float top, float bot
 // A band of `colour` (top corners rounded by `corner`) with a folder tab cut out of it from
 // `left` to `right`: whatever lies under the band shows through the tab, so the tab is the very
 // surface below it. The colour is opaque; the pieces overlap a little where they meet.
+// A side without its foot (left_foot / right_foot false) drops straight to the bottom instead:
+// for a tab whose side stands on a line below it, such as a pane's divider.
 void strip_around_tab(RPainter* painter, float width, float height, float left, float right, float top, float radius,
-                      float corner, const float* colour);
+                      float corner, const float* colour, bool left_foot = true, bool right_foot = true);
 
 // The line under a strip of tabs, rising around a folder tab: in from the left at `bottom`, up
 // over the tab's rounded top and back down, out to the right. Only the part around the tab.
-void folder_tab_edge(RPainter* painter, float left, float right, float top, float bottom, float radius, float thickness, const float* colour);
+void folder_tab_edge(RPainter* painter, float left, float right, float top, float bottom, float radius, float thickness, const float* colour,
+                     bool left_foot = true, bool right_foot = true);
 
 // A shortcut as keycaps: "Ctrl+Shift+P" becomes three small chips (control fill, 1px border, 4px
 // corners, 11px text), side by side. Returns the row to add to a layout.
