@@ -672,7 +672,8 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
     Rborder_set_corner_radius(badge, 6, 6, 6, 6);
     Rslot_set_valign(badge, R_VALIGN_CENTER);
     // Everything on the band centres on the tab, which rises from the band's foot.
-    Rslot_set_padding(badge, 0, 6, 2, 0);
+    // As far from the tab's side as from the place's edge.
+    Rslot_set_padding(badge, 2, 6, 5, 0);
     set_keyed_tooltip(badge, "Focus this place (Alt+" + std::to_string(slot + 1) + ")");
     {
         // A keycap: drawn in outline on a quiet place, solid accent on the live one.
