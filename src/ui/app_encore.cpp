@@ -1995,11 +1995,8 @@ void App::paint_workspace_glue(Rid widget, RPainter* painter, float width, float
     // One surface for the whole tab: the one under its middle, the navigation's or the page's
     // (clear on glass, where the page is). It opens into that one only; where it stands over the
     // other, the bar's line closes it, so the tab is never two-toned and never steps at the edge.
-    float page[4];
-    Rwidget_get_color(id("center.workspace"), R_COLOR_PANEL, &page[0], &page[1], &page[2], &page[3]);
+    // (The surface itself is header.patch under this painter: place_header_patch.)
     const bool on_side = side_right > 0.0f && (l + r) * 0.5f < side_right;
-    const float* own = on_side ? surface : page;
-    if (own[3] > 0.0f) controls::folder_tab(painter, l, r, kTop, height, kRadius, own);
     if (side_right > l - kRadius && side_right < r + kRadius) {
         const float from = on_side ? side_right : l - kRadius, to = on_side ? r + kRadius : side_right;
         Rdraw_line(painter, from, height - 0.5f, to, height - 0.5f, 1.0f, line[0], line[1], line[2], line[3]);
@@ -2029,6 +2026,42 @@ void App::paint_workspace_glue(Rid widget, RPainter* painter, float width, float
         Rdraw_pop_clip_rect(painter);
     }
     controls::folder_tab_edge(painter, l, r, kTop + 0.5f, height - 0.5f, kRadius, 1.0f, line);
+}
+
+// The piece of surface under the active workspace's tab: as wide as the tab with its feet, styled
+// as the pane its middle stands over (the navigation's "surface", or the page's "workspace"), so
+// Raven draws it exactly as it draws that pane, glass and all. Once a frame, after the glue moved.
+void App::place_header_patch() {
+    const auto patch = id("header.patch"), ground = id("header.ground");
+    if (!Rwidget_is_valid(patch) || !Rwidget_is_valid(ground)) return;
+    const auto& glue = workspace_glue_;
+    if (!Rwidget_is_valid(glue.cell) || !glue.left.started) {
+        if (Rwidget_get_visibility(patch) != R_COLLAPSED) Rwidget_set_visibility(patch, R_COLLAPSED);
+        return;
+    }
+    constexpr float kRadius = 9.0f;
+    float gx, gy, gw, gh;
+    Rwidget_get_rect(ground, &gx, &gy, &gw, &gh);
+    const float l = std::round(glue.left.value), r = std::max(std::round(glue.right.value), l + 2.0f * kRadius);
+    bool on_side = false;
+    if (const auto side = id("left.sidebar"); Rwidget_is_valid(side) && Rwidget_get_visibility(side) == R_VISIBLE) {
+        float sx, sy, sw, sh;
+        Rwidget_get_rect(side, &sx, &sy, &sw, &sh);
+        on_side = sw > 1.0f && gx + (l + r) * 0.5f < sx + sw;
+    }
+    const std::string kind = on_side ? "surface" : "workspace";
+    if (kind != header_patch_class_) {
+        header_patch_class_ = kind;
+        Rwidget_set_class(patch, kind.c_str());
+    }
+    const float x = std::max(0.0f, l - kRadius), w = r + kRadius - x;
+    float px, py, pw, ph;
+    Rwidget_get_rect(patch, &px, &py, &pw, &ph);
+    if (std::abs((px - gx) - x) > 0.25f || std::abs(pw - w) > 0.25f || Rwidget_get_visibility(patch) != R_VISIBLE) {
+        Rslot_set_padding(patch, x, 0, 0, 0);
+        Rwidget_set_size(patch, w, -1.0f);
+        Rwidget_set_visibility(patch, R_VISIBLE);
+    }
 }
 
 } // namespace stellar

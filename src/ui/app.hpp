@@ -611,6 +611,8 @@ private:
     EncoreGlue workspace_glue_{};
     float header_fill_[4] = {0.0f, 0.0f, 0.0f, 1.0f}, header_line_[4] = {0.0f, 0.0f, 0.0f, 0.0f};
     void paint_workspace_glue(Rid widget, RPainter* painter, float width, float height);
+    void place_header_patch();
+    std::string header_patch_class_;
     Rid add_encore_glue(Rid band, int slot);
     void paint_encore_glue(Rid widget, RPainter* painter, float width, float height);
     void dock_composer(Rid shell, Rid line, bool docked);

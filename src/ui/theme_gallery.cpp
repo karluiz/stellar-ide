@@ -470,7 +470,7 @@ void paint_workspace(RPainter* painter, int index, const ThemePreviewPalette& pa
     static const char* places[] = {"Files", "Agents", "Review", "Knowledge", "Worktrees"};
     for (int i = 0; i < 5; ++i, rail_y += row_pitch) nav_row(rail_y, places[i], false);
     rail_y += content_height * 0.018f;
-    label(row_x + left_width * 0.065f, rail_y, tiny, "Recent chats", muted);
+    label(row_x + left_width * 0.065f, rail_y, tiny, "Recent", muted);
     rail_y += content_height * 0.040f;
     // The open chat: a quiet fill and no outline, as in the app.
     rect(row_x, rail_y, row_width, row_height, height * 0.008f, control_hovered);
