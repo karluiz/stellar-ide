@@ -812,12 +812,24 @@ void paint_star_field(Rid widget, RPainter* painter, float width, float height, 
     }
 }
 
-void paint_knowledge_sky(Rid widget, RPainter* painter, float width, float height, int records) {
+void paint_knowledge_sky(Rid widget, RPainter* painter, float width, float height, int records, const SceneView& view, SkyGrowth& growth) {
     if (records <= 0) return;
     Ink accent{}, text{};
     Rwidget_get_color(widget, R_COLOR_ACCENT, &accent.r, &accent.g, &accent.b, &accent.a);
     Rwidget_get_color(widget, R_COLOR_TEXT_DISABLED, &text.r, &text.g, &text.b, &text.a);
     const int count = std::min(records, 24);
+    const float t = view.time;
+    // The line is drawn from the first star when the page opens, or on from where it ended when a
+    // record joins while it is being looked at.
+    if (t < growth.time || growth.count == 0) growth = {0, 0.15f, t};
+    else if (count > growth.count && growth.count > 0) growth = {growth.count - 1, t, t, count};
+    if (count != growth.count) growth.count = count;
+    growth.time = t;
+    const float legs = static_cast<float>(count - 1 - std::min(growth.from, count - 1));
+    const float length = 0.45f + 0.12f * legs;
+    const float head = view.still ? static_cast<float>(count) : static_cast<float>(growth.from) + (legs + 0.999f) * smooth((t - growth.since) / length);
+    const float settled = view.still ? 0.0f : smooth((t - growth.since - length) / 1.2f);   // what floats begins once it is drawn
+
     float xs[24], ys[24];
     for (int i = 0; i < count; ++i) {
         unsigned h = 2166136261u ^ static_cast<unsigned>(i * 2654435761u);
@@ -825,16 +837,58 @@ void paint_knowledge_sky(Rid widget, RPainter* painter, float width, float heigh
         // left to right as records grow, scattered up and down
         xs[i] = 8.0f + (width - 16.0f) * (static_cast<float>(i) + 0.15f + 0.7f * (h % 1000) / 1000.0f) / 24.0f * (24.0f / std::max(count, 6));
         ys[i] = 8.0f + (height - 16.0f) * static_cast<float>((h / 1000) % 1000) / 1000.0f;
+        // Each star drifts on a slow path of its own; the nearer ones follow the pointer a little more.
+        const float own = kTau * hash(i + 71), near = 0.5f + 0.5f * static_cast<float>(i % 3);
+        xs[i] += settled * (1.1f * std::sin(t * 0.43f + own) + view.lean_x * near);
+        ys[i] += settled * (2.2f * std::sin(t * 0.61f + own * 1.7f) + view.lean_y * near * 0.8f);
     }
-    for (int i = 1; i < count; ++i)
-        Rdraw_line(painter, xs[i - 1], ys[i - 1], xs[i], ys[i], 1.0f, text.r, text.g, text.b, text.a * 0.35f);
+    // Now and then a light runs along the line to the newest record, and rings when it arrives.
+    constexpr float kEvery = 7.0f;
+    const float run = 0.9f + 0.09f * static_cast<float>(count);
+    const float since = t - growth.since - length - 1.6f;
+    const float beat = since > 0.0f ? std::fmod(since, kEvery) : -1.0f;
+    const float light = !view.still && beat >= 0.0f && beat < run && count > 1 ? in_out(beat / run) * static_cast<float>(count - 1) : -1.0f;
+
+    for (int i = 1; i < count; ++i) {
+        const float drawn = unit(head - static_cast<float>(i - 1));
+        if (drawn <= 0.0f) break;
+        const float x1 = xs[i - 1] + (xs[i] - xs[i - 1]) * drawn, y1 = ys[i - 1] + (ys[i] - ys[i - 1]) * drawn;
+        Rdraw_line(painter, xs[i - 1], ys[i - 1], x1, y1, 1.0f, text.r, text.g, text.b, text.a * 0.35f);
+        if (light < 0.0f || light < static_cast<float>(i - 1) - 0.01f) continue;
+        // The light's wake: the part of the leg just behind it, fading.
+        constexpr float kWake = 0.9f;
+        const float to = unit(light - static_cast<float>(i - 1)), from = unit(light - kWake - static_cast<float>(i - 1));
+        if (to <= from) continue;
+        for (int part = 0; part < 6; ++part) {
+            const float a = from + (to - from) * part / 6.0f, b = from + (to - from) * (part + 1) / 6.0f;
+            const float behind = light - (static_cast<float>(i - 1) + b);
+            const Ink c = fade(accent, 0.85f * (1.0f - unit(behind / kWake)));
+            Rdraw_line(painter, xs[i - 1] + (xs[i] - xs[i - 1]) * a, ys[i - 1] + (ys[i] - ys[i - 1]) * a,
+                       xs[i - 1] + (xs[i] - xs[i - 1]) * b, ys[i - 1] + (ys[i] - ys[i - 1]) * b, 1.6f, c.r, c.g, c.b, c.a);
+        }
+    }
     for (int i = 0; i < count; ++i) {
+        // A star opens as the line reaches it, a touch past its size and back.
+        const float age = head - static_cast<float>(i) + 0.15f;
+        if (age <= 0.0f) break;
+        const float grown = view.still ? 1.0f : smooth(age / 0.7f) * (1.0f + 0.35f * std::sin(kPi * unit(age / 1.6f)));
         const bool newest = i == count - 1;
-        const float r = newest ? 3.2f : 1.6f + 0.6f * static_cast<float>(i % 3);
-        const Ink c = newest ? accent : text;
-        Rdraw_circle(painter, xs[i], ys[i], r + 2.5f, c.r, c.g, c.b, c.a * 0.12f);
-        Rdraw_circle(painter, xs[i], ys[i], r, c.r, c.g, c.b, c.a * (newest ? 1.0f : 0.8f));
+        const float lit = light < 0.0f ? 0.0f : smooth(1.0f - std::abs(light - static_cast<float>(i)) / 0.8f);
+        const float twinkle = 1.0f - settled * 0.22f * (0.5f + 0.5f * std::sin(t * (0.8f + 0.5f * hash(i + 11)) + kTau * hash(i + 37)));
+        const float r = (newest ? 3.2f : 1.6f + 0.6f * static_cast<float>(i % 3)) * grown * (1.0f + 0.3f * lit);
+        const Ink c = newest ? accent : mix(text, accent, lit);
+        Rdraw_circle(painter, xs[i], ys[i], r + 2.5f * grown, c.r, c.g, c.b, c.a * (0.12f + 0.14f * lit));
+        Rdraw_circle(painter, xs[i], ys[i], r, c.r, c.g, c.b, c.a * (newest ? 1.0f : 0.8f * twinkle + 0.2f * lit));
     }
+    if (view.still) return;
+    const auto ring = [&](float age) {
+        if (age <= 0.0f || age >= 1.3f) return;
+        const float out = out_quint(age / 1.3f), radius = 4.0f + 9.0f * out;
+        const Ink c = fade(accent, 0.6f * (1.0f - age / 1.3f));
+        Rdraw_rect_outline(painter, xs[count - 1] - radius, ys[count - 1] - radius, radius * 2.0f, radius * 2.0f, radius, 1.2f, c.r, c.g, c.b, c.a);
+    };
+    ring(t - growth.since - length + 0.15f);
+    if (beat >= 0.0f) ring(beat - run + 0.12f);
 }
 
 } // namespace stellar

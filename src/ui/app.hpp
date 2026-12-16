@@ -814,6 +814,7 @@ private:
     std::chrono::steady_clock::time_point landed_until_{};
     float planet_spin_ = 0.0f;  // the status bar planet's own turn (it turns while pointed at)
     std::chrono::steady_clock::time_point planet_hover_last_{};
+    SkyGrowth knowledge_growth_;
     int knowledge_sky_records_ = 0;  // accepted records, for the Knowledge header's constellation
     bool rendering_thread_ = false;  // render_thread_messages: cards fade in, they do not rise
     bool landing_sound_ = false;  // Settings' Sound on landing (off by default)

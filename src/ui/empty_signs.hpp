@@ -27,9 +27,18 @@ void paint_moon(Rid widget, RPainter* painter, float x, float y, float world, co
 // one that falls.
 void paint_star_field(Rid widget, RPainter* painter, float width, float height, const SceneView& view);
 
+// Where the Knowledge header's line of stars was being drawn from, kept between frames.
+struct SkyGrowth {
+    int from = 0;         // the star the line grows from
+    float since = 0.0f;   // when it began, in the scene's time
+    float time = 0.0f;    // the last moment drawn
+    int count = 0;        // the stars there were
+};
+
 // The workspace's constellation in the Knowledge header: one star per accepted record (up to 24,
 // then the brightest stand for the rest), each placed by a stable hash of its position in the
 // count, so a new record adds a star and never moves the others. Neighbours are joined faintly.
-void paint_knowledge_sky(Rid widget, RPainter* painter, float width, float height, int records);
+// It draws itself when its page opens, floats, and now and then a light runs to the newest record.
+void paint_knowledge_sky(Rid widget, RPainter* painter, float width, float height, int records, const SceneView& view, SkyGrowth& growth);
 
 } // namespace stellar

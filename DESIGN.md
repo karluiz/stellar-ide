@@ -617,7 +617,7 @@ Settings › Appearance › **Sound on landing**, off by default: when a run lan
 ### Brand details
 - **The mark** (`ui/icons/mark.svg`): a four-point star crossed by a tilted orbit whose far half is dimmer, drawn in the icons' orbital line. It stands at 16px in the text colour before "STELLAR" in the header.
 - **This run** shows a row once it has a value: input, output and cost appear when the harness reports them, never as a column of dashes. The model row carries its harness's mark.
-- **The workspace's constellation:** once records are accepted, the Knowledge header shows one star per record (up to 24) joined faintly left to right, the newest in the accent; a new record adds a star and never moves the others (`paint_knowledge_sky`).
+- **The workspace's constellation:** once records are accepted, the Knowledge header shows one star per record (up to 24) joined faintly left to right, the newest in the accent; a new record adds a star (`paint_knowledge_sky`). When the page opens the line draws itself from star to star, each opening as it is reached, and the newest rings; then they float on slow paths of their own, and every seven seconds a light runs along the line to the newest. A record that joins while it is looked at grows from the last star. It shares the clock of the empty pages: at rest after 45 s, one still moment under Reduce motion.
 - **The status bar's planet** turns while its button is pointed at and rests where it stopped; the world gallery opens by growing out of that planet (a Zoom whose origin is the planet's place, Raven's `Rwidget_set_transition_origin`).
 
 ### Command palette, keycaps and tooltips

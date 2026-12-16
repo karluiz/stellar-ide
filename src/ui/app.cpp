@@ -590,7 +590,8 @@ bool App::create() {
         static_cast<App*>(user)->paint_crew_orbit(widget, painter, width, height);
     }, this);
     Rcustom_set_paint_callback(id("knowledge.sky"), [](Rid widget, RPainter* painter, float width, float height, void* user) {
-        paint_knowledge_sky(widget, painter, width, height, static_cast<App*>(user)->knowledge_sky_records_);
+        auto& app = *static_cast<App*>(user);
+        paint_knowledge_sky(widget, painter, width, height, app.knowledge_sky_records_, app.scene_view(widget), app.knowledge_growth_);
     }, this);
     keycap_shortcut_reference();
     setup_review();
