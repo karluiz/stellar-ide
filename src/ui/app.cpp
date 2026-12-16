@@ -485,7 +485,7 @@ bool App::create() {
     static const char* actions[] = {
         "run.send", "composer.submit", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.gather", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.new.outside", "code.origin.chat", "code.origin.change", "code.selection.mention", "code.selection.explain", "code.selection.fix", "code.selection.find", "code.selection.copy", "selection.copy", "selection.quote", "selection.new", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
         "wiki.new", "wiki.open", "wiki.save", "proposal.open", "proposal.accept",
-        "proposal.discard", "checkpoint.review", "checkpoint.history_changed", "checkpoint.open", "checkpoint.restore", "review.mode.split", "review.mode.unified", "review.previous", "review.next", "review.comment", "review.undo", "review.keep", "review.redo",
+        "proposal.discard", "checkpoint.review", "checkpoint.history_changed", "checkpoint.open", "checkpoint.restore", "review.mode.split", "review.mode.unified", "review.previous", "review.next", "review.comment", "review.undo", "review.keep", "review.keep.all", "review.redo",
         "verification.fix", "watch.open", "watch.close", "watch.live", "watch.play", "watch.review", "watch.continue", "watch.back",
         "review.note.cancel", "review.note.add", "review.comments.clear", "review.comments.send",
         "verification.open", "verification.open_diagnostic", "verification.rerun", "verification.watch",
@@ -508,7 +508,7 @@ bool App::create() {
         "theme.browser", "theme.gallery.close", "theme.gallery.previous", "theme.gallery.next",
         "theme.gallery.dark", "theme.gallery.light", "theme.gallery.glass", "memory.open", "memory.fit", "memory.center", "memory.closer", "memory.farther", "memory.forget", "memory.conflict", "memory.play", "splash.skip", "splash.sound",
         "tesseract.open", "tesseract.export", "tesseract.fit", "tesseract.zoom.in", "tesseract.zoom.out", "tesseract.zoom.reset", "tesseract.selection.clear", "composer.quote.clear",
-        "endurance.open", "endurance.yaml.show", "endurance.step.first", "endurance.workflow", "endurance.new", "endurance.duplicate", "endurance.validate", "endurance.run", "endurance.view",
+        "endurance.open", "endurance.yaml.show", "endurance.step.first", "endurance.workflow", "endurance.new", "endurance.duplicate", "endurance.validate", "endurance.more", "endurance.run", "endurance.view",
         "endurance.recurrence.toggle", "endurance.schedule.enabled", "endurance.schedule.frequency", "endurance.schedule.save",
         "endurance.graph.fit", "endurance.graph.layout", "endurance.step.add", "endurance.step.duplicate", "endurance.step.delete", "endurance.step.changed",
         "endurance.run.open", "endurance.run.select", "endurance.run.stop", "endurance.run.resume", "endurance.approval.accept", "endurance.approval.reject", "endurance.log.toggle",
@@ -600,6 +600,7 @@ bool App::create() {
     setup_review();
     setup_light();
     setup_fold_buttons();
+    setup_nav_icons();
     setup_columns();
     setup_captain();
     setup_universe();
@@ -1457,7 +1458,7 @@ void App::show_chat_empty() {
     Rlabel_set_wrap(chat_empty_line_, R_TRUE);
     Rslot_set_padding(chat_empty_line_, 0, 0, 0, 16);
     chat_empty_examples_ = Rwidget_add_child(chat_empty_, Rwidget_create(R_WIDGET_VBOX));
-    Rpanel_set_spacing(chat_empty_examples_, 0);
+    Rpanel_set_spacing(chat_empty_examples_, 8);
     refresh_chat_empty();
 }
 
@@ -1518,10 +1519,13 @@ void App::refresh_chat_empty() {
     const auto* examples = run_mode_ == RunMode::Build ? build : run_mode_ == RunMode::Ask ? ask : review;
     Rwidget_clear_children(chat_empty_examples_);
     for (int index = 0; index < 3; ++index) {
-        // A row: the task as a list row that fills on hover (it fills the composer, so no disclosure
-        // arrow), without three raised slabs competing with the composer.
-        const auto row = Rwidget_add_child(chat_empty_examples_, controls::row_button(36.0f, 8.0f));
-        Rslot_set_padding(row, -8, 0, 0, 0);  // the text lines up with the title above
+        // As wide as its words and filled at rest: it can be pressed before it is pointed at, and
+        // still weighs less than the composer under it.
+        const auto row = Rwidget_add_child(chat_empty_examples_, controls::button("", controls::Button::Quiet));
+        Rwidget_set_size(row, -1.0f, 36.0f);
+        Rwidget_set_metric(row, R_METRIC_CORNER_RADIUS, 10.0f);
+        Rslot_set_halign(row, R_HALIGN_LEFT);
+        Rwidget_set_tooltip_beside(row, R_TRUE);
         Rwidget_set_tooltip(row, "Put this in the message box without sending");
         Rwidget_set_accessible_name(row, (std::string("Example task: ") + examples[index]).c_str());
         const auto line = Rwidget_add_child(row, Rwidget_create(R_WIDGET_HBOX));
@@ -2233,15 +2237,6 @@ void App::open_lead_agent_menu(Rid sender) {
     Rid current = R_INVALID_ID;
     const auto add_row = [&](const std::string& name, const char* note, bool selected, Rid sign = R_INVALID_ID) {
         const auto row = Rwidget_add_child(rows, controls::row_button(36.0f, 12.0f, selected));
-        if (selected) {
-            // The agent in use is filled quietly, like the open chat in the sidebar.
-            float c[4];
-            Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ROW_HOVERED, &c[0], &c[1], &c[2], &c[3]);
-            Rwidget_set_color(row, R_COLOR_CONTROL, c[0], c[1], c[2], c[3]);
-            Rwidget_set_color(row, R_COLOR_CONTROL_HOVERED, c[0], c[1], c[2], c[3]);
-            Rwidget_set_color(row, R_COLOR_CONTROL_BORDER, 0.0f, 0.0f, 0.0f, 0.0f);
-            Rwidget_set_metric(row, R_METRIC_BORDER_WIDTH, 0.0f);
-        }
         Rwidget_set_accessible_name(row, (name.empty() ? std::string("Manage agents") : name + (selected ? ", in use" : "")).c_str());
         const auto content = Rwidget_add_child(row, Rwidget_create(R_WIDGET_HBOX));
         Rpanel_set_spacing(content, 12.0f);
@@ -2468,9 +2463,9 @@ Rid App::icon_texture(const std::string& name) {
 
 // One row per chat: the title opens it, and each row carries its own Rename and Archive.
 void App::refresh_threads() {
-    // With Endurance on it leaves it first; without it, it is the header's New chat.
-    Rlabel_set_text(id("threads.new.label"), encore_.on ? "New outside" : "New chat");
-    Rwidget_set_tooltip(id("threads.new"), encore_.on ? "New chat outside Endurance" : "New chat");
+    // It leaves Endurance first; without Endurance the header's New chat is enough.
+    Rlabel_set_text(id("threads.new.label"), "New outside");
+    Rwidget_set_visibility(id("threads.new"), encore_.on && Rwidget_get_visibility(id("navigation.list.header")) == R_VISIBLE ? R_VISIBLE : R_COLLAPSED);
     threads_dirty_ = false;
     const auto list = id("threads.rows");
     if (!Rwidget_is_valid(list)) return;
@@ -2545,21 +2540,13 @@ void App::refresh_threads() {
         else if (background) suffix = background->failed ? "failed" : "done";
         else if (current ? last_run_failed_ : thread.failed) suffix = "failed";
         else suffix = relative_age(thread.updated_at);
-        // The open chat carries a quiet fill and no outline: the destination above keeps the one
-        // strong selection in the rail. Rows are rebuilt when the theme changes.
+        // The open chat wears the same tint as the destination above; chats picked with Ctrl+click
+        // a stronger one.
         const bool selected = thread_selected(thread.id);
         const auto open = Rwidget_add_child(line, controls::row_button(32.0f, 8.0f, current || selected));
         if (selected && !current) {
             float fill[4];
             Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_SELECTION, &fill[0], &fill[1], &fill[2], &fill[3]);
-            Rwidget_set_color(open, R_COLOR_CONTROL, fill[0], fill[1], fill[2], fill[3]);
-            Rwidget_set_color(open, R_COLOR_CONTROL_HOVERED, fill[0], fill[1], fill[2], fill[3]);
-            Rwidget_set_color(open, R_COLOR_CONTROL_BORDER, 0.0f, 0.0f, 0.0f, 0.0f);
-            Rwidget_set_metric(open, R_METRIC_BORDER_WIDTH, 0.0f);
-        }
-        if (current) {
-            float fill[4];
-            Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ROW_HOVERED, &fill[0], &fill[1], &fill[2], &fill[3]);
             Rwidget_set_color(open, R_COLOR_CONTROL, fill[0], fill[1], fill[2], fill[3]);
             Rwidget_set_color(open, R_COLOR_CONTROL_HOVERED, fill[0], fill[1], fill[2], fill[3]);
             Rwidget_set_color(open, R_COLOR_CONTROL_BORDER, 0.0f, 0.0f, 0.0f, 0.0f);
@@ -3425,6 +3412,7 @@ void App::select_theme(int index) {
         apply_message_style(card, tag != nullptr);
     }
     refresh_reactions();
+    controls::repaint_keycaps(window_);
     // Danger is copied from the theme when it is set; copy it again from the new one.
     set_label_danger(id("run.state"), error_role(run_state_.c_str()));
     set_label_danger(activity_failed_label_, true);
@@ -4267,22 +4255,14 @@ void App::refresh_navigation() {
     const auto content = Rwindow_get_content(window_);
     // The destination you are on is a soft tint with full-strength text; the others are quieter
     // (the theme's secondary text, which clears 4.5:1), so the work in the centre leads.
-    float selection[4], hovered[4], pressed[4], text[4], quiet[4];
-    Rwidget_get_color(content, R_COLOR_SELECTION, &selection[0], &selection[1], &selection[2], &selection[3]);
-    selection[3] *= 0.55f;
+    float text[4], quiet[4];
     Rwidget_get_color(content, R_COLOR_TEXT_DISABLED, &quiet[0], &quiet[1], &quiet[2], &quiet[3]);
-    Rwidget_get_color(content, R_COLOR_ROW_HOVERED, &hovered[0], &hovered[1], &hovered[2], &hovered[3]);
-    Rwidget_get_color(content, R_COLOR_CONTROL_PRESSED, &pressed[0], &pressed[1], &pressed[2], &pressed[3]);
     Rwidget_get_color(content, R_COLOR_TEXT, &text[0], &text[1], &text[2], &text[3]);
     static const char* names[] = {"chat", "canvas", "workflows", "compare", "files", "agents", "review", "knowledge", "worktrees", "remote", "settings"};
     for (const auto* name : names) {
         const auto button = id((std::string("nav.") + name).c_str());
         const bool active = selected == name;
-        Rwidget_set_color(button, R_COLOR_CONTROL, active ? selection[0] : 0.0f, active ? selection[1] : 0.0f,
-                          active ? selection[2] : 0.0f, active ? selection[3] : 0.0f);
-        Rwidget_set_color(button, R_COLOR_CONTROL_HOVERED, hovered[0], hovered[1], hovered[2], hovered[3]);
-        Rwidget_set_color(button, R_COLOR_CONTROL_PRESSED, pressed[0], pressed[1], pressed[2], pressed[3]);
-        Rwidget_set_color(button, R_COLOR_CONTROL_BORDER, 0.0f, 0.0f, 0.0f, 0.0f);
+        Rwidget_set_class(button, active ? "instant-hover row-chosen" : "instant-hover row");
         const float* ink = active ? text : quiet;
         Rwidget_set_color(button, R_COLOR_TEXT, ink[0], ink[1], ink[2], ink[3]);
         Rwidget_set_metric(button, R_METRIC_BORDER_WIDTH, 0.0f);
@@ -4295,7 +4275,8 @@ void App::refresh_navigation() {
     Rwidget_set_visibility(id("navigation.search.row"), chats_visible && has_chats_ ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("navigation.list.header"), chats_visible ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("threads.view"), chats_visible && has_chats_ ? R_VISIBLE : R_COLLAPSED);
-    Rwidget_set_visibility(id("threads.new"), chats_visible ? R_VISIBLE : R_COLLAPSED);
+    // (the header has New chat; this one is for a chat outside Endurance while it is on)
+    Rwidget_set_visibility(id("threads.new"), chats_visible && encore_.on ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("agents.new"), R_COLLAPSED);
     Rwidget_set_visibility(id("notes.new"), R_COLLAPSED);
     Rlabel_set_text(id("threads.section"), show_archived_ ? "Archived" : "Recent");
@@ -5142,7 +5123,7 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
         diff_counts(header, added, removed, 12);
         const auto* checkpoint = checkpoint_store_.find(close.checkpoint_id);
         if (checkpoint && !inert && !checkpoint_store_.steps(checkpoint->id).empty()) {
-            const auto play = Rwidget_add_child(header, controls::button("Play back", controls::Button::Quiet));
+            const auto play = Rwidget_add_child(header, controls::button("Play back", controls::Button::Secondary));
             Rwidget_set_size(play, -1.0f, 28.0f);   // it sits in the card's title line
             Rwidget_set_tooltip(play, "See how the code was written, step by step");
             Rslot_set_valign(play, R_VALIGN_CENTER);
@@ -5160,7 +5141,7 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
             }, this);
         }
         if (checkpoint && !checkpoint->changes.empty()) {
-            const auto review = Rwidget_add_child(header, controls::button("Review", controls::Button::Quiet));
+            const auto review = Rwidget_add_child(header, controls::button("Review", controls::Button::Secondary));
             Rwidget_set_size(review, -1.0f, 28.0f);   // it sits in the card's title line
             Rwidget_set_tooltip(review, latest && !active_mission_id_.empty()
                 ? "Open this task's diff in Worktrees, to apply or discard it" : "Open this run's checkpoint in Review");
@@ -11470,6 +11451,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
         }
     }
     else if (name == "endurance.validate") app.validate_endurance_yaml(true);
+    else if (name == "endurance.more") app.open_mission_menu();
     else if (name == "endurance.run") app.submit_place(3);
     else if (name == "endurance.view") {
         if (app.active_view(sender) == 2) app.refresh_endurance_runs();

@@ -1,0 +1,324 @@
+// The sidebar's icons, drawn. Pointed at (or reached with the keyboard), an icon makes one move that
+// says what its section does, in the accent, holds it, and goes back when left. No loops: a pose is
+// a function of one number, 0 at rest and 1 posed, on a spring, so a move cut short turns back.
+// At rest they are the drawings of ui/icons/nav-*.svg.
+#include "app.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdlib>
+#include <map>
+#include <vector>
+
+namespace stellar {
+namespace {
+
+constexpr float kPi = 3.14159265f;
+
+struct Dot { float x = 0.0f, y = 0.0f; };
+struct Ink { float c[4]; };
+Ink mix(const Ink& a, const Ink& b, float t) {
+    Ink out{};
+    for (int i = 0; i < 4; ++i) out.c[i] = a.c[i] + (b.c[i] - a.c[i]) * t;
+    return out;
+}
+
+Dot turned(Dot p, Dot about, float degrees) {
+    const float a = degrees * kPi / 180.0f, c = std::cos(a), s = std::sin(a), x = p.x - about.x, y = p.y - about.y;
+    return {about.x + x * c - y * s, about.y + x * s + y * c};
+}
+
+using Line = std::vector<Dot>;
+
+// An elliptical arc from `from` to `to`, as SVG writes it.
+void arc(Line& line, Dot from, float rx, float ry, float degrees, bool large, bool sweep, Dot to) {
+    const float a = degrees * kPi / 180.0f, c = std::cos(a), s = std::sin(a);
+    const float hx = (from.x - to.x) * 0.5f, hy = (from.y - to.y) * 0.5f;
+    const float px = c * hx + s * hy, py = -s * hx + c * hy;
+    const float grow = std::sqrt(std::max(1.0f, px * px / (rx * rx) + py * py / (ry * ry)));
+    rx *= grow; ry *= grow;
+    const float below = rx * rx * py * py + ry * ry * px * px;
+    float k = below <= 0.0f ? 0.0f : std::sqrt(std::max(0.0f, (rx * rx * ry * ry - below) / below));
+    if (large == sweep) k = -k;
+    const float qx = k * rx * py / ry, qy = -k * ry * px / rx;
+    const float cx = c * qx - s * qy + (from.x + to.x) * 0.5f, cy = s * qx + c * qy + (from.y + to.y) * 0.5f;
+    const float begin = std::atan2((py - qy) / ry, (px - qx) / rx);
+    float span = std::atan2((-py - qy) / ry, (-px - qx) / rx) - begin;
+    if (sweep && span < 0.0f) span += 2.0f * kPi;
+    if (!sweep && span > 0.0f) span -= 2.0f * kPi;
+    const int steps = std::max(4, static_cast<int>(std::abs(span) * 6.0f));
+    for (int i = 1; i <= steps; ++i) {
+        const float at = begin + span * static_cast<float>(i) / static_cast<float>(steps), x = rx * std::cos(at), y = ry * std::sin(at);
+        line.push_back({cx + c * x - s * y, cy + s * x + c * y});
+    }
+}
+
+// The path data the icons use (M L H V C A Z, upper and lower case) as lines of points.
+std::vector<Line> read_path(const char* text) {
+    std::vector<Line> lines;
+    Dot at;
+    char verb = 'M';
+    const auto more = [&] { while (*text == ' ' || *text == ',') ++text; return *text != '\0' && !std::isalpha(static_cast<unsigned char>(*text)); };
+    const auto number = [&] {
+        more();
+        // (".8.8" is two numbers, and so is "-2-1.5")
+        char* end = nullptr;
+        const float value = std::strtof(text, &end);
+        text = end == text ? text + 1 : end;
+        return value;
+    };
+    while (true) {
+        more();
+        if (!*text) break;
+        if (std::isalpha(static_cast<unsigned char>(*text))) verb = *text++;
+        const bool near = std::islower(static_cast<unsigned char>(verb)) != 0;
+        const auto place = [&] { const float x = number(), y = number(); return near ? Dot{at.x + x, at.y + y} : Dot{x, y}; };
+        switch (std::toupper(static_cast<unsigned char>(verb))) {
+        case 'M': at = place(); lines.push_back({at}); verb = near ? 'l' : 'L'; break;
+        case 'L': at = place(); lines.back().push_back(at); break;
+        case 'H': at.x = number() + (near ? at.x : 0.0f); lines.back().push_back(at); break;
+        case 'V': at.y = number() + (near ? at.y : 0.0f); lines.back().push_back(at); break;
+        case 'C': {
+            const Dot a = at, b = place(), c = place(), d = place();
+            for (int i = 1; i <= 14; ++i) {
+                const float t = static_cast<float>(i) / 14.0f, u = 1.0f - t;
+                const float k0 = u * u * u, k1 = 3 * u * u * t, k2 = 3 * u * t * t, k3 = t * t * t;
+                lines.back().push_back({a.x * k0 + b.x * k1 + c.x * k2 + d.x * k3, a.y * k0 + b.y * k1 + c.y * k2 + d.y * k3});
+            }
+            at = d;
+            break;
+        }
+        case 'A': {
+            const float rx = number(), ry = number(), degrees = number();
+            const bool large = number() != 0.0f, sweep = number() != 0.0f;
+            const Dot to = place();
+            arc(lines.back(), at, rx, ry, degrees, large, sweep, to);
+            at = to;
+            break;
+        }
+        case 'Z': at = lines.back().front(); lines.back().push_back(at); break;
+        default: return lines;
+        }
+    }
+    return lines;
+}
+
+const std::vector<Line>& path(const char* text) {
+    static std::map<const char*, std::vector<Line>> read;
+    const auto found = read.find(text);
+    return found != read.end() ? found->second : read.emplace(text, read_path(text)).first->second;
+}
+
+// Where a point stands after `share` of a line.
+Dot along(const Line& line, float share) {
+    float length = 0.0f;
+    for (size_t i = 1; i < line.size(); ++i) length += std::hypot(line[i].x - line[i - 1].x, line[i].y - line[i - 1].y);
+    float left = length * std::clamp(share, 0.0f, 1.0f);
+    for (size_t i = 1; i < line.size(); ++i) {
+        const float piece = std::hypot(line[i].x - line[i - 1].x, line[i].y - line[i - 1].y);
+        if (piece >= left && piece > 0.0f) {
+            const float k = left / piece;
+            return {line[i - 1].x + (line[i].x - line[i - 1].x) * k, line[i - 1].y + (line[i].y - line[i - 1].y) * k};
+        }
+        left -= piece;
+    }
+    return line.back();
+}
+
+struct Pen {
+    RPainter* painter;
+    float scale;
+    Ink ink, lit;        // the outline's colour, and the moving part's
+    Dot pivot[2];        // up to two turns, the inner first
+    float angle[2] = {0.0f, 0.0f};
+
+    Dot at(Dot p) const {
+        for (int i = 0; i < 2; ++i) if (angle[i] != 0.0f) p = turned(p, pivot[i], angle[i]);
+        return {p.x * scale, p.y * scale};
+    }
+    void line(Dot a, Dot b, const Ink& c, float width = 1.8f) const {
+        const auto p = at(a), q = at(b);
+        Rdraw_line(painter, p.x, p.y, q.x, q.y, width * scale, c.c[0], c.c[1], c.c[2], c.c[3]);
+    }
+    // Circles are drawn with the line's round end: Raven sets shapes on whole pixels, which at this
+    // size makes a dot oblong and a moving one tremble.
+    void dot(Dot p, float radius, const Ink& c) const {
+        if (c.c[3] > 0.004f && radius > 0.05f) line({p.x - 0.02f, p.y}, {p.x + 0.02f, p.y}, c, radius * 2.0f);
+    }
+    // A stroke; `clear` is a circle it stops at, as it does at the rim of an open dot.
+    void stroke(const char* text, const Ink& c, Dot hole = {}, float clear = 0.0f) const {
+        for (const auto& points : path(text)) for (size_t i = 1; i < points.size(); ++i) {
+            const Dot middle{(points[i].x + points[i - 1].x) * 0.5f, (points[i].y + points[i - 1].y) * 0.5f};
+            if (clear > 0.0f && std::hypot(middle.x - hole.x, middle.y - hole.y) < clear) continue;
+            line(points[i - 1], points[i], c);
+        }
+    }
+    void ring(Dot p, float radius, const Ink& c) const {
+        constexpr int kSteps = 28;
+        Dot last{p.x + radius, p.y};
+        for (int i = 1; i <= kSteps; ++i) {
+            const float a = 2.0f * kPi * static_cast<float>(i) / kSteps;
+            const Dot next{p.x + radius * std::cos(a), p.y + radius * std::sin(a)};
+            line(last, next, c);
+            last = next;
+        }
+    }
+    // A filled shape with soft edges: its inside, and its outline in the same colour.
+    void solid(const std::vector<Dot>& corners, Dot centre, float edge, const Ink& c) const {
+        const auto m = at(centre);
+        for (size_t i = 0; i < corners.size(); ++i) {
+            const auto p = at(corners[i]), q = at(corners[(i + 1) % corners.size()]);
+            Rdraw_triangle(painter, m.x, m.y, p.x, p.y, q.x, q.y, c.c[0], c.c[1], c.c[2], c.c[3]);
+            line(corners[i], corners[(i + 1) % corners.size()], c, edge);
+        }
+    }
+};
+
+void chat(Pen& pen, float t, float) {
+    pen.stroke("M15.63 5.89A7.8 7.8 0 0 0 4.43 15.8L3.6 21.4 8.45 19.68A7.8 7.8 0 0 0 18.11 8.37", pen.ink);
+    pen.dot({17.02f - 5.6f * t, 6.98f + 6.0f * t}, 2.2f, pen.lit);   // a message lands in the bubble
+}
+
+void canvas(Pen& pen, float t, float) {
+    pen.stroke("M5.5 3H18.5A2.5 2.5 0 0 1 21 5.5V18.5A2.5 2.5 0 0 1 18.5 21H5.5A2.5 2.5 0 0 1 3 18.5V5.5A2.5 2.5 0 0 1 5.5 3Z", pen.ink);
+    auto faint = pen.ink;
+    faint.c[3] *= 1.0f - 0.75f * t;
+    pen.stroke("M4.6 4.6l3.2 3.2M19.4 4.6l-3.2 3.2M4.6 19.4l3.2-3.2M19.4 19.4l-3.2-3.2", faint);
+    // The cube turns and its near face comes forward.
+    const float half = 2.6f * (1.0f + 0.5f * t);
+    auto face = pen;
+    face.pivot[0] = {12.0f, 12.0f};
+    face.angle[0] = 90.0f * t;
+    face.solid({{12 - half, 12 - half}, {12 + half, 12 - half}, {12 + half, 12 + half}, {12 - half, 12 + half}}, {12.0f, 12.0f}, 1.6f, pen.lit);
+}
+
+void missions(Pen& pen, float t, float) {
+    const auto ship = along(path("M3.6 5.8L5.4 5.6C11.8 5 16 8.2 16 13.2C16 16.8 17.8 18.8 20.4 19").front(), 0.97f * t);
+    pen.dot({9.6f, 14.4f}, 3.0f, pen.lit);
+    pen.stroke("M5.4 5.6c6.4-.6 10.6 2.6 10.6 7.6 0 3.6 1.8 5.6 4.4 5.8", pen.ink, ship, 1.7f);
+    auto hull = pen.lit;
+    hull.c[3] *= t;
+    pen.dot(ship, 1.2f, hull);
+    pen.ring(ship, 1.7f, pen.ink);   // it flies its route
+}
+
+void compare(Pen& pen, float t, float) {
+    pen.ring({6.2f, 13.4f - 3.0f * t}, 3.6f, pen.ink);
+    pen.dot({17.8f, 10.6f + 3.0f * t}, 3.6f, pen.lit);
+    auto beam = pen;
+    beam.pivot[0] = {12.0f, 12.0f};
+    beam.angle[0] = -17.0f * t;      // the scale tips
+    beam.line({13.4f, 2.8f}, {10.6f, 21.2f}, pen.ink);
+}
+
+void files(Pen& pen, float t, float) {
+    pen.stroke("M3 7.2V18a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7.8a2 2 0 0 0-2-2h-7.2L9.6 5.6H5a2 2 0 0 0-2 2Z", pen.ink);
+    pen.dot({15.6f - 7.2f * t, 14.4f}, 2.4f, pen.lit);
+}
+
+void agents(Pen& pen, float t, float) {
+    pen.ring({12.0f, 9.6f}, 6.6f, pen.ink);
+    pen.stroke("M4.8 21.4c.8-2.6 3.8-4.4 7.2-4.4s", pen.ink);
+    pen.stroke("M19.2 21.4C18.4 18.8 15.4 17 12 17", pen.ink);
+    auto visor = pen;                // the visor looks your way
+    const Dot eye{12.0f + 1.7f * t, 9.4f - 0.5f * t};
+    visor.pivot[0] = eye;
+    visor.angle[0] = -20.0f;
+    visor.line({eye.x - 1.85f, eye.y}, {eye.x + 1.85f, eye.y}, pen.lit, 4.7f);
+}
+
+void review(Pen& pen, float t, float u) {
+    auto tube = pen;                 // the telescope rises to its star
+    tube.pivot[0] = {9.5f, 10.0f};
+    tube.angle[0] = -28.0f;
+    tube.pivot[1] = {9.4f, 13.4f};
+    tube.angle[1] = -9.0f * t;
+    tube.stroke("M5 7.8H14A1.4 1.4 0 0 1 15.4 9.2V10.8A1.4 1.4 0 0 1 14 12.2H5A1.4 1.4 0 0 1 3.6 10.8V9.2A1.4 1.4 0 0 1 5 7.8Z", pen.ink);
+    tube.stroke("M15.4 8.6h2.2v2.8h-2.2", pen.ink);
+    pen.stroke("M9.4 13.4 6.6 21M9.4 13.4l2.8 7.6", pen.ink);
+    const Dot star{19.4f, 5.0f};
+    const float reach = 2.8f * (1.0f + 0.4f * u), waist = reach * 0.21f;
+    std::vector<Dot> points;
+    for (int i = 0; i < 8; ++i) {
+        const float a = static_cast<float>(i) * kPi / 4.0f, r = i % 2 == 0 ? reach : waist * 1.414f;
+        points.push_back({star.x + r * std::sin(a), star.y - r * std::cos(a)});
+    }
+    auto shine = pen;
+    shine.pivot[0] = star;
+    shine.angle[0] = 90.0f * u;
+    shine.solid(points, star, 0.9f, pen.lit);
+}
+
+void knowledge(Pen& pen, float t, float) {
+    auto orbit = pen;
+    orbit.pivot[0] = {12.0f, 12.0f};
+    orbit.angle[0] = -20.0f;
+    orbit.stroke("M2.8 12a9.2 3.6 0 0 0 18.4 0", pen.ink);
+    orbit.stroke("M2.8 12A9.2 3.6 0 0 1 7.8 8.8M16.2 8.8A9.2 3.6 0 0 1 21.2 12", pen.ink);
+    pen.dot({12.0f, 12.0f}, 3.6f, pen.lit);
+    orbit.dot(along(path("M16.6 15.1A9.2 3.6 0 0 1 7.4 15.1").front(), t), 1.7f, pen.lit);   // the moon crosses its planet
+}
+
+void worktrees(Pen& pen, float t, float u) {
+    pen.dot({5.6f, 12.0f}, 2.6f * (1.0f + 0.14f * t), pen.lit);
+    pen.stroke("M8.4 10.6C11.6 7 14.6 5.6 18.2 5.6M8.4 13.4c3.2 3.6 6.2 5 9.8 5", pen.ink);
+    const float light[] = {t, u};    // one branch lights up, then the other
+    for (int i = 0; i < 2; ++i) {
+        const Dot tip{20.0f, i == 0 ? 5.6f : 18.4f};
+        auto leaf = pen.lit;
+        leaf.c[3] *= light[i];
+        pen.ring(tip, 1.8f, mix(pen.ink, pen.lit, light[i]));
+        pen.dot(tip, 2.2f, leaf);
+    }
+}
+
+void remote(Pen& pen, float, float u) {
+    pen.dot({6.4f, 17.4f}, 3.4f, pen.lit);
+    pen.stroke("M4.2 12.6A10.4 5.2 -20 0 1 16.4 4.6", pen.ink);
+    auto answer = pen.lit;           // the far side answers
+    answer.c[3] *= u;
+    pen.ring({18.6f, 5.6f}, 2.2f, mix(pen.ink, pen.lit, u));
+    pen.dot({18.6f, 5.6f}, 2.6f, answer);
+}
+
+void settings(Pen& pen, float t, float) {
+    const float knob[] = {12.5f + 4.5f * t, 9.5f + 5.0f * t, 15.5f - 7.0f * t};
+    for (int i = 0; i < 3; ++i) {
+        const float y = 6.0f * static_cast<float>(i + 1);
+        if (knob[i] - 2.3f > 3.0f) pen.line({3.0f, y}, {knob[i] - 2.3f, y}, pen.ink);
+        if (knob[i] + 2.3f < 21.0f) pen.line({knob[i] + 2.3f, y}, {21.0f, y}, pen.ink);
+        if (i == 1) pen.dot({knob[i], y}, 2.5f, pen.lit);
+        else pen.ring({knob[i], y}, 2.3f, pen.ink);
+    }
+}
+
+struct Icon { const char* row; void (*draw)(Pen&, float, float); };
+constexpr Icon kIcons[] = {{"nav.chat", chat}, {"nav.canvas", canvas}, {"nav.workflows", missions}, {"nav.compare", compare}, {"nav.files", files},
+    {"nav.agents", agents}, {"nav.review", review}, {"nav.knowledge", knowledge}, {"nav.worktrees", worktrees}, {"nav.remote", remote}, {"nav.settings", settings}};
+
+} // namespace
+
+void App::setup_nav_icons() {
+    static_assert(std::size(kIcons) == std::tuple_size_v<decltype(nav_icons_)>);
+    for (size_t i = 0; i < std::size(kIcons); ++i) {
+        nav_icons_[i].row = id(kIcons[i].row);
+        nav_icons_[i].which = static_cast<int>(i);
+        Rcustom_set_paint_callback(id((std::string(kIcons[i].row) + ".icon").c_str()), [](Rid widget, RPainter* painter, float width, float, void* user) {
+            auto& icon = *static_cast<NavIcon*>(user);
+            // The keyboard poses the row it stands on; a click leaves nothing posed.
+            const bool wanted = Rwidget_is_hovered(icon.row) || Rwidget_is_focus_visible(icon.row);
+            const float t = std::clamp(Rdraw_spring(painter, &icon.spring, wanted ? 1.0f : 0.0f, R_MOTION_SMOOTH), 0.0f, 1.0f);
+            Pen pen{painter, width / 24.0f, {}, {}, {}};
+            Ink accent{};
+            Rwidget_get_color(icon.row, R_COLOR_TEXT, &pen.ink.c[0], &pen.ink.c[1], &pen.ink.c[2], &pen.ink.c[3]);
+            Rwidget_get_color(icon.row, R_COLOR_ACCENT, &accent.c[0], &accent.c[1], &accent.c[2], &accent.c[3]);
+            pen.lit = mix(pen.ink, accent, t);
+            // Without motion only the colour answers.
+            const float pose = Raccessibility_get_reduce_motion() ? 0.0f : t;
+            kIcons[icon.which].draw(pen, pose, std::clamp((pose - 0.35f) / 0.65f, 0.0f, 1.0f));
+        }, &nav_icons_[i]);
+    }
+}
+
+} // namespace stellar

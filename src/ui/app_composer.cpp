@@ -230,16 +230,7 @@ void App::open_chip_picker(int chip) {
     for (int i = 0; i < count; ++i) {
         const char* text = Rcombo_box_get_item_text(binding.combo, i);
         const auto row = Rwidget_add_child(rows, controls::row_button(36.0f, 12.0f, i == selected));
-        if (i == selected) {
-            // The choice in use is filled quietly, as in the agent picker.
-            float c[4];
-            Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ROW_HOVERED, &c[0], &c[1], &c[2], &c[3]);
-            Rwidget_set_color(row, R_COLOR_CONTROL, c[0], c[1], c[2], c[3]);
-            Rwidget_set_color(row, R_COLOR_CONTROL_HOVERED, c[0], c[1], c[2], c[3]);
-            Rwidget_set_color(row, R_COLOR_CONTROL_BORDER, 0.0f, 0.0f, 0.0f, 0.0f);
-            Rwidget_set_metric(row, R_METRIC_BORDER_WIDTH, 0.0f);
-            current = row;
-        }
+        if (i == selected) current = row;
         // A row that names a harness leads with its mark.
         bool tinted = false;
         const auto mark = brand_mark_for(text ? text : "", &tinted);

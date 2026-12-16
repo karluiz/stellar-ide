@@ -1357,4 +1357,24 @@ void App::pump_endurance() {
     }
 }
 
+// What is done to a mission now and then, off the header: Schedule stays there, launching has its own button.
+void App::open_mission_menu() {
+    if (Rwidget_is_valid(mission_menu_)) Rwidget_destroy(mission_menu_);
+    mission_menu_ = Rwidget_create(R_WIDGET_MENU);
+    Rwidget_set_metric(mission_menu_, R_METRIC_ROW_HEIGHT, 28.0f);
+    static constexpr const char* kItems[][2] = {{"New mission", "endurance.new"}, {"Duplicate this mission", "endurance.duplicate"}, {"Validate the steps", "endurance.validate"}};
+    for (const auto& item : kItems) {
+        const auto entry = Rmenu_add_item(mission_menu_, item[0]);
+        Rwidget_set_user_handle(entry, const_cast<char*>(item[1]));
+        Rmenu_item_set_clicked_callback(entry, [](Rid chosen, void* user) {
+            auto& app = *static_cast<App*>(user);
+            const std::string action = static_cast<const char*>(Rwidget_get_user_handle(chosen));
+            app.encore_pending_.push_back([&app, action] { Raction_fire(action.c_str(), app.id("endurance.more")); });
+        }, this);
+    }
+    float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+    Rwidget_get_rect(id("endurance.more"), &x, &y, &w, &h);
+    Rmenu_open(mission_menu_, window_, x, y + h + 4.0f);
+}
+
 } // namespace stellar

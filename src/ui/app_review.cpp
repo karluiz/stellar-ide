@@ -203,6 +203,7 @@ void App::refresh_review_files() {
     const auto list = id("review.files");
     Rwidget_clear_children(list);
     review_file_rows_.clear();
+    refresh_keep_all();
     const auto* checkpoint = checkpoint_store_.find(selected_checkpoint_id_);
     if (!checkpoint) return;
     for (const auto& change : checkpoint->changes) {
@@ -301,6 +302,42 @@ void App::keep_review_change() {
     }
     celebrate_review();
     set_status(checkpoint->comments.empty() ? "Every change is reviewed" : "Every change is reviewed · your comments are waiting to be sent");
+}
+
+void App::keep_everything() {
+    const auto* checkpoint = checkpoint_store_.find(selected_checkpoint_id_);
+    if (!checkpoint) return;
+    const auto before = checkpoint->kept;
+    auto kept = before;
+    for (const auto& [path, keys] : review_keys_) for (const auto& key : keys) if (!has(kept, key)) kept.push_back(key);
+    if (kept.size() == before.size()) return;
+    const auto show = [this] {
+        const auto* now = checkpoint_store_.find(selected_checkpoint_id_);
+        if (now) for (auto& item : review_changes_) item.kept = has(now->kept, item.key);
+        refresh_review_files();
+        Rwindow_request_redraw(window_);
+    };
+    checkpoint_store_.set_kept(checkpoint->id, kept);
+    show();
+    celebrate_review();
+    set_status("Every change is kept");
+    offer_undo("Undo keep", [this, before, show, checkpoint_id = selected_checkpoint_id_] {
+        if (!checkpoint_store_.find(checkpoint_id)) return;
+        checkpoint_store_.set_kept(checkpoint_id, before);
+        show();
+        set_status("Back to what you had kept");
+    });
+}
+
+// Keep everything is the main button until nothing is left to keep.
+void App::refresh_keep_all() {
+    const auto* checkpoint = checkpoint_store_.find(selected_checkpoint_id_);
+    size_t open = 0, all = 0;
+    if (checkpoint) for (const auto& [path, keys] : review_keys_) for (const auto& key : keys) { ++all; open += has(checkpoint->kept, key) ? 0 : 1; }
+    const auto button = id("review.keep.all");
+    Rwidget_set_visibility(button, all > 0 ? R_VISIBLE : R_COLLAPSED);
+    Rbutton_set_text(button, open > 0 ? "Keep everything" : "Everything kept");
+    Rwidget_set_enabled(button, open > 0 ? R_TRUE : R_FALSE);
 }
 
 // The file on disk changed under the editor and the lists that show it.
@@ -607,7 +644,9 @@ bool App::review_key(const REvent* event) {
     switch (event->key) {
     case R_KEY_J: case R_KEY_N: step_review(1); return true;
     case R_KEY_K: case R_KEY_P: step_review(-1); return true;
-    case R_KEY_Y: review_bar_change_ = review_change_; keep_review_change(); return true;
+    case R_KEY_Y:
+        if (event->modifiers & R_MOD_SHIFT) { keep_everything(); return true; }
+        review_bar_change_ = review_change_; keep_review_change(); return true;
     case R_KEY_U: review_bar_change_ = review_change_; undo_review_change(); return true;
     case R_KEY_C:
         // After this key's own text event, which would be the comment's first letter.
@@ -627,6 +666,7 @@ bool App::review_action(const std::string& name) {
     } else if (name == "review.previous") step_review(-1);
     else if (name == "review.next") step_review(1);
     else if (name == "review.keep") keep_review_change();
+    else if (name == "review.keep.all") keep_everything();
     else if (name == "review.undo") undo_review_change();
     else if (name == "review.redo") redo_review_change();
     else if (name == "review.comment") {
@@ -753,7 +793,7 @@ void App::add_proof(Rid turn, const ThreadRunClose& close, size_t index, bool la
     };
     Rid output = R_INVALID_ID;
     if (unproven) {
-        act("Build and test it", "Ask the lead to build the project and run its tests", controls::Button::Inline, [](Rid, void* user) {
+        act("Build and test it", "Ask the lead to build the project and run its tests", controls::Button::Secondary, [](Rid, void* user) {
             auto& app = *static_cast<App*>(user);
             app.encore_pending_.push_back([&app] {
                 if (app.run_mode_ != RunMode::Build) return app.set_status("Switch the run setup to Build first");
@@ -761,7 +801,7 @@ void App::add_proof(Rid turn, const ThreadRunClose& close, size_t index, bool la
             });
         });
     } else {
-        output = act("See output", "Open the checks and what they printed, in Review", controls::Button::Inline, [](Rid button, void* user) {
+        output = act("See output", "Open the checks and what they printed, in Review", controls::Button::Secondary, [](Rid button, void* user) {
             auto& app = *static_cast<App*>(user);
             const auto checkpoint = app.close_checkpoint(static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button))));
             app.encore_pending_.push_back([&app, checkpoint] {

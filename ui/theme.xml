@@ -18,6 +18,10 @@
     <!-- Secondary buttons are a raised fill with no outline; fields keep theirs, which name them as fields. -->
     <Style Widget="Button" CornerRadius="7" PaddingX="12" Control="#2B2B2B" ControlHovered="#3A3A3A" ControlPressed="#474747" ControlBorder="#00000000"/>
     <!-- "danger" (Stop, Send back) is a veil of its own colour, never the grey of the others; "destroy" is the button that confirms a loss: solid. -->
+    <!-- A row: what is chosen wears the selection colour, what is pointed at a quieter neutral. -->
+    <Style Widget="Button" Class="row" Control="#00000000" ControlHovered="#171717" ControlPressed="#292927" ControlBorder="#00000000"/>
+    <Style Widget="Button" Class="row-chosen" Control="#262626" ControlHovered="#262626" ControlPressed="#262626" ControlBorder="#00000000"/>
+    <Style Widget="Button" Class="segment-chosen" CornerRadius="5" Control="#262626" ControlHovered="#262626" ControlPressed="#262626" ControlBorder="#00000000"/>
     <Style Widget="Button" Class="danger" Text="#F07575" Control="#F075751C" ControlHovered="#F075752B" ControlPressed="#F0757538"/>
     <Style Widget="Button" Class="destroy" Text="#2A0B07" Control="#F07575" ControlHovered="#F39393" ControlPressed="#D36767"/>
     <Style Widget="Button" Class="header-action" Control="#00000000" ControlHovered="#191919" ControlPressed="#272727" Text="#C8C8C4"/>

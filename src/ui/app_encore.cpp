@@ -1553,14 +1553,6 @@ void App::refresh_encore_sidebar() {
             }
         }
         const auto row = Rwidget_add_child(rows, controls::row_button(32.0f, 8.0f, active));
-        if (active) {
-            float fill[4];
-            Rwidget_get_color(content, R_COLOR_ROW_HOVERED, &fill[0], &fill[1], &fill[2], &fill[3]);
-            Rwidget_set_color(row, R_COLOR_CONTROL, fill[0], fill[1], fill[2], fill[3]);
-            Rwidget_set_color(row, R_COLOR_CONTROL_HOVERED, fill[0], fill[1], fill[2], fill[3]);
-            Rwidget_set_color(row, R_COLOR_CONTROL_BORDER, 0, 0, 0, 0);
-            Rwidget_set_metric(row, R_METRIC_BORDER_WIDTH, 0.0f);
-        }
         const auto line = Rwidget_add_child(row, Rwidget_create(R_WIDGET_HBOX));
         Rpanel_set_spacing(line, 8);
         Rwidget_set_hit_testable(line, R_FALSE);

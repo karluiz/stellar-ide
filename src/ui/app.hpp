@@ -1472,6 +1472,14 @@ private:
     struct FoldState { bool known = false, open = true; std::chrono::steady_clock::time_point turned{}; };
     FoldState folds_[3];
     void setup_fold_buttons();
+    // The sidebar's icons, each with its one move (nav_icons.cpp).
+    struct NavIcon { Rid row = R_INVALID_ID; int which = 0; RSpring spring{}; };
+    std::array<NavIcon, 11> nav_icons_;
+    void setup_nav_icons();
+    Rid mission_menu_ = R_INVALID_ID;
+    void open_mission_menu();
+    void keep_everything();
+    void refresh_keep_all();
     // The file tree and the agent list, each with a line at its edge that resizes it (app_fit.cpp).
     struct Column { float width = 250.0f, shown = 0.0f, grabbed_at = 0.0f, grabbed_width = 0.0f; bool hovered = false, dragged = false; };
     Column columns_[2];

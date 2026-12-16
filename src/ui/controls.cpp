@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdint>
 #include <map>
+#include <vector>
 
 namespace stellar::controls {
 
@@ -33,6 +34,7 @@ void style(Rid button, Button kind) {
 void set_segment(Rid button, bool chosen) {
     if (!Rwidget_is_valid(button)) return;
     Rbutton_set_style(button, chosen ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
+    Rwidget_set_class(button, chosen ? "segment-chosen" : "segment");
     Rwidget_set_accessible_role(button, R_ROLE_RADIO_BUTTON);
     Rwidget_set_accessible_checked(button, chosen ? 1 : 0);
 }
@@ -115,9 +117,16 @@ Rid icon_button(Rid texture, const char* accessible_name, Button kind) {
     return overlay;
 }
 
+void choose_row(Rid row, bool chosen) {
+    Rbutton_set_style(row, chosen ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
+    Rwidget_set_class(row, chosen ? "row-chosen" : "row");
+}
+
 Rid row_button(float height, float padding, bool chosen) {
     const auto row = Rbutton_create("");
-    Rbutton_set_style(row, chosen ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
+    choose_row(row, chosen);
+    Rwidget_set_tooltip_beside(row, R_TRUE);   // under the pointer it would cover the next row
+    Rwidget_set_metric(row, R_METRIC_BORDER_WIDTH, 0.0f);
     Rslot_set_halign(row, R_HALIGN_FILL);
     Rwidget_set_size(row, -1.0f, height);
     Rwidget_set_metric(row, R_METRIC_PADDING_X, padding);
@@ -126,13 +135,7 @@ Rid row_button(float height, float padding, bool chosen) {
 }
 
 Rid list_row(Rid window, const std::string& title, const std::string& detail, bool selected) {
-    const auto row = row_button(32.0f, 8.0f);
-    if (selected) {
-        float fill[4];
-        Rwidget_get_color(Rwindow_get_content(window), R_COLOR_ROW_HOVERED, &fill[0], &fill[1], &fill[2], &fill[3]);
-        Rwidget_set_color(row, R_COLOR_CONTROL, fill[0], fill[1], fill[2], fill[3]);
-        Rwidget_set_color(row, R_COLOR_CONTROL_HOVERED, fill[0], fill[1], fill[2], fill[3]);
-    }
+    const auto row = row_button(32.0f, 8.0f, selected);
     const auto line = Rwidget_add_child(row, Rwidget_create(R_WIDGET_HBOX));
     Rpanel_set_spacing(line, 8);
     Rwidget_set_hit_testable(line, R_FALSE);
@@ -174,15 +177,31 @@ Rid status_dot(Rid window, const std::string& state) {
     return dot;
 }
 
+namespace {
+std::vector<Rid>& caps() {
+    static std::vector<Rid> drawn;
+    return drawn;
+}
+void paint_cap(Rid cap, Rid window) {
+    const auto content = Rwindow_get_content(window);
+    float fill[4], edge[4];
+    Rwidget_get_color(content, R_COLOR_CONTROL, &fill[0], &fill[1], &fill[2], &fill[3]);
+    Rwidget_get_color(content, R_COLOR_SEPARATOR, &edge[0], &edge[1], &edge[2], &edge[3]);
+    Rborder_set_background(cap, fill[0], fill[1], fill[2], fill[3]);
+    Rborder_set_outline(cap, 1, edge[0], edge[1], edge[2], edge[3]);
+}
+} // namespace
+
+void repaint_keycaps(Rid window) {
+    std::erase_if(caps(), [](Rid cap) { return !Rwidget_is_valid(cap); });
+    for (const auto cap : caps()) paint_cap(cap, window);
+}
+
 Rid keycaps(Rid window, const std::string& combination) {
     const auto row = Rwidget_create(R_WIDGET_HBOX);
     Rpanel_set_spacing(row, 3.0f);
     Rwidget_set_hit_testable(row, R_FALSE);
     Rwidget_set_accessible_hidden(row, R_TRUE);  // the row's own name says the shortcut
-    const auto content = Rwindow_get_content(window);
-    float fill[4], edge[4];
-    Rwidget_get_color(content, R_COLOR_CONTROL, &fill[0], &fill[1], &fill[2], &fill[3]);
-    Rwidget_get_color(content, R_COLOR_SEPARATOR, &edge[0], &edge[1], &edge[2], &edge[3]);
     const auto word = [&](const char* text) {
         const auto label = Rwidget_add_child(row, Rlabel_create(text));
         Rlabel_set_text_size(label, 11);
@@ -194,8 +213,9 @@ Rid keycaps(Rid window, const std::string& combination) {
         const auto border = Rwidget_add_child(row, Rwidget_create(R_WIDGET_BORDER));
         Rborder_set_padding(border, 6, 1, 6, 2);
         Rborder_set_corner_radius(border, 4, 4, 4, 4);
-        Rborder_set_background(border, fill[0], fill[1], fill[2], fill[3]);
-        Rborder_set_outline(border, 1, edge[0], edge[1], edge[2], edge[3]);
+        paint_cap(border, window);
+        if (caps().size() > 64) std::erase_if(caps(), [](Rid cap) { return !Rwidget_is_valid(cap); });
+        caps().push_back(border);
         Rwidget_set_min_size(border, 20.0f, 0.0f);
         Rslot_set_valign(border, R_VALIGN_CENTER);
         const auto label = Rwidget_add_child(border, Rlabel_create(key.c_str()));

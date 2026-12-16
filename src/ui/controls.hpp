@@ -46,9 +46,10 @@ Rid icon_button(Rid texture, const char* accessible_name, Button kind);
 Rid list_row(Rid window, const std::string& title, const std::string& detail, bool selected);
 
 // The button of a row whose content the caller adds: the full width, `height` tall (-1: as its
-// content), 10px corners, `padding` at the sides; raised when it is the one `chosen`, and
-// transparent until hovered otherwise.
+// content), 10px corners, `padding` at the sides. The `chosen` one wears the selection tint; the
+// others are transparent and fill with a quieter neutral while pointed at. Its tooltip stands beside it.
 Rid row_button(float height, float padding, bool chosen = false);
+void choose_row(Rid row, bool chosen);
 
 // A folder tab from `left` to `right`, its rounded top at `top`, its feet flaring out at `bottom`
 // so it opens into the surface below; it reaches a little past `bottom` (clip it there).
@@ -68,8 +69,10 @@ void folder_tab_edge(RPainter* painter, float left, float right, float top, floa
                      bool left_foot = true, bool right_foot = true);
 
 // A shortcut as keycaps: "Ctrl+Shift+P" becomes three small chips (control fill, 1px border, 4px
-// corners, 11px text), side by side. Returns the row to add to a layout.
+// corners, 11px text), side by side. Returns the row to add to a layout. Their colours are copied
+// from the theme, so repaint_keycaps gives every one still on screen those of a new theme.
 Rid keycaps(Rid window, const std::string& combination);
+void repaint_keycaps(Rid window);
 
 // A run's or step's state as one coloured dot, the same everywhere: accent while it works or waits
 // for someone, success when it is done, danger when it failed or was stopped, muted before it starts.

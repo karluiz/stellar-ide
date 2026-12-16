@@ -105,6 +105,7 @@ add_library(stellar_ide_ui
     src/ui/tesseract.cpp
     src/ui/theme_gallery.cpp
     src/ui/empty_signs.cpp
+    src/ui/nav_icons.cpp
     src/ui/app_review.cpp
     src/ui/app_watch.cpp
     src/ui/app_origin.cpp

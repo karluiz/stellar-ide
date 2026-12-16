@@ -84,6 +84,7 @@ Definition parse(const std::string& text) {
 void jump_to(Rid widget, int line, App* app) {
     Rwidget_set_user_handle(widget, reinterpret_cast<void*>(static_cast<intptr_t>(line + 1)));
     Rwidget_set_tooltip(widget, "Click to edit in Source");
+    Rwidget_set_tooltip_beside(widget, R_TRUE);
     Rwidget_set_event_callback(widget, [](Rid target, const REvent* event, void* user) -> int {
         if (event->type != R_EVENT_MOUSE_DOWN) return R_FALSE;
         static_cast<App*>(user)->edit_agent_at(static_cast<int>(reinterpret_cast<intptr_t>(Rwidget_get_user_handle(target))) - 1);

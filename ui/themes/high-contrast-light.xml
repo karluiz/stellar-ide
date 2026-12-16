@@ -19,6 +19,10 @@
     <!-- "quiet" is an action that must not compete: the raised fill at half its weight. "segment" is one choice of a framed switch. -->
     <Style Widget="Button" Class="segment" CornerRadius="5"/>
     <!-- "danger" (Stop, Send back) is a veil of its own colour, never the grey of the others; "destroy" is the button that confirms a loss: solid. -->
+    <!-- A row: what is chosen wears the selection colour, what is pointed at a quieter neutral. -->
+    <Style Widget="Button" Class="row" Control="#00000000" ControlHovered="#DDDDDD" ControlPressed="#BBBBBB"/>
+    <Style Widget="Button" Class="row-chosen" Control="#FFFF00" ControlHovered="#FFFF00" ControlPressed="#FFFF00"/>
+    <Style Widget="Button" Class="segment-chosen" CornerRadius="5" Control="#FFFF00" ControlHovered="#FFFF00" ControlPressed="#FFFF00"/>
     <Style Widget="Button" Class="danger" Text="#B00000" Control="#B0000016" ControlHovered="#B0000022" ControlPressed="#B000002D"/>
     <Style Widget="Button" Class="destroy" Text="#FFFFFF" Control="#B00000" ControlHovered="#940000" ControlPressed="#7B0000"/>
     <Style Widget="Button" Class="header-action" Control="#00000000" ControlHovered="#DDDDDD" ControlPressed="#BBBBBB" Text="#000000"/>
