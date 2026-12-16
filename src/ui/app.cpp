@@ -902,6 +902,7 @@ bool App::create() {
     Rlabel_set_link_callback(id("note.preview"), wiki_link, this);
     Rlabel_set_link_callback(id("code.preview"), code_preview_link, this);
     Rlabel_set_selectable(id("code.preview"), R_TRUE);   // what is selected goes to the chat by file and lines
+    Rlabel_set_code_copy(id("code.preview"), R_TRUE);  // and each block of code has its Copy
     update_context_summary();
     Rset_frame_callback(frame, this);
 
