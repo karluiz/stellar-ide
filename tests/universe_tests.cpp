@@ -108,6 +108,9 @@ void history_tests() {
     try { graph.settle("nothing", ""); } catch (const std::exception&) { refused = true; }
     expect(refused, "a disagreement that is not there was settled");
 
+    const auto misplaced = KnowledgeGraph::from_json(R"({"op":"upsert_entity","id":"decision:z","type":"decision","source":"run","properties":{"name":"Round once","area":"src"}})");
+    expect(misplaced.name == "Round once" && misplaced.properties.size() == 1, "a record named among its properties was lost");
+
     (void)workspace.knowledge_for_run("old sessions", "thread-9");
     (void)workspace.knowledge_for_run("old sessions", "thread-8");
     KnowledgeReads reads(root);

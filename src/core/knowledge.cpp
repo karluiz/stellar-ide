@@ -166,6 +166,7 @@ bool knowledge_bookkeeping(const std::string& property) {
 }
 
 const char* const kKnowledgeRules =
+    "Every record has a name beside its id and type, not among its properties. "
     "Give every new record the property area: the part of the project it is about, as a folder (src/lib) or a component's name, reusing an area already used below when it fits; everywhere when it binds the whole project. "
     "Put why it holds in the property rationale. "
     "Link records with relate operations only where the link is real: applies_to, depends_on or extends, between ids that exist or that you add. "
@@ -240,6 +241,12 @@ GraphOperation KnowledgeGraph::from_json(const std::string& text) {
             if (!value.is_string()) throw std::runtime_error("Graph property values must be strings");
             operation.properties[key] = value.get<std::string>();
         }
+    }
+    // Smaller models sometimes put a record's name among its properties. Refused, it would take its links
+    // with it, and a disagreement it was part of would go unsaid.
+    if (const auto name = operation.properties.find("name"); operation.kind == GraphOpKind::UpsertEntity && operation.name.empty() && name != operation.properties.end()) {
+        operation.name = name->second;
+        operation.properties.erase(name);
     }
     validate(operation);
     return operation;
