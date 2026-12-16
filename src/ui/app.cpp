@@ -10395,7 +10395,7 @@ void App::refresh_knowledge() {
     // state does not.
     Rwidget_set_visibility(id("knowledge.stats"), any_memory || stats.staged > 0 ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("knowledge.universe"), any_memory ? R_VISIBLE : R_COLLAPSED);
-    Rlabel_set_text(id("knowledge.detail"), "Select an entity or relation to inspect its provenance and symbolic context.");
+    Rlabel_set_text(id("knowledge.detail"), "Choose a record to read it: what it says, why, where it comes from, and what it is tied to.");
     refresh_knowledge_empty();
     // The list is rebuilt on every visit, search, and accepted proposal; the record that was open
     // stays open while it is still listed. A search that hides it does not forget it.
@@ -10625,10 +10625,7 @@ void App::open_knowledge(int index) {
     current_knowledge_ = index;
     const auto& record = knowledge_records_[index];
     open_knowledge_id_ = record.id;
-    const auto context = workspace_.knowledge_context(record.id, vector_recall_);
-    const auto markdown = "### " + record.id + "\n\n`" + record.entity_type + "` · confidence `" +
-        std::to_string(record.confidence).substr(0, 4) + "`\n\n```json\n" +
-        KnowledgeGraph::to_json(record, 2) + "\n```\n\n### Symbolic context\n\n```text\n" + context + "```";
+    const auto markdown = knowledge_page(record);
     Rlabel_set_text(id("knowledge.detail"), markdown.c_str());
     Rlist_view_set_selected(id("knowledge.results"), index);
     Rwidget_set_enabled(id("knowledge.forget"), R_TRUE);

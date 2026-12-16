@@ -1596,11 +1596,7 @@ void App::open_captain_record(const CaptainRecord& source) {
             if (note != notes_.end()) open_note(static_cast<int>(note - notes_.begin()));
             break;
         }
-        open_knowledge_id_ = record.target;
-        Rtext_input_set_text(id("knowledge.search"), "");
-        open_knowledge_view(0);
-        const auto found = std::find_if(knowledge_records_.begin(), knowledge_records_.end(), [&](const auto& item) { return item.id == record.target; });
-        if (found != knowledge_records_.end()) open_knowledge(static_cast<int>(found - knowledge_records_.begin()));
+        open_memory_record(record.target);
         break;
     }
     default: break;

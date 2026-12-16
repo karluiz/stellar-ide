@@ -1358,6 +1358,8 @@ private:
     void settle_captain_turn(CaptainTurn& turn);
     void select_captain_row(int index);
     void open_captain_record(const CaptainRecord& record);
+    std::string knowledge_page(const GraphOperation& record) const;   // a record to be read, in Markdown
+    void open_memory_record(const std::string& record);   // in Knowledge, among the rest
     void open_captain_chat(const std::filesystem::path& workspace, const std::string& thread);
     void launch_captain_plan(size_t count);
     bool start_captain_order(size_t index);

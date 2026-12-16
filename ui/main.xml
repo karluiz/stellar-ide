@@ -1217,7 +1217,7 @@
                                     <ListView Name="knowledge.results" Class="nav-list" Width="360" OnActivated="knowledge.open" Metric.BorderWidth="0" Metric.CornerRadius="10" AccessibleName="Accepted knowledge records"/>
                                     <VBox Slot.Fill="1" Spacing="8">
                                         <ScrollBox Name="knowledge.detail.scroll" Slot.Fill="1" KeyboardScroll="true" Metric.CornerRadius="10" AccessibleName="Knowledge record">
-                                            <Label Name="knowledge.detail" Text="Select an entity or relation to inspect its provenance." Markdown="true" Wrap="true" Class="muted" MaxWidth="860" Slot.Padding="0,0,16,16"/>
+                                            <Label Name="knowledge.detail" Text="Choose a record to read it." Markdown="true" Wrap="true" MaxWidth="860" Slot.Padding="0,0,16,16"/>
                                         </ScrollBox>
                                         <HBox>
                                             <Spacer Slot.Fill="1"/>

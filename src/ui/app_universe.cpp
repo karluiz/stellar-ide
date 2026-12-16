@@ -323,7 +323,11 @@ void App::render_universe_record(Rid body, int index) {
         return;
     }
 
-    if (item.kind != UniverseKind::Run) if (const auto why = said(record); !why.empty()) Rlabel_set_selectable(label(body, cut(why, 900), nullptr, 0.0f, true), R_TRUE);
+    if (item.kind != UniverseKind::Run) {
+        const auto why = said(record);
+        if (why.empty()) label(body, "No reason was written down. Edit it to say why.", "muted", 13.0f, true);
+        else Rlabel_set_selectable(label(body, cut(why, 900), nullptr, 0.0f, true), R_TRUE);
+    }
 
     const auto row_to = [&](Rid parent, const std::string& title, const std::string& detail, std::function<void()> run) {
         const auto row = Rwidget_add_child(parent, universe_button("", controls::Button::Flat, std::move(run)));
@@ -382,13 +386,17 @@ void App::render_universe_record(Rid body, int index) {
         }
         Rslot_set_halign(Rwidget_add_child(body, universe_button(universe_transcript_ ? "Hide what was said" : "Show what was said", controls::Button::Secondary, [this] { universe_transcript_ = !universe_transcript_; render_universe_card(); })), R_HALIGN_LEFT);
     }
+    // What leads somewhere on the first line, what changes the record on the second.
+    const auto leads = box(body, false, 8.0f);
+    Rwidget_add_child(leads, universe_button("Open memory", controls::Button::Primary, [this, id = record.id] { open_memory_record(id); }, "Open the whole record in Knowledge"));
     const auto tools = box(body, false, 4.0f);
+    Rslot_set_padding(tools, -10, -6, 0, 0);
     if (item.superseded) {
-        Rwidget_add_child(tools, universe_button("Bring it back", controls::Button::Primary, [this, id = record.id] {
+        Rwidget_add_child(leads, universe_button("Bring it back", controls::Button::Secondary, [this, id = record.id] {
             if (change_knowledge({id}, [&](KnowledgeGraph& graph) { graph.restore(id); })) set_status("It holds again · agents read it from now on");
         }, "It holds again, and agents read it"));
     } else {
-        Rwidget_add_child(tools, universe_button("Ask the Captain", controls::Button::Primary, [this, name = record.name] {
+        Rwidget_add_child(leads, universe_button("Ask the Captain", controls::Button::Secondary, [this, name = record.name] {
             open_captain();
             // What was read before may be from another day: wait for the stores, they are quick.
             if (captain_reading_.valid()) {
@@ -408,6 +416,86 @@ void App::render_universe_record(Rid body, int index) {
         }));
     }
     Rwidget_add_child(tools, universe_button("Forget", controls::Button::Flat, [this] { forget_memory(); }, "Delete it, and what ties it to others"));
+}
+
+std::string App::knowledge_page(const GraphOperation& record) const {
+    // Names and reasons are someone's words, not Markdown: what would format them is written as it is.
+    const auto plain = [](const std::string& text) {
+        std::string out;
+        for (const char c : text) { if (std::string_view("\\`*_[]<>#|~").find(c) != std::string_view::npos) out += '\\'; out += c == '\n' ? ' ' : c; }
+        return out;
+    };
+    const auto quoted = [](const std::string& text) {
+        std::string fence = "```";
+        while (text.find(fence) != std::string::npos) fence += '`';
+        return fence + "text\n" + text + (text.empty() || text.back() != '\n' ? "\n" : "") + fence + "\n\n";
+    };
+    const auto sentence = [](std::string words) {
+        std::replace(words.begin(), words.end(), '_', ' ');
+        if (!words.empty()) words[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(words[0])));
+        return words;
+    };
+    const auto& graph = workspace_.knowledge();
+    const auto entities = graph.entities(), relations = graph.relations();
+    const auto named = [&](const std::string& other) {
+        const auto found = std::find_if(entities.begin(), entities.end(), [&](const auto& item) { return item.id == other; });
+        return found == entities.end() ? other : found->name;
+    };
+    const bool relation = record.kind == GraphOpKind::Relate, run = record.entity_type == "episode";
+    std::string page = "## " + plain(relation ? named(record.source_id) : record.name) + "\n\n";
+    if (relation) page += sentence(link_words(record.entity_type, true)) + " **" + plain(named(record.target_id)) + "**\n\n";
+    // What it is, what part it is about, since when, and whether it still holds.
+    std::string facts = relation ? "A link between two records" : run ? "Run memory" : sentence(record.entity_type);
+    if (const auto area = property(record, "area"); !area.empty()) facts += " · " + plain(area);
+    if (const auto at = knowledge_date(record); at > 0) facts += " · kept " + day_words(at, wall_now());
+    if (knowledge_superseded(record)) facts += " · no longer holds" + (property(record, "superseded_by").empty() ? "" : ", replaced by " + plain(named(property(record, "superseded_by"))));
+    page += "*" + facts + "*\n\n";
+    const auto why = run ? std::string() : said(record);
+    if (!why.empty()) page += plain(why) + "\n\n";
+    else if (!run) page += relation ? "" : "No reason was written down.\n\n";
+    // Anything else it was given.
+    std::string more;
+    for (const auto& [name, value] : record.properties) {
+        if (value.empty() || value == why || name == "area" || name == "transcript" || name == "status" || name == "memory" || name == "session_id" || name == "superseded_by" || name == "task" || knowledge_bookkeeping(name)) continue;
+        more += "- **" + plain(sentence(name)) + ":** " + plain(cut(value, 600)) + "\n";
+    }
+    if (!more.empty()) page += more + "\n";
+    page += "### Where it comes from\n\n";
+    const auto& bodies = memory_.universe().bodies;
+    const int at = memory_.universe().find(record.id);
+    const auto* chat = at < 0 || bodies[static_cast<size_t>(at)].thread.empty() ? nullptr : thread_store_.find(bodies[static_cast<size_t>(at)].thread);
+    const auto& source = record.source;
+    page += (chat ? "The chat “" + plain(chat->title) + "”" : source.rfind("run:", 0) == 0 ? std::string("A run whose chat is no longer here") : source.rfind("chat:", 0) == 0 ? std::string("A chat that is no longer here")
+        : source == "captain" ? std::string("You, through the Captain") : source.empty() ? std::string("It was not written down") : plain(std::string(1, static_cast<char>(std::toupper(static_cast<unsigned char>(source[0])))) + source.substr(1))) + ".\n\n";
+    if (const auto evidence = property(record, "evidence"); !evidence.empty()) page += plain(cut(evidence, 600)) + "\n\n";
+    std::string ties;
+    if (!relation) for (const auto& link : relations) {
+        if (link.source_id != record.id && link.target_id != record.id) continue;
+        const bool from = link.source_id == record.id;
+        ties += "- " + plain(link_words(link.entity_type, from)) + " **" + plain(named(from ? link.target_id : link.source_id)) + "**";
+        if (const auto reason = said(link); !reason.empty()) ties += ": " + plain(cut(reason, 300));
+        ties += "\n";
+    }
+    if (!ties.empty()) page += "### What it is tied to\n\n" + ties + "\n";
+    if (const auto transcript = property(record, "transcript"); !transcript.empty()) page += "### What was said\n\n" + quoted(cut(transcript, 8000));
+    if (!run && !relation) {
+        const auto* reads = knowledge_reads_.find(record.id);
+        page += "### Who reads it\n\n" + std::string(knowledge_superseded(record) ? "No agent: it no longer holds." : !reads ? "No run was given it yet, since Stellar began to count."
+            : counted(static_cast<size_t>(reads->runs), "run") + " so far, the last one " + captain_when(reads->last_at, wall_now()) + ".") + "\n\n";
+    }
+    return page + "*Its id is* `" + record.id + "`";
+}
+
+void App::open_memory_record(const std::string& record) {
+    open_knowledge_id_ = record;
+    Rtext_input_set_text(id("knowledge.search"), "");
+    open_knowledge_view(0);
+    const auto found = std::find_if(knowledge_records_.begin(), knowledge_records_.end(), [&](const auto& item) { return item.id == record; });
+    if (found == knowledge_records_.end()) return;
+    open_knowledge(static_cast<int>(found - knowledge_records_.begin()));
+    Rscroll_box_set_offset(id("knowledge.detail.scroll"), 0.0f, 0.0f);
+    // The list is laid out with its page: it goes to the record once that is on screen.
+    encore_pending_.push_back([this, index = current_knowledge_] { Rlist_view_scroll_to_item(id("knowledge.results"), index); });
 }
 
 void App::render_universe_conflict(Rid body, int index) {

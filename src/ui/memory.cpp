@@ -494,7 +494,7 @@ void MemoryUniverse::set_names(Rid) {
         for (const auto& text : look.lines) look.text_width = std::max(look.text_width, text_width(R_INVALID_ID, kNameSize, text));
         const auto spot = place(index, true);
         const auto at = goal(spot.x, spot.y);
-        const float r = size(index, spot.depth, to_zoom_) * (body.kind == UniverseKind::Rule ? 2.1f : 1.0f) + 7.0f;
+        const float r = size(index, spot.depth, to_zoom_) * (body.record.id == selected_id_ ? (body.kind == UniverseKind::Rule ? 2.35f : 1.9f) : body.kind == UniverseKind::Rule ? 2.1f : 1.0f) + (body.record.id == selected_id_ ? 13.0f : 7.0f);   // clear of the ring round the chosen one
         const float w = look.text_width, h = 17.0f * static_cast<float>(look.lines.size());
         const float sun_x = body.system < 0 ? core.x : goal(universe_.systems[static_cast<size_t>(body.system)].x, 0.0f).x;
         const bool outward = at.x >= sun_x;
@@ -827,7 +827,7 @@ void MemoryUniverse::paint(Rid widget, RPainter* painter, float width, float hei
         // Where the record rests: a name that followed its sway would step from pixel to pixel.
         const auto spot = place(static_cast<int>(i), true);
         const auto at = screen(spot.x, spot.y);
-        const float r = size(static_cast<int>(i), spot.depth, zoom_) * (body.kind == UniverseKind::Rule ? 2.1f : 1.0f) + 7.0f;
+        const float r = size(static_cast<int>(i), spot.depth, zoom_) * (body.record.id == selected_id_ ? (body.kind == UniverseKind::Rule ? 2.35f : 1.9f) : body.kind == UniverseKind::Rule ? 2.1f : 1.0f) + (body.record.id == selected_id_ ? 13.0f : 7.0f);   // clear of the ring round the chosen one
         const float h = 17.0f * static_cast<float>(look.lines.size());
         const float x = look.side == 0 ? at.x + r : look.side == 1 ? at.x - r - look.text_width : at.x - look.text_width * 0.5f;
         const float y = look.side < 2 ? at.y - h * 0.5f : look.side == 2 ? at.y - r - h : at.y + r;
