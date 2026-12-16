@@ -771,7 +771,7 @@ void App::refresh_endurance_log() {
     const bool live = run->status == "running" || run->status == "waiting";
     Rwidget_set_visibility(id("endurance.log.live"), live ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("endurance.log.scroll"), endurance_log_hidden_ ? R_COLLAPSED : R_VISIBLE);
-    Rwidget_set_visibility(id("endurance.log.filters"), endurance_log_hidden_ ? R_COLLAPSED : R_VISIBLE);
+    Rwidget_set_visibility(id("endurance.log.switch"), endurance_log_hidden_ ? R_COLLAPSED : R_VISIBLE);
     Rbutton_set_text(id("endurance.log.toggle"), endurance_log_hidden_ ? "Show" : "Hide");
     Rlabel_set_text(id("endurance.log.count"), (std::to_string(run->log.size()) + (run->log.size() == 1 ? " line" : " lines")).c_str());
     const auto key = std::make_tuple(run->id, run->log.size(), endurance_log_filter_);
@@ -784,9 +784,9 @@ void App::refresh_endurance_log() {
     std::vector<std::string> names{""};
     for (const auto& step : run->snapshot.steps) names.push_back(step.id);
     for (const auto& name : names) {
-        // A segmented filter: chrome height, the chosen segment Secondary, the others Flat.
-        auto chip = Rwidget_add_child(chips, controls::button(name.empty() ? "All" : name.c_str(), controls::Button::Chrome));
-        if (name == endurance_log_filter_) Rbutton_set_style(chip, R_BUTTON_DEFAULT);
+        auto chip = Rwidget_add_child(chips, controls::button(name.empty() ? "All" : name.c_str(), controls::Button::Inline));
+        Rwidget_set_class(chip, "segment");
+        controls::set_segment(chip, name == endurance_log_filter_);
         endurance_log_chips_[chip] = name;
         Rbutton_set_clicked_callback(chip, [](Rid button, void* user) {
             auto& app = *static_cast<App*>(user);
@@ -906,12 +906,39 @@ void App::delete_endurance_step() {
     auto* step = current_endurance_step();
     if (!workflow || !step || endurance_.busy()) return;
     const auto removed = step->id;
+    const auto before = *workflow;
     workflow->steps.erase(std::remove_if(workflow->steps.begin(), workflow->steps.end(), [&](const auto& item) { return item.id == removed; }), workflow->steps.end());
     for (auto& other : workflow->steps) other.needs.erase(std::remove(other.needs.begin(), other.needs.end(), removed), other.needs.end());
     endurance_step_index_ = -1;
     save_endurance_workflow();
     rebuild_endurance_graph();
     if (!workflow->steps.empty()) select_endurance_step(workflow->steps.front().id);
+    else set_sidebar_visibility(false, false);   // the panel would still describe the step that is gone
+    set_status("Removed the step " + removed);
+    offer_undo("Undo delete", [this, before, removed] { restore_endurance_step(before, removed); });
+}
+
+// Only the step and what waited for it: changes made to the rest since stay.
+void App::restore_endurance_step(const EnduranceWorkflow& before, const std::string& removed) {
+    const auto workflow = std::find_if(endurance_workflows_.begin(), endurance_workflows_.end(), [&](const auto& item) { return item.path == before.path; });
+    const auto step = std::find_if(before.steps.begin(), before.steps.end(), [&](const auto& item) { return item.id == removed; });
+    if (workflow == endurance_workflows_.end() || step == before.steps.end()) return set_status("The mission is not here any more");
+    if (endurance_.busy()) return set_status("A mission is flying · the step can come back once it lands");
+    const auto named = [&](const std::string& id) {
+        return std::find_if(workflow->steps.begin(), workflow->steps.end(), [&](const auto& item) { return item.id == id; });
+    };
+    if (named(removed) != workflow->steps.end()) return set_status("A step with that name exists already");
+    const auto at = std::min(static_cast<std::size_t>(step - before.steps.begin()), workflow->steps.size());
+    workflow->steps.insert(workflow->steps.begin() + static_cast<std::ptrdiff_t>(at), *step);
+    for (const auto& other : before.steps) {
+        if (std::find(other.needs.begin(), other.needs.end(), removed) == other.needs.end()) continue;
+        if (const auto now = named(other.id); now != workflow->steps.end() && std::find(now->needs.begin(), now->needs.end(), removed) == now->needs.end()) now->needs.push_back(removed);
+    }
+    endurance_workflow_index_ = static_cast<int>(workflow - endurance_workflows_.begin());
+    save_endurance_workflow();
+    rebuild_endurance_graph();
+    select_endurance_step(removed);
+    set_status("The step " + removed + " is back");
 }
 
 void App::layout_endurance_graph() {
@@ -1191,8 +1218,7 @@ void App::refresh_endurance_run_details() {
         return box;
     };
     const auto add_button = [&](Rid parent, const char* text, bool primary, RButtonClickedCallback clicked, const std::string& tag) {
-        auto button = Rwidget_add_child(parent, Rbutton_create(text));
-        if (primary) Rbutton_set_style(button, R_BUTTON_PRIMARY);
+        auto button = Rwidget_add_child(parent, controls::button(text, primary ? controls::Button::Primary : controls::Button::Secondary));
         Rwidget_set_name(button, tag.c_str());
         Rbutton_set_clicked_callback(button, clicked, this);
         return button;

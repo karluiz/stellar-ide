@@ -100,6 +100,12 @@ void NotificationStore::clear() {
     save();
 }
 
+void NotificationStore::restore(const std::vector<NotificationEntry>& entries) {
+    entries_.insert(entries_.begin(), entries.begin(), entries.end());
+    if (entries_.size() > 50) entries_.erase(entries_.begin(), entries_.end() - 50);
+    save();
+}
+
 const std::vector<NotificationEntry>& NotificationStore::entries() const { return entries_; }
 
 std::optional<NotificationEntry> NotificationStore::find(const std::string& id) const {

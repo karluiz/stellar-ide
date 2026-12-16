@@ -103,6 +103,7 @@ bool App::remote_action(const std::string& name) {
         if (const auto input = written(Rtext_input_get_text(id("remote.mission.input"))); !input.empty()) params["input"] = input;
         remote_calls_[remote_client_.call("mission.start", params)] = "mission";
         Rlabel_set_text(id("remote.mission.state"), "Launching on the server…");
+        controls::busy(id("remote.mission.run"), "Launching…");
     }
     else if (name == "remote.mission.stop") remote_calls_[remote_client_.call("mission.stop")] = "mission";
     else if (name == "remote.mission.approve" || name == "remote.mission.reject") {
@@ -687,6 +688,7 @@ void App::remote_open_mission(const std::string& requested) {
     const bool running = run.is_object() && (run.value("status", "") == "running" || run.value("status", "") == "waiting");
     const bool other_active = active.is_object() && !running && (active.value("status", "") == "running" || active.value("status", "") == "waiting");
     Rwidget_set_visibility(id("remote.mission.stop"), running ? R_VISIBLE : R_COLLAPSED);
+    controls::rested(id("remote.mission.run"));
     Rwidget_set_enabled(id("remote.mission.run"), !running && !other_active && remote_client_.connected());
     const auto approval = run.is_object() ? run.value("approval", json()) : json();
     Rwidget_set_visibility(id("remote.approval"), approval.is_object() ? R_VISIBLE : R_COLLAPSED);

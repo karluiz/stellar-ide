@@ -13,7 +13,8 @@ enum class Button {
     Primary,    // the one main action of a view (accent fill)
     Secondary,  // every other action in content
     Danger,     // a destructive action: Secondary with the Danger label
-    Flat,       // toolbars and icons in content: transparent until hovered
+    Quiet,      // an action in content that must not compete: the raised fill at half its weight
+    Flat,       // toolbars, icons and Cancel: transparent until hovered
     Chrome,     // the window header and panel chrome: flat, 28px
     Inline,     // an action inside a row or a strip: flat, 26px
     Glyph,      // the ✕ inside a chip: flat, 20×20, no padding
@@ -23,6 +24,15 @@ enum class Button {
 // chrome, 26 inline, 20 for a chip glyph). Padding and corners stay the theme's.
 void style(Rid button, Button kind);
 Rid button(const char* text, Button kind);
+// One choice of a framed switch (a Border with 2px of padding around 26px buttons): the chosen one
+// is raised inside the frame, and a screen reader hears which one it is.
+void set_segment(Rid button, bool chosen);
+// The button says what it is doing ("Connecting…") at the width it had, and takes no second press
+// until `rested`, which gives its words back. `rested` does nothing on a button at rest.
+void busy(Rid button, const char* words);
+void rested(Rid button);
+// A glyph that rests at 62% and comes to full strength while its button is pointed at or focused.
+void quiet_glyph(Rid button, Rid glyph);
 // The height of `kind`: 32 for content, 28 for chrome, 26 inline, 20 for a chip glyph.
 float height(Button kind);
 // A square icon button of `kind` holding a tinted icon texture (16px; 14px for Inline and Glyph).

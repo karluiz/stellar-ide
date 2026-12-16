@@ -111,8 +111,8 @@ void App::refresh_agent_card(bool force) {
     // A file the card cannot read stays in Source, where the problem can be fixed.
     const bool card = agent_card_ && open && definition.valid;
     Rwidget_set_visibility(id("agent.mode"), open ? R_VISIBLE : R_COLLAPSED);
-    Rbutton_set_style(id("agent.mode.card"), card ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
-    Rbutton_set_style(id("agent.mode.source"), card ? R_BUTTON_FLAT : R_BUTTON_DEFAULT);
+    controls::set_segment(id("agent.mode.card"), card);
+    controls::set_segment(id("agent.mode.source"), !card);
     Rwidget_set_enabled(id("agent.mode.card"), open && definition.valid);
     Rwidget_set_tooltip(id("agent.mode.card"), open && !definition.valid
         ? "The card needs the definition's attributes between two --- lines" : "The agent as its crew sees it");

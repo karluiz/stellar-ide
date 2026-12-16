@@ -1095,6 +1095,13 @@ void notification_tests() {
            "run receipt update was not persisted");
     reloaded.clear();
     expect(reloaded.entries().empty() && stellar::NotificationStore(root).entries().empty(), "clearing notifications was not persisted");
+    // Undo: what was cleared comes back before what arrived since, within the same limit.
+    const auto cleared = store.entries();
+    reloaded.add({"", "After", "", "run", "", "", 0, false});
+    reloaded.restore(cleared);
+    expect(reloaded.entries().size() == 50 && reloaded.entries().back().title == "After" && reloaded.entries().front().title == "Run 6",
+           "cleared notifications did not come back in order");
+    expect(stellar::NotificationStore(root).entries().size() == 50, "restored notifications were not saved");
     std::filesystem::remove_all(root);
 }
 

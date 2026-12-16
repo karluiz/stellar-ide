@@ -500,7 +500,7 @@ bool App::create() {
         "settings.toggle", "settings.close", "settings.harness.changed", "settings.vector", "settings.chatter", "settings.motion", "settings.cues", "settings.font", "activity.live", "compare.new", "compare.a.show.answer", "compare.a.show.diff", "compare.b.show.answer", "compare.b.show.diff", "appearance.toggle",
         "settings.interface.decrease", "settings.interface.reset", "settings.interface.increase",
         "settings.editor.decrease", "settings.editor.reset", "settings.editor.increase",
-        "alerts.open", "alerts.clear",
+        "alerts.open", "alerts.clear", "status.undo",
         "shortcut.changed", "shortcut.rebind", "shortcut.reset",
         "theme.earth", "theme.earth.light", "theme.earth.glass", "theme.miller", "theme.miller.light", "theme.miller.glass", "theme.mann", "theme.mann.dark", "theme.mann.glass",
         "theme.edmunds", "theme.edmunds.dark", "theme.edmunds.glass", "theme.gargantua", "theme.gargantua.light", "theme.gargantua.glass",
@@ -1152,6 +1152,7 @@ void switch_step(const char* name) { if (switch_clock) switch_clock->step(name);
 } // namespace
 
 void App::refresh_workspace() {
+    take_undo(false);   // what it would bring back belongs to the workspace left behind
     repositories_ = workspace_.repositories();
     switch_step("repositories");
     agents_ = workspace_.agents();
@@ -1894,7 +1895,7 @@ void App::erase_recall() {
     if (selected < 0 || selected >= static_cast<int>(recall_rows_.size())) return;
     const auto* prompt = recall_store_.find(recall_rows_[selected]);
     if (!prompt) return;
-    if (!confirm("Forget saved prompt", "Remove this prompt from Recall? The conversation history will not change.", "Forget prompt", true)) return;
+    if (!confirm("Forget this prompt?", "Remove this prompt from Recall? The conversation history will not change.", "Forget prompt", true)) return;
     recall_store_.erase(prompt->id);
     refresh_recall();
     set_status("Prompt removed from Recall");
@@ -2419,7 +2420,7 @@ void App::toggle_agent_docs() {
     }
     Rwidget_set_visibility(drawer, open ? R_VISIBLE : R_COLLAPSED);
     set_active_view(id("agents.views"), 0);
-    set_status(open ? "Agent reference open · Ctrl+Space in the attributes lists what can be written" : "Agent reference closed");
+    set_status(open ? "Format guide open · Ctrl+Space in the attributes lists what can be written" : "Format guide closed");
 }
 
 void App::refresh_lists() {
@@ -2480,6 +2481,9 @@ Rid App::icon_texture(const std::string& name) {
 
 // One row per chat: the title opens it, and each row carries its own Rename and Archive.
 void App::refresh_threads() {
+    // With Endurance on it leaves it first; without it, it is the header's New chat.
+    Rlabel_set_text(id("threads.new.label"), encore_.on ? "New outside" : "New chat");
+    Rwidget_set_tooltip(id("threads.new"), encore_.on ? "New chat outside Endurance" : "New chat");
     threads_dirty_ = false;
     const auto list = id("threads.rows");
     if (!Rwidget_is_valid(list)) return;
@@ -3408,9 +3412,9 @@ void App::select_theme(int index) {
     theme_gallery_.set_finish(finish);
     Rlabel_set_text(id("theme.gallery.family"), family_labels[family]);
     Rlabel_set_text(id("theme.gallery.position"), (std::to_string(family + 1) + " / 6").c_str());
-    Rbutton_set_style(id("theme.gallery.dark"), finish == 0 ? R_BUTTON_PRIMARY : R_BUTTON_FLAT);
-    Rbutton_set_style(id("theme.gallery.light"), finish == 1 ? R_BUTTON_PRIMARY : R_BUTTON_FLAT);
-    Rbutton_set_style(id("theme.gallery.glass"), finish == 2 ? R_BUTTON_PRIMARY : R_BUTTON_FLAT);
+    controls::set_segment(id("theme.gallery.dark"), finish == 0);
+    controls::set_segment(id("theme.gallery.light"), finish == 1);
+    controls::set_segment(id("theme.gallery.glass"), finish == 2);
     Rwidget_set_accessible_name(id("theme.carousel"), (family_labels[family] + std::string(" preview, ") + std::to_string(family + 1) + " of 6").c_str());
     Rwidget_invalidate(id("theme.carousel"));
     // The button shows where it goes next: a sun on Dark, glass on Light, a moon on Glass.
@@ -4324,8 +4328,8 @@ void App::show_context(int index) {
     Rlabel_set_text(id("context.title"), titles[selected]);
     // Live and Alerts are one switch; a workflow step has neither.
     Rwidget_set_visibility(id("context.switch"), selected == 4 ? R_COLLAPSED : R_VISIBLE);
-    Rbutton_set_style(id("context.live"), selected == 0 ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
-    Rbutton_set_style(id("context.alerts"), selected == 3 ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
+    controls::set_segment(id("context.live"), selected == 0);
+    controls::set_segment(id("context.alerts"), selected == 3);
     set_sidebar_visibility(false, true);
     refresh_navigation();
 }
@@ -4488,8 +4492,7 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
     // It is the familiar copy glyph in a 26px flat button, quiet until hovered, whose glyph lines up
     // with the text above; after a copy it shows a check for a moment.
     if (!user && role == "ORCHESTRATOR") {
-        auto copy = Rwidget_add_child(box, Rwidget_create(R_WIDGET_BUTTON));
-        Rbutton_set_style(copy, R_BUTTON_FLAT);
+        auto copy = Rwidget_add_child(box, controls::button("", controls::Button::Inline));
         Rwidget_set_size(copy, 26.0f, 26.0f);
         Rwidget_set_metric(copy, R_METRIC_PADDING_X, 0.0f);
         Rwidget_set_metric(copy, R_METRIC_PADDING_Y, 0.0f);
@@ -4502,7 +4505,7 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
         Rwidget_set_hit_testable(glyph, R_FALSE);
         Rwidget_set_accessible_hidden(glyph, R_TRUE);
         Rimage_set_tint_text(glyph, R_TRUE);
-        Rwidget_set_opacity(glyph, 0.62f);
+        controls::quiet_glyph(copy, glyph);
         Rslot_set_halign(glyph, R_HALIGN_CENTER);
         Rslot_set_valign(glyph, R_VALIGN_CENTER);
         if (Rtexture_is_valid(copy_icon_)) Rimage_set_texture(glyph, copy_icon_);
@@ -4529,8 +4532,7 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
     }
     // A failed run offers Retry where the error is read, not only in the header.
     if (!user && (role == "RUN ERROR" || role == "START ERROR") && !last_prompt_.empty()) {
-        auto retry = Rwidget_add_child(box, Rwidget_create(R_WIDGET_BUTTON));
-        Rbutton_set_text(retry, "Retry");
+        auto retry = Rwidget_add_child(box, controls::button("Retry", controls::Button::Secondary));
         Rwidget_set_tooltip(retry, "Send the same prompt again");
         Rwidget_set_action(retry, "run.retry");
         Rslot_set_halign(retry, R_HALIGN_LEFT);
@@ -4992,8 +4994,7 @@ void App::add_run_close(bool stopped) {
 
 Rid App::add_turn_icon_button(Rid parent, const char* icon, const char* tooltip, size_t index,
                               void (*clicked)(Rid, void*)) {
-    const auto button = Rwidget_add_child(parent, Rwidget_create(R_WIDGET_BUTTON));
-    Rbutton_set_style(button, R_BUTTON_FLAT);
+    const auto button = Rwidget_add_child(parent, controls::button("", controls::Button::Chrome));
     Rwidget_set_size(button, 28.0f, 28.0f);
     Rwidget_set_metric(button, R_METRIC_PADDING_X, 0.0f);
     Rwidget_set_metric(button, R_METRIC_PADDING_Y, 0.0f);
@@ -5005,7 +5006,7 @@ Rid App::add_turn_icon_button(Rid parent, const char* icon, const char* tooltip,
     Rwidget_set_hit_testable(glyph, R_FALSE);
     Rwidget_set_accessible_hidden(glyph, R_TRUE);
     Rimage_set_tint_text(glyph, R_TRUE);
-    Rwidget_set_opacity(glyph, 0.62f);
+    controls::quiet_glyph(button, glyph);
     Rslot_set_halign(glyph, R_HALIGN_CENTER);
     Rslot_set_valign(glyph, R_VALIGN_CENTER);
     if (const auto texture = icon_texture(icon); Rtexture_is_valid(texture)) Rimage_set_texture(glyph, texture);
@@ -5023,9 +5024,7 @@ void App::colour_turn_label(Rid label, int role) {
 
 Rid App::add_turn_drawer(Rid row, Rid drawers, const std::string& title, const char* tooltip, Rid body, bool open, bool inert) {
     (void)drawers;
-    const auto button = Rwidget_add_child(row, Rwidget_create(R_WIDGET_BUTTON));
-    Rbutton_set_style(button, R_BUTTON_FLAT);
-    Rwidget_set_size(button, -1.0f, 28.0f);
+    const auto button = Rwidget_add_child(row, controls::button("", controls::Button::Chrome));
     Rwidget_set_metric(button, R_METRIC_PADDING_X, 6.0f);
     Rwidget_set_tooltip(button, tooltip);
     Rwidget_set_accessible_name(button, title.c_str());
@@ -5141,9 +5140,8 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
         diff_counts(header, added, removed, 12);
         const auto* checkpoint = checkpoint_store_.find(close.checkpoint_id);
         if (checkpoint && !inert && !checkpoint_store_.steps(checkpoint->id).empty()) {
-            const auto play = Rwidget_add_child(header, Rwidget_create(R_WIDGET_BUTTON));
-            Rbutton_set_text(play, "Play back");
-            Rbutton_set_style(play, R_BUTTON_FLAT);
+            const auto play = Rwidget_add_child(header, controls::button("Play back", controls::Button::Quiet));
+            Rwidget_set_size(play, -1.0f, 28.0f);   // it sits in the card's title line
             Rwidget_set_tooltip(play, "See how the code was written, step by step");
             Rslot_set_valign(play, R_VALIGN_CENTER);
             Rwidget_set_user_handle(play, reinterpret_cast<void*>(static_cast<std::uintptr_t>(index)));
@@ -5160,9 +5158,8 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
             }, this);
         }
         if (checkpoint && !checkpoint->changes.empty()) {
-            const auto review = Rwidget_add_child(header, Rwidget_create(R_WIDGET_BUTTON));
-            Rbutton_set_text(review, "Review");
-            Rbutton_set_style(review, R_BUTTON_FLAT);
+            const auto review = Rwidget_add_child(header, controls::button("Review", controls::Button::Quiet));
+            Rwidget_set_size(review, -1.0f, 28.0f);   // it sits in the card's title line
             Rwidget_set_tooltip(review, latest && !active_mission_id_.empty()
                 ? "Open this task's diff in Worktrees, to apply or discard it" : "Open this run's checkpoint in Review");
             Rslot_set_valign(review, R_VALIGN_CENTER);
@@ -5283,9 +5280,7 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
         // sign first), not a button that calls for attention. 28 high, as the footer's icon buttons,
         // so the line keeps one height with or without it and a place does not jump on focus.
         const auto action = [&](const char* text, const char* name, const char* tooltip, const char* icon) {
-            const auto button = Rwidget_add_child(row, Rwidget_create(R_WIDGET_BUTTON));
-            Rbutton_set_style(button, R_BUTTON_FLAT);
-            Rwidget_set_size(button, -1.0f, 28.0f);
+            const auto button = Rwidget_add_child(row, controls::button("", controls::Button::Chrome));
             Rwidget_set_metric(button, R_METRIC_PADDING_X, 6.0f);
             Rwidget_set_opacity(button, 0.72f);
             Rwidget_set_action(button, name);
@@ -5372,8 +5367,7 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
         Rtext_input_set_committed_callback(widgets.reason, [](Rid input, const char*, void* user) {
             static_cast<App*>(user)->send_turn_feedback(static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(input))));
         }, this);
-        const auto send = Rwidget_add_child(widgets.feedback, Rwidget_create(R_WIDGET_BUTTON));
-        Rbutton_set_text(send, "Remember");
+        const auto send = Rwidget_add_child(widgets.feedback, controls::button("Remember", controls::Button::Secondary));
         Rwidget_set_tooltip(send, "Add this to the knowledge proposal, to review and keep");
         Rwidget_set_user_handle(send, reinterpret_cast<void*>(static_cast<std::uintptr_t>(index)));
         Rbutton_set_clicked_callback(send, [](Rid button, void* user) {
@@ -6290,7 +6284,7 @@ void App::refresh_notifications() {
         const auto age = relative_age(entry->created_at);
         Rlist_view_add_item(id("alerts.list"), (shortened(title, 34) + (age.empty() ? "" : " · " + age)).c_str());
     }
-    Rwidget_set_enabled(id("alerts.clear"), !entries.empty());
+    Rwidget_set_visibility(id("alerts.actions"), entries.empty() ? R_COLLAPSED : R_VISIBLE);
     Rwidget_set_visibility(id("alerts.list"), entries.empty() ? R_COLLAPSED : R_VISIBLE);
     if (selected >= 0) Rlist_view_set_selected(id("alerts.list"), selected);
     else {
@@ -6341,9 +6335,41 @@ void App::open_notification() {
 }
 
 void App::clear_notifications() {
+    const auto entries = notification_store_.entries();
     notification_store_.clear();
     refresh_notifications();
-    set_status("Notification history cleared");
+    set_status("Alerts cleared");
+    if (entries.empty()) return;
+    offer_undo("Undo clear", [this, entries] {
+        notification_store_.restore(entries);
+        refresh_notifications();
+        set_status("Alerts are back");
+    });
+}
+
+void App::offer_undo(const std::string& words, std::function<void()> undo) {
+    undo_ = std::move(undo);
+    const auto button = id("status.undo");
+    Rbutton_set_text(button, words.c_str());
+    Rwidget_set_tooltip(button, "Bring back what was just removed");
+    Rwidget_set_visibility(button, R_VISIBLE);
+    Raccessibility_announce((words + " is in the status bar").c_str(), R_FALSE);
+    if (Rtimer_is_valid(undo_timer_)) Rtimer_destroy(undo_timer_);
+    undo_timer_ = Rtimer_create(8.0, R_FALSE, [](Rid, void* user) { static_cast<App*>(user)->take_undo(false); }, this);
+}
+
+void App::take_undo(bool run) {
+    if (Rtimer_is_valid(undo_timer_)) Rtimer_destroy(undo_timer_);
+    undo_timer_ = R_INVALID_ID;
+    Rwidget_set_visibility(id("status.undo"), R_COLLAPSED);
+    const auto undo = std::move(undo_);
+    undo_ = nullptr;
+    if (!run || !undo) return;
+    try {
+        undo();
+    } catch (const std::exception& error) {
+        set_status(std::string("Could not undo · ") + error.what());
+    }
 }
 
 void App::notify_autosave_error(const std::string& error) {
@@ -7671,17 +7697,10 @@ bool App::confirm(const std::string& title, const std::string& text, const std::
     Rpanel_set_spacing(row, 8);
     Rslot_set_halign(row, R_HALIGN_RIGHT);
     Rslot_set_padding(row, 0, 4, 0, 0);
-    const auto cancel = Rwidget_add_child(row, Rbutton_create("Cancel"));
-    const auto proceed = Rwidget_add_child(row, Rbutton_create(action.c_str()));
+    const auto cancel = Rwidget_add_child(row, controls::button("Cancel", controls::Button::Flat));
+    const auto proceed = Rwidget_add_child(row, controls::button(action.c_str(), destructive ? controls::Button::Danger : controls::Button::Primary));
     Rwidget_set_min_size(cancel, 84.0f, -1.0f);
     Rwidget_set_min_size(proceed, 84.0f, -1.0f);
-    Rbutton_set_style(cancel, R_BUTTON_FLAT);
-    if (destructive) {
-        Rbutton_set_style(proceed, R_BUTTON_DEFAULT);
-        Rwidget_set_class(proceed, "danger");
-    } else {
-        Rbutton_set_style(proceed, R_BUTTON_PRIMARY);
-    }
     Rbutton_set_clicked_callback(cancel, [](Rid button, void*) { Rdialog_close(button, 0); }, nullptr);
     Rbutton_set_clicked_callback(proceed, [](Rid button, void*) { Rdialog_close(button, 1); }, nullptr);
     // Keys reach the dialog's root: Enter confirms a safe action and cancels a destructive one.
@@ -8244,7 +8263,7 @@ void App::rerun_verification() {
     open_verification(index);
     verification_rerun_running_ = true;
     Rlabel_set_text(id("verification.run_state"), "Rerunning…");
-    Rwidget_set_enabled(id("verification.rerun"), R_FALSE);
+    controls::busy(id("verification.rerun"), "Rerunning…");
     const auto command = running.command;
     const auto root = workspace_.root();
     rerun_future_ = std::async(std::launch::async, [id = running.id, command, root] {
@@ -8273,6 +8292,7 @@ void App::pump_verification() {
     if (verification_rerun_running_ && rerun_future_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
         const auto result = rerun_future_.get();
         verification_rerun_running_ = false;
+        controls::rested(id("verification.rerun"));
         try {
             checkpoint_store_.update_check(rerun_checkpoint_id_, result);
             refresh_checkpoint_history(rerun_checkpoint_id_);
@@ -8312,7 +8332,7 @@ void App::restore_checkpoint() {
     const auto checkpoint_id = checkpoint->id;
     const auto message = "Restore " + counted(checkpoint->changes.size(), "file") +
         " to the state before this task? Files changed afterward will be left untouched and the restore will be cancelled.";
-    if (!confirm("Undo everything", message, "Undo everything", true)) return;
+    if (!confirm("Undo everything?", message, "Undo everything", true)) return;
     try {
         const auto affected_editor = !current_code_path_.empty() && std::any_of(checkpoint->changes.begin(), checkpoint->changes.end(), [&](const auto& change) {
             return workspace_.root() / change.path == current_code_path_;
@@ -8384,8 +8404,8 @@ int App::workspace_tab_layout() const {
     // Activity, appearance and the window buttons on the right; the timer, Stop and Retry while shown.
     float available = framebuffer_width / scale - 545.0f;
     if (Rwidget_get_visibility(id("run.timing")) == R_VISIBLE) available -= 50.0f;
-    if (Rwidget_get_visibility(id("run.stop")) == R_VISIBLE) available -= 55.0f;
-    if (Rwidget_get_visibility(id("run.retry")) == R_VISIBLE) available -= 55.0f;
+    if (Rwidget_get_visibility(id("run.stop")) == R_VISIBLE) available -= 80.0f;
+    if (Rwidget_get_visibility(id("run.retry")) == R_VISIBLE) available -= 80.0f;
     float tabs = 0.0f;
     for (const auto& root : session_.tabs()) {
         tabs += 6.8f * static_cast<float>(workspace_tab_label(root, count > 4 ? 12 : 18).size()) + 26.0f + (count > 1 ? 30.0f : 0.0f);
@@ -9307,6 +9327,7 @@ void App::initialize_git(bool from_compare) {
     git_init_from_compare_ = from_compare;
     for (const char* name : {"compare.nogit.init", "mission.nogit.init"}) set_action_enabled(name, false);
     Rwidget_set_visibility(id(from_compare ? "compare.nogit.error" : "mission.nogit.error"), R_COLLAPSED);
+    controls::busy(id(from_compare ? "compare.nogit.init" : "mission.nogit.init"), "Initializing…");
     set_status("Creating the Git repository…");
     git_init_future_ = std::async(std::launch::async, [root = workspace_.root()]() -> std::string {
         try {
@@ -9320,7 +9341,10 @@ void App::initialize_git(bool from_compare) {
 
 void App::finish_initialize_git(const std::string& error) {
     const bool from_compare = git_init_from_compare_;
-    for (const char* name : {"compare.nogit.init", "mission.nogit.init"}) set_action_enabled(name, true);
+    for (const char* name : {"compare.nogit.init", "mission.nogit.init"}) {
+        controls::rested(id(name));
+        set_action_enabled(name, true);
+    }
     if (!error.empty()) {
         const auto error_label = id(from_compare ? "compare.nogit.error" : "mission.nogit.error");
         Rlabel_set_text(error_label, error.c_str());
@@ -9424,7 +9448,7 @@ void App::apply_mission() {
     }
     const auto message = "Apply the complete diff for “" + mission.title + "” to " + mission.repository.string() +
         "? Conflicting current changes will stop the apply without modifying the workspace.";
-    if (!confirm("Apply task", message, "Apply changes", false)) return;
+    if (!confirm("Apply to workspace?", message, "Apply to workspace", false)) return;
     try {
         mission_store_.apply(mission.id);
         active_mission_id_.clear();
@@ -9451,7 +9475,7 @@ void App::apply_mission_hunk() {
         return;
     }
     const auto hunk_id = mission_hunk_ids_[index];
-    if (!confirm("Apply selected hunk", "Apply only this task hunk to the original workspace? Conflicts will stop the apply.", "Apply hunk", false)) return;
+    if (!confirm("Apply this hunk?", "Apply only this task hunk to the original workspace? Conflicts will stop the apply.", "Apply hunk", false)) return;
     try {
         mission_store_.apply_hunks(selected_mission_id_, {hunk_id});
         review_mission(selected_mission_id_);
@@ -9474,7 +9498,7 @@ void App::discard_mission() {
     }
     const auto mission = *selected;
     const auto message = "Permanently discard “" + mission.title + "”, its worktree, and every unapplied change? This cannot be undone.";
-    if (!confirm("Discard task", message, "Discard task", true)) return;
+    if (!confirm("Discard this task?", message, "Discard task", true)) return;
     try {
         if (active_mission_id_ == mission.id) {
             active_mission_id_.clear();
@@ -9837,7 +9861,7 @@ void App::delete_agent() {
         return;
     }
     const auto message = "Permanently delete .agents/agents/" + filename.string() + "? This cannot be undone.";
-    if (!confirm("Delete agent", message, "Delete agent", true)) return;
+    if (!confirm("Delete this agent?", message, "Delete agent", true)) return;
     try {
         const auto deleted_index = current_agent_;
         workspace_.delete_agent(agent.path);
@@ -10080,7 +10104,7 @@ void App::refresh_catalog_lists() {
     const char* filter_names[3] = {"skills.filter.catalog", "skills.filter.workspace", "skills.filter.attached"};
     for (int index = 0; index < 3; ++index) {
         Rbutton_set_text(id(filter_names[index]), filter_labels[index].c_str());
-        Rbutton_set_style(id(filter_names[index]), index == skill_filter_ ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
+        controls::set_segment(id(filter_names[index]), index == skill_filter_);
     }
 
     const auto skill_query = lowercase(Rtext_input_get_text(id("catalog.skills.search")));
@@ -10657,7 +10681,7 @@ void App::forget_memory() {
     auto named = memory_id;
     for (const auto& record : workspace_.knowledge().entities()) if (record.id == memory_id && !record.name.empty()) named = shortened(record.name, 120);
     const auto message = "Forget “" + named + "” and everything that ties it to other records? It leaves the knowledge of this workspace, and this cannot be undone.";
-    if (!confirm("Forget accepted memory", message, "Forget memory", true)) return;
+    if (!confirm("Forget this memory?", message, "Forget memory", true)) return;
     try {
         bool found = false;
         if (!change_knowledge({memory_id}, [&](KnowledgeGraph& graph) { found = graph.forget(memory_id); })) return;
@@ -10902,6 +10926,8 @@ void App::accept_proposal() {
 
 void App::discard_proposal() {
     if (!proposal_) return;
+    const auto dropped = *proposal_;
+    const auto staged = workspace_.knowledge().staged();
     proposal_.reset();
     workspace_.knowledge().clear_staged();
     refresh_knowledge();
@@ -10910,6 +10936,16 @@ void App::discard_proposal() {
     render_proposal();
     set_active_view(id("center.tabs"), 0);
     set_status("Knowledge proposal discarded · files were not changed");
+    offer_undo("Undo discard", [this, dropped, staged] {
+        if (proposal_) return set_status("A newer proposal is waiting; review that one first");
+        for (const auto& operation : staged) workspace_.knowledge().stage(operation);
+        proposal_ = dropped;
+        refresh_knowledge();
+        refresh_proposal_bar();
+        update_run_close_actions();
+        open_proposal();
+        set_status("The proposal is back");
+    });
 }
 
 void App::refresh_zoom_controls() {
@@ -11280,8 +11316,8 @@ void App::action(Rid sender, const char* action_name, void* user) {
         const std::string side = name.substr(8, 1);
         const bool diff = name.substr(name.size() - 4) == "diff";
         app.set_active_view(app.id(("compare." + side + ".view").c_str()), diff ? 1 : 0);
-        Rbutton_set_style(app.id(("compare." + side + ".show.answer").c_str()), diff ? R_BUTTON_FLAT : R_BUTTON_DEFAULT);
-        Rbutton_set_style(app.id(("compare." + side + ".show.diff").c_str()), diff ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
+        controls::set_segment(app.id(("compare." + side + ".show.answer").c_str()), !diff);
+        controls::set_segment(app.id(("compare." + side + ".show.diff").c_str()), diff);
     }
     else if (name == "compare.a.review" || name == "compare.b.review") app.review_compare(name == "compare.a.review" ? 0 : 1);
     else if (name == "compare.history") {
@@ -11530,6 +11566,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "shortcut.reset") app.reset_shortcut();
     else if (name == "alerts.open") app.open_notification();
     else if (name == "alerts.clear") app.clear_notifications();
+    else if (name == "status.undo") app.take_undo(true);
     else if (name == "sidebar.left") app.toggle_sidebar(true);
     else if (name == "sidebar.right") app.toggle_sidebar(false);
     else if (name == "graph.fit") Rnode_graph_frame_all(app.id("graph"));

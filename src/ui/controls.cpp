@@ -1,6 +1,8 @@
 #include "controls.hpp"
 
 #include <cmath>
+#include <cstdint>
+#include <map>
 
 namespace stellar::controls {
 
@@ -12,16 +14,70 @@ void style(Rid button, Button kind) {
     switch (kind) {
     case Button::Primary: Rbutton_set_style(button, R_BUTTON_PRIMARY); break;
     case Button::Secondary:
+    case Button::Quiet:
     case Button::Danger: Rbutton_set_style(button, R_BUTTON_DEFAULT); break;
     default: Rbutton_set_style(button, R_BUTTON_FLAT); break;
     }
     if (kind == Button::Danger) Rwidget_set_class(button, "danger");
+    if (kind == Button::Quiet) Rwidget_set_class(button, "quiet");
     Rwidget_set_size(button, -1.0f, height(kind));
     if (kind == Button::Glyph) {
         Rwidget_set_size(button, 20.0f, 20.0f);
         Rwidget_set_metric(button, R_METRIC_PADDING_X, 0.0f);
         Rwidget_set_metric(button, R_METRIC_PADDING_Y, 0.0f);
     }
+}
+
+void set_segment(Rid button, bool chosen) {
+    if (!Rwidget_is_valid(button)) return;
+    Rbutton_set_style(button, chosen ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
+    Rwidget_set_accessible_role(button, R_ROLE_RADIO_BUTTON);
+    Rwidget_set_accessible_checked(button, chosen ? 1 : 0);
+}
+
+namespace {
+std::map<Rid, std::string>& busy_words() {
+    static std::map<Rid, std::string> words;   // what each busy button said before
+    return words;
+}
+} // namespace
+
+void busy(Rid button, const char* words) {
+    if (!Rwidget_is_valid(button)) return;
+    auto& said = busy_words();
+    if (!said.count(button)) {
+        const auto label = Rwidget_get_child(button, 0);
+        const char* text = Rwidget_is_valid(label) && Rwidget_get_type(label) == R_WIDGET_LABEL ? Rlabel_get_text(label) : nullptr;
+        said[button] = text ? text : "";
+        float x = 0, y = 0, width = 0, height = 0;
+        Rwidget_get_rect(button, &x, &y, &width, &height);
+        if (width > 0.0f) Rwidget_set_min_size(button, width, -1.0f);
+    }
+    Rbutton_set_text(button, words);
+    Rwidget_set_enabled(button, R_FALSE);
+}
+
+void rested(Rid button) {
+    auto& said = busy_words();
+    const auto found = said.find(button);
+    if (found == said.end()) return;
+    const auto text = found->second;
+    said.erase(found);
+    if (!Rwidget_is_valid(button)) return;
+    Rbutton_set_text(button, text.c_str());
+    Rwidget_set_min_size(button, 0.0f, -1.0f);
+    Rwidget_set_enabled(button, R_TRUE);
+}
+
+void quiet_glyph(Rid button, Rid glyph) {
+    Rwidget_set_opacity(glyph, 0.62f);
+    Rwidget_set_event_callback(button, [](Rid, const REvent* event, void* user) -> int {
+        const auto image = static_cast<Rid>(reinterpret_cast<std::uintptr_t>(user));
+        if (!Rwidget_is_valid(image)) return R_FALSE;
+        if (event->type == R_EVENT_MOUSE_ENTER || event->type == R_EVENT_FOCUS_GAINED) Rwidget_set_opacity(image, 1.0f);
+        else if (event->type == R_EVENT_MOUSE_LEAVE || event->type == R_EVENT_FOCUS_LOST) Rwidget_set_opacity(image, 0.62f);
+        return R_FALSE;
+    }, reinterpret_cast<void*>(static_cast<std::uintptr_t>(glyph)));
 }
 
 Rid button(const char* text, Button kind) {

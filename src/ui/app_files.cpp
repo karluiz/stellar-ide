@@ -584,12 +584,10 @@ std::optional<std::string> App::ask_name(const std::string& title, const std::st
     Rpanel_set_spacing(row, 8);
     Rslot_set_halign(row, R_HALIGN_RIGHT);
     Rslot_set_padding(row, 0, 4, 0, 0);
-    const auto cancel = Rwidget_add_child(row, Rbutton_create("Cancel"));
-    const auto proceed = Rwidget_add_child(row, Rbutton_create(action.c_str()));
+    const auto cancel = Rwidget_add_child(row, controls::button("Cancel", controls::Button::Flat));
+    const auto proceed = Rwidget_add_child(row, controls::button(action.c_str(), controls::Button::Primary));
     Rwidget_set_min_size(cancel, 84.0f, -1.0f);
     Rwidget_set_min_size(proceed, 84.0f, -1.0f);
-    Rbutton_set_style(cancel, R_BUTTON_FLAT);
-    Rbutton_set_style(proceed, R_BUTTON_PRIMARY);
     Rbutton_set_clicked_callback(cancel, [](Rid button, void*) { Rdialog_close(button, 0); }, nullptr);
     Rbutton_set_clicked_callback(proceed, [](Rid button, void*) { Rdialog_close(button, 1); }, nullptr);
     // The dialog takes the focus as it opens; the name field gets it right after, its text selected.
@@ -719,11 +717,11 @@ void App::apply_code_view() {
     Rwidget_set_visibility(id("code.mode"), previewable ? R_VISIBLE : R_COLLAPSED);
     const bool page = preview && code_kind_ == CodeKind::Markdown;
     Rwidget_set_visibility(id("code.width"), page ? R_VISIBLE : R_COLLAPSED);
-    Rbutton_set_style(id("code.width.centered"), preview_wide_ ? R_BUTTON_FLAT : R_BUTTON_DEFAULT);
-    Rbutton_set_style(id("code.width.wide"), preview_wide_ ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
+    controls::set_segment(id("code.width.centered"), !preview_wide_);
+    controls::set_segment(id("code.width.wide"), preview_wide_);
     // The mode in use is the filled one, as the tabs of a segmented switch.
-    Rbutton_set_style(id("code.mode.edit"), previewable && !code_preview_ ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
-    Rbutton_set_style(id("code.mode.preview"), previewable && code_preview_ ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
+    controls::set_segment(id("code.mode.edit"), previewable && !code_preview_);
+    controls::set_segment(id("code.mode.preview"), previewable && code_preview_);
 }
 
 // Centered is a column of at most 860, in the middle of whatever room there is; wide leaves only a

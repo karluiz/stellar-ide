@@ -28,6 +28,8 @@ public:
     NotificationEntry add(NotificationEntry entry);
     void update_body(const std::string& id, const std::string& body);
     void clear();
+    // Puts back entries that were cleared, before any that came since.
+    void restore(const std::vector<NotificationEntry>& entries);
     const std::vector<NotificationEntry>& entries() const;
     std::optional<NotificationEntry> find(const std::string& id) const;
 

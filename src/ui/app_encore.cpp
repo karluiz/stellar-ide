@@ -635,8 +635,7 @@ void App::colour_label(Rid label, int role) {
 }
 
 Rid App::encore_icon_button(Rid parent, const char* icon, const char* tooltip, int slot, void (*clicked)(Rid, void*)) {
-    const auto button = Rwidget_add_child(parent, Rwidget_create(R_WIDGET_BUTTON));
-    Rbutton_set_style(button, R_BUTTON_FLAT);
+    const auto button = Rwidget_add_child(parent, controls::button("", controls::Button::Chrome));
     Rwidget_set_size(button, 28.0f, 28.0f);
     Rwidget_set_metric(button, R_METRIC_PADDING_X, 0.0f);
     Rwidget_set_metric(button, R_METRIC_PADDING_Y, 0.0f);
@@ -649,7 +648,7 @@ Rid App::encore_icon_button(Rid parent, const char* icon, const char* tooltip, i
     Rwidget_set_hit_testable(glyph, R_FALSE);
     Rwidget_set_accessible_hidden(glyph, R_TRUE);
     Rimage_set_tint_text(glyph, R_TRUE);
-    Rwidget_set_opacity(glyph, 0.62f);
+    controls::quiet_glyph(button, glyph);
     Rslot_set_halign(glyph, R_HALIGN_CENTER);
     Rslot_set_valign(glyph, R_VALIGN_CENTER);
     if (const auto texture = icon_texture(icon); Rtexture_is_valid(texture)) Rimage_set_texture(glyph, texture);
@@ -1073,8 +1072,7 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
             if (messages[next].role == message.role) break;
         }
         if (!user && message.role == "ORCHESTRATOR" && !closed) {
-            const auto copy = Rwidget_add_child(inner, Rwidget_create(R_WIDGET_BUTTON));
-            Rbutton_set_style(copy, R_BUTTON_FLAT);
+            const auto copy = Rwidget_add_child(inner, controls::button("", controls::Button::Inline));
             Rwidget_set_size(copy, 26.0f, 26.0f);
             Rwidget_set_metric(copy, R_METRIC_PADDING_X, 0.0f);
             Rwidget_set_metric(copy, R_METRIC_PADDING_Y, 0.0f);

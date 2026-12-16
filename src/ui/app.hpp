@@ -1009,6 +1009,7 @@ private:
     void add_endurance_step();
     void duplicate_endurance_step();
     void delete_endurance_step();
+    void restore_endurance_step(const EnduranceWorkflow& before, const std::string& removed);
     void layout_endurance_graph();
     void toggle_endurance_recurrence();
     void update_endurance_schedule_controls();
@@ -1156,6 +1157,12 @@ private:
     void select_notification(int index);
     void open_notification();
     void clear_notifications();
+    // A button in the status bar that brings back what was just thrown away, for eight seconds.
+    // `words` names it ("Undo delete"). One at a time; another workspace takes it away.
+    void offer_undo(const std::string& words, std::function<void()> undo);
+    void take_undo(bool run);
+    std::function<void()> undo_;
+    Rid undo_timer_ = R_INVALID_ID;
     void notify_autosave_error(const std::string& error);
     void notify_run_finished(bool error);
     void start_wiki_curator();

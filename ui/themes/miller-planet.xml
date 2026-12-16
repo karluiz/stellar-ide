@@ -27,10 +27,13 @@
     <!-- The Captain's field has no frame of its own: the panel is its frame. -->
     <Style Widget="TextInput" Class="captain-ask" Input="#00000000" Border="#00000000" Focus="#00000000" ControlBorder="#00000000"/>
     <!-- Secondary buttons are a raised fill with no outline; fields keep theirs, which name them as fields. -->
-    <Style Widget="Button" CornerRadius="7" PaddingX="12" Control="#1F3638" ControlHovered="#244345" ControlPressed="#2F4F52" ControlBorder="#00000000"/>
+    <Style Widget="Button" CornerRadius="7" PaddingX="12" Control="#1F3638" ControlHovered="#33494A" ControlPressed="#405556" ControlBorder="#00000000"/>
+    <!-- "quiet" is an action that must not compete: the raised fill at half its weight. "segment" is one choice of a framed switch. -->
+    <Style Widget="Button" Class="quiet" Control="#152426" ControlHovered="#1F3638" ControlPressed="#33494A"/>
+    <Style Widget="Button" Class="segment" CornerRadius="5"/>
     <Style Widget="Button" Class="danger" Text="#FF9B8E"/>
     <Style Widget="Button" Class="header-action" Control="#00000000" ControlHovered="#172B2D" ControlPressed="#1F3638" Text="#E5ECEC"/>
-    <Style Widget="Button" Class="send-button" Control="#1F3638" ControlHovered="#244345" ControlPressed="#2F4F52" Text="#E5ECEC" CornerRadius="17"/>
+    <Style Widget="Button" Class="send-button" Control="#1F3638" ControlHovered="#33494A" ControlPressed="#405556" Text="#E5ECEC" CornerRadius="17"/>
     <!-- Text fields and editors are told from their ground by the outline, so it meets 3:1 (the editor's is on its scrollbar rule above);
          plain Border stays quiet for cards and dividers. -->
     <Style Widget="TextInput" Border="#55797C"/>

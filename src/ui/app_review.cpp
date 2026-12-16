@@ -102,7 +102,7 @@ void App::style_diff(Rid diff) {
 void App::set_review_mode(bool split) {
     review_split_ = split;
     for (const auto& [name, on] : {std::pair{"review.mode.split", split}, std::pair{"review.mode.unified", !split}}) {
-        Rbutton_set_style(id(name), on ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
+        controls::set_segment(id(name), on);
     }
     // A file made or deleted has one side only.
     const bool both = !review_texts_.before.empty() && !review_texts_.after.empty();
@@ -634,10 +634,26 @@ bool App::review_action(const std::string& name) {
     else if (name == "review.note.add") close_review_note(true);
     else if (name == "review.comments.send") send_review_comments();
     else if (name == "review.comments.clear") {
+        const auto* checkpoint = checkpoint_store_.find(selected_checkpoint_id_);
+        if (!checkpoint || checkpoint->comments.empty()) return true;
+        const auto show = [this] {
+            annotate_review();
+            refresh_review_files();
+            refresh_review_comments();
+        };
+        const auto dropped = checkpoint->comments;
         checkpoint_store_.set_comments(selected_checkpoint_id_, {});
-        annotate_review();
-        refresh_review_files();
-        refresh_review_comments();
+        show();
+        set_status("Comments discarded");
+        offer_undo("Undo discard", [this, dropped, show, checkpoint_id = selected_checkpoint_id_] {
+            const auto* now = checkpoint_store_.find(checkpoint_id);
+            if (!now) return;
+            auto all = dropped;   // any written since stay, after them
+            all.insert(all.end(), now->comments.begin(), now->comments.end());
+            checkpoint_store_.set_comments(checkpoint_id, all);
+            show();
+            set_status("Your comments are back");
+        });
     } else return false;
     return true;
 }

@@ -58,10 +58,10 @@
             <Label Name="run.title" Text="New chat" TextSize="14" Class="muted" Slot.Padding="12,0,0,0" Slot.VAlign="Center"/>
             <Label Name="run.state" Text="READY" Class="section" TextSize="12" Slot.VAlign="Center" Slot.Padding="12,0,0,0"/>
             <Label Name="run.timing" Text="00:00" Font="monospace" TextSize="12" Class="muted" Slot.VAlign="Center" Slot.Padding="8,0,0,0" Visibility="Collapsed"/>
-            <Button Name="mission.header.review" Text="Review task" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="mission.review.active" Slot.HAlign="Right" Visibility="Collapsed"/>
-            <Button Name="mission.header.return" Text="Return to workspace" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="mission.return" Slot.HAlign="Right" Visibility="Collapsed"/>
-            <Button Name="run.retry" Text="Retry" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="run.retry" Slot.HAlign="Right" Visibility="Collapsed" Appear="Fade"/>
-            <Button Name="run.stop" Text="Stop" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="run.stop" Slot.HAlign="Right" Visibility="Collapsed" Appear="Fade"/>
+            <Button Name="mission.header.review" Text="Review task" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="mission.review.active" Slot.HAlign="Right" Visibility="Collapsed" Tooltip="Open this task's diff in Worktrees"/>
+            <Button Name="mission.header.return" Text="Return to workspace" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="mission.return" Slot.HAlign="Right" Visibility="Collapsed" Tooltip="Leave this task's worktree"/>
+            <Button Name="run.retry" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="run.retry" Slot.HAlign="Right" Visibility="Collapsed" Appear="Fade" Tooltip="Send the last prompt again" AccessibleName="Retry"><HBox Spacing="8" HitTestable="false" Slot.VAlign="Center"><Image Source="icons/retry.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Retry" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
+            <Button Name="run.stop" Class="danger" Height="28" Slot.VAlign="Center" OnClicked="run.stop" Slot.HAlign="Right" Visibility="Collapsed" Appear="Fade" Tooltip="Stop the run" AccessibleName="Stop"><HBox Spacing="8" HitTestable="false" Slot.VAlign="Center"><Image Source="icons/stop.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Stop" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
             <!-- The Captain (src/ui/app_captain.cpp): its compass is at rest, says that it calls, or, with the
                  panel closed, goes on showing what it is doing and that its answer has come. -->
             <Overlay Height="28" Slot.HAlign="Right" Slot.VAlign="Center">
@@ -190,11 +190,11 @@
                     <Button Name="threads.new" Style="Flat" Height="28" Metric.PaddingX="8" OnClicked="thread.new.outside" Tooltip="New chat outside Endurance" AccessibleName="New chat outside Endurance" Slot.VAlign="Center">
                         <HBox Spacing="4" HitTestable="false" Slot.VAlign="Center">
                                 <Image Source="icons/chat-outside.png" Width="13" Height="13" TintText="true" Opacity="0.75" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
-                                <Label Text="New" TextSize="12" Slot.VAlign="Center"/>
+                                <Label Name="threads.new.label" Text="New chat" TextSize="12" Slot.VAlign="Center"/>
                             </HBox>
                     </Button>
-                    <Button Name="agents.new" Text="New" OnClicked="agent.new" Tooltip="Create a Markdown agent (Ctrl+Alt+A)" Visibility="Collapsed"/>
-                    <Button Name="notes.new" Text="New" OnClicked="wiki.new" Tooltip="Create a Markdown note (Ctrl+Shift+N)" Visibility="Collapsed"/>
+                    <Button Name="agents.new" Text="New agent" OnClicked="agent.new" Tooltip="Create a Markdown agent (Ctrl+Alt+A)" Visibility="Collapsed"/>
+                    <Button Name="notes.new" Text="New note" OnClicked="wiki.new" Tooltip="Create a Markdown note (Ctrl+Shift+N)" Visibility="Collapsed"/>
                 </HBox>
                 <HBox Name="navigation.search.row" Slot.Padding="8,0,8,8">
                     <Overlay Slot.Fill="1">
@@ -379,7 +379,7 @@
                                     <Border Name="watch.dot" Width="8" Height="8" Padding="0" BorderWidth="0" CornerRadius="4" AccessibleHidden="true" Slot.VAlign="Center"/>
                                     <Label Name="watch.title" Text="Live" TextSize="14" Slot.VAlign="Center"/>
                                     <Label Name="watch.step" Class="muted" TextSize="13" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
-                                    <Button Name="watch.review" Text="Review" Style="Flat" Height="28" OnClicked="watch.review" Tooltip="Keep, undo or comment on these changes" Slot.VAlign="Center"/>
+                                    <Button Name="watch.review" Text="Review" Height="28" OnClicked="watch.review" Tooltip="Keep, undo or comment on these changes" Slot.VAlign="Center" Class="quiet"/>
                                     <Overlay Width="28" Height="28" Slot.VAlign="Center">
                                         <Button Name="watch.close" Text="" Width="28" Height="28" Style="Flat" OnClicked="watch.close" Tooltip="Close" AccessibleName="Close the code pane"/>
                                         <Image Source="icons/close.png" Width="12" Height="12" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
@@ -398,8 +398,8 @@
                                 </Overlay>
                                 <Custom Name="watch.timeline" Height="32" Tooltip="Drag, or use the arrow keys, to see the code at any step" AccessibleName="Timeline"/>
                                 <HBox Spacing="8" Height="32">
-                                    <Button Name="watch.play" Text="Play" Style="Flat" OnClicked="watch.play" Tooltip="Play the steps one after the other (Space on the timeline)" Slot.VAlign="Center"/>
-                                    <Button Name="watch.live" Text="Back to live" Style="Flat" OnClicked="watch.live" Tooltip="Follow the code as it is written" Slot.VAlign="Center"/>
+                                    <Button Name="watch.play" Text="Play" OnClicked="watch.play" Tooltip="Play the steps one after the other (Space on the timeline)" Slot.VAlign="Center" Class="quiet"/>
+                                    <Button Name="watch.live" Text="Back to live" OnClicked="watch.live" Tooltip="Follow the code as it is written" Slot.VAlign="Center" Class="quiet"/>
                                     <Spacer Slot.Fill="1"/>
                                     <Button Name="watch.continue" Text="Continue from here" Style="Primary" OnClicked="watch.continue" Tooltip="Put the files back to this step and tell the lead where to go from there" Slot.VAlign="Center"/>
                                 </HBox>
@@ -421,22 +421,22 @@
                                     <Label Name="code.path" Class="data" Font="monospace" Visibility="Collapsed"/>
                                 </VBox>
                                 <!-- Markdown and SVG: Edit shows the source, Preview what it becomes (App::apply_code_view). -->
-                                <HBox Name="code.mode" Spacing="2" Visibility="Collapsed" Slot.VAlign="Center" Slot.Padding="0,0,8,0">
-                                    <Button Name="code.mode.edit" Text="Edit" Style="Flat" OnClicked="code.mode.edit" Tooltip="The file's source"/>
-                                    <Button Name="code.mode.preview" Text="Preview" Style="Flat" OnClicked="code.mode.preview" Tooltip="What the file becomes"/>
-                                </HBox>
+                                <Border Name="code.mode" Padding="2" BorderWidth="1" CornerRadius="8" Visibility="Collapsed" Slot.VAlign="Center" Slot.Padding="0,0,8,0"><HBox Spacing="2">
+                                    <Button Name="code.mode.edit" Text="Edit" Style="Flat" OnClicked="code.mode.edit" Tooltip="The file's source" Height="26" Class="segment"/>
+                                    <Button Name="code.mode.preview" Text="Preview" Style="Flat" OnClicked="code.mode.preview" Tooltip="What the file becomes" Height="26" Class="segment"/>
+                                </HBox></Border>
                                 <!-- How wide a Markdown preview reads: a column in the middle, or the whole page (App::fit_markdown_preview). -->
-                                <HBox Name="code.width" Spacing="2" Visibility="Collapsed" Slot.VAlign="Center" Slot.Padding="0,0,8,0">
-                                    <Overlay Width="32" Height="32">
-                                        <Button Name="code.width.centered" Text="" Width="32" Height="32" Style="Flat" OnClicked="code.width.centered" Tooltip="Centered: a column that is easy to read" AccessibleName="Centered preview"/>
+                                <Border Name="code.width" Padding="2" BorderWidth="1" CornerRadius="8" Visibility="Collapsed" Slot.VAlign="Center" Slot.Padding="0,0,8,0"><HBox Spacing="2">
+                                    <Overlay Width="30" Height="26">
+                                        <Button Name="code.width.centered" Text="" Width="30" Height="26" Style="Flat" OnClicked="code.width.centered" Tooltip="Centered: a column that is easy to read" AccessibleName="Centered preview" Class="segment"/>
                                         <Image Source="icons/width-centered.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                     </Overlay>
-                                    <Overlay Width="32" Height="32">
-                                        <Button Name="code.width.wide" Text="" Width="32" Height="32" Style="Flat" OnClicked="code.width.wide" Tooltip="Wide: the text uses the whole page" AccessibleName="Wide preview"/>
+                                    <Overlay Width="30" Height="26">
+                                        <Button Name="code.width.wide" Text="" Width="30" Height="26" Style="Flat" OnClicked="code.width.wide" Tooltip="Wide: the text uses the whole page" AccessibleName="Wide preview" Class="segment"/>
                                         <Image Source="icons/width-wide.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                     </Overlay>
-                                </HBox>
-                                <Button Name="code.save" Text="Save file" Style="Primary" OnClicked="code.save" Enabled="false" Visibility="Collapsed" Slot.VAlign="Center"/>
+                                </HBox></Border>
+                                <Button Name="code.save" Text="Save file" Style="Primary" OnClicked="code.save" Enabled="false" Visibility="Collapsed" Slot.VAlign="Center" Tooltip="Save this file (Ctrl+S)"/>
                             </HBox>
                         </Border>
                         <HBox Slot.Fill="1">
@@ -477,10 +477,10 @@
                                         <Label Name="endurance.save" Text="Saved" Class="muted" TextSize="14" Wrap="true"/>
                                     </VBox>
                                     <Label Name="endurance.clock.time" Text="T+00:00" Class="data" TextSize="14" Visibility="Collapsed" Slot.VAlign="Center" Slot.Padding="0,0,8,0" Tooltip="Mission clock: time since this run launched"/>
-                                    <Button Name="endurance.recurrence.toggle" Text="Schedule" OnClicked="endurance.recurrence.toggle" Slot.VAlign="Center"/>
-                                    <Button Text="Validate" Style="Flat" OnClicked="endurance.validate" Slot.VAlign="Center"/>
-                                    <Button Text="New" Style="Flat" OnClicked="endurance.new" Tooltip="Create a mission" Slot.VAlign="Center"/>
-                                    <Button Text="Duplicate" Style="Flat" OnClicked="endurance.duplicate" Tooltip="Duplicate this mission" Slot.VAlign="Center"/>
+                                    <Button Name="endurance.recurrence.toggle" Text="Schedule" OnClicked="endurance.recurrence.toggle" Slot.VAlign="Center" Tooltip="When this mission runs by itself"/>
+                                    <Button Text="Validate" OnClicked="endurance.validate" Slot.VAlign="Center" Class="quiet" Tooltip="Check the steps, their agents and their order"/>
+                                    <Button Text="New mission" OnClicked="endurance.new" Tooltip="Create a mission" Slot.VAlign="Center" Class="quiet"/>
+                                    <Button Text="Duplicate" OnClicked="endurance.duplicate" Tooltip="Duplicate this mission" Slot.VAlign="Center" Class="quiet"/>
                                 </HBox>
                             </VBox>
                         </Border>
@@ -524,7 +524,7 @@
                                         <Label Name="endurance.schedule.next" Text="Manual trigger only" Class="muted" TextSize="12"/>
                                     </VBox>
                                     <Checkbox Name="endurance.schedule.enabled" Text="Scheduled" Style="Switch" OnChanged="endurance.schedule.enabled" Slot.VAlign="Center"/>
-                                    <Button Text="Close" Style="Flat" OnClicked="endurance.recurrence.toggle" Slot.VAlign="Center"/>
+                                    <Overlay Width="32" Height="32" Slot.VAlign="Center"><Button Text="" Style="Flat" Width="32" Height="32" OnClicked="endurance.recurrence.toggle" Tooltip="Close the schedule" AccessibleName="Close the schedule"/><Image Source="icons/close.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/></Overlay>
                                 </HBox>
                                 <HBox Spacing="8">
                                     <ComboBox Name="endurance.schedule.frequency" Items="Every hour|Every day|Every weekday|Every Monday|Custom cron" Selected="2" Width="170" OnChanged="endurance.schedule.frequency" AccessibleName="Schedule frequency"/>
@@ -535,7 +535,7 @@
                                 </HBox>
                                 <HBox Spacing="8">
                                     <TextInput Name="endurance.schedule.cron" Text="0 9 * * 1-5" Placeholder="minute hour day month weekday" Slot.Fill="1" AccessibleName="Custom cron expression"/>
-                                    <Button Text="Save schedule" Style="Primary" OnClicked="endurance.schedule.save" Slot.VAlign="Center"/>
+                                    <Button Text="Save schedule" Style="Primary" OnClicked="endurance.schedule.save" Slot.VAlign="Center" Tooltip="Keep this schedule"/>
                                 </HBox>
                                 <Label Name="endurance.schedule.summary" Text="Turn on Scheduled and save to launch this mission automatically." Class="muted" TextSize="12" Wrap="true"/>
                             </VBox>
@@ -557,7 +557,7 @@
                                     <HBox Spacing="8">
                                         <Label Text="Flight log" TextSize="14" Slot.VAlign="Center"/>
                                         <Label Name="endurance.log.live" Text="● live" Class="data" TextSize="12" Slot.VAlign="Center"/>
-                                        <HBox Name="endurance.log.filters" Spacing="8" Slot.Padding="8,0,0,0" Slot.VAlign="Center"/>
+                                        <Border Name="endurance.log.switch" Padding="2" BorderWidth="1" CornerRadius="8" Slot.Padding="8,0,0,0" Slot.VAlign="Center"><HBox Name="endurance.log.filters" Spacing="2"/></Border>
                                         <Spacer Slot.Fill="1"/>
                                         <Label Name="endurance.log.count" Text="" Class="muted" TextSize="12" Slot.VAlign="Center"/>
                                         <Button Name="endurance.log.toggle" Text="Hide" Style="Flat" OnClicked="endurance.log.toggle" Slot.VAlign="Center" Tooltip="Show or hide the flight log"/>
@@ -588,8 +588,8 @@
                                                     <Label Class="title" Name="endurance.run.current.title" TextSize="16"/>
                                                     <Label Name="endurance.run.current.subtitle" Class="muted" TextSize="14" Wrap="true"/>
                                                 </VBox>
-                                                <Button Name="endurance.run.stop" Text="Stop" OnClicked="endurance.run.stop" Visibility="Collapsed" Slot.VAlign="Center"/>
-                                                <Button Name="endurance.run.resume" Text="Resume" OnClicked="endurance.run.resume" Visibility="Collapsed" Slot.VAlign="Center"/>
+                                                <Button Name="endurance.run.stop" OnClicked="endurance.run.stop" Visibility="Collapsed" Slot.VAlign="Center" Class="danger" Tooltip="Stop this flight" AccessibleName="Stop"><HBox Spacing="8" HitTestable="false" Slot.VAlign="Center"><Image Source="icons/stop.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Stop" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
+                                                <Button Name="endurance.run.resume" OnClicked="endurance.run.resume" Visibility="Collapsed" Slot.VAlign="Center" Tooltip="Go on from the step that did not finish" AccessibleName="Resume"><HBox Spacing="8" HitTestable="false" Slot.VAlign="Center"><Image Source="icons/play.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Resume" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
                                             </HBox>
                                         </Border>
                                         <VBox Name="endurance.run.empty" Slot.Fill="1" Slot.Padding="24,12,24,16" Spacing="4">
@@ -605,8 +605,8 @@
                                                     <Label Text="Implementation needs your approval" Class="proposal-title" Wrap="true"/>
                                                     <Label Text="Research and review are complete. The next step can modify this workspace." Class="muted" TextSize="12" Wrap="true"/>
                                                 </VBox>
-                                                <Button Class="danger" Style="Flat" Text="Reject" OnClicked="endurance.approval.reject" Slot.VAlign="Center"/>
-                                                <Button Text="Continue" Style="Primary" OnClicked="endurance.approval.accept" Slot.VAlign="Center"/>
+                                                <Button Class="danger" Text="Send back" OnClicked="endurance.approval.reject" Slot.VAlign="Center" Tooltip="The flight stops here"/>
+                                                <Button Text="Approve" Style="Primary" OnClicked="endurance.approval.accept" Slot.VAlign="Center" Tooltip="Let the next step run"/>
                                             </HBox>
                                         </Border>
                                         <ScrollBox Name="endurance.run.steps.scroll" Slot.Fill="1" Visibility="Collapsed">
@@ -618,9 +618,9 @@
                         </TabView>
                         <HBox Name="endurance.graph.tools" Spacing="4" Height="30" Slot.HAlign="Right" Slot.VAlign="Top">
                             <Label Name="endurance.summary" Text="5 steps · 2 agents · 1 write step" Class="muted" TextSize="12" Slot.VAlign="Center" Slot.Padding="0,0,8,0"/>
-                            <Button Text="Fit" Style="Flat" Height="28" Metric.PaddingX="10" Metric.PaddingY="0" OnClicked="endurance.graph.fit" Slot.VAlign="Center"/>
-                            <Button Text="Auto layout" Style="Flat" Height="28" Metric.PaddingX="10" Metric.PaddingY="0" OnClicked="endurance.graph.layout" Slot.VAlign="Center"/>
-                            <Button Text="Add step" Height="28" Metric.PaddingX="12" Metric.PaddingY="0" OnClicked="endurance.step.add" Slot.VAlign="Center"/>
+                            <Button Text="Fit" Style="Flat" Height="28" Metric.PaddingX="10" Metric.PaddingY="0" OnClicked="endurance.graph.fit" Slot.VAlign="Center" Tooltip="Show the whole flight plan"/>
+                            <Button Text="Auto layout" Style="Flat" Height="28" Metric.PaddingX="10" Metric.PaddingY="0" OnClicked="endurance.graph.layout" Slot.VAlign="Center" Tooltip="Arrange the steps in order"/>
+                            <Button Text="Add step" Height="28" Metric.PaddingX="12" Metric.PaddingY="0" OnClicked="endurance.step.add" Slot.VAlign="Center" Tooltip="Add a step after the selected one"/>
                         </HBox>
                         </Overlay>
                     </VBox>
@@ -642,7 +642,7 @@
                                 </VBox>
                                 <HBox Name="agent.actions" Spacing="8" Slot.VAlign="Center">
                                     <!-- Delete stands apart from the save state and Save: a quiet danger action, not part of the status. -->
-                                    <Button Class="danger" Style="Flat" Name="agent.delete" Text="Delete agent" OnClicked="agent.delete" Tooltip="Permanently delete this custom agent" Slot.Padding="0,0,16,0"/>
+                                    <Button Class="quiet danger" Name="agent.delete" Text="Delete agent" OnClicked="agent.delete" Tooltip="Permanently delete this custom agent" Slot.Padding="0,0,16,0"/>
                                     <Label Name="agent.state" Text="" TextSize="12" Slot.VAlign="Center" Slot.Padding="0,0,4,0"/>
                                     <Button Name="agent.save" Text="Save agent" Style="Primary" OnClicked="agent.save" Tooltip="Save this definition (Ctrl+S)" Slot.VAlign="Center"/>
                                 </HBox>
@@ -652,7 +652,7 @@
                             <VBox Name="agents.column" Width="250" Slot.Padding="16,0,0,16" Spacing="8">
                                 <HBox>
                                     <Label Text="Agent definitions" Class="section" Slot.Fill="1" Slot.VAlign="Center"/>
-                                    <Button Name="agents.list.new" Text="New" OnClicked="agent.new" Tooltip="Choose an agent from the marketplace (Ctrl+Alt+A)"/>
+                                    <Button Name="agents.list.new" Text="New agent" OnClicked="agent.new" Tooltip="Choose an agent from the marketplace (Ctrl+Alt+A)"/>
                                 </HBox>
                                 <TextInput Name="agent.search" Placeholder="Search agents…" OnChanged="navigation.search" Tooltip="Filter agent definitions"/>
                                 <Label Name="agents.empty" Text="No agent definitions yet." Class="muted" TextSize="12" Wrap="true" Slot.Padding="4,0,4,0" Visibility="Collapsed"/>
@@ -661,12 +661,12 @@
                             <TabView Name="agents.views" Class="tabs" Slot.Fill="1" Slot.Padding="16,0,16,0">
                                 <VBox Slot.Title="Definition">
                                     <HBox Spacing="8" Slot.Padding="0,12,0,0">
-                                        <HBox Name="agent.mode" Spacing="2" Slot.VAlign="Center">
-                                            <Button Name="agent.mode.card" Text="Card" Style="Flat" OnClicked="agent.mode.card" Tooltip="The agent as its crew sees it"/>
-                                            <Button Name="agent.mode.source" Text="Source" Style="Flat" OnClicked="agent.mode.source" Tooltip="The definition's Markdown, to edit"/>
-                                        </HBox>
+                                        <Border Name="agent.mode" Padding="2" BorderWidth="1" CornerRadius="8" Slot.VAlign="Center"><HBox Spacing="2">
+                                            <Button Name="agent.mode.card" Text="Card" Style="Flat" OnClicked="agent.mode.card" Tooltip="The agent as its crew sees it" Height="26" Class="segment"/>
+                                            <Button Name="agent.mode.source" Text="Source" Style="Flat" OnClicked="agent.mode.source" Tooltip="The definition's Markdown, to edit" Height="26" Class="segment"/>
+                                        </HBox></Border>
                                         <Label Name="agent.skills" Text="No skills attached" Class="muted" TextSize="12" Wrap="true" Slot.Fill="1" Slot.VAlign="Center" Slot.Padding="8,0,0,0"/>
-                                        <Button Name="agent.docs.toggle" Text="Docs" Style="Flat" Class="header-action" OnClicked="agent.docs.toggle" Tooltip="How an agent definition is written" Slot.VAlign="Center"/>
+                                        <Button Name="agent.docs.toggle" Text="Format guide" Class="quiet" OnClicked="agent.docs.toggle" Tooltip="How an agent definition is written" Slot.VAlign="Center"/>
                                         <Button Text="Attach skills" OnClicked="agent.skills.open" Tooltip="Choose skills for this agent" Slot.VAlign="Center"/>
                                     </HBox>
                                     <HBox Slot.Fill="1" Spacing="16" Slot.Padding="0,8,0,16">
@@ -680,10 +680,10 @@
                                         <Border Name="agent.docs" Class="activity" Width="360" Padding="16,16,4,16" BorderWidth="1" CornerRadius="14" Visibility="Collapsed" Appear="Fade">
                                             <VBox Spacing="12">
                                                 <HBox>
-                                                    <Label Class="title" Text="Agent reference" TextSize="16" Slot.Fill="1" Slot.VAlign="Center"/>
-                                                    <Button Text="Close" Style="Flat" OnClicked="agent.docs.toggle" Slot.VAlign="Center"/>
+                                                    <Label Class="title" Text="Format guide" TextSize="16" Slot.Fill="1" Slot.VAlign="Center"/>
+                                                    <Overlay Width="32" Height="32" Slot.VAlign="Center"><Button Text="" Style="Flat" Width="32" Height="32" OnClicked="agent.docs.toggle" Tooltip="Close the format guide" AccessibleName="Close the format guide"/><Image Source="icons/close.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/></Overlay>
                                                 </HBox>
-                                                <ScrollBox Name="agent.docs.scroll" Slot.Fill="1" KeyboardScroll="true" Metric.CornerRadius="10" AccessibleName="Agent reference">
+                                                <ScrollBox Name="agent.docs.scroll" Slot.Fill="1" KeyboardScroll="true" Metric.CornerRadius="10" AccessibleName="Format guide">
                                                     <Label Name="agent.docs.text" Text="" Wrap="true" MaxWidth="320" Slot.Padding="0,0,12,8"/>
                                                 </ScrollBox>
                                             </VBox>
@@ -717,11 +717,11 @@
                                 </HBox>
                                 <HBox Slot.Title="Skills" Spacing="16">
                                     <VBox Width="340" Slot.Padding="0,12,0,16" Spacing="8">
-                                        <HBox Spacing="4">
-                                            <Button Name="skills.filter.catalog" Text="Catalog" OnClicked="skills.filter.catalog" Tooltip="Skills that ship with Stellar"/>
-                                            <Button Name="skills.filter.workspace" Text="In workspace" OnClicked="skills.filter.workspace" Tooltip="Skills already in this workspace"/>
-                                            <Button Name="skills.filter.attached" Text="Attached" OnClicked="skills.filter.attached" Tooltip="Skills attached to the open agent"/>
-                                        </HBox>
+                                        <Border Name="skills.filter" Padding="2" BorderWidth="1" CornerRadius="8" Slot.HAlign="Left"><HBox Spacing="2">
+                                            <Button Name="skills.filter.catalog" Text="Catalog" OnClicked="skills.filter.catalog" Tooltip="Skills that ship with Stellar" Height="26" Class="segment"/>
+                                            <Button Name="skills.filter.workspace" Text="In workspace" OnClicked="skills.filter.workspace" Tooltip="Skills already in this workspace" Height="26" Class="segment"/>
+                                            <Button Name="skills.filter.attached" Text="Attached" OnClicked="skills.filter.attached" Tooltip="Skills attached to the open agent" Height="26" Class="segment"/>
+                                        </HBox></Border>
                                         <TextInput Name="catalog.skills.search" Placeholder="Search skills…" OnChanged="catalog.search" Tooltip="Filter skills by name, category, or description"/>
                                         <ScrollBox Slot.Fill="1">
                                             <VBox Name="catalog.skills.rows" Spacing="2" Slot.Padding="0,0,12,8"/>
@@ -734,8 +734,8 @@
                                                 <Label Name="catalog.skill.meta" Text="A skill is a short method an agent follows" Class="muted" Wrap="true"/>
                                                 <Label Name="catalog.skill.state" Text="" TextSize="12" Wrap="true"/>
                                             </VBox>
-                                            <Button Name="catalog.skill.install" Text="Add to workspace" OnClicked="catalog.skill.install" Slot.VAlign="Center"/>
-                                            <Button Name="catalog.skill.attach" Text="Attach to agent" Style="Primary" OnClicked="catalog.skill.attach" Slot.VAlign="Center"/>
+                                            <Button Name="catalog.skill.install" Text="Add to workspace" OnClicked="catalog.skill.install" Slot.VAlign="Center" Tooltip="Copy this skill into the workspace, or take it out"/>
+                                            <Button Name="catalog.skill.attach" Text="Attach to agent" Style="Primary" OnClicked="catalog.skill.attach" Slot.VAlign="Center" Tooltip="Give this skill to the open agent"/>
                                         </HBox>
                                         <Separator/>
                                         <ScrollBox Name="catalog.skill.scroll" Slot.Fill="1" KeyboardScroll="true" Metric.CornerRadius="10" AccessibleName="Skill preview">
@@ -749,10 +749,13 @@
                     <VBox Class="workspace" Slot.Title="Settings">
                         <ScrollBox Slot.Fill="1">
                             <VBox Slot.Padding="16,12,16,16" Spacing="24" MinWidth="680" MaxWidth="760" Slot.HAlign="Center">
-                                <VBox Spacing="4">
-                                    <Label Class="title display" Text="Settings" TextSize="26"/>
-                                    <Label Text="Appearance, agent, and workspace preferences." Class="muted" Wrap="true"/>
-                                </VBox>
+                                <HBox Spacing="8">
+                                    <VBox Spacing="4" Slot.Fill="1">
+                                        <Label Class="title display" Text="Settings" TextSize="26"/>
+                                        <Label Text="Appearance, agent, and workspace preferences." Class="muted" Wrap="true"/>
+                                    </VBox>
+                                    <Overlay Width="32" Height="32" Slot.VAlign="Top"><Button Name="settings.close" Text="" Style="Flat" Width="32" Height="32" OnClicked="settings.close" Tooltip="Back to where you were (Ctrl+,)" AccessibleName="Back to where you were"/><Image Source="icons/close.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/></Overlay>
+                                </HBox>
 
                                 <Border Class="section-header" Padding="16" BorderWidth="0" CornerRadius="14">
                                     <VBox Spacing="16">
@@ -762,8 +765,8 @@
                                                 <Label Text="Theme"/>
                                                 <Label Text="Restyle the workspace immediately." Class="muted" TextSize="12" Wrap="true"/>
                                             </VBox>
-                                            <Button Name="settings.appearance.toggle" Text="Switch to light" OnClicked="appearance.toggle" Slot.VAlign="Center"/>
-                                            <Button Name="settings.theme.gallery" Text="Browse themes" OnClicked="theme.browser" Slot.VAlign="Center"/>
+                                            <Button Name="settings.appearance.toggle" Text="Switch to light" OnClicked="appearance.toggle" Slot.VAlign="Center" Tooltip="Dark, light or glass, in the same world"/>
+                                            <Button Name="settings.theme.gallery" Text="Browse themes" OnClicked="theme.browser" Slot.VAlign="Center" Tooltip="Choose another world"/>
                                         </HBox>
                                         <HBox Spacing="16">
                                             <VBox Slot.Fill="1" Spacing="4">
@@ -785,15 +788,19 @@
                                                 <Label Text="Scale the complete interface." Class="muted" TextSize="12" Wrap="true"/>
                                             </VBox>
                                             <HBox Spacing="8" Slot.VAlign="Center">
-                                                <Overlay Width="32" Height="32">
-                                                    <Button Height="32" Name="settings.interface.decrease" Text="" Width="32" OnClicked="settings.interface.decrease" Tooltip="Decrease interface zoom" AccessibleName="Decrease interface zoom"/>
+                                                <Border Name="settings.interface.stepper" Padding="2" BorderWidth="1" CornerRadius="8" Slot.VAlign="Center">
+                                                    <HBox Spacing="0">
+                                                    <Overlay Width="30" Height="26">
+                                                    <Button Height="26" Name="settings.interface.decrease" Text="" Width="30" OnClicked="settings.interface.decrease" Tooltip="Decrease interface zoom" AccessibleName="Decrease interface zoom" Style="Flat" Class="segment"/>
                                                     <Image Source="icons/minus.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                                 </Overlay>
-                                                <Button Name="settings.interface.reset" Text="115%" MinWidth="64" OnClicked="settings.interface.reset" Tooltip="Reset interface zoom to 115%" AccessibleName="Reset interface zoom, currently 115%"/>
-                                                <Overlay Width="32" Height="32">
-                                                    <Button Height="32" Name="settings.interface.increase" Text="" Width="32" OnClicked="settings.interface.increase" Tooltip="Increase interface zoom" AccessibleName="Increase interface zoom"/>
+                                                <Button Name="settings.interface.reset" Text="115%" MinWidth="60" OnClicked="settings.interface.reset" Tooltip="Reset interface zoom to 115%" AccessibleName="Reset interface zoom, currently 115%" Height="26" Style="Flat" Class="segment"/>
+                                                <Overlay Width="30" Height="26">
+                                                    <Button Height="26" Name="settings.interface.increase" Text="" Width="30" OnClicked="settings.interface.increase" Tooltip="Increase interface zoom" AccessibleName="Increase interface zoom" Style="Flat" Class="segment"/>
                                                     <Image Source="icons/plus.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                                 </Overlay>
+                                                    </HBox>
+                                                </Border>
                                             </HBox>
                                         </HBox>
                                         <HBox Spacing="16">
@@ -802,15 +809,19 @@
                                                 <Label Text="Scale editors without changing the workspace chrome." Class="muted" TextSize="12" Wrap="true"/>
                                             </VBox>
                                             <HBox Spacing="8" Slot.VAlign="Center">
-                                                <Overlay Width="32" Height="32">
-                                                    <Button Height="32" Name="settings.editor.decrease" Text="" Width="32" OnClicked="settings.editor.decrease" Tooltip="Decrease editor zoom" AccessibleName="Decrease editor zoom"/>
+                                                <Border Name="settings.editor.stepper" Padding="2" BorderWidth="1" CornerRadius="8" Slot.VAlign="Center">
+                                                    <HBox Spacing="0">
+                                                    <Overlay Width="30" Height="26">
+                                                    <Button Height="26" Name="settings.editor.decrease" Text="" Width="30" OnClicked="settings.editor.decrease" Tooltip="Decrease editor zoom" AccessibleName="Decrease editor zoom" Style="Flat" Class="segment"/>
                                                     <Image Source="icons/minus.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                                 </Overlay>
-                                                <Button Name="settings.editor.reset" Text="100%" MinWidth="64" OnClicked="settings.editor.reset" Tooltip="Reset editor zoom to 100%" AccessibleName="Reset editor zoom, currently 100%"/>
-                                                <Overlay Width="32" Height="32">
-                                                    <Button Height="32" Name="settings.editor.increase" Text="" Width="32" OnClicked="settings.editor.increase" Tooltip="Increase editor zoom" AccessibleName="Increase editor zoom"/>
+                                                <Button Name="settings.editor.reset" Text="100%" MinWidth="60" OnClicked="settings.editor.reset" Tooltip="Reset editor zoom to 100%" AccessibleName="Reset editor zoom, currently 100%" Height="26" Style="Flat" Class="segment"/>
+                                                <Overlay Width="30" Height="26">
+                                                    <Button Height="26" Name="settings.editor.increase" Text="" Width="30" OnClicked="settings.editor.increase" Tooltip="Increase editor zoom" AccessibleName="Increase editor zoom" Style="Flat" Class="segment"/>
                                                     <Image Source="icons/plus.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                                 </Overlay>
+                                                    </HBox>
+                                                </Border>
                                             </HBox>
                                         </HBox>
                                         <HBox Spacing="16">
@@ -818,14 +829,14 @@
                                                 <Label Text="Reduce motion"/>
                                                 <Label Text="Pages, answers and chips arrive without moving, and the opening and the canvases stand still. Your system's setting also turns it on." Class="muted" TextSize="12" Wrap="true"/>
                                             </VBox>
-                                            <Checkbox Name="settings.motion" Text="Enabled" Style="Switch" OnChanged="settings.motion" Slot.VAlign="Center"/>
+                                            <Checkbox Name="settings.motion" Style="Switch" OnChanged="settings.motion" Slot.VAlign="Center" AccessibleName="Reduce motion"/>
                                         </HBox>
                                         <HBox Spacing="16">
                                             <VBox Slot.Fill="1" Spacing="4">
                                                 <Label Text="Sound on landing"/>
                                                 <Label Text="A soft bell when a run lands, a low one when it fails, only while Stellar is behind other windows." Class="muted" TextSize="12" Wrap="true"/>
                                             </VBox>
-                                            <Checkbox Name="settings.cues" Text="Enabled" Style="Switch" OnChanged="settings.cues" Slot.VAlign="Center"/>
+                                            <Checkbox Name="settings.cues" Style="Switch" OnChanged="settings.cues" Slot.VAlign="Center" AccessibleName="Sound on landing"/>
                                         </HBox>
                                     </VBox>
                                 </Border>
@@ -848,14 +859,14 @@
                                                 <Label Text="Local vector recall"/>
                                                 <Label Text="Offline token and character matching. No model or network." Class="muted" TextSize="12" Wrap="true"/>
                                             </VBox>
-                                            <Checkbox Name="settings.vector" Text="Enabled" Style="Switch" Checked="true" OnChanged="settings.vector" Slot.VAlign="Center"/>
+                                            <Checkbox Name="settings.vector" Style="Switch" Checked="true" OnChanged="settings.vector" Slot.VAlign="Center" AccessibleName="Local vector recall"/>
                                         </HBox>
                                         <HBox Spacing="16">
                                             <VBox Slot.Fill="1" Spacing="4">
                                                 <Label Text="Mission chatter"/>
                                                 <Label Text="While a run works, the crew narrates it: Surveying the terrain, Firing thrusters. Off shows Working with the same figures." Class="muted" TextSize="12" Wrap="true"/>
                                             </VBox>
-                                            <Checkbox Name="settings.chatter" Text="Enabled" Style="Switch" Checked="true" OnChanged="settings.chatter" Slot.VAlign="Center"/>
+                                            <Checkbox Name="settings.chatter" Style="Switch" Checked="true" OnChanged="settings.chatter" Slot.VAlign="Center" AccessibleName="Mission chatter"/>
                                         </HBox>
                                     </VBox>
                                 </Border>
@@ -897,35 +908,35 @@
                                                 <Label Text="Chats and missions"/>
                                                 <Label Text="What was asked, what was answered, and the summary each run ends with." Class="muted" TextSize="12" Wrap="true"/>
                                             </VBox>
-                                            <Checkbox Name="captain.set.chats" Text="Enabled" Style="Switch" Checked="true" OnChanged="captain.set" AccessibleName="Chats and missions" Slot.VAlign="Center"/>
+                                            <Checkbox Name="captain.set.chats" Style="Switch" Checked="true" OnChanged="captain.set" AccessibleName="Chats and missions" Slot.VAlign="Center"/>
                                         </HBox>
                                         <HBox Spacing="16">
                                             <VBox Slot.Fill="1" Spacing="4">
                                                 <Label Text="Changes and checks"/>
                                                 <Label Text="Diffs, builds and test results." Class="muted" TextSize="12" Wrap="true"/>
                                             </VBox>
-                                            <Checkbox Name="captain.set.changes" Text="Enabled" Style="Switch" Checked="true" OnChanged="captain.set" AccessibleName="Changes and checks" Slot.VAlign="Center"/>
+                                            <Checkbox Name="captain.set.changes" Style="Switch" Checked="true" OnChanged="captain.set" AccessibleName="Changes and checks" Slot.VAlign="Center"/>
                                         </HBox>
                                         <HBox Spacing="16">
                                             <VBox Slot.Fill="1" Spacing="4">
                                                 <Label Text="Knowledge and notes"/>
                                                 <Label Text="The decisions and facts you accepted, and the wiki." Class="muted" TextSize="12" Wrap="true"/>
                                             </VBox>
-                                            <Checkbox Name="captain.set.knowledge" Text="Enabled" Style="Switch" Checked="true" OnChanged="captain.set" AccessibleName="Knowledge and notes" Slot.VAlign="Center"/>
+                                            <Checkbox Name="captain.set.knowledge" Style="Switch" Checked="true" OnChanged="captain.set" AccessibleName="Knowledge and notes" Slot.VAlign="Center"/>
                                         </HBox>
                                         <HBox Spacing="16">
                                             <VBox Slot.Fill="1" Spacing="4">
                                                 <Label Text="Archived chats"/>
                                                 <Label Text="In its answers, in search and in the log." Class="muted" TextSize="12" Wrap="true"/>
                                             </VBox>
-                                            <Checkbox Name="captain.set.archived" Text="Enabled" Style="Switch" OnChanged="captain.set" AccessibleName="Archived chats" Slot.VAlign="Center"/>
+                                            <Checkbox Name="captain.set.archived" Style="Switch" OnChanged="captain.set" AccessibleName="Archived chats" Slot.VAlign="Center"/>
                                         </HBox>
                                         <HBox Spacing="16">
                                             <VBox Slot.Fill="1" Spacing="4">
                                                 <Label Text="My other open workspaces"/>
                                                 <Label Text="Search and answers then cover every tab, and say which one each thing came from." Class="muted" TextSize="12" Wrap="true"/>
                                             </VBox>
-                                            <Checkbox Name="captain.set.workspaces" Text="Enabled" Style="Switch" OnChanged="captain.set" AccessibleName="My other open workspaces" Slot.VAlign="Center"/>
+                                            <Checkbox Name="captain.set.workspaces" Style="Switch" OnChanged="captain.set" AccessibleName="My other open workspaces" Slot.VAlign="Center"/>
                                         </HBox>
                                         <Label Text="It may speak first" Class="section" Slot.Padding="0,8,0,0"/>
                                         <HBox Spacing="16">
@@ -933,35 +944,35 @@
                                                 <Label Text="When a chat needs a decision"/>
                                                 <Label Text="Once, under its compass in the header." Class="muted" TextSize="12" Wrap="true"/>
                                             </VBox>
-                                            <Checkbox Name="captain.set.on_question" Text="Enabled" Style="Switch" Checked="true" OnChanged="captain.set" AccessibleName="When a chat needs a decision" Slot.VAlign="Center"/>
+                                            <Checkbox Name="captain.set.on_question" Style="Switch" Checked="true" OnChanged="captain.set" AccessibleName="When a chat needs a decision" Slot.VAlign="Center"/>
                                         </HBox>
                                         <HBox Spacing="16">
                                             <VBox Slot.Fill="1" Spacing="4">
                                                 <Label Text="When a run or its checks fail"/>
                                                 <Label Text="Only for chats that are not on screen." Class="muted" TextSize="12" Wrap="true"/>
                                             </VBox>
-                                            <Checkbox Name="captain.set.on_failure" Text="Enabled" Style="Switch" Checked="true" OnChanged="captain.set" AccessibleName="When a run or its checks fail" Slot.VAlign="Center"/>
+                                            <Checkbox Name="captain.set.on_failure" Style="Switch" Checked="true" OnChanged="captain.set" AccessibleName="When a run or its checks fail" Slot.VAlign="Center"/>
                                         </HBox>
                                         <HBox Spacing="16">
                                             <VBox Slot.Fill="1" Spacing="4">
                                                 <Label Text="When two chats change the same file"/>
                                                 <Label Text="While both still work, so one can be paused." Class="muted" TextSize="12" Wrap="true"/>
                                             </VBox>
-                                            <Checkbox Name="captain.set.on_collision" Text="Enabled" Style="Switch" Checked="true" OnChanged="captain.set" AccessibleName="When two chats change the same file" Slot.VAlign="Center"/>
+                                            <Checkbox Name="captain.set.on_collision" Style="Switch" Checked="true" OnChanged="captain.set" AccessibleName="When two chats change the same file" Slot.VAlign="Center"/>
                                         </HBox>
                                         <HBox Spacing="16">
                                             <VBox Slot.Fill="1" Spacing="4">
                                                 <Label Text="When I come back"/>
                                                 <Label Text="A briefing after two hours away, if something landed." Class="muted" TextSize="12" Wrap="true"/>
                                             </VBox>
-                                            <Checkbox Name="captain.set.on_return" Text="Enabled" Style="Switch" Checked="true" OnChanged="captain.set" AccessibleName="When I come back" Slot.VAlign="Center"/>
+                                            <Checkbox Name="captain.set.on_return" Style="Switch" Checked="true" OnChanged="captain.set" AccessibleName="When I come back" Slot.VAlign="Center"/>
                                         </HBox>
                                         <HBox Spacing="16">
                                             <VBox Slot.Fill="1" Spacing="4">
                                                 <Label Text="With a sound"/>
                                                 <Label Text="A soft bell, only while Stellar is behind other windows." Class="muted" TextSize="12" Wrap="true"/>
                                             </VBox>
-                                            <Checkbox Name="captain.set.sound" Text="Enabled" Style="Switch" OnChanged="captain.set" AccessibleName="With a sound" Slot.VAlign="Center"/>
+                                            <Checkbox Name="captain.set.sound" Style="Switch" OnChanged="captain.set" AccessibleName="With a sound" Slot.VAlign="Center"/>
                                         </HBox>
                                     </VBox>
                                 </Border>
@@ -998,7 +1009,7 @@
                                         </HBox>
                                         <HBox Spacing="8">
                                             <TextInput Name="settings.pair.link" Placeholder="stellar://…" AccessibleName="Pairing link to add" Slot.Fill="1"/>
-                                            <Button Text="Add server" Style="Flat" OnClicked="settings.pair" Tooltip="Pair with the server this link names" Slot.VAlign="Center"/>
+                                            <Button Text="Add server" OnClicked="settings.pair" Tooltip="Pair with the server this link names" Slot.VAlign="Center"/>
                                         </HBox>
                                     </VBox>
                                 </Border>
@@ -1014,8 +1025,8 @@
                                             <!-- The shortcut as keycaps (controls::keycaps); the label says what is happening while one is pressed. -->
                                             <HBox Name="shortcut.current.keys" Slot.Fill="1" Slot.VAlign="Center"/>
                                             <Label Name="shortcut.current" Text="Ctrl+Enter" Class="muted" TextSize="12" Wrap="true" Slot.Fill="1" Slot.VAlign="Center" Visibility="Collapsed"/>
-                                            <Button Name="shortcut.rebind" Text="Rebind" Style="Primary" OnClicked="shortcut.rebind"/>
-                                            <Button Text="Reset" OnClicked="shortcut.reset"/>
+                                            <Button Name="shortcut.rebind" Text="Rebind" Style="Primary" OnClicked="shortcut.rebind" Tooltip="Press new keys for this action"/>
+                                            <Button Text="Reset" OnClicked="shortcut.reset" Tooltip="Back to the keys Stellar came with"/>
                                         </HBox>
                                     </VBox>
                                 </Border>
@@ -1056,7 +1067,6 @@
 
                                 <HBox>
                                     <Label Text="Saved automatically" Class="muted" TextSize="12" Slot.Fill="1" Slot.VAlign="Center"/>
-                                    <Button Name="settings.close" Text="Close" Style="Flat" OnClicked="settings.close" Tooltip="Back to where you were (Ctrl+,)"/>
                                 </HBox>
                             </VBox>
                         </ScrollBox>
@@ -1175,14 +1185,14 @@
                         <ListView Name="mission.list" Height="140" OnActivated="mission.review" Slot.Padding="16,0,16,12" Metric.BorderWidth="0" Metric.CornerRadius="10" AccessibleName="Isolated tasks" Visibility="Collapsed"/>
                         <HBox Name="mission.hunks.row" Slot.Padding="16,0,16,8" Spacing="8" Visibility="Collapsed">
                             <ComboBox Name="mission.hunks" Slot.Fill="1" Tooltip="Task hunk to apply" AccessibleName="Task diff hunk"/>
-                            <Button Name="mission.apply_hunk" Text="Apply hunk" OnClicked="mission.apply_hunk"/>
+                            <Button Name="mission.apply_hunk" Text="Apply hunk" OnClicked="mission.apply_hunk" Tooltip="Bring only this change to the workspace"/>
                         </HBox>
                         <HBox Name="mission.actions.row" Slot.Padding="16,0,16,12" Spacing="8" Visibility="Collapsed">
-                            <Button Name="mission.review" Text="Refresh diff" Style="Flat" OnClicked="mission.review"/>
+                            <Button Name="mission.review" Text="Refresh diff" OnClicked="mission.review" Class="quiet" Tooltip="Read the task's changes again"/>
                             <Button Name="mission.enter" Text="Open task" OnClicked="mission.enter" Tooltip="Go back into this task's worktree and its conversation" Visibility="Collapsed"/>
                             <Spacer Slot.Fill="1"/>
-                            <Button Class="danger" Name="mission.discard" Text="Discard task" Style="Flat" OnClicked="mission.discard"/>
-                            <Button Name="mission.apply" Text="Apply to workspace" Style="Primary" OnClicked="mission.apply"/>
+                            <Button Class="quiet danger" Name="mission.discard" Text="Discard task" OnClicked="mission.discard" Tooltip="Remove this task and its worktree"/>
+                            <Button Name="mission.apply" Text="Apply to workspace" Style="Primary" OnClicked="mission.apply" Tooltip="Bring every change of this task to the workspace"/>
                         </HBox>
                         <TextEditor Name="mission.diff" Language="Diff" Font="monospace" Slot.Fill="1" Slot.Padding="16,0,16,16" ReadOnly="true" LineNumbers="false" Wrap="false" Placeholder="Select a task to inspect its complete diff" Visibility="Collapsed"/>
                     </VBox>
@@ -1219,7 +1229,7 @@
                                         <Label Class="title display" Name="knowledge.empty.title" Text="No knowledge yet" TextSize="22" Wrap="true" TextAlign="Center" Slot.HAlign="Center"/>
                                         <Label Name="knowledge.empty.body" Class="muted" TextSize="14" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
                                         <Button Name="knowledge.empty.review" Text="Review proposal" Style="Primary" OnClicked="proposal.open" Tooltip="Review the proposed knowledge changes (Ctrl+Shift+R)" Visibility="Collapsed" Slot.HAlign="Center" Slot.Padding="0,8,0,0"/>
-                                        <Button Name="knowledge.empty.clear" Text="Clear search" OnClicked="knowledge.search.clear" Visibility="Collapsed" Slot.HAlign="Center" Slot.Padding="0,8,0,0"/>
+                                        <Button Name="knowledge.empty.clear" Text="Clear search" OnClicked="knowledge.search.clear" Visibility="Collapsed" Slot.HAlign="Center" Slot.Padding="0,8,0,0" Tooltip="Show every record again"/>
                                         <Spacer Slot.Fill="0.62"/>
                                     </VBox>
                                 </Overlay>
@@ -1231,7 +1241,7 @@
                                         </ScrollBox>
                                         <HBox>
                                             <Spacer Slot.Fill="1"/>
-                                            <Button Class="danger" Style="Flat" Name="knowledge.forget" Text="Forget selected record" OnClicked="memory.forget" Enabled="false" Visibility="Collapsed"/>
+                                            <Button Class="quiet danger" Name="knowledge.forget" Text="Forget selected record" OnClicked="memory.forget" Enabled="false" Visibility="Collapsed" Tooltip="Remove this record from Knowledge"/>
                                         </HBox>
                                     </VBox>
                                 </HBox>
@@ -1250,7 +1260,7 @@
                                     <VBox Width="260">
                                         <HBox Slot.Padding="4,0,4,0" Spacing="8">
                                             <TextInput Name="notes.search" Placeholder="Search notes…" OnChanged="navigation.search" Tooltip="Filter workspace notes" Slot.Fill="1"/>
-                                            <Button Text="New" OnClicked="wiki.new" Tooltip="Create a Markdown note (Ctrl+Shift+N)" Slot.VAlign="Center"/>
+                                            <Button Text="New note" OnClicked="wiki.new" Tooltip="Create a Markdown note (Ctrl+Shift+N)" Slot.VAlign="Center"/>
                                         </HBox>
                                         <Label Name="notes.nomatch" Text="No notes match" Class="muted" TextSize="12" Wrap="true" Slot.Padding="4,8,4,0" Visibility="Collapsed"/>
                                         <ListView Name="wiki" Class="nav-list" Slot.Fill="1" OnActivated="wiki.open" Slot.Padding="0,8,0,0" Metric.BorderWidth="0" Metric.CornerRadius="10" AccessibleName="Workspace notes"/>
@@ -1303,7 +1313,7 @@
                                 </VBox>
                                 <ComboBox Name="remote.server" Width="240" OnChanged="remote.server" AccessibleName="Paired server" Slot.VAlign="Center"/>
                                 <Button Name="remote.connect" Text="Connect" OnClicked="remote.connect" Tooltip="Connect to the selected server" Slot.VAlign="Center"/>
-                                <Button Name="remote.forget" Text="Forget" Class="danger" Style="Flat" OnClicked="remote.forget" Tooltip="Remove this server from the paired list" Slot.VAlign="Center"/>
+                                <Button Name="remote.forget" Text="Forget" Class="quiet danger" OnClicked="remote.forget" Tooltip="Remove this server from the paired list" Slot.VAlign="Center"/>
                             </HBox>
                         </Border>
                         <!-- Shown instead of the chats while no server is paired. -->
@@ -1327,7 +1337,7 @@
                                 <VBox Spacing="2">
                                     <HBox Spacing="8" Slot.Padding="8,0,0,4">
                                         <Label Text="Chats" Class="section" Slot.Fill="1" Slot.VAlign="Center"/>
-                                        <Button Name="remote.new" Text="New chat" Style="Flat" Height="28" OnClicked="remote.new" Tooltip="Start a new chat on the server" Slot.VAlign="Center"/>
+                                        <Button Name="remote.new" Text="New chat" Height="28" OnClicked="remote.new" Tooltip="Start a new chat on the server" Slot.VAlign="Center" Class="quiet"/>
                                     </HBox>
                                     <TextInput Name="remote.search" Placeholder="Search chats…" AccessibleName="Search the server's chats" Slot.Padding="8,0,0,4"/>
                                     <Label Name="remote.threads.empty" Text="Connect to see the server's chats" Class="muted" TextSize="12" Wrap="true" Slot.Padding="8,0,8,0"/>
@@ -1340,7 +1350,7 @@
                                     <Label Name="remote.scheduler" Class="muted" TextSize="12" Wrap="true" Slot.Padding="8,12,8,0"/>
                                     <HBox Spacing="8" Slot.Padding="8,24,0,4">
                                         <Label Text="Files" Class="section" Slot.Fill="1" Slot.VAlign="Center"/>
-                                        <Button Name="remote.files" Text="Browse" Style="Flat" Height="28" OnClicked="remote.files" Tooltip="Read the server's workspace files, read-only" Slot.VAlign="Center"/>
+                                        <Button Name="remote.files" Text="Browse" Height="28" OnClicked="remote.files" Tooltip="Read the server's workspace files, read-only" Slot.VAlign="Center" Class="quiet"/>
                                     </HBox>
                                 </VBox>
                             </ScrollBox>
@@ -1348,7 +1358,7 @@
                             <VBox Spacing="8">
                                 <HBox Spacing="8">
                                     <Label Class="title" Name="remote.thread.title" Text="New chat" TextSize="16" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
-                                    <Button Name="remote.archive" Text="Archive" Style="Flat" Height="28" OnClicked="remote.archive" Visibility="Collapsed" Tooltip="Archive this chat on the server" Slot.VAlign="Center"/>
+                                    <Button Name="remote.archive" Text="Archive" Height="28" OnClicked="remote.archive" Visibility="Collapsed" Tooltip="Archive this chat on the server" Slot.VAlign="Center" Class="quiet"/>
                                 </HBox>
                                 <ScrollBox Name="remote.transcript.scroll" Slot.Fill="1" KeyboardScroll="true" AccessibleName="Remote conversation">
                                     <VBox Name="remote.transcript" Spacing="12" Slot.Padding="0,0,8,0"/>
@@ -1364,7 +1374,7 @@
                                             <Button Name="remote.harness.chip" Text="" Height="32" Style="Flat" Class="header-action" Tooltip="The agent that runs this on the server" AccessibleName="Harness on the server" Slot.VAlign="Center"/>
                                             <Button Name="remote.mode.chip" Text="" Height="32" Style="Flat" Class="header-action" Tooltip="Build changes files; Ask and Review only read" AccessibleName="Run mode" Slot.VAlign="Center"/>
                                             <Spacer Slot.Fill="1"/>
-                                            <Button Name="remote.stop" Text="Stop" Class="danger" OnClicked="remote.stop" Visibility="Collapsed" Tooltip="Stop the agent on the server" Slot.VAlign="Center"/>
+                                            <Button Name="remote.stop" Class="danger" OnClicked="remote.stop" Visibility="Collapsed" Tooltip="Stop the agent on the server" Slot.VAlign="Center" AccessibleName="Stop"><HBox Spacing="8" HitTestable="false" Slot.VAlign="Center"><Image Source="icons/stop.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Stop" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
                                             <Overlay Width="32" Height="32" Slot.VAlign="Center" Slot.Padding="0,0,4,0">
                                                 <Button Name="remote.recall" Text="" Width="32" Height="32" Style="Flat" OnClicked="recall.open" Tooltip="Recall saved prompts (Ctrl+R)" AccessibleName="Recall saved prompts"/>
                                                 <Image Source="icons/recall.png" Width="17" Height="17" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
@@ -1385,7 +1395,7 @@
                                         <Label Class="title" Name="remote.mission.title" TextSize="16"/>
                                         <Label Name="remote.mission.detail" Class="muted" TextSize="14" Wrap="true"/>
                                     </VBox>
-                                    <Button Name="remote.mission.stop" Text="Stop" Class="danger" OnClicked="remote.mission.stop" Visibility="Collapsed" Tooltip="Stop the mission on the server" Slot.VAlign="Center"/>
+                                    <Button Name="remote.mission.stop" Class="danger" OnClicked="remote.mission.stop" Visibility="Collapsed" Tooltip="Stop the mission on the server" Slot.VAlign="Center" AccessibleName="Stop"><HBox Spacing="8" HitTestable="false" Slot.VAlign="Center"><Image Source="icons/stop.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Stop" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
                                     <Button Name="remote.mission.run" Text="Launch" Style="Primary" OnClicked="remote.mission.run" Tooltip="Run this mission on the server" Slot.VAlign="Center"/>
                                 </HBox>
                                 <VBox Spacing="4">
@@ -1398,7 +1408,7 @@
                                             <Label Text="Approval needed" TextSize="14"/>
                                             <Label Name="remote.approval.prompt" Class="muted" TextSize="12" Wrap="true"/>
                                         </VBox>
-                                        <Button Text="Send back" Class="danger" Style="Flat" OnClicked="remote.mission.reject" Tooltip="Reject: the flight stops here" Slot.VAlign="Center"/>
+                                        <Button Text="Send back" Class="danger" OnClicked="remote.mission.reject" Tooltip="The flight stops here" Slot.VAlign="Center"/>
                                         <Button Text="Approve" Style="Primary" OnClicked="remote.mission.approve" Tooltip="Approve: the flight continues" Slot.VAlign="Center"/>
                                     </HBox>
                                 </Border>
@@ -1413,7 +1423,7 @@
                             <!-- The server's workspace files, read-only (files.list, files.read). -->
                             <VBox Spacing="8">
                                 <HBox Spacing="8">
-                                    <Button Name="remote.files.up" Text="Up" Style="Flat" Height="28" OnClicked="remote.files.up" Tooltip="The folder above" Slot.VAlign="Center"/>
+                                    <Button Name="remote.files.up" Text="Up" Height="28" OnClicked="remote.files.up" Tooltip="The folder above" Slot.VAlign="Center" Class="quiet"/>
                                     <Label Class="title" Name="remote.files.path" Text="Workspace" TextSize="16" Slot.Fill="1" Slot.VAlign="Center"/>
                                 </HBox>
                                 <HBox Slot.Fill="1" Spacing="16">
@@ -1443,10 +1453,10 @@
                                     <ComboBox Name="checkpoint.history" OnChanged="checkpoint.history_changed" Tooltip="Task to review" AccessibleName="Task to review" Visibility="Collapsed" MaxWidth="560" Slot.HAlign="Fill"/>
                                     <Label Name="checkpoint.current.summary" Class="muted" TextSize="12" Ellipsis="true"/>
                                 </VBox>
-                                <HBox Name="review.mode" Spacing="2" Slot.VAlign="Center">
-                                    <Button Name="review.mode.split" Text="Split" Height="28" OnClicked="review.mode.split" Tooltip="Before and after, side by side"/>
-                                    <Button Name="review.mode.unified" Text="Unified" Height="28" OnClicked="review.mode.unified" Tooltip="One column: removed lines, then added ones"/>
-                                </HBox>
+                                <Border Name="review.mode" Padding="2" BorderWidth="1" CornerRadius="8" Slot.VAlign="Center"><HBox Spacing="2">
+                                    <Button Name="review.mode.split" Text="Split" Height="26" OnClicked="review.mode.split" Tooltip="Before and after, side by side" Class="segment"/>
+                                    <Button Name="review.mode.unified" Text="Unified" Height="26" OnClicked="review.mode.unified" Tooltip="One column: removed lines, then added ones" Class="segment"/>
+                                </HBox></Border>
                                 <Button Name="checkpoint.restore" Text="Undo everything" OnClicked="checkpoint.restore" Tooltip="Put every file back as it was before this task" Slot.VAlign="Center"/>
                             </HBox>
                             <Overlay Name="checkpoint.empty" Slot.Fill="1" Slot.Padding="24,12,24,16">
@@ -1456,7 +1466,7 @@
                                     <Custom Name="sign.review" Class="empty-sign" Width="500" Height="264" Appear="Fade" AppearDelay="0.05" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.Padding="0,0,0,14"/>
                                     <Label Class="title display" Name="checkpoint.title" Text="No Build results to review" TextSize="22" Wrap="true" TextAlign="Center" Slot.HAlign="Center"/>
                                     <Label Name="checkpoint.summary" Text="Complete a Build run. Its file changes and check results will appear here, where you can keep, undo or comment on each change." Class="muted" TextSize="14" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
-                                    <Button Name="checkpoint.empty.start" Text="New Build task" OnClicked="review.start_build" Visibility="Collapsed" Slot.HAlign="Center" Slot.Padding="0,8,0,0"/>
+                                    <Button Name="checkpoint.empty.start" Text="New Build task" OnClicked="review.start_build" Visibility="Collapsed" Slot.HAlign="Center" Slot.Padding="0,8,0,0" Tooltip="Start a task that can change files"/>
                                     <Spacer Slot.Fill="0.62"/>
                                 </VBox>
                             </Overlay>
@@ -1473,10 +1483,10 @@
                                                 <ScrollBox Name="review.comments.scroll" Height="64">
                                                     <VBox Name="review.comments.rows" Spacing="2" Slot.HAlign="Fill"/>
                                                 </ScrollBox>
-                                                <HBox Spacing="8">
-                                                    <Button Name="review.comments.clear" Text="Discard" Style="Flat" OnClicked="review.comments.clear" Tooltip="Throw these comments away"/>
-                                                    <Button Name="review.comments.send" Text="Send to the lead" Style="Primary" Slot.Fill="1" OnClicked="review.comments.send" Tooltip="Send every comment as one request, in this task's chat (Ctrl+Enter)"/>
-                                                </HBox>
+                                                <VBox Spacing="4">
+                                                    <Button Name="review.comments.send" Text="Send to the lead" Style="Primary" OnClicked="review.comments.send" Tooltip="Send every comment as one request, in this task's chat (Ctrl+Enter)"/>
+                                                    <Button Name="review.comments.clear" Text="Discard comments" OnClicked="review.comments.clear" Tooltip="Throw these comments away"/>
+                                                </VBox>
                                             </VBox>
                                         </Border>
                                     </VBox>
@@ -1493,7 +1503,7 @@
                                                 <Button Name="review.next" Text="" Width="32" Height="32" Style="Flat" OnClicked="review.next" Tooltip="Next change (J)" AccessibleName="Next change (J)"/>
                                                 <Image Source="icons/chevron.png" Width="15" Height="15" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                             </Overlay>
-                                            <Button Name="checkpoint.open" Text="Open file" Style="Flat" OnClicked="checkpoint.open" Tooltip="Open this file in Files, at the change" Slot.VAlign="Center"/>
+                                            <Button Name="checkpoint.open" Text="Open file" OnClicked="checkpoint.open" Tooltip="Open this file in Files, at the change" Slot.VAlign="Center" Class="quiet"/>
                                         </HBox>
                                         <Overlay Name="review.stage" Slot.Fill="1">
                                             <DiffView Name="review.diff" Metric.CornerRadius="12" AccessibleName="Changes in this file" AccessibleDescription="J and K move between changes, Y keeps a change, U undoes it, C comments on it."/>
@@ -1527,7 +1537,7 @@
                                     <ListView Name="verification.results" Height="140" OnActivated="verification.open" Slot.Padding="0,12,0,8" Metric.BorderWidth="0" Metric.CornerRadius="10" AccessibleName="Build and test results"/>
                                     <HBox Name="verification.actions.row" Slot.Padding="0,0,0,8" Spacing="8">
                                         <Button Name="verification.fix" Text="Fix it" Style="Primary" OnClicked="verification.fix" Visibility="Collapsed" Tooltip="Send the failure to the lead, to fix and run again"/>
-                                        <Button Name="verification.rerun" Text="Rerun check" OnClicked="verification.rerun"/>
+                                        <Button Name="verification.rerun" Text="Rerun check" OnClicked="verification.rerun" Tooltip="Run this check again"/>
                                         <Button Name="verification.watch" Text="Watch checks" OnClicked="verification.watch" Tooltip="Rerun the selected check after autosave"/>
                                         <Label Name="verification.run_state" Class="muted" TextSize="12" Slot.Fill="1" Slot.VAlign="Center"/>
                                     </HBox>
@@ -1553,7 +1563,7 @@
                                     <Custom Name="sign.proposal" Class="empty-sign" Width="500" Height="264" Appear="Fade" AppearDelay="0.05" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.Padding="0,0,0,14"/>
                                     <Label Class="title display" Name="proposal.title" Text="No knowledge waiting for review" TextSize="22" Wrap="true" TextAlign="Center" Slot.HAlign="Center"/>
                                     <Label Name="proposal.files" Text="Complete a Build run. Suggested notes and run memories will appear here for you to accept or discard." Class="muted" TextSize="14" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
-                                    <Button Name="proposal.empty.start" Text="New Build task" OnClicked="review.start_build" Slot.HAlign="Center" Slot.Padding="0,8,0,0"/>
+                                    <Button Name="proposal.empty.start" Text="New Build task" OnClicked="review.start_build" Slot.HAlign="Center" Slot.Padding="0,8,0,0" Tooltip="Start a task that can change files"/>
                                     <Spacer Slot.Fill="0.62"/>
                                 </VBox>
                             </Overlay>
@@ -1565,8 +1575,8 @@
                             </TabView>
                             <HBox Name="proposal.actions" Slot.Padding="0,12,0,16" Spacing="8">
                                 <Label Text="Validated against current files before writing" Class="muted" Slot.Fill="1" Slot.VAlign="Center"/>
-                                <Button Class="danger" Style="Flat" Text="Discard" OnClicked="proposal.discard"/>
-                                <Button Name="proposal.accept" Text="Accept and write" Style="Primary" OnClicked="proposal.accept"/>
+                                <Button Class="quiet danger" Text="Discard proposal" OnClicked="proposal.discard" Tooltip="Drop these suggestions; no file changes"/>
+                                <Button Name="proposal.accept" Text="Accept and write" Style="Primary" OnClicked="proposal.accept" Tooltip="Write these notes and records"/>
                             </HBox>
                         </VBox>
                         </TabView>
@@ -1579,16 +1589,20 @@
                                     <Label Name="tesseract.summary" Text="No frames yet" Class="muted"/>
                                 </VBox>
                                 <!-- The same stepper as Settings' zoom rows: minus, the value (which resets), plus. -->
-                                <Overlay Width="32" Height="32" Slot.VAlign="Center">
-                                    <Button Height="32" Name="tesseract.zoom.out" Text="" Width="32" OnClicked="tesseract.zoom.out" Tooltip="Zoom out (-)" AccessibleName="Zoom out"/>
+                                <Border Name="tesseract.view" Padding="2" BorderWidth="1" CornerRadius="8" Slot.VAlign="Center">
+                                    <HBox Spacing="0">
+                                    <Overlay Width="30" Height="26" Slot.VAlign="Center">
+                                    <Button Height="26" Name="tesseract.zoom.out" Text="" Width="30" OnClicked="tesseract.zoom.out" Tooltip="Zoom out (-)" AccessibleName="Zoom out" Style="Flat" Class="segment"/>
                                     <Image Source="icons/minus.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                 </Overlay>
-                                <Button Name="tesseract.zoom" Text="100%" MinWidth="64" OnClicked="tesseract.zoom.reset" Tooltip="Zoom to 100%" AccessibleName="Zoom to 100%, currently 100%" Slot.VAlign="Center"/>
-                                <Overlay Width="32" Height="32" Slot.VAlign="Center">
-                                    <Button Height="32" Name="tesseract.zoom.in" Text="" Width="32" OnClicked="tesseract.zoom.in" Tooltip="Zoom in (+)" AccessibleName="Zoom in"/>
+                                <Button Name="tesseract.zoom" Text="100%" MinWidth="60" OnClicked="tesseract.zoom.reset" Tooltip="Zoom to 100%" AccessibleName="Zoom to 100%, currently 100%" Slot.VAlign="Center" Height="26" Style="Flat" Class="segment"/>
+                                <Overlay Width="30" Height="26" Slot.VAlign="Center">
+                                    <Button Height="26" Name="tesseract.zoom.in" Text="" Width="30" OnClicked="tesseract.zoom.in" Tooltip="Zoom in (+)" AccessibleName="Zoom in" Style="Flat" Class="segment"/>
                                     <Image Source="icons/plus.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                 </Overlay>
-                                <Button Name="tesseract.fit" Text="Fit" OnClicked="tesseract.fit" Tooltip="Frame every interface (0)" AccessibleName="Fit every frame in view" Slot.VAlign="Center"/>
+                                <Button Name="tesseract.fit" Text="Fit" OnClicked="tesseract.fit" Tooltip="Frame every interface (0)" AccessibleName="Fit every frame in view" Slot.VAlign="Center" Height="26" Style="Flat" Class="segment"/>
+                                    </HBox>
+                                </Border>
                                 <Button Name="tesseract.export" Text="Export" OnClicked="tesseract.export" Tooltip="Export to React + Tailwind · the selected frame, or every frame" AccessibleName="Export to React and Tailwind" Slot.VAlign="Center"/>
                             </HBox>
                         </Border>
@@ -1745,7 +1759,7 @@
                             <HBox Spacing="12">
                                 <Label Name="compare.task.text" Text="" TextSize="14" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
                                 <Label Name="compare.task.meta" Text="" Class="muted" TextSize="12" Slot.VAlign="Center"/>
-                                <Button Name="compare.task.stop" Text="Stop both" OnClicked="compare.stop" Tooltip="Stop both agents" Slot.VAlign="Center"/>
+                                <Button Name="compare.task.stop" OnClicked="compare.stop" Tooltip="Stop both agents" Slot.VAlign="Center" Class="danger" AccessibleName="Stop both"><HBox Spacing="8" HitTestable="false" Slot.VAlign="Center"><Image Source="icons/stop.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Stop both" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
                                 <Button Name="compare.task.new" Text="New comparison" OnClicked="compare.new" Tooltip="Write another task to compare" Slot.VAlign="Center"/>
                             </HBox>
                         </Border>
@@ -1764,8 +1778,8 @@
                                         <Label Name="compare.a.state" Text="" Class="muted" TextSize="12" Slot.VAlign="Center"/>
                                         <Border Padding="2" BorderWidth="1" CornerRadius="8" Slot.VAlign="Center">
                                             <HBox Spacing="2">
-                                                <Button Name="compare.a.show.answer" Text="Answer" Style="Default" Height="28" OnClicked="compare.a.show.answer" Tooltip="What the agent answered"/>
-                                                <Button Name="compare.a.show.diff" Text="Diff" Style="Flat" Height="28" OnClicked="compare.a.show.diff" Tooltip="What it changed"/>
+                                                <Button Name="compare.a.show.answer" Text="Answer" Style="Default" Height="26" OnClicked="compare.a.show.answer" Tooltip="What the agent answered" Class="segment"/>
+                                                <Button Name="compare.a.show.diff" Text="Diff" Style="Flat" Height="26" OnClicked="compare.a.show.diff" Tooltip="What it changed" Class="segment"/>
                                             </HBox>
                                         </Border>
                                     </HBox>
@@ -1805,8 +1819,8 @@
                                         <Label Name="compare.b.state" Text="" Class="muted" TextSize="12" Slot.VAlign="Center"/>
                                         <Border Padding="2" BorderWidth="1" CornerRadius="8" Slot.VAlign="Center">
                                             <HBox Spacing="2">
-                                                <Button Name="compare.b.show.answer" Text="Answer" Style="Default" Height="28" OnClicked="compare.b.show.answer" Tooltip="What the agent answered"/>
-                                                <Button Name="compare.b.show.diff" Text="Diff" Style="Flat" Height="28" OnClicked="compare.b.show.diff" Tooltip="What it changed"/>
+                                                <Button Name="compare.b.show.answer" Text="Answer" Style="Default" Height="26" OnClicked="compare.b.show.answer" Tooltip="What the agent answered" Class="segment"/>
+                                                <Button Name="compare.b.show.diff" Text="Diff" Style="Flat" Height="26" OnClicked="compare.b.show.diff" Tooltip="What it changed" Class="segment"/>
                                             </HBox>
                                         </Border>
                                     </HBox>
@@ -1836,7 +1850,7 @@
                         </HBox>
                         <HBox Name="compare.footer.row" Slot.Padding="16,0,16,14" Spacing="8">
                             <Spacer Slot.Fill="1"/>
-                            <Button Class="danger" Style="Flat" Name="compare.discard" Text="Discard both" OnClicked="compare.discard" Tooltip="Remove both worktrees without applying anything" Enabled="false" Visibility="Collapsed"/>
+                            <Button Class="quiet danger" Name="compare.discard" Text="Discard both" OnClicked="compare.discard" Tooltip="Remove both worktrees without applying anything" Enabled="false" Visibility="Collapsed"/>
                         </HBox>
                     </VBox>
                 </Switcher>
@@ -1848,8 +1862,8 @@
                     <Label Class="title" Name="context.title" Text="Activity" TextSize="18" Slot.Fill="1" Slot.VAlign="Center"/>
                     <Border Name="context.switch" Padding="2" BorderWidth="1" CornerRadius="8" Slot.VAlign="Center">
                         <HBox Spacing="2">
-                            <Button Name="context.live" Text="Live" Style="Default" Height="28" OnClicked="activity.live" Tooltip="Agents at work and what waits for you"/>
-                            <Button Name="context.alerts" Text="Alerts" Style="Flat" Height="28" OnClicked="alerts.view" Tooltip="Open notification history"/>
+                            <Button Name="context.live" Text="Live" Style="Default" Height="26" OnClicked="activity.live" Tooltip="Agents at work and what waits for you" Class="segment"/>
+                            <Button Name="context.alerts" Text="Alerts" Style="Flat" Height="26" OnClicked="alerts.view" Tooltip="Open notification history" Class="segment"/>
                         </HBox>
                     </Border>
                     <Overlay Width="28" Height="28" Slot.VAlign="Center">
@@ -1900,7 +1914,7 @@
                                 <Custom Name="activity.orbit" Height="168" Visibility="Collapsed" AccessibleHidden="true" Slot.Padding="0,4,0,4"/>
                                 <VBox Name="activity.rows" Spacing="8" Slot.Padding="4,2,4,0"/>
                                 <Label Name="graph.summary" Text="Lineage · no subagents" Class="section" TextSize="12" Visibility="Collapsed" Slot.Padding="4,4,0,0"/>
-                                <Button Name="graph.toggle" Text="Open the crew map" OnClicked="graph.toggle" Visibility="Collapsed" Slot.HAlign="Right"/>
+                                <Button Name="graph.toggle" Text="Open the crew map" OnClicked="graph.toggle" Visibility="Collapsed" Slot.HAlign="Right" Tooltip="See who called whom in this run"/>
                             </VBox>
                             <Border Name="activity.now" Class="activity" Padding="12" CornerRadius="14" BorderWidth="1" Visibility="Collapsed" Slot.Padding="0,6,0,0">
                                 <VBox Spacing="8">
@@ -1956,8 +1970,8 @@
                         <ScrollBox Slot.Fill="0.45" KeyboardScroll="true" Metric.CornerRadius="10" AccessibleName="Notification details">
                             <Label Name="alerts.detail" Text="Complete a run or mission to see results, failures, and follow-up actions here." Class="muted" TextSize="12" Wrap="true" Slot.Padding="4"/>
                         </ScrollBox>
-                        <HBox Spacing="8">
-                            <Button Name="alerts.clear" Text="Clear" OnClicked="alerts.clear" Tooltip="Remove every event from the log"/>
+                        <HBox Name="alerts.actions" Spacing="8" Visibility="Collapsed">
+                            <Button Name="alerts.clear" Text="Clear alerts" OnClicked="alerts.clear" Tooltip="Remove every event from the log" Class="quiet"/>
                             <Spacer Slot.Fill="1"/>
                             <Button Name="alerts.open" Text="Open" OnClicked="alerts.open" Enabled="false" Tooltip="Open what the selected event points to"/>
                         </HBox>
@@ -1969,8 +1983,8 @@
                                     <Label Name="endurance.step.docking.title" Text="DOCKING · NEEDS YOU" Class="data" TextSize="12"/>
                                     <Label Text="The flight waits here for you before anything after it runs." Class="muted" TextSize="12" Wrap="true"/>
                                     <Label Name="endurance.step.docking.carried" Text="" TextSize="12" Wrap="true"/>
-                                    <Button Text="Approve · continue the flight" Style="Primary" OnClicked="endurance.approval.accept"/>
-                                    <Button Text="Send back" OnClicked="endurance.approval.reject" Tooltip="Reject: the run stops here"/>
+                                    <Button Text="Approve" Style="Primary" OnClicked="endurance.approval.accept" Tooltip="Let the flight go on from here"/>
+                                    <Button Text="Send back" Class="danger" OnClicked="endurance.approval.reject" Tooltip="The flight stops here"/>
                                 </VBox>
                             </Border>
                             <VBox Spacing="4">
@@ -2019,8 +2033,8 @@
                                 </VBox>
                             </HBox>
                             <HBox Spacing="8">
-                                <Button Text="Duplicate" OnClicked="endurance.step.duplicate"/>
-                                <Button Class="danger" Style="Flat" Text="Delete" OnClicked="endurance.step.delete"/>
+                                <Button Text="Duplicate" OnClicked="endurance.step.duplicate" Tooltip="Copy this step"/>
+                                <Button Class="quiet danger" Text="Delete" OnClicked="endurance.step.delete" Tooltip="Take this step out of the mission"/>
                             </HBox>
                         </VBox>
                     </ScrollBox>
@@ -2033,6 +2047,8 @@
         <Border Class="statusbar" Padding="16,4,8,4" BorderWidth="0" CornerRadius="0">
             <HBox>
                 <Label Name="status" Text="Opening workspace…" Class="muted" TextSize="12" Slot.Fill="1" Slot.VAlign="Center"/>
+                <!-- What was just thrown away, for a few seconds (App::offer_undo). -->
+                <Button Name="status.undo" Text="Undo" OnClicked="status.undo" Height="26" Slot.HAlign="Right" Slot.VAlign="Center" Visibility="Collapsed" Appear="Fade"/>
                 <!-- Each zoom shows here while it is not the default; a click resets it. -->
                 <Button Name="zoom.interface.chip" Style="Flat" OnClicked="settings.interface.reset" Height="26" Slot.HAlign="Right" Slot.VAlign="Center" Visibility="Collapsed" Tooltip="Interface zoom · click to reset to 115% (Ctrl+Shift+0)">
                     <HBox Spacing="8" HitTestable="false" Slot.VAlign="Center">
@@ -2066,7 +2082,7 @@
         <VBox Spacing="24">
             <HBox>
                 <Label Text="Choose your world" TextSize="24" Slot.Fill="1" Slot.VAlign="Center"/>
-                <Button Name="theme.gallery.close" Text="Close" Style="Flat" OnClicked="theme.gallery.close" Slot.VAlign="Center"/>
+                <Overlay Width="32" Height="32" Slot.VAlign="Center"><Button Name="theme.gallery.close" Text="" Style="Flat" Width="32" Height="32" OnClicked="theme.gallery.close" Tooltip="Close the gallery (Esc)" AccessibleName="Close the gallery"/><Image Source="icons/close.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/></Overlay>
             </HBox>
             <Custom Name="theme.carousel" Slot.Fill="1" MinHeight="240" AccessibleName="World previews"
                     AccessibleDescription="Choose a world. Left and right arrows browse planets; up and down arrows change Dark, Light, or Glass."/>
@@ -2074,15 +2090,15 @@
                 <Label Name="theme.gallery.family" Text="Earth" TextSize="24" TextAlign="Center"/>
                 <Label Name="theme.gallery.position" Text="1 / 5" Class="muted" TextAlign="Center"/>
             </VBox>
-            <HBox Spacing="8" Slot.HAlign="Center">
-                <Button Name="theme.gallery.dark" Text="Dark" Style="Primary" OnClicked="theme.gallery.dark" Width="104"/>
-                <Button Name="theme.gallery.light" Text="Light" Style="Flat" OnClicked="theme.gallery.light" Width="104"/>
-                <Button Name="theme.gallery.glass" Text="Glass" Style="Flat" OnClicked="theme.gallery.glass" Width="104"/>
-            </HBox>
+            <Border Name="theme.gallery.finish" Padding="2" BorderWidth="1" CornerRadius="8" Slot.HAlign="Center"><HBox Spacing="2">
+                <Button Name="theme.gallery.dark" Text="Dark" Style="Default" OnClicked="theme.gallery.dark" Width="104" Height="26" Class="segment" Tooltip="Dark finish"/>
+                <Button Name="theme.gallery.light" Text="Light" Style="Flat" OnClicked="theme.gallery.light" Width="104" Height="26" Class="segment" Tooltip="Light finish"/>
+                <Button Name="theme.gallery.glass" Text="Glass" Style="Flat" OnClicked="theme.gallery.glass" Width="104" Height="26" Class="segment" Tooltip="Glass finish"/>
+            </HBox></Border>
             <HBox>
-                <Button Name="theme.gallery.previous" Text="Previous" Style="Flat" OnClicked="theme.gallery.previous"/>
+                <Button Name="theme.gallery.previous" OnClicked="theme.gallery.previous" Class="quiet" Tooltip="The world before (Left)" AccessibleName="Previous"><HBox Spacing="8" HitTestable="false" Slot.VAlign="Center"><Image Source="icons/chevron-left.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Previous" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
                 <Label Text="← →  Worlds     ↑ ↓  Finish     Esc  Close" Class="muted" TextAlign="Center" Slot.Fill="1" Slot.VAlign="Center"/>
-                <Button Name="theme.gallery.next" Text="Next" Style="Flat" OnClicked="theme.gallery.next"/>
+                <Button Name="theme.gallery.next" OnClicked="theme.gallery.next" Class="quiet" Tooltip="The next world (Right)" AccessibleName="Next"><HBox Spacing="8" HitTestable="false" Slot.VAlign="Center"><Label Text="Next" HitTestable="false" Slot.VAlign="Center"/><Image Source="icons/chevron-right.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/></HBox></Button>
             </HBox>
         </VBox>
     </Border>
@@ -2186,7 +2202,7 @@
             <HBox Spacing="4" Slot.Padding="8,0,0,0">
                 <Label Name="recall.status" Class="muted" TextSize="12" Wrap="true" Slot.Fill="1" Slot.VAlign="Center"/>
                 <Button Name="recall.pin" Text="Pin" OnClicked="recall.pin" Enabled="false" Tooltip="Keep this prompt first"/>
-                <Button Class="danger" Style="Flat" Name="recall.erase" Text="Forget" OnClicked="recall.erase" Enabled="false" Tooltip="Remove this prompt from Recall"/>
+                <Button Class="quiet danger" Name="recall.erase" Text="Forget" OnClicked="recall.erase" Enabled="false" Tooltip="Remove this prompt from Recall"/>
             </HBox>
         </VBox>
     </Border>
@@ -2243,8 +2259,8 @@
             <Label Name="captain.hail.title" TextSize="17" Wrap="true"/>
             <Label Name="captain.hail.detail" Class="muted" Wrap="true"/>
             <HBox Spacing="8" Slot.Padding="0,4,0,0">
-                <Button Name="captain.hail.yes" Text="Open" Style="Primary" OnClicked="captain.hail.yes"/>
-                <Button Name="captain.hail.no" Text="Later" OnClicked="captain.hail.no"/>
+                <Button Name="captain.hail.yes" Text="Open" Style="Primary" OnClicked="captain.hail.yes" Tooltip="See what the Captain found"/>
+                <Button Name="captain.hail.no" Text="Later" OnClicked="captain.hail.no" Tooltip="Keep it for later"/>
             </HBox>
         </VBox>
     </Border>
