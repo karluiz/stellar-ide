@@ -20,6 +20,8 @@
     <Style Widget="Button" Class="segment" CornerRadius="5"/>
     <!-- "danger" (Stop, Send back) is a veil of its own colour, never the grey of the others; "destroy" is the button that confirms a loss: solid. -->
     <!-- A row: what is chosen wears the selection colour, what is pointed at a quieter neutral. -->
+    <!-- A card that folds answers the pointer as a row does: its own buttons stay the stronger fill. -->
+    <Style Widget="Expander" Class="activity" HeaderHovered="#DDDDDD"/>
     <Style Widget="Button" Class="row" Control="#00000000" ControlHovered="#DDDDDD" ControlPressed="#BBBBBB"/>
     <Style Widget="Button" Class="row-chosen" Control="#FFFF00" ControlHovered="#FFFF00" ControlPressed="#FFFF00"/>
     <Style Widget="Button" Class="segment-chosen" CornerRadius="5" Control="#FFFF00" ControlHovered="#FFFF00" ControlPressed="#FFFF00"/>

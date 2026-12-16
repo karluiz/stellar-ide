@@ -31,6 +31,8 @@
     <!-- "quiet" is an action that must not compete: the raised fill at half its weight. "segment" is one choice of a framed switch. -->
     <Style Widget="Button" Class="quiet" Control="#192320" ControlHovered="#26352F" ControlPressed="#3A4842"/>
     <!-- A row: what is chosen wears the selection tint, what is pointed at a quieter neutral. The chosen side of a switch says it the same way. -->
+    <!-- A card that folds answers the pointer as a row does: its own buttons stay the stronger fill. -->
+    <Style Widget="Expander" Class="activity" HeaderHovered="#19221E"/>
     <Style Widget="Button" Class="row" Control="#00000000" ControlHovered="#19221E" ControlPressed="#2F423A" ControlBorder="#00000000"/>
     <Style Widget="Button" Class="row-chosen" Control="#0046338C" ControlHovered="#004633BF" ControlPressed="#004633BF" ControlBorder="#00000000"/>
     <Style Widget="Button" Class="segment-chosen" CornerRadius="5" Control="#0046338C" ControlHovered="#004633BF" ControlPressed="#004633BF" ControlBorder="#00000000"/>

@@ -5299,26 +5299,47 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
     Rslot_set_fill(spacer, 1);
     if (stored_turn && (inert || !turn_answer(index).empty())) {
         const auto first_icon = Rwidget_get_child_count(row);
-        add_turn_icon_button(row, "copy", "Copy this answer", index, [](Rid button, void* user) {
+        // Its word beside each sign: four signs alone have to be learned. Returns the word.
+        const auto word = [&](Rid button, const char* text) {
+            Rwidget_set_size(button, -1.0f, 28.0f);
+            Rwidget_set_min_size(button, 28.0f, 28.0f);
+            Rwidget_set_metric(button, R_METRIC_PADDING_X, 6.5f);
+            // (one content for the button: the sign moves into it, first)
+            const auto content = Rwidget_create(R_WIDGET_HBOX);
+            Rpanel_set_spacing(content, 6);
+            Rwidget_set_hit_testable(content, R_FALSE);
+            Rslot_set_valign(content, R_VALIGN_CENTER);
+            Rwidget_insert_child(content, Rwidget_get_child(button, 0), 0);
+            Rwidget_add_child(button, content);
+            const auto label = Rwidget_add_child(content, Rlabel_create(text));
+            Rlabel_set_text_size(label, 12);
+            Rwidget_set_class(label, "muted");
+            Rwidget_set_hit_testable(label, R_FALSE);
+            Rslot_set_valign(label, R_VALIGN_CENTER);
+            return label;
+        };
+        const auto copy_word = word(add_turn_icon_button(row, "copy", "Copy this answer", index, [](Rid button, void* user) {
             auto& app = *static_cast<App*>(user);
             const auto text = app.turn_answer(static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button))));
             if (text.empty()) return;
             Rclipboard_set_text(text.c_str());
             app.set_status("Answer copied to the clipboard");
             if (Rwidget_is_valid(app.copied_image_) && Rtexture_is_valid(app.copy_icon_)) Rimage_set_texture(app.copied_image_, app.copy_icon_);
-            app.copied_image_ = Rwidget_get_child(button, 0);
+            app.copied_image_ = Rwidget_get_child(Rwidget_get_child(button, 0), 0);
             if (Rtexture_is_valid(app.copied_icon_)) Rimage_set_texture(app.copied_image_, app.copied_icon_);
             app.copied_until_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(1500);
-        });
-        add_turn_icon_button(row, "fork", "Fork a new chat from here", index, [](Rid button, void* user) {
+        }), "Copy");
+        const auto fork_word = word(add_turn_icon_button(row, "fork", "Fork a new chat from here", index, [](Rid button, void* user) {
             static_cast<App*>(user)->fork_thread_at(static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button))));
-        });
-        add_turn_icon_button(row, "quote", "Quote in the composer", index, [](Rid button, void* user) {
+        }), "Fork");
+        const auto quote_word = word(add_turn_icon_button(row, "quote", "Quote in the composer", index, [](Rid button, void* user) {
             static_cast<App*>(user)->quote_turn(static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button))));
-        });
-        add_turn_icon_button(row, "note-add", "Save as a wiki note", index, [](Rid button, void* user) {
+        }), "Quote");
+        const auto note_word = word(add_turn_icon_button(row, "note-add", "Save as a wiki note", index, [](Rid button, void* user) {
             static_cast<App*>(user)->save_turn_as_note(static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button))));
-        });
+        }), "Save note");
+        // Short of room the words go first, then the figures as before.
+        fit_row(row, {{copy_word, fork_word, quote_word, note_word}, {widgets.input, widgets.output, widgets.cache}, {widgets.cost}, {widgets.figures}});
         // The answer's actions show while the pointer is over the answer or its footer (or a key reaches them).
         if (!inert) {
             HoverActions group;
@@ -11450,7 +11471,9 @@ void App::action(Rid sender, const char* action_name, void* user) {
             }
         }
     }
-    else if (name == "endurance.validate") app.validate_endurance_yaml(true);
+    else if (name == "endurance.validate") {
+        if (app.validate_endurance_yaml(true)) app.set_status(Rlabel_get_text(app.id("endurance.yaml.status")));
+    }
     else if (name == "endurance.more") app.open_mission_menu();
     else if (name == "endurance.run") app.submit_place(3);
     else if (name == "endurance.view") {
