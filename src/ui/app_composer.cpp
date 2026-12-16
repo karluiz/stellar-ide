@@ -227,12 +227,7 @@ void App::open_chip_picker(int chip) {
     Rid current = R_INVALID_ID;
     for (int i = 0; i < count; ++i) {
         const char* text = Rcombo_box_get_item_text(binding.combo, i);
-        const auto row = Rwidget_add_child(rows, Rwidget_create(R_WIDGET_BUTTON));
-        Rbutton_set_style(row, i == selected ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
-        Rslot_set_halign(row, R_HALIGN_FILL);
-        Rwidget_set_size(row, -1.0f, 36.0f);
-        Rwidget_set_metric(row, R_METRIC_PADDING_X, 12.0f);
-        Rwidget_set_metric(row, R_METRIC_CORNER_RADIUS, 10.0f);
+        const auto row = Rwidget_add_child(rows, controls::row_button(36.0f, 12.0f, i == selected));
         if (i == selected) {
             // The choice in use is filled quietly, as in the agent picker.
             float c[4];

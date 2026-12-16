@@ -36,23 +36,29 @@ void set_segment(Rid button, bool chosen) {
 }
 
 namespace {
-std::map<Rid, std::string>& busy_words() {
-    static std::map<Rid, std::string> words;   // what each busy button said before
-    return words;
+struct Rest {
+    std::string words;
+    bool primary = false;
+};
+std::map<Rid, Rest>& busy_words() {
+    static std::map<Rid, Rest> rests;   // what each busy button said and wore before
+    return rests;
 }
 } // namespace
 
-void busy(Rid button, const char* words) {
+void busy(Rid button, const char* words, bool primary) {
     if (!Rwidget_is_valid(button)) return;
     auto& said = busy_words();
     if (!said.count(button)) {
         const auto label = Rwidget_get_child(button, 0);
         const char* text = Rwidget_is_valid(label) && Rwidget_get_type(label) == R_WIDGET_LABEL ? Rlabel_get_text(label) : nullptr;
-        said[button] = text ? text : "";
+        said[button] = {text ? text : "", primary};
         float x = 0, y = 0, width = 0, height = 0;
         Rwidget_get_rect(button, &x, &y, &width, &height);
         if (width > 0.0f) Rwidget_set_min_size(button, width, -1.0f);
     }
+    // (not a dimmed accent, whose words could not be read)
+    if (primary) Rbutton_set_style(button, R_BUTTON_DEFAULT);
     Rbutton_set_text(button, words);
     Rwidget_set_enabled(button, R_FALSE);
 }
@@ -61,10 +67,11 @@ void rested(Rid button) {
     auto& said = busy_words();
     const auto found = said.find(button);
     if (found == said.end()) return;
-    const auto text = found->second;
+    const auto rest = found->second;
     said.erase(found);
     if (!Rwidget_is_valid(button)) return;
-    Rbutton_set_text(button, text.c_str());
+    if (rest.primary) Rbutton_set_style(button, R_BUTTON_PRIMARY);
+    Rbutton_set_text(button, rest.words.c_str());
     Rwidget_set_min_size(button, 0.0f, -1.0f);
     Rwidget_set_enabled(button, R_TRUE);
 }
@@ -106,19 +113,24 @@ Rid icon_button(Rid texture, const char* accessible_name, Button kind) {
     return overlay;
 }
 
-Rid list_row(Rid window, const std::string& title, const std::string& detail, bool selected) {
+Rid row_button(float height, float padding, bool chosen) {
     const auto row = Rbutton_create("");
-    Rbutton_set_style(row, R_BUTTON_FLAT);
+    Rbutton_set_style(row, chosen ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
+    Rslot_set_halign(row, R_HALIGN_FILL);
+    Rwidget_set_size(row, -1.0f, height);
+    Rwidget_set_metric(row, R_METRIC_PADDING_X, padding);
+    Rwidget_set_metric(row, R_METRIC_CORNER_RADIUS, 10.0f);
+    return row;
+}
+
+Rid list_row(Rid window, const std::string& title, const std::string& detail, bool selected) {
+    const auto row = row_button(32.0f, 8.0f);
     if (selected) {
         float fill[4];
         Rwidget_get_color(Rwindow_get_content(window), R_COLOR_ROW_HOVERED, &fill[0], &fill[1], &fill[2], &fill[3]);
         Rwidget_set_color(row, R_COLOR_CONTROL, fill[0], fill[1], fill[2], fill[3]);
         Rwidget_set_color(row, R_COLOR_CONTROL_HOVERED, fill[0], fill[1], fill[2], fill[3]);
     }
-    Rslot_set_halign(row, R_HALIGN_FILL);
-    Rwidget_set_metric(row, R_METRIC_PADDING_X, 8.0f);
-    Rwidget_set_metric(row, R_METRIC_CORNER_RADIUS, 10.0f);
-    Rwidget_set_size(row, -1.0f, 32.0f);
     const auto line = Rwidget_add_child(row, Rwidget_create(R_WIDGET_HBOX));
     Rpanel_set_spacing(line, 8);
     Rwidget_set_hit_testable(line, R_FALSE);

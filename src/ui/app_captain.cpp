@@ -495,14 +495,10 @@ Rid App::captain_button(const char* text, controls::Button kind, std::function<v
 
 // A line the arrows can reach. Returns the row's content, to be filled.
 Rid App::captain_row(Rid parent, std::function<void()> run, const std::string& name) {
-    const auto row = Rwidget_add_child(parent, Rwidget_create(R_WIDGET_BUTTON));
-    Rbutton_set_style(row, R_BUTTON_DEFAULT);
+    const auto row = Rwidget_add_child(parent, controls::row_button(-1.0f, 10.0f, true));
     Rwidget_set_color(row, R_COLOR_CONTROL, 0.0f, 0.0f, 0.0f, 0.0f);
     Rwidget_set_color(row, R_COLOR_CONTROL_BORDER, 0.0f, 0.0f, 0.0f, 0.0f);
-    Rslot_set_halign(row, R_HALIGN_FILL);
-    Rwidget_set_metric(row, R_METRIC_PADDING_X, 10.0f);
     Rwidget_set_metric(row, R_METRIC_PADDING_Y, 7.0f);
-    Rwidget_set_metric(row, R_METRIC_CORNER_RADIUS, 10.0f);
     Rwidget_set_accessible_name(row, name.c_str());
     Rwidget_set_user_handle(row, reinterpret_cast<void*>(captain_callback(run)));
     Rbutton_set_clicked_callback(row, [](Rid sender, void* user) {

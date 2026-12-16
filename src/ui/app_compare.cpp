@@ -119,11 +119,7 @@ void App::refresh_compare_history() {
     int shown = 0;
     for (const auto& run : compare_.history()) {
         if (shown == 6) break;
-        const auto row = Rwidget_add_child(rows, Rwidget_create(R_WIDGET_BUTTON));
-        Rbutton_set_style(row, R_BUTTON_FLAT);
-        Rslot_set_halign(row, R_HALIGN_FILL);
-        Rwidget_set_size(row, -1.0f, 34.0f);
-        Rwidget_set_metric(row, R_METRIC_PADDING_X, 6.0f);
+        const auto row = Rwidget_add_child(rows, controls::row_button(34.0f, 6.0f));
         Rwidget_set_accessible_name(row, (one_line(run.prompt, 80) + ", " + compare_history_state(run)).c_str());
         Rwidget_set_tooltip(row, "Open this comparison");
         const auto line = Rwidget_add_child(row, Rwidget_create(R_WIDGET_HBOX));
@@ -366,16 +362,18 @@ void App::keep_compare(int side) {
     const auto letter = std::string(side == 0 ? "A" : "B");
     if (!confirm("Keep " + letter + "?", "Side " + letter + " (" + run->sides[side].config.label + ") is applied to " +
                  run->repository.filename().string() + " and the other worktree is removed.", "Keep " + letter, false)) return;
-    std::string error;
-    if (!compare_.choose(side, error)) {
-        set_status("Could not keep " + letter + " · " + error);
-        Rmessage_box(window_, ("Could not keep " + letter).c_str(), error.c_str(), R_MESSAGE_OK);
-        return;
-    }
-    refresh_compare_history();
-    refresh_compare();
-    refresh_workspace();
-    set_status("Kept " + letter + " · its changes are in the workspace");
+    work_on(side == 0 ? "compare.a.keep" : "compare.b.keep", "Keeping…", [this, side, letter] {
+        std::string error;
+        if (!compare_.choose(side, error)) {
+            set_status("Could not keep " + letter + " · " + error);
+            Rmessage_box(window_, ("Could not keep " + letter).c_str(), error.c_str(), R_MESSAGE_OK);
+            return;
+        }
+        refresh_compare_history();
+        refresh_compare();
+        refresh_workspace();
+        set_status("Kept " + letter + " · its changes are in the workspace");
+    }, true);
 }
 
 void App::review_compare(int side) {
@@ -391,11 +389,13 @@ void App::review_compare(int side) {
 
 void App::discard_compare() {
     if (!confirm("Discard both sides?", "Both worktrees are removed and nothing is applied to the workspace.", "Discard both", true)) return;
-    std::string error;
-    if (!compare_.discard(error)) set_status("Discard incomplete · " + error);
-    else set_status("Both sides discarded");
-    refresh_compare_history();
-    refresh_compare();
+    work_on("compare.discard", "Discarding…", [this] {
+        std::string error;
+        if (!compare_.discard(error)) set_status("Discard incomplete · " + error);
+        else set_status("Both sides discarded");
+        refresh_compare_history();
+        refresh_compare();
+    });
 }
 
 } // namespace stellar

@@ -103,7 +103,7 @@ bool App::remote_action(const std::string& name) {
         if (const auto input = written(Rtext_input_get_text(id("remote.mission.input"))); !input.empty()) params["input"] = input;
         remote_calls_[remote_client_.call("mission.start", params)] = "mission";
         Rlabel_set_text(id("remote.mission.state"), "Launching on the server…");
-        controls::busy(id("remote.mission.run"), "Launching…");
+        controls::busy(id("remote.mission.run"), "Launching…", true);
     }
     else if (name == "remote.mission.stop") remote_calls_[remote_client_.call("mission.stop")] = "mission";
     else if (name == "remote.mission.approve" || name == "remote.mission.reject") {
@@ -127,7 +127,10 @@ bool App::remote_action(const std::string& name) {
             remote_calls_[remote_client_.call("threads.archive", {{"id", remote_thread_id_}, {"archived", true}})] = "archive";
         }
     }
-    else if (name == "share.toggle") toggle_share();
+    else if (name == "share.toggle") {
+        if (share_) toggle_share();
+        else work_on("share.toggle", "Starting…", [this] { toggle_share(); });   // it asks Tailscale
+    }
     else if (name == "share.copy" || name == "share.copy.web") {
         if (share_ && !share_->link.token.empty()) {
             const bool web = name == "share.copy.web";
@@ -689,7 +692,9 @@ void App::remote_open_mission(const std::string& requested) {
     const bool other_active = active.is_object() && !running && (active.value("status", "") == "running" || active.value("status", "") == "waiting");
     Rwidget_set_visibility(id("remote.mission.stop"), running ? R_VISIBLE : R_COLLAPSED);
     controls::rested(id("remote.mission.run"));
-    Rwidget_set_enabled(id("remote.mission.run"), !running && !other_active && remote_client_.connected());
+    const bool can_launch = !running && !other_active && remote_client_.connected();
+    Rwidget_set_enabled(id("remote.mission.run"), can_launch);
+    Rbutton_set_style(id("remote.mission.run"), can_launch ? R_BUTTON_PRIMARY : R_BUTTON_FLAT);
     const auto approval = run.is_object() ? run.value("approval", json()) : json();
     Rwidget_set_visibility(id("remote.approval"), approval.is_object() ? R_VISIBLE : R_COLLAPSED);
     if (approval.is_object()) Rlabel_set_text(id("remote.approval.prompt"), approval.value("prompt", "").c_str());

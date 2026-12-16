@@ -1161,6 +1161,11 @@ private:
     // `words` names it ("Undo delete"). One at a time; another workspace takes it away.
     void offer_undo(const std::string& words, std::function<void()> undo);
     void take_undo(bool run);
+    // Work that holds the window until it is done (git, many files): the button says it first
+    // ("Applying…"), that frame is drawn, then the work runs. Nothing else is pressed meanwhile.
+    void work_on(const char* button, const char* words, std::function<void()> work, bool primary = false);
+    std::function<void()> work_;
+    std::string work_button_;
     std::function<void()> undo_;
     Rid undo_timer_ = R_INVALID_ID;
     void notify_autosave_error(const std::string& error);

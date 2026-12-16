@@ -743,8 +743,7 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
         Rwidget_set_size(cell, -1.0f, 36.0f);
         Rslot_set_valign(cell, R_VALIGN_CENTER);
         if (shown) encore_glue_[static_cast<size_t>(slot)].cell = cell;
-        const auto tab = Rwidget_add_child(cell, Rwidget_create(R_WIDGET_BUTTON));
-        Rbutton_set_style(tab, R_BUTTON_FLAT);
+        const auto tab = Rwidget_add_child(cell, controls::button("", controls::Button::Flat));
         Rwidget_set_metric(tab, R_METRIC_PADDING_X, 14.0f);
         Rwidget_set_metric(tab, R_METRIC_CORNER_RADIUS, 9.0f);
         Rwidget_set_size(tab, -1.0f, 30.0f);
@@ -1160,10 +1159,8 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
     Rpanel_set_spacing(controls, 2);
     preview.harness = harness;
     const auto chip = [&](const std::string& text, bool quiet, bool mark) {
-        const auto button = Rwidget_add_child(controls, Rwidget_create(R_WIDGET_BUTTON));
-        Rbutton_set_style(button, R_BUTTON_FLAT);
+        const auto button = Rwidget_add_child(controls, controls::button("", controls::Button::Flat));
         Rwidget_set_class(button, "header-action");
-        Rwidget_set_size(button, -1.0f, 32.0f);
         Rslot_set_valign(button, R_VALIGN_CENTER);
         Rwidget_set_hit_testable(button, R_FALSE);
         const auto label = make_chip(button, quiet);
@@ -1191,10 +1188,9 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
         Rwidget_set_size(holder, 32.0f, 32.0f);
         Rslot_set_padding(holder, 0, 0, right, 0);
         Rslot_set_valign(holder, R_VALIGN_CENTER);
-        const auto button = Rwidget_add_child(holder, Rwidget_create(R_WIDGET_BUTTON));
+        const auto button = Rwidget_add_child(holder, controls::button("", style ? controls::Button::Secondary : controls::Button::Flat));
         Rwidget_set_size(button, 32.0f, 32.0f);
         if (style) Rwidget_set_class(button, style);
-        else Rbutton_set_style(button, R_BUTTON_FLAT);
         Rwidget_set_hit_testable(button, R_FALSE);
         // Send is disabled while the composer is empty, as refresh_send_button leaves the real one.
         if (style) Rwidget_set_enabled(button, R_FALSE);
@@ -1555,8 +1551,7 @@ void App::refresh_encore_sidebar() {
                 else if (state.running && role < 0) role = R_COLOR_ACCENT;
             }
         }
-        const auto row = Rwidget_add_child(rows, Rwidget_create(R_WIDGET_BUTTON));
-        Rbutton_set_style(row, active ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
+        const auto row = Rwidget_add_child(rows, controls::row_button(32.0f, 8.0f, active));
         if (active) {
             float fill[4];
             Rwidget_get_color(content, R_COLOR_ROW_HOVERED, &fill[0], &fill[1], &fill[2], &fill[3]);
@@ -1565,10 +1560,6 @@ void App::refresh_encore_sidebar() {
             Rwidget_set_color(row, R_COLOR_CONTROL_BORDER, 0, 0, 0, 0);
             Rwidget_set_metric(row, R_METRIC_BORDER_WIDTH, 0.0f);
         }
-        Rslot_set_halign(row, R_HALIGN_FILL);
-        Rwidget_set_size(row, -1.0f, 32.0f);
-        Rwidget_set_metric(row, R_METRIC_PADDING_X, 8.0f);
-        Rwidget_set_metric(row, R_METRIC_CORNER_RADIUS, 10.0f);
         const auto line = Rwidget_add_child(row, Rwidget_create(R_WIDGET_HBOX));
         Rpanel_set_spacing(line, 8);
         Rwidget_set_hit_testable(line, R_FALSE);
@@ -1654,11 +1645,7 @@ void App::refresh_encore_sidebar() {
             for (size_t t = 0; t < slot.threads.size(); ++t) if (static_cast<int>(t) != slot.top) order.push_back(t);
             for (const size_t t : order) {
                 const bool shown = static_cast<int>(t) == slot.top;
-                const auto member = Rwidget_add_child(rows, Rwidget_create(R_WIDGET_BUTTON));
-                Rbutton_set_style(member, R_BUTTON_FLAT);
-                Rslot_set_halign(member, R_HALIGN_FILL);
-                Rwidget_set_size(member, -1.0f, shown ? 28.0f : 24.0f);
-                Rwidget_set_metric(member, R_METRIC_PADDING_X, 8.0f);
+                const auto member = Rwidget_add_child(rows, controls::row_button(shown ? 28.0f : 24.0f, 8.0f));
                 Rwidget_set_metric(member, R_METRIC_CORNER_RADIUS, 8.0f);
                 const auto text = Rwidget_add_child(member, Rwidget_create(R_WIDGET_HBOX));
                 Rpanel_set_spacing(text, 8);

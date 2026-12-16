@@ -28,8 +28,9 @@ Rid button(const char* text, Button kind);
 // is raised inside the frame, and a screen reader hears which one it is.
 void set_segment(Rid button, bool chosen);
 // The button says what it is doing ("Connecting…") at the width it had, and takes no second press
-// until `rested`, which gives its words back. `rested` does nothing on a button at rest.
-void busy(Rid button, const char* words);
+// until `rested`, which gives its words back. A `primary` one drops its accent meanwhile: words
+// on a dimmed accent cannot be read. `rested` does nothing on a button at rest.
+void busy(Rid button, const char* words, bool primary = false);
 void rested(Rid button);
 // A glyph that rests at 62% and comes to full strength while its button is pointed at or focused.
 void quiet_glyph(Rid button, Rid glyph);
@@ -42,6 +43,11 @@ Rid icon_button(Rid texture, const char* accessible_name, Button kind);
 // A list row as in the chat list: 32px, the title on the left, a small muted detail on the
 // right, the 10px selection radius, and the row-hover fill while `selected`.
 Rid list_row(Rid window, const std::string& title, const std::string& detail, bool selected);
+
+// The button of a row whose content the caller adds: the full width, `height` tall (-1: as its
+// content), 10px corners, `padding` at the sides; raised when it is the one `chosen`, and
+// transparent until hovered otherwise.
+Rid row_button(float height, float padding, bool chosen = false);
 
 // A folder tab from `left` to `right`, its rounded top at `top`, its feet flaring out at `bottom`
 // so it opens into the surface below; it reaches a little past `bottom` (clip it there).

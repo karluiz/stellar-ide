@@ -1513,12 +1513,7 @@ void App::refresh_chat_empty() {
     for (int index = 0; index < 3; ++index) {
         // A row: the task as a list row that fills on hover (it fills the composer, so no disclosure
         // arrow), without three raised slabs competing with the composer.
-        const auto row = Rwidget_add_child(chat_empty_examples_, Rwidget_create(R_WIDGET_BUTTON));
-        Rbutton_set_style(row, R_BUTTON_FLAT);
-        Rwidget_set_size(row, -1.0f, 36.0f);
-        Rwidget_set_metric(row, R_METRIC_PADDING_X, 8.0f);
-        Rwidget_set_metric(row, R_METRIC_CORNER_RADIUS, 10.0f);
-        Rslot_set_halign(row, R_HALIGN_FILL);
+        const auto row = Rwidget_add_child(chat_empty_examples_, controls::row_button(36.0f, 8.0f));
         Rslot_set_padding(row, -8, 0, 0, 0);  // the text lines up with the title above
         Rwidget_set_tooltip(row, "Put this in the message box without sending");
         Rwidget_set_accessible_name(row, (std::string("Example task: ") + examples[index]).c_str());
@@ -1772,13 +1767,8 @@ void App::refresh_recall() {
         auto preview = prompt->text;
         std::replace(preview.begin(), preview.end(), '\n', ' ');
 
-        const auto row = Rwidget_add_child(id("recall.rows"), Rwidget_create(R_WIDGET_BUTTON));
+        const auto row = Rwidget_add_child(id("recall.rows"), controls::row_button(36.0f, 12.0f, true));
         recall_result_rows_.push_back(row);
-        Rbutton_set_style(row, R_BUTTON_DEFAULT);
-        Rslot_set_halign(row, R_HALIGN_FILL);
-        Rwidget_set_size(row, -1.0f, 36.0f);
-        Rwidget_set_metric(row, R_METRIC_PADDING_X, 12.0f);
-        Rwidget_set_metric(row, R_METRIC_CORNER_RADIUS, 10.0f);
         Rwidget_set_user_handle(row, reinterpret_cast<void*>(static_cast<std::uintptr_t>(i)));
         Rwidget_set_tooltip(row, prompt->text.c_str());
         Rwidget_set_accessible_name(row, preview.c_str());
@@ -2004,14 +1994,9 @@ void App::update_palette_placeholder() {
 void App::add_palette_row(const std::string& name_text, const std::string& detail_text, const std::string& trailing,
                           const std::string& full, Rid icon, bool tinted) {
     const auto row_index = palette_command_rows_.size();
-    const auto row = Rwidget_add_child(id("palette.command.rows"), Rwidget_create(R_WIDGET_BUTTON));
+    const auto row = Rwidget_add_child(id("palette.command.rows"), controls::row_button(palette_row_height, 12.0f, true));
     palette_command_rows_.push_back(row);
-    Rbutton_set_style(row, R_BUTTON_DEFAULT);
-    Rslot_set_halign(row, R_HALIGN_FILL);
-    Rwidget_set_size(row, -1.0f, palette_row_height);
-    Rwidget_set_metric(row, R_METRIC_PADDING_X, 12.0f);
     Rwidget_set_metric(row, R_METRIC_PADDING_Y, 4.0f);
-    Rwidget_set_metric(row, R_METRIC_CORNER_RADIUS, 10.0f);  // a list row, like Recall's
     Rwidget_set_user_handle(row, reinterpret_cast<void*>(static_cast<std::uintptr_t>(row_index)));
     Rwidget_set_tooltip(row, (full + (trailing.empty() ? "" : " · " + trailing)).c_str());
     Rwidget_set_accessible_name(row, (name_text + ", " + detail_text + (trailing.empty() ? "" : ", " + trailing)).c_str());
@@ -2240,12 +2225,7 @@ void App::open_lead_agent_menu(Rid sender) {
     lead_agent_menu_names_.clear();
     Rid current = R_INVALID_ID;
     const auto add_row = [&](const std::string& name, const char* note, bool selected, Rid sign = R_INVALID_ID) {
-        const auto row = Rwidget_add_child(rows, Rwidget_create(R_WIDGET_BUTTON));
-        Rbutton_set_style(row, selected ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
-        Rslot_set_halign(row, R_HALIGN_FILL);
-        Rwidget_set_size(row, -1.0f, 36.0f);
-        Rwidget_set_metric(row, R_METRIC_PADDING_X, 12.0f);
-        Rwidget_set_metric(row, R_METRIC_CORNER_RADIUS, 10.0f);
+        const auto row = Rwidget_add_child(rows, controls::row_button(36.0f, 12.0f, selected));
         if (selected) {
             // The agent in use is filled quietly, like the open chat in the sidebar.
             float c[4];
@@ -2558,11 +2538,10 @@ void App::refresh_threads() {
         else if (background) suffix = background->failed ? "failed" : "done";
         else if (current ? last_run_failed_ : thread.failed) suffix = "failed";
         else suffix = relative_age(thread.updated_at);
-        const auto open = Rwidget_add_child(line, Rwidget_create(R_WIDGET_BUTTON));
         // The open chat carries a quiet fill and no outline: the destination above keeps the one
         // strong selection in the rail. Rows are rebuilt when the theme changes.
         const bool selected = thread_selected(thread.id);
-        Rbutton_set_style(open, current || selected ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
+        const auto open = Rwidget_add_child(line, controls::row_button(32.0f, 8.0f, current || selected));
         if (selected && !current) {
             float fill[4];
             Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_SELECTION, &fill[0], &fill[1], &fill[2], &fill[3]);
@@ -2580,10 +2559,7 @@ void App::refresh_threads() {
             Rwidget_set_metric(open, R_METRIC_BORDER_WIDTH, 0.0f);
         }
         Rslot_set_halign(open, R_HALIGN_FILL);
-        // The title starts 16 from the rail's edge, under the nav icons; rows share the 10px selection radius.
-        Rwidget_set_metric(open, R_METRIC_PADDING_X, 8.0f);
-        Rwidget_set_metric(open, R_METRIC_CORNER_RADIUS, 10.0f);
-        Rwidget_set_size(open, -1.0f, 32.0f);
+        // (its 8px of padding start the title 16 from the rail's edge, under the nav icons)
         const auto text = Rwidget_add_child(open, Rwidget_create(R_WIDGET_HBOX));
         Rpanel_set_spacing(text, 8);
         Rwidget_set_hit_testable(text, R_FALSE);
@@ -6358,6 +6334,20 @@ void App::offer_undo(const std::string& words, std::function<void()> undo) {
     undo_timer_ = Rtimer_create(8.0, R_FALSE, [](Rid, void* user) { static_cast<App*>(user)->take_undo(false); }, this);
 }
 
+void App::work_on(const char* button, const char* words, std::function<void()> work, bool primary) {
+    if (work_) return;
+    work_ = std::move(work);
+    work_button_ = button;
+    controls::busy(id(button), words, primary);
+    Rtimer_create(0.06, R_FALSE, [](Rid, void* user) {
+        auto& app = *static_cast<App*>(user);
+        const auto next = std::exchange(app.work_, nullptr);
+        // At rest before the work, which refreshes what it touched; no frame is drawn in between.
+        controls::rested(app.id(app.work_button_.c_str()));
+        if (next) next();
+    }, this);
+}
+
 void App::take_undo(bool run) {
     if (Rtimer_is_valid(undo_timer_)) Rtimer_destroy(undo_timer_);
     undo_timer_ = R_INVALID_ID;
@@ -8333,40 +8323,44 @@ void App::restore_checkpoint() {
     const auto message = "Restore " + counted(checkpoint->changes.size(), "file") +
         " to the state before this task? Files changed afterward will be left untouched and the restore will be cancelled.";
     if (!confirm("Undo everything?", message, "Undo everything", true)) return;
-    try {
-        const auto affected_editor = !current_code_path_.empty() && std::any_of(checkpoint->changes.begin(), checkpoint->changes.end(), [&](const auto& change) {
-            return workspace_.root() / change.path == current_code_path_;
-        });
-        const auto agent_path = current_agent_ >= 0 && current_agent_ < static_cast<int>(agents_.size())
-            ? agents_[current_agent_].path : std::filesystem::path{};
-        const auto note_path = current_note_ >= 0 && current_note_ < static_cast<int>(notes_.size())
-            ? notes_[current_note_].path : std::filesystem::path{};
-        checkpoint_store_.restore(checkpoint_id);
-        if (affected_editor) {
-            if (std::filesystem::is_regular_file(current_code_path_)) open_code_file(current_code_path_);
-            else {
-                current_code_path_.clear();
-                current_code_modified_ = false;
-                code_autosave_pending_ = false;
-                Rtext_editor_set_text(id("code.editor"), "");
-                show_code_editor(false);
+    work_on("checkpoint.restore", "Undoing…", [this, checkpoint_id] {
+        const auto* checkpoint = checkpoint_store_.find(checkpoint_id);
+        if (!checkpoint) return;
+        try {
+            const auto affected_editor = !current_code_path_.empty() && std::any_of(checkpoint->changes.begin(), checkpoint->changes.end(), [&](const auto& change) {
+                return workspace_.root() / change.path == current_code_path_;
+            });
+            const auto agent_path = current_agent_ >= 0 && current_agent_ < static_cast<int>(agents_.size())
+                ? agents_[current_agent_].path : std::filesystem::path{};
+            const auto note_path = current_note_ >= 0 && current_note_ < static_cast<int>(notes_.size())
+                ? notes_[current_note_].path : std::filesystem::path{};
+            checkpoint_store_.restore(checkpoint_id);
+            if (affected_editor) {
+                if (std::filesystem::is_regular_file(current_code_path_)) open_code_file(current_code_path_);
+                else {
+                    current_code_path_.clear();
+                    current_code_modified_ = false;
+                    code_autosave_pending_ = false;
+                    Rtext_editor_set_text(id("code.editor"), "");
+                    show_code_editor(false);
+                }
             }
+            agents_ = workspace_.agents();
+            notes_ = workspace_.wiki_notes();
+            current_agent_ = current_note_ = -1;
+            refresh_lists();
+            const auto agent = std::find_if(agents_.begin(), agents_.end(), [&](const auto& item) { return item.path == agent_path; });
+            if (agent != agents_.end()) open_agent(static_cast<int>(agent - agents_.begin()));
+            const auto note = std::find_if(notes_.begin(), notes_.end(), [&](const auto& item) { return item.path == note_path; });
+            if (note != notes_.end()) open_note(static_cast<int>(note - notes_.begin()));
+            refresh_composer_index();
+            refresh_checkpoint_history(checkpoint_id);
+            set_status("Everything undone · the files are as they were before the task");
+        } catch (const std::exception& error) {
+            set_status(error.what());
+            Rmessage_box(window_, "Checkpoint not restored", error.what(), R_MESSAGE_OK);
         }
-        agents_ = workspace_.agents();
-        notes_ = workspace_.wiki_notes();
-        current_agent_ = current_note_ = -1;
-        refresh_lists();
-        const auto agent = std::find_if(agents_.begin(), agents_.end(), [&](const auto& item) { return item.path == agent_path; });
-        if (agent != agents_.end()) open_agent(static_cast<int>(agent - agents_.begin()));
-        const auto note = std::find_if(notes_.begin(), notes_.end(), [&](const auto& item) { return item.path == note_path; });
-        if (note != notes_.end()) open_note(static_cast<int>(note - notes_.begin()));
-        refresh_composer_index();
-        refresh_checkpoint_history(checkpoint_id);
-        set_status("Everything undone · the files are as they were before the task");
-    } catch (const std::exception& error) {
-        set_status(error.what());
-        Rmessage_box(window_, "Checkpoint not restored", error.what(), R_MESSAGE_OK);
-    }
+    });
 }
 
 void App::open_workspace() {
@@ -8471,11 +8465,11 @@ void App::refresh_workspace_tabs() {
         Rpanel_set_spacing(pill_row, 0);
         Rid tab = R_INVALID_ID;
         if (!background && !captain) {
-            tab = Rwidget_add_child(pill_row, Rbutton_create(text.c_str()));
+            tab = Rwidget_add_child(pill_row, controls::button(text.c_str(), controls::Button::Flat));
         } else {
             // Status reads by shape as well as colour: a dot with a running clock while working,
             // a dot alone when the result waits for review, an exclamation mark after a failure.
-            tab = Rwidget_add_child(pill_row, Rwidget_create(R_WIDGET_BUTTON));
+            tab = Rwidget_add_child(pill_row, controls::button("", controls::Button::Flat));
             const auto row = Rwidget_add_child(tab, Rwidget_create(R_WIDGET_HBOX));
             Rpanel_set_spacing(row, 8);
             Rwidget_set_hit_testable(row, R_FALSE);
@@ -9449,19 +9443,21 @@ void App::apply_mission() {
     const auto message = "Apply the complete diff for “" + mission.title + "” to " + mission.repository.string() +
         "? Conflicting current changes will stop the apply without modifying the workspace.";
     if (!confirm("Apply to workspace?", message, "Apply to workspace", false)) return;
-    try {
-        mission_store_.apply(mission.id);
-        active_mission_id_.clear();
-        // The workspace the task came from, which is not the repository when that is a child folder.
-        open_workspace_path(mission_store_.workspace());
-        selected_mission_id_ = mission.id;
-        refresh_missions();
-        set_status("Task applied to the original workspace · no commit or merge was created");
-        notify_event("Stellar · Task applied", mission.title, false, "mission", "mission", mission.id);
-    } catch (const std::exception& error) {
-        set_status(error.what());
-        Rmessage_box(window_, "Task not applied", error.what(), R_MESSAGE_OK);
-    }
+    work_on("mission.apply", "Applying…", [this, mission] {
+        try {
+            mission_store_.apply(mission.id);
+            active_mission_id_.clear();
+            // The workspace the task came from, which is not the repository when that is a child folder.
+            open_workspace_path(mission_store_.workspace());
+            selected_mission_id_ = mission.id;
+            refresh_missions();
+            set_status("Task applied to the original workspace · no commit or merge was created");
+            notify_event("Stellar · Task applied", mission.title, false, "mission", "mission", mission.id);
+        } catch (const std::exception& error) {
+            set_status(error.what());
+            Rmessage_box(window_, "Task not applied", error.what(), R_MESSAGE_OK);
+        }
+    }, true);
 }
 
 void App::apply_mission_hunk() {
@@ -9476,14 +9472,16 @@ void App::apply_mission_hunk() {
     }
     const auto hunk_id = mission_hunk_ids_[index];
     if (!confirm("Apply this hunk?", "Apply only this task hunk to the original workspace? Conflicts will stop the apply.", "Apply hunk", false)) return;
-    try {
-        mission_store_.apply_hunks(selected_mission_id_, {hunk_id});
-        review_mission(selected_mission_id_);
-        set_status("Task hunk applied · remaining hunks are still isolated");
-    } catch (const std::exception& error) {
-        set_status(error.what());
-        Rmessage_box(window_, "Task hunk not applied", error.what(), R_MESSAGE_OK);
-    }
+    work_on("mission.apply_hunk", "Applying…", [this, hunk_id] {
+        try {
+            mission_store_.apply_hunks(selected_mission_id_, {hunk_id});
+            review_mission(selected_mission_id_);
+            set_status("Task hunk applied · remaining hunks are still isolated");
+        } catch (const std::exception& error) {
+            set_status(error.what());
+            Rmessage_box(window_, "Task hunk not applied", error.what(), R_MESSAGE_OK);
+        }
+    });
 }
 
 void App::discard_mission() {
@@ -9499,20 +9497,22 @@ void App::discard_mission() {
     const auto mission = *selected;
     const auto message = "Permanently discard “" + mission.title + "”, its worktree, and every unapplied change? This cannot be undone.";
     if (!confirm("Discard this task?", message, "Discard task", true)) return;
-    try {
-        if (active_mission_id_ == mission.id) {
-            active_mission_id_.clear();
-            open_workspace_path(mission_store_.workspace());
+    work_on("mission.discard", "Discarding…", [this, mission] {
+        try {
+            if (active_mission_id_ == mission.id) {
+                active_mission_id_.clear();
+                open_workspace_path(mission_store_.workspace());
+            }
+            mission_store_.discard(mission.id);
+            selected_mission_id_.clear();
+            Rtext_editor_set_text(id("mission.diff"), "");
+            refresh_missions();
+            set_status("Task discarded");
+        } catch (const std::exception& error) {
+            set_status(error.what());
+            Rmessage_box(window_, "Task not discarded", error.what(), R_MESSAGE_OK);
         }
-        mission_store_.discard(mission.id);
-        selected_mission_id_.clear();
-        Rtext_editor_set_text(id("mission.diff"), "");
-        refresh_missions();
-        set_status("Task discarded");
-    } catch (const std::exception& error) {
-        set_status(error.what());
-        Rmessage_box(window_, "Task not discarded", error.what(), R_MESSAGE_OK);
-    }
+    });
 }
 
 void App::return_from_mission() {
@@ -9938,12 +9938,8 @@ static std::string spaced_caps(std::string text) {
 // One row of a marketplace list: a name, one line of description, and a short state on the right.
 Rid App::add_catalog_row(Rid parent, const std::string& title, const std::string& subtitle, const std::string& marker,
                          int marker_color, bool selected, int index, bool skill) {
-    const auto button = Rwidget_add_child(parent, Rwidget_create(R_WIDGET_BUTTON));
-    Rbutton_set_style(button, selected ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
-    Rslot_set_halign(button, R_HALIGN_FILL);
-    Rwidget_set_metric(button, R_METRIC_PADDING_X, 12.0f);
+    const auto button = Rwidget_add_child(parent, controls::row_button(-1.0f, 12.0f, selected));
     Rwidget_set_metric(button, R_METRIC_PADDING_Y, 8.0f);
-    Rwidget_set_metric(button, R_METRIC_CORNER_RADIUS, 10.0f);
     const auto row = Rwidget_add_child(button, Rwidget_create(R_WIDGET_HBOX));
     Rpanel_set_spacing(row, 8);
     Rwidget_set_hit_testable(row, R_FALSE);
@@ -11101,6 +11097,7 @@ int App::window_event(Rid window, const REvent* event, void* user) {
 void App::action(Rid sender, const char* action_name, void* user) {
     auto& app = *static_cast<App*>(user);
     const std::string name = action_name;
+    if (app.work_) return;   // a button is about to do its work (App::work_on)
     watchdog::note("action " + name);
     if (app.captain_action(sender, name)) return;
     if (name == "run.send" && app.active_view(app.id("center.tabs")) == 4) app.send_review_comments();   // Review's own Ctrl+Enter

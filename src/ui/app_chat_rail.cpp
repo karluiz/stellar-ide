@@ -80,8 +80,7 @@ void App::refresh_chat_rail() {
     Rwidget_get_color(rail, R_COLOR_TEXT, &ink[0], &ink[1], &ink[2], &ink[3]);
     for (size_t i = 0; i < rail_entries_.size(); ++i) {
         const auto& entry = rail_entries_[i];
-        const auto tick = Rwidget_add_child(rail, Rwidget_create(R_WIDGET_BUTTON));
-        Rbutton_set_style(tick, R_BUTTON_FLAT);
+        const auto tick = Rwidget_add_child(rail, controls::button("", controls::Button::Flat));
         Rwidget_set_size(tick, 26.0f, pitch);
         Rwidget_set_metric(tick, R_METRIC_PADDING_X, 0.0f);
         Rwidget_set_metric(tick, R_METRIC_PADDING_Y, 0.0f);
