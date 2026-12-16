@@ -128,12 +128,15 @@ Workspace::Workspace(fs::path root)
 
 const fs::path& Workspace::root() const { return root_; }
 fs::path Workspace::wiki_root() const { return wiki_folder(root_); }
-fs::path Workspace::agents_root() const { return root_ / ".agents" / "agents"; }
+fs::path Workspace::agents_root() const { return agents_folder(root_); }
 std::string Workspace::name() const { return root_.filename().empty() ? root_.string() : root_.filename().string(); }
 
 void Workspace::initialize() {
     if (!fs::exists(root_)) throw std::runtime_error("Workspace does not exist: " + root_.string());
     if (!fs::is_directory(root_)) throw std::runtime_error("Workspace is not a folder: " + root_.string());
+    // What an earlier Stellar kept in folders of the project moves into .stellar, unless git tracks it.
+    if (const auto moved = gather_stellar_folders(root_); !moved.empty()) moved_folders_ = moved;
+    write_stellar_gitignore(root_);
     fs::create_directories(agents_root());
     const auto legacy_agents = root_ / ".claude" / "agents";
     std::vector<fs::path> migrations;
@@ -148,9 +151,6 @@ void Workspace::initialize() {
     }
     std::error_code remove_error;
     fs::remove(legacy_agents, remove_error);
-    // What an earlier Stellar kept in folders of the project moves into .stellar, unless git tracks it.
-    if (const auto moved = gather_stellar_folders(root_); !moved.empty()) moved_folders_ = moved;
-    write_stellar_gitignore(root_);
     fs::create_directories(wiki_root());
     if (!fs::exists(agents_root() / "orchestrator.md")) write_file(agents_root() / "orchestrator.md", orchestrator_agent);
     if (!fs::exists(agents_root() / "code-reviewer.md")) write_file(agents_root() / "code-reviewer.md", reviewer_agent);

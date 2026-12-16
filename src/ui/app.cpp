@@ -400,7 +400,7 @@ const std::vector<PaletteCommand>& palette_commands() {
         {"Rename chat", "Give the open conversation a name of your own", "thread.rename", "edit", "Chat"},
         {"Show archived chats", "Switch active and archived conversation views", "thread.view", "chats-archived", "Chat"},
         {"Open workspace", "Open another workspace root in a new tab", "workspace.open", "plus", "Workspace"},
-        {"Move Stellar's files into .stellar", "For a project whose wiki or missions git still tracks in its own folders", "workspace.gather", "nav-files", "Workspace"},
+        {"Move Stellar's files into .stellar", "For a project whose agents, wiki or missions git still tracks in folders of its own", "workspace.gather", "nav-files", "Workspace"},
         {"Close workspace tab", "Close the current workspace and show its neighbour", "workspace.close", "close", "Workspace"},
         {"Next workspace tab", "Switch to the workspace on the right", "workspace.next", "chevron-right", "Workspace"},
         {"Previous workspace tab", "Switch to the workspace on the left", "workspace.previous", "chevron-right", "Workspace"},
@@ -9789,7 +9789,7 @@ bool App::save_agent(bool automatic) {
             Rlist_view_set_selected(id("agents"), row == agent_rows_.end() ? -1 : static_cast<int>(row - agent_rows_.begin()));
         }
         loading_agent_ = false;
-        set_status(automatic ? "Agent autosaved" : "Agent saved · both harnesses read .agents/agents on the next run");
+        set_status(automatic ? "Agent autosaved" : "Agent saved · the next run reads it");
         agent_saved_flash_ = true;
         agent_saved_automatic_ = automatic;
         agent_saved_until_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(2200);
@@ -9864,7 +9864,7 @@ void App::delete_agent() {
         set_status("Built-in agents cannot be deleted");
         return;
     }
-    const auto message = "Permanently delete .agents/agents/" + filename.string() + "? This cannot be undone.";
+    const auto message = "Permanently delete " + std::filesystem::relative(workspace_.agents_root(), workspace_.root()).string() + "/" + filename.string() + "? This cannot be undone.";
     if (!confirm("Delete this agent?", message, "Delete agent", true)) return;
     try {
         const auto deleted_index = current_agent_;
@@ -9876,7 +9876,7 @@ void App::delete_agent() {
         refresh_lists();
         if (agents_.empty()) {
             Rlabel_set_text(id("agent.title"), "Select an agent");
-            Rlabel_set_text(id("agent.path"), ".agents/agents/*.md");
+            Rlabel_set_text(id("agent.path"), (std::filesystem::relative(workspace_.agents_root(), workspace_.root()).string() + "/*.md").c_str());
             Rtext_editor_set_text(id("agent.editor"), "");
             Rwidget_set_enabled(id("agent.delete"), R_FALSE);
             Rwidget_set_visibility(id("agent.delete"), R_COLLAPSED);
@@ -10195,7 +10195,7 @@ void App::show_skill() {
     const auto* skill = selected_skill();
     if (!skill) {
         Rlabel_set_text(id("catalog.skill.title"), "Choose a skill");
-        Rlabel_set_text(id("catalog.skill.meta"), "Pick one from the list to read it. Skills are kept as Markdown in .agents/skills.");
+        Rlabel_set_text(id("catalog.skill.meta"), "Pick one from the list to read it. Skills are kept as Markdown in .stellar/skills.");
         Rlabel_set_text(id("catalog.skill.state"), "");
         Rlabel_set_markdown(id("catalog.skill.preview"), R_FALSE);
         Rlabel_set_text(id("catalog.skill.preview"), "");
@@ -10205,7 +10205,10 @@ void App::show_skill() {
     }
     std::string text;
     try {
-        text = skill->installed ? read_file(workspace_skills_root(workspace_.root()) / skill->name / "SKILL.md")
+        text = skill->installed ? [&] {
+                for (const auto& one : workspace_skills(workspace_.root())) if (one.name == skill->name) return read_file(one.path);
+                return std::string();
+            }()
                                 : (skill->catalog ? skill->catalog->content : std::string());
     } catch (const std::exception&) {
     }
@@ -10312,7 +10315,7 @@ void App::toggle_skill_install() {
                 return;
             }
             if (!confirm("Remove the " + skill.name + " skill?",
-                    "Its folder in .agents/skills is deleted, including any edits you made to it.", "Remove skill", true)) return;
+                    "Its folder in .stellar/skills is deleted, including any edits you made to it.", "Remove skill", true)) return;
             remove_skill(workspace_.root(), skill.name);
             set_status("Removed the " + skill.name + " skill from this workspace");
         }

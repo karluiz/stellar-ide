@@ -1,4 +1,4 @@
-An agent is one Markdown file in `.agents/agents/`. The lines between the two `---` are its attributes; everything after is the instruction the agent follows on every run.
+An agent is one Markdown file in `.stellar/agents/`. The lines between the two `---` are its attributes; everything after is the instruction the agent follows on every run.
 
 ```
 ---
@@ -30,7 +30,7 @@ The opposite list: everything is allowed except these.
 
 ### Skills
 
-A skill is a method kept in `.agents/skills/NAME/SKILL.md`. Attach skills opens the list; attached skills are written as a block at the end of the file, and the agent reads them before it starts. Edit that block through Attach skills, not by hand.
+A skill is a method kept in `.stellar/skills/NAME/SKILL.md`. Attach skills opens the list; attached skills are written as a block at the end of the file, and the agent reads them before it starts. Edit that block through Attach skills, not by hand.
 
 ### Who runs when
 

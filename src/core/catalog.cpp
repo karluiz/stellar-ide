@@ -139,14 +139,25 @@ const CatalogItem* Catalog::skill(const std::string& name) const {
     return found == skills_.end() ? nullptr : &*found;
 }
 
-fs::path workspace_skills_root(const fs::path& workspace) { return workspace / ".agents" / "skills"; }
+fs::path workspace_skills_root(const fs::path& workspace) { return workspace / ".stellar" / "skills"; }
+
+namespace {
+// As an agent's file names it, from the workspace.
+std::string skill_place(const WorkspaceSkill& skill) {
+    const auto folder = skill.path.parent_path().parent_path().parent_path().filename();
+    return (folder == ".agents" ? ".agents/skills/" : ".stellar/skills/") + skill.name + "/SKILL.md";
+}
+} // namespace
 
 std::vector<WorkspaceSkill> workspace_skills(const fs::path& workspace) {
     std::vector<WorkspaceSkill> result;
     std::error_code error;
-    for (const auto& entry : fs::directory_iterator(workspace_skills_root(workspace), error)) {
+    for (const auto& folder : {workspace_skills_root(workspace), workspace / ".agents" / "skills"})
+    for (const auto& entry : fs::directory_iterator(folder, error)) {
         const auto file = entry.path() / "SKILL.md";
         if (!entry.is_directory() || !fs::exists(file)) continue;
+        // (Stellar's own comes first)
+        if (std::any_of(result.begin(), result.end(), [&](const auto& known) { return known.name == entry.path().filename().string(); })) continue;
         WorkspaceSkill skill;
         skill.name = entry.path().filename().string();
         skill.path = file;
@@ -166,7 +177,7 @@ std::vector<WorkspaceSkill> workspace_skills(const fs::path& workspace) {
 bool install_skill(const fs::path& workspace, const CatalogItem& skill) {
     if (!safe_name(skill.name)) throw std::runtime_error("Skill name is not a valid folder name");
     const auto file = workspace_skills_root(workspace) / skill.name / "SKILL.md";
-    if (fs::exists(file)) return false;
+    if (fs::exists(file) || fs::exists(workspace / ".agents" / "skills" / skill.name / "SKILL.md")) return false;
     write_file(file, skill.content);
     return true;
 }
@@ -174,7 +185,10 @@ bool install_skill(const fs::path& workspace, const CatalogItem& skill) {
 void remove_skill(const fs::path& workspace, const std::string& name) {
     if (!safe_name(name)) throw std::runtime_error("Skill name is not a valid folder name");
     const auto folder = workspace_skills_root(workspace) / name;
-    if (!fs::exists(folder / "SKILL.md")) throw std::runtime_error("That skill is not in this workspace");
+    if (!fs::exists(folder / "SKILL.md")) {
+        if (fs::exists(workspace / ".agents" / "skills" / name / "SKILL.md")) throw std::runtime_error("That skill is in .agents/skills, which other tools share · remove it there");
+        throw std::runtime_error("That skill is not in this workspace");
+    }
     fs::remove_all(folder);
 }
 
@@ -184,10 +198,10 @@ std::vector<std::string> attached_skills(const std::string& agent_markdown) {
     if (open == std::string::npos) return result;
     const auto close = agent_markdown.find(block_close, open);
     std::istringstream input(agent_markdown.substr(open, close == std::string::npos ? std::string::npos : close - open));
-    const std::string prefix = "- `.agents/skills/";
     const std::string suffix = "/SKILL.md`";
     std::string line;
     while (std::getline(input, line)) {
+        const std::string prefix = line.rfind("- `.agents/skills/", 0) == 0 ? "- `.agents/skills/" : "- `.stellar/skills/";
         if (line.rfind(prefix, 0) != 0) continue;
         const auto end = line.find(suffix, prefix.size());
         if (end == std::string::npos) continue;
@@ -209,7 +223,7 @@ std::string with_attached_skills(const std::string& agent_markdown, const std::v
     if (skills.empty()) return text;
     text += std::string("\n") + block_open + "\n## Skills\n\nBefore you start, read each of these skill files and follow them:\n\n";
     for (const auto& skill : skills) {
-        text += "- `.agents/skills/" + skill.name + "/SKILL.md`" + (skill.description.empty() ? "" : ": " + skill.description) + "\n";
+        text += "- `" + skill_place(skill) + "`" + (skill.description.empty() ? "" : ": " + skill.description) + "\n";
     }
     text += std::string(block_close) + "\n";
     return text;

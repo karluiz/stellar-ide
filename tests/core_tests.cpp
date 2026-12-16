@@ -49,7 +49,7 @@ void workspace_tests() {
     std::filesystem::create_directories(root);
     workspace.initialize();
 
-    expect(workspace.agents_root() == root / ".agents" / "agents", "shared agent directory was not selected");
+    expect(workspace.agents_root() == root / ".stellar" / "agents", "shared agent directory was not selected");
     expect(workspace.agents().size() == 3, "default agents were not created");
     for (const auto& agent : workspace.agents()) {
         expect(agent.orchestrator == (agent.name == "orchestrator"), "only the default orchestrator leads a team");
@@ -154,14 +154,14 @@ void agent_definition_tests() {
     workspace.delete_agent(workspace.agents_root() / "reviewer.md");
     expect(!std::filesystem::exists(workspace.agents_root() / "reviewer.md"), "custom agent was not deleted");
 
-    stellar::write_file(root / ".agents" / "outside.md", "do not delete");
+    stellar::write_file(root / ".stellar" / "outside.md", "do not delete");
     bool rejected = false;
     try {
         workspace.delete_agent(workspace.agents_root() / "../outside.md");
     } catch (const std::exception&) {
         rejected = true;
     }
-    expect(rejected && std::filesystem::exists(root / ".agents" / "outside.md"), "agent path traversal was accepted");
+    expect(rejected && std::filesystem::exists(root / ".stellar" / "outside.md"), "agent path traversal was accepted");
 
     for (const auto* name : {"orchestrator.md", "code-reviewer.md", "wiki-curator.md"}) {
         rejected = false;
@@ -1645,6 +1645,35 @@ void folder_tests() {
     stellar::write_file(shared / ".stellar" / "threads.json", "{}");
     stellar::write_file(shared / ".stellar" / "wiki" / "graph-proposals.jsonl", "");
     expect(git("check-ignore -q .stellar/threads.json") == 0 && git("check-ignore -q .stellar/wiki/graph-proposals.jsonl") == 0 && git("check-ignore -q .stellar/wiki/graph.jsonl") != 0 && git("check-ignore -q .stellar/endurance/missions/old.yaml") != 0, "git would share the wrong files");
+    // Agents and the skills Stellar gave them move too; a skill of another tool does not.
+    const auto crew = root / "crew";
+    const std::string block = "---\nname: orchestrator\n---\nLead.\n";
+    const auto skill = [&](const std::string& name) { stellar::write_file(crew / ".agents" / "skills" / name / "SKILL.md", "---\nname: " + name + "\ndescription: d\n---\nDo\n"); };
+    for (const char* name : {"ours", "theirs", "loose"}) skill(name);
+    stellar::write_file(crew / ".agents" / ".skill-lock.json", "{\"skills\":{\"theirs\":{}}}");
+    auto installed = stellar::workspace_skills(crew);
+    std::erase_if(installed, [](const auto& one) { return one.name == "loose"; });
+    stellar::write_file(crew / ".agents" / "agents" / "orchestrator.md", stellar::with_attached_skills(block, installed));
+    stellar::write_file(crew / ".agents" / "agents" / "mine.md", "---\nname: mine\n---\nMine\n");
+    stellar::Workspace fourth(crew);
+    expect(fourth.agents().size() == 2, "old agents are not read before they move");
+    fourth.initialize();
+    const auto lead = stellar::read_file(crew / ".stellar" / "agents" / "orchestrator.md");
+    expect(fourth.agents().size() == 4 && !std::filesystem::exists(crew / ".agents" / "agents") && fourth.moved_folders() == std::vector<std::string>{".agents"}, "the agents did not move into .stellar");
+    expect(std::filesystem::exists(crew / ".stellar" / "skills" / "ours" / "SKILL.md") && !std::filesystem::exists(crew / ".agents" / "skills" / "ours") && lead.find("`.stellar/skills/ours/SKILL.md`") != std::string::npos, "a skill of ours did not move with its agent");
+    expect(std::filesystem::exists(crew / ".agents" / "skills" / "theirs" / "SKILL.md") && std::filesystem::exists(crew / ".agents" / "skills" / "loose" / "SKILL.md") && lead.find("`.agents/skills/theirs/SKILL.md`") != std::string::npos, "a skill of another tool was moved");
+    expect(stellar::workspace_skills(crew).size() == 3 && stellar::attached_skills(lead).size() == 2, "skills were lost in the move");
+    // Tracked by git: in use where they are until asked; then shared from .stellar.
+    const auto team = root / "team";
+    stellar::write_file(team / ".agents" / "agents" / "orchestrator.md", block);
+    stellar::write_file(team / ".stellar" / ".gitignore", "# mine\n*\n");
+    std::system(("git -C '" + team.string() + "' init -q && git -C '" + team.string() + "' add -A").c_str());
+    stellar::Workspace fifth(team);
+    fifth.initialize();
+    expect(fifth.agents_root() == team / ".agents" / "agents" && stellar::tracked_stellar_folders(team) == std::vector<std::string>{".agents"}, "agents git tracks were moved without asking");
+    expect(fifth.gather_folders() && fifth.agents_root() == team / ".stellar" / "agents" && !std::filesystem::exists(team / ".agents") && fifth.agents().size() == 3, "tracked agents did not move when asked");
+    expect(stellar::read_file(team / ".stellar" / ".gitignore") == "# mine\n*\n", "a .gitignore the person wrote was changed");
+    expect(git("check-ignore -q .stellar/agents/orchestrator.md") != 0, "git would not share the agents");
     // A new project gets nothing but hidden folders, and a wiki/ of its own is not ours.
     const auto fresh = root / "fresh";
     stellar::write_file(fresh / "wiki" / "Guide.md", "# Our guide\n");

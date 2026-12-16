@@ -17,7 +17,8 @@ struct CatalogItem {
     std::vector<std::string> skills;
 };
 
-// A Stellar skill is a folder with a SKILL.md, kept in the workspace at .agents/skills/<name>/.
+// A Stellar skill is a folder with a SKILL.md, kept in the workspace at .stellar/skills/<name>/. Those
+// another tool put in .agents/skills/ can be used too; they are never changed there.
 struct WorkspaceSkill {
     std::string name;
     std::string description;

@@ -636,7 +636,7 @@
                                 </Overlay>
                                 <VBox Name="agent.heading" Slot.Fill="1" Spacing="4">
                                     <Label Class="title display" Name="agent.title" Text="Select an agent" TextSize="26"/>
-                                    <Label Name="agent.path" Text=".agents/agents/*.md" Class="data" Font="monospace"/>
+                                    <Label Name="agent.path" Text=".stellar/agents/*.md" Class="data" Font="monospace"/>
                                 </VBox>
                                 <VBox Name="agents.browse" Slot.Fill="1" Spacing="4" Visibility="Collapsed">
                                     <Label Class="title display" Name="agents.browse.title" Text="Agent marketplace" TextSize="26"/>

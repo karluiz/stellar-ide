@@ -227,6 +227,7 @@ GitMission GitMissionStore::create(const fs::path& repository, const std::string
     require_success(added, "Could not create task worktree");
     try {
         copy_shared(root_ / ".agents", mission.worktree / ".agents");
+        for (const char* folder : {"agents", "skills"}) copy_shared(root_ / ".stellar" / folder, mission.worktree / ".stellar" / folder);
         // The same wiki at the same place: in .stellar, or in the project when git still tracks it there.
         const auto wiki = wiki_folder(root_);
         copy_shared(wiki, mission.worktree / fs::relative(wiki, root_));

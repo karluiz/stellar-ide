@@ -109,6 +109,7 @@ void ComposerIndex::refresh() {
     }
     scan_skills(root_ / ".kimi-code" / "skills", skills);
     scan_skills(root_ / ".agents" / "skills", skills);
+    scan_skills(root_ / ".stellar" / "skills", skills);
     for (auto& [name, skill] : skills) skills_.push_back(std::move(skill));
     std::sort(skills_.begin(), skills_.end(), [](const auto& a, const auto& b) {
         return lower(a.text) < lower(b.text);
