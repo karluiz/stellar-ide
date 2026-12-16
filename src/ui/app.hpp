@@ -1316,6 +1316,8 @@ private:
         std::string error;
         double cost = -1.0;                    // what the harness says it cost, in dollars
         bool finished = false;
+        CaptainCrew crew;                      // of its workspace, which may not be the one on screen when it answers
+        Harness harness = Harness::ClaudeCode;
     };
     struct CaptainHail {
         std::string key, title, detail, yes, no;
@@ -1350,7 +1352,10 @@ private:
     void update_captain_stream();
     void ask_captain(const std::string& question);
     void stop_captain();
-    void handle_captain_event(const ClaudeEvent& event);
+    static void handle_captain_event(const ClaudeEvent& event, CaptainTurn& turn, const std::filesystem::path& root);
+    // Takes what a Captain's run said into its last turn; true when there was something.
+    bool drain_captain(HostedRun& process, std::vector<CaptainTurn>& turns, const std::filesystem::path& root);
+    void settle_captain_turn(CaptainTurn& turn);
     void select_captain_row(int index);
     void open_captain_record(const CaptainRecord& record);
     void open_captain_chat(const std::filesystem::path& workspace, const std::string& thread);
@@ -1390,6 +1395,26 @@ private:
     int captain_selected_ = -1;
     Rid captain_head_ = R_INVALID_ID, captain_text_ = R_INVALID_ID, captain_doing_ = R_INVALID_ID;
     float captain_height_ = 240.0f;
+    // Every workspace has a Captain of its own. Those of the ones not on screen wait here, and go on
+    // working: the members above are the one on screen.
+    struct CaptainSeat {
+        std::unique_ptr<HostedRun> process;
+        std::vector<CaptainTurn> turns;
+        size_t turn = 0;
+        bool unread = false, read_once = false;
+        CaptainLibrary library;
+        std::vector<CaptainHail> hails;
+        std::set<std::string> hailed;
+        std::vector<std::string> editing;
+        Rid mark = R_INVALID_ID;               // its compass, on the workspace's tab
+        bool working() const { return process && process->running(); }
+    };
+    std::map<std::filesystem::path, CaptainSeat> captain_seats_;
+    std::filesystem::path captain_root_;       // the workspace of the one on screen
+    std::filesystem::path captain_reading_root_;
+    CaptainSeat* captain_seat(const std::filesystem::path& root);   // a parked one that works or has answered
+    void pump_captain_seats();
+    void paint_captain_seat(Rid widget, RPainter* painter, float width, float height);
     std::int64_t captain_log_end_ = 0;         // a moment of the last day the log shows; 0: today
     std::int64_t captain_visit_ = 0;           // last_seen when the panel opened: what "since" means
     std::chrono::steady_clock::time_point captain_typed_{}, captain_tick_{}, captain_started_{}, captain_active_ = std::chrono::steady_clock::now();

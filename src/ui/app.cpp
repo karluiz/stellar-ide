@@ -6244,7 +6244,8 @@ void App::navigate_history(int direction) {
 
 bool App::has_run_timers() const {
     const bool background = std::any_of(detached_runs_.begin(), detached_runs_.end(), [](const auto& run) { return !run->finished; });
-    return background || (captain_process_ && captain_process_->running()) || encore_busy() || active_view(id("center.tabs")) == 5 || lead_process_->running() || wiki_process_->running() || endurance_.busy() || compare_.busy() || endurance_yaml_pending_ || endurance_graph_sync_pending_ ||
+    return background || (captain_process_ && captain_process_->running()) ||
+        std::any_of(captain_seats_.begin(), captain_seats_.end(), [](const auto& seat) { return seat.second.working(); }) || encore_busy() || active_view(id("center.tabs")) == 5 || lead_process_->running() || wiki_process_->running() || endurance_.busy() || compare_.busy() || endurance_yaml_pending_ || endurance_graph_sync_pending_ ||
         code_autosave_pending_ || agent_autosave_pending_ || agent_saved_flash_ || note_autosave_pending_ || palette_search_pending_ ||
         verification_rerun_running_ || watch_due_pending_ || recovery_save_pending_ || mission_refresh_pending_ ||
         composer_index_pending_.valid() ||
@@ -8394,6 +8395,7 @@ void App::refresh_workspace_tabs() {
     if (!Rwidget_is_valid(strip)) return;
     Rwidget_clear_children(strip);
     for (auto& run : detached_runs_) run->timer_label = R_INVALID_ID;
+    for (auto& [root, seat] : captain_seats_) seat.mark = R_INVALID_ID;
     workspace_glue_.cell = R_INVALID_ID;
     workspace_glue_.others.clear();
     workspace_drag_ = {};
@@ -8418,8 +8420,10 @@ void App::refresh_workspace_tabs() {
             const auto waiting = static_cast<long>(detached_runs_.size()) - working;
             if (working > 0) text += " · " + std::to_string(working) + " working";
             if (waiting > 0) text += " · " + std::to_string(waiting) + " to review";
+            if (std::any_of(captain_seats_.begin(), captain_seats_.end(), [](const auto& seat) { return seat.second.unread; })) text += " · Captain answered";
         }
         auto* background = active || collapsed ? nullptr : detached_run(root);
+        auto* captain = active || collapsed ? nullptr : captain_seat(root);
         auto tooltip = collapsed && count > 1 ? std::string("Switch workspace") : root.string();
         auto accessible = "Workspace " + label(root, 64);
         // One cell per workspace, the tab and its close icon side by side. The active one stands on
@@ -8434,7 +8438,7 @@ void App::refresh_workspace_tabs() {
         const auto pill_row = Rwidget_add_child(pill, Rwidget_create(R_WIDGET_HBOX));
         Rpanel_set_spacing(pill_row, 0);
         Rid tab = R_INVALID_ID;
-        if (!background) {
+        if (!background && !captain) {
             tab = Rwidget_add_child(pill_row, Rbutton_create(text.c_str()));
         } else {
             // Status reads by shape as well as colour: a dot with a running clock while working,
@@ -8445,13 +8449,13 @@ void App::refresh_workspace_tabs() {
             Rwidget_set_hit_testable(row, R_FALSE);
             Rslot_set_valign(row, R_VALIGN_CENTER);
             float r = 0.0f, g = 0.0f, b = 0.0f, a = 1.0f;
-            Rtheme_get_color(background->failed ? R_COLOR_DANGER : background->finished ? R_COLOR_WARNING : R_COLOR_ACCENT, &r, &g, &b, &a);
-            if (background->failed) {
+            if (background) Rtheme_get_color(background->failed ? R_COLOR_DANGER : background->finished ? R_COLOR_WARNING : R_COLOR_ACCENT, &r, &g, &b, &a);
+            if (background && background->failed) {
                 const auto mark = Rwidget_add_child(row, Rlabel_create("!"));
                 Rwidget_set_color(mark, R_COLOR_TEXT, r, g, b, a);
                 Rwidget_set_hit_testable(mark, R_FALSE);
                 Rslot_set_valign(mark, R_VALIGN_CENTER);
-            } else {
+            } else if (background) {
                 const auto dot = Rwidget_add_child(row, Rwidget_create(R_WIDGET_BORDER));
                 Rwidget_set_size(dot, 8.0f, 8.0f);
                 Rborder_set_background(dot, r, g, b, a);
@@ -8462,7 +8466,7 @@ void App::refresh_workspace_tabs() {
             const auto name = Rwidget_add_child(row, Rlabel_create(text.c_str()));
             Rwidget_set_hit_testable(name, R_FALSE);
             Rslot_set_valign(name, R_VALIGN_CENTER);
-            if (!background->finished) {
+            if (background && !background->finished) {
                 background->shown_seconds = static_cast<int>(std::chrono::duration<double>(std::chrono::steady_clock::now() - background->started).count());
                 background->timer_label = Rwidget_add_child(row, Rlabel_create(clock_text(background->shown_seconds).c_str()));
                 Rwidget_set_class(background->timer_label, "muted");
@@ -8470,10 +8474,26 @@ void App::refresh_workspace_tabs() {
                 Rwidget_set_hit_testable(background->timer_label, R_FALSE);
                 Rslot_set_valign(background->timer_label, R_VALIGN_CENTER);
             }
-            const char* state = background->failed ? "run failed" : background->finished
-                ? (background->curating ? "knowledge review finished" : "run finished · open to review") : (background->curating ? "reviewing knowledge" : "working");
-            tooltip += std::string(" · ") + state;
-            accessible += std::string(", ") + state;
+            if (background) {
+                const char* state = background->failed ? "run failed" : background->finished
+                    ? (background->curating ? "knowledge review finished" : "run finished · open to review") : (background->curating ? "reviewing knowledge" : "working");
+                tooltip += std::string(" · ") + state;
+                accessible += std::string(", ") + state;
+            }
+            // Its Captain's compass, while it works on a question or has an answer nobody read.
+            if (captain) {
+                captain->mark = Rwidget_add_child(row, Rwidget_create(R_WIDGET_CUSTOM));
+                Rwidget_set_size(captain->mark, 16.0f, 16.0f);
+                Rwidget_set_hit_testable(captain->mark, R_FALSE);
+                Rslot_set_valign(captain->mark, R_VALIGN_CENTER);
+                Rcustom_set_paint_callback(captain->mark, [](Rid widget, RPainter* painter, float width, float height, void* user) {
+                    static_cast<App*>(user)->paint_captain_seat(widget, painter, width, height);
+                }, this);
+                const bool failed = !captain->turns.empty() && !captain->turns.back().error.empty();
+                const std::string state = captain->working() ? "its Captain is thinking" : failed ? "its Captain could not answer" : "its Captain has answered";
+                tooltip += " · " + state;
+                accessible += ", " + state;
+            }
         }
         Rbutton_set_style(tab, R_BUTTON_FLAT);
         Rwidget_set_class(tab, active ? "workspace-tab" : "header-action");

@@ -196,6 +196,7 @@ void App::setup_captain() {
     mark_brand_items(id("captain.set.harness"));
     captain_process_ = std::make_unique<HostedRun>(*core_);
     captain_started_ = std::chrono::steady_clock::now();
+    captain_root_ = workspace_.root();
     captain_store_ = CaptainStore(workspace_.root());
     captain_store_.load();
     restyle_captain();
@@ -315,20 +316,93 @@ bool App::captain_action(Rid sender, const std::string& name) {
 }
 
 void App::captain_workspace_changed() {
-    if (!captain_process_) return;
-    stop_captain();
-    captain_turns_.clear();
-    captain_unread_ = false;
-    captain_turn_ = 0;
-    captain_library_ = {};
-    captain_read_once_ = false;
-    captain_hails_.clear();
-    captain_hailed_.clear();
-    Rwidget_set_visibility(id("captain.hail"), R_COLLAPSED);
+    if (!captain_process_ || captain_root_ == workspace_.root()) return;
+    // The Captain of the workspace that was left keeps its seat, and goes on with what it was asked.
+    CaptainSeat left;
+    left.process = std::move(captain_process_);
+    left.turns = std::exchange(captain_turns_, {});
+    left.turn = std::exchange(captain_turn_, 0);
+    left.unread = std::exchange(captain_unread_, false);
+    left.read_once = std::exchange(captain_read_once_, false);
+    left.library = std::exchange(captain_library_, {});
+    left.hails = std::exchange(captain_hails_, {});
+    left.hailed = std::exchange(captain_hailed_, {});
+    left.editing = std::exchange(captain_editing_, {});
+    captain_seats_[captain_root_] = std::move(left);
+    captain_root_ = workspace_.root();
+    if (const auto here = captain_seats_.find(captain_root_); here != captain_seats_.end()) {
+        auto& seat = here->second;
+        captain_process_ = std::move(seat.process);
+        captain_turns_ = std::move(seat.turns);
+        captain_turn_ = seat.turn;
+        captain_unread_ = seat.unread;
+        captain_read_once_ = seat.read_once;
+        captain_library_ = std::move(seat.library);
+        captain_hails_ = std::move(seat.hails);
+        captain_hailed_ = std::move(seat.hailed);
+        captain_editing_ = std::move(seat.editing);
+        captain_seats_.erase(here);
+    } else {
+        captain_process_ = std::make_unique<HostedRun>(*core_);
+    }
+    captain_left_ = 0;
+    captain_selected_ = -1;
+    captain_log_end_ = 0;
+    captain_live_signature_.clear();
     captain_store_ = CaptainStore(workspace_.root());
     captain_store_.load();
-    captain_view_ = CaptainView::Brief;
+    captain_visit_ = captain_store_.last_seen;
+    // With the panel open across the change, it shows what this Captain is on.
+    const bool answering = !captain_turns_.empty() && (captain_process_->running() || captain_unread_);
+    if (captain_open()) captain_unread_ = false;
+    if (answering) captain_turn_ = captain_turns_.size() - 1;
+    captain_view_ = answering ? CaptainView::Answer : CaptainView::Brief;
     captain_dirty_ = true;
+    workspace_tabs_dirty_ = true;
+    show_captain_hail();
+}
+
+App::CaptainSeat* App::captain_seat(const std::filesystem::path& root) {
+    const auto found = captain_seats_.find(root);
+    return found != captain_seats_.end() && (found->second.working() || found->second.unread) ? &found->second : nullptr;
+}
+
+void App::pump_captain_seats() {
+    for (auto it = captain_seats_.begin(); it != captain_seats_.end();) {
+        auto& [root, seat] = *it;
+        // A workspace that was closed takes its Captain with it.
+        if (std::find(session_.tabs().begin(), session_.tabs().end(), root) == session_.tabs().end()) {
+            it = captain_seats_.erase(it);
+            continue;
+        }
+        const bool open = !seat.turns.empty() && !seat.turns.back().finished;
+        if (seat.process && drain_captain(*seat.process, seat.turns, root) && open && seat.turns.back().finished) {
+            seat.unread = true;
+            seat.turn = seat.turns.size() - 1;
+            workspace_tabs_dirty_ = true;
+            set_status(seat.turns.back().error.empty() ? "The Captain of " + root.filename().string() + " has answered" : "The Captain of " + root.filename().string() + " could not answer");
+            if (profile_store_.data.captain_sound && !Rwindow_is_active(window_) && landing_cue_.load(ui_dir() / "audio" / "landing.wav")) landing_cue_.play();
+        }
+        if (seat.working() && Rwidget_is_valid(seat.mark) && Rwindow_is_active(window_) && !Raccessibility_get_reduce_motion()) {
+            Rwidget_invalidate(seat.mark);
+            Rwindow_request_redraw(window_);
+        }
+        ++it;
+    }
+}
+
+void App::paint_captain_seat(Rid widget, RPainter* painter, float width, float height) {
+    for (const auto& [root, seat] : captain_seats_) {
+        if (seat.mark != widget) continue;
+        const float time = std::chrono::duration<float>(std::chrono::steady_clock::now() - captain_started_).count();
+        const auto mood = !seat.working() ? CaptainMood::Rest : seat.turns.empty() || seat.turns.back().text.empty() ? CaptainMood::Think : CaptainMood::Answer;
+        paint_captain_mark(widget, painter, width * 0.5f, height * 0.5f, std::min(width, height) * 0.5f, mood, time, !seat.working() || Raccessibility_get_reduce_motion() != 0);
+        if (!seat.unread) return;
+        float c[4];
+        Rwidget_get_color(widget, seat.turns.back().error.empty() ? R_COLOR_ACCENT : R_COLOR_DANGER, &c[0], &c[1], &c[2], &c[3]);
+        Rdraw_circle(painter, width - 2.0f, 2.0f, 2.8f, c[0], c[1], c[2], c[3]);
+        return;
+    }
 }
 
 // Every store is read again off the interface thread; what was read before shows meanwhile.
@@ -338,6 +412,7 @@ void App::read_captain_library() {
     const CaptainReads reads{profile.captain_chats, profile.captain_changes, profile.captain_knowledge, profile.captain_archived};
     std::vector<std::filesystem::path> places{workspace_.root()};
     if (profile.captain_workspaces) for (const auto& tab : session_.tabs()) if (tab != workspace_.root()) places.push_back(tab);
+    captain_reading_root_ = workspace_.root();
     captain_reading_ = std::async(std::launch::async, [places, reads] {
         CaptainLibrary library;
         for (const auto& place : places) library.add(captain_read(place, reads));
@@ -514,7 +589,7 @@ void App::render_captain_foot() {
     if (captain_view_ == CaptainView::Find) note = "Found on this computer, no model used";
     else if (captain_view_ == CaptainView::Answer && captain_turn_ < captain_turns_.size()) {
         const auto& turn = captain_turns_[captain_turn_];
-        note = std::string(harness_label(captain_harness())) + " · " + std::to_string(turn.sources.size()) + (turn.sources.size() == 1 ? " record read" : " records read");
+        note = std::string(harness_label(turn.harness)) + " · " + std::to_string(turn.sources.size()) + (turn.sources.size() == 1 ? " record read" : " records read");
         if (turn.cost >= 0.0) {
             char cost[32];
             std::snprintf(cost, sizeof cost, turn.cost < 0.01 ? " · under $0.01" : " · $%.2f", turn.cost);
@@ -1334,7 +1409,9 @@ void App::ask_captain(const std::string& asked) {
         if (!captain_turns_[i].text.empty()) earlier += "PERSON: " + captain_turns_[i].question + "\nCAPTAIN: " + cut(captain_turns_[i].text, 1500) + "\n";
     CaptainTurn turn;
     turn.question = question;
-    auto prepared = captain_ask(captain_library_, question, earlier, captain_crew(), wall_now());
+    turn.crew = captain_crew();
+    turn.harness = captain_harness();
+    auto prepared = captain_ask(captain_library_, question, earlier, turn.crew, wall_now());
     turn.sources = std::move(prepared.sources);
     turn.doing = "Reading " + std::to_string(turn.sources.size()) + (turn.sources.size() == 1 ? " record…" : " records…");
     auto& past = captain_store_.asked;
@@ -1347,7 +1424,7 @@ void App::ask_captain(const std::string& asked) {
     options.working_directory = workspace_.root();
     options.prompt = std::move(prepared.prompt);
     options.read_only = true;
-    options.harness = captain_harness();
+    options.harness = turn.harness;
     const auto& profile = profile_store_.data;
     const auto models = harness_models(options.harness), efforts = harness_efforts(options.harness);
     if (std::find(models.begin(), models.end(), profile.captain_model) != models.end()) options.model = profile.captain_model;
@@ -1371,13 +1448,11 @@ void App::stop_captain() {
     if (captain_turns_.empty() || captain_turns_.back().finished) return;
     auto& turn = captain_turns_.back();
     turn.finished = true;
-    turn.reply = captain_reply(turn.text, turn.sources, captain_crew());
+    turn.reply = captain_reply(turn.text, turn.sources, turn.crew);
     if (turn.text.empty()) turn.error = "Stopped before it answered.";
 }
 
-void App::handle_captain_event(const ClaudeEvent& event) {
-    if (captain_turns_.empty() || captain_turns_.back().finished) return;
-    auto& turn = captain_turns_.back();
+void App::handle_captain_event(const ClaudeEvent& event, CaptainTurn& turn, const std::filesystem::path& root) {
     switch (event.kind) {
     case EventKind::AssistantDelta:
         if (event.parent_tool_id.empty()) turn.text += event.text;
@@ -1389,7 +1464,7 @@ void App::handle_captain_event(const ClaudeEvent& event) {
     case EventKind::ToolStarted: {
         turn.text.clear();
         auto file = event.detail;
-        const auto prefix = workspace_.root().string() + "/";
+        const auto prefix = root.string() + "/";
         if (file.rfind(prefix, 0) == 0) file.erase(0, prefix.size());
         turn.doing = file.empty() ? "Looking in the files…" : "Looking at " + cut(one_line(file), 70) + "…";
         break;
@@ -1410,11 +1485,31 @@ void App::handle_captain_event(const ClaudeEvent& event) {
     }
 }
 
+bool App::drain_captain(HostedRun& process, std::vector<CaptainTurn>& turns, const std::filesystem::path& root) {
+    const bool exited = !process.running();
+    const auto events = process.drain();
+    if (turns.empty() || turns.back().finished) return false;
+    auto& turn = turns.back();
+    for (const auto& event : events) if (!turn.finished) handle_captain_event(event, turn, root);
+    if (exited && !turn.finished) {
+        turn.finished = true;
+        if (turn.text.empty() && turn.error.empty()) turn.error = "It ended without an answer.";
+    } else if (events.empty()) {
+        return false;
+    }
+    settle_captain_turn(turn);
+    return true;
+}
+
+// What was written so far, as the panel shows it.
+void App::settle_captain_turn(CaptainTurn& turn) {
+    turn.reply = captain_reply(turn.text, turn.sources, turn.crew);
+    if (turn.finished && turn.error.empty() && turn.reply.headline.empty() && turn.reply.plan.orders.empty() && turn.reply.creations.empty()) turn.error = "It ended without an answer.";
+}
+
 void App::update_captain_stream() {
     if (captain_turns_.empty()) return;
     auto& turn = captain_turns_.back();
-    turn.reply = captain_reply(turn.text, turn.sources, captain_crew());
-    if (turn.finished && turn.error.empty() && turn.reply.headline.empty() && turn.reply.plan.orders.empty() && turn.reply.creations.empty()) turn.error = "It ended without an answer.";
     if (turn.finished && !captain_open() && !captain_unread_) {
         captain_unread_ = true;
         if (profile_store_.data.captain_sound && !Rwindow_is_active(window_) && landing_cue_.load(ui_dir() / "audio" / "landing.wav")) landing_cue_.play();
@@ -1839,7 +1934,15 @@ std::string App::captain_doing(const std::vector<ClaudeEvent>& events) const {
 void App::pump_captain() {
     if (!captain_process_) return;
     if (captain_reading_.valid() && captain_reading_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-        try { captain_library_ = captain_reading_.get(); } catch (const std::exception&) {}
+        CaptainLibrary read;
+        bool good = true;
+        try { read = captain_reading_.get(); } catch (const std::exception&) { good = false; }
+        // Read for a workspace that was left meanwhile: this one is read in its turn.
+        if (captain_reading_root_ != workspace_.root()) {
+            read_captain_library();
+            return;
+        }
+        if (good) captain_library_ = std::move(read);
         captain_read_once_ = true;
         apply_captain_live();
         captain_dirty_ = captain_dirty_ || (captain_open() && captain_view_ != CaptainView::Answer);
@@ -1858,16 +1961,8 @@ void App::pump_captain() {
             }
         }
     }
-    const bool exited = !captain_process_->running();
-    const auto events = captain_process_->drain();
-    for (const auto& event : events) handle_captain_event(event);
-    if (exited && !captain_turns_.empty() && !captain_turns_.back().finished) {
-        captain_turns_.back().finished = true;
-        if (captain_turns_.back().text.empty() && captain_turns_.back().error.empty()) captain_turns_.back().error = "It ended without an answer.";
-        update_captain_stream();
-    } else if (!events.empty()) {
-        update_captain_stream();
-    }
+    if (drain_captain(*captain_process_, captain_turns_, captain_root_)) update_captain_stream();
+    pump_captain_seats();
     const auto now = std::chrono::steady_clock::now();
     if (now - captain_tick_ >= std::chrono::seconds(1)) {
         captain_tick_ = now;
