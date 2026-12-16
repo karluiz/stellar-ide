@@ -37,7 +37,7 @@
         <HeaderBar Name="app.header" Title="" Height="44" Buttons="All">
             <Overlay Width="32" Height="28">
                 <Button Name="sidebar.left" Text="" Width="32" Height="28" Style="Flat" Class="header-action" OnClicked="sidebar.left" Tooltip="Show or fold navigation (Ctrl+B)" AccessibleName="Show or fold navigation" AccessibleDescription="Shows or folds the workspace navigation on the left"/>
-                <Image Source="icons/files.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                <Custom Name="sidebar.left.glyph" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
             </Overlay>
             <!-- The mark: a four-point star on its orbit, in the orbital line of the icons. -->
             <Image Name="header.mark" Source="icons/mark.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center" Slot.Padding="4,0,0,0"/>
@@ -410,7 +410,7 @@
                             <HBox>
                                 <Overlay Width="28" Height="28" Slot.VAlign="Top" Slot.Padding="0,0,8,0">
                                     <Button Name="files.column.toggle" Text="" Width="28" Height="28" Style="Flat" OnClicked="files.column.toggle" Tooltip="Show or hide the file tree" AccessibleName="Show or hide the file tree"/>
-                                    <Image Source="icons/files.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                    <Custom Name="files.column.glyph" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                 </Overlay>
                                 <!-- With no file open the header only names the view; App::show_code_editor
                                      brings back the path and Save with the editor. -->
@@ -438,7 +438,7 @@
                             </HBox>
                         </Border>
                         <HBox Slot.Fill="1">
-                            <VBox Name="files.column" Width="250" Slot.Padding="16,0,0,16" Spacing="4">
+                            <VBox Name="files.column" Width="250" Appear="SlideRight" Slot.Padding="16,0,0,16" Spacing="4">
                                 <HBox Height="28" Spacing="2">
                                     <Label Text="Workspace files" Class="section" Slot.Fill="1" Slot.VAlign="Center"/>
                                     <Overlay Width="28" Height="28" Slot.VAlign="Center">
@@ -632,7 +632,7 @@
                             <HBox>
                                 <Overlay Width="28" Height="28" Slot.VAlign="Center" Slot.Padding="0,0,8,0">
                                     <Button Name="agents.column.toggle" Text="" Width="28" Height="28" Style="Flat" OnClicked="agents.column.toggle" Tooltip="Show or hide the agent list" AccessibleName="Show or hide the agent list"/>
-                                    <Image Source="icons/files.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                    <Custom Name="agents.column.glyph" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                 </Overlay>
                                 <VBox Name="agent.heading" Slot.Fill="1" Spacing="4">
                                     <Label Class="title display" Name="agent.title" Text="Select an agent" TextSize="26"/>
@@ -651,7 +651,7 @@
                             </HBox>
                         </Border>
                         <HBox Slot.Fill="1">
-                            <VBox Name="agents.column" Width="250" Slot.Padding="16,0,0,16" Spacing="8">
+                            <VBox Name="agents.column" Width="250" Appear="SlideRight" Slot.Padding="16,0,0,16" Spacing="8">
                                 <HBox>
                                     <Label Text="Agent definitions" Class="section" Slot.Fill="1" Slot.VAlign="Center"/>
                                     <Button Name="agents.list.new" Text="New agent" OnClicked="agent.new" Tooltip="Choose an agent from the marketplace (Ctrl+Alt+A)"/>

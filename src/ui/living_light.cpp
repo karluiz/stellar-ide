@@ -55,6 +55,62 @@ std::vector<std::pair<int, int>> changed_lines(const std::string& before, const 
     return lines;
 }
 
+// The glyph of a button that folds a panel is a small picture of it: the column filled while the
+// panel is open, down to a thin edge while it is folded, and on its way between the two meanwhile.
+namespace {
+struct FoldButton { const char* button; const char* glyph; const char* panel; const char* what; const char* keys; };
+constexpr FoldButton kFolds[] = {
+    {"sidebar.left", "sidebar.left.glyph", "left.sidebar", "navigation", " (Ctrl+B)"},
+    {"files.column.toggle", "files.column.glyph", "files.column", "the file tree", ""},
+    {"agents.column.toggle", "agents.column.glyph", "agents.column", "the agent list", ""},
+};
+} // namespace
+
+void App::refresh_fold_buttons() {
+    for (size_t i = 0; i < std::size(kFolds); ++i) {
+        const auto& fold = kFolds[i];
+        auto& state = folds_[i];
+        const bool open = Rwidget_get_visibility(id(fold.panel)) == R_VISIBLE;
+        if (state.known && state.open == open) continue;
+        // (the first look, as the window opens, is not a change)
+        state.turned = state.known ? Clock::now() : Clock::time_point{};
+        const bool folded_now = state.known && !open;
+        state.known = true;
+        state.open = open;
+        const auto words = std::string(open ? "Fold " : "Show ") + fold.what;
+        Rwidget_set_tooltip(id(fold.button), (words + fold.keys).c_str());
+        Rwidget_set_accessible_name(id(fold.button), words.c_str());
+        Rwidget_invalidate(id(fold.glyph));
+        // An opening panel slides in by itself (Appear); a folded one is gone, so what takes its
+        // room makes the move: it comes over from the right.
+        if (folded_now && !Raccessibility_get_reduce_motion()) {
+            const auto row = Rwidget_get_parent(id(fold.panel));
+            for (int child = 0; child < Rwidget_get_child_count(row); ++child) {
+                const auto beside = Rwidget_get_child(row, child);
+                if (beside != id(fold.panel) && beside != id("right.sidebar") && Rwidget_get_visibility(beside) == R_VISIBLE) Rwidget_play_transition(beside, R_TRANSITION_SLIDE_LEFT, 0.0f);
+            }
+        }
+    }
+}
+
+void App::setup_fold_buttons() {
+    for (size_t i = 0; i < std::size(kFolds); ++i) {
+        Rcustom_set_paint_callback(id(kFolds[i].glyph), [](Rid widget, RPainter* painter, float width, float, void* user) {
+            const auto& state = *static_cast<FoldState*>(user);
+            float c[4];
+            Rwidget_get_color(widget, R_COLOR_TEXT, &c[0], &c[1], &c[2], &c[3]);
+            const float t = Raccessibility_get_reduce_motion() ? 1.0f : std::clamp(since(state.turned) / 0.28f, 0.0f, 1.0f);
+            const float open = state.open ? ease(t) : 1.0f - ease(t);
+            const float u = width / 24.0f, line = 1.8f * u;
+            const float edge = (6.2f + 4.0f * open) * u;   // where the column ends
+            Rdraw_rect(painter, 3.4f * u, 3.4f * u, std::max(0.0f, edge - 3.4f * u), 17.2f * u, 2.0f * u, c[0], c[1], c[2], c[3] * 0.45f * open);
+            Rdraw_rect_outline(painter, 2.1f * u, 2.1f * u, 19.8f * u, 19.8f * u, 3.2f * u, line, c[0], c[1], c[2], c[3]);
+            Rdraw_line(painter, edge, 3.6f * u, edge, 20.4f * u, line, c[0], c[1], c[2], c[3]);
+            if (t < 1.0f) Rwindow_request_redraw(Rwidget_get_window(widget));
+        }, &folds_[i]);
+    }
+}
+
 void App::setup_light() {
     auto shader = catalog_.directory().parent_path() / "shaders" / "light.spv";
 #ifdef STELLAR_IDE_BUILD_LIGHT_SHADER
@@ -89,6 +145,7 @@ void App::light_waits() {
 
 // Once a frame: what the light stands for, and the message that still has to leave the composer.
 void App::pump_light() {
+    refresh_fold_buttons();
     const bool working = lead_process_->running();
     if (light_waiting_) {
         const char* words = Rtext_editor_get_text(id("composer"));

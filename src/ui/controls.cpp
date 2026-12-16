@@ -15,10 +15,12 @@ void style(Rid button, Button kind) {
     case Button::Primary: Rbutton_set_style(button, R_BUTTON_PRIMARY); break;
     case Button::Secondary:
     case Button::Quiet:
+    case Button::Destroy:
     case Button::Danger: Rbutton_set_style(button, R_BUTTON_DEFAULT); break;
     default: Rbutton_set_style(button, R_BUTTON_FLAT); break;
     }
     if (kind == Button::Danger) Rwidget_set_class(button, "danger");
+    if (kind == Button::Destroy) Rwidget_set_class(button, "destroy");
     if (kind == Button::Quiet) Rwidget_set_class(button, "quiet");
     Rwidget_set_size(button, -1.0f, height(kind));
     if (kind == Button::Glyph) {

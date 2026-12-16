@@ -599,6 +599,7 @@ bool App::create() {
     keycap_shortcut_reference();
     setup_review();
     setup_light();
+    setup_fold_buttons();
     setup_captain();
     setup_universe();
     setup_watch();
@@ -7687,7 +7688,7 @@ bool App::confirm(const std::string& title, const std::string& text, const std::
     Rslot_set_halign(row, R_HALIGN_RIGHT);
     Rslot_set_padding(row, 0, 4, 0, 0);
     const auto cancel = Rwidget_add_child(row, controls::button("Cancel", controls::Button::Flat));
-    const auto proceed = Rwidget_add_child(row, controls::button(action.c_str(), destructive ? controls::Button::Danger : controls::Button::Primary));
+    const auto proceed = Rwidget_add_child(row, controls::button(action.c_str(), destructive ? controls::Button::Destroy : controls::Button::Primary));
     Rwidget_set_min_size(cancel, 84.0f, -1.0f);
     Rwidget_set_min_size(proceed, 84.0f, -1.0f);
     Rbutton_set_clicked_callback(cancel, [](Rid button, void*) { Rdialog_close(button, 0); }, nullptr);

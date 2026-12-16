@@ -1466,6 +1466,11 @@ private:
     static constexpr int kReviewTabIndex = 4;
     int light_role_ = 0, light_past_role_ = 0;   // the colour role that shines, and the one before it
     float light_from_ = 0.0f;
+    // The buttons that fold a panel (navigation, file tree, agent list) show whether it is open.
+    struct FoldState { bool known = false, open = true; std::chrono::steady_clock::time_point turned{}; };
+    FoldState folds_[3];
+    void setup_fold_buttons();
+    void refresh_fold_buttons();
     std::chrono::steady_clock::time_point light_turned_{}, warm_at_{}, review_done_at_{};
     bool light_waiting_ = false;
     std::string light_thread_;

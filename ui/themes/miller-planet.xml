@@ -31,7 +31,9 @@
     <!-- "quiet" is an action that must not compete: the raised fill at half its weight. "segment" is one choice of a framed switch. -->
     <Style Widget="Button" Class="quiet" Control="#152426" ControlHovered="#1F3638" ControlPressed="#33494A"/>
     <Style Widget="Button" Class="segment" CornerRadius="5"/>
-    <Style Widget="Button" Class="danger" Text="#FF9B8E"/>
+    <!-- "danger" (Stop, Send back) is a veil of its own colour, never the grey of the others; "destroy" is the button that confirms a loss: solid. -->
+    <Style Widget="Button" Class="danger" Text="#FF9B8E" Control="#FF9B8E1E" ControlHovered="#FF9B8E2D" ControlPressed="#FF9B8E3B"/>
+    <Style Widget="Button" Class="destroy" Text="#2A0B07" Control="#FF9B8E" ControlHovered="#FFB1A7" ControlPressed="#E0887D"/>
     <Style Widget="Button" Class="header-action" Control="#00000000" ControlHovered="#172B2D" ControlPressed="#1F3638" Text="#E5ECEC"/>
     <Style Widget="Button" Class="send-button" Control="#1F3638" ControlHovered="#33494A" ControlPressed="#405556" Text="#E5ECEC" CornerRadius="17"/>
     <!-- Text fields and editors are told from their ground by the outline, so it meets 3:1 (the editor's is on its scrollbar rule above);

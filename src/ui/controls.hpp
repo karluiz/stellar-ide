@@ -12,7 +12,8 @@ namespace stellar::controls {
 enum class Button {
     Primary,    // the one main action of a view (accent fill)
     Secondary,  // every other action in content
-    Danger,     // a destructive action: Secondary with the Danger label
+    Danger,     // a destructive action: the Danger label on a veil of its colour
+    Destroy,    // the button that confirms a loss, in a dialog: solid Danger
     Quiet,      // an action in content that must not compete: the raised fill at half its weight
     Flat,       // toolbars, icons and Cancel: transparent until hovered
     Chrome,     // the window header and panel chrome: flat, 28px
