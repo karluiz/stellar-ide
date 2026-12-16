@@ -449,6 +449,7 @@ App::~App() {
     try {
         if (!active_checkpoint_id_.empty()) checkpoint_store_.finish(active_checkpoint_id_, "interrupted", active_checks_);
         flush_autosave();
+        remember_place();
         save_thread();
         save_profile();
     } catch (const std::exception&) {
@@ -6197,7 +6198,13 @@ void App::navigate_history(int direction) {
     const auto target = static_cast<long long>(nav_cursor_) + direction;
     if (target < 0 || target >= static_cast<long long>(nav_history_.size())) return;
     nav_cursor_ = static_cast<std::size_t>(target);
-    const auto place = nav_history_[nav_cursor_];
+    go_to_place(nav_history_[nav_cursor_]);
+    // Where it really landed (a chat cannot change during a run): the step is that, so the next
+    // check does not mistake it for a new place and drop the steps ahead.
+    nav_history_[nav_cursor_] = nav_place();
+}
+
+void App::go_to_place(const NavPlace& place) {
     // The chat: in Endurance, the place that holds it is focused; otherwise the chat opens (not during a run).
     if (place.thread != current_thread_id_ && !place.thread.empty()) {
         auto* group = encore_.on ? encore_.active_group() : nullptr;
@@ -6238,9 +6245,6 @@ void App::navigate_history(int direction) {
     if (place.endurance >= 0) set_active_view(id("endurance.views"), place.endurance);
     if (place.knowledge >= 0) set_active_view(id("knowledge.tabs"), place.knowledge);
     if (place.review >= 0) set_active_view(id("review.tabs"), place.review);
-    // Where it really landed (a chat cannot change during a run): the step is that, so the next
-    // check does not mistake it for a new place and drop the steps ahead.
-    nav_history_[nav_cursor_] = nav_place();
 }
 
 bool App::has_run_timers() const {
@@ -7523,6 +7527,7 @@ void App::pump() {
     refresh_columns();
     note_typing_focus();
     refresh_code_tools();
+    settle_place();
     // Endurance lays two places out along the long side of the room: beside each other in a wide
     // window, one above the other in a tall one (with a margin, so a square-ish room does not flip back and forth).
     {
@@ -8747,6 +8752,7 @@ bool App::show_workspace(const std::filesystem::path& root) {
             if (!confirm("Stop the current run?", message, "Stop and switch", true)) return false;
         }
     }
+    remember_place();
     active_mission_id_.clear();
     selected_mission_id_.clear();
     switching_workspace_tab_ = true;
@@ -8759,6 +8765,8 @@ bool App::show_workspace(const std::filesystem::path& root) {
         detached_runs_.erase(waiting);
         attach_run(*run);
     }
+    restore_place();
+    set_status("Opened " + workspace_.root().string());
     if (!left.empty()) set_status(left + " keeps working in the background · its tab shows the progress");
     workspace_tabs_dirty_ = true;
     return true;

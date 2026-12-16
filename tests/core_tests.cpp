@@ -2,6 +2,7 @@
 #include "folders.hpp"
 #include "code_outline.hpp"
 #include "review.hpp"
+#include "place.hpp"
 #include "markdown_lines.hpp"
 #include "handoff.hpp"
 #include "chatter.hpp"
@@ -1688,6 +1689,20 @@ void folder_tests() {
     std::filesystem::remove_all(root);
 }
 
+void place_tests() {
+    const auto root = std::filesystem::temp_directory_path() / ("stellar-place-" + std::to_string(std::time(nullptr)) + "-" + std::to_string(std::rand()));
+    std::filesystem::create_directories(root / ".stellar");
+    expect(!stellar::load_place(root), "A workspace never left had a place");
+    stellar::WorkspacePlace place;
+    place.center = 1; place.review = 1; place.thread = "t1"; place.thread_offset = 240.5f; place.file = "docs/gu\"ide.md"; place.preview = true; place.page_offset = 512.0f;
+    place.line = 12; place.column = 3; place.top_line = 8; place.folders = {"docs", "src/ui"}; place.checkpoint = "c9"; place.review_file = "src/a.cpp"; place.review_change = 2; place.review_part = 1;
+    stellar::save_place(root, place);
+    expect(stellar::load_place(root) == place, "A place did not come back as it was left");
+    std::ofstream(root / ".stellar" / "place.json") << "{ half";
+    expect(!stellar::load_place(root), "A broken place was taken for a good one");
+    std::filesystem::remove_all(root);
+}
+
 void review_tests() {
     using Kind = stellar::CheckpointChangeKind;
     const auto order = stellar::review_order({{"assets/icon.svg", Kind::Deleted}, {"config.yaml", Kind::Added}, {"docs/guide.md", Kind::Modified}, {"CMakeLists.txt", Kind::Modified},
@@ -1798,6 +1813,7 @@ int main() {
         markdown_line_tests();
         code_outline_tests();
         review_tests();
+        place_tests();
         folder_tests();
         handoff_tests();
         session_tests();

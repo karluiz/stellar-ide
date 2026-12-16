@@ -335,14 +335,12 @@ void App::open_file_written() {
     if (now == before || now.find('\0') != std::string::npos) return;
     int line = 0, column = 0;
     Rtext_editor_get_cursor(editor, &line, &column);
-    float x = 0, y = 0, w = 0, h = 0;
-    Rwidget_get_rect(editor, &x, &y, &w, &h);
-    const int top = h > 1.0f ? Rtext_editor_get_line_at(editor, x + w * 0.5f, y + 14.0f, nullptr) : -1;
+    const int top = Rtext_editor_get_top_line(editor);
     loading_code_ = true;
     Rtext_editor_set_text(editor, now.c_str());
     Rtext_editor_set_cursor(editor, line, column);
     loading_code_ = false;
-    if (top >= 0) Rtext_editor_scroll_to_line(editor, top);
+    Rtext_editor_set_top_line(editor, top);
     if (code_preview_) show_code_editor(true);
     code_origins_dirty_ = true;
     warm_lines_ = changed_lines(before, now);

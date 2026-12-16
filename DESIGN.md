@@ -653,6 +653,10 @@ Activity's Crew opens, once a run delegates, on the crew in orbit (`activity.orb
 ### Code blocks
 An answer's code blocks open with a header band (Raven's `Rlabel_set_code_header`), a shade apart from the code with a line under it: the language's file-type tile (the `ft-*` icons, from the fence's word read as an extension or a language name: cpp, ts, python, bash…), its name, the file when the fence names one (```` ```cpp src/main.cpp ````, in the code font, quieter), and Copy on the right, always there rather than on hover. A fence without a language says "text" and shows no tile. Endurance places use the same blocks. The file-type tiles are loaded at start, since a block asks for its tile while it paints.
 
+### Places
+
+- **A workspace is come back to, not reopened:** each keeps the page that was on screen, the file (Edit or Preview, and how far down), the chat and where it was being read, the task under review, the open folders, and its own back and forward (`App::remember_place`, `.stellar/place.json`). One seen for the first time opens on its chat. Starting Stellar still opens on the chat.
+
 ### Review
 
 - **Three lines before the code:** the page with its framed switch (Code changes · what is left to decide, Knowledge · what waits), the task, and the file. Changes and Checks are one framed switch over a list on the left (300px, 232px in a narrow window) with what is chosen in it on the right.

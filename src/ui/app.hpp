@@ -4,6 +4,7 @@
 #include "captain_mark.hpp"
 #include "chatter.hpp"
 #include "checkpoints.hpp"
+#include "place.hpp"
 #include "claude.hpp"
 #include "composer.hpp"
 #include "run_prompt.hpp"
@@ -1091,6 +1092,23 @@ private:
     NavPlace nav_place() const;
     void track_navigation();
     void navigate_history(int direction);
+    void go_to_place(const NavPlace& place);
+    // Where each workspace was left (app_place.cpp), with its own steps back and forward.
+    struct LeftPlace {
+        WorkspacePlace place;
+        std::vector<NavPlace> history;
+        std::size_t cursor = 0;
+    };
+    std::map<std::string, LeftPlace> places_;
+    struct PlaceSettling {
+        WorkspacePlace place;
+        bool chat = false, code = false;    // still to be scrolled back, once on screen
+        int frames = 0;
+        std::chrono::steady_clock::time_point since{};
+    } place_settling_;
+    void remember_place();
+    void restore_place();
+    void settle_place();
     // A finished turn's Work activity and Crew log: toggles on one row, one drawer open at a time.
     struct TurnDrawer {
         Rid row = R_INVALID_ID;

@@ -60,6 +60,7 @@ add_library(stellar_ide_core
     src/core/markdown_lines.cpp
     src/core/code_outline.cpp
     src/core/review.cpp
+    src/core/place.cpp
     src/core/missions.cpp
     src/core/notifications.cpp
     src/core/pricing.cpp
@@ -111,6 +112,7 @@ add_library(stellar_ide_ui
     src/ui/empty_signs.cpp
     src/ui/nav_icons.cpp
     src/ui/app_code.cpp
+    src/ui/app_place.cpp
     src/ui/app_review.cpp
     src/ui/app_watch.cpp
     src/ui/app_origin.cpp
