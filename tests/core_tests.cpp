@@ -1,5 +1,6 @@
 #include "file_tree.hpp"
 #include "folders.hpp"
+#include "code_outline.hpp"
 #include "markdown_lines.hpp"
 #include "handoff.hpp"
 #include "chatter.hpp"
@@ -1686,6 +1687,16 @@ void folder_tests() {
     std::filesystem::remove_all(root);
 }
 
+void code_outline_tests() {
+    const auto methods = [](const std::vector<std::string>& lines) { return stellar::method_lines(lines); };
+    using Lines = std::vector<int>;
+    expect(methods({"namespace a {", "class B {", "    int size() const {", "        for (int i = 0; i < 3; ++i) {", "        }", "    }", "};",
+        "void B::run(const std::string& name,", "            int times) {", "    each([&] {", "    });", "}", "int main()", "{", "}"}) == Lines{2, 8, 13}, "C++ methods were not found, or a loop was taken for one");
+    expect(methods({"class A:", "    def one(self):", "        pass", "    async def two(self):", "        pass", "if x:", "    y()"}) == Lines{1, 3}, "Python methods were not found");
+    expect(methods({"export function a(b) {", "}", "const c = async (d) => {", "}", "  render() {", "  }", "items.forEach((x) => {", "});", "const o = make({", "});", "if (a) {", "}"}) == Lines{0, 2, 4}, "JavaScript methods were not found");
+    expect(methods({"func (s *Server) Run(ctx context.Context) error {", "}", "pub fn read(path: &str) -> Vec<u8> {", "}", "impl Foo {", "}", "@media (min-width: 3px) {", "}", ".a:not(.b) {", "}", "// void old() {"}) == Lines{0, 2}, "Go or Rust were missed, or a style sheet was taken for code");
+}
+
 void markdown_line_tests() {
     const std::string source = "# Slide 3\n\n**DO:** read [the pairs](docs/pairs-list.md) aloud.\n\n**NEXT:** when you finish.\n\n## Slide 4\n\n"
         "- [ ] click **Loose order**\n- two\n\n```cpp src/a.cpp\nint read = 1;\n```\n\n**NEXT:** when you finish.\n\n> A quote that\n> goes on\n";
@@ -1749,6 +1760,7 @@ int main() {
         recall_tests();
         profile_tests();
         markdown_line_tests();
+        code_outline_tests();
         folder_tests();
         handoff_tests();
         session_tests();

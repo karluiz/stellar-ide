@@ -483,7 +483,7 @@ bool App::create() {
     session_.load();
     load_profile();
     static const char* actions[] = {
-        "run.send", "composer.submit", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.gather", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.new.outside", "code.origin.chat", "code.origin.change", "code.attach", "code.selection.mention", "code.selection.explain", "code.selection.fix", "code.selection.find", "code.selection.copy", "selection.copy", "selection.quote", "selection.new", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
+        "run.send", "composer.submit", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.gather", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.new.outside", "code.origin.chat", "code.origin.change", "code.attach", "code.browser", "code.fold.menu", "code.selection.mention", "code.selection.explain", "code.selection.fix", "code.selection.find", "code.selection.copy", "selection.copy", "selection.quote", "selection.new", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
         "wiki.new", "wiki.open", "wiki.save", "proposal.open", "proposal.accept",
         "proposal.discard", "checkpoint.review", "checkpoint.history_changed", "checkpoint.open", "checkpoint.restore", "review.mode.split", "review.mode.unified", "review.previous", "review.next", "review.comment", "review.undo", "review.keep", "review.keep.all", "review.redo",
         "verification.fix", "watch.open", "watch.close", "watch.live", "watch.play", "watch.review", "watch.continue", "watch.back",
@@ -7521,6 +7521,7 @@ void App::pump() {
     refresh_fit_rows();
     refresh_columns();
     note_typing_focus();
+    refresh_code_tools();
     // Endurance lays two places out along the long side of the room: beside each other in a wide
     // window, one above the other in a tall one (with a margin, so a square-ish room does not flip back and forth).
     {
@@ -9678,10 +9679,11 @@ void App::open_code_file(const std::filesystem::path& path, int line) {
         Rlabel_set_text(id("code.path"), std::filesystem::relative(candidate, root).c_str());
         // Markdown and SVG open on their preview, unless a line was asked for.
         code_kind_ = code_kind_of(candidate);
-        code_preview_ = code_kind_ != CodeKind::Text && line <= 0;
+        // HTML runs: it opens as code until Preview is asked for, and then that choice stays.
+        code_preview_ = line <= 0 && (code_kind_ == CodeKind::Html ? html_preview_ : code_kind_ != CodeKind::Text);
         show_code_editor(true);
         set_active_view(id("center.tabs"), 1);
-        Rwidget_focus(id(code_preview_ ? "code.preview.scroll" : "code.editor"));
+        Rwidget_focus(code_preview_ && code_kind_ == CodeKind::Html ? web_view_ : id(code_preview_ ? "code.preview.scroll" : "code.editor"));
         if (line > 0) {
             Rtext_editor_set_cursor(id("code.editor"), line - 1, 0);
             Rtext_editor_scroll_to_line(id("code.editor"), line - 1);
@@ -11198,6 +11200,17 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "code.origin.chat") app.code_origin_action(true);
     else if (name == "code.origin.change") app.code_origin_action(false);
     else if (name == "code.attach") app.attach_open_file();
+    else if (name == "code.browser") {
+        if (app.current_code_modified_ && !app.save_code_file(true)) return;
+        if (!Ropen_url(App::file_url(app.current_code_path_).c_str())) app.set_status("No browser answered");
+    }
+    else if (name == "code.fold.menu") {
+        float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+        int line = 0;
+        Rwidget_get_rect(app.id("code.fold.box"), &x, &y, &w, &h);
+        Rtext_editor_get_cursor(app.id("code.editor"), &line, nullptr);
+        app.open_fold_menu(x + w - 240.0f, y + h + 4.0f, line);
+    }
     else if (name == "code.selection.mention") app.code_selection_action(App::CodeAction::Mention);
     else if (name == "code.selection.explain") app.code_selection_action(App::CodeAction::Explain);
     else if (name == "code.selection.fix") app.code_selection_action(App::CodeAction::Fix);
@@ -11879,6 +11892,7 @@ void App::setup_keyboard() {
 // does not: the editor is read-only for that one key.
 int App::editor_tab_key(Rid editor, const REvent* event, void* user) {
     auto& app = *static_cast<App*>(user);
+    if (editor == app.id("code.editor") && app.code_right_click(event)) return R_TRUE;
     const auto keep = [&] {
         if (app.editor_released_ != editor) return;
         app.editor_released_ = R_INVALID_ID;

@@ -337,7 +337,10 @@ Dot orbit_front(float share) {
 
 void App::setup_mark() {
     const char* names[] = {"mark-far", "mark-star", "mark-near"};
-    for (size_t i = 0; i < std::size(names); ++i) mark_layers_[i] = icon_texture(names[i]);
+    for (size_t i = 0; i < std::size(names); ++i) {
+        mark_layers_[i] = icon_texture(names[i]);
+        if (Rtexture_is_valid(mark_layers_[i])) Rtexture_set_filter(mark_layers_[i], R_FILTER_MIPMAP);   // as soft as the picture it was
+    }
     Rcustom_set_paint_callback(id("header.mark"), [](Rid widget, RPainter* painter, float width, float, void* user) {
         static_cast<App*>(user)->paint_mark(widget, painter, width);
     }, this);

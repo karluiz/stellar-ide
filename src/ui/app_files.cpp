@@ -4,6 +4,8 @@
 // answer their keys while the tree has the focus. Deleting moves to the desktop's Trash.
 #include "app.hpp"
 #include "markdown_lines.hpp"
+
+#include <raven_web.h>
 #include "file_tree.hpp"
 
 #include <algorithm>
@@ -646,6 +648,7 @@ App::CodeKind App::code_kind_of(const std::filesystem::path& path) {
     const auto extension = lower(path.extension().string());
     if (extension == ".md" || extension == ".markdown" || extension == ".mdx") return CodeKind::Markdown;
     if (extension == ".svg") return CodeKind::Svg;
+    if (extension == ".html" || extension == ".htm" || extension == ".xhtml") return CodeKind::Html;
     if (image_extension(extension)) return CodeKind::Image;
     return CodeKind::Text;
 }
@@ -683,7 +686,7 @@ bool App::open_code_image(const std::filesystem::path& path) {
 // Shows the editor, the Markdown preview or the picture, as the open file and its mode ask.
 void App::apply_code_view() {
     const bool open = !current_code_path_.empty() && Rwidget_get_visibility(id("code.empty")) != R_VISIBLE;
-    const bool previewable = open && (code_kind_ == CodeKind::Markdown || code_kind_ == CodeKind::Svg);
+    const bool previewable = open && (code_kind_ == CodeKind::Markdown || code_kind_ == CodeKind::Svg || code_kind_ == CodeKind::Html);
     const bool preview = open && (code_kind_ == CodeKind::Image || (previewable && code_preview_));
     const bool picture = preview && (code_kind_ == CodeKind::Image || code_kind_ == CodeKind::Svg);
     if (preview && code_kind_ == CodeKind::Markdown) {
@@ -706,9 +709,14 @@ void App::apply_code_view() {
         code_image_texture_ = texture;
         code_image_stretch_ = -1;
     }
+    const bool web = preview && code_kind_ == CodeKind::Html;
+    Rwidget_set_visibility(id("code.web"), web ? R_VISIBLE : R_COLLAPSED);
+    if (web) show_web_preview();
+    else close_web_preview();
+    Rwidget_set_visibility(id("code.browser"), open && code_kind_ == CodeKind::Html ? R_VISIBLE : R_COLLAPSED);
     if (picture) Rimage_set_texture(id("code.image"), code_image_texture_);
     Rwidget_set_visibility(id("code.editor"), open && !preview ? R_VISIBLE : R_COLLAPSED);
-    Rwidget_set_visibility(id("code.preview.scroll"), preview && !picture ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("code.preview.scroll"), preview && !picture && !web ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("code.image"), picture ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("code.attach"), open ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("code.save"), open && code_kind_ != CodeKind::Image ? R_VISIBLE : R_COLLAPSED);
@@ -740,10 +748,17 @@ void App::fit_markdown_preview() {
 }
 
 void App::set_code_preview(bool preview) {
-    if (code_kind_ != CodeKind::Markdown && code_kind_ != CodeKind::Svg) return;
+    if (code_kind_ != CodeKind::Markdown && code_kind_ != CodeKind::Svg && code_kind_ != CodeKind::Html) return;
+    if (code_kind_ == CodeKind::Html && preview) {
+        if (!Rweb_is_available()) return set_status("The HTML preview needs a Chromium browser installed: Chromium, Chrome, Edge or Brave");
+        // The browser reads the file, with what stands beside it: what is in the editor goes there first.
+        if (current_code_modified_ && !save_code_file(true)) return;
+    }
+    if (code_kind_ == CodeKind::Html) html_preview_ = preview;
     code_preview_ = preview;
     apply_code_view();
-    Rwidget_focus(id(preview ? (code_kind_ == CodeKind::Svg ? "code.image" : "code.preview.scroll") : "code.editor"));
+    const auto page = code_kind_ == CodeKind::Svg ? id("code.image") : code_kind_ == CodeKind::Html ? web_view_ : id("code.preview.scroll");
+    Rwidget_focus(preview ? page : id("code.editor"));
 }
 
 // A picture smaller than the room keeps its own size (never blown up blurry); a larger one fits.
@@ -940,6 +955,8 @@ void App::sync_composer_draft() {
 
 // ---- The bar over selected code: Mention, Explain and Fix take it to the chat by file and lines;
 // Find looks for it in the workspace.
+
+std::string App::file_url(const std::filesystem::path& path) { return "file://" + url_path(path.string()); }
 
 // Words for the chat go after what is already written there, as words of their own.
 void App::add_to_composer(std::string words) {

@@ -435,6 +435,7 @@
                                         <Image Source="icons/width-wide.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                     </Overlay>
                                 </HBox></Border>
+                                <Button Name="code.browser" Text="Open in browser" OnClicked="code.browser" Class="quiet" Visibility="Collapsed" Slot.VAlign="Center" Slot.Padding="0,0,8,0" Tooltip="Open this page in your own browser"/>
                                 <Button Name="code.attach" Text="Attach" AccessibleName="Attach this file to the chat" OnClicked="code.attach" Class="quiet" Visibility="Collapsed" Slot.VAlign="Center" Slot.Padding="0,0,8,0" Tooltip="Attach this file to the chat"/>
                                 <Button Name="code.save" Text="Save file" Style="Primary" OnClicked="code.save" Enabled="false" Visibility="Collapsed" Slot.VAlign="Center" Tooltip="Save this file (Ctrl+S)"/>
                             </HBox>
@@ -470,6 +471,8 @@
                             <ScrollBox Name="code.preview.scroll" Slot.Fill="1" Slot.Padding="16,0,16,16" KeyboardScroll="true" Visibility="Collapsed" AccessibleName="Markdown preview">
                                 <Label Name="code.preview" Markdown="true" Wrap="true" Slot.HAlign="Fill" Slot.Padding="24,8,24,32"/>
                             </ScrollBox>
+                            <!-- HTML as a page: the web view is made when it is asked for (App::show_web_preview). -->
+                            <Border Name="code.web" Slot.Fill="1" Slot.Padding="16,0,16,16" Padding="0" BorderWidth="1" CornerRadius="10" Visibility="Collapsed" AccessibleName="HTML preview"/>
                             <Image Name="code.image" Slot.Fill="1" Slot.Padding="24,8,24,24" Stretch="Fit" Visibility="Collapsed" AccessibleName="Image"/>
                         </HBox>
                     </VBox>
@@ -2139,6 +2142,13 @@
     </Border>
     <!-- Over code selected in Files (App::refresh_code_selection_bar): what the crew can do with it, then
          Find and Copy. It stands on the selection and follows its scrolling. -->
+    <!-- Over the code, at its top right: what can be folded (App::refresh_code_tools). Right-click has the same menu. -->
+    <Border Name="code.fold.box" Class="activity" Padding="2" BorderWidth="1" CornerRadius="8" Visibility="Collapsed" Slot.HAlign="Left" Slot.VAlign="Top">
+        <Overlay Width="28" Height="28">
+            <Button Name="code.fold.menu" Text="" Width="28" Height="28" Style="Flat" OnClicked="code.fold.menu" Tooltip="Fold and unfold the code" AccessibleName="Fold and unfold the code"/>
+            <Image Source="icons/fold-all.png" Width="15" Height="15" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+        </Overlay>
+    </Border>
     <Border Name="code.selection.bar" Class="activity" Padding="4" BorderWidth="1" CornerRadius="10" Shadow="18,0,6" Visibility="Collapsed" Appear="Fade" Slot.HAlign="Left" Slot.VAlign="Top" AccessibleName="Selected code">
         <HBox Spacing="2">
             <Button Name="code.selection.mention" Style="Flat" Height="28" Metric.PaddingX="10" OnClicked="code.selection.mention" Tooltip="Mention these lines in the chat (Ctrl+L)" AccessibleName="Mention these lines in the chat">

@@ -143,7 +143,7 @@ public:
     std::map<std::string, std::string> composer_drafts_;
     std::map<Rid, size_t> mention_text_length_;
     // The Files view shows text, Markdown and SVG (with Edit | Preview) or a picture (app_files.cpp).
-    enum class CodeKind { Text, Markdown, Svg, Image };
+    enum class CodeKind { Text, Markdown, Svg, Image, Html };
     static CodeKind code_kind_of(const std::filesystem::path& path);
     bool open_code_image(const std::filesystem::path& path);
     void apply_code_view();
@@ -390,6 +390,25 @@ private:
     };
     std::vector<FileTreeNode> file_tree_nodes_;
     Rid file_menu_ = R_INVALID_ID;
+    // Folding in the code editor, and HTML shown as a page (app_code.cpp).
+    Rid fold_menu_ = R_INVALID_ID;
+    int fold_menu_line_ = 0;
+    std::filesystem::path fold_seen_path_;
+    int fold_seen_lines_ = -1;
+    bool fold_possible_ = false;
+    std::vector<int> foldable_methods() const;
+    void open_fold_menu(float x, float y, int line);
+    void fold_action(int action);
+    bool code_right_click(const REvent* event);
+    void refresh_code_tools();
+    Rid web_view_ = R_INVALID_ID;
+    std::filesystem::path web_path_;
+    std::filesystem::file_time_type web_written_{};
+    std::chrono::steady_clock::time_point web_link_at_{};
+    bool html_preview_ = false;      // Preview was the last choice for an HTML file
+    void show_web_preview();
+    static std::string file_url(const std::filesystem::path& path);
+    void close_web_preview();
     std::map<std::string, Rid> folder_icons_;   // known folders in their colour (file_type_icon)
     std::filesystem::path file_menu_target_;
     bool file_menu_directory_ = false;

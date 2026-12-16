@@ -10,7 +10,8 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(RAVEN_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(RAVEN_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(RAVEN_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
-set(RAVEN_BUILD_WEB OFF CACHE BOOL "" FORCE)
+# (the HTML preview in Files: it drives the Chromium-based browser that is installed)
+set(RAVEN_BUILD_WEB ON CACHE BOOL "" FORCE)
 add_subdirectory(third_party/Raven EXCLUDE_FROM_ALL)
 set(YAML_CPP_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(YAML_CPP_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
@@ -57,6 +58,7 @@ add_library(stellar_ide_core
     src/core/handoff.cpp
     src/core/knowledge.cpp
     src/core/markdown_lines.cpp
+    src/core/code_outline.cpp
     src/core/missions.cpp
     src/core/notifications.cpp
     src/core/pricing.cpp
@@ -107,6 +109,7 @@ add_library(stellar_ide_ui
     src/ui/theme_gallery.cpp
     src/ui/empty_signs.cpp
     src/ui/nav_icons.cpp
+    src/ui/app_code.cpp
     src/ui/app_review.cpp
     src/ui/app_watch.cpp
     src/ui/app_origin.cpp
@@ -120,7 +123,7 @@ add_dependencies(stellar_ide_ui stellar_ide_planet_shader)
 target_compile_definitions(stellar_ide_ui PRIVATE STELLAR_IDE_BUILD_PLANET_SHADER="${STELLAR_IDE_PLANET_SHADER}"
     STELLAR_IDE_BUILD_LIGHT_SHADER="${STELLAR_IDE_LIGHT_SHADER}")
 target_include_directories(stellar_ide_ui PUBLIC src/ui)
-target_link_libraries(stellar_ide_ui PUBLIC stellar_ide_core raven::raven SDL2::SDL2)
+target_link_libraries(stellar_ide_ui PUBLIC stellar_ide_core raven::raven raven::web SDL2::SDL2)
 if(APPLE)
     target_link_libraries(stellar_ide_ui PUBLIC "-framework AppKit" "-framework Carbon" "-framework CoreGraphics")
 endif()
