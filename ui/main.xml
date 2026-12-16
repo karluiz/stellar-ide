@@ -441,14 +441,24 @@
                         </Border>
                         <HBox Slot.Fill="1">
                             <VBox Name="files.column" Width="250" Slot.Padding="16,0,0,16" Spacing="4">
-                                <Label Text="Workspace files" Class="section"/>
+                                <HBox Height="28" Spacing="2">
+                                    <Label Text="Workspace files" Class="section" Slot.Fill="1" Slot.VAlign="Center"/>
+                                    <Overlay Width="28" Height="28" Slot.VAlign="Center">
+                                        <Button Name="files.search" Text="" Width="28" Height="28" Style="Flat" OnClicked="palette.search" Tooltip="Search text in every file (Ctrl+Shift+F)" AccessibleName="Search text in every file"/>
+                                        <Image Source="icons/search.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                    </Overlay>
+                                    <Overlay Width="28" Height="28" Slot.VAlign="Center">
+                                        <Button Name="files.fold" Text="" Width="28" Height="28" Style="Flat" OnClicked="files.fold" Tooltip="Fold all folders" AccessibleName="Fold all folders"/>
+                                        <Image Name="files.fold.icon" Source="icons/fold-all.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                    </Overlay>
+                                </HBox>
                                 <TreeView Name="workspace.files" Class="file-tree" Slot.Fill="1" AccessibleName="Workspace files"/>
                             </VBox>
                             <VBox Name="code.empty" Slot.Fill="1" Slot.Padding="24,0,24,16" Spacing="4">
                                 <Spacer Slot.Fill="0.38"/>
                                 <Custom Name="sign.files" Class="empty-sign" Width="500" Height="264" Appear="Fade" AppearDelay="0.05" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.Padding="0,0,0,14"/>
                                 <Label Class="title display" Text="No file open" TextSize="22" Slot.HAlign="Center"/>
-                                <Label Name="code.empty.hint" Text="Pick a file from the tree, or press Ctrl+Shift+O to find one by name." Class="muted" TextSize="14" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
+                                <Label Name="code.empty.hint" Text="Pick a file from the tree, or press Ctrl+Shift+O to find one by name, Ctrl+Shift+F by what it says." Class="muted" TextSize="14" Wrap="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
                                 <Spacer Slot.Fill="0.62"/>
                             </VBox>
                             <TextEditor Name="code.editor" Slot.Fill="1" Slot.Padding="16,0,16,16" LineNumbers="true" Wrap="true" Visibility="Collapsed"/>

@@ -357,6 +357,19 @@ void App::pump_file_actions() {
     run();
 }
 
+void App::fold_files() { file_action(kCollapse, workspace_.root(), true); }
+
+// The button that folds is there to press only while something is open.
+void App::refresh_files_tools() {
+    if (active_view(id("center.tabs")) != 1) return;
+    const bool open = std::any_of(file_tree_nodes_.begin(), file_tree_nodes_.end(), [](const auto& node) {
+        return node.directory && node.loaded && Rtree_item_is_valid(node.item) && Rtree_item_is_expanded(node.item);
+    });
+    if ((Rwidget_is_enabled(id("files.fold")) != R_FALSE) == open) return;
+    Rwidget_set_enabled(id("files.fold"), open);
+    Rwidget_set_opacity(id("files.fold.icon"), open ? 1.0f : 0.35f);
+}
+
 void App::file_action(int action, const std::filesystem::path& target, bool directory) {
     const auto root = workspace_.root();
     const auto relative = target == root ? std::string(".") : std::filesystem::relative(target, root).generic_string();
@@ -498,7 +511,6 @@ void App::file_action(int action, const std::filesystem::path& target, bool dire
             for (const auto& node : file_tree_nodes_) {
                 if (node.directory && Rtree_item_is_valid(node.item)) Rtree_item_set_expanded(node.item, R_FALSE);
             }
-            rebuild_file_tree();
             return;
         default:
             return;

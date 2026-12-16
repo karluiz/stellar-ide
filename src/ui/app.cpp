@@ -490,7 +490,7 @@ bool App::create() {
         "verification.open", "verification.open_diagnostic", "verification.rerun", "verification.watch",
         "graph.fit", "graph.toggle", "file.save", "wiki.view", "wiki.preview", "harness.changed", "run.mode.changed", "model.changed", "lead.agent.open", "agent.docs.toggle", "effort.changed", "context.clear", "context.compact", "composer.focus", "composer.image.paste",
         "agent.blank", "agent.skills.open", "catalog.search", "skills.filter.catalog", "skills.filter.workspace", "skills.filter.attached", "catalog.agent.add", "catalog.skill.install", "catalog.skill.attach",
-        "palette.commands", "palette.files", "palette.search", "palette.changed", "palette.open", "palette.close",
+        "files.fold", "palette.commands", "palette.files", "palette.search", "palette.changed", "palette.open", "palette.close",
         "captain.open", "captain.hail.yes", "captain.hail.no", "captain.hail.dismiss", "captain.set",
         "recall.open", "recall.close", "recall.changed", "recall.use", "recall.pin", "recall.erase",
         "knowledge.search", "knowledge.search.clear", "knowledge.open", "knowledge.open_tab", "navigation.search", "code.save", "code.mode.edit", "code.mode.preview", "code.width.centered", "code.width.wide", "agent.mode.card", "agent.mode.source", "sidebar.left", "sidebar.right",
@@ -7454,6 +7454,7 @@ void App::advance_scenes() {
 void App::pump() {
     sync_endurance_label_scale();
     advance_flight_plan();
+    refresh_files_tools();
     platform::run_deferred_accessibility_actions();
     pump_remote();
     // Resizing the window can fold or unfold the tab strip.
@@ -9575,7 +9576,7 @@ void App::show_code_editor(bool open) {
     if (open) return;
     Rlabel_set_text(id("code.title"), "Files");
     Rlabel_set_text(id("code.empty.hint"),
-        ("Pick a file from the tree, or press " + shortcut_label("palette.files") + " to find one by name.").c_str());
+        ("Pick a file from the tree, or press " + shortcut_label("palette.files") + " to find one by name, " + shortcut_label("palette.search") + " by what it says.").c_str());
 }
 
 // The combination an action answers to now, written the way this platform writes shortcuts.
@@ -11228,6 +11229,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "context.compact") app.compact_context();
     else if (name == "palette.commands") app.open_palette(App::PaletteMode::Commands);
     else if (name == "palette.files") app.open_palette(App::PaletteMode::Files);
+    else if (name == "files.fold") app.fold_files();
     else if (name == "palette.search") app.open_palette(App::PaletteMode::Content);
     else if (name == "palette.changed") app.palette_changed();
     else if (name == "palette.open") app.open_palette_result();

@@ -121,6 +121,8 @@ public:
     static void file_tree_context(Rid tree, Rid item, float x, float y, void* user);
     static int file_tree_key(Rid tree, const REvent* event, void* user);
     void open_file_menu(const std::filesystem::path& target, bool directory, bool root, float x, float y);
+    void fold_files();
+    void refresh_files_tools();
     void file_action(int action, const std::filesystem::path& target, bool directory);
     void pump_file_actions();
     void follow_moved_file(const std::filesystem::path& from, const std::filesystem::path& to);
