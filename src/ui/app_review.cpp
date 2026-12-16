@@ -296,6 +296,7 @@ void App::keep_review_change() {
         const auto open = std::find_if(keys.begin(), keys.end(), [&](const auto& key) { return !has(kept, key); });
         if (open != keys.end()) return show_review_file(path, static_cast<int>(open - keys.begin()));
     }
+    celebrate_review();
     set_status(checkpoint->comments.empty() ? "Every change is reviewed" : "Every change is reviewed · your comments are waiting to be sent");
 }
 

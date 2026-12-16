@@ -27,7 +27,15 @@ add_custom_command(
             "${CMAKE_CURRENT_SOURCE_DIR}/ui/shaders/planet.frag" -o "${STELLAR_IDE_PLANET_SHADER}"
     DEPENDS ui/shaders/planet.frag third_party/Raven/include/raven/shaders/raven_effect.glsl
 )
-add_custom_target(stellar_ide_planet_shader DEPENDS "${STELLAR_IDE_PLANET_SHADER}")
+set(STELLAR_IDE_LIGHT_SHADER "${CMAKE_CURRENT_BINARY_DIR}/shaders/light.spv")
+add_custom_command(
+    OUTPUT "${STELLAR_IDE_LIGHT_SHADER}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/shaders"
+    COMMAND "${GLSLANG_VALIDATOR}" -V -I"${CMAKE_CURRENT_SOURCE_DIR}/third_party/Raven/include/raven/shaders"
+            "${CMAKE_CURRENT_SOURCE_DIR}/ui/shaders/light.frag" -o "${STELLAR_IDE_LIGHT_SHADER}"
+    DEPENDS ui/shaders/light.frag third_party/Raven/include/raven/shaders/raven_effect.glsl
+)
+add_custom_target(stellar_ide_planet_shader DEPENDS "${STELLAR_IDE_PLANET_SHADER}" "${STELLAR_IDE_LIGHT_SHADER}")
 
 # The core: workspace, agents and their runs, threads, missions, Compare, Endurance, knowledge and
 # the Tesseract document. It never includes a toolkit, so a headless server and the tests build on
@@ -87,6 +95,7 @@ endif()
 
 # The desktop UI: Raven widgets, canvases, the opening, platform glue and the UI watchdog.
 add_library(stellar_ide_ui
+    src/ui/living_light.cpp
     src/ui/memory.cpp
     src/ui/opening_audio.cpp
     src/ui/cue_audio.cpp
@@ -106,7 +115,8 @@ add_library(stellar_ide_ui
     src/ui/watchdog.cpp
 )
 add_dependencies(stellar_ide_ui stellar_ide_planet_shader)
-target_compile_definitions(stellar_ide_ui PRIVATE STELLAR_IDE_BUILD_PLANET_SHADER="${STELLAR_IDE_PLANET_SHADER}")
+target_compile_definitions(stellar_ide_ui PRIVATE STELLAR_IDE_BUILD_PLANET_SHADER="${STELLAR_IDE_PLANET_SHADER}"
+    STELLAR_IDE_BUILD_LIGHT_SHADER="${STELLAR_IDE_LIGHT_SHADER}")
 target_include_directories(stellar_ide_ui PUBLIC src/ui)
 target_link_libraries(stellar_ide_ui PUBLIC stellar_ide_core raven::raven SDL2::SDL2)
 if(APPLE)
@@ -144,7 +154,7 @@ install(CODE [[
     endif()
 ]])
 install(DIRECTORY ui/ DESTINATION ${CMAKE_INSTALL_DATADIR}/stellar-ide/ui)
-install(FILES "${STELLAR_IDE_PLANET_SHADER}" DESTINATION ${CMAKE_INSTALL_DATADIR}/stellar-ide/ui/shaders)
+install(FILES "${STELLAR_IDE_PLANET_SHADER}" "${STELLAR_IDE_LIGHT_SHADER}" DESTINATION ${CMAKE_INSTALL_DATADIR}/stellar-ide/ui/shaders)
 install(FILES assets/stellar-ide.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/128x128/apps)
 install(DIRECTORY assets/icons/ DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor)
 install(FILES packaging/stellar-ide.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)

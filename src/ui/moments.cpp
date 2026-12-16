@@ -1,10 +1,11 @@
 // A run's moments, each played once and drawn over the composer (composer.moment): launch, a
-// light running once round its outline; landing, the outline lit in the accent and a ring leaving
-// the strip's sign; failure, the outline lit in Danger, slowly, without moving. And while an answer
+// light running once round its outline; landing, the outline lit in the accent and a check
+// drawing itself where Stop was; failure, the outline lit in Danger, slowly, without moving. And while an answer
 // streams, a comet caret after its last character (transcript.caret). Each
 // moment its own length, and reduced motion (the system's, or Settings') shows none of them; between moments
 // nothing is drawn and no frame is asked for.
 #include "app.hpp"
+#include "living_light.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -64,17 +65,19 @@ void stroke_outline(RPainter* painter, float x, float y, float w, float h, float
 void App::play_moment(Moment moment) {
     if (Raccessibility_get_reduce_motion()) return;
     moment_ = moment;
+    Rwidget_set_opacity(id("run.send.icon"), 1.0f);
     moment_start_ = std::chrono::steady_clock::now();
     Rwidget_invalidate(id("composer.moment"));
 }
 
 void App::paint_moment(Rid widget, RPainter* painter, float width, float height) {
     if (moment_ == Moment::None) return;
-    // Launch 0.9 s, landing 1 s, failure 1.6 s; eased out, and each frame asks for the next until it ends.
-    const float length = moment_ == Moment::Launch ? 0.9f : moment_ == Moment::Landing ? 1.0f : 1.6f;
+    // Launch 0.9 s, landing 1.7 s, failure 1.6 s; eased out, and each frame asks for the next until it ends.
+    const float length = moment_ == Moment::Launch ? 0.9f : moment_ == Moment::Landing ? 1.7f : 1.6f;
     const float t = std::chrono::duration<float>(std::chrono::steady_clock::now() - moment_start_).count() / length;
     if (t >= 1.0f || Raccessibility_get_reduce_motion()) {
         moment_ = Moment::None;
+        Rwidget_set_opacity(id("run.send.icon"), 1.0f);
         return;
     }
     const float progress = moment_ == Moment::Launch ? t : 1.0f - std::pow(1.0f - t, 2.2f);
@@ -94,13 +97,14 @@ void App::paint_moment(Rid widget, RPainter* painter, float width, float height)
         case Moment::Landing: {
             const float fade = 1.0f - progress;
             stroke_outline(painter, x, y, w, h, r, 0.0f, 1.0f, 1.6f, accent, fade * 0.9f, fade * 0.9f);
-            // the ring leaves the strip's sign, at the composer's top-left
-            const float ring = 6.0f + progress * 34.0f;
-            const int steps = 48;
-            for (int i = 0; i < steps; ++i) {
-                const float a0 = 2.0f * kPi * i / steps, a1 = 2.0f * kPi * (i + 1) / steps;
-                Rdraw_line(painter, 22.0f + ring * std::cos(a0), 22.0f + ring * std::sin(a0), 22.0f + ring * std::cos(a1),
-                           22.0f + ring * std::sin(a1), 1.6f, accent[0], accent[1], accent[2], accent[3] * fade * 0.8f);
+            // where Stop was, a check draws itself, stays a moment and gives the place back to Send
+            float sx = 0, sy = 0, sw = 0, sh = 0, ox = 0, oy = 0;
+            Rwidget_get_rect(id("run.send"), &sx, &sy, &sw, &sh);
+            Rwidget_get_rect(widget, &ox, &oy, nullptr, nullptr);
+            if (sw > 1.0f) {
+                const float draw = std::clamp((t - 0.06f) / 0.30f, 0.0f, 1.0f), leave = std::clamp((t - 0.80f) / 0.20f, 0.0f, 1.0f);
+                paint_check(painter, sx - ox + sw * 0.5f, sy - oy + sh * 0.5f, 22.0f, 1.0f - std::pow(1.0f - draw, 3.0f), accent, 1.0f - leave);
+                Rwidget_set_opacity(id("run.send.icon"), leave);
             }
             break;
         }

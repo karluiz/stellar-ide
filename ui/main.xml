@@ -238,6 +238,10 @@
                         <HBox Slot.Fill="1">
                         <UniformGrid Name="encore.grid" Slot.Fill="1" Spacing="8">
                             <Border Name="chat.frame" Padding="0" CornerRadius="14" Slot.Column="0" Slot.Row="0">
+                                <Overlay>
+                                <!-- The light behind the chat says how its run stands (src/ui/living_light.cpp): the
+                                     accent while it works, the warning colour while something waits for you, none at rest. -->
+                                <Custom Name="chat.light" HitTestable="false" AccessibleHidden="true"/>
                                 <VBox Name="chat.pane">
                                     <Border Name="encore.header.band" Padding="0" BorderWidth="0" Visibility="Collapsed">
                                         <!-- The tab painter (App::paint_encore_glue) lies under the header. -->
@@ -370,6 +374,7 @@
                                         </Overlay>
                                     </HBox>
                                 </VBox>
+                                </Overlay>
                             </Border>
                         </UniformGrid>
                         <!-- Watch (src/ui/app_watch.cpp): the code of a run beside its chat, live, then step by step. -->
@@ -452,7 +457,11 @@
                                         <Image Name="files.fold.icon" Source="icons/fold-all.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                     </Overlay>
                                 </HBox>
-                                <TreeView Name="workspace.files" Class="file-tree" Slot.Fill="1" AccessibleName="Workspace files"/>
+                                <Overlay Slot.Fill="1">
+                                    <TreeView Name="workspace.files" Class="file-tree" AccessibleName="Workspace files"/>
+                                    <!-- The file an agent has in its hands (App::paint_file_hands). -->
+                                    <Custom Name="files.hands" HitTestable="false" AccessibleHidden="true"/>
+                                </Overlay>
                             </VBox>
                             <VBox Name="code.empty" Slot.Fill="1" Slot.Padding="24,0,24,16" Spacing="4">
                                 <Spacer Slot.Fill="0.38"/>
@@ -1510,6 +1519,16 @@
                                             <Border Name="review.message" Class="section-header" Padding="24" BorderWidth="1" CornerRadius="12" Visibility="Collapsed">
                                                 <Label Name="review.message.text" Class="muted" TextSize="14" Wrap="true" TextAlign="Center" MaxWidth="420" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                             </Border>
+                                            <!-- The last change is kept: said once, over the diff, and gone by itself (App::celebrate_review). -->
+                                            <Border Name="review.done" Class="activity" Padding="18,14,22,14" BorderWidth="1" CornerRadius="14" Shadow="28,0,10" Visibility="Collapsed" Appear="FlyUp" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center">
+                                                <HBox Spacing="14">
+                                                    <Custom Name="review.done.check" Width="30" Height="30" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                                    <VBox Spacing="2" Slot.VAlign="Center">
+                                                        <Label Text="Every change is reviewed" TextSize="16"/>
+                                                        <Label Name="review.done.detail" Class="muted" TextSize="12"/>
+                                                    </VBox>
+                                                </HBox>
+                                            </Border>
                                             <!-- The change under the pointer, or the current one: what to do with it (App::refresh_review_bar). -->
                                             <Border Name="review.change" Class="activity" Padding="3" BorderWidth="1" CornerRadius="9" Shadow="14,0,4" Visibility="Collapsed" Slot.HAlign="Left" Slot.VAlign="Top" AccessibleName="This change">
                                                 <HBox Spacing="2">
@@ -2109,6 +2128,8 @@
             Slot.HAlign="Left" Slot.VAlign="Bottom" Slot.Padding="12,0,12,92" Visibility="Collapsed" Appear="FlyUp" AccessibleName="Agent for this chat">
         <VBox Name="agent.picker.rows" Spacing="2"/>
     </Border>
+    <!-- The lines an agent just wrote in the open file, warm and cooling down (App::paint_warm_lines). -->
+    <Custom Name="code.glow" HitTestable="false" AccessibleHidden="true"/>
     <!-- Beside a marked line in Files: the request that line answers (App::refresh_code_origins). -->
     <Border Name="code.origin" Class="activity" Width="360" Padding="14,12,14,10" BorderWidth="1" CornerRadius="12" Shadow="20,0,6" Visibility="Collapsed" Appear="Fade" Slot.HAlign="Left" Slot.VAlign="Top" AccessibleName="Where this line came from">
         <VBox Spacing="6">

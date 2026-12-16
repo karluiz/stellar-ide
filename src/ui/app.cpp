@@ -1,6 +1,7 @@
 #include "app.hpp"
 #include "empty_signs.hpp"
 #include "controls.hpp"
+#include "living_light.hpp"
 #include "folders.hpp"
 #include "app_icon.hpp"
 #include "platform.hpp"
@@ -597,6 +598,7 @@ bool App::create() {
     }, this);
     keycap_shortcut_reference();
     setup_review();
+    setup_light();
     setup_captain();
     setup_universe();
     setup_watch();
@@ -1062,6 +1064,7 @@ void App::set_run_state(const char* state) {
         // The chat's row says "landed" for a few seconds, then its age again.
         landed_thread_ = current_thread_id_;
         landed_until_ = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        if (!thread_messages_.empty() && !thread_messages_.back().user && asks_question(thread_messages_.back().text)) light_waits();
         Rtimer_create(5.2, R_FALSE, [](Rid, void* user) { static_cast<App*>(user)->threads_dirty_ = true; }, this);
     }
     else if (was_running && (next == "ERROR" || next == "STOPPED")) play_moment(Moment::Failure);
@@ -2570,7 +2573,7 @@ void App::refresh_threads() {
         Rwidget_set_hit_testable(title, R_FALSE);
         // A working chat carries a small moon in orbit (paint_row_orbit); one that just landed, a check.
         if (suffix == "running" || suffix == "landed") {
-            const auto sign = Rwidget_add_child(text, Rwidget_create(suffix == "running" ? R_WIDGET_CUSTOM : R_WIDGET_IMAGE));
+            const auto sign = Rwidget_add_child(text, Rwidget_create(R_WIDGET_CUSTOM));
             Rwidget_set_size(sign, 12.0f, 12.0f);
             Rwidget_set_hit_testable(sign, R_FALSE);
             Rwidget_set_accessible_hidden(sign, R_TRUE);
@@ -2580,10 +2583,15 @@ void App::refresh_threads() {
                     paint_row_orbit(widget, painter, width, height);
                 }, this);
             } else {
-                float accent[4];
-                Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ACCENT, &accent[0], &accent[1], &accent[2], &accent[3]);
-                if (const auto check = icon_texture("check"); Rtexture_is_valid(check)) Rimage_set_texture(sign, check);
-                Rimage_set_tint_color(sign, accent[0], accent[1], accent[2], accent[3]);
+                // It draws itself as the run lands.
+                Rcustom_set_paint_callback(sign, [](Rid widget, RPainter* painter, float width, float height, void* user) {
+                    float accent[4];
+                    Rwidget_get_color(widget, R_COLOR_ACCENT, &accent[0], &accent[1], &accent[2], &accent[3]);
+                    const auto landed = static_cast<App*>(user)->landed_until_ - std::chrono::seconds(5);
+                    const float t = Raccessibility_get_reduce_motion() ? 1.0f : std::chrono::duration<float>(std::chrono::steady_clock::now() - landed).count() / 0.55f;
+                    paint_check(painter, width * 0.5f, height * 0.5f, 16.0f, t, accent);
+                    if (t < 1.0f) Rwindow_request_redraw(Rwidget_get_window(widget));
+                }, this);
             }
         }
         const auto age = Rwidget_add_child(text, Rlabel_create(suffix.c_str()));
@@ -6746,7 +6754,7 @@ void App::start_run(bool queue) {
     std::vector<turns::Image> turn_images;
     for (const auto& image : attached) turn_images.push_back({image.path.string(), image.number});
     turns::prompt(thread_messages_, transcript_text_, displayed_prompt, turn_images, sent_at);
-    add_message("YOU", displayed_prompt, true, image_paths, image_numbers, thread_messages_.size() - 1);
+    fly_prompt(add_message("YOU", displayed_prompt, true, image_paths, image_numbers, thread_messages_.size() - 1));
     Rwindow_close_popups(window_);
     // A forked or compacted chat has a conversation but no agent session to resume: its first run is
     // given the conversation so far, so the fresh session starts where the chat left off.
@@ -7537,10 +7545,12 @@ void App::pump() {
     for (const auto& event : lead_events) {
         run_events_.push_back(event);
         record_run_step(event, active_checkpoint_id_, run_tools_);
+        follow_hands(event);
         handle_lead_event(event);
     }
     pump_detached_runs();
     pump_encore();
+    pump_light();
     auto wiki_events = wiki_process_->drain();
     for (const auto& event : wiki_events) handle_wiki_event(event);
     pump_endurance();
@@ -8065,6 +8075,7 @@ void App::finish_checkpoint(const std::string& status) {
         active_checks_.clear();
         last_finished_checkpoint_id_ = checkpoint.id;
         run_changed_files_ = checkpoint.changes.size();
+        if (status == "complete" && !checkpoint.changes.empty()) light_waits();
         run_turn_files_.clear();
         for (const auto& change : checkpoint.changes) {
             TurnFile file;
@@ -8917,7 +8928,10 @@ void App::pump_detached_runs() {
                 run->finished = true;
                 run->failed = event.is_error;
             }
-            if (!run->curating && run->root == workspace_.root()) record_run_step(event, run->checkpoint_id, run->tools);
+            if (!run->curating && run->root == workspace_.root()) {
+                record_run_step(event, run->checkpoint_id, run->tools);
+                follow_hands(event);
+            }
             events.push_back(std::move(event));
         }
         if (!run->finished && exited) run->finished = run->failed = true;

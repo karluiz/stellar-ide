@@ -3,6 +3,7 @@
 // foot goes to any step, and "Continue from here" puts the files back to it.
 #include "app.hpp"
 #include "controls.hpp"
+#include "living_light.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -31,18 +32,6 @@ std::string said(const CheckpointStep& step) {
 std::string clock(std::int64_t milliseconds) {
     const auto seconds = std::max<std::int64_t>(0, milliseconds / 1000);
     return std::to_string(seconds / 60) + ":" + (seconds % 60 < 10 ? "0" : "") + std::to_string(seconds % 60);
-}
-
-std::vector<std::pair<int, int>> new_lines(const std::string& before, const std::string& after) {
-    std::vector<std::pair<int, int>> lines;
-    const auto diff = Rdiff_view_create();
-    Rdiff_view_set_texts(diff, before.c_str(), after.c_str());
-    for (int i = 0; i < Rdiff_view_get_change_count(diff); ++i) {
-        int left = 0, left_count = 0, right = 0, right_count = 0;
-        if (Rdiff_view_get_change(diff, i, &left, &left_count, &right, &right_count)) lines.emplace_back(right, right_count);
-    }
-    Rwidget_destroy(diff);
-    return lines;
 }
 
 } // namespace
@@ -161,7 +150,7 @@ void App::show_watch_step(size_t step, const std::string& chosen) {
     if (message.empty()) {
         Rdiff_view_set_language(diff, Rlanguage_for_file(path.c_str()));
         Rdiff_view_set_texts(diff, before.value_or("").c_str(), now.value_or("").c_str());
-        if (step > 0) watch_fresh_ = new_lines(checkpoint_store_.text_at(watch_checkpoint_, step - 1, path).value_or(""), now.value_or(""));
+        if (step > 0) watch_fresh_ = changed_lines(checkpoint_store_.text_at(watch_checkpoint_, step - 1, path).value_or(""), now.value_or(""));
         if (!watch_fresh_.empty()) {
             const int line = std::max(1, watch_fresh_.front().first);
             for (int row = 0; row < Rdiff_view_get_row_count(diff); ++row) {

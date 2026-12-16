@@ -1452,6 +1452,36 @@ private:
     bool code_origins_dirty_ = true, tree_dots_dirty_ = true;
     std::chrono::steady_clock::time_point code_origins_due_{}, code_origin_at_{};
     // Watch (app_watch.cpp): the code of a run beside its chat, live and afterwards, step by step.
+    // Light that means something (src/ui/living_light.cpp).
+    void setup_light();
+    void pump_light();
+    void light_waits();
+    float light_level() const;
+    void fly_prompt(Rid body);
+    void follow_hands(const ClaudeEvent& event);
+    void open_file_written();
+    void celebrate_review();
+    void paint_chat_light(Rid widget, RPainter* painter, float width, float height);
+    void paint_file_hands(Rid widget, RPainter* painter, float width, float height);
+    void paint_warm_lines(Rid widget, RPainter* painter);
+    static constexpr int kReviewTabIndex = 4;
+    int light_role_ = 0, light_past_role_ = 0;   // the colour role that shines, and the one before it
+    float light_from_ = 0.0f;
+    std::chrono::steady_clock::time_point light_turned_{}, warm_at_{}, review_done_at_{};
+    bool light_waiting_ = false;
+    std::string light_thread_;
+    Rid light_shader_ = R_INVALID_ID;
+    // A light that starts at the left edge of a rectangle and dies to the right (ui/shaders/light.frag).
+    void paint_running_light(RPainter* painter, float x, float y, float width, float height, float radius, float reach, const float* colour, float strength);
+    Rid flying_prompt_ = R_INVALID_ID, review_done_timer_ = R_INVALID_ID;
+    struct Hand {
+        std::filesystem::path path;
+        std::string tool;
+        bool writes = false, held = false;
+        std::chrono::steady_clock::time_point taken{}, let_go{};
+    };
+    std::vector<Hand> hands_;                        // the files agents read or write now, and just did
+    std::vector<std::pair<int, int>> warm_lines_;    // lines an agent just wrote in the open file
     void setup_watch();
     void record_run_step(const ClaudeEvent& event, const std::string& checkpoint, std::map<std::string, std::pair<std::string, std::string>>& tools);
     bool watch_open() const;

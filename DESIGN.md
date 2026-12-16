@@ -650,10 +650,17 @@ Motion is Raven's own transitions, so the system's reduced-motion setting, or Se
 - **An answer arriving now** rises into place (FlyUp); a chat being opened fades in whole, so a long history does not ripple.
 - **The quote chip** pops onto the composer; **empty-state signs** fade in just after their page.
 - **The flight strip's sign** keeps its per-step rhythm (thinking blinks, reading scans, a command flutters), still when chatter is off or motion is reduced.
+- **Light is work** (`src/ui/living_light.cpp`, `ui/shaders/light.frag`). A light on the working screen stands for something an agent is doing or something that waits for you, and goes out when that ends; one that cannot name its step, file or decision does not belong. Words always say the same beside it. Nothing here is ring-shaped: no orbit of steps, no progress ring.
+  - **Behind the chat:** a soft halo around the composer, in the accent while the run works (it breathes on frames the run already draws), in Warning once it landed with changes to review or a question, none at rest. The gold one goes when you begin to write, open Review, start a run or leave the chat. 0.9 s to come and to go.
+  - **The prompt travels:** the message grows out of the composer, where it was written, into its place.
+  - **The agent's hands:** in the Files tree the file being read has a quiet outline and the one being written is lit from its left edge (its folder when that is folded); they fade 2.6 s after the tool lets go. The open file follows what an agent writes, at the same scroll and caret, and the new lines are warm and cool down in 3.2 s; unsaved words of yours are never replaced.
+  - **The check:** finished work is a check that draws itself: where Stop was as a run lands, then Send is back; beside "landed" in the sidebar; and over the diff when the last change is kept ("Every change is reviewed", with its files and lines, gone after 3 s, never in the way of a click).
+  - **No rings from banding:** wide faint light goes through the shader, whose grain is finer than one step of colour. `Rdraw_shadow` is for shadows of things, not for light this wide.
+  - **Reduce motion:** the halo and the marks in the tree stand in place, the checks are whole from the start, the prompt and the warm lines do not move.
 - **A run's moments** (`src/ui/moments.cpp`, drawn over the composer by `composer.moment`), each played once:
   - **Launch:** a light runs once round the composer's outline from its top-left, its tail fading (0.9 s).
   - **Streaming:** a short accent caret with a fading tail sits after the answer's last character while it streams (Raven's `Rlabel_get_text_end`), breathing gently.
-  - **Landing:** the outline lights in the accent and fades while a ring leaves the strip's sign (1 s); the turn's figures count up once (0.7 s); the chat's sidebar row says "landed" with an accent check for 5 s, then its age again.
+  - **Landing:** the outline lights in the accent and fades while a check draws itself where Stop was (1.7 s); the turn's figures count up once (0.7 s); the chat's sidebar row says "landed" with an accent check for 5 s, then its age again.
   - **Failure (or stop):** the outline lights in Danger and fades slowly, without moving (1.6 s).
   - **Working chats:** a sidebar row shows a small moon circling a dot beside "running".
 Nothing loops on an idle window: between these moments no frame is drawn; while a run works, only its caret and its row's moon move.
@@ -703,7 +710,7 @@ An agent's Definition tab opens on its card (Card | Source switch beside Docs). 
 
 ### Don't:
 - **Don't** reintroduce non-Interstellar themes or impose one planet's palette on another.
-- **Don't** wrap lead messages in full-width cards or add decorative shadows/glow to the composer, transcript, or ordinary panels.
+- **Don't** wrap lead messages in full-width cards or add decorative shadows/glow to the composer, transcript, or ordinary panels. Light that names what it stands for is not decoration (Motion, Light is work).
 - **Don't** restore global center/right tab bars, open the inspector without relevant content, or duplicate the live map inside it.
 - **Don't** introduce web breakpoints, mobile navigation, or browser-style controls into this native desktop surface.
 - **Don't** make the live map a freeform editing canvas or rely on its halo/color alone to communicate state.

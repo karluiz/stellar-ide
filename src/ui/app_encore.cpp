@@ -7,6 +7,7 @@
 // chosen chat's run, if any, back on screen: the same detach / attach that workspace tabs use.
 #include "app.hpp"
 #include "controls.hpp"
+#include "living_light.hpp"
 #include "run_digest.hpp"
 
 #include <algorithm>
@@ -54,14 +55,6 @@ std::string trimmed_text(const std::string& text) {
     return text.substr(first, last - first + 1);
 }
 
-bool asks_question(const std::string& answer) {
-    auto text = answer;
-    split_team_note(text);
-    text = trimmed_text(text);
-    while (!text.empty() && (text.back() == '*' || text.back() == '_' || text.back() == ')')) text.pop_back();
-    return !text.empty() && text.back() == '?';
-}
-
 std::uintptr_t pack(int slot, int index = 0) {
     return static_cast<std::uintptr_t>(slot) << 8 | static_cast<std::uintptr_t>(index & 0xff);
 }
@@ -75,6 +68,14 @@ int index_of_handle(Rid widget) {
 }
 
 } // namespace
+
+bool asks_question(const std::string& answer) {
+    auto text = answer;
+    split_team_note(text);
+    text = trimmed_text(text);
+    while (!text.empty() && (text.back() == '*' || text.back() == '_' || text.back() == ')')) text.pop_back();
+    return !text.empty() && text.back() == '?';
+}
 
 void App::setup_encore() {
     Rcustom_set_paint_callback(id("header.ground"), [](Rid widget, RPainter* painter, float width, float height, void* user) {
