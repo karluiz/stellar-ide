@@ -62,10 +62,14 @@
             <Button Name="mission.header.return" Text="Return to workspace" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="mission.return" Slot.HAlign="Right" Visibility="Collapsed"/>
             <Button Name="run.retry" Text="Retry" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="run.retry" Slot.HAlign="Right" Visibility="Collapsed" Appear="Fade"/>
             <Button Name="run.stop" Text="Stop" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="run.stop" Slot.HAlign="Right" Visibility="Collapsed" Appear="Fade"/>
-            <!-- The Captain (src/ui/app_captain.cpp): its compass is at rest, or says that it calls. -->
-            <Overlay Width="32" Height="28" Slot.HAlign="Right">
-                <Button Name="captain.button" Text="" Width="32" Height="28" Style="Flat" Class="header-action" OnClicked="captain.open" Tooltip="Ask the Captain about this workspace (Ctrl+J)" AccessibleName="Captain"/>
-                <Custom Name="captain.mark" Width="20" Height="20" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+            <!-- The Captain (src/ui/app_captain.cpp): its compass is at rest, says that it calls, or, with the
+                 panel closed, goes on showing what it is doing and that its answer has come. -->
+            <Overlay Height="28" Slot.HAlign="Right" Slot.VAlign="Center">
+                <Button Name="captain.button" Text="" Height="28" Style="Flat" Class="header-action" OnClicked="captain.open" Tooltip="Ask the Captain about this workspace (Ctrl+J)" AccessibleName="Captain"/>
+                <HBox HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center" Slot.Padding="6,0,6,0">
+                    <Custom Name="captain.mark" Width="20" Height="20" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                    <Label Name="captain.status" Text="" TextSize="13" Ellipsis="true" HitTestable="false" Slot.VAlign="Center" Slot.Padding="8,0,4,0" Visibility="Collapsed"/>
+                </HBox>
             </Overlay>
             <Button Name="encore.toggle" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="encore.toggle" Tooltip="Show up to four chats side by side (Ctrl+Alt+E)" AccessibleName="Endurance" Slot.HAlign="Right">
                 <HBox Spacing="8" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center">

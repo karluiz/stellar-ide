@@ -146,13 +146,14 @@ void App::setup_captain() {
         auto& app = *static_cast<App*>(user);
         const float time = std::chrono::duration<float>(std::chrono::steady_clock::now() - app.captain_started_).count();
         const auto mood = widget == app.id("captain.emblem") ? app.captain_mood()
-            : widget == app.id("captain.hail.mark") || (widget == app.id("captain.mark") && !app.captain_hails_.empty()) ? CaptainMood::Hail : CaptainMood::Rest;
-        // Only the open panel moves; the header's compass is still until it calls.
-        const bool still = Raccessibility_get_reduce_motion() != 0 || widget == app.id("captain.mark") || widget == app.id("settings.captain.mark");
+            : widget == app.id("captain.hail.mark") || (widget == app.id("captain.mark") && !app.captain_hails_.empty()) ? CaptainMood::Hail
+            : widget == app.id("captain.mark") && app.captain_away() ? app.captain_mood() : CaptainMood::Rest;
+        // The open panel moves; the header's compass only while it works with the panel closed.
+        const bool still = Raccessibility_get_reduce_motion() != 0 || (widget == app.id("captain.mark") && !app.captain_away()) || widget == app.id("settings.captain.mark");
         paint_captain_mark(widget, painter, width * 0.5f, height * 0.5f, std::min(width, height) * 0.5f, mood, time, still);
-        if (widget == app.id("captain.mark") && !app.captain_hails_.empty()) {
+        if (widget == app.id("captain.mark") && (!app.captain_hails_.empty() || app.captain_unread_)) {
             float c[4];
-            Rwidget_get_color(widget, R_COLOR_WARNING, &c[0], &c[1], &c[2], &c[3]);
+            Rwidget_get_color(widget, app.captain_hails_.empty() ? R_COLOR_ACCENT : R_COLOR_WARNING, &c[0], &c[1], &c[2], &c[3]);
             Rdraw_circle(painter, width - 2.5f, 2.5f, 3.0f, c[0], c[1], c[2], c[3]);
         }
     };
@@ -211,6 +212,46 @@ void App::restyle_captain() {
 
 bool App::captain_open() const { return Rwidget_get_visibility(id("captain.panel")) == R_VISIBLE; }
 
+bool App::captain_away() const { return captain_process_ && captain_process_->running() && !captain_open(); }
+
+void App::refresh_captain_status() {
+    std::string words, whole;
+    if (captain_away() && !captain_turns_.empty()) {
+        const auto& turn = captain_turns_.back();
+        words = whole = turn.text.empty() ? turn.doing : "Answering…";
+        // The header has room for a file's name, not for its path.
+        const std::string looking = "Looking at ";
+        if (const auto slash = words.rfind('/'); words.rfind(looking, 0) == 0 && slash != std::string::npos) words = looking + words.substr(slash + 1);
+        whole = "“" + cut(turn.question, 90) + "”\n" + whole + "\nOpen it to follow along (Ctrl+J)";
+    } else if (captain_unread_ && !captain_turns_.empty()) {
+        const auto& turn = captain_turns_.back();
+        words = turn.error.empty() ? "Answer ready" : "No answer";
+        whole = "“" + cut(turn.question, 90) + "”\n" + (turn.error.empty() ? turn.reply.headline : turn.error);
+    }
+    float x, y, width = 0.0f, height;
+    Rwidget_get_rect(Rwindow_get_content(window_), &x, &y, &width, &height);
+    const bool room = width >= 1180.0f && !words.empty();
+    const auto now = words + (room ? "|" : "") + whole + (captain_hails_.empty() ? "" : "!");
+    if (now == captain_status_) return;
+    captain_status_ = now;
+    const auto label = id("captain.status");
+    Rlabel_set_text(label, words.c_str());
+    // While it works the room only grows, so the compass does not jump with every file it opens.
+    float wide = 0.0f, tall = 0.0f;
+    Rfont_measure_text(Rwidget_get_font(label), 13.0f, words.c_str(), &wide, &tall);
+    wide = std::min(std::ceil(wide) + 2.0f, 190.0f);
+    captain_status_width_ = captain_away() ? std::max(wide, captain_status_width_) : words.empty() ? 0.0f : wide;
+    Rwidget_set_size(label, captain_status_width_, -1.0f);
+    float c[4];
+    Rwidget_get_color(label, captain_unread_ && captain_turns_.back().error.empty() ? R_COLOR_ACCENT : R_COLOR_TEXT_DISABLED, &c[0], &c[1], &c[2], &c[3]);
+    Rlabel_set_color(label, c[0], c[1], c[2], c[3]);
+    Rwidget_set_visibility(label, room ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_tooltip(id("captain.button"), !captain_hails_.empty() ? "The Captain has something to tell you"
+        : !whole.empty() ? native_shortcut_text(whole).c_str() : native_shortcut_text("Ask the Captain about this workspace (Ctrl+J)").c_str());
+    Rwidget_set_accessible_name(id("captain.button"), words.empty() ? "Captain" : ("Captain: " + words).c_str());
+    Rwidget_invalidate(id("captain.mark"));
+}
+
 CaptainMood App::captain_mood() const {
     if (captain_process_ && captain_process_->running()) {
         return !captain_turns_.empty() && !captain_turns_.back().text.empty() ? CaptainMood::Answer : CaptainMood::Think;
@@ -232,7 +273,8 @@ void App::open_captain() {
     save_thread();
     read_captain_library();
     Rtext_input_set_text(id("captain.ask"), "");
-    const bool answering = captain_process_->running();
+    // Back to what it is working on, or to the answer that came meanwhile.
+    const bool answering = (captain_process_->running() || std::exchange(captain_unread_, false)) && !captain_turns_.empty();
     captain_view_ = answering ? CaptainView::Answer : CaptainView::Brief;
     if (answering) captain_turn_ = captain_turns_.size() - 1;
     Rwidget_set_visibility(id("captain.scrim"), R_VISIBLE);
@@ -276,6 +318,7 @@ void App::captain_workspace_changed() {
     if (!captain_process_) return;
     stop_captain();
     captain_turns_.clear();
+    captain_unread_ = false;
     captain_turn_ = 0;
     captain_library_ = {};
     captain_read_once_ = false;
@@ -458,9 +501,11 @@ void App::render_captain_foot() {
         Rwidget_add_child(pair, controls::keycaps(window_, keys));
         label(pair, does, "muted", 12.0f);
     };
-    key("↑↓", "choose");
+    const bool working = captain_view_ == CaptainView::Answer && captain_turn_ < captain_turns_.size() && !captain_turns_[captain_turn_].finished;
+    if (working) key("Esc", "leave it working");
+    else key("↑↓", "choose");
     if (captain_view_ == CaptainView::Log) key("←→", "another week");
-    key("Enter", captain_view_ == CaptainView::Find ? "open" : "open it");
+    if (!working) key("Enter", captain_view_ == CaptainView::Find ? "open" : "open it");
     if (captain_view_ == CaptainView::Answer && captain_turn_ < captain_turns_.size() && !captain_turns_[captain_turn_].reply.plan.orders.empty()) key("Ctrl+Enter", "launch the orders");
     else if (captain_view_ == CaptainView::Answer && captain_turn_ < captain_turns_.size() && captain_turns_[captain_turn_].reply.creations.size() == 1 && captain_turns_[captain_turn_].reply.creations[0].state == "proposed") key("Ctrl+Enter", "make it");
     const auto space = Rwidget_add_child(foot, Rwidget_create(R_WIDGET_SPACER));
@@ -1370,6 +1415,10 @@ void App::update_captain_stream() {
     auto& turn = captain_turns_.back();
     turn.reply = captain_reply(turn.text, turn.sources, captain_crew());
     if (turn.finished && turn.error.empty() && turn.reply.headline.empty() && turn.reply.plan.orders.empty() && turn.reply.creations.empty()) turn.error = "It ended without an answer.";
+    if (turn.finished && !captain_open() && !captain_unread_) {
+        captain_unread_ = true;
+        if (profile_store_.data.captain_sound && !Rwindow_is_active(window_) && landing_cue_.load(ui_dir() / "audio" / "landing.wav")) landing_cue_.play();
+    }
     if (!captain_open() || captain_view_ != CaptainView::Answer || captain_turn_ + 1 != captain_turns_.size()) return;
     if (turn.finished) { captain_dirty_ = true; return; }
     if (!Rwidget_is_valid(captain_head_)) return;
@@ -1638,7 +1687,7 @@ void App::show_captain_hail() {
     const bool shown = !captain_hails_.empty();
     Rwidget_set_visibility(id("captain.hail"), shown ? R_VISIBLE : R_COLLAPSED);
     Rwidget_invalidate(id("captain.mark"));
-    Rwidget_set_tooltip(id("captain.button"), shown ? "The Captain has something to tell you" : native_shortcut_text("Ask the Captain about this workspace (Ctrl+J)").c_str());
+    refresh_captain_status();
     if (!shown) return;
     const auto& hail = captain_hails_.front();
     Rlabel_set_text(id("captain.hail.title"), hail.title.c_str());
@@ -1850,6 +1899,11 @@ void App::pump_captain() {
                 captain_dirty_ = true;
             }
         }
+    }
+    refresh_captain_status();
+    if (captain_away() && Rwindow_is_active(window_) && !Raccessibility_get_reduce_motion()) {
+        Rwidget_invalidate(id("captain.mark"));
+        Rwindow_request_redraw(window_);
     }
     if (!captain_open()) return;
     if (captain_dirty_) render_captain();

@@ -6244,7 +6244,7 @@ void App::navigate_history(int direction) {
 
 bool App::has_run_timers() const {
     const bool background = std::any_of(detached_runs_.begin(), detached_runs_.end(), [](const auto& run) { return !run->finished; });
-    return background || encore_busy() || active_view(id("center.tabs")) == 5 || lead_process_->running() || wiki_process_->running() || endurance_.busy() || compare_.busy() || endurance_yaml_pending_ || endurance_graph_sync_pending_ ||
+    return background || (captain_process_ && captain_process_->running()) || encore_busy() || active_view(id("center.tabs")) == 5 || lead_process_->running() || wiki_process_->running() || endurance_.busy() || compare_.busy() || endurance_yaml_pending_ || endurance_graph_sync_pending_ ||
         code_autosave_pending_ || agent_autosave_pending_ || agent_saved_flash_ || note_autosave_pending_ || palette_search_pending_ ||
         verification_rerun_running_ || watch_due_pending_ || recovery_save_pending_ || mission_refresh_pending_ ||
         composer_index_pending_.valid() ||

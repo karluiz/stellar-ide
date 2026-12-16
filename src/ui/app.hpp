@@ -1367,6 +1367,11 @@ private:
     Harness captain_harness() const;
     CaptainCrew captain_crew() const;
     CaptainMood captain_mood() const;
+    bool captain_away() const;                  // at work, with the panel closed
+    void refresh_captain_status();              // what it is doing, beside its compass, while the panel is closed
+    bool captain_unread_ = false;               // its answer came while the panel was closed
+    float captain_status_width_ = 0.0f;
+    std::string captain_status_;                // what the header says of it
     Rid captain_button(const char* text, controls::Button kind, std::function<void()> run, const char* tooltip = nullptr);
     Rid captain_row(Rid parent, std::function<void()> run, const std::string& name);
     std::uintptr_t captain_callback(std::function<void()> run);
