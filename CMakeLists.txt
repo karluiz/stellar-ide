@@ -56,6 +56,7 @@ add_library(stellar_ide_core
     src/core/folders.cpp
     src/core/handoff.cpp
     src/core/knowledge.cpp
+    src/core/markdown_lines.cpp
     src/core/missions.cpp
     src/core/notifications.cpp
     src/core/pricing.cpp

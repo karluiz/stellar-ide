@@ -415,7 +415,7 @@
                                 <!-- With no file open the header only names the view; App::show_code_editor
                                      brings back the path and Save with the editor. -->
                                 <VBox Slot.Fill="1" Spacing="4" Slot.VAlign="Top">
-                                    <Label Class="title" Name="code.title" Text="Files" TextSize="18"/>
+                                    <Label Class="title" Name="code.title" Text="Files" TextSize="18" Ellipsis="true"/>
                                     <Label Name="code.path" Class="data" Font="monospace" Visibility="Collapsed"/>
                                 </VBox>
                                 <!-- Markdown and SVG: Edit shows the source, Preview what it becomes (App::apply_code_view). -->
@@ -434,6 +434,7 @@
                                         <Image Source="icons/width-wide.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                     </Overlay>
                                 </HBox></Border>
+                                <Button Name="code.attach" Text="Attach" AccessibleName="Attach this file to the chat" OnClicked="code.attach" Class="quiet" Visibility="Collapsed" Slot.VAlign="Center" Slot.Padding="0,0,8,0" Tooltip="Attach this file to the chat"/>
                                 <Button Name="code.save" Text="Save file" Style="Primary" OnClicked="code.save" Enabled="false" Visibility="Collapsed" Slot.VAlign="Center" Tooltip="Save this file (Ctrl+S)"/>
                             </HBox>
                         </Border>

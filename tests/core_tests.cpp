@@ -1,5 +1,6 @@
 #include "file_tree.hpp"
 #include "folders.hpp"
+#include "markdown_lines.hpp"
 #include "handoff.hpp"
 #include "chatter.hpp"
 #include "shortcut_text.hpp"
@@ -1685,6 +1686,22 @@ void folder_tests() {
     std::filesystem::remove_all(root);
 }
 
+void markdown_line_tests() {
+    const std::string source = "# Slide 3\n\n**DO:** read [the pairs](docs/pairs-list.md) aloud.\n\n**NEXT:** when you finish.\n\n## Slide 4\n\n"
+        "- [ ] click **Loose order**\n- two\n\n```cpp src/a.cpp\nint read = 1;\n```\n\n**NEXT:** when you finish.\n\n> A quote that\n> goes on\n";
+    const std::string page = "Slide 3\nDO: read the pairs aloud.\nNEXT: when you finish.\nSlide 4\nclick Loose order\ntwo\nint read = 1;\nNEXT: when you finish.\nA quote that goes on";
+    const auto lines = [&](const std::string& words, int which) {
+        size_t at = page.find(words);
+        while (which-- > 0) at = page.find(words, at + 1);
+        return stellar::markdown_source_lines(source, page.substr(0, at), words);
+    };
+    const auto is = [](const stellar::SourceLines& got, int from, int to) { return got.found && got.from == from && got.to == to; };
+    expect(is(lines("NEXT: when you finish.", 0), 4, 4) && is(lines("NEXT: when you finish.", 1), 15, 15), "the wrong one of two equal sentences was found");
+    expect(is(lines("read the pairs aloud", 0), 2, 2) && is(lines("read = 1", 0), 12, 12), "words were matched in a link or a fence");
+    expect(is(lines("click Loose order\ntwo", 0), 8, 9) && is(lines("that goes on", 0), 17, 18), "a selection over several lines lost some");
+    expect(is(lines("oose", 0), 8, 8) && !stellar::markdown_source_lines(source, "", "  ").found, "a piece of a word lost its line");
+}
+
 void handoff_tests() {
     const auto root = std::filesystem::temp_directory_path() / ("stellar-handoff-" + std::to_string(getpid()));
     std::filesystem::create_directories(root / "a folder");
@@ -1731,6 +1748,7 @@ int main() {
         notification_tests();
         recall_tests();
         profile_tests();
+        markdown_line_tests();
         folder_tests();
         handoff_tests();
         session_tests();

@@ -483,7 +483,7 @@ bool App::create() {
     session_.load();
     load_profile();
     static const char* actions[] = {
-        "run.send", "composer.submit", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.gather", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.new.outside", "code.origin.chat", "code.origin.change", "code.selection.mention", "code.selection.explain", "code.selection.fix", "code.selection.find", "code.selection.copy", "selection.copy", "selection.quote", "selection.new", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
+        "run.send", "composer.submit", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.gather", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.new.outside", "code.origin.chat", "code.origin.change", "code.attach", "code.selection.mention", "code.selection.explain", "code.selection.fix", "code.selection.find", "code.selection.copy", "selection.copy", "selection.quote", "selection.new", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
         "wiki.new", "wiki.open", "wiki.save", "proposal.open", "proposal.accept",
         "proposal.discard", "checkpoint.review", "checkpoint.history_changed", "checkpoint.open", "checkpoint.restore", "review.mode.split", "review.mode.unified", "review.previous", "review.next", "review.comment", "review.undo", "review.keep", "review.keep.all", "review.redo",
         "verification.fix", "watch.open", "watch.close", "watch.live", "watch.play", "watch.review", "watch.continue", "watch.back",
@@ -901,6 +901,7 @@ bool App::create() {
     }, this);
     Rlabel_set_link_callback(id("note.preview"), wiki_link, this);
     Rlabel_set_link_callback(id("code.preview"), code_preview_link, this);
+    Rlabel_set_selectable(id("code.preview"), R_TRUE);   // what is selected goes to the chat by file and lines
     update_context_summary();
     Rset_frame_callback(frame, this);
 
@@ -11188,6 +11189,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "thread.new.outside") app.new_outside_chat();
     else if (name == "code.origin.chat") app.code_origin_action(true);
     else if (name == "code.origin.change") app.code_origin_action(false);
+    else if (name == "code.attach") app.attach_open_file();
     else if (name == "code.selection.mention") app.code_selection_action(App::CodeAction::Mention);
     else if (name == "code.selection.explain") app.code_selection_action(App::CodeAction::Explain);
     else if (name == "code.selection.fix") app.code_selection_action(App::CodeAction::Fix);

@@ -1223,9 +1223,16 @@ private:
     };
     void refresh_code_selection_bar();
     void code_selection_action(CodeAction action);
+    bool preview_shown() const;         // a Markdown file is on screen as a page
+    bool selected_source(CodeSelection& at, std::string& text) const;
+    void mention_path(const std::string& relative, bool directory);
+    void attach_open_file();
+    void add_to_composer(std::string words);
     bool dismiss_code_selection_bar();   // Escape; false when it is not shown
     bool code_selection_live() const;    // code is selected in the file on screen, and has the keyboard
     CodeSelection code_selection_{};
+    CodeSelection page_selection_{};      // of a Markdown page, in the file's lines, when its bar came up
+    std::string page_selection_text_;
     bool code_selection_dismissed_ = false;
     std::chrono::steady_clock::time_point code_selection_at_{};
     void refresh_selection_bar();
