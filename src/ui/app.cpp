@@ -984,17 +984,28 @@ void App::expire_status() {
     Rlabel_set_text(id("status"), "");
 }
 
-void App::announce_watchdog_reports() {
+void App::announce_watchdog_reports(bool restarted) {
+    if (restarted) dismiss_splash();   // straight back to the work that was interrupted
     const auto marker = watchdog::report_folder() / "last-announced";
     std::error_code error;
     auto since = std::filesystem::file_time_type::min();
     if (std::filesystem::exists(marker, error)) since = std::filesystem::last_write_time(marker, error);
     const auto report = watchdog::newest_report_since(since);
-    if (report.empty()) return;
+    if (report.empty()) {
+        if (restarted) set_status("Stellar restarted itself · the graphics driver had stopped answering");
+        return;
+    }
     try {
         write_file(marker, report.string() + "\n");
     } catch (const std::exception&) {
         // Announcing the same report again next launch is harmless.
+    }
+    if (restarted) {
+        notify_event("Stellar · Restarted itself",
+                     "The graphics driver stopped answering, which can happen after the computer sleeps. Tabs and drafts are back; "
+                     "agents that were working were stopped. Open this alert to read the report.", true, "watchdog", "watchdog", report.string());
+        set_status("Stellar restarted itself · the graphics driver had stopped answering");
+        return;
     }
     const bool memory = report.filename().string().find("-memory") != std::string::npos;
     notify_event(memory ? "Stellar · Memory ran away last session" : "Stellar · Froze last session",

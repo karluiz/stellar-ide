@@ -168,7 +168,8 @@ public:
     bool has_animation_frames() const;
     bool has_run_timers() const;
     // Turns a freeze or runaway-memory report from an earlier session into an alert.
-    void announce_watchdog_reports();
+    // `restarted`: the last session ended because the GPU driver stopped answering, and started this one.
+    void announce_watchdog_reports(bool restarted = false);
 
 private:
     Workspace workspace_;

@@ -65,6 +65,7 @@ add_library(stellar_ide_core
     src/core/search_path.cpp
     src/core/service.cpp
     src/core/session.cpp
+    src/core/sleep_watch.cpp
     src/core/shortcut_text.cpp
     src/core/tailscale.cpp
     src/core/tesseract_document.cpp

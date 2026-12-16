@@ -4,6 +4,7 @@
 #include "platform.hpp"
 #include "remote.hpp"
 #include "search_path.hpp"
+#include "sleep_watch.hpp"
 #include "wake.hpp"
 #include "watchdog.hpp"
 
@@ -13,6 +14,7 @@
 #include <limits>
 #include <algorithm>
 #include <Raven.h>
+#include <raven/raven_vulkan.h>
 
 #include <atomic>
 #include <chrono>
@@ -122,6 +124,56 @@ void handle_termination_signals() {
                 }
             }).detach();
         }
+    }).detach();
+}
+
+// The computer is about to sleep (UI thread): nothing is drawn from here on and what was sent to the
+// GPU is finished, then the sleep may come. A frame on its way when the computer sleeps can lose the
+// signal it waits for (NVIDIA on Linux), and then never ends.
+stellar::SleepWatch* sleep_watch = nullptr;
+
+void before_sleep(void*) {
+    stellar::watchdog::note("the computer is about to sleep");
+    Rinject_app_event(R_APP_DID_PAUSE);
+    // The GPU is done; the last picture is still on its way to the compositor.
+    std::this_thread::sleep_for(std::chrono::milliseconds(60));
+    if (sleep_watch) sleep_watch->ready();
+}
+
+void after_sleep(void*) {
+    stellar::watchdog::note("the computer woke up");
+    Rinject_app_event(R_APP_WILL_RESUME);
+}
+
+// The GPU driver does not return from a call: nothing can be drawn any more in this process. The
+// app closes as usual, which saves drafts and stops the agents, and then starts again in its place.
+bool graphics_stuck = false;
+
+[[noreturn]] void start_again() {
+#ifdef __linux__
+    std::error_code error;
+    auto binary = std::filesystem::read_symlink("/proc/self/exe", error).string();
+    // An update replaced the file meanwhile: the new one takes over.
+    if (const std::string gone = " (deleted)"; binary.ends_with(gone)) binary.resize(binary.size() - gone.size());
+    setenv("STELLAR_IDE_RESTARTED", "1", 1);
+    // What the driver and the window system left open closes with the old program.
+    for (const auto& entry : std::filesystem::directory_iterator("/proc/self/fd", error)) {
+        if (const int descriptor = std::atoi(entry.path().filename().c_str()); descriptor > 2) fcntl(descriptor, F_SETFD, FD_CLOEXEC);
+    }
+    // No arguments: the session brings the tabs back, and a prompt given at the start is not sent twice.
+    execl(binary.c_str(), "stellar-ide", nullptr);
+#endif
+    std::_Exit(1);
+}
+
+void on_device_stuck(void*) {
+    stellar::watchdog::note("the GPU driver is stuck: closing to start again");
+    graphics_stuck = true;
+    Rquit(1);
+    // Closing must not hang on what is already broken.
+    std::thread([] {
+        std::this_thread::sleep_for(std::chrono::seconds(10));
+        start_again();
     }).detach();
 }
 
@@ -285,6 +337,8 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    const bool restarted = std::getenv("STELLAR_IDE_RESTARTED") != nullptr;
+    unsetenv("STELLAR_IDE_RESTARTED");
     int result = 0;
     {
         stellar::App app(workspace, demo);
@@ -293,6 +347,20 @@ int main(int argc, char** argv) {
         } else {
             stellar::platform::fit_main_window_to_display();
             stellar::watchdog::start();
+#ifdef __linux__
+            // Once: a driver that fails again right after the start is not worth a loop.
+            static bool just_restarted = restarted;
+            Rset_device_stuck_callback([](void*) {
+                if (just_restarted && Rget_time() < 60.0) {
+                    std::fprintf(stderr, "Stellar: the GPU driver is stuck again right after the start; closing\n");
+                    std::_Exit(1);
+                }
+                on_device_stuck(nullptr);
+            }, nullptr);
+#endif
+            stellar::SleepWatch computer;
+            sleep_watch = &computer;
+            computer.start([](bool sleeping) { Rtask_post(sleeping ? before_sleep : after_sleep, nullptr); });
             if (harness) app.select_harness(*harness);
             if (mode) app.select_run_mode(*mode);
             if (watch) app.select_watch_checks(true);
@@ -308,9 +376,9 @@ int main(int argc, char** argv) {
                 else app.start_with_prompt(prompt);
             }
             else if (!draft.empty()) app.draft_prompt(draft);
-            else if (workflow_task.empty() && !memory && !tesseract && !compare) app.play_opening_score();
+            else if (!restarted && workflow_task.empty() && !memory && !tesseract && !compare) app.play_opening_score();
             // After the first view has set its own status, so the notice is the one left showing.
-            app.announce_watchdog_reports();
+            app.announce_watchdog_reports(restarted);
             stellar::HandoffListener shell;
             if (!demo) shell.start([] { Rwake_up(); });
             const auto answer_shell = [&] { for (const auto& folder : shell.take()) app.open_from_shell(folder); };
@@ -338,7 +406,12 @@ int main(int argc, char** argv) {
                 for (int i = 0; i < count && Ris_running(); ++i) {
                     const long elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - begin).count();
                     if (elapsed >= limit) break;
-                    while (next < scripted.size() && scripted[next].first <= elapsed) Raction_fire(scripted[next++].second.c_str(), R_INVALID_ID);
+                    while (next < scripted.size() && scripted[next].first <= elapsed) {
+                        const auto& action = scripted[next++].second;
+                        // Not an action of the app: the driver stays inside a call for ever (once, not again after the restart).
+                        if (action == "gpu.stuck") { if (!restarted) Rvulkan_simulate_stuck(3600.0f); }
+                        else Raction_fire(action.c_str(), R_INVALID_ID);
+                    }
                     Rwindow_request_redraw(app.window());
                     Rwait_frame(0.02);
                     answer_shell();
@@ -360,8 +433,11 @@ int main(int argc, char** argv) {
             }
             main_loop_finished.store(true);
             stellar::watchdog::stop();
+            sleep_watch = nullptr;
         }
     }
+    if (graphics_stuck && !quit_requested.load()) start_again();
+    if (graphics_stuck) std::_Exit(1);
     main_loop_finished.store(true);
     stellar::watchdog::stop();
     Rshutdown();
