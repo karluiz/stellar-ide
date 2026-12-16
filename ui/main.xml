@@ -39,8 +39,9 @@
                 <Button Name="sidebar.left" Text="" Width="32" Height="28" Style="Flat" Class="header-action" OnClicked="sidebar.left" Tooltip="Show or fold navigation (Ctrl+B)" AccessibleName="Show or fold navigation" AccessibleDescription="Shows or folds the workspace navigation on the left"/>
                 <Custom Name="sidebar.left.glyph" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
             </Overlay>
-            <!-- The mark: a four-point star on its orbit, in the orbital line of the icons. -->
-            <Image Name="header.mark" Source="icons/mark.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center" Slot.Padding="4,0,0,0"/>
+            <!-- The mark: a four-point star on its orbit, in the orbital line of the icons.
+                 Every half minute a light crosses the orbit and the star answers (App::setup_mark). -->
+            <Custom Name="header.mark" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center" Slot.Padding="4,0,0,0"/>
             <Label Text="STELLAR" TextSize="14" Slot.Padding="7,0,16,0" Slot.VAlign="Center"/>
             <!-- One tab per open workspace, built by App::refresh_workspace_tabs. -->
             <!-- The active workspace is a folder tab opening into the window below (App::paint_workspace_glue). -->

@@ -321,4 +321,74 @@ void App::setup_nav_icons() {
     }
 }
 
+// The mark: a star crossed by its orbit. Every half minute a light flies along the front of the orbit
+// and the star answers as it passes. Only in the window being used, never with reduced motion, and
+// nothing is drawn between two flybys.
+namespace {
+constexpr double kFlybyEvery = 30.0;
+constexpr float kFlight = 1.5f, kAnswerAt = 0.55f, kAnswer = 1.3f;
+
+// The front half of the orbit, from its left end (0) to its right one (1).
+Dot orbit_front(float share) {
+    const float a = std::clamp(share, 0.0f, 1.0f) * kPi;
+    return turned({12.0f - 10.2f * std::cos(a), 12.0f + 3.5f * std::sin(a)}, {12.0f, 12.0f}, -24.0f);
+}
+} // namespace
+
+void App::setup_mark() {
+    const char* names[] = {"mark-far", "mark-star", "mark-near"};
+    for (size_t i = 0; i < std::size(names); ++i) mark_layers_[i] = icon_texture(names[i]);
+    Rcustom_set_paint_callback(id("header.mark"), [](Rid widget, RPainter* painter, float width, float, void* user) {
+        static_cast<App*>(user)->paint_mark(widget, painter, width);
+    }, this);
+    double every = kFlybyEvery;
+    if (const char* asked = std::getenv("STELLAR_IDE_FLYBY_SECONDS")) every = std::max(0.5, std::atof(asked));   // for captures
+    Rtimer_create(every, R_TRUE, [](Rid, void* user) {
+        auto& app = *static_cast<App*>(user);
+        if (!Rwindow_is_active(app.window_) || Rwindow_is_minimized(app.window_) || app.splash_.active() || Raccessibility_get_reduce_motion()) return;
+        app.mark_flyby_at_ = std::chrono::steady_clock::now();
+        Rwidget_invalidate(app.id("header.mark"));
+    }, this);
+}
+
+void App::paint_mark(Rid widget, RPainter* painter, float size) {
+    Ink ink{}, accent{};
+    Rwidget_get_color(widget, R_COLOR_TEXT, &ink.c[0], &ink.c[1], &ink.c[2], &ink.c[3]);
+    Rwidget_get_color(widget, R_COLOR_ACCENT, &accent.c[0], &accent.c[1], &accent.c[2], &accent.c[3]);
+    const bool still = Raccessibility_get_reduce_motion() || mark_flyby_at_ == std::chrono::steady_clock::time_point{};
+    const float t = still ? 100.0f : std::chrono::duration<float>(std::chrono::steady_clock::now() - mark_flyby_at_).count();
+    const auto smooth = [](float v) { v = std::clamp(v, 0.0f, 1.0f); return v * v * (3.0f - 2.0f * v); };
+    const float middle = size * 0.5f, u = size / 24.0f;
+    const auto layer = [&](int which, float grow, const Ink& c) {
+        const float side = size * grow;
+        if (Rtexture_is_valid(mark_layers_[which])) Rdraw_image(painter, mark_layers_[which], middle - side * 0.5f, middle - side * 0.5f, side, side, c.c[0], c.c[1], c.c[2], c.c[3]);
+    };
+    // The star's answer: up in a third of its time, down in the rest.
+    const float heard = (t - kAnswerAt) / kAnswer;
+    const float answer = heard <= 0.0f || heard >= 1.0f ? 0.0f : heard < 0.38f ? smooth(heard / 0.38f) : 1.0f - smooth((heard - 0.38f) / 0.62f);
+    layer(0, 1.0f, ink);
+    if (answer > 0.0f) Rdraw_shadow(painter, middle - 2.5f * u, middle - 2.5f * u, 5.0f * u, 5.0f * u, 2.5f * u, 9.0f * u, accent.c[0], accent.c[1], accent.c[2], accent.c[3] * 0.55f * answer);
+    layer(1, 1.0f + 0.22f * answer, mix(ink, accent, answer));
+    layer(2, 1.0f, ink);
+    if (t < kFlight) {
+        const float along = smooth(t / kFlight), shown = smooth(t / 0.22f) * smooth((kFlight - t) / 0.27f);
+        const auto stroke = [&](Dot a, Dot b, float width, const Ink& c, float alpha) {
+            Rdraw_line(painter, a.x * u, a.y * u, b.x * u, b.y * u, width * u, c.c[0], c.c[1], c.c[2], c.c[3] * alpha);
+        };
+        constexpr int kTail = 10;
+        for (int i = kTail; i > 0; --i) {
+            const float back = 0.30f * static_cast<float>(i) / kTail, next = 0.30f * static_cast<float>(i - 1) / kTail;
+            if (along - next <= 0.0f) continue;
+            stroke(orbit_front(along - back), orbit_front(along - next), 2.0f, accent, shown * (1.0f - static_cast<float>(i) / (kTail + 1.0f)));
+        }
+        // (brighter than the accent on a dark ground, stronger than it on a light one)
+        const float light = ink.c[0] + ink.c[1] + ink.c[2] > 1.5f ? 1.0f : 0.0f;
+        const Ink spark = mix(accent, Ink{{light, light, light, 1.0f}}, light > 0.5f ? 0.85f : 0.25f);
+        const auto head = orbit_front(along);
+        stroke({head.x - 0.02f, head.y}, {head.x + 0.02f, head.y}, 5.2f, accent, shown * 0.35f);
+        stroke({head.x - 0.02f, head.y}, {head.x + 0.02f, head.y}, 3.4f, spark, shown);
+    }
+    if (t < kAnswerAt + kAnswer) Rwindow_request_redraw(Rwidget_get_window(widget));
+}
+
 } // namespace stellar

@@ -673,6 +673,8 @@ Motion is Raven's own transitions, so the system's reduced-motion setting, or Se
   - **Landing:** the outline lights in the accent and fades while a check draws itself where Stop was (1.7 s); the turn's figures count up once (0.7 s); the chat's sidebar row says "landed" with an accent check for 5 s, then its age again.
   - **Failure (or stop):** the outline lights in Danger and fades slowly, without moving (1.6 s).
   - **Working chats:** a sidebar row shows a small moon circling a dot beside "running".
+The one thing that happens by itself is the mark's flyby: every 30 s, only in the window being used, a light crosses the front of its orbit in 1.5 s and the star answers with a glow as it passes (`App::setup_mark`, `STELLAR_IDE_FLYBY_SECONDS` for captures); never with reduced motion.
+
 Nothing loops on an idle window: between these moments no frame is drawn; while a run works, only its caret and its row's moon move.
 
 ### Agent crew card

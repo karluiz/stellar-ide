@@ -1486,6 +1486,11 @@ private:
     struct NavIcon { Rid row = R_INVALID_ID; int which = 0; RSpring spring{}; };
     std::array<NavIcon, 11> nav_icons_;
     void setup_nav_icons();
+    // The mark in the header: still, and every half minute a flyby (nav_icons.cpp).
+    Rid mark_layers_[3] = {R_INVALID_ID, R_INVALID_ID, R_INVALID_ID};
+    std::chrono::steady_clock::time_point mark_flyby_at_{};
+    void setup_mark();
+    void paint_mark(Rid widget, RPainter* painter, float size);
     Rid mission_menu_ = R_INVALID_ID;
     void open_mission_menu();
     void keep_everything();

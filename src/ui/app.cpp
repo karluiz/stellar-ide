@@ -601,6 +601,7 @@ bool App::create() {
     setup_light();
     setup_fold_buttons();
     setup_nav_icons();
+    setup_mark();
     setup_columns();
     setup_captain();
     setup_universe();
