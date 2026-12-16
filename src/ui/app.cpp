@@ -484,7 +484,7 @@ bool App::create() {
     session_.load();
     load_profile();
     static const char* actions[] = {
-        "run.send", "composer.submit", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.gather", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.new.outside", "code.origin.chat", "code.origin.change", "code.attach", "code.browser", "code.fold.menu", "code.selection.mention", "code.selection.explain", "code.selection.fix", "code.selection.find", "code.selection.copy", "selection.copy", "selection.quote", "selection.new", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
+        "run.send", "composer.submit", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.gather", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.new.outside", "code.origin.chat", "code.origin.change", "code.attach", "code.browser", "code.full", "code.fold.menu", "code.selection.mention", "code.selection.explain", "code.selection.fix", "code.selection.find", "code.selection.copy", "selection.copy", "selection.quote", "selection.new", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
         "wiki.new", "wiki.open", "wiki.save", "proposal.open", "proposal.accept",
         "proposal.discard", "checkpoint.review", "checkpoint.history_changed", "checkpoint.open", "checkpoint.restore", "review.mode.split", "review.mode.unified", "review.previous", "review.next", "review.comment", "review.undo", "review.keep", "review.keep.all", "review.redo", "review.chat", "review.page.code", "review.page.knowledge", "review.part.changes", "review.part.checks",
         "verification.fix", "watch.open", "watch.close", "watch.live", "watch.play", "watch.review", "watch.continue", "watch.back",
@@ -11015,6 +11015,8 @@ void App::refresh_zoom_controls() {
 }
 
 void App::zoom_editors(float amount) {
+    // In an HTML preview the same keys are the page's.
+    if (Rwidget_is_valid(web_view_) && Rwidget_is_focused(web_view_)) return zoom_web(amount);
     editor_zoom_ = amount == 0.0f ? 1.0f : std::clamp(editor_zoom_ + amount, 0.5f, 2.5f);
     static const char* editors[] = {"composer", "tesseract.composer", "code.editor", "agent.editor", "note.editor", "proposal.diff", "verification.detail"};
     for (const auto* editor : editors) Rtext_editor_set_zoom(id(editor), editor_zoom_);
@@ -11225,6 +11227,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
         if (app.current_code_modified_ && !app.save_code_file(true)) return;
         if (!Ropen_url(App::file_url(app.current_code_path_).c_str())) app.set_status("No browser answered");
     }
+    else if (name == "code.full") app.set_web_full(!app.web_full_);
     else if (name == "code.fold.menu") {
         float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
         int line = 0;

@@ -711,6 +711,7 @@ void App::apply_code_view() {
     }
     const bool web = preview && code_kind_ == CodeKind::Html;
     Rwidget_set_visibility(id("code.web"), web ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("code.full"), web ? R_VISIBLE : R_COLLAPSED);
     if (web) show_web_preview();
     else close_web_preview();
     Rwidget_set_visibility(id("code.browser"), open && code_kind_ == CodeKind::Html ? R_VISIBLE : R_COLLAPSED);
@@ -719,7 +720,7 @@ void App::apply_code_view() {
     Rwidget_set_visibility(id("code.preview.scroll"), preview && !picture && !web ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("code.image"), picture ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("code.attach"), open ? R_VISIBLE : R_COLLAPSED);
-    Rwidget_set_visibility(id("code.save"), open && code_kind_ != CodeKind::Image ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("code.save"), open && code_kind_ != CodeKind::Image && !web ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("code.mode"), previewable ? R_VISIBLE : R_COLLAPSED);
     const bool page = preview && code_kind_ == CodeKind::Markdown;
     Rwidget_set_visibility(id("code.width"), page ? R_VISIBLE : R_COLLAPSED);

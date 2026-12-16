@@ -405,6 +405,19 @@ private:
     Rid web_view_ = R_INVALID_ID;
     std::filesystem::path web_path_;
     std::filesystem::file_time_type web_written_{};
+    // What the page is made of besides its own file (styles, scripts, pictures), and when each was written.
+    std::vector<std::pair<std::filesystem::path, std::filesystem::file_time_type>> web_parts_;
+    bool web_changed_ = false;       // something was written: read again once it rests
+    std::filesystem::file_time_type web_seen_{};
+    Rid web_timer_ = R_INVALID_ID;
+    Rid web_hint_timer_ = R_INVALID_ID;
+    std::chrono::steady_clock::time_point web_left_at_{};   // when the preview was left; kept a while after
+    bool web_full_ = false;
+    void watch_web_files();
+    void set_web_full(bool on);
+    void zoom_web(float amount);
+    void web_message(const std::string& said);
+    bool web_input(const REvent* event);
     std::chrono::steady_clock::time_point web_link_at_{};
     bool html_preview_ = false;      // Preview was the last choice for an HTML file
     void show_web_preview();

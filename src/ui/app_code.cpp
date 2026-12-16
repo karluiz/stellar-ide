@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <raven_web.h>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -184,58 +185,209 @@ void App::refresh_code_tools() {
 
 // ---- HTML as a page
 
+namespace {
+
+// Said to every page once it is loaded. Web links go out; full screen is the window's, since the browser
+// that draws the page has no screen; and the files the page is made of are told, to be watched.
+const char* kWebPage = R"js((() => {
+  if (window.__stellarFull) return;
+  const tell = (what) => window.raven.postMessage('stellar-' + what);
+  document.addEventListener('click', (event) => {
+    const link = event.target.closest && event.target.closest('a[href]');
+    if (!link || event.defaultPrevented || !/^https?:$/.test(link.protocol)) return;
+    event.preventDefault();
+    tell('link:' + link.href);
+  });
+  let full = null;
+  const set = (element) => { if (full === element) return; full = element; document.dispatchEvent(new Event('fullscreenchange', { bubbles: true })); };
+  window.__stellarFull = (on) => set(on ? full || document.documentElement : null);
+  Object.defineProperty(document, 'fullscreenElement', { get: () => full, configurable: true });
+  Object.defineProperty(document, 'fullscreenEnabled', { get: () => true, configurable: true });
+  Element.prototype.requestFullscreen = function () {
+    if (!navigator.userActivation.isActive) return Promise.reject(new TypeError('Permissions check failed'));
+    set(this);
+    tell('full:on');
+    return Promise.resolve();
+  };
+  document.exitFullscreen = () => { set(null); tell('full:off'); return Promise.resolve(); };
+  const files = new Set();
+  const add = (address) => { try { const url = new URL(address, document.baseURI); if (url.protocol === 'file:') files.add(decodeURIComponent(url.pathname)); } catch (error) {} };
+  performance.getEntriesByType('resource').forEach((entry) => add(entry.name));
+  document.querySelectorAll('[src]').forEach((element) => add(element.getAttribute('src')));
+  document.querySelectorAll('link[href]').forEach((element) => add(element.getAttribute('href')));
+  tell('files:' + [...files].slice(0, 200).join('\n'));
+})())js";
+
+// A preview that was left is kept this long, with its page as it was: coming back to it is immediate.
+constexpr auto kWebKept = std::chrono::minutes(2);
+
+} // namespace
+
 // The page is drawn by the browser that is installed (Chromium, Chrome, Edge, Brave), hidden and with
 // an empty profile of its own: none of the person's accounts are in it. A file runs only when Preview
 // is asked for, or stays the choice for the next ones.
 void App::show_web_preview() {
-    const auto host = id("code.web");
+    web_left_at_ = {};
+    // One that failed (the browser stopped) starts again.
+    if (Rwidget_is_valid(web_view_) && *Rweb_view_get_error(web_view_)) {
+        set_web_full(false);
+        Rwidget_destroy(web_view_);
+        web_view_ = R_INVALID_ID;
+    }
     if (!Rwidget_is_valid(web_view_)) {
-        web_view_ = Rwidget_add_child(host, Rweb_view_create());
+        web_view_ = Rwidget_add_child(id("code.web"), Rweb_view_create());
         Rslot_set_halign(web_view_, R_HALIGN_FILL);
         Rslot_set_valign(web_view_, R_VALIGN_FILL);
         Rwidget_set_accessible_name(web_view_, "HTML preview");
         web_path_.clear();
         Rweb_view_set_event_callback(web_view_, [](Rid view, RWebEvent event, void* user) {
             auto& app = *static_cast<App*>(user);
-            if (event == R_WEB_EVENT_FAILED) return app.set_status(std::string("The page could not be shown · ") + Rweb_view_get_error(view));
-            // A link out of the files opens where links do; the preview stays on the file.
-            if (event == R_WEB_EVENT_LOADED) Rweb_view_run_javascript(view, R"js((() => {
-  if (window.__stellarLinks) return;
-  window.__stellarLinks = true;
-  document.addEventListener('click', (event) => {
-    const link = event.target.closest && event.target.closest('a[href]');
-    if (!link || event.defaultPrevented || !/^https?:$/.test(link.protocol)) return;
-    event.preventDefault();
-    window.raven.postMessage('stellar-link:' + link.href);
-  });
-})())js", nullptr, nullptr);
+            if (event == R_WEB_EVENT_FAILED) {
+                app.set_web_full(false);
+                return app.set_status(std::string("The page could not be shown · ") + Rweb_view_get_error(view));
+            }
+            if (event != R_WEB_EVENT_LOADED) return;
+            Rweb_view_run_javascript(view, kWebPage, nullptr, nullptr);
+            if (app.web_full_) Rweb_view_run_javascript(view, "__stellarFull(true)", nullptr, nullptr);
         }, this);
         Rweb_view_set_message_callback(web_view_, [](Rid, const char* message, void* user) {
-            // The page wrote this: only a web address goes out, and one a second at most.
-            auto& app = *static_cast<App*>(user);
-            const std::string said = message ? message : "", mark = "stellar-link:";
-            if (said.rfind(mark, 0) != 0 || said.size() > 4096) return;
-            const auto url = said.substr(mark.size());
-            if (url.rfind("http://", 0) != 0 && url.rfind("https://", 0) != 0) return;
-            const auto now = std::chrono::steady_clock::now();
-            if (now - app.web_link_at_ < std::chrono::seconds(1)) return;
-            app.web_link_at_ = now;
-            app.set_status(Ropen_url(url.c_str()) ? "Opened " + url : "No browser answered · " + url);
+            static_cast<App*>(user)->web_message(message ? message : "");
         }, this);
+        Rweb_view_set_input_callback(web_view_, [](Rid, const REvent* event, void* user) -> int {
+            return static_cast<App*>(user)->web_input(event) ? R_TRUE : R_FALSE;
+        }, this);
+    }
+    if (!Rtimer_is_valid(web_timer_)) {
+        web_timer_ = Rtimer_create(0.4, R_TRUE, [](Rid, void* user) { static_cast<App*>(user)->watch_web_files(); }, this);
     }
     // Shown already and not written since: it stays as it is, on the slide the person was on.
     std::error_code error;
     const auto written = std::filesystem::last_write_time(current_code_path_, error);
-    if (web_path_ != current_code_path_) Rweb_view_load_file(web_view_, current_code_path_.c_str());
-    else if (written != web_written_) Rweb_view_reload(web_view_);
+    if (web_path_ != current_code_path_) {
+        web_parts_.clear();
+        Rweb_view_load_file(web_view_, current_code_path_.c_str());
+    } else if (written != web_written_) {
+        Rweb_view_reload(web_view_);
+    }
     web_path_ = current_code_path_;
-    web_written_ = written;
+    web_written_ = web_seen_ = written;
+    web_changed_ = false;
+}
+
+// The page wrote this, so each thing it may ask for is checked here.
+void App::web_message(const std::string& said) {
+    const auto after = [&](const char* mark, std::string& rest) {
+        const std::string start = mark;
+        if (said.rfind(start, 0) != 0) return false;
+        rest = said.substr(start.size());
+        return true;
+    };
+    std::string rest;
+    if (after("stellar-link:", rest)) {
+        // Only a web address goes out, and one a second at most.
+        if (rest.size() > 4096 || (rest.rfind("http://", 0) != 0 && rest.rfind("https://", 0) != 0)) return;
+        const auto now = std::chrono::steady_clock::now();
+        if (now - web_link_at_ < std::chrono::seconds(1)) return;
+        web_link_at_ = now;
+        set_status(Ropen_url(rest.c_str()) ? "Opened " + rest : "No browser answered · " + rest);
+    } else if (after("stellar-full:", rest)) {
+        // Only from the page the person is in.
+        if (rest == "off") set_web_full(false);
+        else if (rest == "on" && Rwidget_is_focused(web_view_)) set_web_full(true);
+    } else if (after("stellar-files:", rest)) {
+        // Only looked at (when they were written), and only those of this workspace.
+        web_parts_.clear();
+        std::istringstream lines(rest);
+        const auto root = workspace_.root();
+        for (std::string line; std::getline(lines, line) && web_parts_.size() < 200;) {
+            std::error_code error;
+            const auto path = std::filesystem::weakly_canonical(line, error);
+            if (error || path == web_path_ || std::mismatch(root.begin(), root.end(), path.begin(), path.end()).first != root.end()) continue;
+            const auto written = std::filesystem::last_write_time(path, error);
+            if (!error) web_parts_.emplace_back(path, written);
+        }
+    }
+}
+
+// The page larger or smaller, in tenths; 0 puts it back (App::zoom_editors brings the keys here).
+void App::zoom_web(float amount) {
+    if (!Rwidget_is_valid(web_view_)) return;
+    const float value = amount == 0.0f ? 1.0f : std::clamp(std::round((Rweb_view_get_zoom(web_view_) + amount) * 10.0f) / 10.0f, 0.5f, 3.0f);
+    Rweb_view_set_zoom(web_view_, value);
+    set_status("Page zoom · " + std::to_string(static_cast<int>(std::lround(value * 100.0f))) + "%");
+}
+
+// What the keyboard and the wheel do to the preview itself. The rest is the page's.
+bool App::web_input(const REvent* event) {
+    const auto mods = event->modifiers & (R_MOD_CTRL | R_MOD_ALT | R_MOD_SHIFT | R_MOD_SUPER);
+    if (event->type == R_EVENT_MOUSE_WHEEL && mods == R_MOD_CTRL) return zoom_web(event->wheel_y > 0.0f ? 0.1f : -0.1f), true;
+    if (event->type != R_EVENT_KEY_DOWN) return false;
+    if (event->key == R_KEY_ESCAPE && web_full_) return set_web_full(false), true;
+    if (event->key == R_KEY_F11 && !mods) return set_web_full(!web_full_), true;
+    if (event->key == R_KEY_F5 && !mods) return Rweb_view_reload(web_view_), true;
+    return false;
+}
+
+// Only the page, over the window, and the window over the screen where the desktop allows it. The page
+// itself moves: it stays on its slide.
+void App::set_web_full(bool on) {
+    if (on == web_full_ || !Rwidget_is_valid(web_view_)) return;
+    web_full_ = on;
+    Rwidget_add_child(id(on ? "web.full.page" : "code.web"), web_view_);
+    Rslot_set_halign(web_view_, R_HALIGN_FILL);
+    Rslot_set_valign(web_view_, R_VALIGN_FILL);
+    Rwidget_set_visibility(id("web.full"), on ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("web.full.hint"), on ? R_VISIBLE : R_COLLAPSED);
+    Rwindow_set_fullscreen(window_, on);
+    Rweb_view_run_javascript(web_view_, on ? "window.__stellarFull && __stellarFull(true)" : "window.__stellarFull && __stellarFull(false)", nullptr, nullptr);
+    if (Rwidget_get_visibility(id("code.web")) == R_VISIBLE) Rwidget_focus(web_view_);
+    if (Rtimer_is_valid(web_hint_timer_)) Rtimer_destroy(web_hint_timer_);
+    web_hint_timer_ = R_INVALID_ID;
+    if (on) web_hint_timer_ = Rtimer_create(2.5, R_FALSE, [](Rid, void* user) {
+        auto& app = *static_cast<App*>(user);
+        app.web_hint_timer_ = R_INVALID_ID;
+        Rwidget_set_visibility(app.id("web.full.hint"), R_COLLAPSED);
+    }, this);
+}
+
+// While a page is previewed: what it is made of was written, by an agent or in another editor, and the
+// page is read again, where it was. A file still being written is waited for.
+void App::watch_web_files() {
+    const auto now = std::chrono::steady_clock::now();
+    if (web_left_at_ != std::chrono::steady_clock::time_point{}) {
+        if (now - web_left_at_ < kWebKept) return;
+        if (Rwidget_is_valid(web_view_)) Rwidget_destroy(web_view_);
+        web_view_ = R_INVALID_ID;
+        web_path_.clear();
+        web_parts_.clear();
+        Rtimer_destroy(web_timer_);
+        web_timer_ = R_INVALID_ID;
+        return;
+    }
+    if (!Rwidget_is_valid(web_view_) || active_view(id("center.tabs")) != 1) return set_web_full(false);
+    bool fresh = false;
+    std::error_code error;
+    const auto own = std::filesystem::last_write_time(web_path_, error);
+    if (!error && own != web_seen_) web_seen_ = own, fresh = true;
+    for (auto& [path, written] : web_parts_) {
+        const auto at = std::filesystem::last_write_time(path, error);
+        if (!error && at != written) written = at, fresh = true;
+    }
+    if (fresh) {
+        web_changed_ = true;
+        return;
+    }
+    if (!web_changed_) return;
+    web_changed_ = false;
+    if (web_seen_ == web_written_) return Rweb_view_reload(web_view_);
+    open_file_written();   // the editor behind has it too, and shows the page again
+    if (web_seen_ != web_written_) show_web_preview();
 }
 
 void App::close_web_preview() {
-    if (Rwidget_is_valid(web_view_)) Rwidget_destroy(web_view_);
-    web_view_ = R_INVALID_ID;
-    web_path_.clear();
+    if (!Rwidget_is_valid(web_view_)) return;
+    set_web_full(false);
+    if (web_left_at_ == std::chrono::steady_clock::time_point{}) web_left_at_ = std::chrono::steady_clock::now();
 }
 
 } // namespace stellar

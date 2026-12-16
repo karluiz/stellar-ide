@@ -435,6 +435,7 @@
                                         <Image Source="icons/width-wide.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                     </Overlay>
                                 </HBox></Border>
+                                <Button Name="code.full" Text="Full screen" OnClicked="code.full" Class="quiet" Visibility="Collapsed" Slot.VAlign="Center" Slot.Padding="0,0,8,0" Tooltip="Only the page, on the whole screen (F11) · Esc comes back"/>
                                 <Button Name="code.browser" Text="Open in browser" OnClicked="code.browser" Class="quiet" Visibility="Collapsed" Slot.VAlign="Center" Slot.Padding="0,0,8,0" Tooltip="Open this page in your own browser"/>
                                 <Button Name="code.attach" Text="Attach" AccessibleName="Attach this file to the chat" OnClicked="code.attach" Class="quiet" Visibility="Collapsed" Slot.VAlign="Center" Slot.Padding="0,0,8,0" Tooltip="Attach this file to the chat"/>
                                 <Button Name="code.save" Text="Save file" Style="Primary" OnClicked="code.save" Enabled="false" Visibility="Collapsed" Slot.VAlign="Center" Tooltip="Save this file (Ctrl+S)"/>
@@ -2120,6 +2121,14 @@
             </HBox>
         </Border>
     </VBox>
+    <!-- An HTML preview over the whole window (App::set_web_full): the page moves here and back. -->
+    <Overlay Name="web.full" Slot.Fill="1" Visibility="Collapsed" AccessibleName="Page in full screen">
+        <Border Name="web.full.page" Class="workspace" Padding="0" BorderWidth="0" CornerRadius="0" Slot.HAlign="Fill" Slot.VAlign="Fill"/>
+        <Border Name="web.full.hint" Class="activity" Padding="14,8,14,8" BorderWidth="1" CornerRadius="10" Shadow="18,0,6" HitTestable="false"
+                Slot.HAlign="Center" Slot.VAlign="Top" Slot.Padding="0,24,0,0" Visibility="Collapsed" Appear="Fade">
+            <Label Text="Esc leaves full screen" TextSize="14"/>
+        </Border>
+    </Overlay>
     <Border Name="theme.gallery" Class="workspace gallery-backdrop" Slot.Fill="1" Padding="32,24" BorderWidth="0" Visibility="Collapsed" Appear="Fade">
         <VBox Spacing="24">
             <HBox>
