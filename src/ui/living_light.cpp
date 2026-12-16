@@ -72,6 +72,7 @@ void App::refresh_fold_buttons() {
         auto& state = folds_[i];
         const bool open = Rwidget_get_visibility(id(fold.panel)) == R_VISIBLE;
         if (state.known && state.open == open) continue;
+        if (const auto edge = id((std::string(fold.panel) + ".edge").c_str()); Rwidget_is_valid(edge)) Rwidget_set_visibility(edge, open ? R_VISIBLE : R_COLLAPSED);
         // (the first look, as the window opens, is not a change)
         state.turned = state.known ? Clock::now() : Clock::time_point{};
         const bool folded_now = state.known && !open;

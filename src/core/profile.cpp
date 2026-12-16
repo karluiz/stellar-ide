@@ -78,6 +78,8 @@ void WorkspaceProfileStore::load() {
     data.kimi_effort = root.value("kimi_effort", data.kimi_effort);
     data.copilot_model = root.value("copilot_model", data.copilot_model);
     data.left_sidebar = root.value("left_sidebar", data.left_sidebar);
+    data.files_column = std::clamp(root.value("files_column", data.files_column), 180.0f, 520.0f);
+    data.agents_column = std::clamp(root.value("agents_column", data.agents_column), 180.0f, 520.0f);
     if (version >= 2) data.right_sidebar = root.value("right_sidebar", data.right_sidebar);
     data.vector_recall = root.value("vector_recall", data.vector_recall);
     data.watch_checks = root.value("watch_checks", data.watch_checks);
@@ -121,6 +123,7 @@ void WorkspaceProfileStore::save() const {
         {"theme", data.theme}, {"harness", data.harness}, {"run_mode", data.run_mode},
         {"lead_agent", data.lead_agent}, {"claude_model", data.claude_model}, {"claude_effort", data.claude_effort},
         {"kimi_model", data.kimi_model}, {"kimi_effort", data.kimi_effort}, {"copilot_model", data.copilot_model},
+        {"files_column", data.files_column}, {"agents_column", data.agents_column},
         {"left_sidebar", data.left_sidebar}, {"right_sidebar", data.right_sidebar},
         {"vector_recall", data.vector_recall}, {"watch_checks", data.watch_checks},
         {"opening_sound", data.opening_sound}, {"mission_chatter", data.mission_chatter}, {"reduce_motion", data.reduce_motion}, {"landing_sound", data.landing_sound}, {"preview_wide", data.preview_wide}, {"review_split", data.review_split}, {"watch_code", data.watch_code}, 

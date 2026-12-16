@@ -1472,6 +1472,15 @@ private:
     struct FoldState { bool known = false, open = true; std::chrono::steady_clock::time_point turned{}; };
     FoldState folds_[3];
     void setup_fold_buttons();
+    // The file tree and the agent list, each with a line at its edge that resizes it (app_fit.cpp).
+    struct Column { float width = 250.0f, shown = 0.0f, grabbed_at = 0.0f, grabbed_width = 0.0f; bool hovered = false, dragged = false; };
+    Column columns_[2];
+    void setup_columns();
+    void size_column(int which, float width);
+    float column_room(int which) const;
+    void refresh_columns();
+    int column_event(int which, const REvent* event);
+    bool drag_column(const REvent* event);
     void refresh_fold_buttons();
     std::chrono::steady_clock::time_point light_turned_{}, warm_at_{}, review_done_at_{};
     bool light_waiting_ = false;

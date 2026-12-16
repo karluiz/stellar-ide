@@ -600,6 +600,7 @@ bool App::create() {
     setup_review();
     setup_light();
     setup_fold_buttons();
+    setup_columns();
     setup_captain();
     setup_universe();
     setup_watch();
@@ -3986,6 +3987,8 @@ void App::load_profile() {
     lead_agent_ = profile.lead_agent;
     run_mode_ = static_cast<RunMode>(profile.run_mode);
     left_sidebar_visible_ = profile.left_sidebar;
+    columns_[0].width = profile.files_column;
+    columns_[1].width = profile.agents_column;
     right_sidebar_visible_ = profile.right_sidebar;
     vector_recall_ = profile.vector_recall;
     watch_checks_ = profile.watch_checks;
@@ -4033,6 +4036,7 @@ void App::apply_profile() {
     for (int i = 0; i < static_cast<int>(std::size(kCodeFonts)); ++i) if (code_font_ == kCodeFonts[i].name) Rcombo_box_set_selected(id("settings.font.code"), i);
     select_watch_checks(watch_checks_);
     select_theme(theme_index_);
+    refresh_columns();
     set_sidebar_visibility(true, left_sidebar_visible_);
     set_sidebar_visibility(false, right_sidebar_visible_);
     apply_custom_shortcuts();
@@ -4056,6 +4060,8 @@ void App::save_profile() {
     profile.lead_agent = lead_agent_;
     profile.run_mode = static_cast<int>(run_mode_);
     profile.left_sidebar = left_sidebar_visible_;
+    profile.files_column = columns_[0].width;
+    profile.agents_column = columns_[1].width;
     profile.right_sidebar = right_sidebar_visible_;
     profile.vector_recall = vector_recall_;
     profile.mission_chatter = mission_chatter_;
@@ -7503,6 +7509,7 @@ void App::pump() {
     refresh_chat_rail();
     refresh_hover_actions();
     refresh_fit_rows();
+    refresh_columns();
     // Endurance lays two places out along the long side of the room: beside each other in a wide
     // window, one above the other in a tall one (with a margin, so a square-ish room does not flip back and forth).
     {
@@ -10995,7 +11002,7 @@ void App::zoom_interface(float amount) {
 
 int App::window_event(Rid window, const REvent* event, void* user) {
     (void)window;
-    if (static_cast<App*>(user)->drag_panes(event)) return R_TRUE;
+    if (static_cast<App*>(user)->drag_panes(event) || static_cast<App*>(user)->drag_column(event)) return R_TRUE;
     // The mouse's side buttons (and a three-finger swipe, which Raven reports as them) go back and forward.
     if (event->type == R_EVENT_MOUSE_DOWN && (event->button == R_MOUSE_X1 || event->button == R_MOUSE_X2)) {
         static_cast<App*>(user)->navigate_history(event->button == R_MOUSE_X1 ? -1 : 1);
