@@ -239,6 +239,9 @@ private:
     std::vector<std::pair<Rid, float>> endurance_node_labels_;
     float endurance_label_zoom_ = 0.0f;
     void sync_endurance_label_scale();
+    // The flight plan's own life: see Rnode_graph_set_journey.
+    void advance_flight_plan();
+    float flight_light_ = 1.0f;
     std::map<std::string, int> endurance_inputs_;
     std::map<std::string, int> endurance_outputs_;
     std::vector<std::string> endurance_run_rows_;
@@ -1286,6 +1289,7 @@ private:
     bool universe_action(const std::string& name);
     void paint_universe_rail(Rid widget, RPainter* painter, float width, float height);
     int universe_rail_event(Rid widget, const REvent* event);
+    std::vector<float> universe_ticks() const;
     void set_universe_time(float position);     // 0 the first record kept, 1 today
     bool universe_open() const;
     Rid universe_button(const char* text, controls::Button kind, std::function<void()> run, const char* tooltip = nullptr);

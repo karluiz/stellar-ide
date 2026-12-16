@@ -42,7 +42,7 @@ void memory_universe_tests() {
     expect(empty.entities == 0 && empty.episodes == 0 && empty.relations == 0, "Memory Universe retained cleared data");
     expect(!universe.advance(0.1, true), "Memory Universe animated with reduced motion enabled");
     expect(universe.advance(0.04, false), "Memory Universe did not reach its animation frame");
-    expect(!universe.advance(0.01, false), "Memory Universe exceeded its animation frame rate");
+    expect(universe.advance(0.004, false), "Memory Universe skipped a frame of a fast display");
     stellar::ThemeGallery gallery;
     expect(!gallery.advance(0.1, true), "Theme gallery animated with reduced motion enabled");
     expect(gallery.advance(0.04, false), "Theme gallery did not reach its animation frame");

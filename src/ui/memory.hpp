@@ -54,6 +54,11 @@ public:
     bool searching() const { return searching_; }
     // Shows what there was at a moment; 0: everything, now. Records without a date are always there.
     void set_moment(std::int64_t moment);
+    // Or only the first so many, in the order they were kept; 0 is all of them.
+    void set_first(int count);
+    int first() const { return first_; }
+    void recenter();                     // back to what it is in: the part, or every part
+    void zoom_by(float factor);
     std::int64_t moment() const { return moment_; }
     size_t visible() const;
     // What lies over the canvas: names and systems keep clear of it.
@@ -78,6 +83,7 @@ private:
 
     Universe universe_;
     std::vector<Look> looks_;
+    std::vector<float> phases_;   // of each body's sway
     std::vector<float> system_lit_, system_grown_;
     std::string selected_id_;
     int hovered_ = -1, hovered_system_ = -1;
@@ -87,6 +93,7 @@ private:
     bool searching_ = false;
     std::vector<int> matches_;
     std::int64_t moment_ = 0;
+    int first_ = 0;
     std::string name_ = "Whole project";
     Rid font_ = R_INVALID_ID;
     float x_ = 0.0f, y_ = 0.0f, zoom_ = 1.0f;                 // what the camera looks at
@@ -95,11 +102,12 @@ private:
     float width_ = 900.0f, height_ = 700.0f;
     float down_x_ = 0.0f, down_y_ = 0.0f;
     float opened_ = 0.0f;
-    double time_ = 0.0, animation_frame_ = 0.0;
+    double time_ = 0.0;
     bool tracking_ = false, dragging_ = false, fitted_ = false, own_view_ = false, names_dirty_ = true;
 
     bool shows(const UniverseBody& body) const;
     float wanted(int body) const;                     // how lit a body should be
+    float sway(int body, float radius) const;         // how far along its orbit it is from its place
     Point place(int body, bool resting) const;        // in the universe
     Point screen(float x, float y) const;
     Point goal(float x, float y) const;               // where it will be once the camera arrives

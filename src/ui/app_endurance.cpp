@@ -390,7 +390,10 @@ void App::rebuild_endurance_graph() {
     Rlabel_set_text(id("endurance.summary"), (plural(workflow->steps.size(), "step") + " · " + plural(static_cast<size_t>(agents), "agent step") +
         " · " + plural(static_cast<size_t>(builds), "write step")).c_str());
     if (same_workflow) Rnode_graph_set_view(graph, view_x, view_y, view_zoom);
-    else fit_endurance_graph();
+    else {
+        fit_endurance_graph();
+        scenes_[graph].since = scene_clock_;   // another mission draws itself anew
+    }
     // (the step being edited stays selected through the rebuild)
     if (endurance_step_index_ >= 0 && endurance_step_index_ < static_cast<int>(workflow->steps.size())) {
         if (const auto found = endurance_nodes_.find(workflow->steps[endurance_step_index_].id); found != endurance_nodes_.end()) {
@@ -412,6 +415,22 @@ void App::sync_endurance_label_scale() {
     endurance_label_zoom_ = zoom;
     const float grow = zoom < 1.0f ? 1.0f / zoom : 1.0f;
     for (const auto& [label, size] : endurance_node_labels_) if (Rwidget_is_valid(label)) Rlabel_set_text_size(label, std::round(size * grow));
+}
+
+// Once a frame, while the plan is on screen: it draws itself when it opens, and a light travels the route
+// now and again. It rests with the scenes of the empty pages (advance_scenes). During a flight the light
+// stays away and the plan is whole at once: what moves then is the step that runs.
+void App::advance_flight_plan() {
+    const auto graph = id("endurance.graph");
+    if (endurance_nodes_.empty() || active_view(id("center.tabs")) != 2 || active_view(id("endurance.views")) != 0) return;
+    const auto* run = endurance_.active_run();
+    const auto* workflow = current_endurance_workflow();
+    const bool flying = run && workflow && run->workflow_path == workflow->path.generic_string() && (run->status == "running" || run->status == "waiting");
+    const auto view = scene_view(graph);
+    if (view.still) return Rnode_graph_set_journey(graph, -1.0f, 0.0f);
+    flight_light_ = std::clamp(flight_light_ + (flying ? -0.04f : 0.02f), 0.0f, 1.0f);
+    // (far enough on for any plan to have been drawn)
+    Rnode_graph_set_journey(graph, view.time + (flying ? 60.0f : 0.0f), flight_light_);
 }
 
 void App::fit_endurance_graph() {

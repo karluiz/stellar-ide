@@ -23,6 +23,7 @@ struct UniverseBody {
     int orbit = 0;
     float angle = 0.0f;          // on its orbit, in radians
     std::int64_t at = 0;         // when it was kept, 0: unknown
+    int order = 0;               // the how-manieth it was kept, from 0; those without a date come first
     std::string thread;          // the chat it comes from, when that chat is still here
     bool superseded = false;
 };
@@ -60,6 +61,9 @@ struct Universe {
     std::vector<int> search(const std::string& words) const;
     std::vector<int> conflicts() const;              // links nobody has settled
     std::vector<std::int64_t> moments() const;       // when records were kept, oldest first
+    // How it grew can be told by the calendar: most records have a date, and they are not all of one hour.
+    // Otherwise it is told by the order they were kept in, which every record has.
+    bool dated(std::int64_t now) const;
 };
 
 Universe build_universe(const std::vector<GraphOperation>& entities, const std::vector<GraphOperation>& relations,

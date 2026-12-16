@@ -602,11 +602,11 @@
                                 </HBox>
                             </VBox>
                         </TabView>
-                        <HBox Name="endurance.graph.tools" Spacing="8" Height="40" Slot.HAlign="Right" Slot.VAlign="Top">
+                        <HBox Name="endurance.graph.tools" Spacing="4" Height="30" Slot.HAlign="Right" Slot.VAlign="Top">
                             <Label Name="endurance.summary" Text="5 steps · 2 agents · 1 write step" Class="muted" TextSize="12" Slot.VAlign="Center" Slot.Padding="0,0,8,0"/>
-                            <Button Text="Fit" Style="Flat" OnClicked="endurance.graph.fit" Slot.VAlign="Center"/>
-                            <Button Text="Auto layout" Style="Flat" OnClicked="endurance.graph.layout" Slot.VAlign="Center"/>
-                            <Button Text="Add step" OnClicked="endurance.step.add" Slot.VAlign="Center"/>
+                            <Button Text="Fit" Style="Flat" Height="28" Metric.PaddingX="10" Metric.PaddingY="0" OnClicked="endurance.graph.fit" Slot.VAlign="Center"/>
+                            <Button Text="Auto layout" Style="Flat" Height="28" Metric.PaddingX="10" Metric.PaddingY="0" OnClicked="endurance.graph.layout" Slot.VAlign="Center"/>
+                            <Button Text="Add step" Height="28" Metric.PaddingX="12" Metric.PaddingY="0" OnClicked="endurance.step.add" Slot.VAlign="Center"/>
                         </HBox>
                         </Overlay>
                     </VBox>
@@ -1074,7 +1074,7 @@
                                 </ScrollBox>
                             </Border>
                             <!-- How it grew: drag it, or play it from the first record kept to today. -->
-                            <HBox Name="memory.time" Spacing="14" Height="40" Slot.VAlign="Bottom" Slot.Padding="24,0,24,14" Visibility="Collapsed">
+                            <HBox Name="memory.time" Spacing="14" Height="40" Slot.VAlign="Bottom" Slot.Padding="24,0,146,14" Visibility="Collapsed">
                                 <Overlay Width="36" Height="36" Slot.VAlign="Center">
                                     <Button Name="memory.play" Text="" Width="36" Height="36" Metric.CornerRadius="18" OnClicked="memory.play" Tooltip="Play how it grew (Space)" AccessibleName="Play how it grew"/>
                                     <Image Name="memory.play.icon" Source="icons/play.png" Width="18" Height="18" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
@@ -1084,6 +1084,23 @@
                                 <Custom Name="memory.rail" Height="28" Slot.Fill="1" Slot.VAlign="Center" AccessibleName="How the universe grew"/>
                                 <Label Name="memory.time.to" Class="muted" TextSize="12" MinWidth="76" Slot.VAlign="Center"/>
                             </HBox>
+                            <!-- The view, in the corner: nearer, further, and back to the middle. -->
+                            <Border Name="memory.view" Class="activity" Padding="2" BorderWidth="1" CornerRadius="18" Slot.HAlign="Right" Slot.VAlign="Bottom" Slot.Padding="0,0,24,16" Visibility="Collapsed">
+                                <HBox Spacing="0">
+                                    <Overlay Width="32" Height="32">
+                                        <Button Name="memory.farther" Text="" Width="32" Height="32" Style="Flat" Metric.CornerRadius="16" OnClicked="memory.farther" Tooltip="Further away (−)" AccessibleName="Further away"/>
+                                        <Image Source="icons/minus.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                    </Overlay>
+                                    <Overlay Width="32" Height="32">
+                                        <Button Name="memory.closer" Text="" Width="32" Height="32" Style="Flat" Metric.CornerRadius="16" OnClicked="memory.closer" Tooltip="Nearer (+)" AccessibleName="Nearer"/>
+                                        <Image Source="icons/plus.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                    </Overlay>
+                                    <Overlay Width="32" Height="32">
+                                        <Button Name="memory.center" Text="" Width="32" Height="32" Style="Flat" Metric.CornerRadius="16" OnClicked="memory.center" Tooltip="Center the view (C)" AccessibleName="Center the view"/>
+                                        <Image Source="icons/center.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                    </Overlay>
+                                </HBox>
+                            </Border>
                         </Overlay>
                     </VBox>
                     <VBox Class="workspace" Slot.Title="Worktrees">

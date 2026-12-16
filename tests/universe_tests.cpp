@@ -49,6 +49,11 @@ void grouping_tests() {
     expect(system_of(universe, "c:5") == "Checkout", "a record's own area was ignored");
     expect(system_of(universe, "c:6").empty() && system_of(universe, "run:s1").empty(), "what holds everywhere, and runs, go round the workspace");
     const auto& run = universe.bodies[static_cast<size_t>(universe.find("run:s1"))];
+    // Told by the order they were kept in, unless most have a day.
+    const auto keep = [](const char* id, const char* at) { GraphOperation record{GraphOpKind::UpsertEntity, id, "fact", id, "", "", "t", 1.0, {}}; if (*at) record.properties["kept_at"] = at; return record; };
+    const auto old = build_universe({keep("z", ""), keep("b", ""), keep("m", "1000")}, {});
+    expect(!old.dated(900000) && old.bodies[static_cast<size_t>(old.find("z"))].order == 0 && old.bodies[static_cast<size_t>(old.find("b"))].order == 1 && old.bodies[static_cast<size_t>(old.find("m"))].order == 2, "records without a day lost their order");
+    expect(build_universe({keep("z", "2000"), keep("b", ""), keep("m", "1000")}, {}).dated(900000), "records with days are not told by them");
     expect(run.kind == UniverseKind::Run && run.thread == "thread-1" && run.at == 500, "a run memory did not find its chat");
     expect(universe.links.size() == 2 && universe.conflicts().size() == 1 && universe.links[static_cast<size_t>(universe.conflicts()[0])].reason == "Hashed or not stored", "links are wrong");
     expect(universe.search("safe").size() == 2 && universe.search("SAFE fetch calls").size() == 1 && universe.search("").empty() && universe.search("zebra").empty(), "search is wrong");

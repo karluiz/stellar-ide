@@ -246,6 +246,11 @@ std::vector<std::int64_t> Universe::moments() const {
     return all;
 }
 
+bool Universe::dated(std::int64_t now) const {
+    const auto all = moments();
+    return !all.empty() && all.size() * 2 > bodies.size() && now - all.front() > 3600;
+}
+
 std::string universe_kind_words(const UniverseBody& body) {
     if (body.kind == UniverseKind::Run) return "Run memory";
     auto words = body.record.entity_type;
@@ -259,6 +264,7 @@ Universe build_universe(const std::vector<GraphOperation>& entities, const std::
     for (const auto& record : entities) {
         if (record.kind != GraphOpKind::UpsertEntity) continue;
         UniverseBody body;
+        body.order = static_cast<int>(universe.bodies.size());   // the graph keeps them as they came
         body.record = record;
         body.kind = kind_of(record);
         body.at = knowledge_date(record);
@@ -274,6 +280,8 @@ Universe build_universe(const std::vector<GraphOperation>& entities, const std::
         }
         universe.bodies.push_back(std::move(body));
     }
+    std::stable_sort(universe.bodies.begin(), universe.bodies.end(), [](const auto& a, const auto& b) { return a.at != b.at ? a.at < b.at : a.order < b.order; });
+    for (size_t i = 0; i < universe.bodies.size(); ++i) universe.bodies[i].order = static_cast<int>(i);
     std::sort(universe.bodies.begin(), universe.bodies.end(), [](const auto& a, const auto& b) { return a.record.id < b.record.id; });
 
     auto areas = areas_of(universe.bodies);

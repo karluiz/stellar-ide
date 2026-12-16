@@ -505,7 +505,7 @@ bool App::create() {
         "theme.earth", "theme.earth.light", "theme.earth.glass", "theme.miller", "theme.miller.light", "theme.miller.glass", "theme.mann", "theme.mann.dark", "theme.mann.glass",
         "theme.edmunds", "theme.edmunds.dark", "theme.edmunds.glass", "theme.gargantua", "theme.gargantua.light", "theme.gargantua.glass",
         "theme.browser", "theme.gallery.close", "theme.gallery.previous", "theme.gallery.next",
-        "theme.gallery.dark", "theme.gallery.light", "theme.gallery.glass", "memory.open", "memory.fit", "memory.forget", "memory.conflict", "memory.play", "splash.skip", "splash.sound",
+        "theme.gallery.dark", "theme.gallery.light", "theme.gallery.glass", "memory.open", "memory.fit", "memory.center", "memory.closer", "memory.farther", "memory.forget", "memory.conflict", "memory.play", "splash.skip", "splash.sound",
         "tesseract.open", "tesseract.export", "tesseract.fit", "tesseract.zoom.in", "tesseract.zoom.out", "tesseract.zoom.reset", "tesseract.selection.clear", "composer.quote.clear",
         "endurance.open", "endurance.yaml.show", "endurance.step.first", "endurance.workflow", "endurance.new", "endurance.duplicate", "endurance.validate", "endurance.run", "endurance.view",
         "endurance.recurrence.toggle", "endurance.schedule.enabled", "endurance.schedule.frequency", "endurance.schedule.save",
@@ -7452,6 +7452,7 @@ void App::advance_scenes() {
 
 void App::pump() {
     sync_endurance_label_scale();
+    advance_flight_plan();
     platform::run_deferred_accessibility_actions();
     pump_remote();
     // Resizing the window can fold or unfold the tab strip.

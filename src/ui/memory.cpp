@@ -2,6 +2,7 @@
 #include "platform.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <iomanip>
@@ -202,6 +203,8 @@ void MemoryUniverse::set_data(const std::vector<GraphOperation>& entities, const
     for (size_t i = 0; i < looks_.size(); ++i) before[universe_.bodies[i].record.id] = looks_[i];
     universe_ = build_universe(entities, relations, chats);
     looks_.clear();
+    phases_.clear();
+    for (const auto& body : universe_.bodies) phases_.push_back(static_cast<float>(hash(body.record.id) % 628) / 100.0f);
     for (const auto& body : universe_.bodies) {
         const auto known = before.find(body.record.id);
         looks_.push_back(known == before.end() ? Look{} : known->second);   // a new one grows into its place
@@ -273,7 +276,25 @@ void MemoryUniverse::set_moment(std::int64_t moment) {
     names_dirty_ = true;
 }
 
-bool MemoryUniverse::shows(const UniverseBody& body) const { return moment_ == 0 || body.at == 0 || body.at <= moment_; }
+void MemoryUniverse::set_first(int count) {
+    if (count == first_) return;
+    first_ = count;
+    names_dirty_ = true;
+}
+
+void MemoryUniverse::recenter() {
+    own_view_ = false;
+    aim();
+}
+
+void MemoryUniverse::zoom_by(float factor) {
+    // Eased, unlike the wheel: a button is one step, not a movement of the hand.
+    to_zoom_ = std::clamp(to_zoom_ * factor, 0.3f, 3.6f);
+    own_view_ = true;
+    names_dirty_ = true;
+}
+
+bool MemoryUniverse::shows(const UniverseBody& body) const { return first_ > 0 ? body.order < first_ : moment_ == 0 || body.at == 0 || body.at <= moment_; }
 
 size_t MemoryUniverse::visible() const {
     return static_cast<size_t>(std::count_if(universe_.bodies.begin(), universe_.bodies.end(), [&](const auto& body) { return shows(body); }));
@@ -350,11 +371,11 @@ void MemoryUniverse::ease(float seconds) {
     const auto go = [&](float& value, float to, float speed) { value = snap ? to : value + (to - value) * (1.0f - std::exp(-seconds * speed)); };
     // The zoom eases as a ratio, so flying in and out feel alike.
     float from = std::log(zoom_);
-    go(from, std::log(to_zoom_), 4.6f);
+    go(from, std::log(to_zoom_), 8.5f);
     zoom_ = std::exp(from);
-    go(x_, to_x_, 4.6f);
-    go(y_, to_y_, 4.6f);
-    go(shown_right_, right_, 6.0f);
+    go(x_, to_x_, 8.5f);
+    go(y_, to_y_, 8.5f);
+    go(shown_right_, right_, 8.5f);
     opened_ = snap ? 10.0f : opened_ + seconds;
     for (size_t i = 0; i < looks_.size(); ++i) {
         auto& look = looks_[i];
@@ -379,15 +400,16 @@ bool MemoryUniverse::advance(double delta, bool reduce_motion) {
     if (reduce_motion) return false;
     const float step = static_cast<float>(std::clamp(delta, 0.0, 0.1));
     time_ += step;
-    const bool flying = moving();
     ease(step);
-    if (!flying && time_ - animation_frame_ < 1.0 / 30.0) return false;
-    if (time_ - animation_frame_ < 1.0 / 30.0 && universe_.bodies.empty()) return false;
-    animation_frame_ = time_;
+    // Every frame of the screen: held to 30 a second it beat against the display's own pace, and stuttered.
     return true;
 }
 
 // ---- Where things are ---------------------------------------------------------------------------
+
+float MemoryUniverse::sway(int index, float radius) const {
+    return std::min(0.05f, 3.5f / std::max(1.0f, radius * zoom_)) * std::sin(static_cast<float>(time_) * 0.5f + phases_[static_cast<size_t>(index)]);
+}
 
 MemoryUniverse::Point MemoryUniverse::place(int index, bool resting) const {
     const auto& body = universe_.bodies[static_cast<size_t>(index)];
@@ -395,10 +417,9 @@ MemoryUniverse::Point MemoryUniverse::place(int index, bool resting) const {
     const auto* system = core ? nullptr : &universe_.systems[static_cast<size_t>(body.system)];
     const auto& orbits = core ? universe_.core_orbits : system->orbits;
     const float radius = orbits[static_cast<size_t>(body.orbit)];
-    const float own = static_cast<float>(hash(body.record.id) % 628) / 100.0f;
-    // Records sway on their orbits, so their names keep their place; remembered runs go all the way round.
+    // Records sway on their orbits, a few pixels however near the camera is, round where their names stand.
     float angle = body.angle;
-    if (!resting) angle += 0.05f * std::sin(static_cast<float>(time_) * 0.23f + own);
+    if (!resting) angle += sway(index, radius);
     const float tilt = core ? -0.12f : system->tilt;
     const float px = std::cos(angle) * radius, py = std::sin(angle) * radius * kUniverseFlat;
     return {(core ? 0.0f : system->x) + px * std::cos(tilt) - py * std::sin(tilt), (core ? 0.0f : system->y) + px * std::sin(tilt) + py * std::cos(tilt), std::sin(angle)};
@@ -579,7 +600,7 @@ void MemoryUniverse::draw_body(Rid widget, RPainter* painter, int index) const {
         const auto tail = with(mix(accent, text, 0.35f), alpha);
         const auto& orbits = body.system < 0 ? universe_.core_orbits : universe_.systems[static_cast<size_t>(body.system)].orbits;
         const float radius = orbits[static_cast<size_t>(body.orbit)], tilt = body.system < 0 ? -0.12f : universe_.systems[static_cast<size_t>(body.system)].tilt;
-        const float own = static_cast<float>(hash(body.record.id) % 628) / 100.0f, head = body.angle + 0.05f * std::sin(static_cast<float>(time_) * 0.23f + own);
+        const float head = body.angle + sway(index, radius);
         Point last = at;
         for (int i = 1; i <= 16; ++i) {
             const float a = head - 0.034f * static_cast<float>(i) * 48.0f / std::max(48.0f, radius) * 2.4f;
@@ -624,6 +645,8 @@ void MemoryUniverse::paint(Rid widget, RPainter* painter, float width, float hei
     }
     if (names_dirty_) set_names(widget);
     if (still) ease(-1.0f);
+    // What is out of the page stays out of it: the sidebar is beside.
+    Rdraw_push_clip_rect(painter, 0.0f, 0.0f, width, height);
     const auto text = color(widget, R_COLOR_TEXT), muted = color(widget, R_COLOR_TEXT_DISABLED), accent = color(widget, R_COLOR_ACCENT);
     const auto warning = color(widget, R_COLOR_WARNING);
     const bool light = text.r + text.g + text.b < 1.5f, glass = canvas_uses_glass(widget);
@@ -637,8 +660,13 @@ void MemoryUniverse::paint(Rid widget, RPainter* painter, float width, float hei
 
     // The sky: three depths, each moving a little with the camera.
     const auto wrap = [](float value, float size) { value = std::fmod(value, size); return value < 0.0f ? value + size : value; };
+    static const auto seeds = [] {
+        std::array<uint32_t, 190> all{};
+        for (size_t i = 0; i < all.size(); ++i) all[i] = hash("sky:" + std::to_string(i));
+        return all;
+    }();
     for (int i = 0; i < 190; ++i) {
-        const uint32_t seed = hash("sky:" + std::to_string(i));
+        const uint32_t seed = seeds[static_cast<size_t>(i)];
         const float depth = 0.03f + 0.05f * static_cast<float>(i % 3);
         const float sx = wrap(static_cast<float>(seed % 10'000) / 10'000.0f * width - x_ * depth * zoom_, width);
         const float sy = wrap(static_cast<float>((seed / 10'000) % 10'000) / 10'000.0f * height - y_ * depth * zoom_, height);
@@ -796,7 +824,8 @@ void MemoryUniverse::paint(Rid widget, RPainter* painter, float width, float hei
         auto& look = looks_[i];
         if (look.named < 0.02f || look.lines.empty()) continue;
         const auto& body = universe_.bodies[i];
-        const auto spot = place(static_cast<int>(i), false);
+        // Where the record rests: a name that followed its sway would step from pixel to pixel.
+        const auto spot = place(static_cast<int>(i), true);
         const auto at = screen(spot.x, spot.y);
         const float r = size(static_cast<int>(i), spot.depth, zoom_) * (body.kind == UniverseKind::Rule ? 2.1f : 1.0f) + 7.0f;
         const float h = 17.0f * static_cast<float>(look.lines.size());
@@ -816,6 +845,7 @@ void MemoryUniverse::paint(Rid widget, RPainter* painter, float width, float hei
         centered_text(painter, core.x, core.y + 92.0f, "Nothing is remembered yet", 18.0f, text);
         centered_text(painter, core.x, core.y + 122.0f, "Complete a Build run and accept what it learned, or ask the Captain to remember something.", 13.0f, muted);
     }
+    Rdraw_pop_clip_rect(painter);
 }
 
 int MemoryUniverse::event(Rid widget, const REvent* event) {
@@ -893,7 +923,8 @@ int MemoryUniverse::event(Rid widget, const REvent* event) {
         return tracking_ ? R_TRUE : R_FALSE;
     case R_EVENT_KEY_DOWN: {
         const auto slide = [&](float dx, float dy) { to_x_ += dx / zoom_; to_y_ += dy / zoom_; own_view_ = true; names_dirty_ = true; };
-        if (event->key == R_KEY_0) { selected_id_.clear(); conflict_ = -1; fit(); }
+        if (event->key == R_KEY_C && !(event->modifiers & (R_MOD_CTRL | R_MOD_ALT | R_MOD_SUPER))) recenter();
+        else if (event->key == R_KEY_0) { selected_id_.clear(); conflict_ = -1; fit(); }
         else if (event->key == R_KEY_EQUAL || event->key == R_KEY_KP_ADD) zoom_at((width_ - right_) * 0.5f, height_ * 0.5f, 1.15f);
         else if (event->key == R_KEY_MINUS || event->key == R_KEY_KP_SUBTRACT) zoom_at((width_ - right_) * 0.5f, height_ * 0.5f, 1.0f / 1.15f);
         else if (event->key == R_KEY_LEFT) slide(-60.0f, 0.0f);

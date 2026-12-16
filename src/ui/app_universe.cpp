@@ -174,6 +174,10 @@ void App::universe_changed() {
     } else if (memory_.focused() >= 0) {
         const auto& system = universe.systems[static_cast<size_t>(memory_.focused())];
         words = "·  " + system.name + ", " + counted(system.bodies.size(), "record");
+    } else if (memory_.first() > 0) {
+        // No day to tell: what it speaks of is the record that has just come.
+        const auto newest = std::find_if(universe.bodies.begin(), universe.bodies.end(), [&](const auto& body) { return body.order == memory_.first() - 1; });
+        words = newest == universe.bodies.end() ? std::string() : newest->record.name;
     } else if (memory_.moment() > 0) {
         words = day_words(memory_.moment(), now) + ". " + counted(visible, "record") + ".";
         // What had just come by then: a whole part, when all of it is that new.
@@ -203,11 +207,11 @@ void App::universe_changed() {
     const auto open = universe.conflicts();
     Rwidget_set_visibility(id("memory.conflict"), !open.empty() && memory_.conflict() < 0 ? R_VISIBLE : R_COLLAPSED);
     Rbutton_set_text(id("memory.conflict"), universe_narrow_ ? (std::to_string(open.size()) + " to settle").c_str() : open.size() == 1 ? "One thing needs your word" : (std::to_string(open.size()) + " things need your word").c_str());
-    const bool time = !moments.empty() && now - moments.front() > 3600;
+    const bool dated = universe.dated(now), time = !universe_ticks().empty();
     Rwidget_set_visibility(id("memory.time"), time ? R_VISIBLE : R_COLLAPSED);
     if (time) {
-        Rlabel_set_text(id("memory.time.from"), day_words(moments.front(), now).c_str());
-        Rlabel_set_text(id("memory.time.to"), memory_.moment() > 0 ? day_words(memory_.moment(), now).c_str() : "Today");
+        Rlabel_set_text(id("memory.time.from"), (dated ? day_words(moments.front(), now) : std::string("The first")).c_str());
+        Rlabel_set_text(id("memory.time.to"), memory_.moment() > 0 ? day_words(memory_.moment(), now).c_str() : memory_.first() > 0 ? (std::to_string(memory_.first()) + " of " + std::to_string(universe.bodies.size())).c_str() : "Today");
     }
     Rwidget_set_visibility(id("memory.search"), universe.bodies.empty() ? R_COLLAPSED : R_VISIBLE);
 
@@ -467,17 +471,39 @@ void App::render_universe_conflict(Rid body, int index) {
 
 // ---- How it grew --------------------------------------------------------------------------------
 
+// Where each record stands on the rail, 0 to 1, oldest first: by its day, or, for records from before
+// days were written down, by its turn.
+std::vector<float> App::universe_ticks() const {
+    const auto& universe = memory_.universe();
+    std::vector<float> ticks;
+    if (universe.dated(wall_now())) {
+        const auto moments = universe.moments();
+        const double whole = std::max<double>(1.0, static_cast<double>(wall_now() - moments.front()));
+        for (const auto at : moments) ticks.push_back(static_cast<float>(static_cast<double>(at - moments.front()) / whole));
+    } else if (universe.bodies.size() > 1) {
+        for (size_t i = 0; i < universe.bodies.size(); ++i) ticks.push_back(static_cast<float>(i) / static_cast<float>(universe.bodies.size() - 1));
+    }
+    return ticks;
+}
+
 void App::set_universe_time(float position) {
     universe_time_ = std::clamp(position, 0.0f, 1.0f);
-    const auto moments = memory_.universe().moments();
-    if (moments.empty() || universe_time_ >= 0.999f) memory_.set_moment(0);
-    else memory_.set_moment(moments.front() + static_cast<std::int64_t>(static_cast<double>(wall_now() - moments.front()) * universe_time_));
+    const auto& universe = memory_.universe();
+    const bool whole = universe_time_ >= 0.999f || universe.bodies.empty();
+    if (universe.dated(wall_now())) {
+        const auto first = universe.moments().front();
+        memory_.set_first(0);
+        memory_.set_moment(whole ? 0 : first + static_cast<std::int64_t>(static_cast<double>(wall_now() - first) * universe_time_));
+    } else {
+        memory_.set_moment(0);
+        memory_.set_first(whole ? 0 : 1 + static_cast<int>(universe_time_ * static_cast<float>(universe.bodies.size() - 1) + 0.001f));
+    }
     universe_changed();
 }
 
 void App::paint_universe_rail(Rid widget, RPainter* painter, float width, float height) {
-    const auto moments = memory_.universe().moments();
-    if (moments.empty()) return;
+    const auto ticks = universe_ticks();
+    if (ticks.empty()) return;
     const auto ink = [&](RColorRole role, float alpha, float (&c)[4]) { Rwidget_get_color(widget, role, &c[0], &c[1], &c[2], &c[3]); c[3] *= alpha; };
     float accent[4], track[4], text[4];
     ink(R_COLOR_ACCENT, 1.0f, accent);
@@ -487,12 +513,11 @@ void App::paint_universe_rail(Rid widget, RPainter* painter, float width, float 
     Rdraw_rect(painter, left, y - 1.0f, span, 2.0f, 1.0f, track[0], track[1], track[2], track[3] * 0.6f);
     Rdraw_rect(painter, left, y - 1.0f, at - left, 2.0f, 1.0f, accent[0], accent[1], accent[2], accent[3]);
     // A dot for each day something was kept, larger for a fuller day.
-    const auto first = moments.front();
-    const double whole = std::max<double>(1.0, static_cast<double>(wall_now() - first));
-    for (size_t i = 0; i < moments.size();) {
-        size_t same = i;
-        while (same < moments.size() && moments[same] - moments[i] < std::max<std::int64_t>(43200, static_cast<std::int64_t>(whole / 60.0))) ++same;
-        const float x = left + span * static_cast<float>(static_cast<double>(moments[i] - first) / whole), r = std::min(6.0f, 2.6f + 0.7f * static_cast<float>(same - i));
+    const bool dated = memory_.universe().dated(wall_now());   // (else one dot a record)
+    for (size_t i = 0; i < ticks.size();) {
+        size_t same = i + 1;
+        while (dated && same < ticks.size() && ticks[same] - ticks[i] < 1.0f / 60.0f) ++same;
+        const float x = left + span * ticks[i], r = std::min(6.0f, 2.6f + 0.7f * static_cast<float>(same - i));
         const auto& c = x <= at + 1.0f ? accent : track;
         Rdraw_circle(painter, x, y, r, c[0], c[1], c[2], std::max(c[3], 0.5f));
         i = same;
@@ -521,16 +546,14 @@ int App::universe_rail_event(Rid widget, const REvent* event) {
         return R_TRUE;
     case R_EVENT_KEY_DOWN: {
         // The arrows go from one day something was kept to the next.
-        const auto moments = memory_.universe().moments();
-        if (moments.empty()) return R_FALSE;
-        const double whole = std::max<double>(1.0, static_cast<double>(wall_now() - moments.front()));
-        const auto spot = [&](std::int64_t at) { return static_cast<float>(static_cast<double>(at - moments.front()) / whole); };
+        const auto ticks = universe_ticks();
+        if (ticks.empty()) return R_FALSE;
         float next = -1.0f;
         if (event->key == R_KEY_HOME) next = 0.0f;
         else if (event->key == R_KEY_END) next = 1.0f;
         else if (event->key == R_KEY_SPACE) { universe_action("memory.play"); return R_TRUE; }
-        else if (event->key == R_KEY_RIGHT) { next = 1.0f; for (const auto at : moments) if (spot(at) > universe_time_ + 0.002f) { next = spot(at) + 0.0015f; break; } }
-        else if (event->key == R_KEY_LEFT) { next = 0.0f; for (const auto at : moments) if (spot(at) < universe_time_ - 0.004f) next = spot(at) + 0.0015f; }
+        else if (event->key == R_KEY_RIGHT) { next = 1.0f; for (const auto at : ticks) if (at > universe_time_ + 0.002f) { next = at + 0.0015f; break; } }
+        else if (event->key == R_KEY_LEFT) { next = 0.0f; for (const auto at : ticks) if (at < universe_time_ - 0.004f) next = at + 0.0015f; }
         else return R_FALSE;
         universe_playing_ = false;
         set_universe_time(next);
@@ -546,6 +569,16 @@ bool App::universe_action(const std::string& name) {
         memory_.fit();
         universe_changed();
         Rwidget_focus(id("memory.canvas"));
+        return true;
+    }
+    if (name == "memory.center") {
+        memory_.recenter();
+        Rwidget_invalidate(id("memory.canvas"));
+        return true;
+    }
+    if (name == "memory.closer" || name == "memory.farther") {
+        memory_.zoom_by(name == "memory.closer" ? 1.35f : 1.0f / 1.35f);
+        Rwidget_invalidate(id("memory.canvas"));
         return true;
     }
     if (name == "memory.conflict") {
@@ -597,17 +630,18 @@ void App::pump_universe() {
         Rtext_input_set_placeholder(id("memory.search"), narrow ? "Find…" : "Find in the universe…");
         universe_changed();
     }
-    const bool card = Rwidget_get_visibility(id("memory.card")) == R_VISIBLE, time = Rwidget_get_visibility(id("memory.time")) == R_VISIBLE;
+    const bool card = Rwidget_get_visibility(id("memory.card")) == R_VISIBLE;
     if (card) {
         Rwidget_get_rect(id("memory.card.body"), &x, &y, &width, &height);
-        const float tall = std::clamp(height + 38.0f, 80.0f, std::max(160.0f, page - 88.0f - (time ? 70.0f : 24.0f)));
+        const float tall = std::clamp(height + 38.0f, 80.0f, std::max(160.0f, page - 88.0f - 70.0f));
         if (height > 1.0f && std::abs(tall - universe_card_height_) > 0.5f) {
             universe_card_height_ = tall;
             Rwidget_set_size(id("memory.card.scroll"), -1.0f, tall);
             Rwindow_request_redraw(window_);
         }
     }
-    memory_.set_insets(78.0f, card ? 384.0f : 0.0f, time ? 92.0f : 44.0f);
+    Rwidget_set_visibility(id("memory.view"), memory_.universe().bodies.empty() ? R_COLLAPSED : R_VISIBLE);
+    memory_.set_insets(78.0f, card ? 384.0f : 0.0f, 92.0f);
 }
 
 } // namespace stellar
