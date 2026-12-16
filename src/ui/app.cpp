@@ -1524,18 +1524,17 @@ void App::refresh_chat_empty() {
         // As wide as its words and filled at rest: it can be pressed before it is pointed at, and
         // still weighs less than the composer under it.
         const auto row = Rwidget_add_child(chat_empty_examples_, controls::button("", controls::Button::Quiet));
-        Rwidget_set_size(row, -1.0f, 36.0f);
+        Rwidget_set_size(row, -1.0f, -1.0f);   // (two lines in a narrow chat)
+        Rwidget_set_min_size(row, -1.0f, 36.0f);
+        Rwidget_set_metric(row, R_METRIC_PADDING_Y, 8.0f);
         Rwidget_set_metric(row, R_METRIC_CORNER_RADIUS, 10.0f);
         Rslot_set_halign(row, R_HALIGN_LEFT);
         Rwidget_set_tooltip_beside(row, R_TRUE);
         Rwidget_set_tooltip(row, "Put this in the message box without sending");
         Rwidget_set_accessible_name(row, (std::string("Example task: ") + examples[index]).c_str());
-        const auto line = Rwidget_add_child(row, Rwidget_create(R_WIDGET_HBOX));
-        Rpanel_set_spacing(line, 8);
-        Rwidget_set_hit_testable(line, R_FALSE);
-        Rslot_set_halign(line, R_HALIGN_LEFT);
-        Rslot_set_valign(line, R_VALIGN_CENTER);
-        const auto text = Rwidget_add_child(line, Rlabel_create(examples[index]));
+        const auto text = Rwidget_add_child(row, Rlabel_create(examples[index]));
+        Rlabel_set_wrap(text, R_TRUE);
+        Rlabel_set_hug(text, R_TRUE);
         Rwidget_set_hit_testable(text, R_FALSE);
         Rslot_set_halign(text, R_HALIGN_LEFT);
         Rslot_set_valign(text, R_VALIGN_CENTER);
@@ -4007,8 +4006,10 @@ void App::apply_profile() {
     // dragged them to (apply_profile runs again on each switch).
     if (logical_width > 300.0f && !panes_sized_) {
         panes_sized_ = true;
-        left_sidebar_share_ = 300.0f / logical_width;
-        center_workspace_share_ = 1.0f - left_sidebar_share_ - (right_sidebar_visible_ ? right_sidebar_share_ : 0.0f);
+        // In the window's own units, as set_sidebar_visibility measures them: a share of one beside a
+        // page measured in hundreds gave a panel folded since the start no width when it came back.
+        left_sidebar_share_ = 300.0f;
+        center_workspace_share_ = std::max(420.0f, logical_width - (left_sidebar_visible_ ? left_sidebar_share_ : 0.0f) - (right_sidebar_visible_ ? right_sidebar_share_ : 0.0f));
         Rslot_set_fill(id("left.sidebar"), left_sidebar_share_);
         Rslot_set_fill(id("center.workspace"), center_workspace_share_);
         Rslot_set_fill(id("right.sidebar"), right_sidebar_share_);
@@ -7877,17 +7878,17 @@ void App::clamp_side_panes() {
     const auto center = id("center.workspace");
     const auto right = id("right.sidebar");
     const auto width = [](Rid pane) {
-        if (!Rwidget_is_valid(pane) || Rwidget_get_visibility(pane) != R_VISIBLE) return 0.0f;
+        if (!Rwidget_is_valid(pane) || Rwidget_get_visibility(pane) != R_VISIBLE) return -1.0f;   // (0 is shown, and lost)
         float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
         Rwidget_get_rect(pane, &x, &y, &w, &h);
         return w;
     };
     const float lw = width(left), cw = width(center), rw = width(right);
     if (cw <= 0.0f) return;
-    const float l = lw > 0.0f ? std::clamp(lw, 240.0f, 310.0f) : 0.0f;
-    const float r = rw > 0.0f ? std::clamp(rw, 300.0f, 380.0f) : 0.0f;
-    if (std::abs(l - lw) < 1.0f && std::abs(r - rw) < 1.0f) return;
-    const float c = std::max(420.0f, lw + cw + rw - l - r);
+    const float l = lw >= 0.0f ? std::clamp(lw, 240.0f, 310.0f) : 0.0f;
+    const float r = rw >= 0.0f ? std::clamp(rw, 300.0f, 380.0f) : 0.0f;
+    if (std::abs(l - std::max(0.0f, lw)) < 1.0f && std::abs(r - std::max(0.0f, rw)) < 1.0f) return;
+    const float c = std::max(420.0f, std::max(0.0f, lw) + cw + std::max(0.0f, rw) - l - r);
     if (l > 0.0f) Rslot_set_fill(left, l);
     if (r > 0.0f) Rslot_set_fill(right, r);
     Rslot_set_fill(center, c);

@@ -454,8 +454,8 @@ private:
     bool compact_interface_ = false;
     bool compact_restore_left_ = true;
     bool compact_restore_right_ = true;
-    float left_sidebar_share_ = 0.21f;
-    float center_workspace_share_ = 0.58f;
+    float left_sidebar_share_ = 300.0f;      // all three in the window's units
+    float center_workspace_share_ = 1100.0f;
     float right_sidebar_share_ = 300.0f;
 
     // Owned through pointers so a run can leave with its workspace tab and come back (DetachedRun).
