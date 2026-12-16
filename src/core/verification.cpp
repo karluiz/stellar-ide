@@ -131,7 +131,7 @@ TestCounts parse_test_counts(const std::string& output) {
     // (colour codes of a runner that thinks it has a terminal)
     static const std::regex colour("\x1b\\[[0-9;]*m");
     const auto text = std::regex_replace(output, colour, "");
-    static const std::regex ctest(R"((\d+)% tests passed, (\d+) tests? failed out of (\d+))");
+    static const std::regex ctest(R"((\d+)% tests passed(?:, (\d+) tests? failed)? out of (\d+))");
     static const std::regex cargo(R"(test result: \w+\. (\d+) passed; (\d+) failed)");
     static const std::regex dotnet(R"(Failed:\s*(\d+), Passed:\s*(\d+))");
     static const std::regex jest(R"(^\s*Tests:?\s+(.*(?:passed|failed).*)$)");
@@ -152,7 +152,7 @@ TestCounts parse_test_counts(const std::string& output) {
         if (line.size() > 600) continue;
         std::smatch match;
         if (std::regex_search(line, match, ctest)) {
-            const int failed = std::stoi(match[2].str().substr(0, 8)), all = std::stoi(match[3].str().substr(0, 8));
+            const int failed = match[2].matched ? std::stoi(match[2].str().substr(0, 8)) : 0, all = std::stoi(match[3].str().substr(0, 8));
             add(all - failed, failed);
         } else if (std::regex_search(line, match, cargo)) add(std::stoi(match[1].str().substr(0, 8)), std::stoi(match[2].str().substr(0, 8)));
         else if (std::regex_search(line, match, dotnet)) add(std::stoi(match[2].str().substr(0, 8)), std::stoi(match[1].str().substr(0, 8)));
@@ -177,32 +177,133 @@ TestCounts parse_test_counts(const std::string& output) {
     return total;
 }
 
+std::vector<std::string> failed_tests(const std::string& output) {
+    static const std::regex colour("\x1b\\[[0-9;]*m");
+    static const std::regex ctest(R"(^\s*\d+ - (.+?) \((?:Failed|Timeout|SEGFAULT|Subprocess aborted|Not Run|Exit code.*|.*Exception.*)\).*$)");
+    static const std::regex pytest(R"(^FAILED (\S+).*$)");
+    static const std::regex cargo(R"(^test (\S+) \.\.\. FAILED$)");
+    static const std::regex go(R"(^\s*--- FAIL: (\S+).*$)");
+    static const std::regex jest(R"(^\s*\xE2\x97\x8F (.+)$)");
+    std::vector<std::string> names;
+    std::istringstream lines(std::regex_replace(output, colour, ""));
+    for (std::string line; std::getline(lines, line) && names.size() < 20;) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.size() > 600) continue;
+        std::smatch match;
+        for (const auto* what : {&ctest, &pytest, &cargo, &go, &jest}) {
+            if (!std::regex_match(line, match, *what)) continue;
+            if (std::find(names.begin(), names.end(), match[1].str()) == names.end()) names.push_back(match[1].str());
+            break;
+        }
+    }
+    return names;
+}
+
+std::string verification_suite(const std::string& command) {
+    // What comes after a pipe or a redirection only shows the output differently.
+    static const std::regex shown(R"(\s*[0-9&]?>+\s*&?\s*\S+)"), piped(R"(([^|])\|(?!\|).*)");
+    static const std::regex how(R"(\s(-j\s*\d*|--parallel(=|\s+)?\d*|--output-on-failure|--progress|--verbose|--quiet|--extra-verbose|-V+|-v+|-q+|--color(=\S+)?|--no-tests=\S+|--stop-on-failure|--tb=\S+)(?=\s|$))");
+    auto words = " " + std::regex_replace(std::regex_replace(command, piped, "$1"), shown, "") + " ";
+    for (std::string before; before != words;) {
+        before = words;
+        words = std::regex_replace(words, how, "");
+    }
+    words = std::regex_replace(words, std::regex(R"(\s+)"), " ");
+    const auto first = words.find_first_not_of(' '), last = words.find_last_not_of(' ');
+    return first == std::string::npos ? std::string{} : words.substr(first, last - first + 1);
+}
+
 Proof prove(const std::vector<VerificationCheck>& checks) {
-    Proof proof;
+    // A command that only lists the tests proves nothing.
+    static const std::regex lists(R"(\s(-N|--show-only\S*|--collect-only|--co|--list|--list-tests|-list)(?=\s|$))");
+    // A CTest filter: that run is a part of the suite it names.
+    static const std::regex filter(R"(\s(-R|-E|-L|-LE|-I|--tests-regex|--exclude-regex|--label-regex)\s*('[^']*'|"[^"]*"|\S+)|\s--rerun-failed)");
+    struct Run {
+        std::string suite, whole;
+        TestCounts counts;
+        bool ok = true, test = false, skip = false;
+        std::vector<std::string> failed;
+    };
+    std::vector<Run> runs(checks.size());
     for (size_t i = 0; i < checks.size(); ++i) {
         const auto& check = checks[i];
-        if (check.status == VerificationStatus::Running) continue;
-        const bool again = std::any_of(checks.begin() + static_cast<std::ptrdiff_t>(i) + 1, checks.end(), [&](const auto& later) {
-            return later.command == check.command && later.status != VerificationStatus::Running;
-        });
-        if (again) continue;
-        auto ok = check.status == VerificationStatus::Passed;
-        if (check.kind == "test") {
-            const auto counts = parse_test_counts(check.output);
-            // "ctest | tail" ends well whatever the tests did: the totals know better.
-            if (counts.known && counts.failed > 0) ok = false;
-            proof.tested = true;
-            proof.tests_ok = proof.tests_ok && ok;
-            proof.tests.passed += counts.passed;
-            proof.tests.failed += counts.failed;
-            proof.tests.known = proof.tests.known || counts.known;
-        } else {
-            proof.built = true;
-            proof.build_ok = proof.build_ok && ok;
-        }
-        if (!ok) proof.failing = static_cast<int>(i);
+        auto& run = runs[i];
+        run.test = check.kind == "test";
+        run.skip = check.status == VerificationStatus::Running || (run.test && std::regex_search(check.command, lists));
+        if (run.skip) continue;
+        run.suite = verification_suite(check.command);
+        run.whole = std::regex_replace(run.suite, filter, "");
+        run.ok = check.status == VerificationStatus::Passed;
+        if (!run.test) continue;
+        run.counts = parse_test_counts(check.output);
+        // "ctest | tail" ends well whatever the tests did: the totals know better.
+        if (run.counts.known && run.counts.failed > 0) run.ok = false;
+        if (!run.ok) run.failed = failed_tests(check.output);
     }
+    Proof proof;
+    const auto recover = [&](const Run& run) {
+        proof.retried = true;
+        for (const auto& name : run.failed) if (std::find(proof.recovered.begin(), proof.recovered.end(), name) == proof.recovered.end()) proof.recovered.push_back(name);
+    };
+    for (size_t i = 0; i < checks.size(); ++i) {
+        auto& run = runs[i];
+        if (run.skip) continue;
+        const auto later = [&](const auto& what) {
+            for (size_t j = i + 1; j < runs.size(); ++j) if (!runs[j].skip && runs[j].test == run.test && what(runs[j], checks[j])) return static_cast<int>(j);
+            return -1;
+        };
+        if (const int again = later([&](const Run& next, const auto&) { return next.suite == run.suite; }); again >= 0) {
+            // (said once, by the failure right before what passed)
+            if (run.test && !run.ok && runs[static_cast<size_t>(again)].ok) recover(run);
+            continue;
+        }
+        if (!run.test) {
+            proof.built = true;
+            proof.build_ok = proof.build_ok && run.ok;
+            if (!run.ok) proof.failing = static_cast<int>(i);
+            continue;
+        }
+        // A part of a suite that ran whole, and passed, adds nothing to what the whole says.
+        const bool part = run.suite != run.whole && std::any_of(runs.begin(), runs.end(), [&](const Run& other) { return !other.skip && other.test && other.suite == run.whole; });
+        if (run.ok && part) continue;
+        if (!run.ok && !run.failed.empty()) {
+            // Each test that failed was run again later and passed.
+            const bool fixed = std::all_of(run.failed.begin(), run.failed.end(), [&](const std::string& name) {
+                return later([&](const Run& next, const auto& check) { return next.ok && check.output.find(name) != std::string::npos; }) >= 0;
+            });
+            if (fixed) {
+                recover(run);
+                run.ok = true;
+                run.counts.passed += run.counts.failed;
+                run.counts.failed = 0;
+                if (part) continue;
+            }
+        }
+        proof.tested = true;
+        proof.tests_ok = proof.tests_ok && run.ok;
+        proof.tests.passed += run.counts.passed;
+        proof.tests.failed += run.counts.failed;
+        proof.tests.known = proof.tests.known || run.counts.known;
+        if (!run.ok) {
+            proof.failing = static_cast<int>(i);
+            proof.failed.insert(proof.failed.end(), run.failed.begin(), run.failed.end());
+        }
+    }
+    // A test that fails at the end did not recover, whatever it did in between.
+    std::erase_if(proof.recovered, [&](const auto& name) { return std::find(proof.failed.begin(), proof.failed.end(), name) != proof.failed.end(); });
     return proof;
+}
+
+std::string proof_detail(const Proof& proof) {
+    const auto names = [](const std::vector<std::string>& all) {
+        std::string words;
+        for (size_t i = 0; i < std::min<size_t>(all.size(), 2); ++i) words += (i ? ", " : "") + all[i];
+        if (all.size() > 2) words += " and " + std::to_string(all.size() - 2) + " more";
+        return words;
+    };
+    if (!proof.tests_ok) return names(proof.failed);
+    if (!proof.recovered.empty()) return names(proof.recovered) + " failed once, then passed";
+    return proof.retried ? "Failed once, then passed" : std::string{};
 }
 
 std::string build_words(const Proof& proof) { return !proof.built ? "" : proof.build_ok ? "Build passed" : "Build failed"; }

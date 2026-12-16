@@ -276,6 +276,7 @@ Rid App::remote_add_message(const std::string& role, const std::string& text, bo
     Rlabel_set_text_size(body, 14);
     Rlabel_set_wrap(body, R_TRUE);
     Rlabel_set_markdown(body, R_TRUE);
+    Rlabel_set_hug(body, user ? R_TRUE : R_FALSE);
     apply_message_style(card, user);
     Rwidget_add_child(id("remote.transcript"), card);
     Rscroll_box_scroll_to_end(id("remote.transcript.scroll"));

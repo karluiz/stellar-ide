@@ -3,10 +3,13 @@
 // lead as one request, in the chat that did the task.
 #include "app.hpp"
 #include "controls.hpp"
+#include "living_light.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -673,52 +676,82 @@ void App::add_proof(Rid turn, const ThreadRunClose& close, size_t index, bool la
     const bool unproven = !proof.any() && !close.files.empty();
     // Code nobody built is worth a word on the turn that just ended, not on every old one.
     if (!proof.any() && (!unproven || !latest || inert)) return;
-    const auto row = Rwidget_add_child(turn, Rwidget_create(R_WIDGET_HBOX));
-    Rpanel_set_spacing(row, 8);
+    // One strip as wide as the card of changes under it: the verdicts, what is worth knowing beside
+    // them, and at its end what to do about it. Only a failure tints the whole strip.
+    const auto content = Rwindow_get_content(window_);
+    float ground[4], edge[4], danger[4];
+    Rwidget_get_color(content, R_COLOR_CONTROL, &ground[0], &ground[1], &ground[2], &ground[3]);
+    Rwidget_get_color(content, R_COLOR_BORDER, &edge[0], &edge[1], &edge[2], &edge[3]);
+    Rwidget_get_color(content, R_COLOR_DANGER, &danger[0], &danger[1], &danger[2], &danger[3]);
+    const auto strip = Rwidget_add_child(turn, Rwidget_create(R_WIDGET_BORDER));
+    if (proof.ok()) {
+        Rborder_set_background(strip, ground[0], ground[1], ground[2], ground[3] * 0.45f);
+        Rborder_set_outline(strip, 1, edge[0], edge[1], edge[2], edge[3]);
+    } else {
+        Rborder_set_background(strip, danger[0], danger[1], danger[2], 0.08f);
+        Rborder_set_outline(strip, 1, danger[0], danger[1], danger[2], 0.30f);
+    }
+    Rborder_set_corner_radius(strip, 10, 10, 10, 10);
+    Rborder_set_padding(strip, 12, 0, 5, 0);
+    Rwidget_set_size(strip, -1.0f, 38.0f);
+    const auto row = Rwidget_add_child(strip, Rwidget_create(R_WIDGET_HBOX));
+    Rpanel_set_spacing(row, 6);
+    Rslot_set_valign(row, R_VALIGN_CENTER);
     Rwidget_set_accessible_name(row, "Checks of this run");
-    float delay = 0.0f;
-    const auto chip = [&](const std::string& words, int role, const char* sign) {
-        if (words.empty()) return;
-        float c[4];
-        Rwidget_get_color(Rwindow_get_content(window_), static_cast<RColorRole>(role), &c[0], &c[1], &c[2], &c[3]);
-        const auto box = Rwidget_add_child(row, Rwidget_create(R_WIDGET_BORDER));
-        Rborder_set_background(box, c[0], c[1], c[2], 0.12f);
-        Rborder_set_outline(box, 1, c[0], c[1], c[2], 0.38f);
-        Rborder_set_corner_radius(box, 8, 8, 8, 8);
-        Rborder_set_padding(box, 10, 0, 12, 0);
-        Rwidget_set_size(box, -1.0f, 28.0f);
-        Rslot_set_valign(box, R_VALIGN_CENTER);
-        const auto line = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
-        Rpanel_set_spacing(line, 7);
+    const bool landing = latest && !inert && !rendering_thread_;
+    float delay = 0.15f;
+    const auto verdict = [&](const std::string& words, bool ok) {
+        if (words.empty()) return static_cast<Rid>(R_INVALID_ID);
+        const auto line = Rwidget_add_child(row, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(line, 8);
         Rslot_set_valign(line, R_VALIGN_CENTER);
-        Rlabel_set_color(text_label(line, sign, 13, nullptr), c[0], c[1], c[2], 1.0f);
+        Rslot_set_padding(line, 0, 0, 10, 0);
+        // The sign draws itself when the run lands, one after the other, as they were earned.
+        const auto sign = Rwidget_add_child(line, Rwidget_create(R_WIDGET_CUSTOM));
+        Rwidget_set_size(sign, 16.0f, 16.0f);
+        Rwidget_set_hit_testable(sign, R_FALSE);
+        Rwidget_set_accessible_hidden(sign, R_TRUE);
+        Rslot_set_valign(sign, R_VALIGN_CENTER);
+        auto drawn = std::make_unique<ProofSign>();
+        drawn->ok = ok;
+        drawn->from = std::chrono::steady_clock::now() + std::chrono::milliseconds(landing ? static_cast<int>(delay * 1000.0f) : -10'000);
+        delay += 0.22f;
+        Rcustom_set_paint_callback(sign, [](Rid widget, RPainter* painter, float width, float height, void* user) {
+            const auto& sign = *static_cast<ProofSign*>(user);
+            float c[4];
+            Rwidget_get_color(widget, sign.ok ? R_COLOR_SUCCESS : R_COLOR_DANGER, &c[0], &c[1], &c[2], &c[3]);
+            const float t = Raccessibility_get_reduce_motion() ? 1.0f
+                : std::clamp(std::chrono::duration<float>(std::chrono::steady_clock::now() - sign.from).count() / 0.45f, 0.0f, 1.0f);
+            const float eased = 1.0f - (1.0f - t) * (1.0f - t) * (1.0f - t);
+            (sign.ok ? paint_check : paint_cross)(painter, width * 0.5f, height * 0.5f, 17.0f, eased, c, 1.0f);
+            if (t < 1.0f) Rwindow_request_redraw(Rwidget_get_window(widget));
+        }, drawn.get());
+        proof_signs_.emplace_back(sign, std::move(drawn));
         text_label(line, words, 13, nullptr);
-        Rwidget_set_accessible_name(box, words.c_str());
-        if (latest && !inert && !rendering_thread_ && !Raccessibility_get_reduce_motion()) {
-            Rwidget_set_transition(box, R_TRANSITION_POP, delay);   // one after the other, as they were earned
-            delay += 0.12f;
-        }
+        return line;
     };
-    chip(build_words(proof), proof.build_ok ? R_COLOR_SUCCESS : R_COLOR_DANGER, proof.build_ok ? "✓" : "✗");
-    chip(test_words(proof), proof.tests_ok ? R_COLOR_SUCCESS : R_COLOR_DANGER, proof.tests_ok ? "✓" : "✗");
+    std::erase_if(proof_signs_, [](const auto& sign) { return !Rwidget_is_valid(sign.first); });
+    const auto build = verdict(build_words(proof), proof.build_ok);
+    verdict(test_words(proof), proof.tests_ok);
     if (unproven) text_label(row, "Nothing was built or tested", 13, "muted");
+    // The detail takes the room that is left, and gives it up first.
+    const auto detail = text_label(row, proof_detail(proof), 12, "muted");
+    Rlabel_set_ellipsis(detail, R_TRUE);
+    Rslot_set_fill(detail, 1.0f);
+    Rwidget_set_tooltip(detail, proof_detail(proof).c_str());
     if (inert) return;
 
     const auto handle = reinterpret_cast<void*>(static_cast<std::uintptr_t>(index));
     const auto act = [&](const char* words, const char* tooltip, controls::Button kind, void (*clicked)(Rid, void*)) {
         const auto button = Rwidget_add_child(row, controls::button(words, kind));
+        Rwidget_set_size(button, -1.0f, 28.0f);   // every action of the strip is as tall as the next
         Rwidget_set_tooltip(button, tooltip);
         Rslot_set_valign(button, R_VALIGN_CENTER);
         Rwidget_set_user_handle(button, handle);
         Rbutton_set_clicked_callback(button, clicked, this);
+        return button;
     };
-    if (!proof.ok() && latest) {
-        act("Fix it", "Send the failure to the lead, to fix and run again", controls::Button::Primary, [](Rid button, void* user) {
-            auto& app = *static_cast<App*>(user);
-            const auto checkpoint = app.close_checkpoint(static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button))));
-            app.encore_pending_.push_back([&app, checkpoint] { app.fix_failed_check(checkpoint); });
-        });
-    }
+    Rid output = R_INVALID_ID;
     if (unproven) {
         act("Build and test it", "Ask the lead to build the project and run its tests", controls::Button::Inline, [](Rid, void* user) {
             auto& app = *static_cast<App*>(user);
@@ -728,7 +761,7 @@ void App::add_proof(Rid turn, const ThreadRunClose& close, size_t index, bool la
             });
         });
     } else {
-        act("See output", "Open the checks and what they printed, in Review", controls::Button::Inline, [](Rid button, void* user) {
+        output = act("See output", "Open the checks and what they printed, in Review", controls::Button::Inline, [](Rid button, void* user) {
             auto& app = *static_cast<App*>(user);
             const auto checkpoint = app.close_checkpoint(static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button))));
             app.encore_pending_.push_back([&app, checkpoint] {
@@ -741,6 +774,18 @@ void App::add_proof(Rid turn, const ThreadRunClose& close, size_t index, bool la
             });
         });
     }
+    if (!proof.ok() && latest) {
+        act("Fix it", "Send the failure to the lead, to fix and run again", controls::Button::Primary, [](Rid button, void* user) {
+            auto& app = *static_cast<App*>(user);
+            const auto checkpoint = app.close_checkpoint(static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button))));
+            app.encore_pending_.push_back([&app, checkpoint] { app.fix_failed_check(checkpoint); });
+        });
+    }
+    // In a narrow chat a build that passed goes first, then See output: Fix it always fits.
+    std::vector<std::vector<Rid>> levels;
+    if (proof.tested && proof.build_ok && Rwidget_is_valid(build)) levels.push_back({build});
+    if (!proof.ok() && latest) levels.push_back({output});
+    if (!levels.empty()) fit_row(row, std::move(levels));
 }
 
 } // namespace stellar

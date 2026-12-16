@@ -4436,11 +4436,8 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
     auto card = Rwidget_create(R_WIDGET_BORDER);
     Rwidget_set_user_handle(card, reinterpret_cast<void*>(user ? 1 : 0));
     Rborder_set_padding(card, user ? 12 : 4, user ? 12 : 0, user ? 12 : 4, user ? 12 : 0);
-    // A user message's content sits in an Overlay so the agent's reaction can hang on its corner.
-    const auto host = user ? Rwidget_add_child(card, Rwidget_create(R_WIDGET_OVERLAY)) : card;
-    auto box = Rwidget_add_child(host, Rwidget_create(R_WIDGET_VBOX));
+    auto box = Rwidget_add_child(card, Rwidget_create(R_WIDGET_VBOX));
     Rpanel_set_spacing(box, 8);
-    if (user && index != static_cast<size_t>(-1)) reaction_hosts_[index] = host;
     // Consecutive lead messages from the same role share one heading.
     bool repeated_role = false;
     if (!user) {
@@ -4465,6 +4462,7 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
     Rlabel_set_markdown(body, R_TRUE);
     Rlabel_set_link_callback(body, wiki_link, this);
     Rlabel_set_wrap(body, R_TRUE);
+    Rlabel_set_hug(body, user ? R_TRUE : R_FALSE);   // a bubble is as wide as its words, also after a narrow window
     // Your messages and the lead's answers can be selected, so Quote can take part of one.
     if (user || role == "ORCHESTRATOR") {
         Rlabel_set_selectable(body, R_TRUE);
@@ -4602,13 +4600,22 @@ void App::apply_message_style(Rid card, bool user) {
     Rwidget_get_color(content, R_COLOR_BORDER, &outline[0], &outline[1], &outline[2], &outline[3]);
     Rwidget_get_color(content, user ? R_COLOR_LINK : R_COLOR_ACCENT, &role[0], &role[1], &role[2], &role[3]);
     Rwidget_set_material(card, user ? R_MATERIAL_DEFAULT : R_MATERIAL_SOLID);
+    if (user) {
+        // Your words carry a little of the accent, the colour Send wears: yours at a glance, not grey.
+        float accent[4];
+        Rwidget_get_color(content, R_COLOR_ACCENT, &accent[0], &accent[1], &accent[2], &accent[3]);
+        for (int i = 0; i < 3; ++i) {
+            background[i] += (accent[i] - background[i]) * 0.12f;
+            outline[i] += (accent[i] - outline[i]) * 0.30f;
+        }
+    }
     Rborder_set_background(card, background[0], background[1], background[2], user ? background[3] : 0.0f);
     Rborder_set_outline(card, user ? 1 : 0, outline[0], outline[1], outline[2], outline[3]);
-    Rborder_set_corner_radius(card, user ? 10 : 0, user ? 10 : 0, user ? 10 : 0, user ? 10 : 0);
+    // The corner by its receipt is the tight one: the bubble leans to your side.
+    Rborder_set_corner_radius(card, user ? 14 : 0, user ? 14 : 0, user ? 4 : 0, user ? 14 : 0);
     Rwidget_set_max_size(card, user ? 680 : -1, -1);
     Rslot_set_halign(card, user ? R_HALIGN_RIGHT : R_HALIGN_FILL);
     auto box = Rwidget_get_child(card, 0);
-    if (Rwidget_is_valid(box) && Rwidget_get_type(box) == R_WIDGET_OVERLAY) box = Rwidget_get_child(box, 0);
     if (Rwidget_is_valid(box)) {
         // A message without a heading (Remote's own messages) starts with its body: that keeps the text colour.
         const auto heading = heading_label(Rwidget_get_child_count(box) > 1 ? Rwidget_get_child(box, 0) : R_INVALID_ID);
@@ -5824,24 +5831,7 @@ void App::add_user_message_footer(size_t index) {
         Rwidget_focus(app.id("composer"));
         app.set_status("Prompt back in the composer · edit it, then send");
     });
-    if (index < thread_messages_.size() && thread_messages_[index].at > 0) {
-        const auto sent = static_cast<std::time_t>(thread_messages_[index].at);
-        const auto now = std::time(nullptr);
-        std::tm when{}, today{};
-        localtime_r(&sent, &when);
-        localtime_r(&now, &today);
-        char text[32];
-        const bool same_day = when.tm_year == today.tm_year && when.tm_yday == today.tm_yday;
-        std::strftime(text, sizeof text, same_day ? "%H:%M" : when.tm_year == today.tm_year ? "%d %b" : "%d %b %Y", &when);
-        char full[64];
-        std::strftime(full, sizeof full, "%A %d %B %Y, %H:%M", &when);
-        const auto label = Rwidget_add_child(row, Rlabel_create(text[0] == '0' ? text + 1 : text));
-        Rlabel_set_text_size(label, 12);
-        Rwidget_set_class(label, "muted");
-        Rwidget_set_tooltip(label, full);
-        Rslot_set_valign(label, R_VALIGN_CENTER);
-        Rslot_set_padding(label, 6, 0, 4, 0);
-    }
+    reaction_hosts_[index] = add_receipt(row, index < thread_messages_.size() ? thread_messages_[index].at : 0);
     HoverActions group;
     group.area = bubble;
     group.footer = row;
@@ -5853,7 +5843,7 @@ void App::add_user_message_footer(size_t index) {
 }
 
 // Message actions stay out of the reading until they are wanted: they show while the pointer is over
-// a message or its footer, while the keyboard is on one of them, and always on the latest exchange.
+// a message or its footer, while the keyboard is on one of them, and always on the latest one.
 void App::refresh_hover_actions() {
     float mx = -1.0f, my = -1.0f;
     Rwindow_get_mouse_position(window_, &mx, &my);
@@ -5876,7 +5866,7 @@ void App::refresh_hover_actions() {
     const auto count = hover_actions_.size();
     for (size_t i = 0; i < count; ++i) {
         auto& group = hover_actions_[i];
-        bool shown = i + 2 >= count || inside(group.area) || inside(group.footer);
+        bool shown = i + 1 >= count || inside(group.area) || inside(group.footer);
         for (const auto button : group.buttons) shown = shown || button == focused;
         if (shown == group.shown) continue;
         group.shown = shown;
@@ -7507,7 +7497,6 @@ void App::pump() {
     refresh_composers();
     refresh_chat_rail();
     refresh_hover_actions();
-    refresh_reaction_tip();
     refresh_fit_rows();
     // Endurance lays two places out along the long side of the room: beside each other in a wide
     // window, one above the other in a tall one (with a margin, so a square-ish room does not flip back and forth).

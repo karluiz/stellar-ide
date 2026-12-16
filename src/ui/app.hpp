@@ -1178,12 +1178,12 @@ private:
                     size_t index = static_cast<size_t>(-1));
     // Under each of your messages: Copy, Fork, Quote, Use again and when it was sent.
     void add_user_message_footer(size_t index);
-    // Agent reactions (app_reactions.cpp): the badge on a user message, and the run's reaction line.
-    void make_reaction_badge(Rid host, const std::string& key, const std::string& agent, bool arriving);
+    // Agent reactions (app_reactions.cpp): the mark under a user message, and the run's reaction line.
+    void make_reaction_mark(Rid host, const std::string& key, const std::string& agent, bool arriving);
+    Rid add_receipt(Rid row, long long at);   // the end of a message's footer: the reaction's place (returned) and the time
     void show_reaction(size_t index, bool arriving);
     void refresh_reactions();
     void take_reaction(std::string& text);
-    void refresh_reaction_tip();
     // Rows that fit a narrow window (app_fit.cpp): what each sets aside first, second…
     struct FitRow {
         Rid row = R_INVALID_ID;
@@ -1198,10 +1198,7 @@ private:
     bool row_overflows(Rid row) const;
     bool header_overflows() const;
     void refresh_fit_rows();
-    struct ReactionBadge { Rid halo; std::string key; std::string agent; };
-    std::vector<ReactionBadge> reaction_badges_;   // every badge drawn, for the tip under the pointer
-    Rid reaction_tip_ = R_INVALID_ID;
-    std::map<size_t, Rid> reaction_hosts_;   // message index → the Overlay inside its card
+    std::map<size_t, Rid> reaction_hosts_;   // message index → the reaction's place in its footer
     bool reaction_open_ = false;             // the run's first answer has not been read yet
     struct HoverActions {
         Rid area = R_INVALID_ID;    // the message the actions belong to
@@ -1211,6 +1208,8 @@ private:
     };
     std::vector<HoverActions> hover_actions_;
     void refresh_hover_actions();
+    struct ProofSign { bool ok = true; std::chrono::steady_clock::time_point from; };
+    std::vector<std::pair<Rid, std::unique_ptr<ProofSign>>> proof_signs_;   // the drawn ✓ and ✕ of the proof strips
     void quote_text(std::string text, const std::string& who, const char* what);
     void clear_quote();
     void note_quote_selection();

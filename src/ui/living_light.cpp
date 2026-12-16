@@ -36,6 +36,13 @@ void paint_check(RPainter* painter, float cx, float cy, float size, float t, con
     if (second > 0.0f) Rdraw_line(painter, bx, by, bx + (dx - bx) * second, by + (dy - by) * second, width, c[0], c[1], c[2], c[3] * opacity);
 }
 
+void paint_cross(RPainter* painter, float cx, float cy, float size, float t, const float* c, float opacity) {
+    const float u = size / 24.0f, a = 5.5f * u, width = std::max(1.4f, 2.4f * u);
+    const float first = std::clamp(t / 0.5f, 0.0f, 1.0f), second = std::clamp((t - 0.5f) / 0.5f, 0.0f, 1.0f);
+    if (first > 0.0f) Rdraw_line(painter, cx - a, cy - a, cx - a + 2.0f * a * first, cy - a + 2.0f * a * first, width, c[0], c[1], c[2], c[3] * opacity);
+    if (second > 0.0f) Rdraw_line(painter, cx + a, cy - a, cx + a - 2.0f * a * second, cy - a + 2.0f * a * second, width, c[0], c[1], c[2], c[3] * opacity);
+}
+
 std::vector<std::pair<int, int>> changed_lines(const std::string& before, const std::string& after) {
     std::vector<std::pair<int, int>> lines;
     const auto diff = Rdiff_view_create();

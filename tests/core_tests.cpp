@@ -377,6 +377,29 @@ void verification_tests() {
     const auto proof = stellar::prove({{"1", "ctest", "test", VerificationStatus::Failed, "50% tests passed, 1 tests failed out of 2"},
         {"2", "make", "build", VerificationStatus::Passed, ""}, {"3", "ctest", "test", VerificationStatus::Passed, "100% tests passed, 0 tests failed out of 2"}});
     expect(proof.ok() && proof.failing == -1 && stellar::test_words(proof) == "2 tests passed" && stellar::build_words(proof) == "Build passed", "a fixed test still counted as failed");
+    {
+        // The run in the picture: the suite listed, run with -j2 (one fails), that test alone, then the whole suite another way.
+        counts("100% tests passed out of 10\n", 10, 0);
+        const std::string failed = "90% tests passed, 1 tests failed out of 10\n\nThe following tests FAILED:\n\t  6 - remote-tests (Failed)\nErrors while running CTest\n";
+        std::vector<stellar::VerificationCheck> run{{"1", "ctest --test-dir build -N", "test", VerificationStatus::Passed, "Total Tests: 10"},
+            {"2", "ctest --test-dir build --output-on-failure -j2", "test", VerificationStatus::Failed, failed}};
+        auto still = stellar::prove(run);
+        expect(!still.ok() && still.failing == 1 && stellar::test_words(still) == "1 of 10 tests failed" && stellar::proof_detail(still) == "remote-tests", "the failing test was not named");
+        run.push_back({"3", "ctest --test-dir build -R '^remote-tests$' --output-on-failure", "test", VerificationStatus::Passed, "1/1 Test #6: remote-tests ....   Passed   12.56 sec\n\n100% tests passed out of 1"});
+        auto alone = stellar::prove(run);
+        expect(alone.ok() && alone.failing == -1 && stellar::test_words(alone) == "10 tests passed" && stellar::proof_detail(alone) == "remote-tests failed once, then passed", "a test that passed by itself still counted as failed");
+        run.push_back({"4", "ctest --test-dir build --output-on-failure 2>&1 | tail -20", "test", VerificationStatus::Passed, "100% tests passed out of 10"});
+        auto whole = stellar::prove(run);
+        expect(whole.ok() && stellar::test_words(whole) == "10 tests passed" && stellar::proof_detail(whole) == "remote-tests failed once, then passed", "the suite run another way did not replace the one that failed");
+        run.push_back({"5", "ctest --test-dir build", "test", VerificationStatus::Failed, failed});
+        auto back = stellar::prove(run);
+        expect(!back.ok() && back.failing == 4 && back.recovered.empty() && stellar::proof_detail(back) == "remote-tests", "a test that fails at the end was called recovered");
+        // Another folder is another suite, and a failure there is not answered by this one.
+        expect(!stellar::prove({{"1", "ctest --test-dir a", "test", VerificationStatus::Failed, failed}, {"2", "ctest --test-dir b", "test", VerificationStatus::Passed, "100% tests passed out of 3"}}).ok(), "a failure was answered by another suite");
+        expect(stellar::verification_suite("cmake --build build -j16 2>&1 | grep error") == "cmake --build build", "a build's -j or pipe changed its suite");
+        expect(stellar::verification_suite("make && make test || true") == "make && make test || true", "|| was taken for a pipe");
+        expect(stellar::failed_tests("FAILED tests/a.py::test_one - assert 1\ntest parser::eof ... FAILED\n--- FAIL: TestB (0.00s)\n").size() == 3, "failed tests of other runners were not named");
+    }
     const auto broken = stellar::prove({{"1", "ctest | tail", "test", VerificationStatus::Passed, "88% tests passed, 1 tests failed out of 8"}});
     expect(!broken.ok() && broken.failing == 0 && stellar::test_words(broken) == "1 of 8 tests failed", "a failure behind a pipe was missed");
 

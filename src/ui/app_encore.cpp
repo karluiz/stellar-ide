@@ -1052,9 +1052,7 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
         const auto card = Rwidget_add_child(list, Rwidget_create(R_WIDGET_BORDER));
         Rwidget_set_user_handle(card, reinterpret_cast<void*>(user ? 1 : 0));
         Rborder_set_padding(card, user ? 12 : 4, user ? 12 : 0, user ? 12 : 4, user ? 12 : 0);
-        // As in the live chat, a user message holds an Overlay for the agent's reaction.
-        const auto host = user ? Rwidget_add_child(card, Rwidget_create(R_WIDGET_OVERLAY)) : card;
-        const auto inner = Rwidget_add_child(host, Rwidget_create(R_WIDGET_VBOX));
+        const auto inner = Rwidget_add_child(card, Rwidget_create(R_WIDGET_VBOX));
         Rpanel_set_spacing(inner, 8);
         const auto heading = add_message_heading(inner, message.role, thread_agent(thread));
         Rwidget_set_visibility(heading, user || previous_role == message.role ? R_COLLAPSED : R_VISIBLE);
@@ -1062,6 +1060,7 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
         Rlabel_set_text_size(body, 14);
         Rlabel_set_markdown(body, R_TRUE);
         Rlabel_set_wrap(body, R_TRUE);
+        Rlabel_set_hug(body, user ? R_TRUE : R_FALSE);
         Rlabel_set_code_copy(body, R_TRUE);
         give_code_header(body);
         // The lead's answer carries Copy under it unless its run's close follows (it moves there).
@@ -1088,14 +1087,15 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
             if (Rtexture_is_valid(copy_icon_)) Rimage_set_texture(glyph, copy_icon_);
         }
         apply_message_style(card, user);
-        if (user && !message.reaction.empty()) make_reaction_badge(host, message.reaction, thread_agent(thread), false);
         if (user) {
-            // The room of the live chat's row of actions under your message (add_user_message_footer):
+            // The live chat's row under your message (add_user_message_footer) without its actions:
             // 28 tall, pulled 12 up. Without it the text moves when the place goes live.
-            const auto room = Rwidget_add_child(list, Rwidget_create(R_WIDGET_SPACER));
-            Rwidget_set_size(room, 28.0f, 28.0f);
-            Rslot_set_padding(room, 0, -12, 0, 0);
-            Rwidget_set_hit_testable(room, R_FALSE);
+            const auto row = Rwidget_add_child(list, Rwidget_create(R_WIDGET_HBOX));
+            Rwidget_set_size(row, -1.0f, 28.0f);
+            Rslot_set_halign(row, R_HALIGN_RIGHT);
+            Rslot_set_padding(row, 0, -12, 0, 0);
+            const auto mark = add_receipt(row, message.at);
+            if (!message.reaction.empty()) make_reaction_mark(mark, message.reaction, thread_agent(thread), false);
         }
         previous_role = user ? std::string() : message.role;
         if (!user) preview.answer = body;
