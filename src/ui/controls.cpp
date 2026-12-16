@@ -171,30 +171,8 @@ Rid status_dot(Rid window, const std::string& state) {
         Rwidget_set_class(dot, "muted");
         return dot;
     }
-    float c[4];
-    Rwidget_get_color(Rwindow_get_content(window), role, &c[0], &c[1], &c[2], &c[3]);
-    Rlabel_set_color(dot, c[0], c[1], c[2], c[3]);
+    Rwidget_set_color_role(dot, R_COLOR_TEXT, role, 1.0f);
     return dot;
-}
-
-namespace {
-std::vector<Rid>& caps() {
-    static std::vector<Rid> drawn;
-    return drawn;
-}
-void paint_cap(Rid cap, Rid window) {
-    const auto content = Rwindow_get_content(window);
-    float fill[4], edge[4];
-    Rwidget_get_color(content, R_COLOR_CONTROL, &fill[0], &fill[1], &fill[2], &fill[3]);
-    Rwidget_get_color(content, R_COLOR_SEPARATOR, &edge[0], &edge[1], &edge[2], &edge[3]);
-    Rborder_set_background(cap, fill[0], fill[1], fill[2], fill[3]);
-    Rborder_set_outline(cap, 1, edge[0], edge[1], edge[2], edge[3]);
-}
-} // namespace
-
-void repaint_keycaps(Rid window) {
-    std::erase_if(caps(), [](Rid cap) { return !Rwidget_is_valid(cap); });
-    for (const auto cap : caps()) paint_cap(cap, window);
 }
 
 Rid keycaps(Rid window, const std::string& combination) {
@@ -213,9 +191,8 @@ Rid keycaps(Rid window, const std::string& combination) {
         const auto border = Rwidget_add_child(row, Rwidget_create(R_WIDGET_BORDER));
         Rborder_set_padding(border, 6, 1, 6, 2);
         Rborder_set_corner_radius(border, 4, 4, 4, 4);
-        paint_cap(border, window);
-        if (caps().size() > 64) std::erase_if(caps(), [](Rid cap) { return !Rwidget_is_valid(cap); });
-        caps().push_back(border);
+        Rwidget_set_color_role(border, R_COLOR_PANEL, R_COLOR_CONTROL, 1.0f);
+        Rborder_set_outline_role(border, 1, R_COLOR_SEPARATOR, 1.0f);
         Rwidget_set_min_size(border, 20.0f, 0.0f);
         Rslot_set_valign(border, R_VALIGN_CENTER);
         const auto label = Rwidget_add_child(border, Rlabel_create(key.c_str()));

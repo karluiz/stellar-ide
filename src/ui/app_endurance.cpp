@@ -540,21 +540,22 @@ void App::refresh_endurance_node_states() {
         states[step_id] = status;
         const bool gate = workflow && std::any_of(workflow->steps.begin(), workflow->steps.end(), [&](const auto& step) { return step.id == step_id && step.type == "approval"; });
         std::array<float, 4> tone = dim;
+        RColorRole ink = R_COLOR_TEXT_PLACEHOLDER;
         RNodeRing ring = R_NODE_RING_DASHED;
         bool filled = false;
         std::string text = run ? "Ahead" : (gate ? "Gate" : "Ready");
         if (status == "running") {
-            tone = accent; ring = R_NODE_RING_SOLID;
+            tone = accent; ink = R_COLOR_ACCENT; ring = R_NODE_RING_SOLID;
             text = "Running \xC2\xB7 " + clock_text(now - result->started_at);
         } else if (status == "succeeded") {
-            tone = accent; ring = R_NODE_RING_SOLID; filled = true;
+            tone = accent; ink = R_COLOR_ACCENT; ring = R_NODE_RING_SOLID; filled = true;
             text = result->started_at > 0 && result->finished_at >= result->started_at ? "Landed \xC2\xB7 " + clock_text(result->finished_at - result->started_at) : "Landed";
             if (gate) text = "Cleared";
         } else if (status == "waiting") {
-            tone = warning; ring = R_NODE_RING_SPLIT;
+            tone = warning; ink = R_COLOR_WARNING; ring = R_NODE_RING_SPLIT;
             text = "\xE2\x97\x8F Docking \xC2\xB7 needs you";
         } else if (status == "failed") {
-            tone = danger; ring = R_NODE_RING_BROKEN;
+            tone = danger; ink = R_COLOR_DANGER; ring = R_NODE_RING_BROKEN;
             text = "Lost signal";
         } else if (status == "stopped" || status == "blocked" || status == "skipped") {
             text = status == "stopped" ? "Stopped" : "Held back";
@@ -569,7 +570,7 @@ void App::refresh_endurance_node_states() {
         if (Rwidget_is_valid(content) && Rwidget_get_child_count(content) > 2) {
             const auto label = Rwidget_get_child(content, 2);
             Rlabel_set_text(label, text.c_str());
-            Rlabel_set_color(label, tone[0], tone[1], tone[2], 1.0f);
+            Rwidget_set_color_role(label, R_COLOR_TEXT, ink, 1.0f);
         }
         if (Rwidget_is_valid(content) && Rwidget_get_child_count(content) > 3 && workflow) {
             const auto chip = Rwidget_get_child(content, 3);
@@ -578,13 +579,13 @@ void App::refresh_endurance_node_states() {
             Rwidget_set_visibility(chip, cargo.empty() ? R_COLLAPSED : R_VISIBLE);
             if (!cargo.empty()) {
                 Rlabel_set_text(Rwidget_get_child(chip, 0), cargo.c_str());
-                Rlabel_set_color(Rwidget_get_child(chip, 0), accent[0], accent[1], accent[2], 1.0f);
+                Rwidget_set_color_role(Rwidget_get_child(chip, 0), R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
                 if (status == "succeeded") {
-                    Rborder_set_background(chip, accent[0], accent[1], accent[2], 0.14f);
+                    Rwidget_set_color_role(chip, R_COLOR_PANEL, R_COLOR_ACCENT, 0.14f);
                     Rborder_set_outline(chip, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
                 } else {
                     Rborder_set_background(chip, 0.0f, 0.0f, 0.0f, 0.0f);
-                    Rborder_set_outline(chip, 1.0f, accent[0], accent[1], accent[2], 0.45f);
+                    Rborder_set_outline_role(chip, 1.0f, R_COLOR_ACCENT, 0.45f);
                 }
             }
         }
@@ -616,7 +617,7 @@ void App::refresh_endurance_node_states() {
         }
     }
     Rwidget_set_visibility(id("endurance.step.docking"), docked ? R_VISIBLE : R_COLLAPSED);
-    if (docked) Rlabel_set_color(id("endurance.step.docking.title"), warning[0], warning[1], warning[2], 1.0f);
+    if (docked) Rwidget_set_color_role(id("endurance.step.docking.title"), R_COLOR_TEXT, R_COLOR_WARNING, 1.0f);
     refresh_endurance_clock();
 }
 
@@ -660,12 +661,6 @@ void App::refresh_endurance_clock() {
         spans.push_back({&step, seconds});
         total += std::max<std::int64_t>(seconds, 20);
     }
-    const auto color = [&](RColorRole role) {
-        std::array<float, 4> value{};
-        Rwidget_get_color(legs, role, &value[0], &value[1], &value[2], &value[3]);
-        return value;
-    };
-    const auto accent = color(R_COLOR_ACCENT), warning = color(R_COLOR_WARNING), danger = color(R_COLOR_DANGER), line = color(R_COLOR_BORDER);
     const float available = width - 4.0f * static_cast<float>(spans.size());
     for (const auto& [step, seconds] : spans) {
         const auto found = run->steps.find(step->id);
@@ -675,16 +670,16 @@ void App::refresh_endurance_clock() {
         Rwidget_set_size(bar, std::max(64.0f, available * static_cast<float>(std::max<std::int64_t>(seconds, 20)) / static_cast<float>(std::max<std::int64_t>(total, 1))), 22.0f);
         Rborder_set_corner_radius(bar, 4.0f, 4.0f, 4.0f, 4.0f);
         Rborder_set_padding(bar, 8.0f, 0.0f, 8.0f, 0.0f);
-        const auto tone = status == "waiting" ? warning : status == "failed" ? danger : accent;
+        const auto tone = status == "waiting" ? R_COLOR_WARNING : status == "failed" ? R_COLOR_DANGER : R_COLOR_ACCENT;
         std::string text = step->id;
         if (status == "succeeded" || status == "running" || status == "failed") {
-            Rborder_set_background(bar, tone[0], tone[1], tone[2], status == "running" ? 0.28f : 0.16f);
+            Rwidget_set_color_role(bar, R_COLOR_PANEL, tone, status == "running" ? 0.28f : 0.16f);
             text += " " + clock_text(seconds);
         } else if (status == "waiting") {
-            Rborder_set_background(bar, tone[0], tone[1], tone[2], 0.18f);
+            Rwidget_set_color_role(bar, R_COLOR_PANEL, tone, 0.18f);
             text += " \xC2\xB7 docked";
         } else {
-            Rborder_set_outline(bar, 1.0f, line[0], line[1], line[2], line[3]);
+            Rborder_set_outline_role(bar, 1.0f, R_COLOR_BORDER, 1.0f);
             if (!started) text += " \xC2\xB7 ahead";
         }
         auto label = Rwidget_add_child(bar, Rlabel_create(text.c_str()));
@@ -692,7 +687,7 @@ void App::refresh_endurance_clock() {
         Rlabel_set_ellipsis(label, R_TRUE);
         Rslot_set_valign(label, R_VALIGN_CENTER);
         if (status == "ready" || status == "blocked" || status == "stopped") Rwidget_set_class(label, "muted");
-        else Rlabel_set_color(label, tone[0], tone[1], tone[2], 1.0f);
+        else Rwidget_set_color_role(label, R_COLOR_TEXT, tone, 1.0f);
     }
     // The chatter line under the canvas says where the flight is.
     std::string chatter;
@@ -712,13 +707,7 @@ void App::refresh_endurance_clock() {
 // colour, lost signal in the danger colour; the latest line of a live flight in the text colour.
 void App::fill_endurance_log(Rid rows, const EnduranceRun& run, const std::string& filter, bool live) {
     Rwidget_clear_children(rows);
-    const auto color = [&](RColorRole role) {
-        std::array<float, 4> value{};
-        Rwidget_get_color(rows, role, &value[0], &value[1], &value[2], &value[3]);
-        return value;
-    };
-    const auto accent = color(R_COLOR_ACCENT), warning = color(R_COLOR_WARNING), danger = color(R_COLOR_DANGER);
-    const auto text_color = color(R_COLOR_TEXT), muted = color(R_COLOR_TEXT_PLACEHOLDER);
+    const auto accent = R_COLOR_ACCENT, warning = R_COLOR_WARNING, danger = R_COLOR_DANGER, text_color = R_COLOR_TEXT, muted = R_COLOR_TEXT_PLACEHOLDER;
     size_t shown = 0, last = 0;
     for (size_t i = 0; i < run.log.size(); ++i) if (filter.empty() || run.log[i].step == filter) last = i;
     for (size_t i = 0; i < run.log.size(); ++i) {
@@ -741,8 +730,8 @@ void App::fill_endurance_log(Rid rows, const EnduranceRun& run, const std::strin
             if (widths[k] > 0.0f) Rwidget_set_size(label, widths[k], -1.0f);
             else Rslot_set_fill(label, 1);
             Rlabel_set_ellipsis(label, R_TRUE);
-            const auto& ink = k == 1 && tone == muted ? text_color : tone;
-            Rlabel_set_color(label, ink[0], ink[1], ink[2], k == 0 ? 0.75f * ink[3] : ink[3]);
+            const auto ink = k == 1 && tone == muted ? text_color : tone;
+            Rwidget_set_color_role(label, R_COLOR_TEXT, ink, k == 0 ? 0.75f : 1.0f);
         }
     }
     if (shown == 0) {
@@ -1179,12 +1168,7 @@ void App::refresh_endurance_run_details() {
     Rwidget_set_visibility(id("endurance.run.resume"), run->status == "failed" || run->status == "stopped" ? R_VISIBLE : R_COLLAPSED);
 
     const auto steps = id("endurance.run.steps");
-    const auto color = [&](RColorRole role) {
-        std::array<float, 4> value{};
-        Rwidget_get_color(steps, role, &value[0], &value[1], &value[2], &value[3]);
-        return value;
-    };
-    const auto accent = color(R_COLOR_ACCENT), line = color(R_COLOR_BORDER), danger = color(R_COLOR_DANGER), warning = color(R_COLOR_WARNING);
+    const auto accent = R_COLOR_ACCENT, line = R_COLOR_BORDER, danger = R_COLOR_DANGER, warning = R_COLOR_WARNING;
     auto caption = Rwidget_add_child(steps, Rlabel_create("Cargo hold \xC2\xB7 what this flight brought back, each from the waypoint that made it"));
     Rlabel_set_text_size(caption, 12);
     Rwidget_set_class(caption, "muted");
@@ -1192,7 +1176,7 @@ void App::refresh_endurance_run_details() {
     // The cards, two to a row: a report, findings, changes, a cleared gate; a step that did not land says why.
     Rid row = R_INVALID_ID;
     int in_row = 0;
-    const auto add_card = [&](const std::string& kind, const std::string& who, std::array<float, 4> edge) {
+    const auto add_card = [&](const std::string& kind, const std::string& who, RColorRole edge) {
         if (in_row % 2 == 0) {
             row = Rwidget_add_child(steps, Rwidget_create(R_WIDGET_HBOX));
             Rpanel_set_spacing(row, 12);
@@ -1202,7 +1186,7 @@ void App::refresh_endurance_run_details() {
         Rslot_set_fill(card, 1);
         Rborder_set_corner_radius(card, 10.0f, 10.0f, 10.0f, 10.0f);
         Rborder_set_padding(card, 14.0f, 12.0f, 14.0f, 12.0f);
-        Rborder_set_outline(card, 1.0f, edge[0], edge[1], edge[2], edge[3]);
+        Rborder_set_outline_role(card, 1.0f, edge, 1.0f);
         auto box = Rwidget_add_child(card, Rwidget_create(R_WIDGET_VBOX));
         Rpanel_set_spacing(box, 8);
         auto top = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
@@ -1211,7 +1195,7 @@ void App::refresh_endurance_run_details() {
         Rslot_set_fill(label, 1);
         // (the kind in the card's colour when it has one, else the muted text colour)
         if (edge == line) Rwidget_set_class(label, "muted");
-        else Rlabel_set_color(label, edge[0], edge[1], edge[2], 1.0f);
+        else Rwidget_set_color_role(label, R_COLOR_TEXT, edge, 1.0f);
         auto from = Rwidget_add_child(top, Rlabel_create(who.c_str()));
         Rlabel_set_text_size(from, 12);
         Rwidget_set_class(from, "muted");

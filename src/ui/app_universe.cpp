@@ -54,9 +54,7 @@ Rid box(Rid parent, bool vertical, float spacing) {
 }
 
 void tint(Rid item, RColorRole role) {
-    float c[4];
-    Rwidget_get_color(item, role, &c[0], &c[1], &c[2], &c[3]);
-    Rlabel_set_color(item, c[0], c[1], c[2], c[3]);
+    Rwidget_set_color_role(item, R_COLOR_TEXT, role, 1.0f);
 }
 
 std::string property(const GraphOperation& record, const char* name) {

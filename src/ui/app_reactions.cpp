@@ -77,8 +77,6 @@ void App::make_reaction_mark(Rid host, const std::string& key, const std::string
     Rwidget_clear_children(host);
     const auto* reaction = find_reaction(key);
     if (!reaction) return;
-    float ink[4];
-    Rwidget_get_color(Rwindow_get_content(window_), reaction->color, &ink[0], &ink[1], &ink[2], &ink[3]);
     const auto mark = Rwidget_add_child(host, Rwidget_create(R_WIDGET_HBOX));
     Rpanel_set_spacing(mark, 5);
     Rslot_set_padding(mark, 8, 0, 4, 0);
@@ -86,7 +84,7 @@ void App::make_reaction_mark(Rid host, const std::string& key, const std::string
     Rwidget_set_size(glyph, 14.0f, 14.0f);
     Rwidget_set_accessible_hidden(glyph, R_TRUE);
     Rslot_set_valign(glyph, R_VALIGN_CENTER);
-    Rimage_set_tint_color(glyph, ink[0], ink[1], ink[2], 1.0f);
+    Rimage_set_tint_role(glyph, reaction->color, 1.0f);
     if (const auto texture = icon_texture(std::string("reaction-") + reaction->key); Rtexture_is_valid(texture))
         Rimage_set_texture(glyph, texture);
     const auto word = Rwidget_add_child(mark, Rlabel_create(reaction->name));

@@ -368,19 +368,15 @@ void App::set_composer_strip(const std::string& prefix, bool shown, int tone, co
     if (painted == key) return;
     painted = key;
     static constexpr RColorRole roles[] = {R_COLOR_ACCENT, R_COLOR_WARNING, R_COLOR_SUCCESS, R_COLOR_DANGER};
-    float c[4];
-    Rwidget_get_color(Rwindow_get_content(window_), roles[std::clamp(tone, 0, 3)], &c[0], &c[1], &c[2], &c[3]);
-    Rwidget_set_color(id((prefix + ".strip.dot").c_str()), R_COLOR_PANEL, c[0], c[1], c[2], 1.0f);
+    Rwidget_set_color_role(id((prefix + ".strip.dot").c_str()), R_COLOR_PANEL, roles[std::clamp(tone, 0, 3)], 1.0f);
     // The crew's phrase is in the accent, in the interface's own face and size like the words after
     // it, so both sit on one baseline (monospace at another size stood above them).
     const auto state_label = id((prefix + ".strip.state").c_str());
     Rlabel_set_font(state_label, R_INVALID_ID);
     if (flight) {
-        Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ACCENT, &c[0], &c[1], &c[2], &c[3]);
-        Rlabel_set_color(state_label, c[0], c[1], c[2], c[3]);
+        Rwidget_set_color_role(state_label, R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
     } else {
-        Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_TEXT, &c[0], &c[1], &c[2], &c[3]);
-        Rlabel_set_color(state_label, c[0], c[1], c[2], c[3]);
+        Rwidget_set_color_role(state_label, R_COLOR_TEXT, R_COLOR_TEXT, 1.0f);
     }
 }
 
@@ -452,11 +448,8 @@ void App::refresh_composers() {
         cargo_theme_ = theme_index_;
         for (const char* name : {"tesseract.selection.chip", "composer.quote.chip"}) {
             const auto chip = id(name);
-            float c[4];
-            Rwidget_get_color(chip, R_COLOR_CONTROL, &c[0], &c[1], &c[2], &c[3]);
-            Rwidget_set_color(chip, R_COLOR_PANEL, c[0], c[1], c[2], c[3]);
-            Rwidget_get_color(chip, R_COLOR_SEPARATOR, &c[0], &c[1], &c[2], &c[3]);
-            Rwidget_set_color(chip, R_COLOR_BORDER, c[0], c[1], c[2], c[3]);
+            Rwidget_set_color_role(chip, R_COLOR_PANEL, R_COLOR_CONTROL, 1.0f);
+            Rwidget_set_color_role(chip, R_COLOR_BORDER, R_COLOR_SEPARATOR, 1.0f);
         }
     }
     // The quote chip's words end in "…" within the composer: their width is set from the room left
@@ -537,9 +530,7 @@ void App::refresh_composers() {
         }
         if (flight && strip_glyph_theme_ != theme_index_) {
             strip_glyph_theme_ = theme_index_;
-            float c[4];
-            Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ACCENT, &c[0], &c[1], &c[2], &c[3]);
-            Rimage_set_tint_color(glyph, c[0], c[1], c[2], c[3]);
+            Rimage_set_tint_role(glyph, R_COLOR_ACCENT, 1.0f);
         }
     }
     {

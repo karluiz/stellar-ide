@@ -969,9 +969,7 @@ void App::set_status(const std::string& text, const char* action) {
         Rwidget_set_class(status, "muted");
         Rwidget_set_tooltip(status, "");
     } else {
-        float accent[4];
-        Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ACCENT, &accent[0], &accent[1], &accent[2], &accent[3]);
-        Rlabel_set_color(status, accent[0], accent[1], accent[2], accent[3]);
+        Rwidget_set_color_role(status, R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
         Rwidget_set_tooltip(status, "Click to open");
     }
     // Failures stay put; anything else is a passing note.
@@ -1026,16 +1024,13 @@ void App::announce_watchdog_reports(bool restarted) {
 }
 
 // Draws a label in the theme's Danger colour, or gives it back the colour of its class.
-// The colour is read from the theme on screen, so set_theme applies it again.
 void App::set_label_danger(Rid label, bool danger) {
     if (!Rwidget_is_valid(label)) return;
     if (!danger) {
         Rwidget_clear_color(label, R_COLOR_TEXT);
         return;
     }
-    float value[4];
-    Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_DANGER, &value[0], &value[1], &value[2], &value[3]);
-    Rlabel_set_color(label, value[0], value[1], value[2], value[3]);
+    Rwidget_set_color_role(label, R_COLOR_TEXT, R_COLOR_DANGER, 1.0f);
 }
 
 // Enables or disables the main action of a view. A disabled Primary button is still filled with
@@ -1413,7 +1408,6 @@ void App::clear_transcript() {
     transcript_following_ = true;
     transcript_followed_offset_ = -1.0f;
     turn_widgets_.clear();
-    turn_coloured_labels_.clear();
     latest_turn_ = {};
     run_close_figures_ = run_close_failed_ = run_close_usage_ = run_close_changes_ = run_close_knowledge_ = R_INVALID_ID;
     chat_empty_ = chat_empty_spacer_ = chat_empty_after_ = chat_empty_title_ = chat_empty_line_ = chat_empty_examples_ = R_INVALID_ID;
@@ -1853,16 +1847,10 @@ void App::set_recall_selection(int index) {
     if (recall_rows_.empty()) index = -1;
     else index = std::clamp(index, 0, static_cast<int>(recall_rows_.size()) - 1);
     recall_selected_ = index;
-    const auto content = Rwindow_get_content(window_);
-    float selection[4], hovered[4];
-    Rwidget_get_color(content, R_COLOR_SELECTION, &selection[0], &selection[1], &selection[2], &selection[3]);
-    Rwidget_get_color(content, R_COLOR_ROW_HOVERED, &hovered[0], &hovered[1], &hovered[2], &hovered[3]);
     for (size_t row = 0; row < recall_result_rows_.size(); ++row) {
         const bool selected = static_cast<int>(row) == index;
-        const auto& color = selected ? selection : hovered;
-        Rwidget_set_color(recall_result_rows_[row], R_COLOR_CONTROL,
-            selected ? selection[0] : 0.0f, selected ? selection[1] : 0.0f, selected ? selection[2] : 0.0f, selected ? selection[3] : 0.0f);
-        Rwidget_set_color(recall_result_rows_[row], R_COLOR_CONTROL_HOVERED, color[0], color[1], color[2], color[3]);
+        Rwidget_set_color_role(recall_result_rows_[row], R_COLOR_CONTROL, R_COLOR_SELECTION, selected ? 1.0f : 0.0f);
+        Rwidget_set_color_role(recall_result_rows_[row], R_COLOR_CONTROL_HOVERED, selected ? R_COLOR_SELECTION : R_COLOR_ROW_HOVERED, 1.0f);
         Rwidget_set_color(recall_result_rows_[row], R_COLOR_CONTROL_BORDER, 0.0f, 0.0f, 0.0f, 0.0f);
     }
     if (index >= 0) Rwidget_scroll_into_view(recall_result_rows_[index]);
@@ -1922,9 +1910,7 @@ void App::open_palette(PaletteMode mode) {
     Rwidget_set_visibility(id("palette.title.row"), R_COLLAPSED);
     Rlabel_set_text(id("palette.placeholder"), placeholders[index]);
     Rtext_input_set_placeholder(id("palette.search"), placeholders[index]);
-    float placeholder[4];
-    Rwidget_get_color(id("palette.search"), R_COLOR_TEXT_PLACEHOLDER, &placeholder[0], &placeholder[1], &placeholder[2], &placeholder[3]);
-    Rwidget_set_color(id("palette.placeholder"), R_COLOR_TEXT, placeholder[0], placeholder[1], placeholder[2], placeholder[3]);
+    Rwidget_set_color_role(id("palette.placeholder"), R_COLOR_TEXT, R_COLOR_TEXT_PLACEHOLDER, 1.0f);
     Rtext_input_set_text(id("palette.search"), "");
     Rwidget_set_visibility(id("command.palette"), R_VISIBLE);
     refresh_palette();
@@ -1971,16 +1957,10 @@ void App::set_palette_selection(int index) {
     if (palette_entries_.empty()) index = -1;
     else index = std::clamp(index, 0, static_cast<int>(palette_entries_.size()) - 1);
     palette_selected_ = index;
-    const auto content = Rwindow_get_content(window_);
-    float selection[4], hovered[4];
-    Rwidget_get_color(content, R_COLOR_SELECTION, &selection[0], &selection[1], &selection[2], &selection[3]);
-    Rwidget_get_color(content, R_COLOR_ROW_HOVERED, &hovered[0], &hovered[1], &hovered[2], &hovered[3]);
     for (size_t row = 0; row < palette_command_rows_.size(); ++row) {
         const bool selected = static_cast<int>(row) == index;
-        const auto& color = selected ? selection : hovered;
-        Rwidget_set_color(palette_command_rows_[row], R_COLOR_CONTROL,
-            selected ? selection[0] : 0.0f, selected ? selection[1] : 0.0f, selected ? selection[2] : 0.0f, selected ? selection[3] : 0.0f);
-        Rwidget_set_color(palette_command_rows_[row], R_COLOR_CONTROL_HOVERED, color[0], color[1], color[2], color[3]);
+        Rwidget_set_color_role(palette_command_rows_[row], R_COLOR_CONTROL, R_COLOR_SELECTION, selected ? 1.0f : 0.0f);
+        Rwidget_set_color_role(palette_command_rows_[row], R_COLOR_CONTROL_HOVERED, selected ? R_COLOR_SELECTION : R_COLOR_ROW_HOVERED, 1.0f);
         Rwidget_set_color(palette_command_rows_[row], R_COLOR_CONTROL_BORDER, 0.0f, 0.0f, 0.0f, 0.0f);
     }
     if (index >= 0 && index < static_cast<int>(palette_command_rows_.size())) {
@@ -2547,10 +2527,8 @@ void App::refresh_threads() {
         const bool selected = thread_selected(thread.id);
         const auto open = Rwidget_add_child(line, controls::row_button(32.0f, 8.0f, current || selected));
         if (selected && !current) {
-            float fill[4];
-            Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_SELECTION, &fill[0], &fill[1], &fill[2], &fill[3]);
-            Rwidget_set_color(open, R_COLOR_CONTROL, fill[0], fill[1], fill[2], fill[3]);
-            Rwidget_set_color(open, R_COLOR_CONTROL_HOVERED, fill[0], fill[1], fill[2], fill[3]);
+            Rwidget_set_color_role(open, R_COLOR_CONTROL, R_COLOR_SELECTION, 1.0f);
+            Rwidget_set_color_role(open, R_COLOR_CONTROL_HOVERED, R_COLOR_SELECTION, 1.0f);
             Rwidget_set_color(open, R_COLOR_CONTROL_BORDER, 0.0f, 0.0f, 0.0f, 0.0f);
             Rwidget_set_metric(open, R_METRIC_BORDER_WIDTH, 0.0f);
         }
@@ -2591,9 +2569,7 @@ void App::refresh_threads() {
         Rlabel_set_text_size(age, 12);
         if (suffix == "failed") set_label_danger(age, true);
         else if (suffix == "landed") {
-            float accent[4];
-            Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ACCENT, &accent[0], &accent[1], &accent[2], &accent[3]);
-            Rlabel_set_color(age, accent[0], accent[1], accent[2], accent[3]);
+            Rwidget_set_color_role(age, R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
         } else Rwidget_set_class(age, "muted");
         Rwidget_set_hit_testable(age, R_FALSE);
         Rslot_set_valign(age, R_VALIGN_CENTER);
@@ -3237,8 +3213,6 @@ void App::reset_graph() {
     Rwidget_set_visibility(id("activity.orbit"), R_COLLAPSED);
     subagent_nodes_.clear();
     subagent_status_.clear();
-    subagent_markers_.clear();
-    subagent_kinds_.clear();
     Rwidget_clear_children(id("activity.rows"));
     update_run_usage();
     Rbutton_set_text(id("graph.toggle"), "Open the crew map");
@@ -3261,9 +3235,7 @@ void App::reset_graph() {
     Rlabel_set_text_size(lead_status, 12);
     auto lead_detail = Rwidget_add_child(lead_content, Rlabel_create("Waiting for a task"));
     Rlabel_set_text_size(lead_detail, 12);
-    float muted[4];
-    Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_TEXT_DISABLED, &muted[0], &muted[1], &muted[2], &muted[3]);
-    Rlabel_set_color(lead_detail, muted[0], muted[1], muted[2], muted[3]);
+    Rwidget_set_color_role(lead_detail, R_COLOR_TEXT, R_COLOR_TEXT_DISABLED, 1.0f);
     Rnode_graph_set_node_content(graph, lead_node_, lead_content);
     Rlabel_set_text(id("graph.selection"), "Select an agent to see its role and status");
     lead_output_ = Rnode_graph_add_output(graph, lead_node_, "delegate", "agent");
@@ -3326,9 +3298,7 @@ void App::update_composer_focus() {
         const char* editor = composer_editor(composer);
         const char* shell = composer_shell(composer);
         if (Rwidget_is_focused(id(editor))) {
-            float focus[4];
-            Rwidget_get_color(id(shell), R_COLOR_FOCUS, &focus[0], &focus[1], &focus[2], &focus[3]);
-            Rwidget_set_color(id(shell), R_COLOR_BORDER, focus[0], focus[1], focus[2], focus[3]);
+            Rwidget_set_color_role(id(shell), R_COLOR_BORDER, R_COLOR_FOCUS, 1.0f);
         } else {
             Rwidget_clear_color(id(shell), R_COLOR_BORDER);
         }
@@ -3418,34 +3388,11 @@ void App::select_theme(int index) {
         apply_message_style(card, tag != nullptr);
     }
     refresh_reactions();
-    controls::repaint_keycaps(window_);
-    // Danger is copied from the theme when it is set; copy it again from the new one.
-    set_label_danger(id("run.state"), error_role(run_state_.c_str()));
-    set_label_danger(activity_failed_label_, true);
-    set_label_danger(run_close_failed_, true);
-    for (const auto& [label, role] : turn_coloured_labels_) {
-        if (!Rwidget_is_valid(label)) continue;
-        float value[4];
-        Rwidget_get_color(content, static_cast<RColorRole>(role), &value[0], &value[1], &value[2], &value[3]);
-        Rlabel_set_color(label, value[0], value[1], value[2], value[3]);
-    }
-    for (const auto& [index, widgets] : turn_widgets_) set_label_danger(widgets.failed, true);
     encore_layout(true);
     refresh_encore_sidebar();
     threads_dirty_ = true;
     float accent[4];
-    float muted[4];
     Rwidget_get_color(content, R_COLOR_ACCENT, &accent[0], &accent[1], &accent[2], &accent[3]);
-    Rwidget_get_color(content, R_COLOR_TEXT_DISABLED, &muted[0], &muted[1], &muted[2], &muted[3]);
-    for (const auto& [tool, marker] : subagent_markers_) {
-        if (Rwidget_is_valid(marker)) Rborder_set_background(marker, accent[0], accent[1], accent[2], accent[3]);
-    }
-    for (const auto& [tool, kind] : subagent_kinds_) {
-        if (Rwidget_is_valid(kind)) Rlabel_set_color(kind, muted[0], muted[1], muted[2], muted[3]);
-    }
-    for (const auto& [tool, status] : subagent_status_) {
-        if (Rwidget_is_valid(status)) Rlabel_set_color(status, accent[0], accent[1], accent[2], accent[3]);
-    }
     const auto graph = id("graph");
     Rnode_graph_set_type_color(graph, "agent", accent[0], accent[1], accent[2]);
     Rnode_graph_set_type_color(id("endurance.graph"), "context", accent[0], accent[1], accent[2]);
@@ -3473,9 +3420,7 @@ void App::select_theme(int index) {
     style_diff(id("review.diff"));
     style_diff(id("watch.diff"));
     {
-        float accent[4];
-        Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ACCENT, &accent[0], &accent[1], &accent[2], &accent[3]);
-        Rwidget_set_color(id("watch.dot"), R_COLOR_PANEL, accent[0], accent[1], accent[2], 1.0f);
+        Rwidget_set_color_role(id("watch.dot"), R_COLOR_PANEL, R_COLOR_ACCENT, 1.0f);
     }
     refresh_review_files();      // rows hold the colours they were built with
     refresh_review_comments();
@@ -4265,16 +4210,12 @@ void App::refresh_navigation() {
     const auto content = Rwindow_get_content(window_);
     // The destination you are on is a soft tint with full-strength text; the others are quieter
     // (the theme's secondary text, which clears 4.5:1), so the work in the centre leads.
-    float text[4], quiet[4];
-    Rwidget_get_color(content, R_COLOR_TEXT_DISABLED, &quiet[0], &quiet[1], &quiet[2], &quiet[3]);
-    Rwidget_get_color(content, R_COLOR_TEXT, &text[0], &text[1], &text[2], &text[3]);
     static const char* names[] = {"chat", "canvas", "workflows", "compare", "files", "agents", "review", "knowledge", "worktrees", "remote", "settings"};
     for (const auto* name : names) {
         const auto button = id((std::string("nav.") + name).c_str());
         const bool active = selected == name;
         Rwidget_set_class(button, active ? "instant-hover row-chosen" : "instant-hover row");
-        const float* ink = active ? text : quiet;
-        Rwidget_set_color(button, R_COLOR_TEXT, ink[0], ink[1], ink[2], ink[3]);
+        Rwidget_set_color_role(button, R_COLOR_TEXT, active ? R_COLOR_TEXT : R_COLOR_TEXT_DISABLED, 1.0f);
         Rwidget_set_metric(button, R_METRIC_BORDER_WIDTH, 0.0f);
         Rwidget_set_metric(button, R_METRIC_CORNER_RADIUS, 10.0f);
         Rwidget_set_metric(button, R_METRIC_PADDING_X, 8.0f);
@@ -4596,11 +4537,9 @@ void App::dismiss_pending() {
 void App::apply_message_style(Rid card, bool user) {
     float background[4];
     float outline[4];
-    float role[4];
     const auto content = Rwindow_get_content(window_);
     Rwidget_get_color(content, user ? R_COLOR_CONTROL : R_COLOR_WINDOW, &background[0], &background[1], &background[2], &background[3]);
     Rwidget_get_color(content, R_COLOR_BORDER, &outline[0], &outline[1], &outline[2], &outline[3]);
-    Rwidget_get_color(content, user ? R_COLOR_LINK : R_COLOR_ACCENT, &role[0], &role[1], &role[2], &role[3]);
     Rwidget_set_material(card, user ? R_MATERIAL_DEFAULT : R_MATERIAL_SOLID);
     if (user) {
         // Your words carry a little of the accent, the colour Send wears: yours at a glance, not grey.
@@ -4626,7 +4565,7 @@ void App::apply_message_style(Rid card, bool user) {
             // The agent's name is a quiet byline: the accent is kept for what acts.
             if (!user && error_role(Rlabel_get_text(heading))) set_label_danger(heading, true);
             else if (!user) Rwidget_set_class(heading, "muted");
-            else Rlabel_set_color(heading, role[0], role[1], role[2], role[3]);
+            else Rwidget_set_color_role(heading, R_COLOR_TEXT, user ? R_COLOR_LINK : R_COLOR_ACCENT, 1.0f);
         }
     }
 }
@@ -4682,9 +4621,7 @@ void App::add_tool_activity(const ClaudeEvent& event) {
         Rwidget_set_size(rail, 1.0f, -1.0f);
         Rslot_set_valign(rail, R_VALIGN_FILL);
         Rwidget_set_accessible_hidden(rail, R_TRUE);
-        float line[4];
-        Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_BORDER, &line[0], &line[1], &line[2], &line[3]);
-        Rborder_set_background(rail, line[0], line[1], line[2], line[3]);
+        Rwidget_set_color_role(rail, R_COLOR_PANEL, R_COLOR_BORDER, 1.0f);
         activity_rows_ = Rwidget_add_child(body, Rwidget_create(R_WIDGET_VBOX));
         Rslot_set_fill(activity_rows_, 1);
         // Screenshots of the steps need the panel open (STELLAR_IDE_EXPAND_ACTIVITY, see PRODUCT.md).
@@ -4785,9 +4722,7 @@ void App::update_activity_summary(const std::string& current) {
 }
 
 void App::set_activity_status(Rid label, const std::string& text, int color) {
-    float value[4];
-    Rwidget_get_color(Rwindow_get_content(window_), static_cast<RColorRole>(color), &value[0], &value[1], &value[2], &value[3]);
-    Rlabel_set_color(label, value[0], value[1], value[2], value[3]);
+    Rwidget_set_color_role(label, R_COLOR_TEXT, static_cast<RColorRole>(color), 1.0f);
     Rlabel_set_text(label, text.c_str());
 }
 
@@ -5009,10 +4944,7 @@ Rid App::add_turn_icon_button(Rid parent, const char* icon, const char* tooltip,
 }
 
 void App::colour_turn_label(Rid label, int role) {
-    float value[4];
-    Rwidget_get_color(Rwindow_get_content(window_), static_cast<RColorRole>(role), &value[0], &value[1], &value[2], &value[3]);
-    Rlabel_set_color(label, value[0], value[1], value[2], value[3]);
-    turn_coloured_labels_.emplace_back(label, role);
+    Rwidget_set_color_role(label, R_COLOR_TEXT, static_cast<RColorRole>(role), 1.0f);
 }
 
 Rid App::add_turn_drawer(Rid row, Rid drawers, const std::string& title, const char* tooltip, Rid body, bool open, bool inert) {
@@ -6509,13 +6441,11 @@ void App::refresh_activity_panel() {
     const auto lead_name = lead_agent_.empty() ? std::string("orchestrator") : lead_agent_;
     if (lead_name != Rlabel_get_text(id("activity.lead.name"))) Rlabel_set_text(id("activity.lead.name"), lead_name.c_str());
     // The signs of what waits for you, and of the live line, take the accent.
-    float accent[4];
-    Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ACCENT, &accent[0], &accent[1], &accent[2], &accent[3]);
     for (const char* name : {"activity.ready.code.icon", "activity.ready.knowledge.icon", "activity.now.glyph"}) {
         Rimage_set_tint_text(id(name), R_FALSE);
-        Rimage_set_tint_color(id(name), accent[0], accent[1], accent[2], accent[3]);
+        Rimage_set_tint_role(id(name), R_COLOR_ACCENT, 1.0f);
     }
-    Rlabel_set_color(id("activity.now.verb"), accent[0], accent[1], accent[2], accent[3]);
+    Rwidget_set_color_role(id("activity.now.verb"), R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
 }
 
 std::string App::proposal_inspector_summary() const {
@@ -6962,9 +6892,7 @@ void App::add_subagent(const ClaudeEvent& event) {
     Rlabel_set_text_size(node_status, 12);
     auto node_detail = Rwidget_add_child(content, Rlabel_create("Delegated task"));
     Rlabel_set_text_size(node_detail, 12);
-    float node_muted[4];
-    Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_TEXT_DISABLED, &node_muted[0], &node_muted[1], &node_muted[2], &node_muted[3]);
-    Rlabel_set_color(node_detail, node_muted[0], node_muted[1], node_muted[2], node_muted[3]);
+    Rwidget_set_color_role(node_detail, R_COLOR_TEXT, R_COLOR_TEXT_DISABLED, 1.0f);
     Rnode_graph_set_node_content(graph, node, content);
     const auto input = Rnode_graph_add_input(graph, node, "task", "agent");
     Rnode_graph_connect(graph, lead_output_, input);
@@ -6992,9 +6920,7 @@ void App::add_subagent(const ClaudeEvent& event) {
     Rwidget_set_size(marker, 7, 7);
     Rslot_set_valign(marker, R_VALIGN_CENTER);
     Rborder_set_corner_radius(marker, 4, 4, 4, 4);
-    float accent[4];
-    Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ACCENT, &accent[0], &accent[1], &accent[2], &accent[3]);
-    Rborder_set_background(marker, accent[0], accent[1], accent[2], accent[3]);
+    Rwidget_set_color_role(marker, R_COLOR_PANEL, R_COLOR_ACCENT, 1.0f);
     auto labels = Rwidget_add_child(row, Rwidget_create(R_WIDGET_VBOX));
     Rslot_set_fill(labels, 1);
     Rpanel_set_spacing(labels, 4);
@@ -7005,15 +6931,11 @@ void App::add_subagent(const ClaudeEvent& event) {
     auto kind = Rwidget_add_child(meta, Rlabel_create(event.name.c_str()));
     Rslot_set_fill(kind, 1);
     Rlabel_set_text_size(kind, 12);
-    float muted[4];
-    Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_TEXT_DISABLED, &muted[0], &muted[1], &muted[2], &muted[3]);
-    Rlabel_set_color(kind, muted[0], muted[1], muted[2], muted[3]);
+    Rwidget_set_color_role(kind, R_COLOR_TEXT, R_COLOR_TEXT_DISABLED, 1.0f);
     auto status = Rwidget_add_child(meta, Rlabel_create("running"));
     Rlabel_set_text_size(status, 12);
-    Rlabel_set_color(status, accent[0], accent[1], accent[2], accent[3]);
+    Rwidget_set_color_role(status, R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
     Rslot_set_valign(status, R_VALIGN_CENTER);
-    subagent_markers_[event.tool_id] = marker;
-    subagent_kinds_[event.tool_id] = kind;
     subagent_status_[event.tool_id] = status;
 
     Rnode_graph_frame_all(graph);
@@ -7087,9 +7009,7 @@ void App::update_graph_summary() {
     Rlabel_set_text(id("graph.state"), active ? "Live" : count > 0 ? "Complete" : "Standby");
     {
         // Only a mission that is running wears the accent; Standby and Complete are quiet facts.
-        float c[4];
-        Rwidget_get_color(Rwindow_get_content(window_), active ? R_COLOR_ACCENT : R_COLOR_TEXT_PLACEHOLDER, &c[0], &c[1], &c[2], &c[3]);
-        Rlabel_set_color(id("graph.state"), c[0], c[1], c[2], c[3]);
+        Rwidget_set_color_role(id("graph.state"), R_COLOR_TEXT, active ? R_COLOR_ACCENT : R_COLOR_TEXT_PLACEHOLDER, 1.0f);
     }
     Rlabel_set_text(id("graph.caption"), !active && count == 0 ? "No delegated work yet · send a task in Chat or launch a mission"
         : running > 0 ? (std::to_string(running) + " active · execution flow is live").c_str()
@@ -8516,17 +8436,16 @@ void App::refresh_workspace_tabs() {
             Rpanel_set_spacing(row, 8);
             Rwidget_set_hit_testable(row, R_FALSE);
             Rslot_set_valign(row, R_VALIGN_CENTER);
-            float r = 0.0f, g = 0.0f, b = 0.0f, a = 1.0f;
-            if (background) Rtheme_get_color(background->failed ? R_COLOR_DANGER : background->finished ? R_COLOR_WARNING : R_COLOR_ACCENT, &r, &g, &b, &a);
+            const auto tone = !background ? R_COLOR_TEXT : (background->failed ? R_COLOR_DANGER : background->finished ? R_COLOR_WARNING : R_COLOR_ACCENT);
             if (background && background->failed) {
                 const auto mark = Rwidget_add_child(row, Rlabel_create("!"));
-                Rwidget_set_color(mark, R_COLOR_TEXT, r, g, b, a);
+                Rwidget_set_color_role(mark, R_COLOR_TEXT, tone, 1.0f);
                 Rwidget_set_hit_testable(mark, R_FALSE);
                 Rslot_set_valign(mark, R_VALIGN_CENTER);
             } else if (background) {
                 const auto dot = Rwidget_add_child(row, Rwidget_create(R_WIDGET_BORDER));
                 Rwidget_set_size(dot, 8.0f, 8.0f);
-                Rborder_set_background(dot, r, g, b, a);
+                Rwidget_set_color_role(dot, R_COLOR_PANEL, tone, 1.0f);
                 Rborder_set_corner_radius(dot, 4.0f, 4.0f, 4.0f, 4.0f);
                 Rwidget_set_hit_testable(dot, R_FALSE);
                 Rslot_set_valign(dot, R_VALIGN_CENTER);
@@ -9865,9 +9784,7 @@ void App::update_agent_save_state() {
     Rbutton_set_text(button, state == 2 || state == 0 ? "Save agent" : state == 1 ? "Saved" : "Saved ✓");
     set_keyed_tooltip(button, state == 2 ? "Save this definition (Ctrl+S)" : state == 0 ? "Select an agent first" : "Nothing to save · every change is on disk");
     Rlabel_set_text(label, state == 2 ? "Unsaved changes" : state == 3 ? "Saved · used from the next run" : state == 4 ? "Autosaved" : "");
-    float c[4];
-    Rwidget_get_color(Rwindow_get_content(window_), state == 2 ? R_COLOR_WARNING : state >= 3 ? R_COLOR_ACCENT : R_COLOR_TEXT_PLACEHOLDER, &c[0], &c[1], &c[2], &c[3]);
-    Rlabel_set_color(label, c[0], c[1], c[2], c[3]);
+    Rwidget_set_color_role(label, R_COLOR_TEXT, state == 2 ? R_COLOR_WARNING : state >= 3 ? R_COLOR_ACCENT : R_COLOR_TEXT_PLACEHOLDER, 1.0f);
 }
 
 // The open agent's name, path, Delete and save state belong to the Definition tab. The marketplace
@@ -10016,9 +9933,7 @@ Rid App::add_catalog_row(Rid parent, const std::string& title, const std::string
     if (!marker.empty()) {
         const auto state = Rwidget_add_child(row, Rlabel_create(marker.c_str()));
         Rlabel_set_text_size(state, 12);
-        float c[4];
-        Rwidget_get_color(Rwindow_get_content(window_), static_cast<RColorRole>(marker_color), &c[0], &c[1], &c[2], &c[3]);
-        Rlabel_set_color(state, c[0], c[1], c[2], c[3]);
+        Rwidget_set_color_role(state, R_COLOR_TEXT, static_cast<RColorRole>(marker_color), 1.0f);
         Rwidget_set_hit_testable(state, R_FALSE);
         Rslot_set_valign(state, R_VALIGN_CENTER);
     }
@@ -10268,9 +10183,7 @@ void App::show_skill() {
         ((skill->catalog ? skill->category : std::string("Workspace skill")) + (skill->description.empty() ? "" : " · " + skill->description)).c_str());
     Rlabel_set_markdown(id("catalog.skill.preview"), R_TRUE);
     Rlabel_set_text(id("catalog.skill.preview"), text.c_str());
-    float c[4];
-    Rwidget_get_color(Rwindow_get_content(window_), skill->attached ? R_COLOR_ACCENT : R_COLOR_TEXT_PLACEHOLDER, &c[0], &c[1], &c[2], &c[3]);
-    Rlabel_set_color(id("catalog.skill.state"), c[0], c[1], c[2], c[3]);
+    Rwidget_set_color_role(id("catalog.skill.state"), R_COLOR_TEXT, skill->attached ? R_COLOR_ACCENT : R_COLOR_TEXT_PLACEHOLDER, 1.0f);
     Rlabel_set_text(id("catalog.skill.state"),
         (skill->attached ? "Attached to " + agent_name + " · it reads this before it starts"
          : skill->installed ? "In this workspace · not attached to " + (agent_open ? agent_name : std::string("an agent"))
@@ -10638,10 +10551,8 @@ void App::place_tesseract_text_editor(const TesseractNode& node, bool style) {
     const auto ink = tesseract_.text_color(node);
     for (const auto role : {R_COLOR_INPUT, R_COLOR_CONTROL, R_COLOR_CONTROL_HOVERED}) Rwidget_set_color(editor, role, 0.0f, 0.0f, 0.0f, 0.0f);
     Rwidget_set_color(editor, R_COLOR_TEXT, ink.r, ink.g, ink.b, ink.a);
-    float accent[4];
-    Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ACCENT, &accent[0], &accent[1], &accent[2], &accent[3]);
-    Rwidget_set_color(editor, R_COLOR_SELECTION, accent[0], accent[1], accent[2], 0.35f);
-    for (const auto role : {R_COLOR_BORDER, R_COLOR_CONTROL_BORDER, R_COLOR_FOCUS}) Rwidget_set_color(editor, role, accent[0], accent[1], accent[2], 1.0f);
+    Rwidget_set_color_role(editor, R_COLOR_SELECTION, R_COLOR_ACCENT, 0.35f);
+    for (const auto role : {R_COLOR_BORDER, R_COLOR_CONTROL_BORDER, R_COLOR_FOCUS}) Rwidget_set_color_role(editor, role, R_COLOR_ACCENT, 1.0f);
 }
 
 void App::finish_tesseract_text_edit(bool commit) {
@@ -11903,6 +11814,8 @@ void App::setup_keyboard() {
 // focus itself (and draws the ring) when an editor does not want the Tab, which a read-only editor
 // does not: the editor is read-only for that one key.
 int App::editor_tab_key(Rid editor, const REvent* event, void* user) {
+    // (the one callback of Compare's and a step's editor: the outline of their composer follows it too)
+    if (event->type == R_EVENT_FOCUS_GAINED || event->type == R_EVENT_FOCUS_LOST) static_cast<App*>(user)->update_composer_focus();
     auto& app = *static_cast<App*>(user);
     if (editor == app.id("code.editor") && app.code_right_click(event)) return R_TRUE;
     const auto keep = [&] {
@@ -11961,9 +11874,7 @@ int App::list_focus_key(Rid list, const REvent* event, void*) {
     const bool focused = event->type == R_EVENT_FOCUS_GAINED;
     if (Rwidget_get_type(list) != R_WIDGET_TREE_VIEW) return R_FALSE;
     if (focused) {
-        float focus[4];
-        Rwidget_get_color(Rwidget_get_parent(list), R_COLOR_FOCUS, &focus[0], &focus[1], &focus[2], &focus[3]);
-        Rwidget_set_color(list, R_COLOR_FOCUS, focus[0], focus[1], focus[2], focus[3]);
+        Rwidget_set_color_role(list, R_COLOR_FOCUS, R_COLOR_FOCUS, 1.0f);
     } else {
         Rwidget_clear_color(list, R_COLOR_FOCUS);
     }

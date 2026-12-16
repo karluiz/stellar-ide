@@ -630,9 +630,7 @@ std::string App::encore_title(const std::string& thread) const {
 }
 
 void App::colour_label(Rid label, int role) {
-    float value[4];
-    Rwidget_get_color(Rwindow_get_content(window_), static_cast<RColorRole>(role), &value[0], &value[1], &value[2], &value[3]);
-    Rlabel_set_color(label, value[0], value[1], value[2], value[3]);
+    Rwidget_set_color_role(label, R_COLOR_TEXT, static_cast<RColorRole>(role), 1.0f);
 }
 
 Rid App::encore_icon_button(Rid parent, const char* icon, const char* tooltip, int slot, void (*clicked)(Rid, void*)) {
@@ -677,12 +675,9 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
     set_keyed_tooltip(badge, "Focus this place (Alt+" + std::to_string(slot + 1) + ")");
     {
         // A keycap: drawn in outline on a quiet place, solid accent on the live one.
-        float accent[4], edge[4];
         const auto content = Rwindow_get_content(window_);
-        Rwidget_get_color(content, R_COLOR_ACCENT, &accent[0], &accent[1], &accent[2], &accent[3]);
-        Rwidget_get_color(content, R_COLOR_BORDER, &edge[0], &edge[1], &edge[2], &edge[3]);
-        if (live) Rborder_set_background(badge, accent[0], accent[1], accent[2], accent[3]);
-        else Rborder_set_outline(badge, 1, edge[0], edge[1], edge[2], edge[3]);
+        if (live) Rwidget_set_color_role(badge, R_COLOR_PANEL, R_COLOR_ACCENT, 1.0f);
+        else Rborder_set_outline_role(badge, 1, R_COLOR_BORDER, 1.0f);
     }
     const auto key = Rwidget_add_child(badge, Rlabel_create(std::to_string(slot + 1).c_str()));
     Rlabel_set_font(key, Rfont_get_monospace());
@@ -766,9 +761,7 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
                 Rwidget_set_hit_testable(dot, R_FALSE);
                 Rwidget_set_accessible_hidden(dot, R_TRUE);
                 Rslot_set_valign(dot, R_VALIGN_CENTER);
-                float colour[4];
-                Rwidget_get_color(Rwindow_get_content(window_), static_cast<RColorRole>(news.role), &colour[0], &colour[1], &colour[2], &colour[3]);
-                Rborder_set_background(dot, colour[0], colour[1], colour[2], colour[3]);
+                Rwidget_set_color_role(dot, R_COLOR_PANEL, static_cast<RColorRole>(news.role), 1.0f);
             }
         }
         const auto name = Rwidget_add_child(face, Rlabel_create(shortened(encore_title(thread), stacked ? 22 : 40).c_str()));
@@ -821,11 +814,11 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
 
 void App::style_encore_frame(Rid frame, bool focused) {
     const auto content = Rwindow_get_content(window_);
-    float fill[4], line[4];
+    // (at most 0.62, whatever the theme gives its panels: read here, so encore_layout styles it again with a new one)
+    float fill[4];
     Rwidget_get_color(content, R_COLOR_PANEL, &fill[0], &fill[1], &fill[2], &fill[3]);
-    Rwidget_get_color(content, focused ? R_COLOR_ACCENT : R_COLOR_BORDER, &line[0], &line[1], &line[2], &line[3]);
     Rborder_set_background(frame, fill[0], fill[1], fill[2], std::min(fill[3], 0.62f));
-    Rborder_set_outline(frame, 1, line[0], line[1], line[2], focused ? 0.7f : line[3]);
+    Rborder_set_outline_role(frame, 1, focused ? R_COLOR_ACCENT : R_COLOR_BORDER, focused ? 0.7f : 1.0f);
     Rborder_set_corner_radius(frame, 8, 8, 8, 8);
 }
 
@@ -1235,9 +1228,7 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
 void App::build_encore_ghost(int column, int row, bool beside) {
     const auto frame = Rwidget_add_child(id("encore.grid"), Rwidget_create(R_WIDGET_BORDER));
     encore_set_cell(frame, column, row);
-    float line[4];
-    Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ACCENT, &line[0], &line[1], &line[2], &line[3]);
-    Rborder_set_outline(frame, 2, line[0], line[1], line[2], 0.55f);
+    Rborder_set_outline_role(frame, 2, R_COLOR_ACCENT, 0.55f);
     Rborder_set_corner_radius(frame, 14, 14, 14, 14);
     const auto box = Rwidget_add_child(frame, Rwidget_create(R_WIDGET_VBOX));
     Rpanel_set_spacing(box, 8);

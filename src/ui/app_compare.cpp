@@ -161,11 +161,9 @@ void App::refresh_compare_lane(const CompareRun& run, int index, std::int64_t no
         compare_chatter_run_ = run.id;
         for (int i = 0; i < 2; ++i) compare_chatter_[i].start(static_cast<std::uint32_t>(std::hash<std::string>{}(run.id) + i));
     }
-    float color[4];
     const auto paint = [&](int role) {
-        Rwidget_get_color(Rwindow_get_content(window_), static_cast<RColorRole>(role), &color[0], &color[1], &color[2], &color[3]);
-        Rlabel_set_color(id((key + "live.verb").c_str()), color[0], color[1], color[2], color[3]);
-        Rimage_set_tint_color(id((key + "live.glyph").c_str()), color[0], color[1], color[2], color[3]);
+        Rwidget_set_color_role(id((key + "live.verb").c_str()), R_COLOR_TEXT, static_cast<RColorRole>(role), 1.0f);
+        Rimage_set_tint_role(id((key + "live.glyph").c_str()), static_cast<RColorRole>(role), 1.0f);
     };
     const auto elapsed = side.started_at > 0 ? static_cast<int>((side.finished_at > 0 ? side.finished_at : now) - side.started_at) : 0;
     std::string verb, detail;
@@ -223,22 +221,15 @@ void App::refresh_compare() {
         Rwidget_set_visibility(id("compare.task.new"), busy ? R_COLLAPSED : R_VISIBLE);
     }
     {
-        float accent[4];
-        Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ACCENT, &accent[0], &accent[1], &accent[2], &accent[3]);
-        float selection[4];
-        Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_SELECTION, &selection[0], &selection[1], &selection[2], &selection[3]);
         for (const char* side : {"a", "b"}) {
-            Rborder_set_background(id((std::string("compare.") + side + ".badge").c_str()), selection[0], selection[1], selection[2], selection[3]);
-            Rlabel_set_color(id((std::string("compare.") + side + ".badge.letter").c_str()), accent[0], accent[1], accent[2], accent[3]);
+            Rwidget_set_color_role(id((std::string("compare.") + side + ".badge").c_str()), R_COLOR_PANEL, R_COLOR_SELECTION, 1.0f);
+            Rwidget_set_color_role(id((std::string("compare.") + side + ".badge.letter").c_str()), R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
         }
         // Before a run the sides are placeholders: a neutral tile and the text colour, not the accent,
         // which is kept for action, focus and the live state.
-        float control[4], ink[4];
-        Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_CONTROL, &control[0], &control[1], &control[2], &control[3]);
-        Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_TEXT, &ink[0], &ink[1], &ink[2], &ink[3]);
         for (const char* side : {"a", "b"}) {
-            Rborder_set_background(id((std::string("compare.intro.") + side + ".badge").c_str()), control[0], control[1], control[2], control[3]);
-            Rlabel_set_color(id((std::string("compare.intro.") + side + ".letter").c_str()), ink[0], ink[1], ink[2], ink[3]);
+            Rwidget_set_color_role(id((std::string("compare.intro.") + side + ".badge").c_str()), R_COLOR_PANEL, R_COLOR_CONTROL, 1.0f);
+            Rwidget_set_color_role(id((std::string("compare.intro.") + side + ".letter").c_str()), R_COLOR_TEXT, R_COLOR_TEXT, 1.0f);
         }
     }
     if (!run || run->id != compare_shown_id_) {

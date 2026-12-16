@@ -189,6 +189,7 @@ target_compile_definitions(stellar-ide-core-tests PRIVATE STELLAR_IDE_UI_DIR="${
     find_package(Python3 COMPONENTS Interpreter QUIET)
     if(Python3_Interpreter_FOUND)
         add_test(NAME stellar-ide-theme-contrast COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tests/theme_contrast.py)
+        add_test(NAME stellar-ide-theme-roles COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tests/theme_roles.py)
     endif()
     add_executable(stellar-ide-service-tests tests/service_tests.cpp)
     target_link_libraries(stellar-ide-service-tests PRIVATE stellar_ide_core)

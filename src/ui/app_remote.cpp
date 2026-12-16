@@ -465,9 +465,7 @@ void App::pump_remote() {
         if (ready != remote_send_ready_) {
             remote_send_ready_ = ready;
             Rbutton_set_style(send, ready ? R_BUTTON_PRIMARY : R_BUTTON_DEFAULT);
-            float ink[4];
-            Rwidget_get_color(send, ready ? R_COLOR_ACCENT_TEXT : R_COLOR_TEXT_DISABLED, &ink[0], &ink[1], &ink[2], &ink[3]);
-            Rwidget_set_color(id("remote.send.icon"), R_COLOR_TEXT, ink[0], ink[1], ink[2], ink[3]);
+            Rwidget_set_color_role(id("remote.send.icon"), R_COLOR_TEXT, ready ? R_COLOR_ACCENT_TEXT : R_COLOR_TEXT_DISABLED, 1.0f);
         }
     }
     // This window's runtime: hosted runs' events go to the share's devices; a chat a device started

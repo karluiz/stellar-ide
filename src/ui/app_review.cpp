@@ -1060,17 +1060,13 @@ void App::add_proof(Rid turn, const ThreadRunClose& close, size_t index, bool la
     // One strip as wide as the card of changes under it: the verdicts, what is worth knowing beside
     // them, and at its end what to do about it. Only a failure tints the whole strip.
     const auto content = Rwindow_get_content(window_);
-    float ground[4], edge[4], danger[4];
-    Rwidget_get_color(content, R_COLOR_CONTROL, &ground[0], &ground[1], &ground[2], &ground[3]);
-    Rwidget_get_color(content, R_COLOR_BORDER, &edge[0], &edge[1], &edge[2], &edge[3]);
-    Rwidget_get_color(content, R_COLOR_DANGER, &danger[0], &danger[1], &danger[2], &danger[3]);
     const auto strip = Rwidget_add_child(turn, Rwidget_create(R_WIDGET_BORDER));
     if (proof.ok()) {
-        Rborder_set_background(strip, ground[0], ground[1], ground[2], ground[3] * 0.45f);
-        Rborder_set_outline(strip, 1, edge[0], edge[1], edge[2], edge[3]);
+        Rwidget_set_color_role(strip, R_COLOR_PANEL, R_COLOR_CONTROL, 0.45f);
+        Rborder_set_outline_role(strip, 1, R_COLOR_BORDER, 1.0f);
     } else {
-        Rborder_set_background(strip, danger[0], danger[1], danger[2], 0.08f);
-        Rborder_set_outline(strip, 1, danger[0], danger[1], danger[2], 0.30f);
+        Rwidget_set_color_role(strip, R_COLOR_PANEL, R_COLOR_DANGER, 0.08f);
+        Rborder_set_outline_role(strip, 1, R_COLOR_DANGER, 0.30f);
     }
     Rborder_set_corner_radius(strip, 10, 10, 10, 10);
     Rborder_set_padding(strip, 12, 0, 5, 0);

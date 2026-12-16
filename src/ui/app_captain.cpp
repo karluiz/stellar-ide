@@ -66,9 +66,7 @@ Rid box(Rid parent, bool vertical, float spacing) {
 
 // A card on the panel: the theme's control fill, quieter than a button's.
 void raise_card(Rid frame) {
-    float c[4];
-    Rwidget_get_color(frame, R_COLOR_CONTROL, &c[0], &c[1], &c[2], &c[3]);
-    Rwidget_set_color(frame, R_COLOR_PANEL, c[0], c[1], c[2], c[3] * 0.7f);
+    Rwidget_set_color_role(frame, R_COLOR_PANEL, R_COLOR_CONTROL, 0.7f);
     Rwidget_set_color(frame, R_COLOR_BORDER, 0.0f, 0.0f, 0.0f, 0.0f);
 }
 
@@ -243,9 +241,7 @@ void App::refresh_captain_status() {
     wide = std::min(std::ceil(wide) + 2.0f, 190.0f);
     captain_status_width_ = captain_away() ? std::max(wide, captain_status_width_) : words.empty() ? 0.0f : wide;
     Rwidget_set_size(label, captain_status_width_, -1.0f);
-    float c[4];
-    Rwidget_get_color(label, captain_unread_ && captain_turns_.back().error.empty() ? R_COLOR_ACCENT : R_COLOR_TEXT_DISABLED, &c[0], &c[1], &c[2], &c[3]);
-    Rlabel_set_color(label, c[0], c[1], c[2], c[3]);
+    Rwidget_set_color_role(label, R_COLOR_TEXT, captain_unread_ && captain_turns_.back().error.empty() ? R_COLOR_ACCENT : R_COLOR_TEXT_DISABLED, 1.0f);
     Rwidget_set_visibility(label, room ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_tooltip(id("captain.button"), !captain_hails_.empty() ? "The Captain has something to tell you"
         : !whole.empty() ? native_shortcut_text(whole).c_str() : native_shortcut_text("Ask the Captain about this workspace (Ctrl+J)").c_str());
@@ -521,15 +517,11 @@ void App::select_captain_row(int index) {
         const auto row = captain_rows_[i].row;
         if (!Rwidget_is_valid(row)) continue;
         if (!captain_rows_[i].line) {
-            float ring[4] = {0, 0, 0, 0};
-            if (static_cast<int>(i) == index) Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_TEXT, &ring[0], &ring[1], &ring[2], &ring[3]);
-            Rwidget_set_color(row, R_COLOR_CONTROL_BORDER, ring[0], ring[1], ring[2], ring[3]);
+            Rwidget_set_color_role(row, R_COLOR_CONTROL_BORDER, R_COLOR_TEXT, static_cast<int>(i) == index ? 1.0f : 0.0f);
             if (static_cast<int>(i) == index) Rwidget_scroll_into_view(row);
             continue;
         }
-        float c[4] = {0, 0, 0, 0};
-        if (static_cast<int>(i) == index) Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_SELECTION, &c[0], &c[1], &c[2], &c[3]);
-        Rwidget_set_color(row, R_COLOR_CONTROL, c[0], c[1], c[2], c[3]);
+        Rwidget_set_color_role(row, R_COLOR_CONTROL, R_COLOR_SELECTION, static_cast<int>(i) == index ? 1.0f : 0.0f);
         if (static_cast<int>(i) == index) Rwidget_scroll_into_view(row);
     }
 }
@@ -641,9 +633,7 @@ void App::render_captain_brief(Rid body) {
             raise_card(frame);
             const auto row = box(frame, false, 12.0f);
             const auto dot = label(row, "●", nullptr, 11.0f);
-            float c[4];
-            Rwidget_get_color(Rwindow_get_content(window_), static_cast<RColorRole>(role), &c[0], &c[1], &c[2], &c[3]);
-            Rlabel_set_color(dot, c[0], c[1], c[2], c[3]);
+            Rwidget_set_color_role(dot, R_COLOR_TEXT, static_cast<RColorRole>(role), 1.0f);
             const auto words = box(row, true, 2.0f);
             Rslot_set_fill(words, 1.0f);
             Rslot_set_valign(words, R_VALIGN_CENTER);
@@ -730,9 +720,7 @@ void App::render_captain_brief(Rid body) {
             const auto chat = captain_library_.chats[index];
             const auto row = captain_row(column, [this, chat] { open_captain_chat(chat.workspace, chat.id); }, chat.title + ", landed");
             const auto tick = label(row, "✓", nullptr, 13.0f);
-            float c[4];
-            Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_SUCCESS, &c[0], &c[1], &c[2], &c[3]);
-            Rlabel_set_color(tick, c[0], c[1], c[2], c[3]);
+            Rwidget_set_color_role(tick, R_COLOR_TEXT, R_COLOR_SUCCESS, 1.0f);
             const auto title = label(row, (chat.workspace == workspace_.root() ? "" : chat.workspace.filename().string() + " · ") + chat.title);
             Rlabel_set_ellipsis(title, R_TRUE);
             Rslot_set_fill(title, 1.0f);
@@ -819,9 +807,7 @@ void App::render_captain_find(Rid body) {
                 if (words.back() == ' ') words.replace(words.size() - 1, 1, "\u00A0");
                 const auto part = label(title, words);
                 if (!found) return;
-                float c[4];
-                Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ACCENT, &c[0], &c[1], &c[2], &c[3]);
-                Rlabel_set_color(part, c[0], c[1], c[2], c[3]);
+                Rwidget_set_color_role(part, R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
             };
             if (record.title.size() < 96) for (const auto& [from, length] : hit.title_marks) {
                 if (from < at) continue;
@@ -924,9 +910,7 @@ void App::render_captain_answer(Rid body) {
             const auto row = captain_row(right, [this, source] { open_captain_record(source); }, "Source " + std::to_string(i + 1) + ", " + source.title);
             const auto number = label(row, std::to_string(i + 1), nullptr, 12.0f);
             Rslot_set_valign(number, R_VALIGN_TOP);
-            float c[4];
-            Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ACCENT, &c[0], &c[1], &c[2], &c[3]);
-            Rlabel_set_color(number, c[0], c[1], c[2], c[3]);
+            Rwidget_set_color_role(number, R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
             Rwidget_set_size(number, 12.0f, -1.0f);
             const auto words = box(row, true, 1.0f);
             Rwidget_set_hit_testable(words, R_FALSE);
@@ -986,9 +970,7 @@ void App::render_captain_creations(Rid body, size_t turn) {
                     const auto reason = link.properties.find("reason");
                     const auto line = label(words, (clash ? "Disagrees with “" : "About “") + cut(other->name, 110) + "”" + (clash && reason != link.properties.end() ? ": " + reason->second : ""), clash ? nullptr : "muted", 13.0f, true);
                     if (!clash) continue;
-                    float c[4];
-                    Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_WARNING, &c[0], &c[1], &c[2], &c[3]);
-                    Rlabel_set_color(line, c[0], c[1], c[2], c[3]);
+                    Rwidget_set_color_role(line, R_COLOR_TEXT, R_COLOR_WARNING, 1.0f);
                 }
                 label(words, "Agents read it in the runs it has to do with, and you find it under Knowledge.", "muted", 12.0f, true);
             }
@@ -1036,9 +1018,7 @@ void App::render_captain_creations(Rid body, size_t turn) {
         }
         if (!creation.error.empty()) {
             const auto wrong = label(words, "Cannot be made yet: " + cut(creation.error, 240), nullptr, 13.0f, true);
-            float c[4];
-            Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_DANGER, &c[0], &c[1], &c[2], &c[3]);
-            Rlabel_set_color(wrong, c[0], c[1], c[2], c[3]);
+            Rwidget_set_color_role(wrong, R_COLOR_TEXT, R_COLOR_DANGER, 1.0f);
         }
         const auto tools = box(stack, false, 8.0f);
         Rslot_set_padding(tools, 32, 0, 0, 0);
@@ -1175,9 +1155,7 @@ void App::render_captain_orders(Rid body, CaptainPlan& plan, bool launched) {
         else {
             const auto number = label(row, std::to_string(i + 1), nullptr, 14.0f);
             Rslot_set_valign(number, R_VALIGN_TOP);
-            float c[4];
-            Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_ACCENT, &c[0], &c[1], &c[2], &c[3]);
-            Rlabel_set_color(number, c[0], c[1], c[2], c[3]);
+            Rwidget_set_color_role(number, R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
         }
         const auto words = box(row, true, 3.0f);
         Rslot_set_fill(words, 1.0f);
@@ -1360,16 +1338,14 @@ void App::render_captain_log(Rid body) {
                 const bool waits = bar.state == CaptainBar::State::Waiting, works = bar.state == CaptainBar::State::Running;
                 const auto tip = chat.title + "\n" + (works ? "Working now" : chat.failed ? "Its last run failed" : !chat.question.empty() ? "It asks: " + chat.question : chat.proof.empty() ? "Landed" : chat.proof);
                 Rwidget_set_tooltip(button, tip.c_str());
-                float c[4];
-                Rwidget_get_color(Rwindow_get_content(window_), waits ? R_COLOR_WARNING : works ? R_COLOR_ACCENT : R_COLOR_SUCCESS, &c[0], &c[1], &c[2], &c[3]);
                 const auto sign = label(content, waits || works ? "●" : "✓", nullptr, waits || works ? 9.0f : 11.0f);
-                Rlabel_set_color(sign, c[0], c[1], c[2], c[3]);
+                Rwidget_set_color_role(sign, R_COLOR_TEXT, waits ? R_COLOR_WARNING : works ? R_COLOR_ACCENT : R_COLOR_SUCCESS, 1.0f);
                 const auto title = label(content, chat.title, nullptr, 13.0f);
                 Rlabel_set_ellipsis(title, R_TRUE);
                 Rslot_set_fill(title, 1.0f);
                 // A hairline in the colour of how it stands; the bar's fill is the theme's control.
                 Rwidget_set_metric(button, R_METRIC_BORDER_WIDTH, 1.0f);
-                Rwidget_set_color(button, R_COLOR_CONTROL_BORDER, c[0], c[1], c[2], waits || works ? 0.75f : 0.28f);
+                Rwidget_set_color_role(button, R_COLOR_CONTROL_BORDER, waits ? R_COLOR_WARNING : works ? R_COLOR_ACCENT : R_COLOR_SUCCESS, waits || works ? 0.75f : 0.28f);
             }
             gap(log.days - at);
         }

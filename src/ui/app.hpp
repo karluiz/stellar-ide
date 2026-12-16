@@ -343,7 +343,6 @@ private:
     bool turn_compact_ = false;   // narrow Encore places: token counts in the tooltip
     void set_turn_compact(bool compact);
     std::map<size_t, TurnWidgets> turn_widgets_;   // by the index of the turn's RUN CLOSE message
-    std::vector<std::pair<Rid, int>> turn_coloured_labels_;
     size_t latest_close_index_ = static_cast<size_t>(-1);
     std::vector<TurnFile> run_turn_files_;
     std::vector<TurnCommit> run_turn_commits_;
@@ -940,8 +939,6 @@ private:
     void crew_end(const std::string& id, bool failed);
     void paint_crew_orbit(Rid widget, RPainter* painter, float width, float height);
     std::map<std::string, Rid> subagent_status_;
-    std::map<std::string, Rid> subagent_markers_;
-    std::map<std::string, Rid> subagent_kinds_;
 
     Rid id(const char* name) const;
     // The status bar: a passing note clears 8 s after it was seen; a failure stays until the next

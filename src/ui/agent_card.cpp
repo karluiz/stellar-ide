@@ -140,9 +140,7 @@ void App::refresh_agent_card(bool force) {
         Rwidget_set_class(border, "chip");
         Rborder_set_padding(border, icon != R_INVALID_ID ? 6 : 10, 4, 10, 4);
         Rborder_set_corner_radius(border, 8, 8, 8, 8);
-        float edge[4];
-        Rwidget_get_color(root, R_COLOR_BORDER, &edge[0], &edge[1], &edge[2], &edge[3]);
-        Rborder_set_outline(border, 1, edge[0], edge[1], edge[2], edge[3]);
+        Rborder_set_outline_role(border, 1, R_COLOR_BORDER, 1.0f);
         const auto row = Rwidget_add_child(border, Rwidget_create(R_WIDGET_HBOX));
         Rpanel_set_spacing(row, 6);
         Rwidget_set_hit_testable(row, R_FALSE);
@@ -165,10 +163,8 @@ void App::refresh_agent_card(bool force) {
     const auto sign_box = Rwidget_add_child(head, Rwidget_create(R_WIDGET_BORDER));
     Rwidget_set_size(sign_box, 64.0f, 64.0f);
     Rborder_set_corner_radius(sign_box, 16, 16, 16, 16);
-    float accent[4];
-    Rwidget_get_color(root, R_COLOR_ACCENT, &accent[0], &accent[1], &accent[2], &accent[3]);
-    Rborder_set_background(sign_box, accent[0], accent[1], accent[2], 0.12f);
-    Rborder_set_outline(sign_box, 1, accent[0], accent[1], accent[2], 0.35f);
+    Rwidget_set_color_role(sign_box, R_COLOR_PANEL, R_COLOR_ACCENT, 0.12f);
+    Rborder_set_outline_role(sign_box, 1, R_COLOR_ACCENT, 0.35f);
     Rslot_set_valign(sign_box, R_VALIGN_CENTER);
     const auto orchestrator = value("orchestrator") == "true";
     const auto category = value("category");
@@ -178,7 +174,7 @@ void App::refresh_agent_card(bool force) {
         Rslot_set_halign(glyph, R_HALIGN_CENTER);
         Rslot_set_valign(glyph, R_VALIGN_CENTER);
         Rimage_set_texture(glyph, sign);
-        Rwidget_set_color(glyph, R_COLOR_TEXT, accent[0], accent[1], accent[2], accent[3]);
+        Rwidget_set_color_role(glyph, R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
         Rimage_set_tint_text(glyph, R_TRUE);
     }
     const auto who = Rwidget_add_child(head, Rwidget_create(R_WIDGET_VBOX));

@@ -69,10 +69,8 @@ void folder_tab_edge(RPainter* painter, float left, float right, float top, floa
                      bool left_foot = true, bool right_foot = true);
 
 // A shortcut as keycaps: "Ctrl+Shift+P" becomes three small chips (control fill, 1px border, 4px
-// corners, 11px text), side by side. Returns the row to add to a layout. Their colours are copied
-// from the theme, so repaint_keycaps gives every one still on screen those of a new theme.
+// corners, 11px text), side by side. Returns the row to add to a layout.
 Rid keycaps(Rid window, const std::string& combination);
-void repaint_keycaps(Rid window);
 
 // A run's or step's state as one coloured dot, the same everywhere: accent while it works or waits
 // for someone, success when it is done, danger when it failed or was stopped, muted before it starts.
