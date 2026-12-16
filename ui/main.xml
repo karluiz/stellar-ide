@@ -1621,7 +1621,7 @@
                         <Canvas Slot.Fill="1" Clip="true">
                             <Custom Name="tesseract.canvas" Slot.Anchors="0,0,1,1" AccessibleName="Tesseract UI canvas" AccessibleDescription="Agent-generated editable interface frames. Click selects an element, double-click goes inside or edits text, Control-click (Command-click on macOS) selects the deepest element. Drag to move or reorder, drag any side or corner to resize (Shift keeps proportions, Alt resizes from the center). Page Down and Page Up select the next and previous element, starting with the first frame; Enter goes inside and Shift+Enter back out. Arrows nudge, Control+D (Command+D) duplicates, Delete removes, Control+Z (Command+Z) undoes. Space-drag pans, scroll zooms, and zero fits. Reduced motion shows the empty composition without animation."/>
                             <TextInput Name="tesseract.inline.editor" Slot.Anchors="0,0" Slot.Position="0,0" Slot.Size="160,34" Visibility="Collapsed" AccessibleName="Edit selected canvas text" Tooltip="Enter to save · Escape to cancel"/>
-                            <Border Name="tesseract.composer.shell" Class="composer" Padding="12" BorderWidth="1" Slot.Anchors="1,1" Slot.Alignment="1,0" Slot.Position="-16,-136" Slot.Size="380,120">
+                            <Border Name="tesseract.composer.shell" Class="composer" Padding="12" BorderWidth="1" Slot.Anchors="1,1" Slot.Alignment="1,0" Slot.Position="-16,-136" Slot.Size="424,120">
                                 <VBox Spacing="4">
                                                 <HBox Name="tesseract.strip" Spacing="8" Visibility="Collapsed" Appear="Fade" Slot.Padding="2,0,0,0">
                                                     <Border Name="tesseract.strip.dot" Width="8" Height="8" Padding="0" BorderWidth="0" CornerRadius="4" AccessibleHidden="true" Slot.VAlign="Center"/>
@@ -1651,7 +1651,7 @@
                                     <HBox Name="tesseract.image.bar" Spacing="12" Visibility="Collapsed"/>
                                     <!-- The editor and its action row sit 4 apart, as in the Chat composer. -->
                                     <TextEditor Name="tesseract.composer" Class="composer-input" Height="44" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="Describe an interface · @ files · paste an image" AccessibleName="Tesseract prompt"/>
-                                    <HBox Spacing="2">
+                                    <HBox Name="tesseract.controls" Spacing="2">
                                         <Button Name="tesseract.agent" Text="" Height="32" Style="Flat" Class="header-action" OnClicked="lead.agent.open" Tooltip="Who creates the interface" AccessibleName="Agent for Tesseract" Slot.VAlign="Center"/>
                                         <Button Name="tesseract.setup" Text="" Height="32" Style="Flat" Class="header-action" OnClicked="run.setup.toggle" Tooltip="Run setup · model, effort, harness, and mode (Ctrl+Shift+E)" AccessibleName="Run setup" Slot.VAlign="Center"/>
                                         <Spacer Slot.Fill="1"/>

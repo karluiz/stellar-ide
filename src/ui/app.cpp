@@ -695,12 +695,14 @@ bool App::create() {
     Rwidget_set_focusable(tesseract_canvas, R_TRUE);
     lead_agent_label_ = make_chip(id("lead.agent"), false);
     run_setup_summary_ = make_chip(id("run.setup.toggle"), true);
+    run_setup_mark_ = lead_with_mark(run_setup_summary_);
     setup_composers();
     // A narrow window: the header's actions keep their glyphs and drop their words, then the
     // chat's title goes; the composer's setup chip keeps its harness mark, then Recall goes; a
     // flight strip drops the action, then the clock.
     fit_row(id("app.header"), {{id("encore.toggle.label"), id("header.new.label"), id("header.activity.label")}, {id("run.title")}});
     fit_row(id("composer.controls"), {{run_setup_summary_}, {Rwidget_get_parent(id("recall.open"))}});
+    fit_row(id("tesseract.controls"), {{tesseract_setup_label_}, {Rwidget_get_parent(id("tesseract.recall"))}});
     for (const char* prefix : {"composer", "tesseract", "endurance"}) {
         const std::string name = prefix;
         fit_row(Rwidget_get_parent(id((name + ".strip.state").c_str())), {{id((name + ".strip.action").c_str())}, {id((name + ".strip.time").c_str())}},
@@ -3638,6 +3640,17 @@ Rid App::harness_mark(Harness harness) {
     return icon_texture(harness == Harness::KimiCode ? "third-party/kimi" : harness == Harness::Copilot ? "third-party/copilot" : "third-party/claude");
 }
 
+// The harness's mark leads a setup chip, before the model or harness name.
+Rid App::lead_with_mark(Rid label) {
+    const auto mark = Rwidget_create(R_WIDGET_IMAGE);
+    Rwidget_set_size(mark, 14.0f, 14.0f);
+    Rwidget_set_hit_testable(mark, R_FALSE);
+    Rwidget_set_accessible_hidden(mark, R_TRUE);
+    Rslot_set_valign(mark, R_VALIGN_CENTER);
+    Rwidget_insert_child(Rwidget_get_parent(label), mark, 0);
+    return mark;
+}
+
 void App::refresh_harness_marks() {
     // Claude's and Kimi's marks keep their own colours; GitHub publishes Copilot's in one colour
     // (black or white), so it is drawn white and takes the theme's text colour.
@@ -3647,7 +3660,7 @@ void App::refresh_harness_marks() {
         Rimage_set_texture(image, mark);
         Rimage_set_tint_text(image, harness == Harness::Copilot ? R_TRUE : R_FALSE);
     };
-    for (const auto image : {run_setup_mark_, id("harness.mark")}) apply(image, harness_);
+    for (const auto image : {run_setup_mark_, tesseract_setup_mark_, id("harness.mark")}) apply(image, harness_);
     const auto setting = Rcombo_box_get_selected(id("settings.harness"));
     apply(id("settings.harness.mark"), setting == 1 ? Harness::KimiCode : setting == 2 ? Harness::Copilot : Harness::ClaudeCode);
 }
@@ -3685,15 +3698,6 @@ void App::refresh_run_setup_summary() {
     for (const auto& preview : encore_previews_)
         if (Rwidget_is_valid(preview.setup)) Rlabel_set_text(preview.setup, run_setup_summary(preview.harness).c_str());
     Rwidget_set_accessible_name(id("run.setup.toggle"), ("Run setup: " + summary).c_str());
-    // The harness's mark leads the chip, before the model or harness name.
-    if (!Rwidget_is_valid(run_setup_mark_) && Rwidget_is_valid(run_setup_summary_)) {
-        run_setup_mark_ = Rwidget_create(R_WIDGET_IMAGE);
-        Rwidget_set_size(run_setup_mark_, 14.0f, 14.0f);
-        Rwidget_set_hit_testable(run_setup_mark_, R_FALSE);
-        Rwidget_set_accessible_hidden(run_setup_mark_, R_TRUE);
-        Rslot_set_valign(run_setup_mark_, R_VALIGN_CENTER);
-        Rwidget_insert_child(Rwidget_get_parent(run_setup_summary_), run_setup_mark_, 0);
-    }
     refresh_harness_marks();
 }
 
@@ -7665,7 +7669,7 @@ void App::fit_tesseract_composer() {
         // A floating panel in the bottom-right corner that grows upward as the prompt grows.
         Rslot_set_anchors(shell, 1.0f, 1.0f, 1.0f, 1.0f);
         Rslot_set_alignment(shell, 1.0f, 0.0f);
-        Rslot_set_size(shell, 380.0f, target);
+        Rslot_set_size(shell, 424.0f, target);
         Rslot_set_position(shell, -16.0f, -target - 16.0f);
     }
     Rwindow_request_redraw(window_);

@@ -1035,6 +1035,8 @@ private:
     void toggle_mission_chatter();
     // The harness's own mark (ui/icons/third-party) in the run setup chip and the Harness pickers.
     Rid run_setup_mark_ = R_INVALID_ID;
+    Rid tesseract_setup_label_ = R_INVALID_ID, tesseract_setup_mark_ = R_INVALID_ID;   // the same chip on Tesseract's composer
+    Rid lead_with_mark(Rid label);
     Rid harness_mark(Harness harness);
     void refresh_harness_marks();
     // Fonts (ui/fonts, OFL): the interface font (the theme's) and the code font (Raven's monospace).
@@ -1130,7 +1132,7 @@ private:
     const char* composer_recall(int composer) const;
     const char* composer_agent(int composer) const;
     int bind_chip(const char* button, const char* combo, const char* action, const char* kind);
-    void mirror_chip(const char* button, Rid source);
+    Rid mirror_chip(const char* button, Rid source);   // returns its label
     void setup_composers();
     void refresh_composers();
     void submit_place(int composer);

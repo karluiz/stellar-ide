@@ -128,7 +128,7 @@ int App::bind_chip(const char* button, const char* combo, const char* action, co
 }
 
 // A chip that repeats another composer's chip: Tesseract's and Worktrees' agent and setup chips.
-void App::mirror_chip(const char* button, Rid source) {
+Rid App::mirror_chip(const char* button, Rid source) {
     ComposerChip chip;
     chip.button = id(button);
     chip.label = make_chip(chip.button, Rwidget_has_class(source, "muted"));
@@ -136,6 +136,7 @@ void App::mirror_chip(const char* button, Rid source) {
     Rwidget_set_clipping(chip.label, R_TRUE);
     Rwidget_set_max_size(chip.label, 150.0f, -1.0f);
     composer_chips_.push_back(chip);
+    return chip.label;
 }
 
 void App::setup_composers() {
@@ -149,7 +150,8 @@ void App::setup_composers() {
     bind_chip("remote.harness.chip", "remote.harness", "", "");
     bind_chip("remote.mode.chip", "remote.mode", "", "");
     mirror_chip("tesseract.agent", lead_agent_label_);
-    mirror_chip("tesseract.setup", run_setup_summary_);
+    tesseract_setup_label_ = mirror_chip("tesseract.setup", run_setup_summary_);
+    tesseract_setup_mark_ = lead_with_mark(tesseract_setup_label_);
     mirror_chip("mission.agent", lead_agent_label_);
 
     // Every editor of a composer: no ring or row band of its own (its shell is the outline), Enter
