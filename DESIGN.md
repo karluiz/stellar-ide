@@ -663,7 +663,7 @@ An answer's code blocks open with a header band (Raven's `Rlabel_set_code_header
 - **Reading order:** code, tests, settings, documents, deleted (`review_order`, `src/core/review.cpp`), named when the list is longer than five. A row is the name, its folder in muted text, and what it changes; once begun, how far it is read ("2 of 8"), then a tick. A task opens on the first change nobody has decided on, with the keyboard already in the diff.
 - **Decided changes rest:** their lines fade back with a tick on the first (`Rdiff_view_set_change_settled`).
 - **Why:** when the lead's answer names the file, its sentence stands over the diff (`review_reason`). Never made up: no mention, no line.
-- **Split or Unified** is picked by the room (one column when more than one changed line in five would be cut) until the person chooses.
+- **Split or Unified** is picked by the room (one column when more than one changed line in five would be cut) until the person chooses. Long lines wrap in both, under the start of their line and two columns in (`Wrap` of DiffView); nothing runs out of the view.
 - **The change's bar** (Comment, Undo, Keep) goes where no code is under it: beside the change, else over or under it.
 - **A comment begun is never lost:** it waits on its line, and while its box is open no letter is a shortcut.
 

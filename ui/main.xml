@@ -1539,7 +1539,7 @@
                                         <!-- What the lead's own answer says of this file, when it names it. -->
                                         <Label Name="review.reason" Class="muted" TextSize="13" Ellipsis="true" Visibility="Collapsed"/>
                                         <Overlay Name="review.stage" Slot.Fill="1">
-                                            <DiffView Name="review.diff" Metric.CornerRadius="12" AccessibleName="Changes in this file" AccessibleDescription="J and K move between changes, Y keeps a change, U undoes it, C comments on it."/>
+                                            <DiffView Name="review.diff" Wrap="true" Metric.CornerRadius="12" AccessibleName="Changes in this file" AccessibleDescription="J and K move between changes, Y keeps a change, U undoes it, C comments on it."/>
                                             <Border Name="review.message" Class="section-header" Padding="24" BorderWidth="1" CornerRadius="12" Visibility="Collapsed">
                                                 <Label Name="review.message.text" Class="muted" TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="420" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                             </Border>

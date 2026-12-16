@@ -131,6 +131,8 @@ void App::pick_review_mode() {
     Rwidget_get_rect(diff, nullptr, nullptr, &width, nullptr);
     if (review_narrow_ || !review_view_.empty() || width < 8.0f || std::abs(width - review_fit_width_) < 1.0f || review_texts_.before.empty() || review_texts_.after.empty()) return;
     review_fit_width_ = width;
+    // (measured whole: wrapped, every line fits)
+    Rdiff_view_set_wrap(diff, R_FALSE);
     Rdiff_view_set_mode(diff, R_DIFF_VIEW_SPLIT);
     int lines = 0, cut = 0;
     for (int row = 0; row < Rdiff_view_get_row_count(diff); ++row) {
@@ -143,6 +145,7 @@ void App::pick_review_mode() {
             cut += text > room ? 1 : 0;
         }
     }
+    Rdiff_view_set_wrap(diff, R_TRUE);
     set_review_mode(cut * 5 <= lines);
     if (review_change_ >= 0) Rdiff_view_go_to_change(diff, review_change_);
 }
@@ -869,11 +872,16 @@ void App::refresh_review_bar() {
     const auto bar = id("review.change"), diff = id("review.diff"), stage = id("review.stage");
     const bool shown = Rwidget_get_visibility(bar) == R_VISIBLE;
     const auto hide = [&] { if (shown) Rwidget_set_visibility(bar, R_COLLAPSED); };
+    const auto position = review_change_ < 0 ? std::string() : "Change " + std::to_string(review_change_ + 1) + " of " + std::to_string(review_changes_.size());
+    if (position != Rlabel_get_text(id("review.position"))) Rlabel_set_text(id("review.position"), position.c_str());
     if (active_view(id("center.tabs")) != kReviewTab || active_view(id("review.tabs")) != 0 || active_view(id("checkpoint.content.tabs")) != 0 ||
         review_changes_.empty() || review_undone() || Rwidget_get_visibility(diff) != R_VISIBLE || Rwidget_get_visibility(id("review.note")) == R_VISIBLE) return hide();
 
     const int rows = Rdiff_view_get_row_count(diff);
-    if (static_cast<int>(review_rows_.size()) != rows) {
+    float room = 0.0f;
+    Rwidget_get_rect(diff, nullptr, nullptr, &room, nullptr);
+    if (static_cast<int>(review_rows_.size()) != rows || room != review_rows_width_) {
+        review_rows_width_ = room;   // (at another width the lines wrap elsewhere)
         // Which change each row belongs to; folds opened and notes added move them.
         review_rows_.assign(static_cast<size_t>(rows), -1);
         for (auto& change : review_changes_) change.row = -1;
@@ -923,8 +931,8 @@ void App::refresh_review_bar() {
         for (int at = std::max(0, row - 3); at < rows && at < row + 8; ++at) {
             if (!Rdiff_view_get_row_rect(diff, at, nullptr, &ry, nullptr, &rh) || ry - sy + rh <= from + 2.0f || ry - sy >= from + height - 2.0f) continue;
             for (const auto side : {R_DIFF_LEFT, R_DIFF_RIGHT}) {
-                float tx = 0.0f, tw = 0.0f, room = 0.0f;
-                if (!Rdiff_view_get_row_text_span(diff, at, side, &tx, &tw, &room) || tw <= 0.0f) continue;
+                float tx = 0.0f, tw = 0.0f;
+                if (!Rdiff_view_get_row_text_span(diff, at, side, &tx, &tw, nullptr) || tw <= 0.0f) continue;
                 const bool last = side == R_DIFF_RIGHT || Rdiff_view_get_mode(diff) == R_DIFF_VIEW_UNIFIED;
                 if (last && tx + tw > left + sx - 6.0f) hidden += review_row_change(at) == review_bar_change_ ? 3.0f : 1.0f;
             }
@@ -948,8 +956,6 @@ void App::refresh_review_bar() {
         send_paint_["review.keep"] = word;
         Rbutton_set_text(id("review.keep"), word);
     }
-    const auto position = review_change_ < 0 ? std::string() : "Change " + std::to_string(review_change_ + 1) + " of " + std::to_string(review_changes_.size());
-    if (position != Rlabel_get_text(id("review.position"))) Rlabel_set_text(id("review.position"), position.c_str());
 }
 
 bool App::review_key(const REvent* event) {

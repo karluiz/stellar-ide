@@ -1625,6 +1625,7 @@ private:
     int review_bar_change_ = -1;
     bool review_split_ = true;                      // as it is shown
     std::string review_view_;                       // "split" or "unified" once chosen by the person; "": by the room there is
+    float review_rows_width_ = -1.0f;
     float review_fit_width_ = -1.0f;                // the room it was last picked for; negative: pick again
     std::string review_checkpoint_;                 // the task the rest of these are about
     std::string review_answer_;                     // what the lead said when it finished
