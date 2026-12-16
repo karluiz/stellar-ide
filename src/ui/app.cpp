@@ -8952,7 +8952,7 @@ void App::gather_stellar_files() {
     if (!flush_autosave()) return;
     std::string names;
     for (const auto& folder : tracked) names += (names.empty() ? "" : " and ") + folder + "/";
-    if (!confirm("Move into .stellar?", "Git tracks " + names + " in this project. They move into .stellar, and git shows it as a change for you to commit. If the project ignores .stellar, they stop being shared with your team until you allow them there.", "Move them", false)) return;
+    if (!confirm("Move into .stellar?", "Git tracks " + names + " in this project. What Stellar made there moves into .stellar, and git shows it as a change for you to commit. If the project ignores .stellar, it stops being shared with your team until you allow it there.", "Move into .stellar", false)) return;
     try {
         workspace_.gather_folders();
         refresh_workspace();
@@ -10623,7 +10623,10 @@ void App::forget_memory() {
         set_status("Select an accepted memory or graph record first");
         return;
     }
-    const auto message = "Forget “" + memory_id + "” and every relation touching it? This deletes accepted data from the knowledge of this workspace and cannot be undone.";
+    // Said by its name; a relation has none, and goes by its id.
+    auto named = memory_id;
+    for (const auto& record : workspace_.knowledge().entities()) if (record.id == memory_id && !record.name.empty()) named = shortened(record.name, 120);
+    const auto message = "Forget “" + named + "” and everything that ties it to other records? It leaves the knowledge of this workspace, and this cannot be undone.";
     if (!confirm("Forget accepted memory", message, "Forget memory", true)) return;
     try {
         bool found = false;
@@ -10632,7 +10635,7 @@ void App::forget_memory() {
             set_status("Memory record was not found");
             return;
         }
-        set_status("Accepted memory forgotten · graph.jsonl updated");
+        set_status("Forgotten · agents no longer read it");
     } catch (const std::exception& error) {
         set_status(error.what());
         Rmessage_box(window_, "Memory not forgotten", error.what(), R_MESSAGE_OK);

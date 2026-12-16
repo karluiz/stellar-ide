@@ -156,7 +156,8 @@ void App::refresh_universe() {
     const auto& graph = workspace_.knowledge();
     memory_.set_data(graph.entities(), graph.relations(), chats);
     memory_.set_name(workspace_.name());
-    universe_card_.clear();
+    // Not empty, which means no card: the one of a record just forgotten would stay open.
+    universe_card_ = "stale";
     universe_changed();
 }
 
