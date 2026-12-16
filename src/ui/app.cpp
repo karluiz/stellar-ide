@@ -7518,6 +7518,7 @@ void App::pump() {
     refresh_hover_actions();
     refresh_fit_rows();
     refresh_columns();
+    note_typing_focus();
     // Endurance lays two places out along the long side of the room: beside each other in a wide
     // window, one above the other in a tall one (with a margin, so a square-ish room does not flip back and forth).
     {
@@ -11716,16 +11717,34 @@ void App::remember_overlay_focus() {
     if (Rwidget_is_valid(open_overlay())) return;  // one overlay replacing another keeps the first return point
     overlay_return_focus_ = Rwindow_get_focused_widget(window_);
     overlay_return_tab_ = active_view(id("center.tabs"));
+    // A button that was clicked had the keyboard only for that click: giving it back would draw the
+    // focus ring around it, since Escape is a key. It goes back to where the person was writing.
+    overlay_return_clicked_ = Rwidget_is_valid(overlay_return_focus_) && Rwidget_get_type(overlay_return_focus_) == R_WIDGET_BUTTON &&
+        !Rwidget_is_focus_visible(overlay_return_focus_);
+    if (overlay_return_clicked_) overlay_return_focus_ = typing_focus_;
+}
+
+// Once a frame: the last field that was written in, for an overlay opened by a click.
+void App::note_typing_focus() {
+    const auto focused = Rwindow_get_focused_widget(window_);
+    if (!Rwidget_is_valid(focused) || focused == typing_focus_ || Rwidget_is_valid(open_overlay())) return;
+    const auto type = Rwidget_get_type(focused);
+    if (type == R_WIDGET_TEXT_EDITOR || type == R_WIDGET_TEXT_INPUT) typing_focus_ = focused;
 }
 
 bool App::restore_overlay_focus() {
     const auto widget = std::exchange(overlay_return_focus_, R_INVALID_ID);
-    if (!Rwidget_is_valid(widget) || active_view(id("center.tabs")) != overlay_return_tab_) return false;
-    for (auto at = widget; Rwidget_is_valid(at); at = Rwidget_get_parent(at)) {
-        if (Rwidget_get_visibility(at) != R_VISIBLE || !Rwidget_is_enabled(at)) return false;
+    const bool clicked = std::exchange(overlay_return_clicked_, false);
+    if (active_view(id("center.tabs")) != overlay_return_tab_) return false;
+    bool there = Rwidget_is_valid(widget);
+    for (auto at = widget; there && Rwidget_is_valid(at); at = Rwidget_get_parent(at)) {
+        there = Rwidget_get_visibility(at) == R_VISIBLE && Rwidget_is_enabled(at);
     }
-    Rwidget_focus(widget);
-    return true;
+    if (there) Rwidget_focus(widget);
+    // Nothing was being written on this page: Chat has its composer, elsewhere nothing has the keyboard.
+    else if (clicked && overlay_return_tab_ == 0) Rwidget_focus(id("composer"));
+    else if (clicked) Rwindow_clear_focus(window_);
+    return there || clicked;
 }
 
 // Run setup and Recall have no Close button: a press anywhere else puts them away, and the press

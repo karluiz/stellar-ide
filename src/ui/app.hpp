@@ -769,6 +769,9 @@ private:
     int overlay_tab_ = 0;
     // The control that had the focus when an overlay opened, and the centre view it was in.
     Rid overlay_return_focus_ = R_INVALID_ID;
+    bool overlay_return_clicked_ = false;   // it was opened by a click, not from the keyboard
+    Rid typing_focus_ = R_INVALID_ID;       // the field last written in
+    void note_typing_focus();
     int overlay_return_tab_ = 0;
     Rid open_overlay() const;
     void remember_overlay_focus();
