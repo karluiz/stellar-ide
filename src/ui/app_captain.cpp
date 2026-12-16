@@ -863,6 +863,17 @@ void App::render_captain_creations(Rid body, size_t turn) {
             if (const auto reason = creation.fact.properties.find("rationale"); reason != creation.fact.properties.end()) label(words, cut(reason->second, 600), "muted", 13.0f, true);
             if (!made) {
                 if (replaced != accepted.end()) label(words, "Replaces “" + cut(replaced->name, 120) + "”", nullptr, 13.0f, true);
+                for (const auto& link : creation.links) {
+                    const auto other = std::find_if(accepted.begin(), accepted.end(), [&](const auto& one) { return one.id == link.target_id; });
+                    if (other == accepted.end()) continue;
+                    const bool clash = knowledge_conflict(link);
+                    const auto reason = link.properties.find("reason");
+                    const auto line = label(words, (clash ? "Disagrees with “" : "About “") + cut(other->name, 110) + "”" + (clash && reason != link.properties.end() ? ": " + reason->second : ""), clash ? nullptr : "muted", 13.0f, true);
+                    if (!clash) continue;
+                    float c[4];
+                    Rwidget_get_color(Rwindow_get_content(window_), R_COLOR_WARNING, &c[0], &c[1], &c[2], &c[3]);
+                    Rlabel_set_color(line, c[0], c[1], c[2], c[3]);
+                }
                 label(words, "Agents read it in the runs it has to do with, and you find it under Knowledge.", "muted", 12.0f, true);
             }
         } else if (design) {
@@ -964,17 +975,8 @@ void App::make_captain_creation(size_t turn, size_t index) {
     if (creation.state == "made" || !creation.error.empty()) return render_captain();
     try {
         if (creation.kind == CaptainCreation::Kind::Knowledge) {
-            auto& graph = workspace_.knowledge();
-            const auto before = graph.revision();
-            captain_keep(graph, creation.fact);
-            // A review waiting was written against the knowledge before this record. It still holds,
-            // unless it is about the very same one.
-            if (proposal_ && proposal_->graph_revision == before &&
-                std::none_of(proposal_->graph.begin(), proposal_->graph.end(), [&](const auto& operation) { return operation.id == creation.fact.id; })) {
-                proposal_->graph_revision = graph.revision();
-            }
+            if (!change_knowledge({creation.fact.id}, [&](KnowledgeGraph& graph) { captain_keep(graph, creation.fact, creation.links); })) throw std::runtime_error("It could not be written to the knowledge of this workspace");
             creation.made = creation.fact.id;
-            refresh_knowledge();
             set_status("Kept in Knowledge · " + cut(creation.title, 70));
         } else if (creation.kind == CaptainCreation::Kind::Mission) {
             if (endurance_yaml_pending_ && !validate_endurance_yaml(true)) throw std::runtime_error("The mission open in Missions has an error in its YAML. Fix it first.");
@@ -1272,6 +1274,7 @@ CaptainCrew App::captain_crew() const {
     crew.harness = harness_;
     for (const auto& mission : endurance_workflows_) crew.missions.push_back(mission.name + (mission.recurrence.enabled ? ": " + captain_schedule_words(mission.recurrence) : ": started by hand"));
     for (const auto& entity : workspace_.knowledge().entities()) crew.facts.push_back(entity.id);
+    crew.knowledge = knowledge_digest(workspace_.knowledge().entities(), 6000);
     return crew;
 }
 

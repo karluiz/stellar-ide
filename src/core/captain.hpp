@@ -160,6 +160,7 @@ struct CaptainCreation {
     std::string title;
     std::string note;             // why, in a sentence
     GraphOperation fact;          // Knowledge
+    std::vector<GraphOperation> links;   // Knowledge: what it applies to, and what it disagrees with
     std::string brief;            // Design: what Tesseract is asked for
     EnduranceWorkflow mission;    // Mission; its path is chosen when it is saved
     std::string error;            // why it cannot be made as it stands
@@ -181,7 +182,7 @@ std::string captain_mission_effects(const EnduranceWorkflow& mission);
 
 // Accepts one record without touching what waits for review: accepting a proposal clears the staged
 // writes, and those belong to another review.
-void captain_keep(KnowledgeGraph& graph, const GraphOperation& fact);
+void captain_keep(KnowledgeGraph& graph, const GraphOperation& fact, const std::vector<GraphOperation>& links = {});
 // Saves a mission under a file name of its own and returns it. Never replaces a mission.
 std::filesystem::path captain_save_mission(const EnduranceStore& store, EnduranceWorkflow mission);
 
@@ -196,6 +197,7 @@ struct CaptainCrew {
     Harness harness = Harness::ClaudeCode;                     // the one new chats use
     std::vector<std::string> missions;                         // each saved mission and when it runs
     std::vector<std::string> facts;                            // ids of accepted records, to say when one is replaced
+    std::string knowledge;                                     // knowledge_digest of them
 };
 CaptainQuestion captain_ask(const CaptainLibrary& library, const std::string& question, const std::string& earlier,
                             const CaptainCrew& crew, std::int64_t now);

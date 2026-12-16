@@ -141,10 +141,10 @@ void reply_tests() {
 void creation_tests() {
     std::vector<CaptainRecord> sources(2);
     sources[1].thread = "chat-b";
-    const CaptainCrew crew{{{"elentari", ""}, {"code-reviewer", ""}}, {Harness::ClaudeCode}, Harness::ClaudeCode, {}, {"decision:round-per-line"}};
+    const CaptainCrew crew{{{"elentari", ""}, {"code-reviewer", ""}}, {Harness::ClaudeCode}, Harness::ClaudeCode, {}, {"decision:round-per-line", "fact:cookies"}};
     const std::string answer = "Here it is.\n\nThree things.\n\n```create\n{\"create\":["
         "{\"what\":\"knowledge\",\"title\":\"Round once, on the total\",\"reason\":\"A cent was lost.\",\"type\":\"decision\",\"source\":2},"
-        "{\"what\":\"knowledge\",\"title\":\"Decisión: sólo céntimos\",\"type\":\"Decision\",\"replaces\":\"decision:round-per-line\"},"
+        "{\"what\":\"knowledge\",\"area\":\"src/cart\",\"about\":[\"nobody\"],\"conflicts\":[{\"id\":\"fact:cookies\",\"reason\":\"Because\"}],\"title\":\"Decisión: sólo céntimos\",\"type\":\"Decision\",\"replaces\":\"decision:round-per-line\"},"
         "{\"what\":\"design\",\"title\":\"Settings page\",\"brief\":\"Draw it\"},"
         "{\"what\":\"mission\",\"title\":\"Morning review\",\"schedule\":\"0 9 * * 1-5\",\"steps\":["
         "{\"id\":\"Read It\",\"kind\":\"read\",\"agent\":\"code-reviewer\",\"task\":\"Read\"},{\"id\":\"ok\",\"kind\":\"approval\",\"needs\":[\"Read It\"]},"
@@ -160,6 +160,8 @@ void creation_tests() {
     KnowledgeGraph::validate(fact);
     KnowledgeGraph::validate(reply.creations[1].fact);
     expect(reply.creations[1].fact.id == "decision:round-per-line", "a corrected record became a second one");
+    expect(reply.creations[1].fact.properties.at("area") == "src/cart" && reply.creations[1].links.size() == 1 && knowledge_conflict(reply.creations[1].links[0]) &&
+           reply.creations[1].links[0].id == "decision:round-per-line|conflicts_with|fact:cookies", "knowledge lost its part, or what it disagrees with");
     expect(reply.creations[2].brief == "Draw it", "the design lost its brief");
     const auto& mission = reply.creations[3].mission;
     expect(reply.creations[3].error.empty() && mission.recurrence.enabled && mission.steps.size() == 3 && mission.steps[0].id == "read-it" && mission.steps[0].mode == "ask", "the mission was not read");

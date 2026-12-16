@@ -26,6 +26,7 @@ struct WorkspaceProfile {
     bool mission_chatter = true;
     bool reduce_motion = false;  // on top of the system's setting
     bool watch_code = false;     // the Watch pane opens by itself when a run writes code
+    bool preview_wide = false;   // Markdown previews use the whole page, not a column in the middle
     bool review_split = true;    // Review shows before and after side by side
     bool landing_sound = false;  // a bell when a run lands or fails, while the window is in the background
     // The Captain (src/ui/app_captain.cpp): who answers for it, what it reads, when it may speak first.

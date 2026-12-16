@@ -1,4 +1,5 @@
 #include "file_tree.hpp"
+#include "folders.hpp"
 #include "handoff.hpp"
 #include "chatter.hpp"
 #include "shortcut_text.hpp"
@@ -18,6 +19,7 @@
 #include "tesseract_document.hpp"
 #include "tesseract_export.hpp"
 #include "encore.hpp"
+#include "endurance.hpp"
 #include "pricing.hpp"
 #include "threads.hpp"
 #include "verification.hpp"
@@ -84,7 +86,7 @@ void workspace_tests() {
     const auto note = workspace.create_note("Architecture");
     expect(std::filesystem::exists(note.path), "wiki note was not created");
     stellar::write_file(note.path, "# Architecture\n\nSee [[Home]] and [[Decisions|ADR index]].\n");
-    stellar::write_file(root / "wiki" / "Home.md", "# Home\n\n[[Architecture]]\n");
+    stellar::write_file(root / ".stellar" / "wiki" / "Home.md", "# Home\n\n[[Architecture]]\n");
 
     const auto notes = workspace.wiki_notes();
     const auto architecture = std::find_if(notes.begin(), notes.end(), [](const auto& item) {
@@ -263,7 +265,7 @@ void memory_tests() {
     expect(workspace.knowledge_context("refresh expiry").find("Adjusted refresh expiry") != std::string::npos,
            "resumed session did not update remembered content");
 
-    stellar::KnowledgeGraph reloaded(root / "wiki");
+    stellar::KnowledgeGraph reloaded(workspace.wiki_root());
     expect(reloaded.stats().episodes == 1, "episode did not survive graph reload");
     expect(reloaded.context("authentication").find("run:session-1") != std::string::npos,
            "reloaded episode could not be retrieved");
@@ -689,7 +691,7 @@ void mission_tests() {
     git("add src/main.cpp");
     git("commit -m initial");
     stellar::write_file(root / ".agents" / "agents" / "orchestrator.md", "shared agent\n");
-    stellar::write_file(root / "wiki" / "Home.md", "shared knowledge\n");
+    stellar::write_file(root / ".stellar" / "wiki" / "Home.md", "shared knowledge\n");
 
     stellar::GitMissionStore store(root);
     const auto mission = store.create(root, "Verify isolated change");
@@ -1570,6 +1572,60 @@ void chatter_tests() {
     }
 }
 
+void folder_tests() {
+    const auto root = std::filesystem::temp_directory_path() / ("stellar-folders-" + std::to_string(getpid()));
+    std::filesystem::remove_all(root);
+    const std::string mission = "version: 1\nname: Old\nsteps:\n  - id: a\n    agent: orchestrator\n    prompt: Look\n";
+    const auto old_project = [&](const std::string& name) {
+        const auto place = root / name;
+        stellar::write_file(place / "wiki" / "Home.md", "# Workspace knowledge\n");
+        stellar::write_file(place / "wiki" / "graph.jsonl", "{\"op\":\"upsert_entity\",\"id\":\"fact:a\",\"type\":\"fact\",\"name\":\"A\",\"source\":\"t\",\"confidence\":1.0}\n");
+        stellar::write_file(place / "endurance" / "old.yaml", mission);
+        stellar::write_file(place / "endurance" / "results.csv", "theirs\n");
+        return place;
+    };
+    // Not in git: it moves by itself, whole, and what is the project's own stays.
+    const auto plain = old_project("plain");
+    stellar::Workspace first(plain);
+    expect(first.knowledge().entities().size() == 1, "an old wiki is not read before it moves");
+    first.initialize();
+    expect(first.wiki_root() == plain / ".stellar" / "wiki" && !std::filesystem::exists(plain / "wiki") && first.knowledge().entities().size() == 1, "the wiki did not move into .stellar");
+    expect(stellar::EnduranceStore(plain).load_workflows().size() == 1 && !std::filesystem::exists(plain / "endurance" / "old.yaml") && std::filesystem::exists(plain / "endurance" / "results.csv"), "the missions did not move, or took a file that is not theirs");
+    expect(first.moved_folders().size() == 2 && std::filesystem::exists(plain / ".stellar" / ".gitignore"), "the move was not told");
+    first.initialize();
+    expect(first.knowledge().entities().size() == 1, "preparing a workspace twice lost something");
+    // Moved by someone else while a window was open: the window follows it.
+    const auto race = old_project("race");
+    stellar::Workspace window(race), other(race);
+    other.initialize();
+    window.initialize();
+    auto changed = window.knowledge().entities().front();
+    changed.name = "Changed";
+    window.knowledge().apply({changed}, window.knowledge().revision());
+    expect(!std::filesystem::exists(race / "wiki") && stellar::KnowledgeGraph(race / ".stellar" / "wiki").entities().front().name == "Changed", "a window went on writing where the wiki was");
+    // In git: it stays, and is still used, until the person says so.
+    const auto shared = old_project("shared");
+    const auto git = [&](const std::string& what) { return std::system(("git -C '" + shared.string() + "' " + what + " >/dev/null 2>&1").c_str()); };
+    git("init -q"); git("add -A");
+    stellar::Workspace second(shared);
+    second.initialize();
+    expect(second.wiki_root() == shared / "wiki" && stellar::EnduranceStore(shared).load_workflows().size() == 1 && stellar::tracked_stellar_folders(shared).size() == 2, "a folder git tracks was moved without asking");
+    expect(second.gather_folders() && second.wiki_root() == shared / ".stellar" / "wiki" && second.knowledge().entities().size() == 1 && stellar::tracked_stellar_folders(shared).empty(), "it did not move when asked");
+    // Private files are ignored, the knowledge is not.
+    stellar::write_file(shared / ".stellar" / "threads.json", "{}");
+    stellar::write_file(shared / ".stellar" / "wiki" / "graph-proposals.jsonl", "");
+    expect(git("check-ignore -q .stellar/threads.json") == 0 && git("check-ignore -q .stellar/wiki/graph-proposals.jsonl") == 0 && git("check-ignore -q .stellar/wiki/graph.jsonl") != 0 && git("check-ignore -q .stellar/endurance/missions/old.yaml") != 0, "git would share the wrong files");
+    // A new project gets nothing but hidden folders, and a wiki/ of its own is not ours.
+    const auto fresh = root / "fresh";
+    stellar::write_file(fresh / "wiki" / "Guide.md", "# Our guide\n");
+    stellar::write_file(fresh / "endurance" / "race.yaml", "runners: 12\n");
+    stellar::Workspace third(fresh);
+    third.initialize();
+    expect(third.wiki_root() == fresh / ".stellar" / "wiki" && std::filesystem::exists(fresh / "wiki" / "Guide.md") && std::filesystem::exists(fresh / "endurance" / "race.yaml") && !std::filesystem::exists(fresh / "wiki" / "Home.md"), "a project's own folders were taken");
+    expect(stellar::EnduranceStore(fresh).create_workflow("claude").name == "Ship with confidence" && std::filesystem::exists(fresh / ".stellar" / "endurance" / "missions" / "mission-1.yaml"), "a new mission is not in .stellar");
+    std::filesystem::remove_all(root);
+}
+
 void handoff_tests() {
     const auto root = std::filesystem::temp_directory_path() / ("stellar-handoff-" + std::to_string(getpid()));
     std::filesystem::create_directories(root / "a folder");
@@ -1616,6 +1672,7 @@ int main() {
         notification_tests();
         recall_tests();
         profile_tests();
+        folder_tests();
         handoff_tests();
         session_tests();
         image_token_tests();

@@ -524,6 +524,16 @@ std::vector<CaptainCreation> proposed_creations(const std::string& source, const
             if (fact.id.back() == ':') continue;   // a name without a single letter
             fact.properties["status"] = "accepted";
             if (const auto reason = trimmed(text_field(item, "reason")); !reason.empty()) fact.properties["rationale"] = reason;
+            if (const auto area = cut(one_line(text_field(item, "area")), 60); !area.empty()) fact.properties["area"] = area;
+            const auto link = [&](const std::string& other, const char* type, const std::string& reason) {
+                if (other == fact.id || std::find(crew.facts.begin(), crew.facts.end(), other) == crew.facts.end()) return;
+                GraphOperation relation{GraphOpKind::Relate, fact.id + "|" + type + "|" + other, type, "", fact.id, other, "captain", 1.0, {}};
+                if (!reason.empty()) relation.properties["reason"] = cut(one_line(reason), 300);
+                creation.links.push_back(std::move(relation));
+            };
+            if (item.contains("about") && item["about"].is_array()) for (const auto& other : item["about"]) if (other.is_string()) link(other.get<std::string>(), "applies_to", {});
+            if (item.contains("conflicts") && item["conflicts"].is_array()) for (const auto& other : item["conflicts"])
+                if (other.is_object()) link(text_field(other, "id"), "conflicts_with", text_field(other, "reason"));
             fact.source = "captain";
             if (item.contains("source") && item["source"].is_number_integer()) {
                 const auto number = item["source"].get<long long>();
@@ -932,9 +942,11 @@ std::string captain_mission_effects(const EnduranceWorkflow& mission) {
     return asks ? "It changes files only after you approve." : "It changes files without asking you first.";
 }
 
-void captain_keep(KnowledgeGraph& graph, const GraphOperation& fact) {
+void captain_keep(KnowledgeGraph& graph, const GraphOperation& fact, const std::vector<GraphOperation>& links) {
     const auto waiting = graph.staged();
-    graph.apply({fact}, graph.revision());
+    std::vector<GraphOperation> operations{fact};
+    operations.insert(operations.end(), links.begin(), links.end());
+    graph.apply(operations, graph.revision());
     for (const auto& operation : waiting) graph.stage(operation);
 }
 
@@ -1020,12 +1032,13 @@ CaptainQuestion captain_ask(const CaptainLibrary& library, const std::string& qu
               "- Only when the person asks to remember or decide something, to design or draw an interface, or to have something done again and again or on a schedule, propose it with one fenced block named create holding JSON, after the text:\n"
               "```create\n"
               "{\"create\": [\n"
-              " {\"what\": \"knowledge\", \"title\": \"the decision or fact in one sentence\", \"reason\": \"why, and what it rules out\", \"type\": \"decision\", \"source\": 0, \"why\": \"one sentence\"},\n"
+              " {\"what\": \"knowledge\", \"title\": \"the decision or fact in one sentence\", \"reason\": \"why, and what it rules out\", \"type\": \"decision\", \"area\": \"src/cart\", \"source\": 0, \"why\": \"one sentence\"},\n"
               " {\"what\": \"design\", \"title\": \"short title\", \"brief\": \"the complete brief for the designer, who does not see this conversation: what the screen is for, its parts, its states, and the decisions above that bind it\", \"why\": \"one sentence\"},\n"
               " {\"what\": \"mission\", \"title\": \"short name\", \"schedule\": \"0 9 * * 1-5\", \"if_missed\": \"skip\", \"steps\": [{\"id\": \"read\", \"kind\": \"read\", \"agent\": \"name\", \"task\": \"complete instructions\", \"needs\": []}], \"why\": \"one sentence\"}\n"
               "]}\n"
               "```\n"
               "  Only what was asked for, usually one. knowledge: type is decision, fact, convention or preference; source is the number of the source it comes from, or 0; add \"replaces\" with a record's id when it corrects an accepted one. "
+              "area is the part of the project it is about, a folder or a component, or \"everywhere\"; add \"about\": [ids] for the accepted records it applies to, and \"conflicts\": [{\"id\": \"…\", \"reason\": \"how they disagree\"}] when an accepted record cannot hold together with it, and say so in your answer. "
               "mission: schedule is a five-field cron in local time, empty when it is started by hand; if_missed is \"skip\" or \"run\" (once, when Stellar opens again). A step's kind is \"read\", \"build\" (changes files) or \"approval\" (waits for the person); needs names earlier steps, whose reports it then receives. "
               "Nobody is there while a scheduled mission runs: prefer steps that read and report, and put an approval before a build unless the person says otherwise. Two build steps never run side by side.\n"
               "  Work to do once is orders, not a mission. The person approves what you propose; you have made nothing yet.\n\n";
@@ -1044,6 +1057,7 @@ CaptainQuestion captain_ask(const CaptainLibrary& library, const std::string& qu
         prompt << "\nSAVED MISSIONS\n";
         for (const auto& mission : crew.missions) prompt << "- " << cut(one_line(mission), 200) << "\n";
     }
+    if (!crew.knowledge.empty()) prompt << "\nACCEPTED RECORDS (id | type | name)\n" << crew.knowledge;
     prompt << "\nEVERY CHAT, NEWEST FIRST\n";
     size_t listed = 0;
     for (const auto& chat : library.chats) {

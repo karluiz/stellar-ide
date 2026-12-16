@@ -1,6 +1,8 @@
 #include "workspace.hpp"
+#include "folders.hpp"
 
 #include <algorithm>
+#include <ctime>
 #include <cctype>
 #include <cstdint>
 #include <fstream>
@@ -21,7 +23,7 @@ name: orchestrator
 description: Lead agent for workspace tasks and coordinated implementation
 orchestrator: true
 ---
-You are the lead agent for this multi-repository workspace. Understand the requested outcome before acting. Delegate focused investigation or independent work to subagents when it improves the result, and integrate their findings yourself. Keep changes inside the workspace. Do not edit wiki/ as part of the implementation; a separate wiki curator will propose knowledge updates for human review. Use stellar-ide-knowledge for typed graph context and staged writes; never edit wiki/graph.jsonl directly.
+You are the lead agent for this multi-repository workspace. Understand the requested outcome before acting. Delegate focused investigation or independent work to subagents when it improves the result, and integrate their findings yourself. Keep changes inside the workspace. Do not edit the wiki as part of the implementation; a separate wiki curator will propose knowledge updates for human review. Use stellar-ide-knowledge for typed graph context and staged writes; never edit graph.jsonl directly.
 )AGENT";
 
 constexpr const char* reviewer_agent = R"AGENT(---
@@ -30,7 +32,7 @@ description: Independent read-only implementation and verification review
 category: Quality
 tools: Read, Grep, Glob, Bash
 ---
-Inspect the relevant implementation and evidence without editing, creating, deleting, or staging files. Report only actionable findings ordered by severity, with workspace paths and line references and a concrete failure scenario for each. Check whether the claimed build and test evidence covers the change. If there are no material findings, say so plainly and identify residual test gaps. Never modify wiki/graph.jsonl directly.
+Inspect the relevant implementation and evidence without editing, creating, deleting, or staging files. Report only actionable findings ordered by severity, with workspace paths and line references and a concrete failure scenario for each. Check whether the claimed build and test evidence covers the change. If there are no material findings, say so plainly and identify residual test gaps. Never modify graph.jsonl directly.
 )AGENT";
 
 constexpr const char* curator_agent = R"AGENT(---
@@ -125,7 +127,7 @@ Workspace::Workspace(fs::path root)
     : root_(fs::absolute(std::move(root)).lexically_normal()), knowledge_(wiki_root()) {}
 
 const fs::path& Workspace::root() const { return root_; }
-fs::path Workspace::wiki_root() const { return root_ / "wiki"; }
+fs::path Workspace::wiki_root() const { return wiki_folder(root_); }
 fs::path Workspace::agents_root() const { return root_ / ".agents" / "agents"; }
 std::string Workspace::name() const { return root_.filename().empty() ? root_.string() : root_.filename().string(); }
 
@@ -146,11 +148,24 @@ void Workspace::initialize() {
     }
     std::error_code remove_error;
     fs::remove(legacy_agents, remove_error);
+    // What an earlier Stellar kept in folders of the project moves into .stellar, unless git tracks it.
+    if (const auto moved = gather_stellar_folders(root_); !moved.empty()) moved_folders_ = moved;
+    write_stellar_gitignore(root_);
     fs::create_directories(wiki_root());
     if (!fs::exists(agents_root() / "orchestrator.md")) write_file(agents_root() / "orchestrator.md", orchestrator_agent);
     if (!fs::exists(agents_root() / "code-reviewer.md")) write_file(agents_root() / "code-reviewer.md", reviewer_agent);
     if (!fs::exists(agents_root() / "wiki-curator.md")) write_file(agents_root() / "wiki-curator.md", curator_agent);
     if (!fs::exists(wiki_root() / "Home.md")) write_file(wiki_root() / "Home.md", home_note);
+}
+
+KnowledgeGraph& Workspace::graph() const {
+    if (auto folder = wiki_root(); folder != knowledge_.folder()) knowledge_ = KnowledgeGraph(std::move(folder));
+    return knowledge_;
+}
+
+bool Workspace::gather_folders() {
+    const auto moved = gather_stellar_folders(root_, true);
+    return !moved.empty();
 }
 
 std::vector<fs::path> Workspace::repositories() const {
@@ -359,7 +374,7 @@ void Workspace::stage_run_episode(const std::string& session_id, const std::stri
         {{"memory", "episodic"}, {"session_id", session}, {"harness", harness}, {"status", status},
          {"task", task}, {"transcript", memory}}
     };
-    knowledge_.stage(episode);
+    graph().stage(episode);
 }
 
 fs::path Workspace::safe_wiki_path(const std::string& relative) const {
@@ -390,7 +405,7 @@ WikiProposal Workspace::validate_proposal(
     WikiProposal proposal;
     proposal.summary = trim(summary).empty() ? "Suggested workspace knowledge updates" : summary;
     proposal.graph = graph;
-    proposal.graph_revision = knowledge_.revision();
+    proposal.graph_revision = this->graph().revision();
     std::set<std::string> paths;
     for (const auto& [relative, after] : edits) {
         const auto path = safe_wiki_path(relative);
@@ -409,14 +424,21 @@ void Workspace::apply_proposal(const WikiProposal& proposal) {
         const auto current = fs::exists(path) ? read_file(path) : "";
         if (current != edit.before) throw std::runtime_error("Wiki file changed after review: " + edit.path);
     }
-    if (!proposal.graph.empty()) knowledge_.apply(proposal.graph, proposal.graph_revision);
+    if (!proposal.graph.empty()) graph().apply(proposal.graph, proposal.graph_revision);
     for (const auto& edit : proposal.edits) write_file(safe_wiki_path(edit.path), edit.after);
 }
 
-KnowledgeGraph& Workspace::knowledge() { return knowledge_; }
-const KnowledgeGraph& Workspace::knowledge() const { return knowledge_; }
+KnowledgeGraph& Workspace::knowledge() { return graph(); }
+const KnowledgeGraph& Workspace::knowledge() const { return graph(); }
 std::string Workspace::knowledge_context(const std::string& query, bool vector_recall) const {
-    return knowledge_.context(query, 8, vector_recall);
+    return graph().context(query, 8, vector_recall);
+}
+
+std::string Workspace::knowledge_for_run(const std::string& query, const std::string& thread, bool vector_recall) const {
+    std::vector<std::string> given;
+    auto text = graph().context(query, 8, vector_recall, &given);
+    KnowledgeReads(root_).note(given, thread, std::time(nullptr));
+    return text;
 }
 
 std::vector<std::string> Workspace::extract_links(const std::string& markdown) {

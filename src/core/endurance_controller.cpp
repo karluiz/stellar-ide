@@ -105,7 +105,7 @@ RunOptions EnduranceController::options(const EnduranceStep& step, const Enduran
     const auto tool = quoted(knowledge_binary_) + " --workspace " + quoted(workspace_.root());
     std::string instructions;
     if (step.mode == "build") {
-        instructions = "Act as a coding agent within this Endurance workflow. Inspect the relevant code, implement the requested outcome, and run relevant build and tests before responding. Do not stop at a plan. Keep narration concise and finish with changes and checks actually run. Do not edit wiki/ directly; reviewed knowledge is handled once after the workflow.\n";
+        instructions = "Act as a coding agent within this Endurance workflow. Inspect the relevant code, implement the requested outcome, and run relevant build and tests before responding. Do not stop at a plan. Keep narration concise and finish with changes and checks actually run. Do not edit the wiki directly; reviewed knowledge is handled once after the workflow.\n";
     } else if (step.mode == "review") {
         instructions = "Act as a read-only reviewer within this Endurance workflow. Inspect relevant implementation and report actionable findings ordered by severity with paths and line references. Do not edit, create, delete, or stage files. If there are no material findings, say so and mention residual test gaps.\n";
     } else {
@@ -114,7 +114,7 @@ RunOptions EnduranceController::options(const EnduranceStep& step, const Enduran
     instructions += "Accepted workspace knowledge is available with " + tool + " context \"your query\".\n\n";
     options.prompt = std::move(instructions);
     try {
-        if (const auto knowledge = workspace_.knowledge_context(prompt, preferences_.vector_recall); !knowledge.empty()) {
+        if (const auto knowledge = workspace_.knowledge_for_run(prompt, "", preferences_.vector_recall); !knowledge.empty()) {
             options.prompt += "RELEVANT GRAPH CONTEXT:\n" + knowledge + "\n";
         }
     } catch (...) {

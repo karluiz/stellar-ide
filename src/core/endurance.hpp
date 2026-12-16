@@ -112,7 +112,7 @@ public:
     explicit EnduranceStore(std::filesystem::path workspace_root);
 
     const std::filesystem::path& root() const { return root_; }
-    const std::filesystem::path& workflows_root() const { return workflows_root_; }
+    std::filesystem::path workflows_root() const;
     const std::filesystem::path& runs_root() const { return runs_root_; }
     std::vector<EnduranceWorkflow> load_workflows() const;
     void save_workflow(const EnduranceWorkflow& workflow) const;
@@ -130,7 +130,6 @@ public:
 
 private:
     std::filesystem::path root_;
-    std::filesystem::path workflows_root_;
     std::filesystem::path runs_root_;
     std::filesystem::path run_directory(const std::string& id) const;
 };

@@ -61,6 +61,10 @@ public:
     std::string name() const;
 
     void initialize();
+    // Moves the folders of an earlier Stellar into .stellar even when git tracks them (folders.hpp).
+    bool gather_folders();
+    // Those initialize() moved by itself.
+    const std::vector<std::string>& moved_folders() const { return moved_folders_; }
     std::vector<std::filesystem::path> repositories() const;
     std::vector<AgentDefinition> agents() const;
     // The agent a workflow step names: itself if the workspace has it; "orchestrator" also names the
@@ -83,6 +87,8 @@ public:
     KnowledgeGraph& knowledge();
     const KnowledgeGraph& knowledge() const;
     std::string knowledge_context(const std::string& query, bool vector_recall = true) const;
+    // The same for a run about to start, which is noted as having been given what comes back.
+    std::string knowledge_for_run(const std::string& query, const std::string& thread, bool vector_recall = true) const;
 
     static std::vector<std::string> extract_links(const std::string& markdown);
     static std::string expand_wiki_links(const std::string& markdown);
@@ -93,7 +99,10 @@ public:
 
 private:
     std::filesystem::path root_;
-    KnowledgeGraph knowledge_;
+    // Read again when the wiki changes place: another window, or a run of the server, may have moved it.
+    KnowledgeGraph& graph() const;
+    mutable KnowledgeGraph knowledge_;
+    std::vector<std::string> moved_folders_;
     std::filesystem::path safe_wiki_path(const std::string& relative) const;
 };
 

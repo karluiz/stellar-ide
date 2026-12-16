@@ -421,6 +421,17 @@
                                     <Button Name="code.mode.edit" Text="Edit" Style="Flat" OnClicked="code.mode.edit" Tooltip="The file's source"/>
                                     <Button Name="code.mode.preview" Text="Preview" Style="Flat" OnClicked="code.mode.preview" Tooltip="What the file becomes"/>
                                 </HBox>
+                                <!-- How wide a Markdown preview reads: a column in the middle, or the whole page (App::fit_markdown_preview). -->
+                                <HBox Name="code.width" Spacing="2" Visibility="Collapsed" Slot.VAlign="Center" Slot.Padding="0,0,8,0">
+                                    <Overlay Width="32" Height="32">
+                                        <Button Name="code.width.centered" Text="" Width="32" Height="32" Style="Flat" OnClicked="code.width.centered" Tooltip="Centered: a column that is easy to read" AccessibleName="Centered preview"/>
+                                        <Image Source="icons/width-centered.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                    </Overlay>
+                                    <Overlay Width="32" Height="32">
+                                        <Button Name="code.width.wide" Text="" Width="32" Height="32" Style="Flat" OnClicked="code.width.wide" Tooltip="Wide: the text uses the whole page" AccessibleName="Wide preview"/>
+                                        <Image Source="icons/width-wide.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                    </Overlay>
+                                </HBox>
                                 <Button Name="code.save" Text="Save file" Style="Primary" OnClicked="code.save" Enabled="false" Visibility="Collapsed" Slot.VAlign="Center"/>
                             </HBox>
                         </Border>
@@ -438,7 +449,7 @@
                             </VBox>
                             <TextEditor Name="code.editor" Slot.Fill="1" Slot.Padding="16,0,16,16" LineNumbers="true" Wrap="true" Visibility="Collapsed"/>
                             <ScrollBox Name="code.preview.scroll" Slot.Fill="1" Slot.Padding="16,0,16,16" KeyboardScroll="true" Visibility="Collapsed" AccessibleName="Markdown preview">
-                                <Label Name="code.preview" Markdown="true" Wrap="true" MaxWidth="860" Slot.HAlign="Center" Slot.Padding="24,8,24,32"/>
+                                <Label Name="code.preview" Markdown="true" Wrap="true" Slot.HAlign="Fill" Slot.Padding="24,8,24,32"/>
                             </ScrollBox>
                             <Image Name="code.image" Slot.Fill="1" Slot.Padding="24,8,24,24" Stretch="Fit" Visibility="Collapsed" AccessibleName="Image"/>
                         </HBox>
@@ -449,7 +460,7 @@
                                 <HBox Spacing="8">
                                     <VBox Slot.Fill="1" Spacing="4">
                                         <Label Class="title display" Name="endurance.title" Text="Ship with confidence" TextSize="26"/>
-                                        <Label Name="endurance.save" Text="Saved to endurance/mission-1.yaml" Class="muted" TextSize="14" Wrap="true"/>
+                                        <Label Name="endurance.save" Text="Saved" Class="muted" TextSize="14" Wrap="true"/>
                                     </VBox>
                                     <Label Name="endurance.clock.time" Text="T+00:00" Class="data" TextSize="14" Visibility="Collapsed" Slot.VAlign="Center" Slot.Padding="0,0,8,0" Tooltip="Mission clock: time since this run launched"/>
                                     <Button Name="endurance.recurrence.toggle" Text="Schedule" OnClicked="endurance.recurrence.toggle" Slot.VAlign="Center"/>
@@ -476,7 +487,7 @@
                                     <TextEditor Name="endurance.input" Class="composer-input" Height="44" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="Task for this launch · @ files" AccessibleName="Task for this launch"/>
                                     <HBox Spacing="2">
                                         <ComboBox Name="endurance.workflow" Visibility="Collapsed" OnChanged="endurance.workflow" AccessibleName="Mission"/>
-                                        <Button Name="endurance.workflow.chip" Text="" Height="32" Style="Flat" Class="header-action" Tooltip="Missions stored in endurance/*.yaml" AccessibleName="Mission" Slot.VAlign="Center"/>
+                                        <Button Name="endurance.workflow.chip" Text="" Height="32" Style="Flat" Class="header-action" Tooltip="The missions of this workspace, kept in its .stellar folder" AccessibleName="Mission" Slot.VAlign="Center"/>
                                         <Spacer Slot.Fill="1"/>
                                         <Overlay Width="32" Height="32" Slot.Padding="0,0,4,0">
                                                         <Button Name="endurance.recall" Text="" Width="32" Height="32" Style="Flat" OnClicked="recall.open" Tooltip="Recall saved prompts (Ctrl+R)" AccessibleName="Recall saved prompts"/>
@@ -544,7 +555,7 @@
                             </VBox>
                             <VBox Slot.Title="YAML">
                                 <HBox Slot.Padding="0,12,0,8" Spacing="8">
-                                    <Label Name="endurance.yaml.path" Text="endurance/mission-1.yaml" Class="data" TextSize="12" Slot.Fill="1" Slot.VAlign="Center"/>
+                                    <Label Name="endurance.yaml.path" Text="" Class="data" TextSize="12" Slot.Fill="1" Slot.VAlign="Center"/>
                                     <Label Name="endurance.yaml.status" Text="Valid mission · no cycles" Class="muted" TextSize="12" Slot.VAlign="Center"/>
                                 </HBox>
                                 <TextEditor Name="endurance.yaml" Font="monospace" Slot.Fill="1" Slot.Padding="0,0,0,16" LineNumbers="true" Wrap="false" Placeholder="version: 1" AccessibleName="Endurance YAML editor"/>
@@ -1036,30 +1047,44 @@
                             </VBox>
                         </ScrollBox>
                     </VBox>
+                    <!-- Memory Universe (src/ui/app_universe.cpp): the sky fills the page; the words lie over it. -->
                     <VBox Class="workspace" Slot.Title="Memory">
-                        <Border Class="tool-header" Padding="0" BorderWidth="0" CornerRadius="10" Slot.Padding="16,12,16,12">
-                            <HBox Spacing="8">
-                                <VBox Slot.Fill="1" Spacing="4">
+                        <Overlay Slot.Fill="1">
+                            <Custom Name="memory.canvas"/>
+                            <HBox Name="memory.head" Spacing="8" Slot.VAlign="Top" Slot.Padding="24,14,24,0">
+                                <VBox Slot.Fill="1" Spacing="2">
                                     <Label Class="title display" Text="Memory Universe" TextSize="26"/>
-                                    <Label Text="Reviewed run memories orbit the workspace; entities and relations form the outer systems." Class="muted" Wrap="true"/>
-                                    <Label Name="memory.stats" Class="muted" Font="monospace" TextSize="12" Visibility="Collapsed"/>
+                                    <HBox Spacing="4">
+                                        <Button Name="memory.all" Text="All parts" Style="Flat" Height="24" Metric.PaddingX="6" Metric.PaddingY="0" OnClicked="memory.fit" Tooltip="Back to the whole universe (0)" Visibility="Collapsed" Slot.Padding="-6,0,0,0" Slot.VAlign="Center"/>
+                                        <Label Name="memory.stats" Class="muted" Slot.VAlign="Center"/>
+                                    </HBox>
                                 </VBox>
-                                <Button Name="memory.fit.button" Text="Fit universe" OnClicked="memory.fit" Visibility="Collapsed" Slot.VAlign="Center" Tooltip="Frame every memory (0)"/>
-                                <Button Text="Open Knowledge" OnClicked="knowledge.open_tab" Slot.VAlign="Center"/>
+                                <Button Name="memory.conflict" Text="" OnClicked="memory.conflict" Tooltip="Two accepted records cannot both hold" Visibility="Collapsed" Slot.VAlign="Top" Slot.Padding="0,4,0,0"/>
+                                <Overlay Name="memory.search.box" Width="250" Slot.VAlign="Top" Slot.Padding="0,4,0,0">
+                                    <TextInput Name="memory.search" Height="32" Metric.PaddingX="8" Placeholder="Find in the universe…" AccessibleName="Find in the universe"/>
+                                    <Image Source="icons/search.png" Width="14" Height="14" TintText="true" Opacity="0.6" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Left" Slot.VAlign="Center" Slot.Padding="12,0,0,0"/>
+                                </Overlay>
+                                <Button Text="List" OnClicked="knowledge.open_tab" Tooltip="The same records as a list, in Knowledge (Ctrl+K)" AccessibleName="Show the records as a list" Slot.VAlign="Top" Slot.Padding="0,4,0,0"/>
                             </HBox>
-                        </Border>
-                        <Custom Name="memory.canvas" Slot.Fill="1" MinHeight="320" Slot.Padding="16,0"/>
-                        <Border Name="memory.details" Class="section-header" Padding="16" BorderWidth="1" CornerRadius="14" Slot.Padding="16,12,16,16" Visibility="Collapsed" Appear="Fade">
-                            <VBox Spacing="12">
-                                <ScrollBox Height="220" KeyboardScroll="true" Metric.CornerRadius="10" AccessibleName="Memory details">
-                                    <Label Name="memory.detail" Markdown="true" Wrap="true" Slot.Padding="4,4,12,4"/>
+                            <!-- What was chosen, what was found, or what disagrees. Built in code. -->
+                            <Border Name="memory.card" Class="activity" Width="360" Padding="0" BorderWidth="1" CornerRadius="18" Shadow="30,0,12"
+                                    Slot.HAlign="Right" Slot.VAlign="Top" Slot.Padding="0,88,24,0" Visibility="Collapsed" Appear="SlideLeft" AccessibleName="Details">
+                                <ScrollBox Name="memory.card.scroll" Height="200" KeyboardScroll="true">
+                                    <VBox Name="memory.card.body" Spacing="14" Slot.Padding="20,18,20,20" Slot.HAlign="Fill"/>
                                 </ScrollBox>
-                                <HBox>
-                                    <Spacer Slot.Fill="1"/>
-                                    <Button Class="danger" Style="Flat" Name="memory.forget" Text="Forget memory" OnClicked="memory.forget" Tooltip="Delete this accepted memory and its touching relations" Enabled="false"/>
-                                </HBox>
-                            </VBox>
-                        </Border>
+                            </Border>
+                            <!-- How it grew: drag it, or play it from the first record kept to today. -->
+                            <HBox Name="memory.time" Spacing="14" Height="40" Slot.VAlign="Bottom" Slot.Padding="24,0,24,14" Visibility="Collapsed">
+                                <Overlay Width="36" Height="36" Slot.VAlign="Center">
+                                    <Button Name="memory.play" Text="" Width="36" Height="36" Metric.CornerRadius="18" OnClicked="memory.play" Tooltip="Play how it grew (Space)" AccessibleName="Play how it grew"/>
+                                    <Image Name="memory.play.icon" Source="icons/play.png" Width="18" Height="18" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                    <Image Name="memory.pause.icon" Source="icons/pause.png" Width="18" Height="18" TintText="true" HitTestable="false" AccessibleHidden="true" Visibility="Collapsed" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                </Overlay>
+                                <Label Name="memory.time.from" Class="muted" TextSize="12" Slot.VAlign="Center"/>
+                                <Custom Name="memory.rail" Height="28" Slot.Fill="1" Slot.VAlign="Center" AccessibleName="How the universe grew"/>
+                                <Label Name="memory.time.to" Class="muted" TextSize="12" MinWidth="76" Slot.VAlign="Center"/>
+                            </HBox>
+                        </Overlay>
                     </VBox>
                     <VBox Class="workspace" Slot.Title="Worktrees">
                         <Border Class="tool-header" Padding="0" BorderWidth="0" CornerRadius="10" Slot.Padding="16,12,16,12">
@@ -1204,7 +1229,7 @@
                                             <HBox Spacing="16">
                                                 <VBox Slot.Fill="1" Spacing="4">
                                                     <Label Class="title" Name="note.title" Text="Select a note" TextSize="18" Wrap="true"/>
-                                                    <Label Name="note.path" Text="wiki/*.md" Class="data" Font="monospace"/>
+                                                    <Label Name="note.path" Text="" Class="data" Font="monospace"/>
                                                 </VBox>
                                                 <Button Name="note.save" Text="Save note" Style="Primary" Enabled="false" OnClicked="wiki.save" Tooltip="Save this note (Ctrl+S)" Slot.VAlign="Center"/>
                                             </HBox>

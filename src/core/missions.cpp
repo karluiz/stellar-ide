@@ -1,4 +1,5 @@
 #include "missions.hpp"
+#include "folders.hpp"
 
 #include "workspace.hpp"
 
@@ -226,7 +227,9 @@ GitMission GitMissionStore::create(const fs::path& repository, const std::string
     require_success(added, "Could not create task worktree");
     try {
         copy_shared(root_ / ".agents", mission.worktree / ".agents");
-        copy_shared(root_ / "wiki", mission.worktree / "wiki");
+        // The same wiki at the same place: in .stellar, or in the project when git still tracks it there.
+        const auto wiki = wiki_folder(root_);
+        copy_shared(wiki, mission.worktree / fs::relative(wiki, root_));
         save(mission);
     } catch (...) {
         run("git -C " + shell_quote(repo.string()) + " worktree remove --force " + shell_quote(mission.worktree.string()));
@@ -260,7 +263,7 @@ std::string GitMissionStore::patch(const std::string& id) const {
     }
     require_success(run("git -C " + shell_quote(mission->worktree.string()) + " add -A -- ." + excluded), "Could not stage task diff");
     const auto difference = run("git -C " + shell_quote(mission->worktree.string()) +
-        " diff --cached --no-ext-diff --binary HEAD -- . ':(exclude).agents' ':(exclude)wiki'");
+        " diff --cached --no-ext-diff --binary HEAD -- . ':(exclude).agents' ':(exclude)wiki' ':(exclude).stellar'");
     require_success(difference, "Could not read task diff");
     return difference.output;
 }

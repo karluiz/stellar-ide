@@ -30,7 +30,12 @@ void memory_universe_tests() {
     universe.set_data({episode, entity}, {relation});
     const auto stats = universe.stats();
     expect(stats.entities == 2 && stats.episodes == 1 && stats.relations == 1, "Memory Universe counts are incorrect");
-    expect(universe.selected_markdown().empty(), "Memory Universe invented an initial selection");
+    expect(universe.selected_id().empty(), "Memory Universe invented an initial selection");
+    universe.select("repo:stellar");
+    expect(universe.selected_id() == "repo:stellar", "Memory Universe did not select a record");
+    universe.search("first");
+    expect(universe.searching() && universe.matches().size() == 1 && universe.selected_id().empty(), "Memory Universe did not search");
+    universe.search("");
     universe.fit();
     universe.set_data({}, {});
     const auto empty = universe.stats();

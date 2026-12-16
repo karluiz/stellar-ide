@@ -705,9 +705,30 @@ void App::apply_code_view() {
     Rwidget_set_visibility(id("code.image"), picture ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("code.save"), open && code_kind_ != CodeKind::Image ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("code.mode"), previewable ? R_VISIBLE : R_COLLAPSED);
+    const bool page = preview && code_kind_ == CodeKind::Markdown;
+    Rwidget_set_visibility(id("code.width"), page ? R_VISIBLE : R_COLLAPSED);
+    Rbutton_set_style(id("code.width.centered"), preview_wide_ ? R_BUTTON_FLAT : R_BUTTON_DEFAULT);
+    Rbutton_set_style(id("code.width.wide"), preview_wide_ ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
     // The mode in use is the filled one, as the tabs of a segmented switch.
     Rbutton_set_style(id("code.mode.edit"), previewable && !code_preview_ ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
     Rbutton_set_style(id("code.mode.preview"), previewable && code_preview_ ? R_BUTTON_DEFAULT : R_BUTTON_FLAT);
+}
+
+// Centered is a column of at most 860, in the middle of whatever room there is; wide leaves only a
+// margin. The label always fills what its sides leave, so a short text does not shrink the column.
+void App::fit_markdown_preview() {
+    const auto scroll = id("code.preview.scroll");
+    if (Rwidget_get_visibility(scroll) != R_VISIBLE) return;
+    float x = 0.0f, y = 0.0f, width = 0.0f, height = 0.0f;
+    Rwidget_get_rect(scroll, &x, &y, &width, &height);
+    if (width <= 0.0f) return;
+    const float side = preview_wide_ ? std::min(40.0f, width * 0.04f + 8.0f) : std::max(24.0f, std::floor((width - 860.0f) * 0.5f));
+    if (std::abs(side - preview_side_) < 0.5f) return;
+    // It opens and closes like a page; a window being resized is followed at once.
+    const bool turning = !Raccessibility_get_reduce_motion() && std::abs(side - preview_side_) > 40.0f;
+    preview_side_ = turning ? preview_side_ + (side - preview_side_) * 0.35f : side;
+    Rslot_set_padding(id("code.preview"), preview_side_, 8.0f, preview_side_, 32.0f);
+    Rwindow_request_redraw(window_);
 }
 
 void App::set_code_preview(bool preview) {

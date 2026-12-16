@@ -11,7 +11,7 @@ std::string compose_run_prompt(const RunPromptInput& input) {
             "Act as a coding agent, not a chat-only assistant. For implementation requests, inspect the relevant code, make the changes with your tools, and run the project's relevant build and tests before responding. Do not stop at a plan or instructions when you can complete the task. Investigate before answering codebase questions. Keep narration concise and do not announce every tool call. Finish with the outcome, the key files changed, and the checks actually run; never claim unrun checks or unmade edits.\n\n"
             "You have a reviewed neurosymbolic knowledge layer. Read relevant context with `" + input.knowledge_tool +
             " context \"your query\"`. Queue durable facts with `" + input.knowledge_tool +
-            " propose '<operation JSON>'`; never edit wiki/graph.jsonl directly. Graph writes are applied only after human review.\n";
+            " propose '<operation JSON>'`; never edit graph.jsonl directly. Graph writes are applied only after human review.\n";
     } else if (input.mode == RunMode::Ask) {
         prompt =
             "Answer the user's question with read-only investigation. Use available read-only tools to inspect relevant code when needed. Do not edit, create, delete, or stage any files or knowledge writes, and do not implement changes. Give a direct answer with useful workspace paths and line references. Keep narration concise.\n\n"

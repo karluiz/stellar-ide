@@ -94,6 +94,8 @@ public:
     void start_tesseract_with_prompt(const std::string& prompt);
     void start_endurance_with_task(const std::string& task);
     // `stellar FOLDER` from a terminal: its tab, and this window in front. "" only brings it forward.
+    void gather_stellar_files();
+    void tell_moved_folders();
     void open_from_shell(const std::filesystem::path& folder);
     void open_code_file(const std::filesystem::path& path, int line = 0);
     void show_code_editor(bool open);
@@ -143,6 +145,9 @@ public:
     static CodeKind code_kind_of(const std::filesystem::path& path);
     bool open_code_image(const std::filesystem::path& path);
     void apply_code_view();
+    void fit_markdown_preview();      // the column's sides, as the page changes width
+    bool preview_wide_ = false;       // Settings are the buttons beside Edit and Preview
+    float preview_side_ = 24.0f;
     void set_code_preview(bool preview);
     void pump_code_image();
     static void code_preview_link(Rid label, const char* url, void* user);
@@ -1269,6 +1274,33 @@ private:
     float scene_lean_x_ = 0.0f, scene_lean_y_ = 0.0f, scene_mouse_x_ = 0.0f, scene_mouse_y_ = 0.0f;
     bool scene_painted_ = false;
     std::chrono::steady_clock::time_point scene_tick_{}, scene_awake_ = std::chrono::steady_clock::now();
+    // Memory Universe's page (app_universe.cpp): what is said beside the sky that memory.cpp draws.
+    void setup_universe();
+    void refresh_universe();                    // the records changed
+    void universe_changed();                    // what is chosen, found or shown changed
+    void render_universe_card();
+    void render_universe_record(Rid body, int index);
+    void render_universe_conflict(Rid body, int link);
+    void render_universe_found(Rid body);
+    void pump_universe();
+    bool universe_action(const std::string& name);
+    void paint_universe_rail(Rid widget, RPainter* painter, float width, float height);
+    int universe_rail_event(Rid widget, const REvent* event);
+    void set_universe_time(float position);     // 0 the first record kept, 1 today
+    bool universe_open() const;
+    Rid universe_button(const char* text, controls::Button kind, std::function<void()> run, const char* tooltip = nullptr);
+    // Runs a change of the accepted knowledge. A review that waits stays acceptable, unless it is
+    // about one of `touched`. False, with the reason in the status bar, when it could not be done.
+    bool change_knowledge(const std::vector<std::string>& touched, const std::function<void(KnowledgeGraph&)>& change);
+    KnowledgeReads knowledge_reads_;
+    std::vector<std::function<void()>> universe_callbacks_;
+    std::string universe_card_;                 // what the card shows, so it is rebuilt only when that changes
+    std::string universe_editing_;              // the record whose words are open to be changed
+    std::string universe_draft_;
+    bool universe_explaining_ = false;          // "Both hold": the reason is being written
+    bool universe_transcript_ = false;
+    bool universe_playing_ = false, universe_dragging_ = false, universe_narrow_ = false;
+    float universe_time_ = 1.0f, universe_card_height_ = 200.0f;
     // The Captain (app_captain.cpp): the briefing, search, answers, orders and the log, in one panel.
     enum class CaptainView { Brief, Find, Answer, Log };
     struct CaptainTurn {
@@ -1491,7 +1523,6 @@ private:
     void refresh_knowledge_empty();
     void open_knowledge(int index);
     void open_knowledge_view(int tab = -1);
-    void refresh_memory_details();
     void forget_memory();
     bool save_code_file(bool automatic = false);
     void code_modified();

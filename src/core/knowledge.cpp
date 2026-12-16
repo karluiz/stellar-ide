@@ -6,7 +6,9 @@
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <cstdint>
+#include <ctime>
 #include <fstream>
 #include <iomanip>
 #include <set>
@@ -79,6 +81,7 @@ std::string record_text(const GraphOperation& record) {
         ? "ENTITY " + record.id + " | " + record.entity_type + " | " + record.name
         : "RELATION " + record.source_id + " -" + record.entity_type + "-> " + record.target_id;
     for (const auto& [key, value] : record.properties) {
+        if (knowledge_bookkeeping(key)) continue;
         auto output = value;
         if (record.entity_type == "episode" && key == "transcript" && value.size() > 3'000) {
             output = value.substr(0, 1'200) + "\n…\n" + value.substr(value.size() - 1'800);
@@ -93,7 +96,7 @@ std::string record_text(const GraphOperation& record) {
 
 std::string search_text(const GraphOperation& record) {
     auto text = lower(record.id + " " + record.entity_type + " " + record.name + " " + record.source_id + " " + record.target_id);
-    for (const auto& [key, value] : record.properties) text += " " + lower(key + " " + value);
+    for (const auto& [key, value] : record.properties) if (!knowledge_bookkeeping(key)) text += " " + lower(key + " " + value);
     return text;
 }
 
@@ -143,6 +146,52 @@ double cosine_similarity(const std::array<double, 256>& left, const std::array<d
 }
 
 } // namespace
+
+std::int64_t knowledge_date(const GraphOperation& record) {
+    const auto found = record.properties.find("kept_at");
+    return found == record.properties.end() ? 0 : std::atoll(found->second.c_str());
+}
+
+bool knowledge_superseded(const GraphOperation& record) {
+    const auto found = record.properties.find("status");
+    return found != record.properties.end() && found->second == "superseded";
+}
+
+bool knowledge_conflict(const GraphOperation& relation) {
+    return relation.kind == GraphOpKind::Relate && relation.entity_type == "conflicts_with";
+}
+
+bool knowledge_bookkeeping(const std::string& property) {
+    return property == "kept_at" || property == "changed_at" || property == "superseded_by" || property == "evidence";
+}
+
+const char* const kKnowledgeRules =
+    "Give every new record the property area: the part of the project it is about, as a folder (src/lib) or a component's name, reusing an area already used below when it fits; everywhere when it binds the whole project. "
+    "Put why it holds in the property rationale. "
+    "Link records with relate operations only where the link is real: applies_to, depends_on or extends, between ids that exist or that you add. "
+    "When a new record and an accepted one, or two accepted ones, cannot both hold, add a relate operation of type conflicts_with between them, with the property reason saying in one sentence how they disagree. "
+    "Two records about the same thing that agree are not a conflict, and a correction of an accepted record keeps its id.";
+
+std::string knowledge_digest(const std::vector<GraphOperation>& entities, size_t limit) {
+    std::string out;
+    for (const auto& record : entities) {
+        if (record.entity_type == "episode" || knowledge_superseded(record)) continue;
+        auto line = "- " + record.id + " | " + record.entity_type + " | " + record.name;
+        for (const char* property : {"area", "rationale"}) {
+            const auto found = record.properties.find(property);
+            if (found == record.properties.end()) continue;
+            auto value = found->second.substr(0, 240);
+            // Not from the middle of a character.
+            while (value.size() < found->second.size() && !value.empty() && (static_cast<unsigned char>(value.back()) & 0xC0) == 0x80) value.pop_back();
+            if (value.size() < found->second.size() && !value.empty() && static_cast<unsigned char>(value.back()) >= 0xC0) value.pop_back();
+            std::replace(value.begin(), value.end(), '\n', ' ');
+            line += std::string(" | ") + property + ": " + value;
+        }
+        if (out.size() + line.size() > limit) break;
+        out += line + "\n";
+    }
+    return out;
+}
 
 KnowledgeGraph::KnowledgeGraph(std::filesystem::path wiki_root)
     : graph_path_(wiki_root / "graph.jsonl"), staging_path_(wiki_root / "graph-proposals.jsonl") {
@@ -283,8 +332,20 @@ void KnowledgeGraph::apply(const std::vector<GraphOperation>& operations, const 
     const auto has_entity = [&](const std::string& id) {
         return std::any_of(updated_entities.begin(), updated_entities.end(), [&](const auto& entity) { return entity.id == id; });
     };
-    for (const auto& operation : operations) {
+    // Records first: a relation may come before the record it names, in the order they were proposed.
+    auto ordered = operations;
+    std::stable_partition(ordered.begin(), ordered.end(), [](const auto& operation) { return operation.kind == GraphOpKind::UpsertEntity; });
+    const auto now = std::to_string(std::time(nullptr));
+    const auto date = [&](GraphOperation& operation, const std::vector<GraphOperation>& existing) {
+        const auto found = std::find_if(existing.begin(), existing.end(), [&](const auto& item) { return item.id == operation.id; });
+        operation.properties.erase("kept_at");
+        if (found == existing.end()) { operation.properties["kept_at"] = now; return; }
+        if (const auto kept = found->properties.find("kept_at"); kept != found->properties.end()) operation.properties["kept_at"] = kept->second;
+        operation.properties["changed_at"] = now;
+    };
+    for (auto& operation : ordered) {
         validate(operation);
+        date(operation, operation.kind == GraphOpKind::UpsertEntity ? updated_entities : updated_relations);
         if (operation.kind == GraphOpKind::UpsertEntity) {
             const auto found = std::find_if(updated_entities.begin(), updated_entities.end(), [&](const auto& entity) {
                 return entity.id == operation.id;
@@ -337,6 +398,53 @@ bool KnowledgeGraph::forget(const std::string& id) {
     return true;
 }
 
+void KnowledgeGraph::settle(const std::string& id, const std::string& keep, const std::string& why) {
+    const auto relation = std::find_if(relations_.begin(), relations_.end(), [&](const auto& item) { return item.id == id; });
+    if (relation == relations_.end() || !knowledge_conflict(*relation)) throw std::runtime_error("That disagreement is no longer there");
+    auto settled = *relation;
+    const auto first = settled.source_id, second = settled.target_id;
+    if (!keep.empty() && keep != first && keep != second) throw std::runtime_error("Keep one of the two records");
+    const auto now = std::to_string(std::time(nullptr));
+    settled.properties["changed_at"] = now;
+    auto entities = entities_;
+    if (keep.empty()) {
+        settled.entity_type = "holds_with";
+        if (!why.empty()) settled.properties["reason"] = why;
+    } else {
+        const auto other = keep == first ? second : first;
+        const auto loser = std::find_if(entities.begin(), entities.end(), [&](const auto& item) { return item.id == other; });
+        if (loser == entities.end()) throw std::runtime_error("The other record is no longer there");
+        loser->properties["status"] = "superseded";
+        loser->properties["superseded_by"] = keep;
+        loser->properties["changed_at"] = now;
+        settled.entity_type = "supersedes";
+        settled.source_id = keep;
+        settled.target_id = other;
+    }
+    settled.id = settled.source_id + "|" + settled.entity_type + "|" + settled.target_id;
+    auto relations = relations_;
+    relations.erase(std::remove_if(relations.begin(), relations.end(), [&](const auto& item) { return item.id == id || item.id == settled.id; }), relations.end());
+    relations.push_back(settled);
+    std::swap(entities_, entities);
+    std::swap(relations_, relations);
+    try { save(); } catch (...) { load(); throw; }
+}
+
+void KnowledgeGraph::restore(const std::string& id) {
+    const auto record = std::find_if(entities_.begin(), entities_.end(), [&](const auto& item) { return item.id == id; });
+    if (record == entities_.end()) throw std::runtime_error("That record is no longer there");
+    record->properties["status"] = "accepted";
+    record->properties.erase("superseded_by");
+    record->properties["changed_at"] = std::to_string(std::time(nullptr));
+    // Back beside the one that took its place, they disagree again.
+    for (auto& relation : relations_) {
+        if (relation.entity_type != "supersedes" || relation.target_id != id) continue;
+        relation.entity_type = "conflicts_with";
+        relation.id = relation.source_id + "|conflicts_with|" + relation.target_id;
+    }
+    try { save(); } catch (...) { load(); throw; }
+}
+
 void KnowledgeGraph::save() const {
     std::string content;
     for (const auto& entity : entities_) content += to_json(entity) + "\n";
@@ -344,7 +452,7 @@ void KnowledgeGraph::save() const {
     write_text(graph_path_, content);
 }
 
-std::string KnowledgeGraph::context(const std::string& query, size_t limit, bool vector_recall) const {
+std::string KnowledgeGraph::context(const std::string& query, size_t limit, bool vector_recall, std::vector<std::string>* given) const {
     struct RankedRecord {
         double score = 0.0;
         double similarity = 0.0;
@@ -357,8 +465,8 @@ std::string KnowledgeGraph::context(const std::string& query, size_t limit, bool
         const auto similarity = vector_recall ? cosine_similarity(query_vector, local_vector(search_text(record))) : 0.0;
         ranked.push_back({score(record, query_tokens) + similarity * 8.0, similarity, record});
     };
-    for (const auto& entity : entities_) rank(entity);
-    for (const auto& relation : relations_) rank(relation);
+    for (const auto& entity : entities_) if (!knowledge_superseded(entity)) rank(entity);
+    for (const auto& relation : relations_) if (relation.entity_type != "supersedes") rank(relation);
     if (query_tokens.empty()) {
         for (auto& ranked_record : ranked) ranked_record.score = 1.0;
     }
@@ -379,9 +487,11 @@ std::string KnowledgeGraph::context(const std::string& query, size_t limit, bool
 
     std::string output;
     for (const auto& record : records) output += record_text(record) + "\n";
+    if (given) for (const auto& record : records) if (record.kind == GraphOpKind::UpsertEntity) given->push_back(record.id);
     size_t related = 0;
     for (const auto& relation : relations_) {
         if (related >= 12) break;
+        if (relation.entity_type == "supersedes") continue;
         if (!selected.count(relation.source_id) && !selected.count(relation.target_id)) continue;
         if (std::find_if(records.begin(), records.end(), [&](const auto& record) { return record.id == relation.id; }) != records.end()) continue;
         output += "RELATED " + record_text(relation) + "\n";
@@ -407,6 +517,48 @@ std::string KnowledgeGraph::context(const std::string& query, size_t limit, bool
         walk(walk, start, "direct", 1);
     }
     return output;
+}
+
+KnowledgeReads::KnowledgeReads(std::filesystem::path workspace) : path_(std::move(workspace) / ".stellar" / "knowledge-reads.json") {}
+
+void KnowledgeReads::load() {
+    entries_.clear();
+    std::error_code error;
+    if (path_.empty() || !fs::is_regular_file(path_, error)) return;
+    const auto data = json::parse(read_text(path_), nullptr, false);
+    if (!data.is_object() || !data.contains("records") || !data["records"].is_object()) return;
+    for (const auto& [id, item] : data["records"].items()) {
+        if (!item.is_object()) continue;
+        try {
+            entries_[id] = {item.value("runs", 0), item.value("last_at", std::int64_t{0}), item.value("threads", std::vector<std::string>{})};
+        } catch (const json::exception&) {
+        }
+    }
+}
+
+void KnowledgeReads::note(const std::vector<std::string>& records, const std::string& thread, std::int64_t now) {
+    if (records.empty() || path_.empty()) return;
+    try {
+        load();   // another window, or `serve`, may have written since
+        for (const auto& id : records) {
+            auto& entry = entries_[id];
+            ++entry.runs;
+            entry.last_at = now;
+            if (thread.empty()) continue;
+            entry.threads.erase(std::remove(entry.threads.begin(), entry.threads.end(), thread), entry.threads.end());
+            entry.threads.insert(entry.threads.begin(), thread);
+            if (entry.threads.size() > 6) entry.threads.resize(6);
+        }
+        auto list = json::object();
+        for (const auto& [id, entry] : entries_) list[id] = {{"runs", entry.runs}, {"last_at", entry.last_at}, {"threads", entry.threads}};
+        write_text(path_, json{{"version", 1}, {"records", list}}.dump(2) + "\n");
+    } catch (const std::exception&) {
+    }
+}
+
+const KnowledgeReads::Entry* KnowledgeReads::find(const std::string& record) const {
+    const auto found = entries_.find(record);
+    return found == entries_.end() ? nullptr : &found->second;
 }
 
 } // namespace stellar

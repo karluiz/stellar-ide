@@ -188,7 +188,7 @@ bool CoreService::start_turn(const TurnRequest& request, std::string& thread_id,
         input.mode = request.mode;
         input.task = request.prompt;
         input.knowledge_tool = quoted(knowledge_binary_.string()) + " --workspace " + quoted(workspace_.root().string());
-        input.knowledge_context = workspace_.knowledge_context(request.prompt);
+        input.knowledge_context = workspace_.knowledge_for_run(request.prompt, thread_id);
         input.prior_conversation = prior_conversation;
         options.prompt = compose_run_prompt(input);
     }

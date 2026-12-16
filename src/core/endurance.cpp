@@ -1,4 +1,5 @@
 #include "endurance.hpp"
+#include "folders.hpp"
 
 #include "workspace.hpp"
 
@@ -453,13 +454,15 @@ std::int64_t endurance_next_cron(const std::string& expression, std::int64_t aft
 }
 
 EnduranceStore::EnduranceStore(fs::path workspace_root)
-    : root_(std::move(workspace_root)), workflows_root_(root_ / "endurance"), runs_root_(root_ / ".stellar" / "endurance" / "runs") {}
+    : root_(std::move(workspace_root)), runs_root_(root_ / ".stellar" / "endurance" / "runs") {}
+
+fs::path EnduranceStore::workflows_root() const { return missions_folder(root_); }
 
 std::vector<EnduranceWorkflow> EnduranceStore::load_workflows() const {
     std::vector<EnduranceWorkflow> result;
     std::error_code error;
-    if (!fs::exists(workflows_root_)) return result;
-    for (const auto& entry : fs::directory_iterator(workflows_root_, error)) {
+    if (!fs::exists(workflows_root())) return result;
+    for (const auto& entry : fs::directory_iterator(workflows_root(), error)) {
         if (!entry.is_regular_file() || (entry.path().extension() != ".yaml" && entry.path().extension() != ".yml")) continue;
         result.push_back(endurance_parse_workflow(read_file(entry.path()), entry.path().filename()));
     }
@@ -470,16 +473,16 @@ std::vector<EnduranceWorkflow> EnduranceStore::load_workflows() const {
 void EnduranceStore::save_workflow(const EnduranceWorkflow& workflow) const {
     const auto extension = workflow.path.extension();
     if (workflow.path.empty() || workflow.path.filename() != workflow.path || (extension != ".yaml" && extension != ".yml")) {
-        throw std::runtime_error("Mission path must be a .yaml or .yml filename inside endurance/");
+        throw std::runtime_error("Mission path must be a .yaml or .yml filename in the missions folder");
     }
-    write_file(workflows_root_ / workflow.path, endurance_workflow_yaml(workflow));
+    write_file(workflows_root() / workflow.path, endurance_workflow_yaml(workflow));
 }
 
 EnduranceWorkflow EnduranceStore::create_workflow(const std::string& default_harness) {
     auto workflow = endurance_default_workflow();
     if (default_harness == "claude" || default_harness == "kimi" || default_harness == "copilot") workflow.default_harness = default_harness;
     int suffix = 1;
-    do { workflow.path = "mission-" + std::to_string(suffix++) + ".yaml"; } while (fs::exists(workflows_root_ / workflow.path));
+    do { workflow.path = "mission-" + std::to_string(suffix++) + ".yaml"; } while (fs::exists(workflows_root() / workflow.path));
     save_workflow(workflow);
     return workflow;
 }
@@ -489,7 +492,7 @@ EnduranceWorkflow EnduranceStore::duplicate_workflow(const EnduranceWorkflow& so
     workflow.name += " copy";
     const auto stem = source.path.stem().string();
     int suffix = 1;
-    do { workflow.path = stem + "-copy-" + std::to_string(suffix++) + ".yaml"; } while (fs::exists(workflows_root_ / workflow.path));
+    do { workflow.path = stem + "-copy-" + std::to_string(suffix++) + ".yaml"; } while (fs::exists(workflows_root() / workflow.path));
     save_workflow(workflow);
     return workflow;
 }

@@ -85,6 +85,7 @@ void WorkspaceProfileStore::load() {
     data.mission_chatter = root.value("mission_chatter", data.mission_chatter);
     data.reduce_motion = root.value("reduce_motion", data.reduce_motion);
     data.watch_code = root.value("watch_code", data.watch_code);
+    data.preview_wide = root.value("preview_wide", data.preview_wide);
     data.review_split = root.value("review_split", data.review_split);
     data.landing_sound = root.value("landing_sound", data.landing_sound);
     data.captain_harness = std::clamp(root.value("captain_harness", data.captain_harness), -1, 2);
@@ -122,7 +123,7 @@ void WorkspaceProfileStore::save() const {
         {"kimi_model", data.kimi_model}, {"kimi_effort", data.kimi_effort}, {"copilot_model", data.copilot_model},
         {"left_sidebar", data.left_sidebar}, {"right_sidebar", data.right_sidebar},
         {"vector_recall", data.vector_recall}, {"watch_checks", data.watch_checks},
-        {"opening_sound", data.opening_sound}, {"mission_chatter", data.mission_chatter}, {"reduce_motion", data.reduce_motion}, {"landing_sound", data.landing_sound}, {"review_split", data.review_split}, {"watch_code", data.watch_code}, 
+        {"opening_sound", data.opening_sound}, {"mission_chatter", data.mission_chatter}, {"reduce_motion", data.reduce_motion}, {"landing_sound", data.landing_sound}, {"preview_wide", data.preview_wide}, {"review_split", data.review_split}, {"watch_code", data.watch_code}, 
         {"captain_harness", data.captain_harness}, {"captain_model", data.captain_model}, {"captain_effort", data.captain_effort},
         {"captain_chats", data.captain_chats}, {"captain_changes", data.captain_changes}, {"captain_knowledge", data.captain_knowledge}, {"captain_archived", data.captain_archived}, {"captain_workspaces", data.captain_workspaces}, {"captain_on_question", data.captain_on_question}, {"captain_on_failure", data.captain_on_failure}, {"captain_on_collision", data.captain_on_collision}, {"captain_on_return", data.captain_on_return}, {"captain_sound", data.captain_sound},
         {"interface_font", data.interface_font}, {"code_font", data.code_font}, {"shortcuts", shortcuts}

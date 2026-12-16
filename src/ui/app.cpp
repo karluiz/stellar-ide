@@ -1,6 +1,7 @@
 #include "app.hpp"
 #include "empty_signs.hpp"
 #include "controls.hpp"
+#include "folders.hpp"
 #include "app_icon.hpp"
 #include "platform.hpp"
 #include "shortcut_text.hpp"
@@ -398,6 +399,7 @@ const std::vector<PaletteCommand>& palette_commands() {
         {"Rename chat", "Give the open conversation a name of your own", "thread.rename", "edit", "Chat"},
         {"Show archived chats", "Switch active and archived conversation views", "thread.view", "chats-archived", "Chat"},
         {"Open workspace", "Open another workspace root in a new tab", "workspace.open", "plus", "Workspace"},
+        {"Move Stellar's files into .stellar", "For a project whose wiki or missions git still tracks in its own folders", "workspace.gather", "nav-files", "Workspace"},
         {"Close workspace tab", "Close the current workspace and show its neighbour", "workspace.close", "close", "Workspace"},
         {"Next workspace tab", "Switch to the workspace on the right", "workspace.next", "chevron-right", "Workspace"},
         {"Previous workspace tab", "Switch to the workspace on the left", "workspace.previous", "chevron-right", "Workspace"},
@@ -480,7 +482,7 @@ bool App::create() {
     session_.load();
     load_profile();
     static const char* actions[] = {
-        "run.send", "composer.submit", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.new.outside", "code.origin.chat", "code.origin.change", "code.selection.mention", "code.selection.explain", "code.selection.fix", "code.selection.find", "code.selection.copy", "selection.copy", "selection.quote", "selection.new", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
+        "run.send", "composer.submit", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.gather", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.new.outside", "code.origin.chat", "code.origin.change", "code.selection.mention", "code.selection.explain", "code.selection.fix", "code.selection.find", "code.selection.copy", "selection.copy", "selection.quote", "selection.new", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
         "wiki.new", "wiki.open", "wiki.save", "proposal.open", "proposal.accept",
         "proposal.discard", "checkpoint.review", "checkpoint.history_changed", "checkpoint.open", "checkpoint.restore", "review.mode.split", "review.mode.unified", "review.previous", "review.next", "review.comment", "review.undo", "review.keep", "review.redo",
         "verification.fix", "watch.open", "watch.close", "watch.live", "watch.play", "watch.review", "watch.continue", "watch.back",
@@ -491,7 +493,7 @@ bool App::create() {
         "palette.commands", "palette.files", "palette.search", "palette.changed", "palette.open", "palette.close",
         "captain.open", "captain.hail.yes", "captain.hail.no", "captain.hail.dismiss", "captain.set",
         "recall.open", "recall.close", "recall.changed", "recall.use", "recall.pin", "recall.erase",
-        "knowledge.search", "knowledge.search.clear", "knowledge.open", "knowledge.open_tab", "navigation.search", "code.save", "code.mode.edit", "code.mode.preview", "agent.mode.card", "agent.mode.source", "sidebar.left", "sidebar.right",
+        "knowledge.search", "knowledge.search.clear", "knowledge.open", "knowledge.open_tab", "navigation.search", "code.save", "code.mode.edit", "code.mode.preview", "code.width.centered", "code.width.wide", "agent.mode.card", "agent.mode.source", "sidebar.left", "sidebar.right",
         "files.column.toggle", "agents.column.toggle", "tesseract.prompt.hide", "tesseract.prompt.show", "nav.chat", "nav.canvas", "nav.workflows", "nav.compare", "nav.files", "nav.agents", "nav.review", "review.start_build", "nav.knowledge", "nav.worktrees", "nav.settings", "activity.open", "alerts.view", "context.close",
         "compare.start", "compare.stop", "compare.discard", "compare.history", "compare.a.keep", "compare.b.keep", "compare.a.review", "compare.b.review", "compare.git.init",
         "mission.create", "mission.review", "mission.apply", "mission.apply_hunk", "mission.discard", "mission.return", "mission.enter", "mission.review.active", "mission.open", "mission.git.init",
@@ -503,7 +505,7 @@ bool App::create() {
         "theme.earth", "theme.earth.light", "theme.earth.glass", "theme.miller", "theme.miller.light", "theme.miller.glass", "theme.mann", "theme.mann.dark", "theme.mann.glass",
         "theme.edmunds", "theme.edmunds.dark", "theme.edmunds.glass", "theme.gargantua", "theme.gargantua.light", "theme.gargantua.glass",
         "theme.browser", "theme.gallery.close", "theme.gallery.previous", "theme.gallery.next",
-        "theme.gallery.dark", "theme.gallery.light", "theme.gallery.glass", "memory.open", "memory.fit", "memory.forget", "splash.skip", "splash.sound",
+        "theme.gallery.dark", "theme.gallery.light", "theme.gallery.glass", "memory.open", "memory.fit", "memory.forget", "memory.conflict", "memory.play", "splash.skip", "splash.sound",
         "tesseract.open", "tesseract.export", "tesseract.fit", "tesseract.zoom.in", "tesseract.zoom.out", "tesseract.zoom.reset", "tesseract.selection.clear", "composer.quote.clear",
         "endurance.open", "endurance.yaml.show", "endurance.step.first", "endurance.workflow", "endurance.new", "endurance.duplicate", "endurance.validate", "endurance.run", "endurance.view",
         "endurance.recurrence.toggle", "endurance.schedule.enabled", "endurance.schedule.frequency", "endurance.schedule.save",
@@ -596,6 +598,7 @@ bool App::create() {
     keycap_shortcut_reference();
     setup_review();
     setup_captain();
+    setup_universe();
     setup_watch();
     key_layout_tooltips(Rwindow_get_content(window_));
     for (const char* combo : {"harness", "settings.harness", "remote.harness"}) mark_brand_items(id(combo));
@@ -657,17 +660,16 @@ bool App::create() {
     const auto memory_canvas = id("memory.canvas");
     Rcustom_set_paint_callback(memory_canvas, [](Rid widget, RPainter* painter, float width, float height, void* user) {
         static_cast<App*>(user)->memory_.paint(widget, painter, width, height);
-        static_cast<App*>(user)->paint_canvas_focus(widget, painter, width, height);
     }, this);
     Rwidget_set_event_callback(memory_canvas, [](Rid widget, const REvent* event, void* user) -> int {
         auto& app = *static_cast<App*>(user);
         const int handled = app.memory_.event(widget, event);
-        if (event->type == R_EVENT_MOUSE_UP || event->type == R_EVENT_KEY_DOWN) app.refresh_memory_details();
+        if (event->type == R_EVENT_MOUSE_UP || event->type == R_EVENT_KEY_DOWN) app.universe_changed();
         return handled;
     }, this);
     Rwidget_set_focusable(memory_canvas, R_TRUE);
     Rwidget_set_accessible_name(memory_canvas, "Memory Universe");
-    Rwidget_set_accessible_description(memory_canvas, "Reviewed memories as planets. Drag to pan, scroll to zoom, arrow keys to pan, zero to fit. Page Down and Page Up select the next and previous planet and show its details; Escape clears the selection.");
+    Rwidget_set_accessible_description(memory_canvas, "What was accepted, by the part of the project it is about. Drag to pan, scroll to zoom, arrow keys to pan, zero for every part. Page Down and Page Up choose the next and previous record and show what it says; Escape goes back.");
     const auto tesseract_canvas = id("tesseract.canvas");
     Rcustom_set_paint_callback(tesseract_canvas, [](Rid widget, RPainter* painter, float width, float height, void* user) {
         static_cast<App*>(user)->tesseract_.paint(widget, painter, width, height);
@@ -899,6 +901,7 @@ bool App::create() {
         workspace_.initialize();
         refresh_workspace();
         seed_recall();
+        tell_moved_folders();
         load_endurance();
         tesseract_.open(workspace_.root() / ".stellar" / "tesseract.json");
         refresh_tesseract_chrome();
@@ -3987,6 +3990,7 @@ void App::load_profile() {
     reduce_motion_ = profile.reduce_motion;
     landing_sound_ = profile.landing_sound;
     review_split_ = profile.review_split;
+    preview_wide_ = profile.preview_wide;
     watch_wanted_ = profile.watch_code;
     interface_font_ = profile.interface_font;
     code_font_ = profile.code_font;
@@ -4054,6 +4058,7 @@ void App::save_profile() {
     profile.reduce_motion = reduce_motion_;
     profile.landing_sound = landing_sound_;
     profile.review_split = review_split_;
+    profile.preview_wide = preview_wide_;
     profile.watch_code = watch_wanted_;
     profile.interface_font = interface_font_;
     profile.code_font = code_font_;
@@ -6780,7 +6785,7 @@ void App::start_run(bool queue) {
     options.read_only = run_mode_ != RunMode::Build;
     if (run_tesseract_) {
         options.prompt = tesseract_.agent_guide(run_tesseract_context_);
-        if (const auto knowledge = workspace_.knowledge_context(prompt, vector_recall_); !knowledge.empty()) {
+        if (const auto knowledge = workspace_.knowledge_for_run(prompt, current_thread_id_, vector_recall_); !knowledge.empty()) {
             options.prompt += "\n\nRELEVANT GRAPH CONTEXT (with provenance and inference):\n" + knowledge;
         }
         options.prompt += "\n\nUSER TASK:\n" + prompt;
@@ -6791,7 +6796,7 @@ void App::start_run(bool queue) {
         input.mode = run_mode_;
         input.task = prompt;
         input.knowledge_tool = tool;
-        input.knowledge_context = workspace_.knowledge_context(prompt, vector_recall_);
+        input.knowledge_context = workspace_.knowledge_for_run(prompt, current_thread_id_, vector_recall_);
         input.prior_conversation = prior_conversation;
         input.before_team_note = reaction_prompt();
         options.prompt = compose_run_prompt(input);
@@ -7232,7 +7237,7 @@ void App::start_wiki_curator() {
         "Review this completed lead-agent run and propose durable updates to the workspace wiki. "
         "Use the supplied existing notes. Return no edits when the run contains no settled knowledge worth keeping. "
         "Each edit must be a complete replacement Markdown file with a wiki-relative path (do not prefix it with wiki/). "
-        "Also return a graph array of typed upsert_entity or relate operations with provenance and confidence; use an empty array when no graph change is needed. "
+        "Also return a graph array of typed upsert_entity or relate operations with provenance and confidence; use an empty array when no graph change is needed. " + std::string(kKnowledgeRules) + " "
         "Also return title: a plain 2 to 5 word title for this conversation, in the user's language, with no quotes or final period. "
         "Do not write files yourself. Return only JSON with title, summary, edits, and graph.\n\nEXISTING WIKI FILES:\n");
     size_t wiki_budget = 40'000;
@@ -7249,6 +7254,9 @@ void App::start_wiki_curator() {
         prompt += "\n--- " + path + " ---\n" + content->substr(0, available) + "\n";
         wiki_budget -= available;
         if (wiki_budget == 0) break;
+    }
+    if (const auto accepted = knowledge_digest(workspace_.knowledge().entities()); !accepted.empty()) {
+        prompt += "\nACCEPTED RECORDS (id | type | name; do not repeat them, link to them or correct them):\n" + accepted;
     }
     if (const auto staged = workspace_.knowledge().staged(); !staged.empty()) {
         prompt += "\nSTAGED GRAPH WRITES TO REVIEW AND DEDUPLICATE:\n";
@@ -7342,6 +7350,11 @@ void App::handle_wiki_event(const ClaudeEvent& event) {
                 try {
                     auto operation = KnowledgeGraph::from_json(item.dump());
                     KnowledgeGraph::validate(operation);
+                    // Where it was learned is a fact, not the reviewer's to word: this run. Its chat opens from the record.
+                    if (!session_id_.empty() && operation.source != "run:" + session_id_) {
+                        if (!operation.source.empty()) operation.properties["evidence"] = operation.source;
+                        operation.source = "run:" + session_id_;
+                    }
                     unique_operations[operation.id] = std::move(operation);
                 } catch (const std::exception&) {
                     ++skipped_operations;
@@ -7350,7 +7363,18 @@ void App::handle_wiki_event(const ClaudeEvent& event) {
         }
         for (const auto& operation : workspace_.knowledge().staged()) unique_operations[operation.id] = operation;
         std::vector<GraphOperation> graph;
-        for (const auto& [id, operation] : unique_operations) graph.push_back(operation);
+        const auto accepted = workspace_.knowledge().entities();
+        for (const auto& [id, operation] : unique_operations) {
+            // A link to a record that does not exist would make the whole review impossible to accept.
+            const auto known = [&](const std::string& end) {
+                return unique_operations.count(end) > 0 || std::any_of(accepted.begin(), accepted.end(), [&](const auto& record) { return record.id == end; });
+            };
+            if (operation.kind == GraphOpKind::Relate && (!known(operation.source_id) || !known(operation.target_id))) {
+                ++skipped_operations;
+                continue;
+            }
+            graph.push_back(operation);
+        }
         if (edits.empty() && graph.empty()) {
             refresh_proposal_bar();
             set_status("Run complete · wiki curator found no durable changes");
@@ -7467,6 +7491,8 @@ void App::pump() {
     refresh_watch();
     refresh_code_origins();
     pump_captain();
+    pump_universe();
+    fit_markdown_preview();
     advance_scenes();
     if (!pending_quote_.first.empty() && encore_switch_.stage == 0) {
         quote_text(pending_quote_.first, pending_quote_.second, "New chat · it quotes the selected words");
@@ -8908,6 +8934,36 @@ void App::finalize_detached_run(DetachedRun& run) {
     }
 }
 
+// The wiki and the missions of a project that keeps them in git move only when asked: the team sees
+// it as files that changed place.
+void App::tell_moved_folders() {
+    // The runtime prepares the same workspace, and may have come first.
+    const auto& moved = workspace_.moved_folders().empty() ? core_->workspace().moved_folders() : workspace_.moved_folders();
+    if (moved.empty()) return;
+    std::string names;
+    for (const auto& folder : moved) names += (names.empty() ? "" : " and ") + folder + "/";
+    notify_event("Stellar · Files moved into .stellar", names + " of " + workspace_.name() + " are now in its .stellar folder, out of the way of the project's own files.", false, "run", "agent");
+}
+
+void App::gather_stellar_files() {
+    const auto tracked = tracked_stellar_folders(workspace_.root());
+    if (tracked.empty()) return set_status("Everything Stellar made here is already in .stellar");
+    if (lead_process_->running() || wiki_process_->running() || !encore_runs_.empty() || endurance_.busy()) return set_status("Wait for the runs of this workspace to finish first");
+    if (!flush_autosave()) return;
+    std::string names;
+    for (const auto& folder : tracked) names += (names.empty() ? "" : " and ") + folder + "/";
+    if (!confirm("Move into .stellar?", "Git tracks " + names + " in this project. They move into .stellar, and git shows it as a change for you to commit. If the project ignores .stellar, they stop being shared with your team until you allow them there.", "Move them", false)) return;
+    try {
+        workspace_.gather_folders();
+        refresh_workspace();
+        reload_endurance_workflows();
+        refresh_knowledge();
+        set_status("Moved into .stellar · git shows the change");
+    } catch (const std::exception& error) {
+        set_status(std::string("They could not be moved · ") + error.what());
+    }
+}
+
 void App::open_from_shell(const std::filesystem::path& folder) {
     if (splash_.active()) dismiss_splash();
     std::error_code error;
@@ -9061,6 +9117,7 @@ void App::open_workspace_path(const std::filesystem::path& path) {
         workspace_ = Workspace(path);
         workspace_.initialize();
         switch_step("initialize");
+        tell_moved_folders();
         selected_checkpoint_id_.clear();
         current_agent_ = current_note_ = -1;
         current_code_path_.clear();
@@ -10280,8 +10337,7 @@ void App::open_note(int index) {
 void App::refresh_knowledge() {
     knowledge_records_ = workspace_.knowledge().entities();
     const auto relations = workspace_.knowledge().relations();
-    memory_.set_data(knowledge_records_, relations);
-    refresh_memory_details();
+    refresh_universe();
     Rwidget_invalidate(id("memory.canvas"));
     knowledge_records_.insert(knowledge_records_.end(), relations.begin(), relations.end());
     const auto query = lowercase(Rtext_input_get_text(id("knowledge.search")));
@@ -10312,15 +10368,12 @@ void App::refresh_knowledge() {
     const auto run_memories = std::to_string(stats.episodes) + (stats.episodes == 1 ? " run memory" : " run memories");
     const auto counts = run_memories + " · " + entity_count + " · " + counted(stats.relations, "relation");
     Rlabel_set_text(id("knowledge.stats"), (counts + (stats.staged > 0 ? " · " + std::to_string(stats.staged) + " waiting for review" : "")).c_str());
-    Rlabel_set_text(id("memory.stats"), counts.c_str());
     // An empty universe says so on its canvas; counts of zero and a Fit with nothing to frame go.
     const bool any_memory = stats.entities + stats.relations > 0;
-    Rwidget_set_visibility(id("memory.stats"), any_memory ? R_VISIBLE : R_COLLAPSED);
     // Knowledge's own counts and its Universe wait for a first record: zeros say nothing the empty
     // state does not.
     Rwidget_set_visibility(id("knowledge.stats"), any_memory || stats.staged > 0 ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("knowledge.universe"), any_memory ? R_VISIBLE : R_COLLAPSED);
-    Rwidget_set_visibility(id("memory.fit.button"), any_memory ? R_VISIBLE : R_COLLAPSED);
     Rlabel_set_text(id("knowledge.detail"), "Select an entity or relation to inspect its provenance and symbolic context.");
     refresh_knowledge_empty();
     // The list is rebuilt on every visit, search, and accepted proposal; the record that was open
@@ -10546,13 +10599,6 @@ void App::refresh_tesseract_chrome() {
     }
 }
 
-void App::refresh_memory_details() {
-    const auto markdown = memory_.selected_markdown();
-    Rlabel_set_text(id("memory.detail"), markdown.c_str());
-    Rwidget_set_visibility(id("memory.details"), markdown.empty() ? R_COLLAPSED : R_VISIBLE);
-    Rwidget_set_enabled(id("memory.forget"), !memory_.selected_id().empty());
-}
-
 void App::open_knowledge(int index) {
     if (index < 0 || index >= static_cast<int>(knowledge_records_.size())) return;
     current_knowledge_ = index;
@@ -10577,14 +10623,15 @@ void App::forget_memory() {
         set_status("Select an accepted memory or graph record first");
         return;
     }
-    const auto message = "Forget “" + memory_id + "” and every relation touching it? This deletes accepted data from wiki/graph.jsonl and cannot be undone.";
+    const auto message = "Forget “" + memory_id + "” and every relation touching it? This deletes accepted data from the knowledge of this workspace and cannot be undone.";
     if (!confirm("Forget accepted memory", message, "Forget memory", true)) return;
     try {
-        if (!workspace_.knowledge().forget(memory_id)) {
+        bool found = false;
+        if (!change_knowledge({memory_id}, [&](KnowledgeGraph& graph) { found = graph.forget(memory_id); })) return;
+        if (!found) {
             set_status("Memory record was not found");
             return;
         }
-        refresh_knowledge();
         set_status("Accepted memory forgotten · graph.jsonl updated");
     } catch (const std::exception& error) {
         set_status(error.what());
@@ -11048,6 +11095,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "queue.cancel") app.cancel_queued();
     else if (name == "workspace.open") app.open_workspace();
     else if (name == "workspace.menu") app.open_workspace_menu();
+    else if (name == "workspace.gather") app.gather_stellar_files();
     else if (name == "workspace.close") app.close_workspace_tab(app.session_.active());
     else if (name == "workspace.next") app.cycle_workspace_tab(1);
     else if (name == "workspace.previous") app.cycle_workspace_tab(-1);
@@ -11266,11 +11314,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "knowledge.open_tab") app.open_knowledge_view();  // Ctrl+K, the palette, Universe
     else if (name == "knowledge.open") app.open_knowledge(Rlist_view_get_selected(sender));
     else if (name == "memory.open") app.open_memory();
-    else if (name == "memory.fit") {
-        app.memory_.fit();
-        Rwidget_invalidate(app.id("memory.canvas"));
-        Rwidget_focus(app.id("memory.canvas"));
-    }
+    else if (app.universe_action(name)) return;
     else if (name == "memory.forget") app.forget_memory();
     else if (name == "tesseract.open") app.open_tesseract();
     else if (name == "tesseract.export") app.export_tesseract_react();
@@ -11467,6 +11511,11 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "agent.mode.source") app.set_agent_card(false);
     else if (name == "code.mode.edit") app.set_code_preview(false);
     else if (name == "code.mode.preview") app.set_code_preview(true);
+    else if (name == "code.width.centered" || name == "code.width.wide") {
+        app.preview_wide_ = name == "code.width.wide";
+        app.apply_code_view();
+        app.save_profile();
+    }
     else if (name == "file.save") {
         if (app.active_view(app.id("center.tabs")) == 1) app.save_code_file();
         else if (app.active_view(app.id("center.tabs")) == 2 && app.active_view(app.id("endurance.views")) == 1) app.validate_endurance_yaml(true);
@@ -11542,7 +11591,7 @@ bool App::has_animation_frames() const {
     if (Raccessibility_get_reduce_motion()) return false;
     return Rwidget_get_visibility(id("theme.gallery")) == R_VISIBLE ||
         (endurance_.busy() && active_view(id("center.tabs")) == 2 && active_view(id("endurance.views")) == 0) ||
-        (active_view(id("center.tabs")) == 3 && active_view(id("more.tabs")) == 2) ||
+        (universe_open() && (scene_speed_ > 0.02 || memory_.moving() || universe_playing_)) ||
         (active_view(id("center.tabs")) == 5 && tesseract_.empty());
 }
 
@@ -11850,7 +11899,8 @@ void App::frame(double delta, void* user) {
         redraw = splash_redraw || redraw;
     }
     if (memory_active) {
-        redraw = app.memory_.advance(app.memory_animation_active_ ? delta : 0.0, false) || redraw;
+        // The sky rests with the scenes of the empty pages, unless it is on its way somewhere.
+        if (app.scene_speed_ > 0.02 || app.memory_.moving() || app.universe_playing_) redraw = app.memory_.advance(app.memory_animation_active_ ? delta : 0.0, false) || redraw;
     }
     if (gallery_active) {
         redraw = app.theme_gallery_.advance(app.gallery_animation_active_ ? delta : 0.0, false) || redraw;

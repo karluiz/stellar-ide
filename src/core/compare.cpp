@@ -372,7 +372,7 @@ bool CompareController::start(const std::string& prompt, const fs::path& reposit
     }
 
     std::string knowledge;
-    try { knowledge = workspace_.knowledge_context(prompt, vector_recall); } catch (...) {}
+    try { knowledge = workspace_.knowledge_for_run(prompt, "", vector_recall); } catch (...) {}
     const auto tool = "\"" + knowledge_binary.string() + "\" --workspace \"" + workspace_.root().string() + "\"";
     current_ = run;
     for (int i = 0; i < 2; ++i) {
