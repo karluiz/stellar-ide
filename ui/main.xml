@@ -768,8 +768,8 @@
                                                 <Label Text="Theme"/>
                                                 <Label Text="Restyle the workspace immediately." Class="muted" TextSize="12" Wrap="true"/>
                                             </VBox>
-                                            <Button Name="settings.appearance.toggle" Text="Switch to light" OnClicked="appearance.toggle" Slot.VAlign="Center" Tooltip="Dark, light or glass, in the same world"/>
-                                            <Button Name="settings.theme.gallery" Text="Browse themes" OnClicked="theme.browser" Slot.VAlign="Center" Tooltip="Choose another world"/>
+                                            <Button Name="settings.appearance.toggle" OnClicked="appearance.toggle" Slot.VAlign="Center" Tooltip="Dark, light or glass, in the same world" AccessibleName="Switch to light"><HBox Spacing="8" HitTestable="false" Slot.VAlign="Center"><Image Name="settings.appearance.icon" Source="icons/sun.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Name="settings.appearance.label" Text="Switch to light" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
+                                            <Button Name="settings.theme.gallery" OnClicked="theme.browser" Slot.VAlign="Center" Tooltip="Choose another world" AccessibleName="Browse themes"><HBox Spacing="8" HitTestable="false" Slot.VAlign="Center"><Image Name="settings.theme.gallery.icon" Source="icons/worlds.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Name="settings.theme.gallery.label" Text="Browse themes" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
                                         </HBox>
                                         <HBox Spacing="16">
                                             <VBox Slot.Fill="1" Spacing="4">

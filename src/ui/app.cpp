@@ -425,7 +425,7 @@ const std::vector<PaletteCommand>& palette_commands() {
         {"Knowledge", "Browse accepted entities, relations, and run memories", "knowledge.open_tab", "nav-knowledge", "Go to"},
         {"Activity", "Inspect live agent work and run details", "activity.open", "activity", "View"},
         {"Alerts", "Open notification history", "alerts.view", "activity-dim", "View"},
-        {"Choose your world", "Open the planet theme gallery", "theme.browser", "moon", "View"},
+        {"Choose your world", "Open the planet theme gallery", "theme.browser", "worlds", "View"},
         {"Settings", "Appearance, harness, zoom, and keyboard", "settings.toggle", "nav-settings", "View"},
         {"Show or fold navigation", "Toggle the left sidebar", "sidebar.left", "panels", "View"},
         {"Show or fold context panel", "Toggle the right sidebar", "sidebar.right", "panels", "View"},
@@ -3400,7 +3400,11 @@ void App::select_theme(int index) {
     Rwidget_set_visibility(id("appearance.sun"), finish == 0 ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("appearance.glass"), finish == 1 ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("appearance.moon"), finish == 2 ? R_VISIBLE : R_COLLAPSED);
-    Rbutton_set_text(id("settings.appearance.toggle"), (std::string("Switch to ") + next).c_str());
+    const auto words = std::string("Switch to ") + next;
+    Rlabel_set_text(id("settings.appearance.label"), words.c_str());
+    Rwidget_set_accessible_name(id("settings.appearance.toggle"), words.c_str());
+    static const char* next_icons[] = {"sun", "glass", "moon"};
+    if (const auto texture = icon_texture(next_icons[finish % 3]); Rtexture_is_valid(texture)) Rimage_set_texture(id("settings.appearance.icon"), texture);
     Rwidget_set_tooltip(id("appearance.toggle"), (std::string("Switch to the ") + next + " theme · Dark, Light, Glass").c_str());
     Rwidget_set_accessible_name(id("appearance.toggle"), (std::string("Switch to the ") + next + " theme").c_str());
     const auto content = Rwindow_get_content(window_);
