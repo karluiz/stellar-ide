@@ -1633,6 +1633,7 @@ private:
     bool review_commit_dirty_ = true;
     std::vector<std::string> review_uncommitted_;   // files of the task Git has still to commit
     bool review_narrow_ = false;                    // the list of files is in its narrow width
+    size_t review_messages_ = 0;                    // how long the chat was when the answer was last looked for
     std::string review_head_;                       // what the head last said
     std::vector<Rid> check_rows_;
     void refresh_review_head();

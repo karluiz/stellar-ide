@@ -156,6 +156,7 @@ void App::open_review(const std::string& checkpoint_id) {
     const auto* checkpoint = checkpoint_store_.find(checkpoint_id);
     const bool same = review_checkpoint_ == checkpoint_id;
     review_checkpoint_ = checkpoint ? checkpoint_id : std::string();
+    review_messages_ = 0;
     review_answer_ = checkpoint ? review_answer(checkpoint_id) : std::string();
     if (checkpoint) {
         // What each file changes, without showing it: the list says how much of it is reviewed.
@@ -468,6 +469,14 @@ void App::refresh_review_head() {
         review_fit_width_ = -1.0f;
     }
     if (page == 0 && part == 0) pick_review_mode();
+
+    // The turn of a run that ends while its review is on screen closes after it: its answer and its
+    // chat are known when the chat has grown.
+    if (checkpoint && review_answer_.empty() && review_messages_ != thread_messages_.size()) {
+        review_messages_ = thread_messages_.size();
+        show_review_reason();
+        review_head_.clear();
+    }
 
     const size_t knowledge = proposal_ ? proposal_->edits.size() + proposal_->graph.size() : 0;
     const auto proof = checkpoint ? prove(checkpoint->checks) : Proof{};
