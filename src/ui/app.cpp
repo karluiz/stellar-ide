@@ -485,10 +485,10 @@ bool App::create() {
     static const char* actions[] = {
         "run.send", "composer.submit", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.gather", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.new.outside", "code.origin.chat", "code.origin.change", "code.attach", "code.browser", "code.fold.menu", "code.selection.mention", "code.selection.explain", "code.selection.fix", "code.selection.find", "code.selection.copy", "selection.copy", "selection.quote", "selection.new", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
         "wiki.new", "wiki.open", "wiki.save", "proposal.open", "proposal.accept",
-        "proposal.discard", "checkpoint.review", "checkpoint.history_changed", "checkpoint.open", "checkpoint.restore", "review.mode.split", "review.mode.unified", "review.previous", "review.next", "review.comment", "review.undo", "review.keep", "review.keep.all", "review.redo",
+        "proposal.discard", "checkpoint.review", "checkpoint.history_changed", "checkpoint.open", "checkpoint.restore", "review.mode.split", "review.mode.unified", "review.previous", "review.next", "review.comment", "review.undo", "review.keep", "review.keep.all", "review.redo", "review.chat", "review.page.code", "review.page.knowledge", "review.part.changes", "review.part.checks",
         "verification.fix", "watch.open", "watch.close", "watch.live", "watch.play", "watch.review", "watch.continue", "watch.back",
         "review.note.cancel", "review.note.add", "review.comments.clear", "review.comments.send",
-        "verification.open", "verification.open_diagnostic", "verification.rerun", "verification.watch",
+        "verification.open_diagnostic", "verification.rerun", "verification.watch",
         "graph.fit", "graph.toggle", "file.save", "wiki.view", "wiki.preview", "harness.changed", "run.mode.changed", "model.changed", "lead.agent.open", "agent.docs.toggle", "effort.changed", "context.clear", "context.compact", "composer.focus", "composer.image.paste",
         "agent.blank", "agent.skills.open", "catalog.search", "skills.filter.catalog", "skills.filter.workspace", "skills.filter.attached", "catalog.agent.add", "catalog.skill.install", "catalog.skill.attach",
         "files.fold", "palette.commands", "palette.files", "palette.search", "palette.changed", "palette.open", "palette.close",
@@ -552,7 +552,6 @@ bool App::create() {
     if (const char* search = std::getenv("STELLAR_IDE_SKILL_SEARCH")) Rtext_input_set_text(id("catalog.skills.search"), search);
     Rlist_view_set_selection_changed_callback(id("wiki"), list_selection, this);
     Rlist_view_set_selection_changed_callback(id("knowledge.results"), list_selection, this);
-    Rlist_view_set_selection_changed_callback(id("verification.results"), list_selection, this);
     Rlist_view_set_selection_changed_callback(id("mission.list"), list_selection, this);
     Rlist_view_set_selection_changed_callback(id("alerts.list"), list_selection, this);
     Rtree_view_set_selection_changed_callback(id("workspace.files"), file_tree_selected, this);
@@ -3990,7 +3989,9 @@ void App::load_profile() {
     mission_chatter_ = profile.mission_chatter;
     reduce_motion_ = profile.reduce_motion;
     landing_sound_ = profile.landing_sound;
-    review_split_ = profile.review_split;
+    review_view_ = profile.review_view;
+    review_split_ = review_view_ != "unified";
+    review_fit_width_ = -1.0f;
     preview_wide_ = profile.preview_wide;
     watch_wanted_ = profile.watch_code;
     interface_font_ = profile.interface_font;
@@ -4063,7 +4064,7 @@ void App::save_profile() {
     profile.mission_chatter = mission_chatter_;
     profile.reduce_motion = reduce_motion_;
     profile.landing_sound = landing_sound_;
-    profile.review_split = review_split_;
+    profile.review_view = review_view_;
     profile.preview_wide = preview_wide_;
     profile.watch_code = watch_wanted_;
     profile.interface_font = interface_font_;
@@ -7538,6 +7539,7 @@ void App::pump() {
     note_quote_selection();
     refresh_selection_bar();
     refresh_code_selection_bar();
+    refresh_review_head();
     refresh_review_bar();
     refresh_watch();
     refresh_code_origins();
@@ -8164,70 +8166,83 @@ void App::open_checkpoint(const std::string& checkpoint_id) {
     const bool several = checkpoint_store_.checkpoints().size() > 1;
     Rwidget_set_visibility(id("checkpoint.history"), several && checkpoint ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("checkpoint.current.title"), several ? R_COLLAPSED : R_VISIBLE);
-    Rwidget_set_visibility(id("checkpoint.content.tabs"), checkpoint ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("checkpoint.body"), checkpoint ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("checkpoint.header"), checkpoint ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("checkpoint.empty"), checkpoint ? R_COLLAPSED : R_VISIBLE);
     Rwidget_set_visibility(id("checkpoint.empty.start"), checkpoint ? R_COLLAPSED : R_VISIBLE);
-    Rlist_view_clear_items(id("verification.results"));
+    Rwidget_clear_children(id("verification.results"));
+    check_rows_.clear();
     if (!checkpoint) {
         Rlabel_set_text(id("checkpoint.title"), "No Build results to review");
         Rlabel_set_text(id("checkpoint.summary"), "Complete a Build run. Its file changes and check results will appear here, where you can keep, undo or comment on each change.");
         open_verification(-1);
-        set_active_view(id("checkpoint.content.tabs"), 0);
+        show_review_part(0);
         open_review({});
         return;
     }
 
     Rlabel_set_text(id("checkpoint.current.title"), checkpoint->title.c_str());
-    auto summary = counted(checkpoint->changes.size(), "changed file") + " · " +
-        (checkpoint->status == "partially-restored" ? "partly undone" : checkpoint->status == "restored" ? "undone" : checkpoint->status);
-    if (checkpoint->partial) summary += " · partial snapshot";
-    const auto proof = prove(checkpoint->checks);
-    for (const auto& words : {build_words(proof), test_words(proof)}) {
-        if (words.empty()) continue;
-        summary += " · " + words;
-    }
-    Rlabel_set_text(id("checkpoint.current.summary"), summary.c_str());
-    for (const auto& check : checkpoint->checks) {
-        std::string status = verification_status_name(check.status);
-        std::transform(status.begin(), status.end(), status.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
-        Rlist_view_add_item(id("verification.results"), (status + " · " + check.kind + " · " + shortened(check.command, 90)).c_str());
+    for (size_t i = 0; i < checkpoint->checks.size(); ++i) {
+        const auto& check = checkpoint->checks[i];
+        const bool failed = check.status == VerificationStatus::Failed, running = check.status == VerificationStatus::Running;
+        auto kind = check.kind.empty() ? std::string("check") : check.kind;
+        kind[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(kind[0])));
+        const auto row = Rwidget_add_child(id("verification.results"), controls::list_row(window_, kind, shortened(check.command, 60), false));
+        const auto line = Rwidget_get_child(row, 0);
+        Rlabel_set_ellipsis(Rwidget_get_child(line, 0), R_FALSE);
+        Rslot_set_auto(Rwidget_get_child(line, 0));
+        if (const auto command = Rwidget_get_child(line, 1); Rwidget_is_valid(command)) {
+            Rlabel_set_ellipsis(command, R_TRUE);
+            Rslot_set_fill(command, 1);
+        }
+        const auto sign = Rlabel_create(running ? "…" : failed ? "✕" : "✓");
+        Rlabel_set_text_size(sign, 14);
+        Rwidget_set_size(sign, 16.0f, -1.0f);
+        Rwidget_set_hit_testable(sign, R_FALSE);
+        Rslot_set_valign(sign, R_VALIGN_CENTER);
+        colour_label(sign, running ? R_COLOR_ACCENT : failed ? R_COLOR_DANGER : R_COLOR_SUCCESS);
+        Rwidget_insert_child(line, sign, 0);
+        Rwidget_set_tooltip(row, check.command.c_str());
+        Rwidget_set_accessible_name(row, (kind + (running ? ", running, " : failed ? ", failed, " : ", passed, ") + check.command).c_str());
+        Rwidget_set_user_handle(row, reinterpret_cast<void*>(static_cast<std::uintptr_t>(i)));
+        Rbutton_set_clicked_callback(row, [](Rid button, void* user) {
+            static_cast<App*>(user)->open_verification(static_cast<int>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button))));
+        }, this);
+        check_rows_.push_back(row);
     }
     Rwidget_set_visibility(id("checkpoint.restore"), !checkpoint->changes.empty() ? R_VISIBLE : R_COLLAPSED);
-    open_verification(0);
-    set_active_view(id("checkpoint.content.tabs"), 0);
+    // The check to read is the one that fails.
+    open_verification(std::max(0, prove(checkpoint->checks).failing));
+    show_review_part(0);
     open_review(checkpoint_id);
 }
 
 void App::open_verification(int index) {
     const auto* checkpoint = checkpoint_store_.find(selected_checkpoint_id_);
     current_verification_ = checkpoint && index >= 0 && index < static_cast<int>(checkpoint->checks.size()) ? index : -1;
-    Rwidget_set_visibility(id("verification.results"), current_verification_ >= 0 ? R_VISIBLE : R_COLLAPSED);
+    for (size_t i = 0; i < check_rows_.size(); ++i) controls::choose_row(check_rows_[i], static_cast<int>(i) == current_verification_);
     Rwidget_set_visibility(id("verification.actions.row"), current_verification_ >= 0 ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("verification.diagnostics.row"), R_COLLAPSED);
-    if (Rlist_view_get_selected(id("verification.results")) != current_verification_) {
-        Rlist_view_set_selected(id("verification.results"), current_verification_);
-    }
     Rcombo_box_clear_items(id("verification.diagnostics"));
     verification_diagnostics_.clear();
     Rwidget_set_enabled(id("verification.rerun"), current_verification_ >= 0 && !verification_rerun_running_);
     Rbutton_set_text(id("verification.watch"), watch_checks_ ? "Watching" : "Watch checks");
+    show_review_part(1);
     if (current_verification_ < 0) {
-        Rlabel_set_text(id("verification.run_state"), "No checks");
-        Rtext_editor_set_text(id("verification.detail"), "No build or test commands were recorded for this task.");
+        Rlabel_set_text(id("verification.run_state"), "");
+        Rtext_editor_set_text(id("verification.detail"), "This task ran no build and no tests.");
         Rwidget_set_enabled(id("verification.diagnostics"), R_FALSE);
         Rwidget_set_enabled(id("verification.open_diagnostic"), R_FALSE);
-        set_active_view(id("checkpoint.content.tabs"), 1);
         return;
     }
 
     const auto& check = checkpoint->checks[current_verification_];
-    Rwidget_set_visibility(id("verification.fix"), prove(checkpoint->checks).failing >= 0 ? R_VISIBLE : R_COLLAPSED);
-    std::string status = verification_status_name(check.status);
-    std::transform(status.begin(), status.end(), status.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
-    Rlabel_set_text(id("verification.run_state"), status.c_str());
-    const auto detail = "$ " + check.command + "\n\n" + status + " · " + check.kind + "\n\n" + check.output;
-    Rtext_editor_set_text(id("verification.detail"), detail.c_str());
+    const bool failed = check.status == VerificationStatus::Failed, running = check.status == VerificationStatus::Running;
+    Rlabel_set_text(id("verification.command"), check.command.c_str());
+    Rwidget_set_tooltip(id("verification.command"), check.command.c_str());
+    Rlabel_set_text(id("verification.run_state"), running ? "Running…" : failed ? "Failed" : "Passed");
+    colour_label(id("verification.run_state"), running ? R_COLOR_ACCENT : failed ? R_COLOR_DANGER : R_COLOR_SUCCESS);
+    Rtext_editor_set_text(id("verification.detail"), check.output.empty() ? "It printed nothing." : check.output.c_str());
     verification_diagnostics_ = parse_diagnostics(check.output);
     for (const auto& diagnostic : verification_diagnostics_) {
         const auto location = diagnostic.path + ":" + std::to_string(diagnostic.line);
@@ -8238,7 +8253,6 @@ void App::open_verification(int index) {
     Rwidget_set_visibility(id("verification.diagnostics.row"), verification_diagnostics_.empty() ? R_COLLAPSED : R_VISIBLE);
     Rwidget_set_enabled(id("verification.diagnostics"), !verification_diagnostics_.empty());
     Rwidget_set_enabled(id("verification.open_diagnostic"), !verification_diagnostics_.empty());
-    set_active_view(id("checkpoint.content.tabs"), 1);
 }
 
 void App::open_diagnostic() {
@@ -8276,8 +8290,8 @@ void App::rerun_verification() {
     refresh_checkpoint_history(rerun_checkpoint_id_);
     open_verification(index);
     verification_rerun_running_ = true;
-    Rlabel_set_text(id("verification.run_state"), "Rerunning…");
-    controls::busy(id("verification.rerun"), "Rerunning…");
+    Rlabel_set_text(id("verification.run_state"), "Running…");
+    controls::busy(id("verification.rerun"), "Running…");
     const auto command = running.command;
     const auto root = workspace_.root();
     rerun_future_ = std::async(std::launch::async, [id = running.id, command, root] {
@@ -8322,8 +8336,7 @@ void App::pump_verification() {
             if (result.status == VerificationStatus::Failed) {
                 notify_event("Stellar · Verification failed", result.command, true, "verification", "verification", rerun_checkpoint_id_);
             }
-            set_status(result.status == VerificationStatus::Passed ? "Verification passed" : "Verification failed");
-            Rlabel_set_text(id("verification.run_state"), verification_status_name(result.status));
+            set_status(result.status == VerificationStatus::Passed ? "The check passed" : "The check failed");
         } catch (const std::exception& error) {
             set_status(error.what());
             Rlabel_set_text(id("verification.run_state"), "Rerun failed");
@@ -8344,8 +8357,8 @@ void App::restore_checkpoint() {
     const auto* checkpoint = checkpoint_store_.find(selected_checkpoint_id_);
     if (!checkpoint || !can_discard_code() || !flush_autosave()) return;
     const auto checkpoint_id = checkpoint->id;
-    const auto message = "Restore " + counted(checkpoint->changes.size(), "file") +
-        " to the state before this task? Files changed afterward will be left untouched and the restore will be cancelled.";
+    const auto message = std::string(checkpoint->changes.size() == 1 ? "The file goes" : "The " + counted(checkpoint->changes.size(), "file") + " go") +
+        " back to how " + (checkpoint->changes.size() == 1 ? "it was" : "they were") + " before this task. If any was edited since, nothing is undone and Stellar says which one.";
     if (!confirm("Undo everything?", message, "Undo everything", true)) return;
     work_on("checkpoint.restore", "Undoing…", [this, checkpoint_id] {
         const auto* checkpoint = checkpoint_store_.find(checkpoint_id);
@@ -10819,8 +10832,8 @@ void App::open_proposal() {
     render_proposal();
     set_active_view(id("review.tabs"), 1);
     set_active_view(id("center.tabs"), 4);
-    // Opened with Ctrl+Shift+R from anywhere: the keyboard goes on from the Knowledge tab.
-    Rwidget_focus(id("review.tabs"));
+    // Opened with Ctrl+Shift+R from anywhere: the keyboard goes on from the page.
+    focus_review();
 }
 
 // Graph writes are staged on disk, but a proposal's Markdown edits only lived in memory and were
@@ -11277,13 +11290,9 @@ void App::action(Rid sender, const char* action_name, void* user) {
         app.set_active_view(app.id("review.tabs"), 0);
         app.set_active_view(app.id("center.tabs"), 4);
         if (const auto* checkpoint = app.checkpoint_store_.find(app.selected_checkpoint_id_)) {
-            if (checkpoint->changes.empty() && !checkpoint->checks.empty()) {
-                app.open_verification(0);
-                Rwidget_focus(app.id("verification.results"));
-            } else {
-                Rwidget_focus(app.id("review.diff"));
-            }
+            app.show_review_part(checkpoint->changes.empty() && !checkpoint->checks.empty() ? 1 : 0);
         }
+        app.focus_review();
     }
     else if (name == "checkpoint.history_changed") {
         const auto index = Rcombo_box_get_selected(sender);
@@ -11293,7 +11302,6 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name.rfind("watch.", 0) == 0 && app.watch_action(name)) return;
     else if (name == "checkpoint.open") app.open_checkpoint_file();
     else if (name == "checkpoint.restore") app.restore_checkpoint();
-    else if (name == "verification.open") app.open_verification(Rlist_view_get_selected(sender));
     else if (name == "verification.open_diagnostic") app.open_diagnostic();
     else if (name == "verification.rerun") app.rerun_verification();
     else if (name == "verification.fix") app.fix_failed_check(app.selected_checkpoint_id_);
@@ -11383,12 +11391,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "nav.review") {
         app.set_sidebar_visibility(false, false);
         app.set_active_view(app.id("center.tabs"), 4);
-        // The view left behind took the focus with it; Tab would start again from the header.
-        if (app.active_view(app.id("review.tabs")) == 0 && Rwidget_get_visibility(app.id("checkpoint.empty")) == R_VISIBLE)
-            Rwidget_focus(app.id("checkpoint.empty.start"));
-        else if (app.active_view(app.id("review.tabs")) == 1 && Rwidget_get_visibility(app.id("proposal.empty")) == R_VISIBLE)
-            Rwidget_focus(app.id("proposal.empty.start"));
-        else Rwidget_focus(app.id("review.tabs"));
+        app.focus_review();
     }
     else if (name == "review.start_build") {
         app.change_run_mode(0);
@@ -11643,7 +11646,6 @@ void App::list_selection(Rid list, int index, void* user) {
     if (list == app.id("agents")) {
         if (index >= 0 && index < static_cast<int>(app.agent_rows_.size())) app.open_agent(app.agent_rows_[index]);
     } else if (list == app.id("knowledge.results")) app.open_knowledge(index);
-    else if (list == app.id("verification.results")) app.open_verification(index);
     else if (list == app.id("alerts.list")) app.select_notification(index);
     else if (list == app.id("recall.results")) {
         const bool valid = index >= 0 && index < static_cast<int>(app.recall_rows_.size());
@@ -11864,7 +11866,6 @@ void App::setup_keyboard() {
     // and draws the ring on the active tab; a screen reader still needs to be told which strip.
     for (const auto& [name, label] : {std::pair{"endurance.views", "Mission views"}, std::pair{"agents.views", "Agent views"},
                                       std::pair{"knowledge.tabs", "Knowledge views"}, std::pair{"wiki.tabs", "Note views"},
-                                      std::pair{"review.tabs", "Review views"}, std::pair{"checkpoint.content.tabs", "Code change views"},
                                       std::pair{"proposal.views", "Proposal views"}, std::pair{"compare.a.tabs", "Side A views"},
                                       std::pair{"compare.b.tabs", "Side B views"}}) {
         Rwidget_set_accessible_name(id(name), label);

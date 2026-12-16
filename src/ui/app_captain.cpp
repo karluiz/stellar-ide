@@ -1567,7 +1567,7 @@ void App::open_captain_record(const CaptainRecord& source) {
             const auto failing = prove(task->checks).failing;
             open_verification(failing >= 0 ? failing : static_cast<int>(task->checks.size()) - 1);
         } else {
-            set_active_view(id("checkpoint.content.tabs"), 0);
+            show_review_part(0);
             show_review_file(record.path);
         }
         break;

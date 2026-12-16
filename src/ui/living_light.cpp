@@ -383,7 +383,8 @@ void App::paint_warm_lines(Rid widget, RPainter* painter) {
 // The last change of a task is kept.
 void App::celebrate_review() {
     const auto* checkpoint = checkpoint_store_.find(selected_checkpoint_id_);
-    if (!checkpoint) return;
+    // Nothing to celebrate while a check fails: the head says so, with Fix it beside it.
+    if (!checkpoint || prove(checkpoint->checks).failing >= 0) return;
     int added = 0, removed = 0;
     for (const auto& change : checkpoint->changes) {
         const auto counts = review_counts_[change.path];

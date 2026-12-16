@@ -426,7 +426,7 @@ Every button is one of four variants, 32px tall with 7px corners and 12×5px pad
 - **Canvases.** A zoomable canvas keeps its labels at their size on screen: the flight plan's waypoint labels grow by 1/zoom when it zooms out to frame the plan, so they never read below 14 and 12.
 - **Composers.** Every place that sends a prompt is one registered composer: chips for its choices (text and a tight chevron over a hidden list), Recall, the round send that wears the accent only with something to send, and Enter to send. Remote is one of them.
 - **Rows.** One rule everywhere (`controls::row_button`, `list_row`, `choose_row`; themes: `row`, `row-chosen`): what is chosen wears the selection tint, what is pointed at a quieter neutral, never the stronger of the two. The sidebar, the chats, the pickers, the marketplace, Review's files. A row's tooltip stands beside it (`Rwidget_set_tooltip_beside`), or under it when there is no room, so it never covers the next row.
-- **Review's decision.** Keep everything is Primary (Shift+Y, and an undo for eight seconds), Undo everything a quiet danger beside it; with nothing left to keep the first says Everything kept and rests.
+- **Review's decision.** The task's line says first what its checks say, in Success or Danger, then how much is reviewed. Keep everything is Primary (Shift+Y, and an undo for eight seconds), Undo everything a quiet danger beside it. While a check fails **Fix it** is the Primary and Keep everything steps back to Secondary; nothing is celebrated. With every change decided the same button is **Commit…** (after a confirmation; only the task's files, never pushed), then Everything kept, at rest.
 - **Off the header.** What is done now and then goes behind ··· (Missions: New mission, Duplicate, Validate); the header keeps the one or two that are used.
 - **Under an answer** its four actions say their word beside the sign (Copy, Fork, Quote, Save note); short of room the words go first. Under your own message they stay signs.
 - **Theme buttons** (Settings) lead with their sign: Switch to … wears the header's (sun, glass, moon: where it goes next), Browse themes a planet and its moon (`worlds`).
@@ -652,6 +652,16 @@ Activity's Crew opens, once a run delegates, on the crew in orbit (`activity.orb
 
 ### Code blocks
 An answer's code blocks open with a header band (Raven's `Rlabel_set_code_header`), a shade apart from the code with a line under it: the language's file-type tile (the `ft-*` icons, from the fence's word read as an extension or a language name: cpp, ts, python, bash…), its name, the file when the fence names one (```` ```cpp src/main.cpp ````, in the code font, quieter), and Copy on the right, always there rather than on hover. A fence without a language says "text" and shows no tile. Endurance places use the same blocks. The file-type tiles are loaded at start, since a block asks for its tile while it paints.
+
+### Review
+
+- **Three lines before the code:** the page with its framed switch (Code changes · what is left to decide, Knowledge · what waits), the task, and the file. Changes and Checks are one framed switch over a list on the left (300px, 232px in a narrow window) with what is chosen in it on the right.
+- **Reading order:** code, tests, settings, documents, deleted (`review_order`, `src/core/review.cpp`), named when the list is longer than five. A row is the name, its folder in muted text, and what it changes; once begun, how far it is read ("2 of 8"), then a tick. A task opens on the first change nobody has decided on, with the keyboard already in the diff.
+- **Decided changes rest:** their lines fade back with a tick on the first (`Rdiff_view_set_change_settled`).
+- **Why:** when the lead's answer names the file, its sentence stands over the diff (`review_reason`). Never made up: no mention, no line.
+- **Split or Unified** is picked by the room (one column when more than one changed line in five would be cut) until the person chooses.
+- **The change's bar** (Comment, Undo, Keep) goes where no code is under it: beside the change, else over or under it.
+- **A comment begun is never lost:** it waits on its line, and while its box is open no letter is a shortcut.
 
 ### Code and pages in Files
 

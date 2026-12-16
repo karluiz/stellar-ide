@@ -59,6 +59,7 @@ add_library(stellar_ide_core
     src/core/knowledge.cpp
     src/core/markdown_lines.cpp
     src/core/code_outline.cpp
+    src/core/review.cpp
     src/core/missions.cpp
     src/core/notifications.cpp
     src/core/pricing.cpp

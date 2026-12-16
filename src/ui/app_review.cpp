@@ -4,6 +4,7 @@
 #include "app.hpp"
 #include "controls.hpp"
 #include "living_light.hpp"
+#include "review.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -68,6 +69,8 @@ void App::setup_review() {
         Rwindow_get_mouse_position(app.window_, &x, &y);
         const int change = app.review_row_change(Rdiff_view_get_row_at(app.id("review.diff"), x, y));
         if (change >= 0) app.review_change_ = change;
+        // A comment is being written: the words go on there.
+        if (Rwidget_get_visibility(app.id("review.note")) == R_VISIBLE) app.encore_pending_.push_back([&app] { Rwidget_focus(app.id("review.note.text")); });
     }, this);
     Rwidget_set_event_callback(diff, [](Rid, const REvent* event, void* user) -> int {
         return static_cast<App*>(user)->review_key(event) ? R_TRUE : R_FALSE;
@@ -83,6 +86,7 @@ void App::setup_review() {
         return R_FALSE;
     }, this);
     set_review_mode(review_split_);
+    fit_row(id("review.file.row"), {{id("review.position")}, {id("checkpoint.open")}});
 }
 
 // Added and removed lines stay readable code on a quiet tint of the theme's own success and danger,
@@ -107,11 +111,40 @@ void App::set_review_mode(bool split) {
     for (const auto& [name, on] : {std::pair{"review.mode.split", split}, std::pair{"review.mode.unified", !split}}) {
         controls::set_segment(id(name), on);
     }
-    // A file made or deleted has one side only.
+    // (a file made or deleted has one side only)
     const bool both = !review_texts_.before.empty() && !review_texts_.after.empty();
     Rdiff_view_set_mode(id("review.diff"), split && both ? R_DIFF_VIEW_SPLIT : R_DIFF_VIEW_UNIFIED);
+    Rwidget_set_enabled(id("review.mode.split"), both || review_file_.empty() ? R_TRUE : R_FALSE);
+    if (!both && !review_file_.empty()) {
+        controls::set_segment(id("review.mode.split"), false);
+        controls::set_segment(id("review.mode.unified"), true);
+    }
     review_rows_.clear();
     Rwindow_request_redraw(window_);
+}
+
+// Until the person chooses, side by side is shown where the changed lines fit in half the room, and
+// one column where more than one in five would be cut.
+void App::pick_review_mode() {
+    const auto diff = id("review.diff");
+    float width = 0.0f;
+    Rwidget_get_rect(diff, nullptr, nullptr, &width, nullptr);
+    if (review_narrow_ || !review_view_.empty() || width < 8.0f || std::abs(width - review_fit_width_) < 1.0f || review_texts_.before.empty() || review_texts_.after.empty()) return;
+    review_fit_width_ = width;
+    Rdiff_view_set_mode(diff, R_DIFF_VIEW_SPLIT);
+    int lines = 0, cut = 0;
+    for (int row = 0; row < Rdiff_view_get_row_count(diff); ++row) {
+        const auto kind = Rdiff_view_get_row(diff, row, nullptr, nullptr);
+        if (kind != R_DIFF_ROW_ADDED && kind != R_DIFF_ROW_REMOVED && kind != R_DIFF_ROW_CHANGED) continue;
+        for (const auto side : {R_DIFF_LEFT, R_DIFF_RIGHT}) {
+            float text = 0.0f, room = 0.0f;
+            if (!Rdiff_view_get_row_text_span(diff, row, side, nullptr, &text, &room)) continue;
+            ++lines;
+            cut += text > room ? 1 : 0;
+        }
+    }
+    set_review_mode(cut * 5 <= lines);
+    if (review_change_ >= 0) Rdiff_view_go_to_change(diff, review_change_);
 }
 
 void App::open_review(const std::string& checkpoint_id) {
@@ -119,7 +152,11 @@ void App::open_review(const std::string& checkpoint_id) {
     review_keys_.clear();
     review_counts_.clear();
     review_bar_change_ = -1;
+    review_commit_dirty_ = true;
     const auto* checkpoint = checkpoint_store_.find(checkpoint_id);
+    const bool same = review_checkpoint_ == checkpoint_id;
+    review_checkpoint_ = checkpoint ? checkpoint_id : std::string();
+    review_answer_ = checkpoint ? review_answer(checkpoint_id) : std::string();
     if (checkpoint) {
         // What each file changes, without showing it: the list says how much of it is reviewed.
         const auto counter = Rdiff_view_create();
@@ -137,9 +174,23 @@ void App::open_review(const std::string& checkpoint_id) {
         }
         Rwidget_destroy(counter);
     }
-    const bool still = checkpoint && review_keys_.count(review_file_) > 0;
-    show_review_file(still ? review_file_ : checkpoint && !checkpoint->changes.empty() ? checkpoint->changes.front().path : std::string(),
-                     still ? std::max(0, review_change_) : 0);
+    // Where the reader was; in a task just opened, the first change nobody has decided on.
+    std::string file = same && checkpoint && review_keys_.count(review_file_) ? review_file_ : std::string();
+    int at = std::max(0, review_change_);
+    if (file.empty() && checkpoint && !checkpoint->changes.empty()) {
+        const auto files = review_order(checkpoint->changes);
+        file = files.front().path;
+        at = 0;
+        for (const auto& change : files) {
+            const auto& keys = review_keys_[change.path];
+            const auto open = std::find_if(keys.begin(), keys.end(), [&](const auto& key) { return !has(checkpoint->kept, key); });
+            if (open == keys.end()) continue;
+            file = change.path;
+            at = static_cast<int>(open - keys.begin());
+            break;
+        }
+    }
+    show_review_file(file, at);
     refresh_review_comments();
 }
 
@@ -155,7 +206,7 @@ void App::show_review_file(const std::string& path, int change) {
     std::string message;
     if (!checkpoint) {
     } else if (checkpoint->changes.empty()) {
-        message = checkpoint->status == "restored" ? "Every change of this task has been undone." : "This task changed no files. Its checks are under Checks.";
+        message = checkpoint->status == "restored" ? "Every change of this task has been undone." : "This task changed no files. What it ran is under Checks.";
     } else {
         review_texts_ = checkpoint_store_.texts(checkpoint->id, path);
         if (review_texts_.binary) message = "This file is not text, so there is no diff to show. Undo everything puts it back.";
@@ -163,11 +214,16 @@ void App::show_review_file(const std::string& path, int change) {
     Rwidget_set_visibility(id("review.message"), message.empty() ? R_COLLAPSED : R_VISIBLE);
     Rwidget_set_visibility(diff, message.empty() ? R_VISIBLE : R_COLLAPSED);
     Rlabel_set_text(id("review.message.text"), message.c_str());
-    Rlabel_set_text(id("review.file.path"), path.c_str());
+    Rlabel_set_text(id("review.file.path"), (review_narrow_ ? std::filesystem::path(path).filename().string() : path).c_str());
+    Rwidget_set_tooltip(id("review.file.path"), path.c_str());
     const auto icon = path.empty() ? R_INVALID_ID : file_type_icon(path, false);
     Rwidget_set_visibility(id("review.file.icon"), Rtexture_is_valid(icon) ? R_VISIBLE : R_COLLAPSED);
     if (Rtexture_is_valid(icon)) Rimage_set_texture(id("review.file.icon"), icon);
-    for (const char* name : {"review.previous", "review.next", "checkpoint.open"}) Rwidget_set_enabled(id(name), message.empty() && checkpoint ? R_TRUE : R_FALSE);
+    for (const char* name : {"review.previous", "review.next"}) Rwidget_set_enabled(id(name), message.empty() && checkpoint ? R_TRUE : R_FALSE);
+    const bool there = checkpoint && !path.empty() && std::filesystem::is_regular_file(workspace_.root() / path);
+    Rwidget_set_enabled(id("checkpoint.open"), there ? R_TRUE : R_FALSE);
+    Rwidget_set_tooltip(id("checkpoint.open"), there ? "Open this file in Files, at the change" : "This file is not in the workspace: undo the change to have it back");
+    show_review_reason();
 
     Rdiff_view_set_language(diff, path.empty() ? "None" : Rlanguage_for_file(path.c_str()));
     Rdiff_view_set_texts(diff, review_texts_.binary ? "" : review_texts_.before.c_str(), review_texts_.binary ? "" : review_texts_.after.c_str());
@@ -181,9 +237,27 @@ void App::show_review_file(const std::string& path, int change) {
         }
     }
     annotate_review();
+    settle_review_changes();
     set_review_mode(review_split_);
+    review_fit_width_ = -1.0f;
+    pick_review_mode();
     refresh_review_files();
     go_to_review_change(std::clamp(change, 0, std::max(0, static_cast<int>(review_changes_.size()) - 1)));
+}
+
+// Why the lead changed the file on screen, in its own words. (A run that just ended closes its turn in
+// the chat after its changes are ready here: the answer is looked for until there is one.)
+void App::show_review_reason() {
+    if (review_answer_.empty() && !review_checkpoint_.empty()) review_answer_ = review_answer(review_checkpoint_);
+    const auto reason = review_reason(review_answer_, review_file_);
+    Rwidget_set_visibility(id("review.reason"), reason.empty() ? R_COLLAPSED : R_VISIBLE);
+    Rlabel_set_text(id("review.reason"), ("The lead: " + reason).c_str());
+    Rwidget_set_tooltip(id("review.reason"), reason.c_str());
+}
+
+// What is decided rests: its lines fade back, with a tick on the first.
+void App::settle_review_changes() {
+    for (size_t i = 0; i < review_changes_.size(); ++i) Rdiff_view_set_change_settled(id("review.diff"), static_cast<int>(i), review_changes_[i].kept ? R_TRUE : R_FALSE);
 }
 
 // Comments read in place, under their lines.
@@ -206,10 +280,20 @@ void App::refresh_review_files() {
     refresh_keep_all();
     const auto* checkpoint = checkpoint_store_.find(selected_checkpoint_id_);
     if (!checkpoint) return;
-    for (const auto& change : checkpoint->changes) {
+    const auto files = review_order(checkpoint->changes);
+    // Several kinds in a long list are named; a short one explains itself.
+    const bool grouped = files.size() > 5 && review_group(files.front()) != review_group(files.back());
+    int group = -1;
+    for (const auto& change : files) {
+        if (const int kind = static_cast<int>(review_group(change)); grouped && kind != group) {
+            const auto caption = text_label(list, review_group_name(review_group(change)), 12, "muted");
+            Rslot_set_padding(caption, 8, group < 0 ? 0 : 8, 0, 2);
+            group = kind;
+        }
         const std::filesystem::path path(change.path);
         const auto& keys = review_keys_[change.path];
-        const bool done = !keys.empty() && std::all_of(keys.begin(), keys.end(), [&](const auto& key) { return has(checkpoint->kept, key); });
+        const auto kept = static_cast<size_t>(std::count_if(keys.begin(), keys.end(), [&](const auto& key) { return has(checkpoint->kept, key); }));
+        const bool done = !keys.empty() && kept == keys.size();
         const auto row = Rwidget_add_child(list, controls::list_row(window_, path.filename().string(), "", change.path == review_file_));
         if (change.path == review_file_) {
             Rbutton_set_style(row, R_BUTTON_DEFAULT);
@@ -227,15 +311,28 @@ void App::refresh_review_files() {
             Rwidget_insert_child(line, icon, 0);
         }
         if (change.kind == CheckpointChangeKind::Deleted) Rwidget_set_class(name, "muted");
+        // A name of usual length is whole, and the folder takes what is left; a long one takes it all.
+        const bool whole = path.filename().string().size() <= (review_narrow_ ? 14 : 24);
+        Rlabel_set_ellipsis(name, whole ? R_FALSE : R_TRUE);
+        if (whole) Rslot_set_auto(name);
+        if (whole) {
+            const auto folder = text_label(line, path.parent_path().generic_string(), 12, "muted");
+            Rlabel_set_ellipsis(folder, R_TRUE);
+            Rslot_set_fill(folder, 1);
+        }
         const auto [added, removed] = review_counts_[change.path];
-        if (added > 0) colour_label(text_label(line, "+" + std::to_string(added), 11, nullptr), R_COLOR_SUCCESS);
-        if (removed > 0) colour_label(text_label(line, "−" + std::to_string(removed), 11, nullptr), R_COLOR_DANGER);
+        // What it changes until the reading begins; then how far the reading is.
+        if (kept == 0) {
+            if (change.kind == CheckpointChangeKind::Added) text_label(line, "new", 12, "muted");
+            if (added > 0 && change.kind != CheckpointChangeKind::Deleted) colour_label(text_label(line, "+" + std::to_string(added), 12, nullptr), R_COLOR_SUCCESS);
+            if (removed > 0) colour_label(text_label(line, "−" + std::to_string(removed), 12, nullptr), R_COLOR_DANGER);
+        } else if (!done) text_label(line, std::to_string(kept) + " of " + std::to_string(keys.size()), 12, "muted");
         const auto comments = std::count_if(checkpoint->comments.begin(), checkpoint->comments.end(), [&](const auto& comment) { return comment.path == change.path; });
-        if (comments > 0) colour_label(text_label(line, "● " + std::to_string(comments), 11, nullptr), R_COLOR_WARNING);
+        if (comments > 0) colour_label(text_label(line, "● " + std::to_string(comments), 12, nullptr), R_COLOR_WARNING);
         if (done) colour_label(text_label(line, "✓", 12, nullptr), R_COLOR_ACCENT);
         const char* kind = change.kind == CheckpointChangeKind::Added ? "added" : change.kind == CheckpointChangeKind::Deleted ? "deleted" : "changed";
-        Rwidget_set_tooltip(row, (change.path + " · " + kind + (done ? " · reviewed" : "")).c_str());
-        Rwidget_set_accessible_name(row, (change.path + ", " + kind + ", " + std::to_string(added) + " added, " + std::to_string(removed) + " removed" + (done ? ", reviewed" : "")).c_str());
+        Rwidget_set_tooltip(row, (change.path + " · " + kind + " · +" + std::to_string(added) + " −" + std::to_string(removed) + (done ? " · reviewed" : "")).c_str());
+        Rwidget_set_accessible_name(row, (change.path + ", " + kind + ", " + std::to_string(added) + " added, " + std::to_string(removed) + " removed, " + std::to_string(kept) + " of " + std::to_string(keys.size()) + " reviewed").c_str());
         Rwidget_set_user_handle(row, reinterpret_cast<void*>(static_cast<std::uintptr_t>(review_file_rows_.size())));
         review_file_rows_.push_back(change.path);
         Rbutton_set_clicked_callback(row, [](Rid button, void* user) {
@@ -274,7 +371,14 @@ void App::step_review(int delta) {
     else set_status(delta > 0 ? "That was the last change" : "This is the first change");
 }
 
+// Nothing is left to decide on a task whose changes are gone from the files.
+bool App::review_undone() const {
+    const auto* checkpoint = checkpoint_store_.find(selected_checkpoint_id_);
+    return checkpoint && checkpoint->status == "restored";
+}
+
 void App::keep_review_change() {
+    if (review_undone()) return set_status("This task was undone");
     const auto* checkpoint = checkpoint_store_.find(selected_checkpoint_id_);
     const int change = review_bar_change_ >= 0 ? review_bar_change_ : review_change_;
     if (!checkpoint || change < 0 || change >= static_cast<int>(review_changes_.size())) return;
@@ -284,6 +388,7 @@ void App::keep_review_change() {
     if (item.kept) kept.push_back(item.key);
     else kept.erase(std::remove(kept.begin(), kept.end(), item.key), kept.end());
     checkpoint_store_.set_kept(checkpoint->id, kept);
+    settle_review_changes();
     refresh_review_files();
     if (!item.kept) return;
     // On to what is still to be looked at: here, then in the other files.
@@ -301,12 +406,13 @@ void App::keep_review_change() {
         if (open != keys.end()) return show_review_file(path, static_cast<int>(open - keys.begin()));
     }
     celebrate_review();
-    set_status(checkpoint->comments.empty() ? "Every change is reviewed" : "Every change is reviewed · your comments are waiting to be sent");
+    const bool failing = prove(checkpoint->checks).failing >= 0;
+    set_status(std::string("Every change is reviewed") + (failing ? " · a check still fails" : "") + (checkpoint->comments.empty() ? "" : " · your comments are waiting to be sent"));
 }
 
 void App::keep_everything() {
     const auto* checkpoint = checkpoint_store_.find(selected_checkpoint_id_);
-    if (!checkpoint) return;
+    if (!checkpoint || review_undone()) return;
     const auto before = checkpoint->kept;
     auto kept = before;
     for (const auto& [path, keys] : review_keys_) for (const auto& key : keys) if (!has(kept, key)) kept.push_back(key);
@@ -314,13 +420,14 @@ void App::keep_everything() {
     const auto show = [this] {
         const auto* now = checkpoint_store_.find(selected_checkpoint_id_);
         if (now) for (auto& item : review_changes_) item.kept = has(now->kept, item.key);
+        settle_review_changes();
         refresh_review_files();
         Rwindow_request_redraw(window_);
     };
     checkpoint_store_.set_kept(checkpoint->id, kept);
     show();
     celebrate_review();
-    set_status("Every change is kept");
+    set_status(prove(checkpoint->checks).failing >= 0 ? "Every change is kept · a check still fails" : "Every change is kept");
     offer_undo("Undo keep", [this, before, show, checkpoint_id = selected_checkpoint_id_] {
         if (!checkpoint_store_.find(checkpoint_id)) return;
         checkpoint_store_.set_kept(checkpoint_id, before);
@@ -329,15 +436,171 @@ void App::keep_everything() {
     });
 }
 
-// Keep everything is the main button until nothing is left to keep.
+// How much is left to decide. What the buttons say of it is the head's (refresh_review_head).
 void App::refresh_keep_all() {
     const auto* checkpoint = checkpoint_store_.find(selected_checkpoint_id_);
-    size_t open = 0, all = 0;
-    if (checkpoint) for (const auto& [path, keys] : review_keys_) for (const auto& key : keys) { ++all; open += has(checkpoint->kept, key) ? 0 : 1; }
-    const auto button = id("review.keep.all");
-    Rwidget_set_visibility(button, all > 0 ? R_VISIBLE : R_COLLAPSED);
-    Rbutton_set_text(button, open > 0 ? "Keep everything" : "Everything kept");
-    Rwidget_set_enabled(button, open > 0 ? R_TRUE : R_FALSE);
+    review_left_ = review_all_ = 0;
+    if (checkpoint) for (const auto& [path, keys] : review_keys_) for (const auto& key : keys) { ++review_all_; review_left_ += has(checkpoint->kept, key) ? 0 : 1; }
+    if (review_left_ == 0) review_commit_dirty_ = true;
+}
+
+// Once a frame: the line of the page and the line of the task. A check that fails is said first, in
+// its colour, and Fix it takes the place of the main button; with everything decided the main button
+// is the commit.
+void App::refresh_review_head() {
+    if (active_view(id("center.tabs")) != kReviewTab) return;
+    const int page = active_view(id("review.tabs")), part = active_view(id("checkpoint.content.tabs"));
+    const auto* checkpoint = checkpoint_store_.find(selected_checkpoint_id_);
+    if (active_view(id("review.list")) != part) set_active_view(id("review.list"), part);
+    float room = 0.0f;
+    Rwidget_get_rect(id("checkpoint.body"), nullptr, nullptr, &room, nullptr);
+    const float side = room > 8.0f && room < 860.0f ? 232.0f : 300.0f;
+    float now = 0.0f;
+    Rwidget_get_rect(id("review.side"), nullptr, nullptr, &now, nullptr);
+    if (std::abs(now - side) > 0.5f) Rwidget_set_size(id("review.side"), side, -1.0f);
+    if (const bool narrow = side < 300.0f; room > 8.0f && narrow != review_narrow_) {
+        review_narrow_ = narrow;
+        refresh_review_files();
+        // No half of this room holds a line of code: one column, and its name in place of the choice.
+        Rwidget_set_visibility(id("review.mode"), narrow ? R_COLLAPSED : R_VISIBLE);
+        Rlabel_set_text(id("review.file.path"), (narrow ? std::filesystem::path(review_file_).filename().string() : review_file_).c_str());
+        set_review_mode(!narrow && review_view_ != "unified");
+        review_fit_width_ = -1.0f;
+    }
+    if (page == 0 && part == 0) pick_review_mode();
+
+    const size_t knowledge = proposal_ ? proposal_->edits.size() + proposal_->graph.size() : 0;
+    const auto proof = checkpoint ? prove(checkpoint->checks) : Proof{};
+    const auto failed = checkpoint ? std::count_if(checkpoint->checks.begin(), checkpoint->checks.end(), [](const auto& check) { return check.status == VerificationStatus::Failed; }) : 0;
+    const bool undone = checkpoint && checkpoint->status == "restored", failing = proof.failing >= 0 && !undone;
+    const bool decided = checkpoint && review_all_ > 0 && review_left_ == 0 && !undone;
+    if (decided && review_commit_dirty_) {
+        review_commit_dirty_ = false;
+        std::vector<std::string> paths;
+        for (const auto& change : checkpoint->changes) paths.push_back(change.path);
+        review_uncommitted_ = uncommitted(workspace_.root(), paths);
+    }
+    const bool commit = decided && !review_uncommitted_.empty();
+
+    std::string verdict, summary;
+    if (checkpoint) {
+        if (failing) {
+            verdict = !proof.build_ok ? build_words(proof) : !proof.tests_ok ? test_words(proof) : std::string("A check failed");
+            verdict = "✕ " + verdict;
+        } else if (proof.any() && !undone) {
+            const auto built = build_words(proof), tested = test_words(proof);
+            verdict = "✓ " + built + (built.empty() || tested.empty() ? "" : " · ") + tested;
+        }
+        const auto add = [&](const std::string& words) { if (!words.empty()) summary += (summary.empty() ? "" : " · ") + words; };
+        if (undone) add("Undone: the files are as they were before it");
+        else if (verdict.empty()) add("Nothing was built or tested");
+        if (undone) {}
+        else if (review_all_ > 0) add(review_left_ == 0 ? "all " + std::to_string(review_all_) + (review_all_ == 1 ? " change" : " changes") + " reviewed"
+                                                        : std::to_string(review_all_ - review_left_) + " of " + std::to_string(review_all_) + " reviewed");
+        add(std::to_string(checkpoint->changes.size()) + (checkpoint->changes.size() == 1 ? " file" : " files"));
+        if (checkpoint->status == "partially-restored") add("partly undone");
+        else if (checkpoint->status == "stopped") add("the run was stopped");
+        else if (checkpoint->status == "error" || checkpoint->status == "start-error") add("the run ended with an error");
+        if (checkpoint->partial) add("some large files were left out");
+        add(time_ago(checkpoint->finished_at > 0 ? checkpoint->finished_at : checkpoint->created_at));
+    }
+    const auto state = std::to_string(page) + std::to_string(part) + "|" + std::to_string(knowledge) + "|" + std::to_string(review_left_) + "/" + std::to_string(review_all_) + "|" +
+        std::to_string(failed) + (failing ? "f" : "") + (undone ? "u" : "") + (commit ? "c" : "") + (verification_rerun_running_ ? "r" : "") + "|" + verdict + "|" + summary + "|" + selected_checkpoint_id_ +
+        "|" + std::to_string(profile_store_.data.theme);
+    if (state == review_head_) return;
+    review_head_ = state;
+
+    const auto segment = [&](const char* name, bool chosen, const std::string& words) {
+        controls::set_segment(id(name), chosen);
+        Rbutton_set_text(id(name), words.c_str());
+    };
+    segment("review.page.code", page == 0, review_left_ > 0 && !undone ? "Code changes · " + std::to_string(review_left_) : "Code changes");
+    segment("review.page.knowledge", page == 1, knowledge > 0 ? "Knowledge · " + std::to_string(knowledge) : "Knowledge");
+    segment("review.part.changes", part == 0, "Changes");
+    segment("review.part.checks", part == 1, failed > 0 && !undone ? "Checks · " + std::to_string(failed) + " failed" : "Checks");
+    if (!checkpoint) return;
+    Rlabel_set_text(id("review.verdict"), verdict.c_str());
+    colour_label(id("review.verdict"), failing ? R_COLOR_DANGER : R_COLOR_SUCCESS);
+    Rwidget_set_visibility(id("review.verdict"), verdict.empty() ? R_COLLAPSED : R_VISIBLE);
+    Rlabel_set_text(id("checkpoint.current.summary"), summary.c_str());
+    Rwidget_set_tooltip(id("checkpoint.current.summary"), summary.c_str());
+    Rwidget_set_visibility(id("review.chat.box"), review_thread(selected_checkpoint_id_).empty() ? R_COLLAPSED : R_VISIBLE);
+    Rwidget_set_visibility(id("review.fix"), failing ? R_VISIBLE : R_COLLAPSED);
+    const auto keep = id("review.keep.all");
+    const bool live = review_left_ > 0 || commit;
+    Rwidget_set_visibility(keep, review_all_ > 0 && !undone ? R_VISIBLE : R_COLLAPSED);
+    Rbutton_set_text(keep, review_left_ > 0 ? "Keep everything" : commit ? "Commit…" : "Everything kept");
+    Rwidget_set_tooltip(keep, review_left_ > 0 ? "Mark every change of this task as reviewed (Shift+Y)" : commit ? "Commit this task's files, and nothing else" : "Nothing is left to decide or to commit");
+    Rbutton_set_style(keep, live && !failing ? R_BUTTON_PRIMARY : R_BUTTON_DEFAULT);
+    Rwidget_set_enabled(keep, live ? R_TRUE : R_FALSE);
+    Rwidget_set_visibility(id("checkpoint.restore"), !checkpoint->changes.empty() && !undone ? R_VISIBLE : R_COLLAPSED);
+}
+
+void App::show_review_part(int part) {
+    if (part != 0) close_review_note(false);
+    set_active_view(id("review.list"), part);
+    set_active_view(id("checkpoint.content.tabs"), part);
+}
+
+// The keyboard goes where the work is: J, K and Y answer as soon as the page opens.
+void App::focus_review() {
+    if (active_view(id("review.tabs")) == 1) {
+        return Rwidget_focus(id(Rwidget_get_visibility(id("proposal.empty")) == R_VISIBLE ? "proposal.empty.start" : "proposal.preview.scroll"));
+    }
+    if (Rwidget_get_visibility(id("checkpoint.empty")) == R_VISIBLE) return Rwidget_focus(id("checkpoint.empty.start"));
+    show_review_reason();
+    review_head_.clear();   // (its chat is known by now too)
+    if (active_view(id("checkpoint.content.tabs")) == 1) {
+        return Rwidget_focus(current_verification_ >= 0 ? check_rows_[static_cast<size_t>(current_verification_)] : id("review.part.checks"));
+    }
+    Rwidget_focus(id(Rwidget_get_visibility(id("review.diff")) == R_VISIBLE ? "review.diff" : "review.part.changes"));
+}
+
+// What the lead said in the answer that closed the task: the words between the request and the end.
+std::string App::review_answer(const std::string& checkpoint) const {
+    const auto said = [&](const std::vector<ThreadMessage>& messages) {
+        std::string text;
+        const auto close = std::find_if(messages.begin(), messages.end(), [&](const auto& message) { return message.has_close && message.close.checkpoint_id == checkpoint; });
+        if (close == messages.end()) return text;
+        auto from = close;
+        while (from != messages.begin() && !(from - 1)->user) --from;
+        for (; from != close; ++from) if (!from->has_close && from->role != "THINKING") text += from->text + "\n";
+        return text;
+    };
+    if (auto text = said(thread_messages_); !text.empty()) return text;
+    for (const auto& thread : thread_store_.threads()) if (auto text = said(thread.messages); !text.empty()) return text;
+    return {};
+}
+
+void App::open_review_chat() {
+    const auto thread = review_thread(selected_checkpoint_id_);
+    if (thread.empty()) return set_status("The chat of this task is no longer here");
+    if (thread != current_thread_id_ && !switch_chat(thread)) return;
+    set_active_view(id("center.tabs"), 0);
+    Rwidget_focus(id("composer"));
+}
+
+// The task's files as they stand now, after its name. Only what this task touched goes in.
+void App::commit_review() {
+    const auto* checkpoint = checkpoint_store_.find(selected_checkpoint_id_);
+    if (!checkpoint || review_uncommitted_.empty()) return;
+    if (lead_process_->running()) return set_status("Finish the active run before committing");
+    if (!flush_autosave()) return;
+    const auto files = review_uncommitted_;
+    auto title = one_line(checkpoint->title);
+    if (title.empty()) title = "Changes from Stellar";
+    const auto count = std::to_string(files.size()) + (files.size() == 1 ? " file" : " files");
+    const bool failing = prove(checkpoint->checks).failing >= 0;
+    if (!confirm("Commit " + count + "?", "“" + title + "”\n\n" + (failing ? "A check of this task still fails. " : "") + "Only this task's files go in, as they are now. Nothing is pushed.", "Commit", false)) return;
+    work_on("review.keep.all", "Committing…", [this, files, title] {
+        review_commit_dirty_ = true;
+        review_head_.clear();
+        try {
+            set_status("Committed " + commit_paths(workspace_.root(), files, title) + " · " + title);
+        } catch (const std::exception& error) {
+            set_status(one_line(error.what()));
+        }
+    }, true);
 }
 
 // The file on disk changed under the editor and the lists that show it.
@@ -360,6 +623,7 @@ void App::reload_after_review(const std::string& path) {
 
 void App::undo_review_change() {
     if (lead_process_->running()) return set_status("Finish the active run before undoing its changes");
+    if (review_undone()) return set_status("This task was undone already");
     const int change = review_bar_change_ >= 0 ? review_bar_change_ : review_change_;
     if (change < 0 || change >= static_cast<int>(review_changes_.size()) || !can_discard_code() || !flush_autosave()) return;
     const auto path = review_file_;
@@ -404,13 +668,24 @@ void App::open_checkpoint_file() {
 
 // ---- Comments
 
+std::string App::review_draft_key(bool before, int line) const {
+    return selected_checkpoint_id_ + "\n" + review_file_ + (before ? "\n-" : "\n+") + std::to_string(line);
+}
+
 void App::open_review_note(bool before, int line) {
     if (line <= 0) return;
+    close_review_note(false);   // what was being written on another line waits there
     review_note_before_ = before;
     review_note_line_ = line;
     const auto code = one_line(line_at(before ? review_texts_.before : review_texts_.after, line));
     Rlabel_set_text(id("review.note.where"), ((before ? "old line " : "line ") + std::to_string(line) + (code.empty() ? "" : "  " + code)).c_str());
-    Rtext_editor_set_text(id("review.note.text"), "");
+    const auto draft = review_drafts_.find(review_draft_key(before, line));
+    Rtext_editor_set_text(id("review.note.text"), draft == review_drafts_.end() ? "" : draft->second.c_str());
+    if (const auto editor = id("review.note.text"); draft != review_drafts_.end()) {
+        const int last = std::max(0, Rtext_editor_get_line_count(editor) - 1);
+        const char* words = Rtext_editor_get_line(editor, last);
+        Rtext_editor_set_cursor(editor, last, words ? static_cast<int>(std::strlen(words)) : 0);
+    }
     // Under the line, or over it when the view ends there.
     const auto diff = id("review.diff");
     float x, y, w, h, sx, sy, sw, sh;
@@ -438,6 +713,12 @@ void App::close_review_note(bool add) {
     const auto* checkpoint = checkpoint_store_.find(selected_checkpoint_id_);
     if (add && one_line(text).empty()) return set_status("Write what should change, or press Escape");
     Rwidget_set_visibility(note, R_COLLAPSED);
+    const auto key = review_draft_key(review_note_before_, review_note_line_);
+    if (add || one_line(text).empty()) review_drafts_.erase(key);
+    else {
+        review_drafts_[key] = text;
+        set_status("Your comment waits on line " + std::to_string(review_note_line_) + ", unfinished");
+    }
     if (add && checkpoint) {
         auto comments = checkpoint->comments;
         comments.push_back({review_file_, review_note_before_, review_note_line_,
@@ -580,7 +861,7 @@ void App::refresh_review_bar() {
     const bool shown = Rwidget_get_visibility(bar) == R_VISIBLE;
     const auto hide = [&] { if (shown) Rwidget_set_visibility(bar, R_COLLAPSED); };
     if (active_view(id("center.tabs")) != kReviewTab || active_view(id("review.tabs")) != 0 || active_view(id("checkpoint.content.tabs")) != 0 ||
-        review_changes_.empty() || Rwidget_get_visibility(diff) != R_VISIBLE || Rwidget_get_visibility(id("review.note")) == R_VISIBLE) return hide();
+        review_changes_.empty() || review_undone() || Rwidget_get_visibility(diff) != R_VISIBLE || Rwidget_get_visibility(id("review.note")) == R_VISIBLE) return hide();
 
     const int rows = Rdiff_view_get_row_count(diff);
     if (static_cast<int>(review_rows_.size()) != rows) {
@@ -627,7 +908,30 @@ void App::refresh_review_bar() {
     if (review_row_change(row) != review_bar_change_) return hide();
     const float width = bw > 1.0f ? bw : 200.0f, height = bh > 1.0f ? bh : 34.0f;
     const float left = std::round(x - sx + w - width - 8.0f);
-    const float top = std::round(std::clamp(y - sy + h * 0.5f - height * 0.5f, 4.0f, std::max(4.0f, sh - height - 4.0f)));
+    // Beside the first lines of the change where no code is under it; else over the line above them.
+    const auto covered = [&](float from) {
+        float hidden = 0.0f, ry = 0.0f, rh = 0.0f;
+        for (int at = std::max(0, row - 3); at < rows && at < row + 8; ++at) {
+            if (!Rdiff_view_get_row_rect(diff, at, nullptr, &ry, nullptr, &rh) || ry - sy + rh <= from + 2.0f || ry - sy >= from + height - 2.0f) continue;
+            for (const auto side : {R_DIFF_LEFT, R_DIFF_RIGHT}) {
+                float tx = 0.0f, tw = 0.0f, room = 0.0f;
+                if (!Rdiff_view_get_row_text_span(diff, at, side, &tx, &tw, &room) || tw <= 0.0f) continue;
+                const bool last = side == R_DIFF_RIGHT || Rdiff_view_get_mode(diff) == R_DIFF_VIEW_UNIFIED;
+                if (last && tx + tw > left + sx - 6.0f) hidden += review_row_change(at) == review_bar_change_ ? 3.0f : 1.0f;
+            }
+        }
+        return hidden;
+    };
+    const float lowest = std::max(4.0f, sh - height - 4.0f), beside = std::clamp(y - sy + h * 0.5f - height * 0.5f, 4.0f, lowest);
+    float top = beside, least = covered(beside);
+    int end = row;
+    while (review_row_change(end + 1) == review_bar_change_) ++end;
+    for (const float place : {y - sy - height, y - sy + h * static_cast<float>(end - row + 1), y - sy + h * 1.5f - height * 0.5f, y - sy + h * 2.5f - height * 0.5f}) {
+        if (least <= 0.0f) break;
+        if (place < 4.0f || place > lowest) continue;
+        if (const float hidden = covered(place); hidden < least) { least = hidden; top = place; }
+    }
+    top = std::round(top);
     if (!shown || std::abs(left - (bx - sx)) > 0.5f || std::abs(top - (by - sy)) > 0.5f) Rslot_set_padding(bar, left, top, 0.0f, 0.0f);
     if (!shown) Rwidget_set_visibility(bar, R_VISIBLE);
     const char* word = change.kept ? "✓ Kept" : "Keep";
@@ -640,6 +944,22 @@ void App::refresh_review_bar() {
 }
 
 bool App::review_key(const REvent* event) {
+    if (Rwidget_get_visibility(id("review.note")) == R_VISIBLE && !(event->modifiers & (R_MOD_CTRL | R_MOD_ALT | R_MOD_SUPER))) {
+        // No letter is a shortcut while a comment is open: it belongs to the comment.
+        if (event->type == R_EVENT_KEY_DOWN && event->key == R_KEY_ESCAPE) { close_review_note(false); return true; }
+        if (event->type == R_EVENT_TEXT) {
+            char letter[5] = {};
+            const Ruint c = event->codepoint;
+            if (c < 0x80) letter[0] = static_cast<char>(c);
+            else if (c < 0x800) { letter[0] = static_cast<char>(0xC0 | (c >> 6)); letter[1] = static_cast<char>(0x80 | (c & 0x3F)); }
+            else if (c < 0x10000) { letter[0] = static_cast<char>(0xE0 | (c >> 12)); letter[1] = static_cast<char>(0x80 | ((c >> 6) & 0x3F)); letter[2] = static_cast<char>(0x80 | (c & 0x3F)); }
+            else { letter[0] = static_cast<char>(0xF0 | (c >> 18)); letter[1] = static_cast<char>(0x80 | ((c >> 12) & 0x3F)); letter[2] = static_cast<char>(0x80 | ((c >> 6) & 0x3F)); letter[3] = static_cast<char>(0x80 | (c & 0x3F)); }
+            Rtext_editor_insert_text(id("review.note.text"), letter);
+            encore_pending_.push_back([this] { Rwidget_focus(id("review.note.text")); });
+            return true;
+        }
+        if (event->type == R_EVENT_KEY_DOWN) return true;
+    }
     if (event->type != R_EVENT_KEY_DOWN || (event->modifiers & (R_MOD_CTRL | R_MOD_ALT | R_MOD_SUPER))) return false;
     switch (event->key) {
     case R_KEY_J: case R_KEY_N: step_review(1); return true;
@@ -660,13 +980,19 @@ bool App::review_key(const REvent* event) {
 
 bool App::review_action(const std::string& name) {
     if (name == "review.mode.split" || name == "review.mode.unified") {
+        review_view_ = name == "review.mode.split" ? "split" : "unified";
         set_review_mode(name == "review.mode.split");
         go_to_review_change(std::max(0, review_change_));
         save_profile();
     } else if (name == "review.previous") step_review(-1);
     else if (name == "review.next") step_review(1);
     else if (name == "review.keep") keep_review_change();
-    else if (name == "review.keep.all") keep_everything();
+    else if (name == "review.keep.all") review_left_ > 0 ? keep_everything() : commit_review();
+    else if (name == "review.chat") open_review_chat();
+    else if (name == "review.page.code" || name == "review.page.knowledge") {
+        close_review_note(false);
+        set_active_view(id("review.tabs"), name == "review.page.code" ? 0 : 1);
+    } else if (name == "review.part.changes" || name == "review.part.checks") show_review_part(name == "review.part.changes" ? 0 : 1);
     else if (name == "review.undo") undo_review_change();
     else if (name == "review.redo") redo_review_change();
     else if (name == "review.comment") {

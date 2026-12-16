@@ -1,6 +1,7 @@
 // Where the code came from: lines a task wrote carry a mark in the editor's margin, and the mark says
 // which request they answer. Files of the newest task still to be reviewed carry a dot in the tree.
 #include "app.hpp"
+#include "review.hpp"
 #include "controls.hpp"
 
 #include <algorithm>
@@ -33,14 +34,6 @@ int follow(const std::vector<Span>& spans, int line) {
         shift += span.right_count - span.left_count;
     }
     return line + shift;
-}
-
-std::string ago(std::int64_t when) {
-    const auto seconds = std::max<std::int64_t>(0, std::time(nullptr) - when);
-    if (seconds < 90) return "just now";
-    if (seconds < 5400) return std::to_string((seconds + 30) / 60) + " min ago";
-    if (seconds < 129600) return std::to_string((seconds + 1800) / 3600) + " h ago";
-    return std::to_string((seconds + 43200) / 86400) + " days ago";
 }
 
 } // namespace
@@ -168,7 +161,7 @@ void App::refresh_code_origins() {
     if (request.size() > 220) request = request.substr(0, 220) + "…";
     Rlabel_set_text(id("code.origin.request"), request.empty() ? checkpoint->title.c_str() : request.c_str());
     const auto thread = review_thread(code_origin_task_);
-    Rlabel_set_text(id("code.origin.where"), ((request.empty() ? std::string() : checkpoint->title + " · ") + ago(checkpoint->finished_at)).c_str());
+    Rlabel_set_text(id("code.origin.where"), ((request.empty() ? std::string() : checkpoint->title + " · ") + time_ago(checkpoint->finished_at)).c_str());
     Rwidget_set_visibility(id("code.origin.chat"), thread.empty() ? R_COLLAPSED : R_VISIBLE);
     float lx, ly, lh, ex, ey, ew, eh;
     Rtext_editor_get_position_rect(editor, line, 0, &lx, &ly, nullptr, &lh);

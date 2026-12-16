@@ -1605,7 +1605,29 @@ private:
     std::vector<std::string> review_file_rows_;
     int review_change_ = -1;
     int review_bar_change_ = -1;
-    bool review_split_ = true;
+    bool review_split_ = true;                      // as it is shown
+    std::string review_view_;                       // "split" or "unified" once chosen by the person; "": by the room there is
+    float review_fit_width_ = -1.0f;                // the room it was last picked for; negative: pick again
+    std::string review_checkpoint_;                 // the task the rest of these are about
+    std::string review_answer_;                     // what the lead said when it finished
+    std::map<std::string, std::string> review_drafts_;   // comments begun and not added, by task, file and line
+    size_t review_left_ = 0, review_all_ = 0;       // changes still to decide, and all of them
+    bool review_commit_dirty_ = true;
+    std::vector<std::string> review_uncommitted_;   // files of the task Git has still to commit
+    bool review_narrow_ = false;                    // the list of files is in its narrow width
+    std::string review_head_;                       // what the head last said
+    std::vector<Rid> check_rows_;
+    void refresh_review_head();
+    void pick_review_mode();
+    void show_review_part(int part);                // 0 the changes, 1 the checks
+    void focus_review();
+    void settle_review_changes();
+    void show_review_reason();
+    bool review_undone() const;
+    void commit_review();
+    void open_review_chat();
+    std::string review_draft_key(bool before, int line) const;
+    std::string review_answer(const std::string& checkpoint) const;
     bool review_note_before_ = false;
     int review_note_line_ = 0;
     void open_verification(int index);

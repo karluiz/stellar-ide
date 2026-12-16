@@ -1,6 +1,7 @@
 #include "file_tree.hpp"
 #include "folders.hpp"
 #include "code_outline.hpp"
+#include "review.hpp"
 #include "markdown_lines.hpp"
 #include "handoff.hpp"
 #include "chatter.hpp"
@@ -1687,6 +1688,41 @@ void folder_tests() {
     std::filesystem::remove_all(root);
 }
 
+void review_tests() {
+    using Kind = stellar::CheckpointChangeKind;
+    const auto order = stellar::review_order({{"assets/icon.svg", Kind::Deleted}, {"config.yaml", Kind::Added}, {"docs/guide.md", Kind::Modified}, {"CMakeLists.txt", Kind::Modified},
+        {"src/session.cpp", Kind::Modified}, {"src/retry.cpp", Kind::Added}, {"tests/app_test.cpp", Kind::Modified}, {"web/view.spec.ts", Kind::Added}});
+    std::string names;
+    for (const auto& change : order) names += change.path + " ";
+    expect(names == "src/retry.cpp src/session.cpp tests/app_test.cpp web/view.spec.ts CMakeLists.txt config.yaml docs/guide.md assets/icon.svg ", (std::string("The files of a task are not in the order they are read: ") + names).c_str());
+
+    const std::string answer = "I changed how it waits.\n\n- **`src/retry.cpp`**: doubles the wait after each failure, up to a minute.\n- [session.cpp](src/session.cpp) — closes on a timeout. It was never closed before.\n"
+        "- my_app.cpp is untouched\n\nThe test in `app_test.cpp` covers both ends. Run it with ctest.\n```\nguide.md in a block of code here\n```\n- docs/other.md\n";
+    expect(stellar::review_reason(answer, "src/retry.cpp") == "doubles the wait after each failure, up to a minute.", (std::string("The reason for a file kept its name or its marks: ") + stellar::review_reason(answer, "src/retry.cpp")).c_str());
+    expect(stellar::review_reason(answer, "src/session.cpp") == "closes on a timeout.", (std::string("The reason for a linked file is wrong: ") + stellar::review_reason(answer, "src/session.cpp")).c_str());
+    expect(stellar::review_reason(answer, "tests/app_test.cpp") == "The test in app_test.cpp covers both ends.", (std::string("The sentence that names a file was not found: ") + stellar::review_reason(answer, "tests/app_test.cpp")).c_str());
+    for (const char* silent : {"app.cpp", "guide.md", "docs/other.md"}) expect(stellar::review_reason(answer, silent).empty(), (std::string("A reason was made up for ") + silent).c_str());
+
+    // A commit of some files takes nothing else, from a folder inside the repository too.
+    const auto top = std::filesystem::temp_directory_path() / ("stellar-review-" + std::to_string(std::time(nullptr)) + "-" + std::to_string(std::rand()));
+    const auto root = top / "app";
+    std::filesystem::create_directories(root);
+    const auto write = [&](const char* name, const char* text) { std::ofstream(root / name) << text; };
+    const auto git = [&](const std::string& what) { return std::system(("git -C '" + top.string() + "' " + what + " >/dev/null 2>&1").c_str()) == 0; };
+    write("a.txt", "a\n"); write("gone.txt", "x\n"); write("other.txt", "o\n");
+    expect(stellar::uncommitted(root, {"a.txt"}).empty(), "A folder without Git had something to commit");
+    expect(git("init -q") && git("config user.email t@example.com") && git("config user.name Test") && git("config commit.gpgsign false") && git("add -A") && git("commit -qm first"), "The test repository was not made");
+    expect(stellar::uncommitted(root, {"a.txt", "gone.txt"}).empty(), "Files already committed were offered again");
+    write("a.txt", "b\n"); write("new file's.txt", "n\n"); write("other.txt", "p\n");
+    std::filesystem::remove(root / "gone.txt");
+    expect(git("add app/other.txt"), "The other file was not staged");
+    const auto waiting = stellar::uncommitted(root, {"a.txt", "gone.txt", "new file's.txt", "same.txt"});
+    expect(waiting.size() == 3, "The files waiting for a commit are not the three that changed");
+    expect(!stellar::commit_paths(root, waiting, "It's done").empty() && stellar::uncommitted(root, waiting).empty(), "The files were not committed");
+    expect(!git("diff --cached --quiet") && git("diff --quiet"), "What was staged of another file did not stay staged");
+    std::filesystem::remove_all(top);
+}
+
 void code_outline_tests() {
     const auto methods = [](const std::vector<std::string>& lines) { return stellar::method_lines(lines); };
     using Lines = std::vector<int>;
@@ -1761,6 +1797,7 @@ int main() {
         profile_tests();
         markdown_line_tests();
         code_outline_tests();
+        review_tests();
         folder_tests();
         handoff_tests();
         session_tests();
