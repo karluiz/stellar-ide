@@ -552,11 +552,7 @@ void App::encore_new_chat() {
     }
     if (encore_switch_.stage != 0) return;
     const bool running = lead_process_->running() || wiki_process_->running();
-    // An empty chat already in focus is the new chat: another would only add an empty place.
-    if (!running && thread_messages_.empty() && encore_slot_of(*group, current_thread_id_) >= 0) {
-        Rwidget_focus(id("composer"));
-        return;
-    }
+    // Even beside an empty chat: asking for another place means wanting one.
     if (running && !active_mission_id_.empty()) {
         set_status("This chat is working in an isolated task · finish it before starting a chat beside it");
         return;
