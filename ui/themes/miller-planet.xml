@@ -16,7 +16,7 @@
     <Style Widget="ListView" Track="#00000000" Handle="#3A5A5E" HandleHovered="#6FDBE5"/>
     <Style Widget="TreeView" Track="#00000000" Handle="#3A5A5E" HandleHovered="#6FDBE5"/>
     <!-- The editor draws its current-line fill over the placeholder of an empty document, so that fill is a faint veil, not an opaque row colour. -->
-    <Style Widget="TextEditor" Track="#00000000" Handle="#3A5A5E" HandleHovered="#6FDBE5" Border="#55797C" RowHovered="#E5ECEC10"/>
+    <Style Widget="TextEditor" Track="#00000000" Handle="#3A5A5E" HandleHovered="#6FDBE5" Border="#1F373A" Separator="#1F373A99" RowHovered="#E5ECEC10"/>
     <Style Widget="FileBrowser" Track="#00000000" Handle="#3A5A5E" HandleHovered="#6FDBE5"/>
     <!-- Navigation lists sit directly on the sidebar: only rows carry a fill. An unfocused selection is mixed with this fill, so it is a transparent cyan: the row fades but stays bluer and stronger than a hovered one. -->
     <Style Widget="ListView" Class="nav-list" Input="#00585F00"/>

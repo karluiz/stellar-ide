@@ -507,7 +507,7 @@
                                 <Label Name="code.empty.hint" Text="Pick a file from the tree, or press Ctrl+Shift+O to find one by name, Ctrl+Shift+F by what it says." Class="muted" TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
                                 <Spacer Slot.Fill="0.62"/>
                             </VBox>
-                            <TextEditor Name="code.editor" Slot.Fill="1" Slot.Padding="16,0,16,16" LineNumbers="true" Wrap="true" Visibility="Collapsed"/>
+                            <TextEditor Name="code.editor" Metric.CornerRadius="14" Slot.Fill="1" Slot.Padding="16,0,16,16" LineNumbers="true" Wrap="true" Visibility="Collapsed"/>
                             <ScrollBox Name="code.preview.scroll" Slot.Fill="1" Slot.Padding="16,0,16,16" KeyboardScroll="true" Visibility="Collapsed" AccessibleName="Markdown preview">
                                 <Label Name="code.preview" Markdown="true" Wrap="true" Slot.HAlign="Fill" Slot.Padding="24,8,24,32"/>
                             </ScrollBox>

@@ -9,7 +9,7 @@
     <Style Widget="Overlay" Material="Solid" Panel="#00000000"/>
     <Style Widget="Splitter" Material="Solid" Panel="#00000000"/>
     <Style Widget="ScrollBox" Material="Solid" Panel="#00000000"/>
-    <Style Widget="TextEditor" Material="Solid" Input="#00000000" Border="#55797C" ControlBorder="#00000000"/>
+    <Style Widget="TextEditor" Material="Solid" Input="#00000000" Border="#55797C59" Separator="#55797C40" ControlBorder="#00000000"/>
     <Style Widget="ListView" Material="Solid" Input="#00000000" Border="#00000000"/>
     <Style Widget="TreeView" Material="Solid" Input="#00000000" Border="#00000000"/>
     <Style Widget="FileBrowser" Material="Solid" Input="#00000000" Border="#00000000"/>
