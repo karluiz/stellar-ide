@@ -511,7 +511,7 @@
                                 <Label Name="code.preview" Markdown="true" Wrap="true" Slot.HAlign="Fill" Slot.Padding="24,8,24,32"/>
                             </ScrollBox>
                             <!-- HTML as a page: the web view is made when it is asked for (App::show_web_preview). -->
-                            <Border Name="code.web" Slot.Fill="1" Slot.Padding="16,0,16,16" Padding="0" BorderWidth="1" CornerRadius="10" Visibility="Collapsed" AccessibleName="HTML preview"/>
+                            <Border Name="code.web" Slot.Fill="1" Slot.Padding="16,0,16,16" Padding="0" BorderWidth="0" CornerRadius="14" Visibility="Collapsed" AccessibleName="HTML preview"/>
                             <Image Name="code.image" Slot.Fill="1" Slot.Padding="24,8,24,24" Stretch="Fit" Visibility="Collapsed" AccessibleName="Image"/>
                         </HBox>
                     </VBox>

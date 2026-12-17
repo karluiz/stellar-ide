@@ -239,6 +239,7 @@ void App::show_web_preview() {
         Rslot_set_halign(web_view_, R_HALIGN_FILL);
         Rslot_set_valign(web_view_, R_VALIGN_FILL);
         Rwidget_set_accessible_name(web_view_, "HTML preview");
+        Rweb_view_set_corner_radius(web_view_, 14.0f);
         web_path_.clear();
         Rweb_view_set_event_callback(web_view_, [](Rid view, RWebEvent event, void* user) {
             auto& app = *static_cast<App*>(user);
@@ -334,6 +335,7 @@ void App::set_web_full(bool on) {
     if (on == web_full_ || !Rwidget_is_valid(web_view_)) return;
     web_full_ = on;
     Rwidget_add_child(id(on ? "web.full.page" : "code.web"), web_view_);
+    Rweb_view_set_corner_radius(web_view_, on ? 0.0f : 14.0f);
     Rslot_set_halign(web_view_, R_HALIGN_FILL);
     Rslot_set_valign(web_view_, R_VALIGN_FILL);
     Rwidget_set_visibility(id("web.full"), on ? R_VISIBLE : R_COLLAPSED);

@@ -944,6 +944,7 @@ void App::pump_project_pane() {
             Rslot_set_halign(project_web_, R_HALIGN_FILL);
             Rslot_set_valign(project_web_, R_VALIGN_FILL);
             Rwidget_set_accessible_name(project_web_, "The running page");
+            Rweb_view_set_corner_radius(project_web_, 10.0f);
             Rweb_view_set_event_callback(project_web_, [](Rid view, RWebEvent event, void*) {
                 if (event == R_WEB_EVENT_LOADED) Rweb_view_run_javascript(view, kAppPage, nullptr, nullptr);
             }, this);
@@ -976,6 +977,7 @@ void App::set_project_full(bool on) {
     if (on == project_full_ || !Rwidget_is_valid(project_web_)) return;
     project_full_ = on;
     Rwidget_add_child(id(on ? "web.full.page" : "project.view"), project_web_);
+    Rweb_view_set_corner_radius(project_web_, on ? 0.0f : 10.0f);
     Rslot_set_halign(project_web_, R_HALIGN_FILL);
     Rslot_set_valign(project_web_, R_VALIGN_FILL);
     Rwidget_set_visibility(id("web.full"), on ? R_VISIBLE : R_COLLAPSED);
