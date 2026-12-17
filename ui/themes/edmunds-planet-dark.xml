@@ -61,7 +61,7 @@
     <Style Class="section-header" Panel="#1F1711" Border="#3E2F23" CornerRadius="0"/>
     <Style Class="tool-header" Panel="#00000000" Border="#00000000" CornerRadius="10"/>
     <!-- The composer is the one input of the chat: the input fill and a 3:1 border. The activity and proposal cards are containers and keep the quiet border. -->
-    <Style Class="composer" Panel="#251C15" Border="#826C5A" CornerRadius="14"/>
+    <Style Class="composer" Panel="#251C15" Border="#3E2F23" CornerRadius="14"/>
     <!-- In an Endurance place the composer is docked at its foot: flat on the place, no card. -->
     <Style Class="composer-docked" Panel="#00000000" CornerRadius="0"/>
     <Style Class="activity" Panel="#1F1711" Border="#3E2F23" CornerRadius="14"/>
