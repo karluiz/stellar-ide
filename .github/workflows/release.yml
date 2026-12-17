@@ -1,0 +1,69 @@
+name: Release
+
+# A tag vX.Y.Z on the commit whose CMakeLists.txt says X.Y.Z publishes that version: the archive,
+# its manifest and install.sh, signed with the key whose public half is packaging/release-key.pub.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Check the tag
+        run: |
+          version=$(sed -n 's/^project(stellar_ide VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "::error::the tag is $GITHUB_REF_NAME but CMakeLists.txt says $version"; exit 1; }
+          [ -s packaging/release-key.pub ] || { echo "::error::packaging/release-key.pub is missing (CONTRIBUTING.md, Releasing)"; exit 1; }
+          # The notes are the message of the tag; checkout leaves only the commit behind it.
+          git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          git tag -l --format='%(contents)' "$GITHUB_REF_NAME" > notes.txt
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build libsdl2-dev libx11-dev glslang-tools
+      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build
+      - run: ctest --test-dir build --output-on-failure
+      - run: packaging/package-release.sh build dist notes.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          if-no-files-found: error
+          path: |
+            dist/*.tar.gz
+            dist/manifest.json
+            notes.txt
+
+  # Alone with the key: nothing from the build runs here.
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+      - name: Sign
+        env:
+          STELLAR_RELEASE_KEY: ${{ secrets.STELLAR_RELEASE_KEY }}
+        run: |
+          [ -n "$STELLAR_RELEASE_KEY" ] || { echo "::error::the STELLAR_RELEASE_KEY secret is not set"; exit 1; }
+          key=$(mktemp)
+          printf '%s\n' "$STELLAR_RELEASE_KEY" > "$key"
+          public=$(cut -d' ' -f1-2 packaging/release-key.pub)
+          [ "$(ssh-keygen -y -f "$key" | cut -d' ' -f1-2)" = "$public" ] || { rm -f "$key"; echo "::error::the secret is not the key of packaging/release-key.pub"; exit 1; }
+          sed "s|^    key=''\$|    key='$public'|" packaging/install.sh > dist/install.sh
+          grep -q "^    key='ssh-ed25519 " dist/install.sh
+          for file in dist/*.tar.gz dist/manifest.json dist/install.sh; do ssh-keygen -Y sign -f "$key" -n stellar-release "$file"; done
+          rm -f "$key"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "Stellar ${GITHUB_REF_NAME#v}" --notes-file notes.txt
