@@ -1663,8 +1663,8 @@ private:
     FoldState folds_[3];
     void setup_fold_buttons();
     // The sidebar's icons, each with its one move (nav_icons.cpp).
-    struct NavIcon { Rid row = R_INVALID_ID; int which = 0; RSpring spring{}; };
-    std::array<NavIcon, 11> nav_icons_;
+    struct NavIcon { Rid row = R_INVALID_ID; int which = 0; RSpring spring{}; bool filled = false; };
+    std::array<NavIcon, 15> nav_icons_;
     void setup_nav_icons();
     // The mark in the header: still, and every half minute a flyby (nav_icons.cpp).
     Rid mark_layers_[3] = {R_INVALID_ID, R_INVALID_ID, R_INVALID_ID};

@@ -322,8 +322,11 @@ void App::set_annotating(bool on) {
         if (std::exchange(notes_fold_files_, false)) Rwidget_set_visibility(id("files.column"), R_VISIBLE);
     }
     Rwidget_set_visibility(id("notes.panel"), on ? R_VISIBLE : R_COLLAPSED);
-    Rbutton_set_text(id("code.annotate"), on ? "Done annotating" : "Annotate");
+    Rwidget_set_tooltip(id("code.annotate"), on ? "Done annotating" : "Annotate: point at what should change, and send it to the agent");
+    Rwidget_set_accessible_name(id("code.annotate"), on ? "Done annotating" : "Annotate");
     Rbutton_set_style(id("code.annotate"), on ? R_BUTTON_PRIMARY : R_BUTTON_DEFAULT);
+    for (auto& icon : nav_icons_) if (icon.row == id("code.annotate")) icon.filled = on;
+    Rwidget_invalidate(id("code.annotate.icon"));
 }
 
 // The page is new (it was loaded, or read again): it is told again what it shows.

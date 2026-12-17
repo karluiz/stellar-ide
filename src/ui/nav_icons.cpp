@@ -1,4 +1,4 @@
-// The sidebar's icons, drawn. Pointed at (or reached with the keyboard), an icon makes one move that
+// The sidebar's icons and those of an open file's actions, drawn. Pointed at (or reached with the keyboard), an icon makes one move that
 // says what its section does, in the accent, holds it, and goes back when left. No loops: a pose is
 // a function of one number, 0 at rest and 1 posed, on a spring, so a move cut short turns back.
 // At rest they are the drawings of ui/icons/nav-*.svg.
@@ -132,8 +132,10 @@ struct Pen {
     Ink ink, lit;        // the outline's colour, and the moving part's
     Dot pivot[2];        // up to two turns, the inner first
     float angle[2] = {0.0f, 0.0f};
+    Dot shift;           // a slide, before the turns
 
     Dot at(Dot p) const {
+        p = {p.x + shift.x, p.y + shift.y};
         for (int i = 0; i < 2; ++i) if (angle[i] != 0.0f) p = turned(p, pivot[i], angle[i]);
         return {p.x * scale, p.y * scale};
     }
@@ -293,9 +295,44 @@ void settings(Pen& pen, float t, float) {
     }
 }
 
+// The actions on an open file.
+void annotate(Pen& pen, float t, float) {
+    auto nib = pen;                  // the pen writes its line
+    nib.shift = {4.2f * t, 0.0f};
+    nib.stroke("M4.6 16.4L5.9 11.8L14 3.7A2.3 2.3 0 0 1 17.3 7L9.2 15.1Z", pen.ink);
+    pen.line({4.6f, 20.6f}, {13.2f + 2.2f * t, 20.6f}, pen.ink);
+    pen.dot({18.0f + 1.8f * t, 20.0f}, 2.2f, pen.lit);
+}
+
+void full_screen(Pen& pen, float t, float) {
+    auto corner = pen;               // the corners open and the planet fills the room
+    corner.shift = {0.9f * t, -0.9f * t};
+    corner.stroke("M12.6 3.2H18A2.8 2.8 0 0 1 20.8 6V11.4", pen.ink);
+    corner.shift = {-0.9f * t, 0.9f * t};
+    corner.stroke("M11.4 20.8H6A2.8 2.8 0 0 1 3.2 18V12.6", pen.ink);
+    pen.dot({12.0f, 12.0f}, 3.6f + 1.6f * t, pen.lit);
+}
+
+void open_out(Pen& pen, float t, float) {
+    pen.stroke("M11 4.6H6.4A2.8 2.8 0 0 0 3.6 7.4V17.6A2.8 2.8 0 0 0 6.4 20.4H16.6A2.8 2.8 0 0 0 19.4 17.6V13", pen.ink);
+    pen.dot({9.4f, 14.6f}, 2.4f, pen.lit);
+    auto way = pen;                  // the way out leaves its window
+    way.shift = {1.5f * t, -1.5f * t};
+    way.stroke("M14 10 20.6 3.4M15.8 3.4H20.6V8.2", pen.ink);
+}
+
+void attach(Pen& pen, float t, float) {
+    auto clip = pen;
+    clip.pivot[0] = {12.0f, 12.0f};
+    clip.angle[0] = 40.0f;
+    clip.stroke("M6.4 9V15.8A5.5 5.5 0 0 0 17.4 15.8V6A3.7 3.7 0 0 0 10 6V10.4", pen.ink);
+    clip.dot({11.9f + 1.8f * t, 15.6f - 9.0f * t}, 2.3f - 0.4f * t, pen.lit);   // what is attached slides under the clip
+}
+
 struct Icon { const char* row; void (*draw)(Pen&, float, float); };
 constexpr Icon kIcons[] = {{"nav.chat", chat}, {"nav.canvas", canvas}, {"nav.workflows", missions}, {"nav.compare", compare}, {"nav.files", files},
-    {"nav.agents", agents}, {"nav.review", review}, {"nav.knowledge", knowledge}, {"nav.worktrees", worktrees}, {"nav.remote", remote}, {"nav.settings", settings}};
+    {"nav.agents", agents}, {"nav.review", review}, {"nav.knowledge", knowledge}, {"nav.worktrees", worktrees}, {"nav.remote", remote}, {"nav.settings", settings},
+    {"code.annotate", annotate}, {"code.full", full_screen}, {"code.browser", open_out}, {"code.attach", attach}};
 
 } // namespace
 
@@ -313,7 +350,9 @@ void App::setup_nav_icons() {
             Ink accent{};
             Rwidget_get_color(icon.row, R_COLOR_TEXT, &pen.ink.c[0], &pen.ink.c[1], &pen.ink.c[2], &pen.ink.c[3]);
             Rwidget_get_color(icon.row, R_COLOR_ACCENT, &accent.c[0], &accent.c[1], &accent.c[2], &accent.c[3]);
-            pen.lit = mix(pen.ink, accent, t);
+            // (on a filled button both are the colour that reads on the accent)
+            if (icon.filled) Rwidget_get_color(icon.row, R_COLOR_ACCENT_TEXT, &pen.ink.c[0], &pen.ink.c[1], &pen.ink.c[2], &pen.ink.c[3]);
+            pen.lit = icon.filled ? pen.ink : mix(pen.ink, accent, t);
             // Without motion only the colour answers.
             const float pose = Raccessibility_get_reduce_motion() ? 0.0f : t;
             kIcons[icon.which].draw(pen, pose, std::clamp((pose - 0.35f) / 0.65f, 0.0f, 1.0f));

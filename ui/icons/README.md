@@ -66,6 +66,12 @@ touching them are in `third-party/README.md`.
 | `nav-worktrees` | Worktrees | One body, two trajectories leaving it |
 | `recall` | Recall | An orbit coming back around to where it started |
 | `nav-settings` | Settings | Sliders whose knobs are planets, one solid |
+| `annotate` | Annotate (HTML preview) | A pen whose line ends in a body |
+| `full-screen` | Full screen (HTML preview) | Two corners open around a planet |
+| `open-out` | Open in browser | A window with its planet, and the way out of it |
+| `attach` | Attach the open file | A clip holding a body |
+
+The last four and the sidebar's are drawn by `src/ui/nav_icons.cpp`, which moves them: change both.
 
 ### Agent kinds
 
