@@ -36,12 +36,15 @@ std::filesystem::path ui_dir() {
     static const std::filesystem::path chosen = [] {
         const std::filesystem::path source = STELLAR_IDE_UI_DIR, installed = STELLAR_IDE_INSTALLED_UI_DIR;
         std::error_code error;
-        const auto self = std::filesystem::read_symlink("/proc/self/exe", error);
+        const auto self = current_executable();
         const auto build = std::filesystem::weakly_canonical(STELLAR_IDE_BUILD_DIR, error);
-        const bool from_build = !self.empty() && std::filesystem::weakly_canonical(self.parent_path(), error) == build;
-        const auto& first = from_build ? source : installed;
-        const auto& second = from_build ? installed : source;
-        return std::filesystem::exists(first / "main.xml") ? first : second;
+        if (std::filesystem::weakly_canonical(self.parent_path(), error) == build && std::filesystem::exists(source / "main.xml")) return source;
+        // A release carries its own copy beside its bin/, wherever it was unpacked.
+        const auto shipped = self.parent_path().parent_path() / "share" / "stellar-ide" / "ui";
+        for (const auto& folder : {shipped, installed}) {
+            if (std::filesystem::exists(folder / "main.xml")) return folder;
+        }
+        return source;
     }();
     return chosen;
 }
@@ -443,7 +446,7 @@ const std::vector<PaletteCommand>& palette_commands() {
 App::App(std::filesystem::path workspace, bool demo)
     : workspace_(std::move(workspace)), thread_store_(workspace_.root()), recall_store_(workspace_.root()), checkpoint_store_(workspace_.root()), mission_store_(workspace_.root()),
       endurance_(workspace_, checkpoint_store_, mission_store_,
-                 std::filesystem::exists(STELLAR_IDE_INSTALLED_KNOWLEDGE_BIN) ? STELLAR_IDE_INSTALLED_KNOWLEDGE_BIN : STELLAR_IDE_KNOWLEDGE_BIN, {}),
+                 knowledge_binary(), {}),
       endurance_store_(workspace_.root()), compare_(workspace_, mission_store_), recovery_store_(workspace_.root()),
       catalog_(ui_dir() / "catalog"),
       session_(demo ? std::filesystem::path() : SessionStore::default_file()), demo_(demo) {}
@@ -474,7 +477,8 @@ App::~App() {
 
 std::filesystem::path App::knowledge_binary() {
     std::error_code error;
-    return std::filesystem::exists(STELLAR_IDE_INSTALLED_KNOWLEDGE_BIN, error) ? STELLAR_IDE_INSTALLED_KNOWLEDGE_BIN : STELLAR_IDE_KNOWLEDGE_BIN;
+    return beside_executable("stellar-ide-knowledge",
+        std::filesystem::exists(STELLAR_IDE_INSTALLED_KNOWLEDGE_BIN, error) ? STELLAR_IDE_INSTALLED_KNOWLEDGE_BIN : STELLAR_IDE_KNOWLEDGE_BIN);
 }
 
 Rid App::id(const char* name) const { return Rwidget_find(window_, name); }
@@ -524,6 +528,7 @@ bool App::create() {
         "encore.focus.1", "encore.focus.2", "encore.focus.3", "encore.focus.4",
         "nav.remote", "remote.server", "remote.connect", "remote.forget", "remote.pair", "remote.new", "remote.send", "remote.stop",
         "share.toggle", "share.copy", "share.copy.web", "share.pair", "settings.pair",
+        "update.open", "update.later", "update.restart", "update.check", "update.notes", "settings.updates",
         "remote.archive", "remote.chip", "remote.files", "remote.files.up", "remote.mission.run", "remote.mission.stop", "remote.mission.approve", "remote.mission.reject"
     };
     for (const auto* name : actions) Raction_bind(name, action, this);
@@ -916,6 +921,7 @@ bool App::create() {
     Rlabel_set_selectable(id("code.preview"), R_TRUE);   // what is selected goes to the chat by file and lines
     Rlabel_set_code_copy(id("code.preview"), R_TRUE);  // and each block of code has its Copy
     update_context_summary();
+    start_updates();
     Rset_frame_callback(frame, this);
 
     try {
@@ -6772,8 +6778,7 @@ void App::start_run(bool queue) {
     RunOptions options;
     options.working_directory = workspace_.root();
     options.steerable = true;   // the person can steer this run (steer_run)
-    const std::string knowledge_binary = std::filesystem::exists(STELLAR_IDE_INSTALLED_KNOWLEDGE_BIN)
-        ? STELLAR_IDE_INSTALLED_KNOWLEDGE_BIN : STELLAR_IDE_KNOWLEDGE_BIN;
+    const std::string knowledge_binary = App::knowledge_binary().string();
     const auto tool = shell_quote(knowledge_binary) + " --workspace " + shell_quote(workspace_.root().string());
     options.read_only = run_mode_ != RunMode::Build;
     if (run_tesseract_) {
@@ -7441,6 +7446,7 @@ void App::pump() {
     refresh_files_tools();
     platform::run_deferred_accessibility_actions();
     pump_remote();
+    pump_update();
     // Resizing the window can fold or unfold the tab strip.
     // Rebuilding the strip waits for a tab being dragged, unless the tabs themselves changed.
     if (workspace_drag_.moving && workspace_drag_.tabs != session_.tabs().size()) workspace_drag_ = {};
@@ -7511,6 +7517,7 @@ void App::pump() {
     pump_endurance();
     pump_compare();
     maybe_start_queued();
+    pump_update_restart();
     // A harness process reports its last event before it exits, so the chat row can still read
     // "running" when the final state is set. Refresh once more when the processes have stopped.
     const bool busy = lead_process_->running() || wiki_process_->running();
@@ -11040,6 +11047,7 @@ int App::window_event(Rid window, const REvent* event, void* user) {
         app.overlay_tab_ = (event->modifiers & R_MOD_SHIFT) ? -1 : 1;
     }
     if (event->key == R_KEY_ESCAPE && app.dismiss_code_selection_bar()) return R_TRUE;
+    if (event->key == R_KEY_ESCAPE && Rwidget_get_visibility(app.id("update.card")) == R_VISIBLE) return app.update_action("update.later") ? R_TRUE : R_FALSE;
     if (event->key == R_KEY_ESCAPE && Rwidget_get_visibility(app.id("run.setup")) == R_VISIBLE) {
         Rwidget_set_visibility(app.id("run.setup"), R_COLLAPSED);
         app.set_active_view(app.id("center.tabs"), app.run_setup_return_tab_);
@@ -11392,6 +11400,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "mission.git.init") app.initialize_git(false);
     else if (name == "nav.settings") app.open_settings();
     else if (app.remote_action(name)) {}
+    else if (app.update_action(name)) {}
     else if (name == "activity.open") {
         if (app.right_sidebar_visible_ && app.active_view(app.id("right.tabs")) == 0) app.set_sidebar_visibility(false, false);
         else app.show_context(0);

@@ -5,6 +5,7 @@
 #include "remote.hpp"
 #include "search_path.hpp"
 #include "sleep_watch.hpp"
+#include "update.hpp"
 #include "wake.hpp"
 #include "watchdog.hpp"
 
@@ -149,20 +150,25 @@ void after_sleep(void*) {
 // app closes as usual, which saves drafts and stops the agents, and then starts again in its place.
 bool graphics_stuck = false;
 
-[[noreturn]] void start_again() {
+// `updated`: the restart is into the release installed meanwhile, not out of a stuck driver.
+[[noreturn]] void start_again(bool updated = false) {
+    std::string binary;
 #ifdef __linux__
     std::error_code error;
-    auto binary = std::filesystem::read_symlink("/proc/self/exe", error).string();
+    binary = std::filesystem::read_symlink("/proc/self/exe", error).string();
     // An update replaced the file meanwhile: the new one takes over.
     if (const std::string gone = " (deleted)"; binary.ends_with(gone)) binary.resize(binary.size() - gone.size());
-    setenv("STELLAR_IDE_RESTARTED", "1", 1);
     // What the driver and the window system left open closes with the old program.
     for (const auto& entry : std::filesystem::directory_iterator("/proc/self/fd", error)) {
         if (const int descriptor = std::atoi(entry.path().filename().c_str()); descriptor > 2) fcntl(descriptor, F_SETFD, FD_CLOEXEC);
     }
-    // No arguments: the session brings the tabs back, and a prompt given at the start is not sent twice.
-    execl(binary.c_str(), "stellar-ide", nullptr);
 #endif
+    if (updated) binary = stellar::launch_path(stellar::default_update_options(), stellar::current_executable()).string();
+    if (!binary.empty()) {
+        setenv("STELLAR_IDE_RESTARTED", updated ? "update" : "1", 1);
+        // No arguments: the session brings the tabs back, and a prompt given at the start is not sent twice.
+        execl(binary.c_str(), "stellar-ide", nullptr);
+    }
     std::_Exit(1);
 }
 
@@ -180,6 +186,10 @@ void on_device_stuck(void*) {
 } // namespace
 
 int main(int argc, char** argv) {
+    if (argc > 1 && std::string(argv[1]) == "--version") {
+        std::cout << "Stellar " << stellar::version_text() << "\n";
+        return 0;
+    }
     if (argc > 0 && std::filesystem::path(argv[0]).filename() == "stellar") {
         std::error_code error;
         const auto here = std::filesystem::current_path(error);
@@ -189,9 +199,11 @@ int main(int argc, char** argv) {
     if (argc > 1 && std::string(argv[1]) == "serve") {
         std::error_code error;
         const std::filesystem::path installed = STELLAR_IDE_INSTALLED_KNOWLEDGE_BIN;
-        return stellar::serve_main(argc - 2, argv + 2,
-            std::filesystem::exists(installed, error) ? installed : std::filesystem::path(STELLAR_IDE_KNOWLEDGE_BIN));
+        stellar::hold_running_version(stellar::default_update_options());
+        return stellar::serve_main(argc - 2, argv + 2, stellar::beside_executable("stellar-ide-knowledge",
+            std::filesystem::exists(installed, error) ? installed : std::filesystem::path(STELLAR_IDE_KNOWLEDGE_BIN)));
     }
+    if (argc > 1 && std::string(argv[1]) == "update") return stellar::update_main(argc - 2, argv + 2);
     std::filesystem::path workspace = std::filesystem::current_path();
     bool workspace_given = false;
     std::string prompt;
@@ -337,9 +349,12 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    const bool restarted = std::getenv("STELLAR_IDE_RESTARTED") != nullptr;
+    const char* again = std::getenv("STELLAR_IDE_RESTARTED");
+    const bool updated = again && std::string(again) == "update";
+    const bool restarted = again && !updated;
     unsetenv("STELLAR_IDE_RESTARTED");
     int result = 0;
+    bool restart = false;
     {
         stellar::App app(workspace, demo);
         if (!app.create()) {
@@ -376,9 +391,11 @@ int main(int argc, char** argv) {
                 else app.start_with_prompt(prompt);
             }
             else if (!draft.empty()) app.draft_prompt(draft);
+            else if (updated) Raction_fire("splash.skip", R_INVALID_ID);   // straight back to the work
             else if (!restarted && workflow_task.empty() && !memory && !tesseract && !compare) app.play_opening_score();
             // After the first view has set its own status, so the notice is the one left showing.
             app.announce_watchdog_reports(restarted);
+            app.announce_update();
             stellar::HandoffListener shell;
             if (!demo) shell.start([] { Rwake_up(); });
             const auto answer_shell = [&] { for (const auto& folder : shell.take()) app.open_from_shell(folder); };
@@ -434,8 +451,12 @@ int main(int argc, char** argv) {
             main_loop_finished.store(true);
             stellar::watchdog::stop();
             sleep_watch = nullptr;
+            // An update still downloading must not wake a window that is closing.
+            stellar::set_wake_handler(nullptr);
+            restart = app.restart_requested();
         }
     }
+    if (restart && !graphics_stuck && !quit_requested.load()) start_again(true);
     if (graphics_stuck && !quit_requested.load()) start_again();
     if (graphics_stuck) std::_Exit(1);
     main_loop_finished.store(true);

@@ -88,6 +88,7 @@ add_library(stellar_ide_core
     src/core/threads.cpp
     src/core/turns.cpp
     src/core/universe.cpp
+    src/core/update.cpp
     src/core/verification.cpp
     src/core/wake.cpp
     src/core/web_client.cpp
@@ -95,6 +96,20 @@ add_library(stellar_ide_core
     src/core/workspace.cpp
 )
 target_include_directories(stellar_ide_core PUBLIC src/core third_party)
+# What a build knows about itself (src/core/update.hpp): its version, its commit, where releases are
+# published and the key they are signed with. Without the key file a build never updates itself.
+set(STELLAR_IDE_RELEASES_URL "https://github.com/karluiz/stellar-ide/releases" CACHE STRING "Where releases are published")
+set(STELLAR_IDE_RELEASE_KEY_FILE "${CMAKE_CURRENT_SOURCE_DIR}/packaging/release-key.pub" CACHE FILEPATH "The public key releases are signed with")
+if(NOT DEFINED STELLAR_IDE_COMMIT)
+    execute_process(COMMAND git rev-parse --short HEAD WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+        OUTPUT_VARIABLE STELLAR_IDE_COMMIT OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+endif()
+set(STELLAR_IDE_RELEASE_KEY "")
+if(EXISTS "${STELLAR_IDE_RELEASE_KEY_FILE}")
+    file(STRINGS "${STELLAR_IDE_RELEASE_KEY_FILE}" STELLAR_IDE_RELEASE_KEY LIMIT_COUNT 1)
+endif()
+configure_file(src/core/build_info.hpp.in "${CMAKE_CURRENT_BINARY_DIR}/generated/build_info.hpp" @ONLY)
+target_include_directories(stellar_ide_core PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(stellar_ide_core PUBLIC yaml-cpp)
 if(UNIX AND NOT APPLE)
     target_link_libraries(stellar_ide_core PUBLIC pthread)
@@ -133,7 +148,7 @@ if(APPLE)
     target_link_libraries(stellar_ide_ui PUBLIC "-framework AppKit" "-framework Carbon" "-framework CoreGraphics")
 endif()
 
-add_executable(stellar-ide src/ui/main.cpp src/ui/app.cpp src/ui/app_endurance.cpp src/ui/app_compare.cpp src/ui/app_encore.cpp src/ui/app_composer.cpp src/ui/app_chat_rail.cpp src/ui/app_reactions.cpp src/ui/app_fit.cpp src/ui/app_files.cpp src/ui/app_remote.cpp src/ui/app_captain.cpp src/ui/app_project.cpp src/ui/app_notes.cpp src/ui/app_universe.cpp src/ui/controls.cpp)
+add_executable(stellar-ide src/ui/main.cpp src/ui/app.cpp src/ui/app_endurance.cpp src/ui/app_compare.cpp src/ui/app_encore.cpp src/ui/app_composer.cpp src/ui/app_chat_rail.cpp src/ui/app_reactions.cpp src/ui/app_fit.cpp src/ui/app_files.cpp src/ui/app_remote.cpp src/ui/app_update.cpp src/ui/app_captain.cpp src/ui/app_project.cpp src/ui/app_notes.cpp src/ui/app_universe.cpp src/ui/controls.cpp)
 target_link_libraries(stellar-ide PRIVATE stellar_ide_ui)
 # Exported symbols let the watchdog's backtraces name the functions they pass through.
 set_target_properties(stellar-ide PROPERTIES ENABLE_EXPORTS ON)
@@ -214,6 +229,9 @@ target_compile_definitions(stellar-ide-core-tests PRIVATE STELLAR_IDE_UI_DIR="${
     add_executable(stellar-ide-remote-tests tests/remote_tests.cpp)
     target_link_libraries(stellar-ide-remote-tests PRIVATE stellar_ide_core)
     add_test(NAME stellar-ide-remote-tests COMMAND stellar-ide-remote-tests)
+    add_executable(stellar-ide-update-tests tests/update_tests.cpp)
+    target_link_libraries(stellar-ide-update-tests PRIVATE stellar_ide_core)
+    add_test(NAME stellar-ide-update-tests COMMAND stellar-ide-update-tests)
     add_executable(stellar-ide-ui-tests tests/ui_tests.cpp)
     target_link_libraries(stellar-ide-ui-tests PRIVATE stellar_ide_ui)
     add_test(NAME stellar-ide-ui-tests COMMAND stellar-ide-ui-tests)

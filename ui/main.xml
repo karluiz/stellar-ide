@@ -1086,6 +1086,27 @@
                                     </VBox>
                                 </Border>
 
+                                <!-- Updates (app_update.cpp): the version in use and the releases that follow it. -->
+                                <Border Class="section-header" Padding="16" BorderWidth="0" CornerRadius="14">
+                                    <VBox Spacing="16">
+                                        <Label Text="Updates" Class="title" TextSize="14"/>
+                                        <HBox Spacing="16">
+                                            <VBox Slot.Fill="1" Spacing="4">
+                                                <Label Name="update.version" Text="Stellar"/>
+                                                <Label Name="update.status" Class="muted" TextSize="12" Wrap="true"/>
+                                            </VBox>
+                                            <Button Name="update.check" Text="Check for updates" OnClicked="update.check" Tooltip="Ask the project's releases for a newer version now" Slot.VAlign="Center"/>
+                                        </HBox>
+                                        <HBox Spacing="16">
+                                            <VBox Slot.Fill="1" Spacing="4">
+                                                <Label Text="Update automatically"/>
+                                                <Label Text="A new release is downloaded and installed in the background, then waits for a restart." Class="muted" TextSize="12" Wrap="true"/>
+                                            </VBox>
+                                            <Checkbox Name="settings.updates" Style="Switch" Checked="true" OnChanged="settings.updates" Slot.VAlign="Center" AccessibleName="Update automatically"/>
+                                        </HBox>
+                                    </VBox>
+                                </Border>
+
                                 <Expander Name="settings.keyboard.expander" Title="Keyboard &amp; shortcuts" Expanded="false">
                                 <VBox Spacing="24" Slot.Padding="0,12,0,0">
                                 <Border Class="section-header" Padding="16" BorderWidth="0" CornerRadius="14">
@@ -2180,6 +2201,13 @@
                         <Label Name="zoom.editor.chip.label" Text="Editor 100%" TextSize="12" HitTestable="false" Slot.VAlign="Center"/>
                     </HBox>
                 </Button>
+                <!-- A release that is installed and waits for a restart (app_update.cpp). -->
+                <Button Name="update.chip" Style="Flat" OnClicked="update.open" Height="26" Visibility="Collapsed" Slot.HAlign="Right" Slot.VAlign="Center" Tooltip="A new version of Stellar is installed · open to restart into it" Appear="Fade">
+                    <HBox Spacing="8" Slot.VAlign="Center">
+                        <HBox Name="update.chip.dot" Slot.VAlign="Center"/>
+                        <Label Name="update.chip.label" Slot.VAlign="Center"/>
+                    </HBox>
+                </Button>
                 <!-- Remote: a paired server connected or reconnecting, or this computer's share (app_remote.cpp). -->
                 <Button Name="remote.chip" Style="Flat" OnClicked="remote.chip" Height="26" Visibility="Collapsed" Slot.HAlign="Right" Slot.VAlign="Center" Tooltip="Remote">
                     <HBox Spacing="8" Slot.VAlign="Center">
@@ -2397,6 +2425,25 @@
             <HBox Spacing="8" Slot.Padding="0,4,0,0">
                 <Button Name="captain.hail.yes" Text="Open" Style="Primary" OnClicked="captain.hail.yes" Tooltip="See what the Captain found"/>
                 <Button Name="captain.hail.no" Text="Keep for later" OnClicked="captain.hail.no" Tooltip="Keep it for later"/>
+            </HBox>
+        </VBox>
+    </Border>
+    <!-- The release waiting for a restart, above its chip in the status bar (app_update.cpp). -->
+    <Border Name="update.card" Class="activity" Width="400" Padding="16" BorderWidth="1" CornerRadius="16" Shadow="28,0,10"
+            Slot.HAlign="Right" Slot.VAlign="Bottom" Slot.Padding="12,12,16,46" Visibility="Collapsed" Appear="FlyUp" AccessibleName="Update ready">
+        <VBox Spacing="10">
+            <HBox Spacing="10">
+                <Label Text="Update" Class="muted" TextSize="12" Slot.Fill="1" Slot.VAlign="Center"/>
+                <Overlay Width="26" Height="26" Slot.VAlign="Center">
+                    <Button Text="" Style="Flat" Width="26" Height="26" OnClicked="update.later" Tooltip="Close · the update stays ready" AccessibleName="Close"/>
+                    <Image Source="icons/close.png" Width="12" Height="12" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                </Overlay>
+            </HBox>
+            <Label Name="update.card.title" TextSize="17" Wrap="true"/>
+            <Label Name="update.card.detail" Class="muted" Wrap="true"/>
+            <HBox Spacing="8" Slot.Padding="0,4,0,0">
+                <Button Name="update.restart" Text="Restart to update" Style="Primary" OnClicked="update.restart" Tooltip="Close Stellar and open the new version; tabs and drafts come back"/>
+                <Button Text="Later" OnClicked="update.later" Tooltip="Keep working: the new version opens the next time Stellar starts"/>
             </HBox>
         </VBox>
     </Border>
