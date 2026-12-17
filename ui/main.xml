@@ -515,6 +515,7 @@
                             <Overlay Name="code.web.stage" Slot.Fill="1" Slot.Padding="16,0,16,16" Visibility="Collapsed">
                                 <Border Name="code.web" Padding="0" BorderWidth="0" CornerRadius="14" Visibility="Collapsed" AccessibleName="HTML preview"/>
                                 <!-- The editor's own outline, over the page's edge so no gap shows between them. -->
+                                <Custom Name="code.web.mark" HitTestable="false" AccessibleHidden="true"/>
                                 <Custom Name="code.web.frame" HitTestable="false" AccessibleHidden="true"/>
                                 <!-- What should change at the spot pointed at (App::open_note_box). -->
                                 <Border Name="notes.box" Class="activity" Width="392" Padding="12" BorderWidth="1" CornerRadius="16" Shadow="32,0,12" Visibility="Collapsed" Appear="Fade" Slot.HAlign="Left" Slot.VAlign="Top" AccessibleName="Note">

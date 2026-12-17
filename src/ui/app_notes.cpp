@@ -1,6 +1,6 @@
 // Annotate: notes left on a page shown in the preview, sent to the agent as one run, and settled one
-// by one. The page draws what is pointed at and the pins (kNotesPage, in a layer of its own that
-// nothing in the page sees); the box to write in and the list beside the page are Stellar's. What a
+// by one. The page says what is pointed at and draws the pins (kNotesPage, in a layer of its own that
+// nothing in the page sees); the outline, the box to write in and the list beside the page are Stellar's. What a
 // note is, what the agent is told and how one note's change is taken back is in core/page_notes.cpp.
 #include "app.hpp"
 #include "controls.hpp"
@@ -99,49 +99,79 @@ const char* kNotesPage = R"js((() => {
     while (el && (el.ownerSVGElement || (el.namespaceURI || '').endsWith('svg') && el.tagName.toLowerCase() !== 'svg')) el = el.ownerSVGElement || el.parentElement;
     return el && el !== document.documentElement && el !== document.body && el !== host ? el : null;
   };
-  const frame = (r, strong, words) => {
-    const d = document.createElement('div');
-    d.style.cssText = `position:fixed;left:${r.left - 4}px;top:${r.top - 4}px;width:${r.width + 8}px;height:${r.height + 8}px;box-sizing:border-box;border-radius:8px;border:2px solid ${look.accent};` + (strong ? `box-shadow:0 0 0 4px ${look.accent}2e;` : '');
-    layer.append(d);
-    if (!words) return;
-    const t = document.createElement('div');
-    t.textContent = words;
-    t.style.cssText = `position:fixed;left:${Math.max(6, Math.min(r.left - 4, innerWidth - 260))}px;top:${r.top > 40 ? r.top - 34 : Math.min(innerHeight - 30, r.top + r.height + 8)}px;max-width:min(420px,90vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:${look.accent};color:${look.on};font:400 12px/24px Figtree,system-ui,sans-serif;border-radius:6px;padding:0 9px;letter-spacing:0`;
-    layer.append(t);
+  // What is pointed at is outlined by Stellar, over the page: drawn here it would show only once the
+  // whole page had been drawn, packed and sent again. It is told when it changes.
+  let told = '', named = null, called = '';
+  const mark = () => {
+    let r = null, strong = true, words = '';
+    if (on && press && press.rect) r = press.rect;
+    else if (on && picked) r = picked.rect ? picked.rect() : rectOf(picked.el);
+    else if (on && over && over.isConnected) {
+      if (named !== over) { named = over; called = name(over); }
+      r = rectOf(over); words = called;
+    }
+    const said = JSON.stringify({ kind: 'mark', rect: r ? [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 10) / 10) : [], name: words });
+    if (said !== told) { told = said; window.raven.postMessage('stellar-note:' + said); }
   };
-  const pins = [];
+  const ring = (r) => {
+    const d = document.createElement('div');
+    d.style.cssText = `position:fixed;left:${r.left - 4}px;top:${r.top - 4}px;width:${r.width + 8}px;height:${r.height + 8}px;box-sizing:border-box;border-radius:8px;border:2px solid ${look.accent}`;
+    layer.append(d);
+  };
+  // The pins are the page's, and made again only when one changed or moved.
+  const pins = [], missed = new Map();
+  let laid = '';
   const draw = () => {
     if (!on) return;
-    if (!host.isConnected) document.documentElement.append(host);
-    layer.textContent = '';
-    pins.length = 0;
-    if (press && press.rect) frame(press.rect, true);
-    else if (picked) frame(picked.rect ? picked.rect() : rectOf(picked.el), true);
-    else if (over && over.isConnected) frame(rectOf(over), true, name(over));
+    mark();
+    const made = [];
     for (const note of notes) {
       if (note.place && note.place !== location.hash) continue;
+      if (missed.get(note.id) > performance.now()) continue;
       const el = find(note);
+      // (looking for its words goes through the whole page: not more than every two seconds)
+      if (!el) { missed.set(note.id, performance.now() + 2000); continue; }
       if (!shown(el)) continue;
       const r = rectOf(el, note.area);
       if (r.width < 1 || r.height < 1) continue;
-      if (note.ring) frame(r, false);
-      const x = Math.max(4, Math.min(r.left + r.width - 4, innerWidth - 34)), y = Math.max(4, Math.min(r.top - 24, innerHeight - 34));
+      made.push({ id: note.id, sign: note.sign, colour: note.colour, ring: note.ring ? { left: r.left, top: r.top, width: r.width, height: r.height } : null,
+        x: Math.max(4, Math.min(r.left + r.width - 4, innerWidth - 34)), y: Math.max(4, Math.min(r.top - 24, innerHeight - 34)) });
+    }
+    const said = JSON.stringify([made, look]);
+    if (said === laid && host.isConnected) return;
+    laid = said;
+    if (!host.isConnected) document.documentElement.append(host);
+    layer.textContent = '';
+    pins.length = 0;
+    for (const pin of made) {
+      if (pin.ring) ring(pin.ring);
       const d = document.createElement('div');
-      d.textContent = note.sign;
-      d.style.cssText = `position:fixed;left:${x}px;top:${y}px;min-width:30px;height:30px;box-sizing:border-box;border-radius:15px 15px 15px 4px;border:2px solid #fff;background:${note.colour};color:${look.on};font:600 13px/26px Figtree,system-ui,sans-serif;text-align:center;box-shadow:0 3px 10px rgba(0,0,0,.28);letter-spacing:0`;
+      d.textContent = pin.sign;
+      d.style.cssText = `position:fixed;left:${pin.x}px;top:${pin.y}px;min-width:30px;height:30px;box-sizing:border-box;border-radius:15px 15px 15px 4px;border:2px solid #fff;background:${pin.colour};color:${look.on};font:600 13px/26px Figtree,system-ui,sans-serif;text-align:center;box-shadow:0 3px 10px rgba(0,0,0,.28);letter-spacing:0`;
       layer.append(d);
-      pins.push({ id: note.id, x, y });
+      pins.push({ id: pin.id, x: pin.x, y: pin.y });
     }
   };
   let due = 0;
   const soon = () => { if (!due) due = requestAnimationFrame(() => { due = 0; draw(); }); };
+  // How an element begins, as it is written: all of a slide is not turned into text for 300 letters of it.
+  const begins = (el, room) => {
+    const alone = el.cloneNode(false).outerHTML, close = '</' + el.tagName.toLowerCase() + '>';
+    if (!alone.toLowerCase().endsWith(close) || !el.firstChild) return alone.slice(0, room);
+    let out = alone.slice(0, -close.length);
+    for (let child = el.firstChild; child && out.length < room; child = child.nextSibling) {
+      if (child.nodeType === 3) out += child.data.slice(0, room).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      else if (child.nodeType === 1) out += begins(child, room - out.length);
+    }
+    return (out + close).slice(0, room);
+  };
   const pick = (el, area, words) => {
     const r = rectOf(el, area);
     picked = { el, rect: () => rectOf(el, area) };
     over = null;
     draw();
     const only = el.childNodes.length === 1 && el.firstChild.nodeType === 3 && !area;
-    tell({ kind: 'pick', name: name(el, words), selector: path(el), html: el.outerHTML.slice(0, 300), words: (words || textOf(el)).slice(0, 2000), raw: only ? el.firstChild.data.slice(0, 4000) : '', place: location.hash.slice(0, 200), area: area || [],
+    tell({ kind: 'pick', name: name(el, words), selector: path(el), html: begins(el, 300), words: (words || textOf(el)).slice(0, 2000), raw: only ? el.firstChild.data.slice(0, 4000) : '', place: location.hash.slice(0, 200), area: area || [],
       rect: [r.left, r.top, r.width, r.height], window: [innerWidth, innerHeight] });
   };
   const caret = (x, y) => {
@@ -178,7 +208,7 @@ const char* kNotesPage = R"js((() => {
         press.rect = b ? { left: b.left, top: b.top, width: b.width, height: b.height } : { left: Math.min(x, press.x), top: Math.min(y, press.y), width: Math.abs(x - press.x), height: Math.abs(y - press.y) };
         if (!b) press.range = null;
       } else if (!press && !picked) over = at(x, y);
-      soon();
+      mark();
     } else if (event.type === 'mouseup' && press) {
       const done = press;
       press = null;
@@ -206,7 +236,7 @@ const char* kNotesPage = R"js((() => {
     event.preventDefault();
     event.stopImmediatePropagation();
     if (event.type !== 'keydown') return;
-    if (picked) pick(up); else { over = up; draw(); }
+    if (picked) pick(up); else { over = up; mark(); }
   };
   for (const type of ['mousedown', 'mouseup', 'mousemove', 'click', 'dblclick', 'auxclick', 'contextmenu', 'pointerdown', 'pointerup', 'pointermove', 'touchstart', 'touchend', 'touchmove', 'dragstart', 'mouseover', 'mouseout', 'pointerover', 'pointerout'])
     window.addEventListener(type, mouse, { capture: true, passive: false });
@@ -219,11 +249,12 @@ const char* kNotesPage = R"js((() => {
       if (!host) { host = document.createElement('div'); host.style.cssText = 'all:initial;position:fixed;inset:0;z-index:2147483647;pointer-events:none'; root = host.attachShadow({ mode: 'closed' }); layer = document.createElement('div'); root.append(layer); }
       if (!on) { paused = document.getAnimations().filter((a) => a.playState === 'running' && a.effect && a.effect.getTiming().iterations === Infinity); paused.forEach((a) => a.pause()); }
       on = true;
+      told = laid = '';
       draw();
     },
-    off() { on = false; over = picked = press = null; paused.forEach((a) => { try { a.play(); } catch (error) {} }); paused = []; if (host) host.remove(); },
-    set(list) { notes = list; draw(); },
-    drop() { picked = null; draw(); },
+    off() { on = false; over = picked = press = named = null; told = laid = ''; paused.forEach((a) => { try { a.play(); } catch (error) {} }); paused = []; if (host) host.remove(); },
+    set(list) { notes = list; missed.clear(); draw(); },
+    drop() { picked = null; mark(); },
     go(note) {
       if (note.place && note.place !== location.hash) location.hash = note.place;
       setTimeout(() => { const el = find(note); if (el) { const r = el.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) el.scrollIntoView({ block: 'center' }); } draw(); }, 60);
@@ -244,6 +275,7 @@ void App::setup_notes() {
         Rwidget_get_color(static_cast<App*>(user)->id("code.editor"), R_COLOR_BORDER, &c[0], &c[1], &c[2], &c[3]);
         Rdraw_rect_outline(painter, 0.0f, 0.0f, width, height, 14.0f, 1.0f, c[0], c[1], c[2], c[3]);
     }, this);
+    Rcustom_set_paint_callback(id("code.web.mark"), [](Rid widget, RPainter* painter, float width, float height, void* user) { static_cast<App*>(user)->paint_note_mark(widget, painter, width, height); }, this);
     const auto editor = id("notes.text");
     Rtext_editor_set_line_numbers(editor, R_FALSE);
     Rwidget_set_event_callback(editor, [](Rid, const REvent* event, void* user) -> int {
@@ -306,6 +338,7 @@ void App::set_annotating(bool on) {
     if (on && (!Rwidget_is_valid(web_view_) || noted_page().empty())) return;
     if (on == annotating_) return;
     annotating_ = on;
+    clear_note_mark();
     notes_signature_.clear();
     notes_page_signature_.clear();
     if (on) {
@@ -337,7 +370,34 @@ void App::annotate_page() {
     Rweb_view_run_javascript(web_view_, kNotesPage, nullptr, nullptr);
     Rweb_view_run_javascript(web_view_, ("__stellarNotes.on(" + look.dump() + ")").c_str(), nullptr, nullptr);
     notes_page_signature_.clear();
+    clear_note_mark();
     if (Rwidget_get_visibility(id("notes.box")) == R_VISIBLE) close_note_box();   // what it pointed at is gone
+}
+
+// What is pointed at, over the page: there as soon as the page has said where it is.
+void App::paint_note_mark(Rid widget, RPainter* painter, float width, float height) {
+    if (!annotating_ || note_mark_[2] < 0.5f || note_mark_[3] < 0.5f) return;
+    float c[4], on[4];
+    Rwidget_get_color(widget, R_COLOR_ACCENT, &c[0], &c[1], &c[2], &c[3]);
+    Rwidget_get_color(widget, R_COLOR_ACCENT_TEXT, &on[0], &on[1], &on[2], &on[3]);
+    const float x = note_mark_[0] - 4.0f, y = note_mark_[1] - 4.0f, w = note_mark_[2] + 8.0f, h = note_mark_[3] + 8.0f;
+    Rdraw_push_clip_rect(painter, 0.0f, 0.0f, width, height);
+    Rdraw_rect_outline(painter, x - 4.0f, y - 4.0f, w + 8.0f, h + 8.0f, 12.0f, 4.0f, c[0], c[1], c[2], 0.18f);
+    Rdraw_rect_outline(painter, x, y, w, h, 8.0f, 2.0f, c[0], c[1], c[2], 1.0f);
+    if (!note_mark_name_.empty()) {
+        float tw = 0.0f, th = 0.0f;
+        Rfont_measure_text(R_INVALID_ID, 12.0f, note_mark_name_.c_str(), &tw, &th);
+        const float lx = std::round(std::clamp(x, 6.0f, std::max(6.0f, width - tw - 24.0f))), ly = std::round(y > 36.0f ? y - 30.0f : std::min(height - 30.0f, y + h + 6.0f));
+        Rdraw_rect(painter, lx, ly, tw + 18.0f, 24.0f, 6.0f, c[0], c[1], c[2], 1.0f);
+        Rdraw_text(painter, R_INVALID_ID, 12.0f, lx + 9.0f, std::round(ly + (24.0f - th) * 0.5f), note_mark_name_.c_str(), on[0], on[1], on[2], on[3]);
+    }
+    Rdraw_pop_clip_rect(painter);
+}
+
+void App::clear_note_mark() {
+    note_mark_ = {};
+    note_mark_name_.clear();
+    Rwidget_invalidate(id("code.web.mark"));
 }
 
 // What the page says of itself is only where the person pointed: nothing is done with it until they write.
@@ -347,6 +407,14 @@ void App::note_message(const std::string& said) {
     if (!data.is_object()) return;
     try {
         const auto kind = data.value("kind", "");
+        if (kind == "mark") {
+            const auto rect = data.value("rect", std::vector<float>{});
+            const float zoom = Rweb_view_get_zoom(web_view_);
+            note_mark_ = {};
+            if (rect.size() == 4) for (size_t i = 0; i < 4; ++i) note_mark_[i] = std::isfinite(rect[i]) ? std::clamp(rect[i] * zoom, -20000.0f, 20000.0f) : 0.0f;
+            note_mark_name_ = cut(data.value("name", ""), 120);
+            return Rwidget_invalidate(id("code.web.mark"));
+        }
         if (kind == "pin") {
             const int chosen = data.value("id", 0);
             if (auto* note = page_notes_.find(chosen); note && note->open()) open_note_box(chosen);
@@ -376,24 +444,17 @@ void App::note_message(const std::string& said) {
     open_note_box(0);
 }
 
-// The spot with a little around it, as it is on screen now.
+// The spot with a little around it, out of the picture of the page that is on screen: the window is not
+// drawn again for it, so the box opens at once.
 void App::take_note_picture() {
     note_pixels_.clear();
-    int width = 0, height = 0;
-    auto* pixels = Rwindow_capture(window_, &width, &height);
-    if (!pixels) return;
-    const float scale = Rwindow_get_scale(window_);
-    float x, y, w, h;
-    Rwidget_get_rect(web_view_, &x, &y, &w, &h);
     constexpr float kAround = 48.0f;
-    const auto pixel = [&](float value, int most) { return std::clamp(static_cast<int>(std::lround(value * scale)), 0, most); };
-    const int left = pixel(x + std::clamp(note_rect_[0] - kAround, 0.0f, w), width), top = pixel(y + std::clamp(note_rect_[1] - kAround, 0.0f, h), height);
-    const int right = pixel(x + std::clamp(note_rect_[0] + note_rect_[2] + kAround, 0.0f, w), width), bottom = pixel(y + std::clamp(note_rect_[1] + note_rect_[3] + kAround, 0.0f, h), height);
-    if (right - left > 8 && bottom - top > 8) {
-        note_pixels_size_ = {right - left, bottom - top};
-        note_pixels_.resize(static_cast<size_t>(right - left) * static_cast<size_t>(bottom - top) * 4);
-        for (int row = top; row < bottom; ++row)
-            std::copy_n(pixels + (static_cast<size_t>(row) * static_cast<size_t>(width) + static_cast<size_t>(left)) * 4, static_cast<size_t>(right - left) * 4, note_pixels_.data() + static_cast<size_t>(row - top) * static_cast<size_t>(right - left) * 4);
+    int width = 0, height = 0;
+    auto* pixels = Rweb_view_copy_picture(web_view_, note_rect_[0] - kAround, note_rect_[1] - kAround, note_rect_[2] + 2.0f * kAround, note_rect_[3] + 2.0f * kAround, &width, &height);
+    if (!pixels) return;
+    if (width > 8 && height > 8) {
+        note_pixels_size_ = {width, height};
+        note_pixels_.assign(pixels, pixels + static_cast<size_t>(width) * static_cast<size_t>(height) * 4);
     }
     Rpixels_free(pixels);
 }

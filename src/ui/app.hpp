@@ -428,6 +428,10 @@ private:
     std::string note_raw_;                     // its text as the page holds it, when it is nothing but text
     std::array<float, 4> note_rect_{};         // where it is in the preview
     std::vector<uint8_t> note_pixels_;
+    std::array<float, 4> note_mark_{};                // what is pointed at, in the stage; nothing when empty
+    std::string note_mark_name_;
+    void paint_note_mark(Rid widget, RPainter* painter, float width, float height);
+    void clear_note_mark();
     std::array<int, 2> note_pixels_size_{};
     int note_edit_ = 0;                        // the note in the box; 0: a new one
     size_t notes_seen_ = 0;
