@@ -76,9 +76,12 @@ WorkspaceScan scan_workspace(const fs::path& root) {
             if (error) {
                 result.partial = true;
                 error.clear();
-            } else if (size > max_file_size || total_size + size > max_snapshot_size ||
-                       result.files.size() >= max_snapshot_files) {
+            } else if (size > max_file_size) {
                 result.partial = true;
+            } else if (total_size + size > max_snapshot_size || result.files.size() >= max_snapshot_files) {
+                // Full: a large workspace is not walked to its end for files that cannot enter.
+                result.partial = true;
+                break;
             } else {
                 auto relative = fs::relative(entry.path(), root, error).generic_string();
                 if (error) {
