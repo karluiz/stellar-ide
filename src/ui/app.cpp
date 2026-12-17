@@ -565,7 +565,7 @@ bool App::create() {
         auto& app = *static_cast<App*>(user);
         if (index < 0 || index >= static_cast<int>(app.agent_rows_.size())) return R_INVALID_ID;
         const auto& agent = app.agents_[static_cast<std::size_t>(app.agent_rows_[static_cast<std::size_t>(index)])];
-        return app.agent_kind_icon(agent.orchestrator, agent.category);
+        return app.agent_sign(agent);
     }, 14.0f, 0.75f, this);
     // Scripted runs cannot type, so a screenshot of a filtered Skills list starts from this (see PRODUCT.md).
     if (const char* search = std::getenv("STELLAR_IDE_SKILL_SEARCH")) Rtext_input_set_text(id("catalog.skills.search"), search);
@@ -2314,7 +2314,7 @@ void App::open_lead_agent_menu(Rid sender) {
         for (const auto& agent : agents_) {
             if (agent.orchestrator != orchestrators) continue;
             add_row(agent.name, agent.orchestrator ? "Leads a team" : nullptr, agent.name == lead_agent_,
-                    agent_kind_icon(agent.orchestrator, agent.category));
+                    agent_sign(agent));
         }
     }
     Rwidget_add_child(rows, Rwidget_create(R_WIDGET_SEPARATOR));
@@ -2452,6 +2452,13 @@ void App::refresh_lists() {
 Rid App::agent_kind_icon(bool orchestrator, const std::string& category) {
     if (orchestrator) return icon_texture("team");
     return category.empty() ? R_INVALID_ID : icon_texture("kind-" + lowercase(category));
+}
+
+// The sign of one agent: the one it was given, or that of its kind; one that has neither is an astronaut.
+Rid App::agent_sign(const AgentDefinition& agent) {
+    if (!agent.icon.empty()) return icon_texture(agent.icon);
+    const auto kind = agent_kind_icon(agent.orchestrator, agent.category);
+    return Rtexture_is_valid(kind) ? kind : icon_texture("nav-agents");
 }
 
 Rid App::icon_texture(const std::string& name) {
@@ -4369,7 +4376,7 @@ Rid App::add_message_heading(Rid box, const std::string& role, const std::string
     if (role == "ORCHESTRATOR") {
         const auto name = agent.empty() ? std::string("orchestrator") : agent;
         const auto found = std::find_if(agents_.begin(), agents_.end(), [&](const auto& item) { return item.name == name; });
-        const auto sign = found == agents_.end() ? agent_kind_icon(true, "") : agent_kind_icon(found->orchestrator, found->category);
+        const auto sign = found == agents_.end() ? agent_kind_icon(true, "") : agent_sign(*found);
         if (Rtexture_is_valid(sign)) {
             const auto glyph = Rwidget_add_child(row, Rwidget_create(R_WIDGET_IMAGE));
             Rwidget_set_size(glyph, 14.0f, 14.0f);
@@ -6926,7 +6933,7 @@ void App::add_subagent(const ClaudeEvent& event) {
     subagent_nodes_[event.tool_id] = node;
     {
         const auto agent = std::find_if(agents_.begin(), agents_.end(), [&](const auto& item) { return item.name == event.name; });
-        crew_launch(event.tool_id, event.name, agent == agents_.end() ? icon_texture("delegate") : agent_kind_icon(agent->orchestrator, agent->category));
+        crew_launch(event.tool_id, event.name, agent == agents_.end() ? icon_texture("delegate") : agent_sign(*agent));
     }
 
     auto row = Rwidget_add_child(id("activity.rows"), Rwidget_create(R_WIDGET_HBOX));
@@ -6940,7 +6947,7 @@ void App::add_subagent(const ClaudeEvent& event) {
         Rwidget_set_accessible_hidden(glyph, R_TRUE);
         Rslot_set_valign(glyph, R_VALIGN_CENTER);
         const auto agent = std::find_if(agents_.begin(), agents_.end(), [&](const auto& item) { return item.name == event.name; });
-        const auto sign = agent == agents_.end() ? icon_texture("delegate") : agent_kind_icon(agent->orchestrator, agent->category);
+        const auto sign = agent == agents_.end() ? icon_texture("delegate") : agent_sign(*agent);
         if (Rtexture_is_valid(sign)) Rimage_set_texture(glyph, sign);
     }
     auto marker = Rwidget_add_child(row, Rwidget_create(R_WIDGET_BORDER));
@@ -9785,6 +9792,7 @@ void App::open_agent(int index) {
     if (loading_agent_ || index < 0 || index >= static_cast<int>(agents_.size())) return;
     if (current_agent_modified_ && !save_agent(true)) return;
     loading_agent_ = true;
+    agent_icons_open_ = false;
     current_agent_ = index;
     Rwidget_set_visibility(id("agent.empty"), R_COLLAPSED);
     const auto& agent = agents_[index];

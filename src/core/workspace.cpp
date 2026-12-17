@@ -198,6 +198,7 @@ std::vector<AgentCompletion> agent_completions(const std::string& content, int l
             {"disallowedTools: ", "everything except these"},
             {"orchestrator: true", "team lead · may delegate to the other agents"},
             {"category: ", "its kind · picks its sign in the lists"},
+            {"icon: ", "a sign of its own · or press the one on its card"},
         };
         std::vector<AgentCompletion> missing;
         for (const auto& key : keys) {
@@ -213,6 +214,11 @@ std::vector<AgentCompletion> agent_completions(const std::string& content, int l
     const auto key = trim(head.substr(0, colon));
     if (key == "orchestrator") {
         return {{"true", "team lead · may delegate to the other agents"}, {"false", "works alone"}};
+    }
+    if (key == "icon") {
+        std::vector<AgentCompletion> icons;
+        for (const auto& icon : agent_icons()) icons.push_back({icon.name, icon.words});
+        return icons;
     }
     if (key == "category") {
         return {{"Build", "makes and fixes things"}, {"Data", "schemas, queries, migrations"}, {"Design", "interfaces and APIs"},
@@ -233,6 +239,48 @@ std::vector<AgentCompletion> agent_completions(const std::string& content, int l
         return unused;
     }
     return {};
+}
+
+const std::vector<AgentIcon>& agent_icons() {
+    static const std::vector<AgentIcon> icons = {
+        {"nav-agents", "Astronaut"}, {"team", "Crew"}, {"compass", "Compass"}, {"launch", "Launch"},
+        {"worlds", "Worlds"}, {"nav-knowledge", "Planet"}, {"activity", "Pulsar"}, {"encore", "Station"},
+        {"kind-build", "Build"}, {"space-code", "Code"}, {"tool", "Tool"}, {"nav-canvas", "Design cube"},
+        {"kind-design", "Design"}, {"kind-data", "Data"}, {"space-sheet", "Spreadsheet"}, {"nav-worktrees", "Branches"},
+        {"kind-quality", "Quality"}, {"nav-review", "Telescope"}, {"kind-security", "Security"}, {"space-decision", "Decision"},
+        {"kind-research", "Research"}, {"space-papers", "Papers"}, {"space-look", "Watch"}, {"space-news", "News"},
+        {"kind-writing", "Writing"}, {"space-report", "Report"}, {"space-talk", "Talk"}, {"space-picture", "Pictures"},
+        {"kind-operations", "Operations"}, {"kind-workflow", "Workflow"}, {"nav-workflows", "Route"}, {"nav-remote", "Signal"},
+    };
+    return icons;
+}
+
+std::string with_agent_icon(const std::string& content, const std::string& icon) {
+    const auto ending = content.find("\r\n") != std::string::npos ? std::string("\r\n") : std::string("\n");
+    std::string out;
+    size_t at = 0, after = std::string::npos;   // after: where the line goes when there is none yet
+    bool placed = icon.empty();
+    for (int number = 0; at < content.size(); ++number) {
+        const auto end = content.find('\n', at);
+        const auto line = content.substr(at, end == std::string::npos ? std::string::npos : end - at + 1);
+        if (number == 0 && trim(line) != "---") return content;
+        if (number > 0 && trim(line) == "---") {
+            if (!placed) out.insert(after == std::string::npos ? out.size() : after, "icon: " + icon + ending);
+            return out + content.substr(at);
+        }
+        at += line.size();
+        if (line.rfind("icon:", 0) == 0) {
+            if (!placed) out += "icon: " + icon + ending;
+            placed = true;
+            continue;
+        }
+        const auto before = out.size();
+        out += line;
+        // (under its kind, or under what it is for)
+        if (line.rfind("category:", 0) == 0 || (line.rfind("description:", 0) == 0 && after == std::string::npos)) after = out.size();
+        else if (after == before && after != std::string::npos && !line.empty() && (line[0] == ' ' || line[0] == '\t')) after = out.size();   // (a value that goes on)
+    }
+    return content;   // its attributes never end: it is not ours to write in
 }
 
 std::string Workspace::resolve_agent(const std::vector<AgentDefinition>& agents, const std::string& name) {
@@ -258,6 +306,8 @@ std::vector<AgentDefinition> Workspace::agents() const {
         const auto role = lower(frontmatter_value(agent.content, "orchestrator"));
         agent.orchestrator = role.empty() ? agent.path.stem() == "orchestrator" : role == "true" || role == "yes";
         agent.category = frontmatter_value(agent.content, "category");
+        const auto icon = frontmatter_value(agent.content, "icon");
+        for (const auto& known : agent_icons()) if (icon == known.name) agent.icon = icon;
         result.push_back(std::move(agent));
     }
     std::sort(result.begin(), result.end(), [](const auto& a, const auto& b) { return a.name < b.name; });

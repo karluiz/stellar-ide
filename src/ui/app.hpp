@@ -585,7 +585,8 @@ private:
     void refresh_agents_header();
     int agent_save_state_ = -1;
     // The agent as a crew card (src/ui/agent_card.cpp) or as its Markdown source.
-    bool agent_card_ = true;
+    bool agent_card_ = true, agent_icons_open_ = false;   // the signs to choose from, under the card's head
+    Rid agent_sign_button_ = R_INVALID_ID;
     std::string agent_card_text_;  // the source the card was built from
     void set_agent_card(bool card);
     void refresh_agent_card(bool force = false);
@@ -871,6 +872,9 @@ private:
     Rid icon_texture(const std::string& name);
     // The sign of an agent's kind (ui/icons/kind-*.png, Team for a lead), or R_INVALID_ID: none.
     Rid agent_kind_icon(bool orchestrator, const std::string& category);
+    Rid agent_sign(const AgentDefinition& agent);
+    void pick_agent_icon(const std::string& icon);
+    void open_agent_icons(bool open);
     void archive_thread(const std::string& thread_id);
     void rename_thread(const std::string& thread_id, const std::string& title);
     void pump_threads();

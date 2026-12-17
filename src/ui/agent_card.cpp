@@ -2,6 +2,7 @@
 // skills and instructions. Built from the definition in the editor (unsaved text included), so the
 // file stays the one source of truth; a click on any part opens Source with the caret on its line.
 #include "app.hpp"
+#include "controls.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -105,6 +106,28 @@ void App::edit_agent_at(int line) {
     if (line >= 0) Rtext_editor_set_cursor(id("agent.editor"), line, 0);
 }
 
+// The signs open under the card's head, and close with a choice, Escape or the sign itself.
+void App::open_agent_icons(bool open) {
+    agent_icons_open_ = open;
+    refresh_agent_card(true);
+    if (Rwidget_is_valid(agent_sign_button_)) Rwidget_focus(agent_sign_button_);
+}
+
+// Written in the definition as `icon:`, like everything else of the agent; "" goes back to its kind's.
+void App::pick_agent_icon(const std::string& icon) {
+    if (current_agent_ < 0 || current_agent_ >= static_cast<int>(agents_.size())) return;
+    const std::string text = Rtext_editor_get_text(id("agent.editor"));
+    const auto made = with_agent_icon(text, icon);
+    agent_icons_open_ = false;
+    if (made != text) {
+        Rtext_editor_set_text(id("agent.editor"), made.c_str());
+        current_agent_modified_ = true;
+        if (save_agent(true)) set_status(icon.empty() ? "It wears the icon of its kind again" : "Its icon is saved in " + agents_[static_cast<size_t>(current_agent_)].path.filename().string());
+    }
+    refresh_agent_card(true);
+    if (Rwidget_is_valid(agent_sign_button_)) Rwidget_focus(agent_sign_button_);
+}
+
 void App::refresh_agent_card(bool force) {
     const bool open = current_agent_ >= 0 && current_agent_ < static_cast<int>(agents_.size());
     const std::string text = open ? Rtext_editor_get_text(id("agent.editor")) : "";
@@ -160,23 +183,62 @@ void App::refresh_agent_card(bool force) {
     // Who: the sign, the name in the display face, then what it does.
     const auto head = Rwidget_add_child(root, Rwidget_create(R_WIDGET_HBOX));
     Rpanel_set_spacing(head, 18);
-    const auto sign_box = Rwidget_add_child(head, Rwidget_create(R_WIDGET_BORDER));
-    Rwidget_set_size(sign_box, 64.0f, 64.0f);
-    Rborder_set_corner_radius(sign_box, 16, 16, 16, 16);
-    Rwidget_set_color_role(sign_box, R_COLOR_PANEL, R_COLOR_ACCENT, 0.12f);
-    Rborder_set_outline_role(sign_box, 1, R_COLOR_ACCENT, 0.35f);
-    Rslot_set_valign(sign_box, R_VALIGN_CENTER);
     const auto orchestrator = value("orchestrator") == "true";
     const auto category = value("category");
-    if (const auto sign = agent_kind_icon(orchestrator, category); Rtexture_is_valid(sign)) {
-        const auto glyph = Rwidget_add_child(sign_box, Rwidget_create(R_WIDGET_IMAGE));
-        Rwidget_set_size(glyph, 30.0f, 30.0f);
+    AgentDefinition shown;
+    shown.orchestrator = orchestrator;
+    shown.category = category;
+    for (const auto& known : agent_icons()) if (value("icon") == known.name) shown.icon = known.name;
+    // The sign is a button: pressed, it shows the others.
+    const auto glyph_on = [&](Rid parent, Rid texture, float size, bool accent) {
+        const auto glyph = Rwidget_add_child(parent, Rwidget_create(R_WIDGET_IMAGE));
+        Rwidget_set_size(glyph, size, size);
         Rslot_set_halign(glyph, R_HALIGN_CENTER);
         Rslot_set_valign(glyph, R_VALIGN_CENTER);
-        Rimage_set_texture(glyph, sign);
-        Rwidget_set_color_role(glyph, R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
+        Rwidget_set_hit_testable(glyph, R_FALSE);
+        if (Rtexture_is_valid(texture)) Rimage_set_texture(glyph, texture);
+        if (accent) Rwidget_set_color_role(glyph, R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
         Rimage_set_tint_text(glyph, R_TRUE);
-    }
+        return glyph;
+    };
+    const auto escape = [](Rid, const REvent* event, void* user) -> int {
+        auto& app = *static_cast<App*>(user);
+        if (event->type != R_EVENT_KEY_DOWN || event->key != R_KEY_ESCAPE || !app.agent_icons_open_) return R_FALSE;
+        app.encore_pending_.push_back([&app] { app.open_agent_icons(false); });
+        return R_TRUE;
+    };
+    const auto sign_frame = Rwidget_add_child(head, Rwidget_create(R_WIDGET_OVERLAY));
+    Rwidget_set_size(sign_frame, 68.0f, 68.0f);
+    Rslot_set_valign(sign_frame, R_VALIGN_CENTER);
+    const auto sign_box = Rwidget_add_child(sign_frame, Rwidget_create(R_WIDGET_BUTTON));
+    agent_sign_button_ = sign_box;
+    Rwidget_set_size(sign_box, 64.0f, 64.0f);
+    Rslot_set_halign(sign_box, R_HALIGN_LEFT);
+    Rslot_set_valign(sign_box, R_VALIGN_TOP);
+    Rwidget_set_metric(sign_box, R_METRIC_CORNER_RADIUS, 16.0f);
+    Rwidget_set_color_role(sign_box, R_COLOR_CONTROL, R_COLOR_ACCENT, 0.12f);
+    Rwidget_set_color_role(sign_box, R_COLOR_CONTROL_HOVERED, R_COLOR_ACCENT, 0.22f);
+    Rwidget_set_color_role(sign_box, R_COLOR_CONTROL_PRESSED, R_COLOR_ACCENT, 0.28f);
+    Rwidget_set_color_role(sign_box, R_COLOR_CONTROL_BORDER, R_COLOR_ACCENT, agent_icons_open_ ? 0.8f : 0.35f);
+    Rwidget_set_tooltip(sign_box, agent_icons_open_ ? "Close the icons (Esc)" : "Choose its icon");
+    Rwidget_set_accessible_name(sign_box, "Choose its icon");
+    Rwidget_set_event_callback(sign_box, escape, this);
+    Rbutton_set_clicked_callback(sign_box, [](Rid, void* user) {
+        auto& app = *static_cast<App*>(user);
+        app.encore_pending_.push_back([&app] { app.open_agent_icons(!app.agent_icons_open_); });
+    }, this);
+    glyph_on(sign_box, agent_sign(shown), 30.0f, true);
+    // A small pencil on its corner says it can be changed.
+    const auto badge = Rwidget_add_child(sign_frame, Rwidget_create(R_WIDGET_BORDER));
+    Rwidget_set_size(badge, 24.0f, 24.0f);
+    Rborder_set_padding(badge, 0, 0, 0, 0);
+    Rborder_set_corner_radius(badge, 12, 12, 12, 12);
+    Rwidget_set_color_role(badge, R_COLOR_PANEL, R_COLOR_ACCENT, 1.0f);
+    Rwidget_set_hit_testable(badge, R_FALSE);
+    Rwidget_set_accessible_hidden(badge, R_TRUE);
+    Rslot_set_halign(badge, R_HALIGN_RIGHT);
+    Rslot_set_valign(badge, R_VALIGN_BOTTOM);
+    Rwidget_set_color_role(glyph_on(badge, icon_texture("edit"), 12.0f, false), R_COLOR_TEXT, R_COLOR_ACCENT_TEXT, 1.0f);
     const auto who = Rwidget_add_child(head, Rwidget_create(R_WIDGET_VBOX));
     Rslot_set_fill(who, 1.0f);
     Rpanel_set_spacing(who, 6);
@@ -196,6 +258,49 @@ void App::refresh_agent_card(bool force) {
     Rlabel_set_text_size(facts_label, 13);
     jump_to(facts_label, line_of(category.empty() ? "name" : "category"), this);
     (void)agent;
+
+    if (agent_icons_open_) {
+        const auto tray = Rwidget_add_child(root, Rwidget_create(R_WIDGET_BORDER));
+        Rwidget_set_class(tray, "activity");
+        Rborder_set_padding(tray, 12, 12, 12, 8);
+        Rborder_set_corner_radius(tray, 14, 14, 14, 14);
+        Rborder_set_outline_role(tray, 1, R_COLOR_BORDER, 1.0f);
+        Rslot_set_padding(tray, 0, 16, 0, 0);
+        Rslot_set_halign(tray, R_HALIGN_LEFT);
+        Rwidget_set_accessible_name(tray, "Icons");
+        const auto rows = Rwidget_add_child(tray, Rwidget_create(R_WIDGET_VBOX));
+        Rpanel_set_spacing(rows, 8);
+        const auto grid = Rwidget_add_child(rows, Rwidget_create(R_WIDGET_UNIFORM_GRID));
+        Runiform_grid_set_columns(grid, 8);
+        Rpanel_set_spacing(grid, 4);
+        for (size_t i = 0; i < agent_icons().size(); ++i) {
+            const auto& one = agent_icons()[i];
+            const bool chosen = shown.icon == one.name;
+            const auto tile = Rwidget_add_child(grid, controls::button("", controls::Button::Flat));
+            controls::set_segment(tile, chosen);
+            Rwidget_set_size(tile, 44.0f, 44.0f);
+            Rwidget_set_metric(tile, R_METRIC_CORNER_RADIUS, 10.0f);
+            Rwidget_set_tooltip(tile, one.words);
+            Rwidget_set_accessible_name(tile, one.words);
+            Rwidget_set_user_handle(tile, reinterpret_cast<void*>(i));
+            Rwidget_set_event_callback(tile, escape, this);
+            Rbutton_set_clicked_callback(tile, [](Rid sender, void* user) {
+                auto& app = *static_cast<App*>(user);
+                const auto at = reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(sender));
+                app.encore_pending_.push_back([&app, at] { app.pick_agent_icon(agent_icons()[at].name); });
+            }, this);
+            glyph_on(tile, icon_texture(one.name), 22.0f, chosen);
+        }
+        if (!shown.icon.empty()) {
+            const auto back = Rwidget_add_child(rows, controls::button(category.empty() && !orchestrator ? "Back to the plain one" : "Back to the one of its kind", controls::Button::Flat));
+            Rslot_set_halign(back, R_HALIGN_LEFT);
+            Rwidget_set_event_callback(back, escape, this);
+            Rbutton_set_clicked_callback(back, [](Rid, void* user) {
+                auto& app = *static_cast<App*>(user);
+                app.encore_pending_.push_back([&app] { app.pick_agent_icon({}); });
+            }, this);
+        }
+    }
 
     // Tools.
     if (const auto* tools = definition.find("tools")) {

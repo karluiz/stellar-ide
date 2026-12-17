@@ -373,7 +373,7 @@ void App::rebuild_endurance_graph() {
             // ("orchestrator" names the lead, whatever the lead agent is called in this workspace)
             const auto resolved = Workspace::resolve_agent(agents_, step.agent);
             const auto agent = std::find_if(agents_.begin(), agents_.end(), [&](const auto& candidate) { return candidate.name == resolved; });
-            const auto sign = agent != agents_.end() ? agent_kind_icon(agent->orchestrator, agent->category)
+            const auto sign = agent != agents_.end() ? agent_sign(*agent)
                 : step.agent == "orchestrator" ? agent_kind_icon(true, "") : R_INVALID_ID;
             if (Rtexture_is_valid(sign)) Rnode_graph_set_node_icon(graph, node, sign);
         }

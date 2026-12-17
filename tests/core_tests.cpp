@@ -74,7 +74,7 @@ void workspace_tests() {
     {
         const std::string agent = "---\nname: scout\n\ntools: Read, \norchestrator: \n---\nLook around.\n\n";
         const auto keys = stellar::agent_completions(agent, 2, "");
-        expect(keys.size() == 3 && keys[0].text == "description: " && keys[1].text == "disallowedTools: " && keys[2].text == "category: ",
+        expect(keys.size() == 4 && keys[0].text == "description: " && keys[1].text == "disallowedTools: " && keys[2].text == "category: ",
             "missing attributes were not proposed");
         const auto kinds = stellar::agent_completions("---\nname: scout\ncategory: \n---\n", 2, "category: ");
         expect(!kinds.empty() && kinds.front().text == "Build", "agent categories were not proposed");
@@ -84,6 +84,17 @@ void workspace_tests() {
         expect(roles.size() == 2 && roles[0].text == "true", "orchestrator values were not proposed");
         expect(stellar::agent_completions(agent, 7, "").empty(), "attributes were proposed in the instructions");
         expect(stellar::agent_completions("No attributes\n\n", 1, "").empty(), "attributes were proposed without frontmatter");
+    }
+    {
+        const std::string plain = "---\nname: scout\ndescription: Looks\n---\nicon: not this line\n";
+        const auto with = stellar::with_agent_icon(plain, "compass");
+        expect(with == "---\nname: scout\ndescription: Looks\nicon: compass\n---\nicon: not this line\n", "the icon was not written");
+        expect(stellar::with_agent_icon(with, "team").find("icon: team\n---") != std::string::npos && stellar::with_agent_icon(with, "team").find("compass") == std::string::npos, "the icon was not replaced");
+        expect(stellar::with_agent_icon(with, "") == plain, "the icon was not taken out");
+        const std::string folded = "---\nname: scout\ndescription: >\n  Looks\n  around\ntools: Read\n---\nBody\n";
+        expect(stellar::with_agent_icon(folded, "compass") == "---\nname: scout\ndescription: >\n  Looks\n  around\nicon: compass\ntools: Read\n---\nBody\n", "a description of several lines was cut");
+        expect(stellar::with_agent_icon("No attributes\n", "compass") == "No attributes\n" && stellar::with_agent_icon("---\nname: a\n", "compass") == "---\nname: a\n", "a file that is no definition was changed");
+        for (const auto& icon : stellar::agent_icons()) expect(std::filesystem::exists(std::filesystem::path(STELLAR_IDE_UI_DIR) / "icons" / (std::string(icon.name) + ".png")), "an icon has no picture");
     }
     const auto agent = workspace.create_agent("Security Reviewer");
     expect(agent.name == "security-reviewer", "agent name was not normalized");

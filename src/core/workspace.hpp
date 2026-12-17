@@ -19,7 +19,16 @@ struct AgentDefinition {
     bool orchestrator = false;
     // `category:` in the frontmatter (Build, Quality, Writing…): picks the agent's sign, ui/icons/kind-*.
     std::string category;
+    // `icon:` in the frontmatter: one of agent_icons(), in place of the sign of its kind. "" when it names none.
+    std::string icon;
 };
+
+// The signs an agent can wear: the name written in its definition (a file of ui/icons), and what it shows.
+struct AgentIcon { const char *name, *words; };
+const std::vector<AgentIcon>& agent_icons();
+// The definition with that icon, its other lines as they were; "" takes the line out. A definition
+// without attributes is returned as it is.
+std::string with_agent_icon(const std::string& content, const std::string& icon);
 
 struct AgentCompletion {
     std::string text;
