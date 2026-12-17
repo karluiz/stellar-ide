@@ -803,6 +803,7 @@ private:
         int reveal = 0;          // frames the arriving place stays over the shown live chat
         bool revealed = false;
         int next_slot = -1, next_index = -1;   // a focus asked for during the move
+        std::chrono::steady_clock::time_point began{};   // a move that waits longer finishes anyway
     };
     EncoreSwitch encore_switch_;
     bool encore_layout_deferred_ = false;

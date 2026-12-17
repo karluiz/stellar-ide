@@ -338,6 +338,7 @@ void App::encore_focus(int slot, int index) {
     save_thread();
     encore_switch_ = {};
     encore_switch_.stage = 1;
+    encore_switch_.began = std::chrono::steady_clock::now();
     encore_switch_.from = current_thread_id_;
     encore_switch_.to = thread;
     encore_switch_.from_slot = from_slot;
@@ -349,11 +350,14 @@ void App::encore_focus(int slot, int index) {
 // Steps 2 and 3 of a focus move, once a frame while one is under way.
 void App::advance_encore_switch() {
     auto& move = encore_switch_;
+    // A step waits for a frame that may never come (its place went while it moved): past this, the
+    // move goes on without it rather than leave the chat half moved, deaf to clicks and to Ctrl+N.
+    const bool late = std::chrono::steady_clock::now() - move.began > std::chrono::milliseconds(1500);
     if (move.stage == 1) {
         const auto leaving = std::find_if(encore_previews_.begin(), encore_previews_.end(), [&](const auto& preview) {
             return preview.thread == move.from;
         });
-        if (leaving != encore_previews_.end() && leaving->settle > 0) return;
+        if (leaving != encore_previews_.end() && leaving->settle > 0 && Rwidget_is_valid(leaving->scroll) && !late) return;
         const auto remembered = encore_scroll_memory_.find(move.to);
         const float offset = remembered == encore_scroll_memory_.end() ? -1.0f : remembered->second;
         Rwidget_set_opacity(id("chat.frame"), 0.004f);  // not 0: a widget at 0 is not drawn, and its text comes back faint for a frame
@@ -368,6 +372,7 @@ void App::advance_encore_switch() {
             return;
         }
         move.stage = 2;
+        move.began = std::chrono::steady_clock::now();
         transcript_follow_frames_ = 0;
         encore_live_offset_ = offset;
         encore_live_frames_ = 8;
@@ -375,7 +380,12 @@ void App::advance_encore_switch() {
         return;
     }
     if (move.stage == 2) {
-        if (encore_live_frames_ > 0) return;
+        if (encore_live_frames_ > 0 && !late) return;
+        if (late) {
+            encore_live_frames_ = 0;
+            encore_live_offset_ = -1.0f;
+            Rwidget_set_opacity(id("transcript.scroll"), 1.0f);
+        }
         // The live chat appears in the same frame the place over it goes: they are drawn alike,
         // so the swap shows nothing.
         Rwidget_set_opacity(id("chat.frame"), 1.0f);

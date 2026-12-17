@@ -1466,7 +1466,13 @@ void App::show_chat_empty() {
         auto& app = *static_cast<App*>(user);
         const auto view = app.scene_view(widget);
         constexpr float kRadius = 29.0f;
-        const float x = 38.0f + kRadius, y = height * 0.5f;
+        // Its orbit reaches 38 left of the words; in a narrow place (Endurance) there is less room
+        // than that before the place's edge, so the world moves right just enough to be whole.
+        float px = 0.0f, py = 0.0f, pw = 0.0f, ph = 0.0f, tx = 0.0f, ty = 0.0f, tw = 0.0f, th = 0.0f;
+        Rwidget_get_rect(widget, &px, &py, &pw, &ph);
+        Rwidget_get_rect(app.id("transcript.scroll"), &tx, &ty, &tw, &th);
+        const float room = tw > 0.0f ? std::max(0.0f, tx + 6.0f - px) : 0.0f;
+        const float x = 38.0f + kRadius + std::min(room, 38.0f), y = height * 0.5f;
         static_cast<void>(width);
         paint_moon(widget, painter, x, y, kRadius, view, false);
         app.theme_gallery_.paint_planet_only(widget, painter, x, y, kRadius, view.still ? 0.0f : view.time);
