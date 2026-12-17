@@ -2,6 +2,7 @@
 
 #include "captain.hpp"
 #include "captain_mark.hpp"
+#include "local_pages.hpp"
 #include "new_project.hpp"
 #include "page_notes.hpp"
 #include "chatter.hpp"
@@ -76,6 +77,10 @@ std::string reaction_prompt();
 
 // "tomorrow at 09:00, in 14 h 20 min" (app_endurance.cpp)
 std::string launch_words(std::int64_t moment, std::int64_t now, const std::string& timezone);
+
+// Said to a page that is annotated, and what it points at, drawn over it (app_notes.cpp).
+const char* notes_page_script();
+void paint_page_mark(Rid widget, RPainter* painter, float width, float height, const std::array<float, 4>& mark, const std::string& name);
 
 class App {
 public:
@@ -1505,14 +1510,7 @@ private:
         std::filesystem::path folder_there;           // the folder to put in order
         bool placed = false;                          // the person chose where it goes
     } new_project_;
-    struct ProjectServer {
-        BackgroundCommand command;
-        std::string error;
-        std::chrono::steady_clock::time_point since{};
-        bool open = false;                            // the pane shows it
-    };
     ProjectStore project_store_;                      // of the workspace on screen
-    std::map<std::filesystem::path, std::unique_ptr<ProjectServer>> project_servers_;
     Rid project_web_ = R_INVALID_ID, project_button_ = R_INVALID_ID;
     std::string project_web_address_, project_signature_, project_doing_rest_;
     Rid project_doing_ = R_INVALID_ID;                // the line of the step under way
@@ -1523,6 +1521,80 @@ private:
     bool project_full_ = false, project_next_aside_ = false, project_changing_ = false;
     std::chrono::steady_clock::time_point project_hint_until_{}, project_quiet_since_{};
     void begin_project();
+    // The browser beside the chat (app_browse.cpp).
+    struct BrowsePlace {
+        bool open = false, project = false;                        // project: what the project's own command shows
+        std::string address;
+        std::vector<std::pair<std::string, std::string>> been;     // address and title, the newest first
+    };
+    struct Served {                                                // a command Stellar keeps up
+        std::filesystem::path root, folder;
+        std::string command, error;
+        int port = 0;                                              // 0 until it said where it answers
+        bool project = false, answered = false, stopped = false;   // stopped: by the person
+        std::chrono::steady_clock::time_point since{};
+        BackgroundCommand process;
+    };
+    struct LocalSeen {                                             // what is known of a port of this computer
+        bool asked = false, up = false, page = false;
+        int down = 0;                                              // looks in a row without an answer
+        std::int64_t until = 0;                                    // when it last answered
+        std::string title, command;
+        std::filesystem::path root, folder;
+        Rid picture = R_INVALID_ID;
+    };
+    struct LocalProbe { std::map<int, bool> up; std::map<int, PortLook> looks; std::vector<Listener> listeners; bool listed = false; };
+    struct LocalCard { int port = 0; std::string address, words; Rid card = R_INVALID_ID, sketch = R_INVALID_ID, picture = R_INVALID_ID, title = R_INVALID_ID, dot = R_INVALID_ID, state = R_INVALID_ID, button = R_INVALID_ID; };
+    std::map<std::filesystem::path, BrowsePlace> browse_places_;
+    std::vector<std::unique_ptr<Served>> served_;
+    std::map<int, LocalSeen> local_seen_;
+    std::vector<Listener> local_listeners_;
+    std::vector<LocalCard> local_cards_;
+    std::future<LocalProbe> browse_probe_;
+    std::chrono::steady_clock::time_point browse_probe_at_{}, browse_picture_at_{}, browse_hint_until_{};
+    Rid browse_web_ = R_INVALID_ID, browse_timer_ = R_INVALID_ID;
+    std::string browse_loaded_, browse_pop_signature_, browse_mark_name_, browse_note_name_, browse_note_path_;
+    std::vector<std::string> browse_problems_;
+    std::vector<std::function<void()>> browse_callbacks_;
+    std::array<float, 4> browse_fit_{}, browse_mark_{}, browse_note_at_{};
+    float browse_zoom_ = 1.0f;
+    int browse_width_ = 0;                                         // the room's, a tablet's, a phone's
+    bool browse_pop_ = false, browse_pop_aside_ = false, browse_wide_ = false, browse_full_ = false, browse_marking_ = false, browse_list_ = true, browse_working_ = false;
+    BrowsePlace& browse_place();
+    bool browse_open() const;
+    Served* served_on(int port);
+    void browse(const std::string& address);
+    void close_browse();
+    void drop_browse_web();
+    void make_browse_web();
+    void browse_event(int event);
+    void browse_problem(const std::string& said);
+    bool browse_input(const REvent* event);
+    void zoom_browse(float amount);
+    void fit_browse();
+    void refresh_browse();
+    void fill_browse_pop();
+    void browse_tick();
+    void want_browse_timer();
+    void keep_running();
+    void add_local_cards(Rid turn, size_t index, bool latest);
+    void refresh_local_cards();
+    void take_browse_picture();
+    void set_browse_wide(bool on);
+    void set_browse_full(bool on);
+    void set_browse_marking(bool on);
+    void mark_browse_page();
+    void clear_browse_mark();
+    void browse_note_message(const std::string& said);
+    void close_browse_note();
+    void add_browse_note();
+    void add_to_message(const std::string& words, bool go);
+    void send_browse_line();
+    void setup_browse();
+    bool browse_action(const std::string& name);
+    void browse_workspace_changed();
+    void pump_browse();
+    std::string notes_page_colours() const;
     struct CaptainRow { Rid row = R_INVALID_ID; std::function<void()> run; bool line = true; };   // line: a list row, not a button
     // Spaces that are no programs (app_space.cpp): the ideas, and what such a space ends in.
     Rid ideas_ = R_INVALID_ID, ideas_title_ = R_INVALID_ID, ideas_detail_ = R_INVALID_ID, ideas_dots_ = R_INVALID_ID;

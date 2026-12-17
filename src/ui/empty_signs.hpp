@@ -20,7 +20,7 @@ struct SceneView {
 // The scene above an empty state's words, drawn on a 360 x 190 stage in the theme's accent and muted
 // text colours: it acts out what will happen on that page (a module docking for Review, commits
 // coming home for isolated tasks). Kinds: files, runs, worktrees, mission, knowledge, notes, remote,
-// review, proposal, compare, alerts, orbit.
+// review, proposal, compare, alerts, lost, orbit.
 void paint_empty_sign(const char* kind, Rid widget, RPainter* painter, float width, float height, const SceneView& view);
 
 // A moon on its ring around the world of an empty chat: the far half before the world is drawn, the

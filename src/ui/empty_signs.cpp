@@ -822,13 +822,47 @@ void alerts_scene(const Stage& g, float time) {
     g.dot(lamp, 2.6f + 0.8f * arrived, mix(g.accent, {1, 1, 1, g.accent.a}, g.light ? 0.0f : 0.55f));
 }
 
+// ---- A page that does not answer: its moons still go round, and look for the world that was there.
+void lost_scene(const Stage& g, float time) {
+    const Point centre{180, 95};
+    g.orbit_line(centre, 128, 0.34f, -0.16f, 1.1f, fade(g.text, 0.42f), false);
+    g.orbit_line(centre, 82, 0.34f, -0.16f, 1.1f, fade(g.text, 0.34f), false);
+    // Where it was: an outline in pieces, turning slowly, that now and then is almost there again.
+    const float near = std::pow(0.5f + 0.5f * std::sin(time * 0.9f - 1.2f), 4.0f);
+    g.glow(centre, 58.0f, g.accent, 0.06f + 0.16f * near);
+    for (int i = 0; i < 18; ++i) {
+        const float a = kTau * i / 18.0f + time * 0.10f;
+        g.ring(centre, 33, 1.5f, fade(mix(g.text, g.accent, near), 0.45f + 0.35f * near), a, a + 0.19f);
+    }
+    for (int i = 0; i < 14; ++i) {
+        const float drift = std::fmod(time * 0.05f + hash(i + 7), 1.0f), a = hash(i) * kTau + time * 0.12f, r = 6.0f + 24.0f * drift;
+        g.dot({centre.x + r * std::cos(a), centre.y + r * std::sin(a)}, 0.7f + 0.6f * hash(i + 31), fade(g.text, 0.6f * std::sin(drift * kPi)));
+    }
+    struct Moon { float radius, speed, start, size; bool mine; };
+    static const Moon moons[] = {{128, 0.50f, 2.4f, 4.6f, true}, {82, -0.72f, 0.6f, 3.0f, false}};
+    for (const auto& m : moons) {
+        const auto place = [&](float ago) { return g.orbit(centre, m.radius, m.start + m.speed * (time - ago), 0.34f, -0.16f); };
+        const Ink c = m.mine ? g.accent : fade(g.text, 0.95f);
+        g.trail(place, 1.5f, 26, m.size * 0.6f, fade(c, 0.7f));
+        const auto p = place(0.0f);
+        g.glow(p, m.size * 4.0f, c, m.mine ? 0.7f : 0.2f);
+        g.dot(p, m.size * unit(1.0f - p.z * 0.0015f), c);
+        // It calls towards the middle, and nothing comes back.
+        if (!m.mine) continue;
+        const float call = turn(time, 2.6f), toward = std::atan2(centre.y - p.y, centre.x - p.x);
+        g.ring(p, 8 + 46 * call, 1.2f, fade(g.accent, 0.55f * std::sin(call * kPi)), toward - 0.34f, toward + 0.34f);
+    }
+    g.orbit_line(centre, 128, 0.34f, -0.16f, 1.2f, fade(g.text, 0.5f), true);
+    g.orbit_line(centre, 82, 0.34f, -0.16f, 1.2f, fade(g.text, 0.42f), true);
+}
+
 struct Scene { const char* kind; void (*paint)(const Stage&, float); float still; };
 // `still`: the moment that says it best, for those who asked for less motion.
 constexpr Scene kScenes[] = {
     {"review", review_scene, 8.6f}, {"mission", mission_scene, 4.3f}, {"worktrees", worktrees_scene, 7.5f},
     {"knowledge", knowledge_scene, 4.9f}, {"proposal", proposal_scene, 6.4f}, {"notes", notes_scene, 7.9f},
     {"compare", compare_scene, 1.3f}, {"remote", remote_scene, 4.4f}, {"files", files_scene, 0.6f},
-    {"runs", runs_scene, 4.6f}, {"alerts", alerts_scene, 2.45f}, {"orbit", orbit_scene, 2.0f},
+    {"runs", runs_scene, 4.6f}, {"alerts", alerts_scene, 2.45f}, {"lost", lost_scene, 1.6f}, {"orbit", orbit_scene, 2.0f},
 };
 
 Ink role(Rid widget, RColorRole which) {

@@ -166,7 +166,7 @@ const std::vector<ShortcutDefinition>& shortcut_definitions() {
         {"wiki.preview", "Ctrl+P"}, {"palette.commands", "Ctrl+Shift+P"}, {"palette.files", "Ctrl+Shift+O"},
         {"palette.search", "Ctrl+Shift+F"}, {"composer.focus", "Ctrl+L"}, {"recall.open", "Ctrl+R"}, {"run.setup.toggle", "Ctrl+Shift+E"}, {"knowledge.open_tab", "Ctrl+K"},
         {"memory.open", "Ctrl+M"}, {"theme.browser", "Ctrl+Shift+T"}, {"sidebar.left", "Ctrl+B"},
-        {"sidebar.right", "Ctrl+Shift+B"}, {"settings.toggle", "Ctrl+,"},
+        {"sidebar.right", "Ctrl+Shift+B"}, {"browse.open", "Ctrl+Shift+L"}, {"settings.toggle", "Ctrl+,"},
         {"workspace.open", "Ctrl+T"}, {"workspace.close", "Ctrl+Shift+W"},
         {"workspace.next", "Ctrl+Tab"}, {"workspace.previous", "Ctrl+Shift+Tab"},
         {"encore.toggle", "Ctrl+Alt+E"}, {"encore.rename", "F2"}, {"nav.remote", "Ctrl+Alt+R"},
@@ -431,6 +431,7 @@ const std::vector<PaletteCommand>& palette_commands() {
         {"New space", "A project, a talk, a question: say it to the Captain", "project.new", "compass", "Go to"},
         {"Clone a repository", "From GitHub, or any Git address", "project.clone", "clone", "Go to"},
         {"Run this project", "Start it and show its page beside the chat", "project.run", "run", "View"},
+        {"Open a page", "A browser beside the chat: what runs here, or any address", "browse.open", "page-screen", "View"},
         {"Choose your world", "Open the planet theme gallery", "theme.browser", "worlds", "View"},
         {"Settings", "Appearance, harness, zoom, and keyboard", "settings.toggle", "nav-settings", "View"},
         {"Show or fold navigation", "Toggle the left sidebar", "sidebar.left", "panels", "View"},
@@ -468,6 +469,7 @@ App::~App() {
     detached_runs_.clear();
     finalize_encore_runs({});
     for (auto& textures : image_strip_textures_) for (const auto texture : textures) if (Rtexture_is_valid(texture)) Rtexture_destroy(texture);
+    for (const auto& [port, seen] : local_seen_) if (Rtexture_is_valid(seen.picture)) Rtexture_destroy(seen.picture);
     for (const auto texture : transcript_textures_) if (Rtexture_is_valid(texture)) Rtexture_destroy(texture);
     if (Rtexture_is_valid(folder_icon_)) Rtexture_destroy(folder_icon_);
     if (Rtexture_is_valid(copy_icon_)) Rtexture_destroy(copy_icon_);
@@ -496,8 +498,10 @@ bool App::create() {
         "wiki.new", "wiki.open", "wiki.save", "proposal.open", "proposal.accept",
         "proposal.discard", "checkpoint.review", "checkpoint.history_changed", "checkpoint.open", "checkpoint.restore", "review.mode.split", "review.mode.unified", "review.previous", "review.next", "review.comment", "review.undo", "review.keep", "review.keep.all", "review.redo", "review.chat", "review.page.code", "review.page.knowledge", "review.part.changes", "review.part.checks",
         "code.annotate", "notes.add", "notes.now", "notes.cancel", "notes.retype",
-        "project.new", "project.clone", "project.enter", "project.chat", "project.run", "project.again", "project.close", "project.full", "project.browser", "project.make",
+        "project.new", "project.clone", "project.enter", "project.chat", "project.run", "project.close", "project.full", "project.browser", "project.make",
         "project.next.start", "project.next.change", "project.next.aside", "project.show", "project.annotate", "nav.more",
+        "browse.open", "browse.back", "browse.forward", "browse.reload", "browse.full", "browse.tablet", "browse.phone", "browse.note", "browse.wide", "browse.close",
+        "browse.keep", "browse.ask", "browse.fix", "browse.note.add", "browse.note.cancel", "browse.line.send",
         "verification.fix", "watch.open", "watch.close", "watch.live", "watch.play", "watch.review", "watch.continue", "watch.back",
         "review.note.cancel", "review.note.add", "review.comments.clear", "review.comments.send",
         "verification.open_diagnostic", "verification.rerun", "verification.watch",
@@ -622,6 +626,7 @@ bool App::create() {
     setup_captain();
     setup_project();
     setup_notes();
+    setup_browse();
     setup_universe();
     setup_watch();
     key_layout_tooltips(Rwindow_get_content(window_));
@@ -636,7 +641,7 @@ bool App::create() {
         return R_TRUE;
     }, this);
     // Each empty state's drawn sign; its name after "sign." says which (src/ui/empty_signs.cpp).
-    for (const char* kind : {"files", "runs", "worktrees", "mission", "knowledge", "notes", "remote", "review", "proposal", "compare", "alerts", "orbit"}) {
+    for (const char* kind : {"files", "runs", "worktrees", "mission", "knowledge", "notes", "remote", "review", "proposal", "compare", "alerts", "lost", "orbit"}) {
         const auto sign = id((std::string("sign.") + kind).c_str());
         if (!Rwidget_is_valid(sign)) continue;
         Rwidget_set_user_handle(sign, const_cast<char*>(kind));
@@ -5060,6 +5065,7 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
         }
     }
 
+    if (!inert) add_local_cards(turn, index, latest);
     add_proof(turn, close, index, latest, inert);
 
     // What the run changed: its commits and files, with their line counts, folded into one card.
@@ -7499,6 +7505,7 @@ void App::pump() {
     refresh_code_origins();
     pump_captain();
     pump_project();
+    pump_browse();
     pump_notes();
     pump_universe();
     fit_markdown_preview();
@@ -9217,6 +9224,7 @@ void App::open_workspace_path(const std::filesystem::path& path) {
         recall_store_ = RecallStore(workspace_.root());
         captain_workspace_changed();
         project_workspace_changed();
+        browse_workspace_changed();
         notes_workspace_changed();
         refresh_workspace();
         seed_recall();
@@ -11142,6 +11150,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     if (app.captain_action(sender, name)) return;
     if (app.project_action(name)) return;
     if (app.notes_action(name)) return;
+    if (app.browse_action(name)) return;
     if (name == "run.send" && app.active_view(app.id("center.tabs")) == 4) app.send_review_comments();   // Review's own Ctrl+Enter
     else if (name == "run.send") app.start_run();
     else if (name == "encore.toggle") app.toggle_encore();
@@ -11676,7 +11685,10 @@ void App::wiki_link(Rid label, const char* url, void* user) {
         return;
     }
     if (target.rfind("wiki:", 0) != 0) {
-        Ropen_url(url);
+        // From the chat, and an address of this computer from anywhere, it opens beside the chat.
+        const bool web = target.rfind("http://", 0) == 0 || target.rfind("https://", 0) == 0;
+        if (web && (app.active_view(app.id("center.tabs")) == 0 || local_port(target))) app.encore_pending_.push_back([&app, target] { app.browse(target); });
+        else Ropen_url(url);
         return;
     }
     const auto decoded = url_decode(target.substr(5));

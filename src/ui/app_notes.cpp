@@ -365,33 +365,42 @@ void App::set_annotating(bool on) {
 // The page is new (it was loaded, or read again): it is told again what it shows.
 void App::annotate_page() {
     if (!annotating_ || !Rwidget_is_valid(web_view_)) return;
-    const auto content = Rwindow_get_content(window_);
-    const nlohmann::json look{{"accent", hex(content, R_COLOR_ACCENT)}, {"on", hex(content, R_COLOR_ACCENT_TEXT)}};
     Rweb_view_run_javascript(web_view_, kNotesPage, nullptr, nullptr);
-    Rweb_view_run_javascript(web_view_, ("__stellarNotes.on(" + look.dump() + ")").c_str(), nullptr, nullptr);
+    Rweb_view_run_javascript(web_view_, ("__stellarNotes.on(" + notes_page_colours() + ")").c_str(), nullptr, nullptr);
     notes_page_signature_.clear();
     clear_note_mark();
     if (Rwidget_get_visibility(id("notes.box")) == R_VISIBLE) close_note_box();   // what it pointed at is gone
 }
 
 // What is pointed at, over the page: there as soon as the page has said where it is.
-void App::paint_note_mark(Rid widget, RPainter* painter, float width, float height) {
-    if (!annotating_ || note_mark_[2] < 0.5f || note_mark_[3] < 0.5f) return;
+void paint_page_mark(Rid widget, RPainter* painter, float width, float height, const std::array<float, 4>& mark, const std::string& name) {
+    if (mark[2] < 0.5f || mark[3] < 0.5f) return;
     float c[4], on[4];
     Rwidget_get_color(widget, R_COLOR_ACCENT, &c[0], &c[1], &c[2], &c[3]);
     Rwidget_get_color(widget, R_COLOR_ACCENT_TEXT, &on[0], &on[1], &on[2], &on[3]);
-    const float x = note_mark_[0] - 4.0f, y = note_mark_[1] - 4.0f, w = note_mark_[2] + 8.0f, h = note_mark_[3] + 8.0f;
+    const float x = mark[0] - 4.0f, y = mark[1] - 4.0f, w = mark[2] + 8.0f, h = mark[3] + 8.0f;
     Rdraw_push_clip_rect(painter, 0.0f, 0.0f, width, height);
     Rdraw_rect_outline(painter, x - 4.0f, y - 4.0f, w + 8.0f, h + 8.0f, 12.0f, 4.0f, c[0], c[1], c[2], 0.18f);
     Rdraw_rect_outline(painter, x, y, w, h, 8.0f, 2.0f, c[0], c[1], c[2], 1.0f);
-    if (!note_mark_name_.empty()) {
+    if (!name.empty()) {
         float tw = 0.0f, th = 0.0f;
-        Rfont_measure_text(R_INVALID_ID, 12.0f, note_mark_name_.c_str(), &tw, &th);
+        Rfont_measure_text(R_INVALID_ID, 12.0f, name.c_str(), &tw, &th);
         const float lx = std::round(std::clamp(x, 6.0f, std::max(6.0f, width - tw - 24.0f))), ly = std::round(y > 36.0f ? y - 30.0f : std::min(height - 30.0f, y + h + 6.0f));
         Rdraw_rect(painter, lx, ly, tw + 18.0f, 24.0f, 6.0f, c[0], c[1], c[2], 1.0f);
-        Rdraw_text(painter, R_INVALID_ID, 12.0f, lx + 9.0f, std::round(ly + (24.0f - th) * 0.5f), note_mark_name_.c_str(), on[0], on[1], on[2], on[3]);
+        Rdraw_text(painter, R_INVALID_ID, 12.0f, lx + 9.0f, std::round(ly + (24.0f - th) * 0.5f), name.c_str(), on[0], on[1], on[2], on[3]);
     }
     Rdraw_pop_clip_rect(painter);
+}
+
+void App::paint_note_mark(Rid widget, RPainter* painter, float width, float height) {
+    if (annotating_) paint_page_mark(widget, painter, width, height, note_mark_, note_mark_name_);
+}
+
+const char* notes_page_script() { return kNotesPage; }
+
+std::string App::notes_page_colours() const {
+    const auto content = Rwindow_get_content(window_);
+    return nlohmann::json{{"accent", hex(content, R_COLOR_ACCENT)}, {"on", hex(content, R_COLOR_ACCENT_TEXT)}}.dump();
 }
 
 void App::clear_note_mark() {

@@ -403,7 +403,6 @@
                                     <Border Name="project.pane.dot" Width="8" Height="8" Padding="0" BorderWidth="0" CornerRadius="4" AccessibleHidden="true" Slot.VAlign="Center"/>
                                     <Label Name="project.pane.title" Text="Starting" TextSize="14" Slot.VAlign="Center"/>
                                     <Label Name="project.pane.note" Class="muted" TextSize="13" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
-                                    <Button Name="project.again" Text="Start again" Height="28" OnClicked="project.again" Visibility="Collapsed" Slot.VAlign="Center"/>
                                     <Button Name="project.annotate" Text="Annotate" Height="28" OnClicked="project.annotate" Visibility="Collapsed" Tooltip="Point at what should change, and send it to the agent" Slot.VAlign="Center"/>
                                     <Button Name="project.browser" Text="Open in browser" Style="Flat" Height="28" OnClicked="project.browser" Tooltip="Open the page in your own browser" Slot.VAlign="Center"/>
                                     <Button Name="project.full" Text="Full screen" Style="Flat" Height="28" OnClicked="project.full" Tooltip="The page over the whole screen (F11) · Esc leaves" Slot.VAlign="Center"/>
@@ -416,6 +415,104 @@
                                     <ScrollBox Name="project.list.scroll" Visibility="Collapsed"><VBox Name="project.list" Slot.HAlign="Fill"/></ScrollBox>
                                     <Label Name="project.pane.message" Class="muted" TextSize="14" Wrap="true" TextAlign="Center" Slot.HAlign="Fill" Slot.VAlign="Center" Slot.Padding="32,0,32,0"/>
                                 </Overlay>
+                            </VBox>
+                        </Border>
+                        <!-- The browser beside the chat (src/ui/app_browse.cpp): one bar, and the page under it. -->
+                        <Border Name="browse.pane" Class="activity" Padding="8" BorderWidth="1" CornerRadius="16" Slot.Fill="1.6" Slot.Padding="0,12,12,12" MinWidth="420" Visibility="Collapsed" AccessibleName="Page beside the chat">
+                            <VBox Spacing="8">
+                                <HBox Spacing="2" Height="34">
+                                        <Overlay Width="32" Height="32" Slot.VAlign="Center">
+                                            <Button Name="browse.back" Text="" Width="32" Height="32" Style="Flat" OnClicked="browse.back" Tooltip="Back (Alt+Left)" AccessibleName="Back"/>
+                                            <Image Name="browse.back.icon" Source="icons/chevron-left.png" Width="15" Height="15" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                        </Overlay>
+                                        <Overlay Width="32" Height="32" Slot.VAlign="Center">
+                                            <Button Name="browse.forward" Text="" Width="32" Height="32" Style="Flat" OnClicked="browse.forward" Tooltip="Forward (Alt+Right)" AccessibleName="Forward"/>
+                                            <Image Name="browse.forward.icon" Source="icons/chevron-right.png" Width="15" Height="15" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                        </Overlay>
+                                        <Overlay Slot.Fill="1" Slot.VAlign="Center" Slot.Padding="4,0,6,0">
+                                            <TextInput Name="browse.address" Height="34" Placeholder="An address, a port, or a page of this project" Metric.CornerRadius="10" AccessibleName="Address"/>
+                                            <Border Name="browse.lamp" Width="8" Height="8" Padding="0" BorderWidth="0" CornerRadius="4" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Left" Slot.VAlign="Center" Slot.Padding="13,0,0,0"/>
+                                            <Overlay Width="30" Height="30" Slot.HAlign="Right" Slot.VAlign="Center" Slot.Padding="0,0,2,0">
+                                                <Button Name="browse.reload" Text="" Width="28" Height="28" Style="Flat" OnClicked="browse.reload" Tooltip="Load it again (F5)" AccessibleName="Load the page again" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                                <Image Source="icons/retry.png" Width="15" Height="15" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                            </Overlay>
+                                        </Overlay>
+                                        <Border Name="browse.widths" Class="segment" Padding="2" BorderWidth="1" CornerRadius="8" Slot.VAlign="Center" Slot.Padding="0,0,6,0" AccessibleName="Width of the page">
+                                            <HBox Spacing="0">
+                                                <Overlay Width="32" Height="26">
+                                                    <Button Name="browse.full" Text="" Width="32" Height="26" Style="Flat" OnClicked="browse.full" Tooltip="As wide as the room" AccessibleName="As wide as the room" Class="segment"/>
+                                                    <Image Source="icons/page-screen.png" Width="15" Height="15" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                                </Overlay>
+                                                <Overlay Width="32" Height="26">
+                                                    <Button Name="browse.tablet" Text="" Width="32" Height="26" Style="Flat" OnClicked="browse.tablet" Tooltip="As a tablet, 768 wide" AccessibleName="As a tablet, 768 wide" Class="segment"/>
+                                                    <Image Source="icons/page-tablet.png" Width="15" Height="15" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                                </Overlay>
+                                                <Overlay Width="32" Height="26">
+                                                    <Button Name="browse.phone" Text="" Width="32" Height="26" Style="Flat" OnClicked="browse.phone" Tooltip="As a phone, 390 wide" AccessibleName="As a phone, 390 wide" Class="segment"/>
+                                                    <Image Source="icons/page-phone.png" Width="15" Height="15" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                                </Overlay>
+                                            </HBox>
+                                        </Border>
+                                        <Overlay Width="32" Height="32" Slot.VAlign="Center">
+                                            <Button Name="browse.note" Text="" Width="32" Height="32" Style="Flat" OnClicked="browse.note" Tooltip="Point at something and write what should change" AccessibleName="Write a note on the page"/>
+                                            <Image Name="browse.note.icon" Source="icons/annotate.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                        </Overlay>
+                                        <Overlay Width="32" Height="32" Slot.VAlign="Center">
+                                            <Button Name="browse.wide" Text="" Width="32" Height="32" Style="Flat" OnClicked="browse.wide" Tooltip="Give it the whole room" AccessibleName="Give it the whole room"/>
+                                            <Image Name="browse.wide.icon" Source="icons/full-screen.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                        </Overlay>
+                                        <Overlay Width="32" Height="32" Slot.VAlign="Center">
+                                            <Button Name="browse.close" Text="" Width="32" Height="32" Style="Flat" OnClicked="browse.close" Tooltip="Close the page" AccessibleName="Close the page"/>
+                                            <Image Name="browse.close.icon" Source="icons/close.png" Width="13" Height="13" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                        </Overlay>
+                                </HBox>
+                                <Overlay Name="browse.stage" Slot.Fill="1">
+                                    <Border Name="browse.view" Class="workspace" Padding="0" BorderWidth="0" CornerRadius="10" AccessibleName="The page"/>
+                                    <Custom Name="browse.mark" HitTestable="false" AccessibleHidden="true"/>
+                                    <VBox Name="browse.lost" Spacing="12" Visibility="Collapsed" Slot.HAlign="Center" Slot.VAlign="Center" Slot.Padding="24,0,24,40" AccessibleName="Nothing to show">
+                                            <Custom Name="sign.lost" Class="empty-sign" Width="320" Height="169" Appear="Fade" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.Padding="0,0,0,8"/>
+                                            <Label Name="browse.lost.title" Class="title display" Text="" TextSize="24" Wrap="true" Hug="true" MaxWidth="440" TextAlign="Center" Slot.HAlign="Center"/>
+                                            <Label Name="browse.lost.words" Class="muted" Text="" TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="400" Slot.HAlign="Center"/>
+                                            <Border Name="browse.lost.box" Class="section-header" Padding="14,10" BorderWidth="0" CornerRadius="9" Slot.HAlign="Center" Slot.Padding="0,4,0,0" Visibility="Collapsed">
+                                                <Label Name="browse.lost.command" Font="monospace" TextSize="13" Wrap="true" Hug="true" MaxWidth="440" Selectable="true"/>
+                                            </Border>
+                                            <HBox Spacing="8" Slot.HAlign="Center" Slot.Padding="0,8,0,0">
+                                                <Button Name="browse.keep" Text="Keep it running" Style="Primary" OnClicked="browse.keep" Tooltip="Stellar runs that command, and keeps it up until you stop it or close the workspace"/>
+                                                <Button Name="browse.ask" Text="Ask what happened" OnClicked="browse.ask" Tooltip="Put the question in the chat"/>
+                                            </HBox>
+                                            <Label Name="browse.lost.foot" Class="muted" Text="" TextSize="13" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="400" Slot.HAlign="Center"/>
+                                    </VBox>
+                                    <Border Name="browse.note.box" Class="activity" Width="372" Padding="12" BorderWidth="1" CornerRadius="16" Shadow="32,0,12" Visibility="Collapsed" Appear="Fade" Slot.HAlign="Left" Slot.VAlign="Top" AccessibleName="Note">
+                                        <VBox Spacing="6">
+                                            <Label Name="browse.note.name" Class="muted" TextSize="12" Ellipsis="true" Slot.Padding="4,0,4,0"/>
+                                            <TextEditor Name="browse.note.text" Class="composer-input" Height="62" Wrap="true" AutoPairs="false" Metric.FontSize="15" Placeholder="What should change here?" AccessibleName="What should change here"/>
+                                            <HBox Spacing="4" Height="34">
+                                                <Spacer Slot.Fill="1"/>
+                                                <Button Name="browse.note.cancel" Text="Cancel" Style="Flat" OnClicked="browse.note.cancel" Tooltip="Close (Esc)" Slot.VAlign="Center"/>
+                                                <Button Name="browse.note.add" Text="Add to the message" Style="Primary" OnClicked="browse.note.add" Tooltip="It goes with your next message, with a picture of the spot (Enter)" Slot.VAlign="Center"/>
+                                            </HBox>
+                                        </VBox>
+                                    </Border>
+                                    <Border Name="browse.line" Class="activity" Padding="16,5,6,5" BorderWidth="1" CornerRadius="24" Shadow="32,0,12" MaxWidth="620" Visibility="Collapsed" Appear="Fade" Slot.HAlign="Center" Slot.VAlign="Bottom" Slot.Padding="24,0,24,20" AccessibleName="Say it to the agent">
+                                        <HBox Spacing="6">
+                                            <TextInput Name="browse.line.text" Class="captain-ask" Width="330" Height="34" Placeholder="Say what to change on this page" AccessibleName="Say what to change on this page" Slot.Fill="1" Slot.VAlign="Center"/>
+                                            <Button Name="browse.line.chat" Text="Show the chat" Style="Flat" OnClicked="browse.wide" Tooltip="Back beside the chat" Slot.VAlign="Center"/>
+                                            <Overlay Width="34" Height="34" Slot.VAlign="Center">
+                                                <Button Name="browse.line.send" Text="" Width="34" Height="34" Class="send-button" Style="Primary" OnClicked="browse.line.send" Tooltip="Send (Enter)" AccessibleName="Send"/>
+                                                <Image Source="icons/send.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                            </Overlay>
+                                        </HBox>
+                                    </Border>
+                                    <Border Name="browse.pop" Class="activity" Padding="6" BorderWidth="1" CornerRadius="14" Shadow="36,0,14" MaxWidth="560" Visibility="Collapsed" Appear="Fade" Slot.HAlign="Fill" Slot.VAlign="Top" Slot.Padding="70,0,24,0" AccessibleName="Pages">
+                                        <VBox Name="browse.pop.rows" Spacing="0" Slot.HAlign="Fill"/>
+                                    </Border>
+                                </Overlay>
+                                <HBox Name="browse.problem" Spacing="10" Height="34" Visibility="Collapsed" Slot.Padding="8,0,0,0">
+                                    <Border Width="8" Height="8" Padding="0" BorderWidth="0" CornerRadius="4" Name="browse.problem.dot" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                    <Label Name="browse.problem.text" TextSize="13" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                                    <Label Name="browse.problem.more" Class="muted" TextSize="13" Slot.VAlign="Center"/>
+                                    <Button Name="browse.fix" Text="Ask for a fix" OnClicked="browse.fix" Tooltip="Put what went wrong in the chat" Slot.VAlign="Center"/>
+                                </HBox>
                             </VBox>
                         </Border>
                         <!-- Watch (src/ui/app_watch.cpp): the code of a run beside its chat, live, then step by step. -->

@@ -928,30 +928,9 @@ void App::enter_project(bool page) {
 
 // ---- The running page beside the chat ------------------------------------------------------------
 
-void App::run_project() {
-    if (project_store_.run.empty()) return set_status("This project says no command that starts it");
-    auto& server = project_servers_[workspace_.root()];
-    if (!server) server = std::make_unique<ProjectServer>();
-    server->open = true;
-    if (!server->command.running()) {
-        std::string why;
-        server->error.clear();
-        server->since = std::chrono::steady_clock::now();
-        if (!server->command.start(workspace_.root(), project_store_.run, why)) server->error = why;
-    }
-    close_watch();
-    set_active_view(id("center.tabs"), 0);
-    keep_chat_end();
-    pump_project_pane();
-}
-
 void App::close_project_pane() {
     set_project_full(false);
     space_shown_ = false;
-    if (const auto server = project_servers_.find(workspace_.root()); server != project_servers_.end()) {
-        server->second->open = false;
-        server->second->command.stop();   // nobody looks at it: it does not go on working
-    }
     if (Rwidget_is_valid(project_web_)) Rwidget_destroy(project_web_);
     project_web_ = R_INVALID_ID;
     project_web_address_.clear();
@@ -986,50 +965,9 @@ void App::make_project_web() {
 
 void App::pump_project_pane() {
     const auto pane = id("project.pane");
-    const auto found = project_servers_.find(workspace_.root());
-    auto* server = found == project_servers_.end() ? nullptr : found->second.get();
-    const bool space = space_pane() && !encore_.on;
-    const bool on = space || (server && server->open && !encore_.on);
+    const bool on = space_pane() && !encore_.on && !browse_open();
     if ((Rwidget_get_visibility(pane) == R_VISIBLE) != on) Rwidget_set_visibility(pane, on ? R_VISIBLE : R_COLLAPSED);
-    if (!on) return;
-    if (space) return pump_space_pane();
-    if (Rwidget_get_visibility(id("project.annotate")) == R_VISIBLE) Rwidget_set_visibility(id("project.annotate"), R_COLLAPSED);
-    if (Rwidget_get_visibility(id("project.list.scroll")) == R_VISIBLE) Rwidget_set_visibility(id("project.list.scroll"), R_COLLAPSED);
-    for (const char* name : {"project.full", "project.browser"}) if (Rwidget_get_visibility(id(name)) != R_VISIBLE) Rwidget_set_visibility(id(name), R_VISIBLE);
-    const bool running = server->command.running();
-    const auto output = server->command.output();
-    const auto address = running ? local_address(output) : std::string();
-    const double waited = std::chrono::duration<double>(std::chrono::steady_clock::now() - server->since).count();
-    std::string title = "Running", note = address, message;
-    if (!running) {
-        title = "Stopped";
-        note = project_store_.run;
-        auto tail = trimmed(output);
-        if (tail.size() > 700) tail = "…" + tail.substr(tail.size() - 700);
-        while (tail.size() > 3 && (static_cast<unsigned char>(tail[3]) & 0xC0) == 0x80) tail.erase(3, 1);
-        message = !server->error.empty() ? server->error : project_store_.run + " ended." + (tail.empty() ? "" : "\n\n" + tail);
-    } else if (address.empty()) {
-        title = "Starting";
-        note = project_store_.run;
-        message = waited > 25.0 ? "It started, but has not said where it answers yet." : "Waiting for the page…";
-    }
-    set_label(id("project.pane.title"), title);
-    set_label(id("project.pane.note"), note);
-    Rwidget_set_color_role(id("project.pane.dot"), R_COLOR_PANEL, !running ? R_COLOR_DANGER : address.empty() ? R_COLOR_WARNING : R_COLOR_SUCCESS, 1.0f);
-    for (const char* name : {"project.full", "project.browser"}) if ((Rwidget_is_enabled(id(name)) != 0) != !address.empty()) Rwidget_set_enabled(id(name), !address.empty());
-    const auto again = id("project.again");
-    if ((Rwidget_get_visibility(again) == R_VISIBLE) == running) Rwidget_set_visibility(again, running ? R_COLLAPSED : R_VISIBLE);
-    if (!address.empty() && address != project_web_address_) {
-        make_project_web();
-        Rweb_view_load_url(project_web_, address.c_str());
-        project_web_address_ = address;
-    }
-    if (Rwidget_is_valid(project_web_) && *Rweb_view_get_error(project_web_)) message = std::string("The page cannot be shown here: ") + Rweb_view_get_error(project_web_) + "\n\nOpen it in your browser instead.";
-    const bool page = message.empty() && Rwidget_is_valid(project_web_);
-    if (Rwidget_is_valid(project_web_) && !project_full_ && (Rwidget_get_visibility(project_web_) == R_VISIBLE) != page) Rwidget_set_visibility(project_web_, page ? R_VISIBLE : R_COLLAPSED);
-    set_label(id("project.pane.message"), message);
-    const auto words = id("project.pane.message");
-    if ((Rwidget_get_visibility(words) == R_VISIBLE) == page) Rwidget_set_visibility(words, page ? R_COLLAPSED : R_VISIBLE);
+    if (on) pump_space_pane();
 }
 
 // Over the whole window, in the place an HTML preview uses.
@@ -1058,7 +996,7 @@ void App::refresh_project_next() {
         if (!store.next.empty()) store.next.erase(store.next.begin());
         save_project();
     } else if (project_changing_ && !busy && current_thread_id_ == store.thread && trimmed(Rtext_editor_get_text(id("composer"))).empty()) project_changing_ = false;
-    const bool pane = space_pane() || (project_servers_.count(workspace_.root()) && project_servers_[workspace_.root()]->open);
+    const bool pane = space_pane() || browse_open();
     const bool next = store.known() && store.entered && !store.next.empty() && !project_next_aside_ && !project_changing_;
     const bool on = next && !busy && !encore_.on && current_thread_id_ == store.thread;
     const auto row = id("project.next.row");
@@ -1102,7 +1040,6 @@ bool App::project_action(const std::string& name) {
     else if (name == "project.chat") enter_project(false);
     else if (space_action(name)) {}
     else if (name == "project.run") { if (project_store_.ends == "page") run_project(); else space_action("project.show"); }
-    else if (name == "project.again") run_project();
     else if (name == "project.close") close_project_pane();
     else if (name == "project.full") set_project_full(!project_full_);
     else if (name == "project.browser") { if (!project_web_address_.empty()) Ropen_url(project_web_address_.c_str()); }
@@ -1192,11 +1129,6 @@ void App::pump_project() {
     refresh_project_next();
     pump_project_pane();
     if (project_full_ && std::chrono::steady_clock::now() > project_hint_until_ && Rwidget_get_visibility(id("web.full.hint")) == R_VISIBLE) Rwidget_set_visibility(id("web.full.hint"), R_COLLAPSED);
-    // Servers of workspaces whose tab was closed end with it.
-    for (auto it = project_servers_.begin(); it != project_servers_.end();) {
-        if (it->first != workspace_.root() && session_.find(it->first) < 0) it = project_servers_.erase(it);
-        else ++it;
-    }
 }
 
 } // namespace stellar

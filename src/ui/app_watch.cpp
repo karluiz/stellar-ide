@@ -102,6 +102,7 @@ void App::open_watch(const std::string& checkpoint, bool live) {
     watch_path_.clear();
     watch_fresh_.clear();
     if (!watch_open()) {
+        if (browse_open()) close_browse();
         keep_chat_end();
         Rwidget_set_visibility(id("watch.pane"), R_VISIBLE);
         if (!Raccessibility_get_reduce_motion()) Rwidget_play_transition(id("watch.pane"), R_TRANSITION_SLIDE_LEFT, 0.0f);

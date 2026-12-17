@@ -336,7 +336,6 @@ void App::pump_space_pane() {
     const auto& store = project_store_;
     const bool file = store.ends == "file";
     for (const char* name : {"project.full", "project.browser", "project.annotate"}) show(id(name), file);
-    show(id("project.again"), false);
     show(id("project.list.scroll"), !file);
     Rwidget_set_accessible_name(id("project.pane"), file ? "What it makes" : store.ends == "moves" ? "What would move" : "What changed");
     Rwidget_set_tooltip(id("project.close"), "Close it");

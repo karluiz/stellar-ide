@@ -68,6 +68,7 @@ touching them are in `third-party/README.md`.
 | `nav-settings` | Settings | Sliders whose knobs are planets, one solid |
 | `annotate` | Annotate (HTML preview) | A pen whose line ends in a body |
 | `full-screen` | Full screen (HTML preview) | Two corners open around a planet |
+| `page-screen`, `page-tablet`, `page-phone` | Width of a page (the browser beside the chat) | The plain outline of each device, at its own proportions |
 | `open-out` | Open in browser | A window with its planet, and the way out of it |
 | `attach` | Attach the open file | A clip holding a body |
 | `space-talk` | An idea for a new space | A screen with a body on it |

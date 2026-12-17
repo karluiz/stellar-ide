@@ -81,6 +81,20 @@ for name, (file, _) in sorted(THEMES.items()):
         value = ratio(rgba(muted[-1]), grounds["Control"])
         if value < 4.5: failed += 1
         if value < 4.5 or "--all" in sys.argv: print(f"{file:28} {'keycap':14} {'':27} {value:5.2f}")
+    # Cards with words: the muted ones on each card's own colour. Tinted glass is painted with the
+    # accent, whatever its Panel says, so no card that holds words is made of it.
+    for card in ("activity", "proposal"):
+        own = {}
+        for document in root_of(name):
+            for s in document.findall("Style"):
+                if s.get("Class") == card and not s.get("Widget"): own.update(s.attrib)
+        if own.get("Material") == "TintedGlass":
+            failed += 1
+            print(f"{file:28} {card:14} is tinted glass: its words stand on the accent")
+        if muted and "Panel" in own:
+            value = ratio(rgba(muted[-1]), rgba(own["Panel"]))
+            if value < 4.5: failed += 1
+            if value < 4.5 or "--all" in sys.argv: print(f"{file:28} {card:14} {'muted words':27} {value:5.2f}")
     if "Accent" in roles and "AccentText" in roles:
         value = ratio(rgba(roles["AccentText"]), rgba(roles["Accent"]))
         if value < 4.5: failed += 1

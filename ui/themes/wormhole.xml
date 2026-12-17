@@ -51,5 +51,5 @@
     <Style Class="composer-docked" Panel="#00000000" CornerRadius="0"/>
     <Style Class="activity" Panel="#1E1E1E" Border="#333333" CornerRadius="14"/>
     <Style Class="statusbar" Panel="#111111" Border="#2B2B2B" CornerRadius="0"/>
-    <Style Class="proposal" Panel="#1F2733" Border="#3A4C66" CornerRadius="10"/>
+    <Style Class="proposal" Panel="#1D2430" Border="#3A4C66" CornerRadius="10"/>
 </Theme>

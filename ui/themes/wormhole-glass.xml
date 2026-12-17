@@ -20,7 +20,7 @@
     <!-- In an Endurance place the composer is docked at its foot: flat on the place, no card. -->
     <Style Class="composer-docked" Panel="#00000000" CornerRadius="0"/>
     <Style Class="activity" Material="FrostedGlass" Panel="#161616"/>
-    <Style Class="proposal" Material="TintedGlass" Panel="#1F2733"/>
+    <Style Class="proposal" Material="FrostedGlass" Panel="#1F2733" Border="#4C9AFF66"/>
     <Style Widget="TextEditor" Class="composer-input" Material="Solid" Focus="#00000000" RowHovered="#00000000"/>
     <Style Widget="Label" Class="section" Text="#C2C2C2"/>
     <Style Widget="Label" Class="muted" Text="#C2C2C2"/>
