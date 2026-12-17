@@ -74,7 +74,7 @@
             </Overlay>
             <Button Name="encore.toggle" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="encore.toggle" Tooltip="Show up to four chats side by side (Ctrl+Alt+E)" AccessibleName="Endurance" Slot.HAlign="Right">
                 <HBox Spacing="8" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center">
-                    <Image Source="icons/encore.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                    <Custom Name="encore.toggle.icon" Width="20" Height="20" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                     <Label Name="encore.toggle.label" Text="Endurance" HitTestable="false" Slot.VAlign="Center"/>
                 </HBox>
             </Button>

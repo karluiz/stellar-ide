@@ -621,6 +621,7 @@ bool App::create() {
     setup_light();
     setup_fold_buttons();
     setup_nav_icons();
+    setup_endurance_icon();
     setup_mark();
     setup_columns();
     setup_captain();

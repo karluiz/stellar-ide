@@ -360,6 +360,129 @@ void App::setup_nav_icons() {
     }
 }
 
+// Endurance's icon in the header: the ship. Off, its ring lies tilted, unlit. Turning it on is the
+// docking: a light flies in and docks at the hub, the ring spins up, opens to face you and stops with
+// a module at each corner, lit for each place that holds a chat. Turning it off lets the light go and
+// the ring coasts down onto its side. Every part goes from where it is, so a change of mind half way
+// turns into the other move; between changes nothing is drawn.
+void App::ShipTrack::go(float target, float after, float lasts) {
+    if (target == to) return;
+    from = value; to = target; at = 0.0f; delay = after; duration = lasts;
+}
+
+bool App::ShipTrack::step(float seconds, bool still) {
+    if (value == to) return false;
+    at += seconds;
+    const float share = still ? 1.0f : std::clamp((at - delay) / duration, 0.0f, 1.0f);
+    const float eased = share < 0.5f ? 4.0f * share * share * share : 1.0f - std::pow(-2.0f * share + 2.0f, 3.0f) * 0.5f;
+    value = share >= 1.0f ? to : from + (to - from) * eased;
+    return value != to;
+}
+
+void App::setup_endurance_icon() {
+    Rcustom_set_paint_callback(id("encore.toggle.icon"), [](Rid, RPainter* painter, float width, float, void* user) {
+        static_cast<App*>(user)->paint_endurance_icon(painter, width);
+    }, this);
+}
+
+void App::paint_endurance_icon(RPainter* painter, float width) {
+    auto& ship = ship_;
+    const auto row = id("encore.toggle");
+    const bool on = encore_.on, still = Raccessibility_get_reduce_motion() || !ship.drawn;
+    const auto* group = encore_.active_group();
+    const int places = on && group ? static_cast<int>(group->slots.size()) : 0;
+    const bool turned_now = on != ship.on;
+    if (turned_now) {
+        ship.on = on;
+        ship.hold = true;            // the pointer that pressed it asks for nothing more until it leaves
+        // Spin goes on the way it was going: to the corners when on, to rest when off.
+        const float turns = std::floor(ship.spin.value / 360.0f);
+        if (on) {
+            ship.dock.go(1.0f, 0.0f, 0.55f);
+            ship.spin.go((turns + 1.0f) * 360.0f + 45.0f, 0.15f, 1.25f);
+            ship.open.go(1.0f, 0.5f, 0.75f);
+        } else {
+            ship.dock.go(0.0f, 0.2f, 0.6f);
+            ship.spin.go((turns + 1.0f) * 360.0f, 0.0f, 1.2f);
+            ship.open.go(0.0f, 0.3f, 0.8f);
+        }
+    }
+    for (int i = 0; i < 4; ++i) {
+        const float lit = i < places ? 1.0f : 0.0f;
+        const float after = !turned_now ? 0.0f : on ? 0.75f + 0.13f * static_cast<float>(i) : 0.07f * static_cast<float>(3 - i);
+        ship.light[static_cast<size_t>(i)].go(lit, after, 0.28f);
+    }
+    // Opening the places takes a long frame: time here goes on by short steps, so none of the move is lost.
+    const auto now = std::chrono::steady_clock::now();
+    const float seconds = ship.moving ? std::clamp(std::chrono::duration<float>(now - ship.last).count(), 0.0f, 1.0f / 30.0f) : 0.0f;
+    ship.last = now;
+    ship.drawn = true;
+    const float before = ship.spin.value;
+    bool moving = ship.dock.step(seconds, still);
+    moving = ship.spin.step(seconds, still) || moving;
+    moving = ship.open.step(seconds, still) || moving;
+    for (auto& light : ship.light) moving = light.step(seconds, still) || moving;
+    ship.moving = moving;
+    if (!moving) ship.spin.value = ship.spin.from = ship.spin.to = ship.spin.to - 360.0f * std::floor(ship.spin.to / 360.0f);
+    const float speed = seconds > 0.0f && moving ? std::clamp((ship.spin.value - before) / seconds / 600.0f, 0.0f, 1.0f) : 0.0f;
+
+    const bool pointed = Rwidget_is_hovered(row);
+    if (!pointed) ship.hold = false;
+    const bool wanted = !ship.hold && (pointed || Rwidget_is_focus_visible(row));
+    const float t = std::clamp(Rdraw_spring(painter, &ship.hover, wanted ? 1.0f : 0.0f, R_MOTION_SMOOTH), 0.0f, 1.0f);
+    const float pose = Raccessibility_get_reduce_motion() ? 0.0f : t;
+
+    Pen pen{painter, width / 24.0f, {}, {}, {}};
+    Ink accent{};
+    Rwidget_get_color(row, R_COLOR_TEXT, &pen.ink.c[0], &pen.ink.c[1], &pen.ink.c[2], &pen.ink.c[3]);
+    Rwidget_get_color(row, R_COLOR_ACCENT, &accent.c[0], &accent.c[1], &accent.c[2], &accent.c[3]);
+    // Pointed at, it begins the move a press would make: the ring lifts and turns, or leans back.
+    const float open = ship.open.value + pose * (0.35f - 0.7f * ship.open.value);
+    const float spin = ship.spin.value + pose * 90.0f * (1.0f - ship.open.value);
+    const float wide = 8.6f - 0.4f * open, tall = 5.6f + 2.6f * open;
+    pen.pivot[0] = {12.0f, 12.0f};
+    pen.angle[0] = -20.0f * (1.0f - open);
+    const auto on_ring = [&](float degrees) {
+        const float a = degrees * kPi / 180.0f;
+        return Dot{12.0f + wide * std::cos(a), 12.0f + tall * std::sin(a)};
+    };
+    constexpr int kSteps = 40;
+    for (int i = 0; i < kSteps; ++i) pen.line(on_ring(360.0f * static_cast<float>(i) / kSteps), on_ring(360.0f * static_cast<float>(i + 1) / kSteps), pen.ink, 1.45f);
+    constexpr float kBase[] = {180.0f, 270.0f, 90.0f, 0.0f};   // at the corners: 1 2 over 3 4, as the places are
+    for (size_t i = 0; i < 4; ++i) {
+        const float angle = kBase[i] + spin, lit = ship.light[i].value;
+        const auto ink = mix(pen.ink, accent, std::max(lit, t * (1.0f - ship.open.value)));
+        if (speed > 0.02f) for (int k = 5; k > 0; --k) {       // what a module leaves behind at speed
+            auto trail = accent;
+            trail.c[3] *= speed * 0.75f * (1.0f - static_cast<float>(k) / 6.0f);
+            pen.line(on_ring(angle - 11.0f * static_cast<float>(k)), on_ring(angle - 11.0f * static_cast<float>(k - 1)), trail, 2.4f);
+        }
+        // The near side of a tilted ring is larger while it turns.
+        const float near = 1.0f + 0.22f * speed * (1.0f - open) * std::sin(angle * kPi / 180.0f);
+        pen.dot(on_ring(angle), (2.5f + 0.3f * lit) * near, ink);
+    }
+    // The light that docks: in from the upper right on a curve, and out the same way.
+    const float dock = ship.dock.value * (1.0f - 0.22f * pose * ship.open.value);
+    if (dock > 0.0f) {
+        auto sky = pen;
+        sky.angle[0] = 0.0f;
+        const auto way = [](float share) {
+            const float k = std::clamp(share, 0.0f, 1.0f), u = 1.0f - k;
+            return Dot{22.8f * u * u + 2.0f * 17.5f * u * k + 12.0f * k * k, 1.6f * u * u + 2.0f * 11.0f * u * k + 12.0f * k * k};
+        };
+        if (ship.dock.value < 1.0f) for (int k = 4; k > 0; --k) {
+            auto trail = accent;
+            trail.c[3] *= 0.6f * (1.0f - static_cast<float>(k) / 5.0f) * std::min(1.0f, dock * 5.0f);
+            const float back = (on ? -0.07f : 0.07f) * static_cast<float>(k);
+            sky.line(way(dock + back), way(dock + back * static_cast<float>(k - 1) / static_cast<float>(k)), trail, 1.8f);
+        }
+        auto light = accent;
+        light.c[3] *= std::min(1.0f, dock * 6.0f);
+        sky.dot(way(dock), 1.9f, light);
+    }
+    if (moving) Rwindow_request_redraw(window_);
+}
+
 // The mark: a star crossed by its orbit. Every half minute a light flies along the front of the orbit
 // and the star answers as it passes. Only in the window being used, never with reduced motion, and
 // nothing is drawn between two flybys.

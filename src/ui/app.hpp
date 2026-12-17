@@ -1806,6 +1806,22 @@ private:
     struct NavIcon { Rid row = R_INVALID_ID; int which = 0; RSpring spring{}; bool filled = false; };
     std::array<NavIcon, 15> nav_icons_;
     void setup_nav_icons();
+    // Endurance's icon in the header: a ship that docks and lights when it is turned on, and coasts
+    // down when it is turned off (nav_icons.cpp).
+    struct ShipTrack {
+        float value = 0.0f, from = 0.0f, to = 0.0f, at = 0.0f, delay = 0.0f, duration = 1.0f;
+        void go(float target, float after, float lasts);
+        bool step(float seconds, bool still);
+    };
+    struct EnduranceShip {
+        ShipTrack dock, spin, open;
+        std::array<ShipTrack, 4> light;
+        RSpring hover{};
+        std::chrono::steady_clock::time_point last{};
+        bool on = false, drawn = false, moving = false, hold = false;
+    } ship_;
+    void setup_endurance_icon();
+    void paint_endurance_icon(RPainter* painter, float width);
     // The mark in the header: still, and every half minute a flyby (nav_icons.cpp).
     Rid mark_layers_[3] = {R_INVALID_ID, R_INVALID_ID, R_INVALID_ID};
     std::chrono::steady_clock::time_point mark_flyby_at_{};

@@ -52,7 +52,7 @@ touching them are in `third-party/README.md`.
 |---|---|---|
 | `nav-chat` | Chat | A speech bubble drawn as an orbit, with a moon riding on it |
 | `new-chat` | New chat (header) | The same bubble, left open where a new star breaks through |
-| `encore` | Endurance (header) and Encore groups | Four modules on a station ring, one per place a chat can take |
+| `encore` | Endurance (header) and Encore groups | Four modules on a station ring, one per place a chat can take. The header draws it in code (`App::paint_endurance_icon`); this is its drawing at rest |
 | `activity` | Activity (header) | A pulsar: a dense core with two jets, crossed by the front of its ring |
 | `nav-canvas` | Tesseract UI | A hypercube seen face-on with a solid cube at its heart |
 | `nav-workflows` | Workflows | A gravity assist: a path from a start point swings around a body to the next step |

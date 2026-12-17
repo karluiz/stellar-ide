@@ -1334,6 +1334,7 @@ void App::encore_layout(bool rebuild) {
             Rborder_set_background(frame, 0, 0, 0, 0);
             Rborder_set_outline(frame, 0, 0, 0, 0, 0);
         }
+        Rwidget_invalidate(id("encore.toggle.icon"));
         Rlabel_set_text(id("encore.toggle.label"), "Endurance");
         Rwidget_set_accessible_name(id("encore.toggle"), "Endurance");
         set_keyed_tooltip(id("encore.toggle"), "Show up to four chats side by side (Ctrl+Alt+E)");
@@ -1390,6 +1391,7 @@ void App::encore_layout(bool rebuild) {
     encore_focus_state_ = build_encore_header(id("encore.header"), live_slot, true);
     style_encore_band(id("encore.header.band"), true);
     encore_header_dirty_ = false;
+    Rwidget_invalidate(id("encore.toggle.icon"));
     Rlabel_set_text(id("encore.toggle.label"), "Leave Endurance");
     Rwidget_set_accessible_name(id("encore.toggle"), "Leave Endurance");
     Rwidget_set_tooltip(id("encore.toggle"), "Back to one chat; every chat keeps its place (Ctrl+Alt+E)");
