@@ -1,0 +1,163 @@
+#pragma once
+
+#include "captain.hpp"
+#include "workspace.hpp"
+
+#include <atomic>
+#include <filesystem>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <utility>
+#include <vector>
+
+namespace stellar {
+
+// A new project with the Captain: one sentence becomes a draft the person settles by answering
+// what could not be guessed, then a folder, its crew and its first run. The draft carries what each
+// answer changes, so answering needs no second model call.
+
+// How another project of the person is built: what the Captain may take from it.
+struct ProjectNeighbour {
+    std::filesystem::path root;
+    std::string name;                    // "my-site"
+    std::string stack;                   // "Astro, TypeScript and MongoDB"; "" when nothing says it
+    std::vector<AgentDefinition> agents; // its own, without the ones every workspace has
+    std::string decisions;               // what was accepted there, a line each
+};
+// "Astro and MongoDB", from the files that name what a folder is built with; looks one level down
+// when the root itself holds none, as a workspace of repositories does.
+std::string project_stack(const std::filesystem::path& root);
+ProjectNeighbour project_neighbour(const std::filesystem::path& root);
+
+// What the person begins with besides the sentence.
+struct ProjectMaterial {
+    std::string title;                         // "The chat “Invoice totals”"
+    std::string text;                          // its words, or what a file holds
+    std::vector<std::filesystem::path> files;  // copied into the project's notes/
+    std::filesystem::path design;              // a Tesseract document that moves along
+};
+
+struct ProjectAgent {
+    std::string name;
+    std::string description;
+    std::string from;          // the neighbour it is copied from; "" when it is made here
+};
+struct ProjectDecision {
+    std::string text;
+    std::string reason;
+};
+struct ProjectTask {
+    std::string title;
+    std::string note;          // one line: what is true once it is done
+    std::string task;          // the instructions the agent gets
+};
+struct ProjectOption {
+    std::string label;
+    // What choosing it changes; what is empty stays as the draft has it.
+    std::string stack, stack_why, run;
+    std::vector<ProjectAgent> agents;                  // added to the crew
+    std::vector<ProjectDecision> decisions;
+    std::vector<std::pair<size_t, std::string>> parts; // the part at that place takes this name
+    std::vector<std::pair<size_t, ProjectTask>> tasks; // the task at that place becomes this one
+};
+struct ProjectQuestion {
+    std::string ask;
+    std::vector<ProjectOption> options;
+    size_t chosen = 0;         // the first is what the Captain would pick
+};
+struct ProjectPlan {
+    std::string headline;
+    std::string name;          // the folder's
+    std::string stack, stack_why;
+    std::string run;           // starts something to look at in a browser; "" when there is nothing to
+    std::vector<ProjectAgent> agents;
+    std::vector<ProjectDecision> decisions;
+    std::vector<std::string> parts;        // at most three: what the project is made of
+    std::vector<ProjectTask> tasks;        // two to five; the first two are one run
+    std::vector<ProjectQuestion> questions;
+};
+// The draft with the chosen answers applied. Its questions are gone.
+ProjectPlan project_settled(const ProjectPlan& draft);
+
+struct ProjectAsk {
+    std::string idea;
+    std::string change;                          // what to change in `draft`; "" for a first one
+    const ProjectPlan* draft = nullptr;
+    std::string like;                            // the neighbour to follow first
+    std::vector<ProjectNeighbour> neighbours;
+    std::vector<ProjectMaterial> materials;      // their files are in the folder the run works in
+    std::vector<std::string> taken;              // names of folders that exist there
+};
+std::string project_prompt(const ProjectAsk& ask);
+// Reads the draft out of an answer. False with `error` when it holds none that can be used.
+bool project_read(const std::string& answer, const std::vector<ProjectNeighbour>& neighbours, ProjectPlan& plan, std::string& error);
+
+// A folder name: lower case letters, digits, dots and dashes; "" when nothing of it can be used.
+std::string project_folder_name(const std::string& name);
+// `name`, or `name-2`, `name-3`… when the folder is taken.
+std::string project_free_name(const std::filesystem::path& parent, const std::string& name);
+// The folder the person's projects live in: the one most of `roots` share.
+std::filesystem::path project_home(const std::vector<std::filesystem::path>& roots);
+
+// Makes the folder with its Git repository, its plan, its crew, what was decided and the material. Refuses a
+// folder that already holds something. Publishes and commits nothing. Throws when it cannot.
+void project_make(const std::filesystem::path& root, const std::string& idea, const ProjectPlan& settled, const std::vector<ProjectNeighbour>& neighbours,
+                  const std::vector<ProjectMaterial>& materials);
+// The whole plan as the project keeps it, in notes/plan.md: every run is pointed at it.
+std::string project_plan_text(const std::string& idea, const ProjectPlan& settled, const std::vector<ProjectNeighbour>& neighbours, bool material);
+// What the first run is told (the first two tasks), and a later one (its own).
+std::string project_first_prompt(const std::string& idea, const ProjectPlan& settled);
+std::string project_next_prompt(const ProjectTask& task);
+
+// A project on its way, in its own .stellar/project.json.
+class ProjectStore {
+public:
+    ProjectStore() = default;
+    explicit ProjectStore(std::filesystem::path workspace);
+    void load();
+    void save() const;
+    bool known() const { return !name.empty(); }
+
+    std::string idea, name, stack, run, crew;
+    std::vector<std::string> parts;
+    std::vector<ProjectTask> first;     // the two of the first run
+    std::vector<ProjectTask> next;      // those still ahead; the first is offered
+    std::string thread;                 // the chat of the first run
+    std::string state;                  // "making", "ready" (its first page can be seen) or "failed"
+    bool entered = false;               // the person went in: the sky is not shown again
+
+private:
+    std::filesystem::path path_;
+};
+
+// A shell command that works while Stellar goes on: `git clone`, or the server of a project. Its
+// process group ends with it.
+class BackgroundCommand {
+public:
+    BackgroundCommand() = default;
+    ~BackgroundCommand();
+    BackgroundCommand(const BackgroundCommand&) = delete;
+    BackgroundCommand& operator=(const BackgroundCommand&) = delete;
+    bool start(const std::filesystem::path& directory, const std::string& command, std::string& error);
+    void stop();
+    bool running() const { return running_; }
+    int status() const { return status_; }      // of one that ended by itself
+    std::string output() const;                 // the last of what it wrote
+private:
+    std::thread reader_;
+    std::atomic<bool> running_{false};
+    std::atomic<int> status_{-1};
+    std::atomic<int> pid_{0};
+    mutable std::mutex mutex_;
+    std::string output_;
+};
+// The address on this computer a server says it answers at; "" while it says none.
+std::string local_address(const std::string& output);
+// What git can clone from what was typed ("owner/name", an address), and the folder it makes.
+// Empty when it is neither.
+std::pair<std::string, std::string> clone_source(const std::string& typed);
+std::string shell_quoted(const std::string& text);
+
+} // namespace stellar

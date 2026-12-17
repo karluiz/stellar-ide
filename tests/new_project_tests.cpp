@@ -1,0 +1,143 @@
+#include "new_project.hpp"
+
+#include <algorithm>
+#include <iostream>
+#include <stdexcept>
+#include <unistd.h>
+
+using namespace stellar;
+namespace fs = std::filesystem;
+namespace {
+
+void expect(bool condition, const char* message) { if (!condition) throw std::runtime_error(message); }
+
+const char* answer = R"(Here it is.
+```project
+{"headline": "One page with your week on it.", "name": "Habits!", "stack": "Astro", "stack_why": "Like my-site", "run": "npm run dev",
+ "agents": [{"name": "frontend", "description": "", "from": "my-site"}, {"name": "ghost", "description": "Writes", "from": "nowhere"}, {"name": "orchestrator", "description": "x"}],
+ "decisions": [{"text": "No accounts", "reason": "Only you"}], "parts": ["The week", "Logging", "Storage"],
+ "tasks": [{"title": "Set up", "note": "It runs", "task": "Create it"}, {"title": "The week", "note": "", "task": "Draw it"}, {"title": "Log", "note": "", "task": "Save"}],
+ "questions": [{"ask": "Where?", "options": [{"label": "Browser", "decisions": [{"text": "Kept in the browser", "reason": ""}]},
+   {"label": "MongoDB", "stack": "Astro and MongoDB", "stack_why": "As my-site", "agents": [{"name": "backend", "description": "Data"}], "parts": [{"n": 3, "name": "MongoDB"}, {"n": 9, "name": "no"}],
+    "tasks": [{"n": 3, "title": "Log to MongoDB", "note": "", "task": "Save there"}]}]}, {"ask": "One option only", "options": [{"label": "a"}]}]}
+```)";
+
+ProjectNeighbour site(const fs::path& root) {
+    ProjectNeighbour one;
+    one.root = root;
+    one.name = "my-site";
+    one.stack = "Astro and MongoDB";
+    one.agents = {{"frontend", "Builds pages", {}, "---\nname: frontend\ndescription: Builds pages\n---\nMine\n"}};
+    return one;
+}
+
+void read_tests() {
+    ProjectPlan plan;
+    std::string error;
+    expect(project_read(answer, {site("/x")}, plan, error) && error.empty(), "a good draft was not read");
+    expect(plan.name == "habits" && plan.tasks.size() == 3 && plan.questions.size() == 1, "the draft was misread");
+    expect(plan.agents.size() == 2 && plan.agents[0].from == "my-site" && plan.agents[0].description == "Builds pages" && plan.agents[1].from.empty(), "the crew was misread");
+    auto settled = project_settled(plan);
+    expect(settled.stack == "Astro" && settled.decisions.size() == 2 && settled.parts[2] == "Storage", "the first answer was not applied");
+    plan.questions[0].chosen = 1;
+    settled = project_settled(plan);
+    expect(settled.stack == "Astro and MongoDB" && settled.parts[2] == "MongoDB" && settled.tasks[2].title == "Log to MongoDB" && settled.agents.size() == 3 && settled.questions.empty(), "the answer did not change the plan");
+    for (const char* bad : {"", "no plan", "```project\n{broken\n```", "```project\n{\"name\": \"x\"}\n```", "```project", "{\"tasks\": [1, 2, {\"title\": 4}]}"}) expect(!project_read(bad, {}, plan, error) && !error.empty(), "a bad draft was accepted");
+    const auto prompt = project_prompt({.idea = "Log my habits", .change = "call it weeks", .draft = &plan, .like = "my-site", .neighbours = {site("/x")}, .materials = {{.title = "A chat", .text = "words"}}, .taken = {"raven"}});
+    for (const char* part : {"Log my habits", "call it weeks", "set up like this", "Astro and MongoDB", "raven", "A chat"}) expect(prompt.find(part) != std::string::npos, "the prompt left something out");
+}
+
+void name_tests(const fs::path& root) {
+    expect(project_folder_name("  Mi Página / ../etc ") == "mi-pgina-etc" || !project_folder_name("  Mi Página / ../etc ").empty(), "a name was lost");
+    for (const char* name : {"..", "/", "../../etc", ".hidden", "-rf"}) {
+        const auto folder = project_folder_name(name);
+        expect(folder.find('/') == std::string::npos && (folder.empty() || (folder[0] != '.' && folder[0] != '-')), "an unsafe folder name got through");
+    }
+    fs::create_directories(root / "habits");
+    expect(project_free_name(root, "habits") == "habits-2" && project_free_name(root, "other") == "other", "a taken name was not stepped over");
+    expect(project_home({"/a/x", "/b/y", "/b/z"}) == "/b", "the home of the projects is wrong");
+}
+
+void make_tests(const fs::path& root) {
+    ProjectPlan plan;
+    std::string error;
+    project_read(answer, {site("/x")}, plan, error);
+    write_file(root / "idea.md", "an idea");
+    const auto settled = project_settled(plan);
+    const std::vector<ProjectMaterial> materials{{.title = "Notes", .files = {root / "idea.md"}}};
+    const auto made = root / "made";
+    project_make(made, "Log my habits", settled, {site("/x")}, materials);
+    expect(fs::is_directory(made / ".git") && fs::is_regular_file(made / "notes" / "idea.md"), "the project is missing something");
+    Workspace workspace(made);
+    const auto agents = workspace.agents();
+    expect(std::any_of(agents.begin(), agents.end(), [](const auto& one) { return one.name == "frontend" && one.content.find("Mine") != std::string::npos; }), "an agent was not copied");
+    expect(std::any_of(agents.begin(), agents.end(), [](const auto& one) { return one.name == "ghost" && one.description == "Writes"; }), "an agent was not made");
+    const auto facts = workspace.knowledge().entities();
+    expect(std::count_if(facts.begin(), facts.end(), [](const auto& one) { return one.entity_type == "decision"; }) == 3, "the decisions were not kept");
+    bool refused = false;
+    try { project_make(made, "x", settled, {}, {}); } catch (const std::exception&) { refused = true; }
+    expect(refused && fs::is_directory(made / ".git"), "a folder in use was written over");
+    const auto written = read_file(made / "notes" / "plan.md");
+    for (const char* part : {"Log my habits", "Create it", "Draw it", "npm run dev", "No accounts", "began with", "Save"}) expect(written.find(part) != std::string::npos, "the plan is not written whole");
+    const auto prompt = project_first_prompt("Log my habits", settled);
+    for (const char* part : {"notes/plan.md", "Set up, then The week", "npm run dev", "for later"}) expect(prompt.find(part) != std::string::npos, "the first run is not told everything");
+    expect(project_next_prompt(settled.tasks[2]).find("Save") != std::string::npos, "the next run is not told its task");
+    ProjectStore store(made);
+    store.name = "habits";
+    store.next = {settled.tasks[2]};
+    store.state = "making";
+    store.save();
+    ProjectStore again(made);
+    again.load();
+    expect(again.known() && again.next.size() == 1 && again.next[0].task == "Save" && again.state == "making" && !again.entered, "the project did not come back");
+    write_file(made / ".stellar" / "project.json", "{oops");
+    again.load();
+    expect(!again.known(), "a damaged file was not left out");
+}
+
+void stack_tests(const fs::path& root) {
+    fs::create_directories(root / "many" / "web");
+    write_file(root / "many" / "web" / "package.json", R"({"dependencies":{"astro":"6","mongodb":"6"},"devDependencies":{"typescript":"5"}})");
+    expect(project_stack(root / "many") == "Astro, TypeScript and MongoDB", "the stack was misread");
+    write_file(root / "many" / "CMakeLists.txt", "project(x CXX)");
+    expect(project_stack(root / "many") == "C++ and CMake", "the root does not come first");
+    expect(project_stack(root / "nowhere").empty(), "a stack out of nothing");
+}
+
+void command_tests(const fs::path& root) {
+    BackgroundCommand command;
+    std::string error;
+    expect(command.start(root, "printf '  Local    \\033[36mhttp://localhost:4321/\\033[39m\\n'; sleep 30", error), "a command did not start");
+    for (int i = 0; i < 200 && local_address(command.output()).empty(); ++i) usleep(10000);
+    expect(local_address(command.output()) == "http://localhost:4321/" && command.running(), "the address was not found");
+    command.stop();
+    expect(!command.running(), "a stopped command still runs");
+    command.start(root, "exit 3", error);
+    for (int i = 0; i < 200 && command.running(); ++i) usleep(10000);
+    expect(command.status() == 3, "how it ended was lost");
+    expect(local_address("http://0.0.0.0:80") == "http://localhost:80/" && local_address("see https://example.com:443/").empty(), "a wrong address");
+    expect(clone_source("karl/site").first == "https://github.com/karl/site" && clone_source("karl/site").second == "site", "owner/name was not understood");
+    expect(clone_source("git clone git@github.com:a/b.git").second == "b" && clone_source("github.com/a/b/").first == "https://github.com/a/b", "an address was not understood");
+    for (const char* bad : {"", "--upload-pack=x", "word", "a b/c", "file:///etc"}) expect(clone_source(bad).first.empty(), "something that is no repository got through");
+}
+
+} // namespace
+
+int main() {
+    const auto root = fs::temp_directory_path() / ("stellar-new-project-" + std::to_string(getpid()));
+    fs::create_directories(root);
+    int result = 0;
+    try {
+        read_tests();
+        name_tests(root);
+        make_tests(root);
+        stack_tests(root);
+        command_tests(root);
+        std::cout << "All new project tests passed\n";
+    } catch (const std::exception& error) {
+        std::cerr << error.what() << '\n';
+        result = 1;
+    }
+    fs::remove_all(root);
+    return result;
+}

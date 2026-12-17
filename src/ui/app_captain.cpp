@@ -165,6 +165,7 @@ void App::setup_captain() {
     Rtext_input_set_committed_callback(field, [](Rid input, const char*, void* user) {
         auto& app = *static_cast<App*>(user);
         if (!app.captain_open()) return;
+        if (app.project_view() && app.captain_selected_ < 0) return app.encore_pending_.push_back([&app, text = std::string(Rtext_input_get_text(input))] { app.project_commit(text); });
         if (app.captain_selected_ >= 0 && app.captain_selected_ < static_cast<int>(app.captain_rows_.size())) {
             app.encore_pending_.push_back(app.captain_rows_[static_cast<size_t>(app.captain_selected_)].run);
         } else if (const std::string text = Rtext_input_get_text(input); app.captain_view_ == CaptainView::Find && !text.empty()) {
@@ -250,6 +251,7 @@ void App::refresh_captain_status() {
 }
 
 CaptainMood App::captain_mood() const {
+    if (new_project_.working && project_view()) return new_project_.turn.text.empty() ? CaptainMood::Think : CaptainMood::Answer;
     if (captain_process_ && captain_process_->running()) {
         return !captain_turns_.empty() && !captain_turns_.back().text.empty() ? CaptainMood::Answer : CaptainMood::Think;
     }
@@ -291,6 +293,10 @@ void App::close_captain() {
 
 bool App::captain_action(Rid sender, const std::string& name) {
     if (name == "run.send" && captain_open()) {
+        if (project_view()) {
+            if (captain_view_ == CaptainView::Plan) encore_pending_.push_back([this] { make_project(); });
+            return true;
+        }
         // Ctrl+Enter launches what is proposed; nothing is sent from the chat behind the panel.
         if (captain_view_ == CaptainView::Answer && captain_turn_ < captain_turns_.size()) {
             const auto count = captain_turns_[captain_turn_].reply.plan.orders.size();
@@ -445,6 +451,7 @@ void App::captain_changed() {
     captain_typed_ = std::chrono::steady_clock::now();
     Rwidget_set_visibility(id("captain.placeholder"), *Rtext_input_get_text(id("captain.ask")) ? R_COLLAPSED : R_VISIBLE);
     if (!captain_open()) return;
+    if (project_view()) { captain_selected_ = -1; return; }   // its field holds the sentence, not a search
     const std::string text = Rtext_input_get_text(id("captain.ask"));
     const bool blank = text.find_first_not_of(" \t") == std::string::npos;
     if (blank) {
@@ -532,7 +539,7 @@ void App::render_captain() {
     captain_dirty_ = false;
     if (!captain_open()) return;
     Rwidget_set_visibility(id("captain.placeholder"), *Rtext_input_get_text(id("captain.ask")) ? R_COLLAPSED : R_VISIBLE);
-    Rlabel_set_text(id("captain.placeholder"), captain_view_ == CaptainView::Answer ? "Ask a follow-up, or look for anything" : "Ask the Captain, or look for anything");
+    Rlabel_set_text(id("captain.placeholder"), project_view() ? project_placeholder().c_str() : captain_view_ == CaptainView::Answer ? "Ask a follow-up, or look for anything" : "Ask the Captain, or look for anything");
     const auto body = id("captain.body");
     Rwidget_clear_children(body);
     captain_callbacks_.clear();
@@ -544,13 +551,19 @@ void App::render_captain() {
     const auto content = Rwindow_get_content(window_);
     float x, y, width = 0.0f, height = 0.0f;
     Rwidget_get_rect(content, &x, &y, &width, &height);
-    Rwidget_set_size(id("captain.panel"), std::min(wide ? 1040.0f : 880.0f, std::max(560.0f, width - 40.0f)), -1.0f);
+    Rwidget_set_size(id("captain.panel"), std::min(captain_view_ == CaptainView::Plan ? 1120.0f : wide ? 1040.0f : 880.0f, std::max(560.0f, width - 40.0f)), -1.0f);
     switch (captain_view_) {
     case CaptainView::Brief: render_captain_brief(body); break;
     case CaptainView::Find: render_captain_find(body); break;
     case CaptainView::Answer: render_captain_answer(body); break;
     case CaptainView::Log: render_captain_log(body); break;
+    case CaptainView::Begin: render_project_begin(body); break;
+    case CaptainView::Drawing: render_project_drawing(body); break;
+    case CaptainView::Plan: render_project_plan(body); break;
+    case CaptainView::Clone: render_project_clone(body); break;
     }
+    render_project_edges();
+    Rtext_input_set_read_only(id("captain.ask"), captain_view_ == CaptainView::Drawing || (captain_view_ == CaptainView::Clone && new_project_.clone.running()));
     render_captain_foot();
     select_captain_row(std::min(captain_selected_, static_cast<int>(captain_rows_.size()) - 1));
 }
@@ -558,6 +571,8 @@ void App::render_captain() {
 void App::render_captain_foot() {
     const auto foot = id("captain.foot");
     Rwidget_clear_children(foot);
+    Rwidget_set_size(foot, -1.0f, captain_view_ == CaptainView::Plan ? 54.0f : 42.0f);
+    if (project_view()) return render_project_foot(foot);
     const auto key = [&](const char* keys, const char* does) {
         const auto pair = box(foot, false, 7.0f);
         Rslot_set_valign(pair, R_VALIGN_CENTER);
@@ -1975,7 +1990,7 @@ void App::pump_captain() {
     Rwidget_get_rect(Rwindow_get_content(window_), &x, &y, &width, &window_height);
     Rwidget_get_rect(id("captain.body"), &x, &y, &width, &height);
     if (height > 1.0f) {
-        const float target = std::clamp(height + 44.0f, 90.0f, std::max(160.0f, window_height - 84.0f - kHead - 36.0f));
+        const float target = std::clamp(height + 44.0f, 90.0f, std::max(160.0f, window_height - 84.0f - kHead - (captain_view_ == CaptainView::Plan ? 48.0f : 36.0f)));
         const float next = Raccessibility_get_reduce_motion() || std::abs(target - captain_height_) < 1.0f ? target : captain_height_ + (target - captain_height_) * 0.34f;
         if (std::abs(next - captain_height_) > 0.01f) {
             captain_height_ = next;

@@ -249,16 +249,112 @@ void App::file_tree_context(Rid tree, Rid item, float x, float y, void* user) {
     }
     // The selection goes back to the open file, so a click on the entry later opens it (Raven only
     // reports a selection that changes).
-    app.file_tree_building_ = true;
+    app.select_open_file();
+    app.open_file_menu(target, directory, root, x, y);
+}
+
+void App::select_open_file() {
+    const auto tree = id("workspace.files");
+    file_tree_building_ = true;
     Rtree_view_clear_selection(tree);
-    for (const auto& node : app.file_tree_nodes_) {
-        if (!node.directory && !app.current_code_path_.empty() && node.path == app.current_code_path_) {
+    for (const auto& node : file_tree_nodes_) {
+        if (!node.directory && !current_code_path_.empty() && node.path == current_code_path_) {
             Rtree_view_set_selected_item(tree, node.item);
             break;
         }
     }
-    app.file_tree_building_ = false;
-    app.open_file_menu(target, directory, root, x, y);
+    file_tree_building_ = false;
+}
+
+// ---- Dragging files onto a folder ----------------------------------------------------------------
+
+// Over a folder it goes there, over a file beside it, over the empty space to the workspace itself.
+int App::file_tree_drop(Rid tree, const RDropEvent* event, void* user) {
+    auto& app = *static_cast<App*>(user);
+    const bool ours = event->drag_type && std::strcmp(event->drag_type, "stellar/file") == 0;
+    if (event->phase == R_DROP_LEAVE) {
+        Rtree_view_set_drop_highlight(tree, R_INVALID_ID, R_FALSE);
+        app.file_drop_folder_.clear();
+        return R_FALSE;
+    }
+    if (event->drag_type && !ours) return R_FALSE;
+    const auto node_of = [&](Rid item) -> const FileTreeNode* {
+        if (!Rtree_item_is_valid(item)) return nullptr;
+        const auto index = static_cast<size_t>(reinterpret_cast<intptr_t>(Rtree_item_get_user_handle(item)));
+        return index > 0 && index <= app.file_tree_nodes_.size() ? &app.file_tree_nodes_[index - 1] : nullptr;
+    };
+    const auto* over = node_of(Rtree_view_get_item_at(tree, event->local_x, event->local_y));
+    const auto root = app.workspace_.root();
+    const auto into = !over ? root : over->directory ? over->path : over->path.parent_path();
+    std::vector<std::filesystem::path> sources;
+    if (ours) {
+        // What is dragged is the pressed entry, known in every phase; the drop says it by its handle.
+        if (const auto* held = node_of(Rtree_view_get_selected_item(tree))) sources.push_back(held->path);
+    } else if (event->phase == R_DROP_DROPPED) {
+        for (int i = 0; i < event->path_count; ++i) sources.emplace_back(event->paths[i]);
+    }
+    const bool possible = !ours || std::any_of(sources.begin(), sources.end(), [&](const auto& source) { return source.parent_path() != into && !inside(into, source); });
+    Rid shown = R_INVALID_ID;
+    if (possible && into != root) for (const auto& node : app.file_tree_nodes_) if (node.directory && node.path == into) shown = node.item;
+    const bool dropped = event->phase == R_DROP_DROPPED;
+    Rtree_view_set_drop_highlight(tree, dropped ? R_INVALID_ID : shown, !dropped && possible && into == root);
+    if (!dropped) Rdrop_set_highlight_rect(0.0f, 0.0f, 0.0f, 0.0f);   // the folder's own row says it, not the whole tree
+    const auto resting = !dropped && over && over->directory && !Rtree_item_is_expanded(over->item) ? over->path : std::filesystem::path();
+    if (resting != app.file_drop_folder_) {
+        app.file_drop_folder_ = resting;
+        app.file_drop_since_ = std::chrono::steady_clock::now();
+    }
+    if (dropped && possible && !sources.empty()) app.file_pending_ = [&app, sources, into, ours] { app.drop_files(sources, into, ours); };
+    return possible ? R_TRUE : R_FALSE;
+}
+
+void App::drop_files(const std::vector<std::filesystem::path>& sources, const std::filesystem::path& into, bool move) {
+    namespace fs = std::filesystem;
+    const auto root = workspace_.root();
+    std::vector<std::pair<fs::path, fs::path>> done;   // where each was, where it is
+    std::string refused;
+    for (const auto& source : sources) {
+        const auto name = source.filename().string();
+        try {
+            if (name.empty() || !fs::exists(source)) throw std::runtime_error(name + " is no longer there");
+            if (fs::is_directory(source) && inside(into, source)) throw std::runtime_error("A folder cannot go inside itself");
+            if (source.parent_path() == into) continue;
+            const auto destination = into / source.filename();
+            if (fs::exists(destination)) throw std::runtime_error(name + " already exists in " + (into == root ? std::string("the workspace") : fs::relative(into, root).generic_string()));
+            if (move) {
+                fs::rename(source, destination);
+                follow_moved_file(source, destination);
+                if (!file_clip_.empty() && inside(file_clip_, source)) file_clip_.clear();
+            } else {
+                fs::copy(source, destination, fs::copy_options::recursive);
+            }
+            done.emplace_back(source, destination);
+        } catch (const std::exception& error) {
+            refused = error.what();
+        }
+    }
+    if (done.empty()) {
+        select_open_file();
+        if (!refused.empty()) set_status(refused);
+        return;
+    }
+    files_changed(done.back().second);
+    select_open_file();
+    const auto where = into == root ? std::string("the workspace") : fs::relative(into, root).generic_string() + "/";
+    const auto what = done.size() == 1 ? done.front().second.filename().string() : std::to_string(done.size()) + " files";
+    set_status((move ? "Moved " : "Copied ") + what + " to " + where + (refused.empty() ? "" : " · " + refused));
+    if (move) offer_undo("Undo move", [this, done] {
+        for (auto one = done.rbegin(); one != done.rend(); ++one) {
+            std::error_code error;
+            if (fs::exists(one->first, error) || !fs::exists(one->second, error)) { set_status(one->first.filename().string() + " could not go back: its place is taken"); continue; }
+            fs::rename(one->second, one->first, error);
+            if (error) { set_status("It could not go back: " + error.message()); continue; }
+            follow_moved_file(one->second, one->first);
+        }
+        files_changed(done.front().first);
+        select_open_file();
+        set_status("Moved back");
+    });
 }
 
 void App::open_file_menu(const std::filesystem::path& target, bool directory, bool root, float x, float y) {
@@ -327,7 +423,12 @@ void App::open_file_menu(const std::filesystem::path& target, bool directory, bo
 int App::file_tree_key(Rid tree, const REvent* event, void* user) {
     list_focus_key(tree, event, user);
     auto& app = *static_cast<App*>(user);
-    if (event->type == R_EVENT_MOUSE_DOWN) app.file_tree_right_press_ = event->button == R_MOUSE_RIGHT;
+    if (event->type == R_EVENT_MOUSE_DOWN) {
+        app.file_tree_right_press_ = event->button == R_MOUSE_RIGHT;
+        app.file_tree_pressed_ = 0;
+    }
+    // Released where it was pressed, with no drag between: the click opens the entry.
+    if (event->type == R_EVENT_MOUSE_UP && event->button == R_MOUSE_LEFT && app.file_tree_pressed_) app.file_pending_ = [&app, index = std::exchange(app.file_tree_pressed_, 0)] { app.open_file_tree_node(index); };
     if (event->type != R_EVENT_KEY_DOWN) return R_FALSE;
     const auto mods = event->modifiers & (R_MOD_CTRL | R_MOD_ALT | R_MOD_SHIFT | R_MOD_SUPER);
     int action = -1;
@@ -355,6 +456,22 @@ int App::file_tree_key(Rid tree, const REvent* event, void* user) {
 
 // Runs outside the menu's and the tree's callbacks: the tree is rebuilt and dialogs wait here.
 void App::pump_file_actions() {
+    // A drag that rests on a closed folder opens it.
+    if (!file_drop_folder_.empty() && std::chrono::steady_clock::now() - file_drop_since_ > std::chrono::milliseconds(650)) {
+        for (size_t i = 0; i < file_tree_nodes_.size(); ++i) {
+            if (file_tree_nodes_[i].path != file_drop_folder_ || !Rtree_item_is_valid(file_tree_nodes_[i].item)) continue;
+            const auto item = file_tree_nodes_[i].item;
+            load_file_tree_folder(i);
+            Rtree_item_set_expanded(item, R_TRUE);
+            break;
+        }
+        file_drop_folder_.clear();
+    }
+    // A press that became a drag: once it ends, wherever that is, the open file is the chosen one again.
+    if (file_tree_pressed_ && !file_pending_ && !Rwindow_is_mouse_button_down(window_, R_MOUSE_LEFT) && !Rdrag_is_active(window_)) {
+        file_tree_pressed_ = 0;
+        select_open_file();
+    }
     if (!file_pending_) return;
     auto run = std::exchange(file_pending_, {});
     run();

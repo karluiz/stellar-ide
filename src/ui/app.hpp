@@ -2,6 +2,7 @@
 
 #include "captain.hpp"
 #include "captain_mark.hpp"
+#include "new_project.hpp"
 #include "chatter.hpp"
 #include "checkpoints.hpp"
 #include "place.hpp"
@@ -126,6 +127,11 @@ public:
     void refresh_files_tools();
     void file_action(int action, const std::filesystem::path& target, bool directory);
     void pump_file_actions();
+    // Files dragged in the tree move into a folder; those of the file manager are copied there.
+    static int file_tree_drop(Rid tree, const RDropEvent* event, void* user);
+    void drop_files(const std::vector<std::filesystem::path>& sources, const std::filesystem::path& into, bool move);
+    void open_file_tree_node(size_t index);
+    void select_open_file();
     void follow_moved_file(const std::filesystem::path& from, const std::filesystem::path& to);
     void files_changed(const std::filesystem::path& show);
     Rid file_type_icon(const std::filesystem::path& path, bool directory);
@@ -429,6 +435,9 @@ private:
     std::function<void()> file_pending_;
     std::filesystem::path file_clip_;           // cut or copied in the explorer, for Paste
     bool file_clip_cut_ = false;
+    size_t file_tree_pressed_ = 0;              // the entry under a left press, which opens on the release: a drag may follow
+    std::filesystem::path file_drop_folder_;    // the closed folder a drag rests on, and since when: it opens
+    std::chrono::steady_clock::time_point file_drop_since_{};
     bool file_tree_right_press_ = false;        // a right press, until its menu opens
     std::string palette_scope_;                 // Find in folder: content search limited to this folder
     std::set<std::filesystem::path> file_tree_expanded_;
@@ -1391,7 +1400,8 @@ private:
     bool universe_playing_ = false, universe_dragging_ = false, universe_narrow_ = false;
     float universe_time_ = 1.0f, universe_card_height_ = 200.0f;
     // The Captain (app_captain.cpp): the briefing, search, answers, orders and the log, in one panel.
-    enum class CaptainView { Brief, Find, Answer, Log };
+    // Begin, Drawing, Plan and Clone belong to a new project (app_project.cpp).
+    enum class CaptainView { Brief, Find, Answer, Log, Begin, Drawing, Plan, Clone };
     struct CaptainTurn {
         std::string question;
         std::string text;                      // what the model wrote so far
@@ -1409,6 +1419,72 @@ private:
         std::function<void()> accept, refuse;
         bool failed = false;
     };
+    // A new project with the Captain (app_project.cpp). One is drafted at a time, whatever workspace is on screen.
+    struct NewProject {
+        std::string idea, like, change, address, error;
+        bool chat = false, design = false;            // what it begins with, of this workspace
+        std::vector<std::filesystem::path> files, more;   // `more`: projects to look at besides the open ones
+        std::filesystem::path parent, folder;         // where it goes; where the draft is drawn
+        std::vector<ProjectNeighbour> neighbours;
+        std::future<std::vector<ProjectNeighbour>> reading;
+        std::unique_ptr<HostedRun> process;
+        CaptainTurn turn;
+        bool wanted = false, working = false, drafted = false;   // wanted: starts once the neighbours are read
+        std::chrono::steady_clock::time_point since{};
+        ProjectPlan draft, shown;                     // as it came; with the answers given
+        BackgroundCommand clone;
+        std::filesystem::path clone_to;
+        bool cloning = false, clone_stopped = false;
+        Rid doing = R_INVALID_ID, sky = R_INVALID_ID, place = R_INVALID_ID;
+    } new_project_;
+    struct ProjectServer {
+        BackgroundCommand command;
+        std::string error;
+        std::chrono::steady_clock::time_point since{};
+        bool open = false;                            // the pane shows it
+    };
+    ProjectStore project_store_;                      // of the workspace on screen
+    std::map<std::filesystem::path, std::unique_ptr<ProjectServer>> project_servers_;
+    Rid project_web_ = R_INVALID_ID, project_button_ = R_INVALID_ID;
+    std::string project_web_address_, project_signature_;
+    bool project_full_ = false, project_next_aside_ = false, project_changing_ = false;
+    std::chrono::steady_clock::time_point project_hint_until_{}, project_quiet_since_{};
+    void begin_project();
+    void begin_clone();
+    bool project_view() const;                        // the Captain's panel shows one of its views
+    void project_go(CaptainView view);
+    std::string project_placeholder() const;
+    void project_commit(const std::string& text);
+    void read_project_neighbours();
+    void render_project_begin(Rid body);
+    void render_project_drawing(Rid body);
+    void render_project_plan(Rid body);
+    void render_project_clone(Rid body);
+    void render_project_edges();
+    void render_project_foot(Rid foot);
+    void show_project_place();
+    void draw_project(const std::string& change);
+    void start_project_draft();
+    void stop_project_draft();
+    std::vector<ProjectMaterial> project_materials() const;
+    void clone_project();
+    void make_project();
+    void save_project();
+    void share_profile(const std::filesystem::path& root);
+    void setup_project();
+    void project_workspace_changed();
+    void show_project_page();
+    void refresh_project_page();
+    int project_progress();
+    void enter_project(bool page);
+    void run_project();
+    void close_project_pane();
+    void pump_project_pane();
+    void set_project_full(bool on);
+    void refresh_project_next();
+    void start_project_task(bool change_first);
+    bool project_action(const std::string& name);
+    void pump_project();
     void setup_captain();
     void open_captain();
     void close_captain();

@@ -425,6 +425,9 @@ const std::vector<PaletteCommand>& palette_commands() {
         {"Knowledge", "Browse accepted entities, relations, and run memories", "knowledge.open_tab", "nav-knowledge", "Go to"},
         {"Activity", "Inspect live agent work and run details", "activity.open", "activity", "View"},
         {"Alerts", "Open notification history", "alerts.view", "activity-dim", "View"},
+        {"New project", "Tell the Captain what you want to build", "project.new", "compass", "Go to"},
+        {"Clone a repository", "From GitHub, or any Git address", "project.clone", "clone", "Go to"},
+        {"Run this project", "Start it and show its page beside the chat", "project.run", "run", "View"},
         {"Choose your world", "Open the planet theme gallery", "theme.browser", "worlds", "View"},
         {"Settings", "Appearance, harness, zoom, and keyboard", "settings.toggle", "nav-settings", "View"},
         {"Show or fold navigation", "Toggle the left sidebar", "sidebar.left", "panels", "View"},
@@ -487,6 +490,8 @@ bool App::create() {
         "run.send", "composer.submit", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.gather", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.new.outside", "code.origin.chat", "code.origin.change", "code.attach", "code.browser", "code.full", "code.fold.menu", "code.selection.mention", "code.selection.explain", "code.selection.fix", "code.selection.find", "code.selection.copy", "selection.copy", "selection.quote", "selection.new", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
         "wiki.new", "wiki.open", "wiki.save", "proposal.open", "proposal.accept",
         "proposal.discard", "checkpoint.review", "checkpoint.history_changed", "checkpoint.open", "checkpoint.restore", "review.mode.split", "review.mode.unified", "review.previous", "review.next", "review.comment", "review.undo", "review.keep", "review.keep.all", "review.redo", "review.chat", "review.page.code", "review.page.knowledge", "review.part.changes", "review.part.checks",
+        "project.new", "project.clone", "project.enter", "project.chat", "project.run", "project.again", "project.close", "project.full", "project.browser", "project.make",
+        "project.next.start", "project.next.change", "project.next.aside",
         "verification.fix", "watch.open", "watch.close", "watch.live", "watch.play", "watch.review", "watch.continue", "watch.back",
         "review.note.cancel", "review.note.add", "review.comments.clear", "review.comments.send",
         "verification.open_diagnostic", "verification.rerun", "verification.watch",
@@ -557,6 +562,8 @@ bool App::create() {
     Rlist_view_set_selection_changed_callback(id("alerts.list"), list_selection, this);
     Rtree_view_set_selection_changed_callback(id("workspace.files"), file_tree_selected, this);
     Rtree_view_set_context_callback(id("workspace.files"), file_tree_context, this);
+    Rtree_view_set_drag_type(id("workspace.files"), "stellar/file");
+    Rwidget_set_drop_callback(id("workspace.files"), file_tree_drop, this);
     update_file_tree_icons();
     Rnode_graph_set_selection_callback(id("graph"), live_graph_selected, this);
     const auto splash = id("splash.screen");
@@ -604,6 +611,7 @@ bool App::create() {
     setup_mark();
     setup_columns();
     setup_captain();
+    setup_project();
     setup_universe();
     setup_watch();
     key_layout_tooltips(Rwindow_get_content(window_));
@@ -7469,6 +7477,7 @@ void App::pump() {
     refresh_watch();
     refresh_code_origins();
     pump_captain();
+    pump_project();
     pump_universe();
     fit_markdown_preview();
     advance_scenes();
@@ -7900,13 +7909,21 @@ void App::file_tree_selected(Rid tree, Rid item, void* user) {
     if (app.file_tree_right_press_ || Rwindow_is_mouse_button_down(app.window_, R_MOUSE_RIGHT)) return;
     const auto index = static_cast<size_t>(reinterpret_cast<intptr_t>(Rtree_item_get_user_handle(item)));
     if (index == 0 || index > app.file_tree_nodes_.size()) return;
-    const auto node = app.file_tree_nodes_[index - 1];
+    // The press that chose it may begin a drag: it opens on the release (file_tree_key).
+    if (Rwindow_is_mouse_button_down(app.window_, R_MOUSE_LEFT)) { app.file_tree_pressed_ = index; return; }
+    app.open_file_tree_node(index);
+}
+
+// `index` counts from 1, as the items' handles do.
+void App::open_file_tree_node(size_t index) {
+    if (index == 0 || index > file_tree_nodes_.size()) return;
+    const auto node = file_tree_nodes_[index - 1];
     if (node.directory) {
-        app.load_file_tree_folder(index - 1);
-        Rtree_item_set_expanded(item, !Rtree_item_is_expanded(item));
+        load_file_tree_folder(index - 1);
+        Rtree_item_set_expanded(node.item, !Rtree_item_is_expanded(node.item));
         return;
     }
-    app.open_code_file(node.path);
+    open_code_file(node.path);
 }
 
 void App::update_workflow_canvas_colors() {
@@ -7961,6 +7978,7 @@ void App::update_reading_column() {
         Rslot_set_padding(id("transcript.row"), side, 24.0f, side, 24.0f);
         Rslot_set_padding(id("queue.row"), side, 0.0f, side, 8.0f);
         Rslot_set_padding(id("composer.row"), side, 0.0f, side, 16.0f);
+        Rslot_set_padding(id("project.next.row"), side, 0.0f, side, 8.0f);
         Rborder_set_padding(id("composer.shell"), 12.0f, 12.0f, 12.0f, 12.0f);
         // Re-wrapping changes every message height. Keep following the newest entry while a reply
         // streams or a restore is still settling; otherwise leave the reader's position alone.
@@ -9083,17 +9101,14 @@ void App::cycle_workspace_tab(int delta) {
 void App::open_workspace_menu() {
     const auto recent = session_.recent();
     const bool collapsed = workspace_tabs_collapsed() && session_.tabs().size() > 1;
-    if (recent.empty() && !collapsed) {
-        open_workspace();
-        return;
-    }
     if (Rwidget_is_valid(workspace_menu_)) Rwidget_destroy(workspace_menu_);
     workspace_menu_ = Rwidget_create(R_WIDGET_MENU);
     workspace_menu_paths_.clear();
     const auto add = [this](const std::filesystem::path& root, bool checked) {
         auto folder = root.parent_path().string();
         if (const char* home = std::getenv("HOME"); home && *home && folder.rfind(home, 0) == 0) folder = "~" + folder.substr(std::string(home).size());
-        const auto item = Rmenu_add_item(workspace_menu_, (root.filename().string() + "   " + shortened(folder, 40)).c_str());
+        const auto item = Rmenu_add_item(workspace_menu_, root.filename().string().c_str());
+        Rmenu_item_set_detail(item, shortened(folder, 40).c_str());
         if (checked) {
             Rmenu_item_set_checkable(item, R_TRUE);
             Rmenu_item_set_checked(item, R_TRUE);
@@ -9110,10 +9125,21 @@ void App::open_workspace_menu() {
         for (int index = 0; index < static_cast<int>(session_.tabs().size()); ++index) add(session_.tabs()[static_cast<size_t>(index)], index == session_.active());
         Rmenu_add_separator(workspace_menu_);
     }
+    const auto door = [this](const char* text, const char* detail, const char* sign, RMenuItemClickedCallback clicked) {
+        const auto item = Rmenu_add_item(workspace_menu_, text);
+        Rmenu_item_set_detail(item, detail);
+        if (const auto texture = icon_texture(sign); Rtexture_is_valid(texture)) Rmenu_item_set_icon(item, texture, 0.0f, 0.0f, 1.0f, 1.0f, R_TRUE);
+        Rmenu_item_set_clicked_callback(item, clicked, this);
+    };
+    // Each runs once the menu is gone: they open a panel or a dialog of their own.
+    door("New project", "Tell the Captain what you want to build", "compass", [](Rid, void* user) { auto& app = *static_cast<App*>(user); app.encore_pending_.push_back([&app] { app.begin_project(); }); });
+    door("Clone a repository", "From GitHub, or any Git address", "clone", [](Rid, void* user) { auto& app = *static_cast<App*>(user); app.encore_pending_.push_back([&app] { app.begin_clone(); }); });
+    door("Open a folder…", "One you already have", "files", [](Rid, void* user) { static_cast<App*>(user)->open_workspace(); });
+    if (!recent.empty()) {
+        Rmenu_add_separator(workspace_menu_);
+        Rmenu_add_header(workspace_menu_, "Recent");
+    }
     for (const auto& root : recent) add(root, false);
-    if (!recent.empty()) Rmenu_add_separator(workspace_menu_);
-    const auto folder = Rmenu_add_item(workspace_menu_, "Open a folder…");
-    Rmenu_item_set_clicked_callback(folder, [](Rid, void* user) { static_cast<App*>(user)->open_workspace(); }, this);
     float x = 0.0f, y = 0.0f, width = 0.0f, height = 0.0f;
     Rwidget_get_rect(id("workspace.add"), &x, &y, &width, &height);
     Rmenu_open(workspace_menu_, window_, x, y + height + 4.0f);
@@ -9160,6 +9186,7 @@ void App::open_workspace_path(const std::filesystem::path& path) {
         show_code_editor(false);
         recall_store_ = RecallStore(workspace_.root());
         captain_workspace_changed();
+        project_workspace_changed();
         refresh_workspace();
         seed_recall();
         switch_step("recall");
@@ -11081,6 +11108,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     if (app.work_) return;   // a button is about to do its work (App::work_on)
     watchdog::note("action " + name);
     if (app.captain_action(sender, name)) return;
+    if (app.project_action(name)) return;
     if (name == "run.send" && app.active_view(app.id("center.tabs")) == 4) app.send_review_comments();   // Review's own Ctrl+Enter
     else if (name == "run.send") app.start_run();
     else if (name == "encore.toggle") app.toggle_encore();

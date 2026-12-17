@@ -297,6 +297,24 @@
                                     </Overlay>
                                     <!-- Kept empty: its 8px under the transcript is part of the layout Encore places copy. -->
                                     <HBox Name="queue.row" Slot.Padding="16,0,16,8"/>
+                                    <!-- The next task of a new project (App::refresh_project_next). -->
+                                    <HBox Name="project.next.row" Slot.Padding="16,0,16,8" Visibility="Collapsed">
+                                        <Border Class="proposal" Padding="14,9,8,9" BorderWidth="1" MaxWidth="860" Slot.Fill="1">
+                                            <HBox Spacing="8">
+                                                <VBox Spacing="1" Slot.Fill="1" Slot.VAlign="Center">
+                                                    <HBox Spacing="8"><Label Text="Next" Class="muted" TextSize="13" Slot.VAlign="Center"/><Label Name="project.next.title" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/></HBox>
+                                                    <Label Name="project.next.note" Class="muted" TextSize="13" Ellipsis="true"/>
+                                                </VBox>
+                                                <Button Name="project.next.show" Text="Show the page" Style="Flat" OnClicked="project.run" Tooltip="Start the project and show its page beside the chat" Slot.VAlign="Center"/>
+                                                <Button Name="project.next.change" Text="Change it first" OnClicked="project.next.change" Tooltip="Put the task in the composer, to change it before it starts" Slot.VAlign="Center"/>
+                                                <Button Name="project.next.start" Text="Start it" Style="Primary" OnClicked="project.next.start" Tooltip="Send this task to the agent" Slot.VAlign="Center"/>
+                                                <Overlay Width="28" Height="28" Slot.VAlign="Center">
+                                                    <Button Name="project.next.aside" Text="" Width="28" Height="28" Style="Flat" OnClicked="project.next.aside" Tooltip="Not now · it is back when you open the workspace again" AccessibleName="Not now"/>
+                                                    <Image Source="icons/close.png" Width="12" Height="12" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                                </Overlay>
+                                            </HBox>
+                                        </Border>
+                                    </HBox>
                                     <Separator Name="composer.dock.line" Visibility="Collapsed" AccessibleHidden="true"/>
                                     <HBox Name="composer.row" Slot.Padding="16,0,16,16">
                                         <!-- A Border draws an outline only when it has its own BorderWidth; the colour comes from the composer class. -->
@@ -371,6 +389,26 @@
                                 </Overlay>
                             </Border>
                         </UniformGrid>
+                        <!-- The project itself, running, beside its chat (App::pump_project_pane). -->
+                        <Border Name="project.pane" Class="activity" Padding="14,10,14,14" BorderWidth="1" CornerRadius="14" Slot.Fill="1.35" Slot.Padding="0,12,12,12" MinWidth="380" Visibility="Collapsed" AccessibleName="The running page">
+                            <VBox Spacing="10">
+                                <HBox Spacing="8" Height="32">
+                                    <Border Name="project.pane.dot" Width="8" Height="8" Padding="0" BorderWidth="0" CornerRadius="4" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                    <Label Name="project.pane.title" Text="Starting" TextSize="14" Slot.VAlign="Center"/>
+                                    <Label Name="project.pane.note" Class="muted" TextSize="13" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                                    <Button Name="project.again" Text="Start again" Height="28" OnClicked="project.again" Visibility="Collapsed" Slot.VAlign="Center"/>
+                                    <Button Name="project.browser" Text="Open in browser" Style="Flat" Height="28" OnClicked="project.browser" Tooltip="Open the page in your own browser" Slot.VAlign="Center"/>
+                                    <Button Name="project.full" Text="Full screen" Style="Flat" Height="28" OnClicked="project.full" Tooltip="The page over the whole screen (F11) · Esc leaves" Slot.VAlign="Center"/>
+                                    <Overlay Width="28" Height="28" Slot.VAlign="Center">
+                                        <Button Name="project.close" Text="" Width="28" Height="28" Style="Flat" OnClicked="project.close" Tooltip="Close, and stop the project" AccessibleName="Close the page and stop the project"/>
+                                        <Image Source="icons/close.png" Width="12" Height="12" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                    </Overlay>
+                                </HBox>
+                                <Overlay Name="project.view" Slot.Fill="1">
+                                    <Label Name="project.pane.message" Class="muted" TextSize="14" Wrap="true" TextAlign="Center" Slot.HAlign="Fill" Slot.VAlign="Center" Slot.Padding="32,0,32,0"/>
+                                </Overlay>
+                            </VBox>
+                        </Border>
                         <!-- Watch (src/ui/app_watch.cpp): the code of a run beside its chat, live, then step by step. -->
                         <Border Name="watch.pane" Class="activity" Padding="14,10,14,12" BorderWidth="1" CornerRadius="14" Slot.Fill="1" Slot.Padding="0,12,12,12" MinWidth="380" Visibility="Collapsed" AccessibleName="The code of this run">
                             <VBox Spacing="8">
@@ -2084,6 +2122,17 @@
                 </Switcher>
             </VBox>
         </Splitter>
+        <!-- A new project while its first run works (src/ui/app_project.cpp), in place of the panes: what is
+             done, and the project as a system whose worlds light up. -->
+        <Border Name="project.page" Class="workspace" Padding="0" BorderWidth="0" CornerRadius="0" Slot.Fill="1" Visibility="Collapsed" Appear="Fade" AccessibleName="Your new project">
+            <Overlay>
+                <Custom Name="project.stars" HitTestable="false" AccessibleHidden="true"/>
+                <HBox Spacing="32" Slot.Padding="56,24,40,24">
+                    <ScrollBox Width="420" Slot.VAlign="Center"><VBox Name="project.words" Spacing="0" Slot.HAlign="Fill"/></ScrollBox>
+                    <Custom Name="project.sky" Slot.Fill="1" HitTestable="false" AccessibleHidden="true"/>
+                </HBox>
+            </Overlay>
+        </Border>
 
         <!-- Only a top line: an outline on all four sides is cut where the desktop rounds the window's bottom corners. -->
         <Separator AccessibleHidden="true"/>
@@ -2294,6 +2343,7 @@
                     <TextInput Name="captain.ask" Class="captain-ask" Height="44" AccessibleName="Ask the Captain, or look for anything"/>
                     <Label Name="captain.placeholder" Text="Ask the Captain, or look for anything" TextSize="20" Class="muted" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Left" Slot.VAlign="Center"/>
                 </Overlay>
+                <HBox Name="captain.act" Spacing="8" Slot.VAlign="Center"/>
                 <HBox Name="captain.escape" Slot.VAlign="Center"/>
             </HBox>
             <Separator AccessibleHidden="true"/>
