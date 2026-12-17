@@ -680,6 +680,18 @@ private:
     };
     WorkspaceDrag workspace_drag_{};
     bool workspace_drag_click_ = false;           // the release that ends a drag is not a click
+    // The strip's first tab ends where the sidebar does: its side and the divider are one line,
+    // however long its name is (fit_first_tab).
+    struct FirstTab {
+        Rid pill = R_INVALID_ID, tab = R_INVALID_ID, name = R_INVALID_ID;
+        std::string full, brief;      // its name, and the name as a tab of its own width shows it
+        float around = 0.0f;          // what the tab holds beside the name
+        float width = 0.0f;           // 0: as wide as its words
+        bool folded = false;          // the one button of a folded strip: its counts are not cut
+        bool moved = false;           // the divider moved: the tab's shape goes with it, with no spring
+    } workspace_first_;
+    void fit_first_tab();
+    float sidebar_divider() const;    // in the window, or -1 with no sidebar
     std::vector<Rid> workspace_pills_;            // one per tab, in order; empty when folded
     std::map<Rid, float> workspace_slides_;       // how far each tab is drawn from its place
     std::chrono::steady_clock::time_point workspace_slide_at_{};

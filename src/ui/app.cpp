@@ -8367,6 +8367,7 @@ int App::workspace_tab_layout() const {
         tabs += 6.8f * static_cast<float>(workspace_tab_label(root, count > 4 ? 12 : 18).size()) + 26.0f + (count > 1 ? 30.0f : 0.0f);
         // Status dot and elapsed time of a run working in the background.
         if (std::any_of(detached_runs_.begin(), detached_runs_.end(), [&](const auto& run) { return run->root == root; })) tabs += 62.0f;
+        if (&root == &session_.tabs().front()) tabs = std::max(tabs, workspace_first_.width);
     }
     if (count > 1 && tabs > available) return 3;
     return available - tabs < 260.0f ? 2 : 0;
@@ -8386,6 +8387,8 @@ void App::refresh_workspace_tabs() {
     for (auto& [root, seat] : captain_seats_) seat.mark = R_INVALID_ID;
     workspace_glue_.cell = R_INVALID_ID;
     workspace_glue_.others.clear();
+    const float first_width = workspace_first_.width;
+    workspace_first_ = {};
     workspace_drag_ = {};
     workspace_pills_.clear();
     workspace_slides_.clear();
@@ -8426,7 +8429,8 @@ void App::refresh_workspace_tabs() {
         const auto pill_row = Rwidget_add_child(pill, Rwidget_create(R_WIDGET_HBOX));
         Rpanel_set_spacing(pill_row, 0);
         Rid tab = R_INVALID_ID;
-        if (!background && !captain) {
+        const bool first = !Rwidget_is_valid(workspace_first_.pill);
+        if (!background && !captain && !first) {
             tab = Rwidget_add_child(pill_row, controls::button(text.c_str(), controls::Button::Flat));
         } else {
             // Status reads by shape as well as colour: a dot with a running clock while working,
@@ -8453,6 +8457,15 @@ void App::refresh_workspace_tabs() {
             const auto name = Rwidget_add_child(row, Rlabel_create(text.c_str()));
             Rwidget_set_hit_testable(name, R_FALSE);
             Rslot_set_valign(name, R_VALIGN_CENTER);
+            if (first) {
+                Rslot_set_halign(row, R_HALIGN_FILL);
+                workspace_first_ = {pill, tab, name, collapsed ? text : label(root, 64), text};
+                workspace_first_.folded = collapsed;
+                workspace_first_.around = 28.0f + (count > 1 && !collapsed ? 26.0f : 0.0f) + (captain ? 24.0f : 0.0f) +
+                    (!background ? 0.0f : background->finished ? 16.0f : 62.0f);
+                // It is born as wide as the one it takes the place of, so the strip does not jump.
+                if (first_width > 0.0f) Rwidget_set_size(pill, first_width, 36.0f);
+            }
             if (background && !background->finished) {
                 background->shown_seconds = static_cast<int>(std::chrono::duration<double>(std::chrono::steady_clock::now() - background->started).count());
                 background->timer_label = Rwidget_add_child(row, Rlabel_create(clock_text(background->shown_seconds).c_str()));
@@ -8627,6 +8640,9 @@ void App::settle_workspace_tabs() {
         }
         if (settled) workspace_lifted_ = R_INVALID_ID;
     }
+    // Another tab was dragged to the front: the strip is made again around it.
+    if (!workspace_drag_.moving && workspace_slides_.empty() && !workspace_pills_.empty() && workspace_pills_.front() != workspace_first_.pill) workspace_tabs_dirty_ = true;
+    fit_first_tab();
     if (workspace_slides_.empty()) return;
     const float keep = Raccessibility_get_reduce_motion() ? 0.0f : std::exp(-elapsed * 18.0f);
     const auto slides = workspace_slides_;

@@ -1931,7 +1931,8 @@ void App::paint_workspace_glue(Rid widget, RPainter* painter, float width, float
                 glue.target_left = left;
             }
             // A tab being dragged, or sliding into its place, carries its shape with it.
-            if (Raccessibility_get_reduce_motion() || workspace_slides_.count(glue.cell) != 0) {
+            const bool carried = glue.cell == workspace_first_.pill && std::exchange(workspace_first_.moved, false);
+            if (carried || Raccessibility_get_reduce_motion() || workspace_slides_.count(glue.cell) != 0) {
                 Rspring_set(&glue.left, left);
                 Rspring_set(&glue.right, right);
             }
@@ -1989,21 +1990,50 @@ void App::paint_workspace_glue(Rid widget, RPainter* painter, float width, float
     controls::folder_tab_edge(painter, l, r, kTop + 0.5f, height - 0.5f, kRadius, 1.0f, line, span.left_foot, span.right_foot);
 }
 
+float App::sidebar_divider() const {
+    const auto side = id("left.sidebar"), page = id("center.workspace");
+    if (!Rwidget_is_valid(side) || Rwidget_get_visibility(side) != R_VISIBLE || !Rwidget_is_valid(page)) return -1.0f;
+    float sx, sy, sw, sh, px, py, pw, ph;
+    Rwidget_get_rect(side, &sx, &sy, &sw, &sh);
+    Rwidget_get_rect(page, &px, &py, &pw, &ph);
+    if (sw <= 1.0f) return -1.0f;
+    // The splitter draws its divider as one unit in the middle of the handle between the panes.
+    return sx + sw + std::floor(std::max(0.0f, px - (sx + sw)) * 0.5f) + 0.5f;
+}
+
+// Once a frame. A sidebar too narrow for a readable name, or none, leaves the tab as wide as its words.
+void App::fit_first_tab() {
+    auto& first = workspace_first_;
+    if (!Rwidget_is_valid(first.pill) || workspace_drag_.moving || !workspace_slides_.empty()) return;
+    float x, y, w, h;
+    Rwidget_get_rect(first.pill, &x, &y, &w, &h);
+    if (w <= 1.0f) return;   // not laid out yet
+    const float divider = sidebar_divider();
+    float words = 0.0f, tall = 0.0f;
+    Rfont_measure_text(Rwidget_get_font(first.name), Rwidget_get_metric(first.name, R_METRIC_FONT_SIZE), first.brief.c_str(), &words, &tall);
+    const float natural = std::ceil(words) + first.around, room = std::round(divider - x);
+    constexpr float kReadable = 110.0f;
+    const float width = divider > 0.0f && (room >= natural || (room >= kReadable && !first.folded)) ? room : 0.0f;
+    if (std::abs(width - first.width) < 0.5f) return;
+    const bool fits = width > 0.0f;
+    first.moved = fits && first.width > 0.0f;
+    first.width = width;
+    Rlabel_set_text(first.name, (fits ? first.full : first.brief).c_str());
+    Rlabel_set_ellipsis(first.name, fits ? R_TRUE : R_FALSE);
+    for (const auto part : {first.name, first.tab}) fits ? Rslot_set_fill(part, 1.0f) : Rslot_set_auto(part);
+    Rwidget_set_size(first.pill, fits ? width : -1.0f, 36.0f);
+    Rwindow_request_redraw(window_);
+}
+
 App::TabSpan App::workspace_tab_span(float ground_x) const {
     constexpr float kRadius = 9.0f;
     const auto& glue = workspace_glue_;
     TabSpan span;
     span.left = std::round(glue.left.value);
     span.right = std::max(std::round(glue.right.value), span.left + 2.0f * kRadius);
-    const auto side = id("left.sidebar"), page = id("center.workspace");
-    if (!Rwidget_is_valid(side) || Rwidget_get_visibility(side) != R_VISIBLE || !Rwidget_is_valid(page)) return span;
-    float sx, sy, sw, sh, px, py, pw, ph;
-    Rwidget_get_rect(side, &sx, &sy, &sw, &sh);
-    Rwidget_get_rect(page, &px, &py, &pw, &ph);
-    if (sw <= 1.0f) return span;
-    // The splitter draws its divider as one unit in the middle of the handle between the panes.
-    const float edge = sx + sw - ground_x;
-    span.divider = edge + std::floor(std::max(0.0f, px - (sx + sw)) * 0.5f) + 0.5f;
+    const float divider = sidebar_divider();
+    if (divider < 0.0f) return span;
+    span.divider = divider - ground_x;
     span.on_side = (span.left + span.right) * 0.5f < span.divider;
     // A side that would put its foot across the divider, or just overhang it, stands on the
     // divider instead: the tab and the pane under it become one shape, the divider its side.
