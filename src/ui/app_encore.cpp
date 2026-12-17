@@ -1335,7 +1335,6 @@ void App::encore_layout(bool rebuild) {
             Rborder_set_outline(frame, 0, 0, 0, 0, 0);
         }
         Rwidget_invalidate(id("encore.toggle.icon"));
-        Rlabel_set_text(id("encore.toggle.label"), "Endurance");
         Rwidget_set_accessible_name(id("encore.toggle"), "Endurance");
         set_keyed_tooltip(id("encore.toggle"), "Show up to four chats side by side (Ctrl+Alt+E)");
         return;
@@ -1392,9 +1391,8 @@ void App::encore_layout(bool rebuild) {
     style_encore_band(id("encore.header.band"), true);
     encore_header_dirty_ = false;
     Rwidget_invalidate(id("encore.toggle.icon"));
-    Rlabel_set_text(id("encore.toggle.label"), "Leave Endurance");
     Rwidget_set_accessible_name(id("encore.toggle"), "Leave Endurance");
-    Rwidget_set_tooltip(id("encore.toggle"), "Back to one chat; every chat keeps its place (Ctrl+Alt+E)");
+    Rwidget_set_tooltip(id("encore.toggle"), "Leave Endurance: back to one chat, and every chat keeps its place (Ctrl+Alt+E)");
 }
 
 // Once a frame: actions queued by callbacks, the drag in progress, and the live figures.

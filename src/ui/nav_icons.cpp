@@ -362,8 +362,8 @@ void App::setup_nav_icons() {
 
 // Endurance's icon in the header: the ship. Off, its ring lies tilted, unlit. Turning it on is the
 // docking: a light flies in and docks at the hub, the ring spins up, opens to face you and stops with
-// a module at each corner, lit for each place that holds a chat. Turning it off lets the light go and
-// the ring coasts down onto its side. Every part goes from where it is, so a change of mind half way
+// a module at each corner, the whole ship lit. Turning it off lets the light go and the ring
+// coasts down onto its side. Every part goes from where it is, so a change of mind half way
 // turns into the other move; between changes nothing is drawn.
 void App::ShipTrack::go(float target, float after, float lasts) {
     if (target == to) return;
@@ -389,8 +389,6 @@ void App::paint_endurance_icon(RPainter* painter, float width) {
     auto& ship = ship_;
     const auto row = id("encore.toggle");
     const bool on = encore_.on, still = Raccessibility_get_reduce_motion() || !ship.drawn;
-    const auto* group = encore_.active_group();
-    const int places = on && group ? static_cast<int>(group->slots.size()) : 0;
     const bool turned_now = on != ship.on;
     if (turned_now) {
         ship.on = on;
@@ -408,7 +406,7 @@ void App::paint_endurance_icon(RPainter* painter, float width) {
         }
     }
     for (int i = 0; i < 4; ++i) {
-        const float lit = i < places ? 1.0f : 0.0f;
+        const float lit = on ? 1.0f : 0.0f;
         const float after = !turned_now ? 0.0f : on ? 0.75f + 0.13f * static_cast<float>(i) : 0.07f * static_cast<float>(3 - i);
         ship.light[static_cast<size_t>(i)].go(lit, after, 0.28f);
     }
@@ -446,9 +444,11 @@ void App::paint_endurance_icon(RPainter* painter, float width) {
         const float a = degrees * kPi / 180.0f;
         return Dot{12.0f + wide * std::cos(a), 12.0f + tall * std::sin(a)};
     };
+    // On, the whole ship is in the accent: nothing else in the header says which state this is.
+    const auto hull = mix(pen.ink, accent, ship.open.value);
     constexpr int kSteps = 40;
-    for (int i = 0; i < kSteps; ++i) pen.line(on_ring(360.0f * static_cast<float>(i) / kSteps), on_ring(360.0f * static_cast<float>(i + 1) / kSteps), pen.ink, 1.45f);
-    constexpr float kBase[] = {180.0f, 270.0f, 90.0f, 0.0f};   // at the corners: 1 2 over 3 4, as the places are
+    for (int i = 0; i < kSteps; ++i) pen.line(on_ring(360.0f * static_cast<float>(i) / kSteps), on_ring(360.0f * static_cast<float>(i + 1) / kSteps), hull, 1.45f);
+    constexpr float kBase[] = {180.0f, 270.0f, 90.0f, 0.0f};   // they light in this order
     for (size_t i = 0; i < 4; ++i) {
         const float angle = kBase[i] + spin, lit = ship.light[i].value;
         const auto ink = mix(pen.ink, accent, std::max(lit, t * (1.0f - ship.open.value)));
