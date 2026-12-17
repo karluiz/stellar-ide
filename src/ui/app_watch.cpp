@@ -51,7 +51,7 @@ void App::setup_watch() {
 }
 
 // After each tool of a run: what it changed becomes a step. Tools that only read are not looked at.
-void App::record_run_step(const ClaudeEvent& event, const std::string& checkpoint, std::map<std::string, std::pair<std::string, std::string>>& tools) {
+void App::record_run_step(const ClaudeEvent& event, const std::string& checkpoint, std::map<std::string, std::pair<std::string, std::string>>& tools, CheckpointStore* store) {
     if (event.kind == EventKind::ToolStarted || event.kind == EventKind::SubagentStarted) {
         tools[event.tool_id] = {event.name, event.detail};
         return;
@@ -66,7 +66,7 @@ void App::record_run_step(const ClaudeEvent& event, const std::string& checkpoin
     const bool names_file = !detail.empty() && detail.size() < 400 && detail.find(' ') == std::string::npos && detail.find('\n') == std::string::npos;
     bool changed = false;
     try {
-        changed = checkpoint_store_.record_step(checkpoint, name, detail, names_file ? detail : std::string());
+        changed = (store ? *store : checkpoint_store_).record_step(checkpoint, name, detail, names_file ? detail : std::string());
     } catch (const std::exception&) {
         return;   // the run goes on; only its playback misses a step
     }

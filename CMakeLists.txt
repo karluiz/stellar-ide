@@ -60,6 +60,7 @@ add_library(stellar_ide_core
     src/core/markdown_lines.cpp
     src/core/code_outline.cpp
     src/core/review.cpp
+    src/core/page_notes.cpp
     src/core/place.cpp
     src/core/missions.cpp
     src/core/new_project.cpp
@@ -132,7 +133,7 @@ if(APPLE)
     target_link_libraries(stellar_ide_ui PUBLIC "-framework AppKit" "-framework Carbon" "-framework CoreGraphics")
 endif()
 
-add_executable(stellar-ide src/ui/main.cpp src/ui/app.cpp src/ui/app_endurance.cpp src/ui/app_compare.cpp src/ui/app_encore.cpp src/ui/app_composer.cpp src/ui/app_chat_rail.cpp src/ui/app_reactions.cpp src/ui/app_fit.cpp src/ui/app_files.cpp src/ui/app_remote.cpp src/ui/app_captain.cpp src/ui/app_project.cpp src/ui/app_universe.cpp src/ui/controls.cpp)
+add_executable(stellar-ide src/ui/main.cpp src/ui/app.cpp src/ui/app_endurance.cpp src/ui/app_compare.cpp src/ui/app_encore.cpp src/ui/app_composer.cpp src/ui/app_chat_rail.cpp src/ui/app_reactions.cpp src/ui/app_fit.cpp src/ui/app_files.cpp src/ui/app_remote.cpp src/ui/app_captain.cpp src/ui/app_project.cpp src/ui/app_notes.cpp src/ui/app_universe.cpp src/ui/controls.cpp)
 target_link_libraries(stellar-ide PRIVATE stellar_ide_ui)
 # Exported symbols let the watchdog's backtraces name the functions they pass through.
 set_target_properties(stellar-ide PROPERTIES ENABLE_EXPORTS ON)
@@ -201,6 +202,9 @@ target_compile_definitions(stellar-ide-core-tests PRIVATE STELLAR_IDE_UI_DIR="${
     add_executable(stellar-ide-new-project-tests tests/new_project_tests.cpp)
     target_link_libraries(stellar-ide-new-project-tests PRIVATE stellar_ide_core)
     add_test(NAME stellar-ide-new-project-tests COMMAND stellar-ide-new-project-tests)
+    add_executable(stellar-ide-page-notes-tests tests/page_notes_tests.cpp)
+    target_link_libraries(stellar-ide-page-notes-tests PRIVATE stellar_ide_core)
+    add_test(NAME stellar-ide-page-notes-tests COMMAND stellar-ide-page-notes-tests)
     add_executable(stellar-ide-universe-tests tests/universe_tests.cpp)
     target_link_libraries(stellar-ide-universe-tests PRIVATE stellar_ide_core)
     add_test(NAME stellar-ide-universe-tests COMMAND stellar-ide-universe-tests)

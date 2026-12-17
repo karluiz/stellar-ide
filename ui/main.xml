@@ -473,6 +473,7 @@
                                         <Image Source="icons/width-wide.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                     </Overlay>
                                 </HBox></Border>
+                                <Button Name="code.annotate" Text="Annotate" OnClicked="code.annotate" Visibility="Collapsed" Slot.VAlign="Center" Slot.Padding="0,0,8,0" Tooltip="Point at what should change, and send it to the agent"/>
                                 <Button Name="code.full" Text="Full screen" OnClicked="code.full" Class="quiet" Visibility="Collapsed" Slot.VAlign="Center" Slot.Padding="0,0,8,0" Tooltip="Only the page, on the whole screen (F11) · Esc comes back"/>
                                 <Button Name="code.browser" Text="Open in browser" OnClicked="code.browser" Class="quiet" Visibility="Collapsed" Slot.VAlign="Center" Slot.Padding="0,0,8,0" Tooltip="Open this page in your own browser"/>
                                 <Button Name="code.attach" Text="Attach" AccessibleName="Attach this file to the chat" OnClicked="code.attach" Class="quiet" Visibility="Collapsed" Slot.VAlign="Center" Slot.Padding="0,0,8,0" Tooltip="Attach this file to the chat"/>
@@ -511,7 +512,30 @@
                                 <Label Name="code.preview" Markdown="true" Wrap="true" Slot.HAlign="Fill" Slot.Padding="24,8,24,32"/>
                             </ScrollBox>
                             <!-- HTML as a page: the web view is made when it is asked for (App::show_web_preview). -->
-                            <Border Name="code.web" Slot.Fill="1" Slot.Padding="16,0,16,16" Padding="0" BorderWidth="0" CornerRadius="14" Visibility="Collapsed" AccessibleName="HTML preview"/>
+                            <Overlay Name="code.web.stage" Slot.Fill="1" Slot.Padding="16,0,16,16" Visibility="Collapsed">
+                                <Border Name="code.web" Padding="0" BorderWidth="0" CornerRadius="14" Visibility="Collapsed" AccessibleName="HTML preview"/>
+                                <!-- What should change at the spot pointed at (App::open_note_box). -->
+                                <Border Name="notes.box" Class="activity" Width="392" Padding="12" BorderWidth="1" CornerRadius="16" Shadow="32,0,12" Visibility="Collapsed" Appear="Fade" Slot.HAlign="Left" Slot.VAlign="Top" AccessibleName="Note">
+                                    <VBox Spacing="6">
+                                        <Label Name="notes.box.name" Class="muted" TextSize="12" Ellipsis="true" Slot.Padding="4,0,4,0"/>
+                                        <TextEditor Name="notes.text" Class="composer-input" Height="62" Wrap="true" AutoPairs="false" Metric.FontSize="15" Placeholder="What should change here?" AccessibleName="What should change here"/>
+                                        <HBox Spacing="4" Height="34">
+                                            <Button Name="notes.retype" Text="Retype it" Style="Flat" OnClicked="notes.retype" Tooltip="Write its words over yourself: straight in the file, no agent needed" Slot.VAlign="Center"/>
+                                            <Label Name="notes.retype.hint" Text="Straight in the file" Class="muted" TextSize="13" Slot.VAlign="Center" Slot.Padding="4,0,0,0"/>
+                                            <Spacer Slot.Fill="1"/>
+                                            <Button Name="notes.cancel" Text="Cancel" Style="Flat" OnClicked="notes.cancel" Tooltip="Close (Esc)" Slot.VAlign="Center"/>
+                                            <Button Name="notes.now" Text="Send now" Style="Flat" OnClicked="notes.now" Tooltip="Send only this note, at once (Ctrl+Enter)" Slot.VAlign="Center"/>
+                                            <Button Name="notes.add" Text="Add note" Style="Primary" OnClicked="notes.add" Tooltip="Keep it with the others, to send together (Enter)" Slot.VAlign="Center"/>
+                                        </HBox>
+                                    </VBox>
+                                </Border>
+                            </Overlay>
+                            <Border Name="notes.panel" Class="section-header" Width="336" Padding="0" BorderWidth="0" CornerRadius="14" Slot.Padding="0,0,16,16" Visibility="Collapsed" AccessibleName="Notes on this page">
+                                <VBox Spacing="0">
+                                    <ScrollBox Name="notes.scroll" Slot.Fill="1"><VBox Name="notes.body" Spacing="10" Slot.HAlign="Fill" Slot.Padding="16,18,16,12"/></ScrollBox>
+                                    <VBox Name="notes.foot" Spacing="8" Slot.Padding="16,4,16,16"/>
+                                </VBox>
+                            </Border>
                             <Image Name="code.image" Slot.Fill="1" Slot.Padding="24,8,24,24" Stretch="Fit" Visibility="Collapsed" AccessibleName="Image"/>
                         </HBox>
                     </VBox>

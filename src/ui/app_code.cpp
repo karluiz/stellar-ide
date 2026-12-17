@@ -249,6 +249,7 @@ void App::show_web_preview() {
             }
             if (event != R_WEB_EVENT_LOADED) return;
             Rweb_view_run_javascript(view, kWebPage, nullptr, nullptr);
+            app.annotate_page();
             if (app.web_full_) Rweb_view_run_javascript(view, "__stellarFull(true)", nullptr, nullptr);
         }, this);
         Rweb_view_set_message_callback(web_view_, [](Rid, const char* message, void* user) {
@@ -295,6 +296,8 @@ void App::web_message(const std::string& said) {
         // Only from the page the person is in.
         if (rest == "off") set_web_full(false);
         else if (rest == "on" && Rwidget_is_focused(web_view_)) set_web_full(true);
+    } else if (after("stellar-note:", rest)) {
+        if (rest.size() < 32768) encore_pending_.push_back([this, rest] { note_message(rest); });
     } else if (after("stellar-files:", rest)) {
         // Only looked at (when they were written), and only those of this workspace.
         web_parts_.clear();
@@ -323,6 +326,7 @@ bool App::web_input(const REvent* event) {
     const auto mods = event->modifiers & (R_MOD_CTRL | R_MOD_ALT | R_MOD_SHIFT | R_MOD_SUPER);
     if (event->type == R_EVENT_MOUSE_WHEEL && mods == R_MOD_CTRL) return zoom_web(event->wheel_y > 0.0f ? 0.1f : -0.1f), true;
     if (event->type != R_EVENT_KEY_DOWN) return false;
+    if (event->key == R_KEY_ESCAPE && annotating_) return encore_pending_.push_back([this] { set_annotating(false); }), true;
     if (event->key == R_KEY_ESCAPE && web_full_) return set_web_full(false), true;
     if (event->key == R_KEY_F11 && !mods) return set_web_full(!web_full_), true;
     if (event->key == R_KEY_F5 && !mods) return Rweb_view_reload(web_view_), true;
@@ -333,6 +337,7 @@ bool App::web_input(const REvent* event) {
 // itself moves: it stays on its slide.
 void App::set_web_full(bool on) {
     if (on == web_full_ || !Rwidget_is_valid(web_view_)) return;
+    if (on) set_annotating(false);
     web_full_ = on;
     Rwidget_add_child(id(on ? "web.full.page" : "code.web"), web_view_);
     Rweb_view_set_corner_radius(web_view_, on ? 0.0f : 14.0f);

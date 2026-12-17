@@ -450,6 +450,7 @@ App::App(std::filesystem::path workspace, bool demo)
 
 App::~App() {
     try {
+        restore_notes();
         if (!active_checkpoint_id_.empty()) checkpoint_store_.finish(active_checkpoint_id_, "interrupted", active_checks_);
         flush_autosave();
         remember_place();
@@ -490,6 +491,7 @@ bool App::create() {
         "run.send", "composer.submit", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.gather", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.new.outside", "code.origin.chat", "code.origin.change", "code.attach", "code.browser", "code.full", "code.fold.menu", "code.selection.mention", "code.selection.explain", "code.selection.fix", "code.selection.find", "code.selection.copy", "selection.copy", "selection.quote", "selection.new", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
         "wiki.new", "wiki.open", "wiki.save", "proposal.open", "proposal.accept",
         "proposal.discard", "checkpoint.review", "checkpoint.history_changed", "checkpoint.open", "checkpoint.restore", "review.mode.split", "review.mode.unified", "review.previous", "review.next", "review.comment", "review.undo", "review.keep", "review.keep.all", "review.redo", "review.chat", "review.page.code", "review.page.knowledge", "review.part.changes", "review.part.checks",
+        "code.annotate", "notes.add", "notes.now", "notes.cancel", "notes.retype",
         "project.new", "project.clone", "project.enter", "project.chat", "project.run", "project.again", "project.close", "project.full", "project.browser", "project.make",
         "project.next.start", "project.next.change", "project.next.aside",
         "verification.fix", "watch.open", "watch.close", "watch.live", "watch.play", "watch.review", "watch.continue", "watch.back",
@@ -612,6 +614,7 @@ bool App::create() {
     setup_columns();
     setup_captain();
     setup_project();
+    setup_notes();
     setup_universe();
     setup_watch();
     key_layout_tooltips(Rwindow_get_content(window_));
@@ -7478,6 +7481,7 @@ void App::pump() {
     refresh_code_origins();
     pump_captain();
     pump_project();
+    pump_notes();
     pump_universe();
     fit_markdown_preview();
     advance_scenes();
@@ -8763,6 +8767,7 @@ void App::detach_run(bool encore) {
     } else {
         // The conversation as it was when the prompt was sent: the replay adds the rest again.
         run->events = std::move(run_events_);
+        run->tools = std::exchange(run_tools_, {});
         run->messages.assign(thread_messages_.begin(), thread_messages_.begin() + static_cast<std::ptrdiff_t>(std::min(run_message_base_, thread_messages_.size())));
         run->transcript = transcript_text_.substr(0, std::min(run_transcript_base_, transcript_text_.size()));
         run->lead = std::move(lead_process_);
@@ -8787,6 +8792,7 @@ void App::attach_run(DetachedRun& run) {
     Rcombo_box_set_selected(id("harness"), static_cast<int>(harness_));
     Rcombo_box_set_selected(id("settings.harness"), static_cast<int>(harness_));
     Rcombo_box_set_selected(id("run.mode"), static_cast<int>(run_mode_));
+    run_tools_ = run.tools;
     last_prompt_ = run.last_prompt;
     last_images_ = run.last_images;
     queued_prompt_ = run.queued_prompt;
@@ -8915,9 +8921,12 @@ void App::pump_detached_runs() {
                 run->finished = true;
                 run->failed = event.is_error;
             }
-            if (!run->curating && run->root == workspace_.root()) {
-                record_run_step(event, run->checkpoint_id, run->tools);
-                follow_hands(event);
+            const bool here = run->root == workspace_.root();
+            if (!run->curating) {
+                // Its steps are told apart wherever the person is.
+                if (!here && !run->recorder) run->recorder = std::make_unique<CheckpointStore>(run->root);
+                record_run_step(event, run->checkpoint_id, run->tools, here ? nullptr : run->recorder.get());
+                if (here) follow_hands(event);
             }
             events.push_back(std::move(event));
         }
@@ -9159,6 +9168,8 @@ void App::open_workspace_path(const std::filesystem::path& path) {
     }
     if (!can_discard_code() || !flush_autosave()) return;
     try {
+        set_annotating(false);
+        restore_notes();   // in this workspace's files, while it is the one open
         pump_recovery();
         save_thread();
         lead_process_->stop();
@@ -9187,6 +9198,7 @@ void App::open_workspace_path(const std::filesystem::path& path) {
         recall_store_ = RecallStore(workspace_.root());
         captain_workspace_changed();
         project_workspace_changed();
+        notes_workspace_changed();
         refresh_workspace();
         seed_recall();
         switch_step("recall");
@@ -11109,6 +11121,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     watchdog::note("action " + name);
     if (app.captain_action(sender, name)) return;
     if (app.project_action(name)) return;
+    if (app.notes_action(name)) return;
     if (name == "run.send" && app.active_view(app.id("center.tabs")) == 4) app.send_review_comments();   // Review's own Ctrl+Enter
     else if (name == "run.send") app.start_run();
     else if (name == "encore.toggle") app.toggle_encore();

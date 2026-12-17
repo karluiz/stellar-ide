@@ -828,6 +828,8 @@ void App::apply_code_view() {
     }
     const bool web = preview && code_kind_ == CodeKind::Html;
     Rwidget_set_visibility(id("code.web"), web ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("code.web.stage"), web ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("code.annotate"), web ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("code.full"), web ? R_VISIBLE : R_COLLAPSED);
     if (web) show_web_preview();
     else close_web_preview();

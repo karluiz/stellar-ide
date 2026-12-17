@@ -97,6 +97,8 @@ public:
     // follows, so the change leaves the diff and the next one can be undone too. A file edited
     // since the task is changed only where the lines are still found, with their surroundings, once.
     void undo_change(const std::string& id, const std::string& relative, const ChangeSpan& span);
+    // The task's record of a file after part of it was undone, or made again, elsewhere.
+    void set_after(const std::string& id, const std::string& relative, const std::string& text);
     // Takes the last undo_change back. False when there is none, or the file changed since.
     bool redo_change();
     bool can_redo_change(const std::string& id) const { return !undone_.empty() && undone_.back().id == id; }

@@ -3,6 +3,7 @@
 #include "captain.hpp"
 #include "captain_mark.hpp"
 #include "new_project.hpp"
+#include "page_notes.hpp"
 #include "chatter.hpp"
 #include "checkpoints.hpp"
 #include "place.hpp"
@@ -420,6 +421,49 @@ private:
     bool web_full_ = false;
     void watch_web_files();
     void set_web_full(bool on);
+    // Annotate (app_notes.cpp): notes on the page, sent as one run and settled one by one.
+    PageNoteStore page_notes_;
+    bool annotating_ = false, notes_fold_files_ = false, note_retype_ = false;
+    PageNote note_pick_;                       // what was pointed at last
+    std::string note_raw_;                     // its text as the page holds it, when it is nothing but text
+    std::array<float, 4> note_rect_{};         // where it is in the preview
+    std::vector<uint8_t> note_pixels_;
+    std::array<int, 2> note_pixels_size_{};
+    int note_edit_ = 0;                        // the note in the box; 0: a new one
+    size_t notes_seen_ = 0;
+    std::string notes_signature_, notes_page_signature_, notes_shown_page_;
+    std::vector<std::function<void()>> note_callbacks_;
+    void setup_notes();
+    void notes_workspace_changed();
+    void settle_old_notes();
+    void save_notes();
+    std::string noted_page() const;
+    std::vector<PageNote*> notes_here();
+    bool notes_running();
+    bool note_run_going(const std::string& checkpoint) const;
+    void set_annotating(bool on);
+    void annotate_page();
+    void note_message(const std::string& said);
+    void take_note_picture();
+    void open_note_box(int edited);
+    void dress_note_box();
+    void close_note_box();
+    void add_note(bool send);
+    void save_retyped();
+    void send_notes(std::vector<int> chosen);
+    void follow_notes();
+    std::vector<PageNote*> note_group(int one);
+    bool swap_note(int one, bool before);
+    void restore_notes();
+    void settle_note(int one, bool keep);
+    void note_again(int one);
+    void record_note(int one, bool without);
+    void render_notes_panel();
+    void show_note(int one);
+    void remove_note(int one);
+    void clear_settled_notes();
+    bool notes_action(const std::string& name);
+    void pump_notes();
     void zoom_web(float amount);
     void web_message(const std::string& said);
     bool web_input(const REvent* event);
@@ -564,6 +608,7 @@ private:
         RunMode run_mode = RunMode::Build;
         std::string checkpoint_id;
         std::map<std::string, std::pair<std::string, std::string>> tools;
+        std::unique_ptr<CheckpointStore> recorder;   // its steps, while another workspace is on screen
         std::string last_prompt;
         std::vector<ImageAttachment> last_images;
         std::string queued_prompt;
@@ -1656,7 +1701,7 @@ private:
     std::vector<Hand> hands_;                        // the files agents read or write now, and just did
     std::vector<std::pair<int, int>> warm_lines_;    // lines an agent just wrote in the open file
     void setup_watch();
-    void record_run_step(const ClaudeEvent& event, const std::string& checkpoint, std::map<std::string, std::pair<std::string, std::string>>& tools);
+    void record_run_step(const ClaudeEvent& event, const std::string& checkpoint, std::map<std::string, std::pair<std::string, std::string>>& tools, CheckpointStore* store = nullptr);
     bool watch_open() const;
     void keep_chat_end();
     void open_watch(const std::string& checkpoint, bool live);

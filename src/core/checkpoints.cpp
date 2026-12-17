@@ -618,6 +618,22 @@ std::string CheckpointStore::change_key(const std::string& relative, const Texts
     return text;
 }
 
+void CheckpointStore::set_after(const std::string& id, const std::string& relative, const std::string& text) {
+    auto& checkpoint = editable(id);
+    const auto normalized = valid_relative(relative);
+    const auto dir = directory(id);
+    const auto before = read_if(dir / "before" / fs::path(normalized));
+    const bool gone = !before && text.empty();
+    write_or_remove(dir / "after" / fs::path(normalized), gone ? std::nullopt : std::optional<std::string>(text));
+    const auto change = std::find_if(checkpoint.changes.begin(), checkpoint.changes.end(), [&](const auto& item) { return item.path == normalized; });
+    const bool same = gone || (before && *before == text);
+    if (same && change != checkpoint.changes.end()) checkpoint.changes.erase(change);
+    else if (!same && change == checkpoint.changes.end()) checkpoint.changes.push_back({normalized, before ? CheckpointChangeKind::Modified : CheckpointChangeKind::Added});
+    if (checkpoint.changes.empty()) checkpoint.status = "restored";
+    else if (same) checkpoint.status = "partially-restored";
+    save(checkpoint);
+}
+
 void CheckpointStore::undo_change(const std::string& id, const std::string& relative, const ChangeSpan& span) {
     auto& checkpoint = editable(id);
     const auto normalized = valid_relative(relative);
