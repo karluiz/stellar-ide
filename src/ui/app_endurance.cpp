@@ -209,6 +209,14 @@ void App::load_endurance() {
     Rtext_editor_set_changed_callback(id("endurance.step.prompt"), [](Rid, void* user) {
         static_cast<App*>(user)->update_endurance_step();
     }, this);
+    Rborder_set_outline_role(id("endurance.schedule"), 1.0f, R_COLOR_BORDER, 1.0f);
+    // The fields are heard at every key, and Enter says them as the action does.
+    Rtext_input_set_changed_callback(id("endurance.schedule.time"), [](Rid, const char*, void* user) { static_cast<App*>(user)->endurance_schedule_action("endurance.schedule.typed", R_INVALID_ID); }, this);
+    Rtext_input_set_changed_callback(id("endurance.schedule.cron"), [](Rid, const char*, void* user) { static_cast<App*>(user)->endurance_schedule_action("endurance.schedule.cron", R_INVALID_ID); }, this);
+    Rcustom_set_paint_callback(id("endurance.schedule.week"), [](Rid widget, RPainter* painter, float width, float height, void* user) {
+        auto& app = *static_cast<App*>(user);
+        paint_launch_week(widget, painter, width, height, app.launch_week_, app.scene_view(widget), app.launch_lit_);
+    }, this);
     Rlist_view_set_selection_changed_callback(id("endurance.run.list"), [](Rid, int index, void* user) {
         static_cast<App*>(user)->open_endurance_run(index);
     }, this);
@@ -959,87 +967,216 @@ void App::toggle_endurance_recurrence() {
     const auto panel = id("endurance.schedule");
     const bool open = Rwidget_get_visibility(panel) != R_VISIBLE;
     Rwidget_set_visibility(panel, open ? R_VISIBLE : R_COLLAPSED);
-    if (open) update_endurance_schedule_controls();
+    if (open) {
+        launch_lit_ = {};
+        update_endurance_schedule_controls();
+    }
 }
 
+namespace {
+std::tm time_in(std::int64_t moment, const std::string& timezone) {
+    const auto raw = static_cast<std::time_t>(moment);
+    std::tm time{};
+    if (timezone == "UTC") gmtime_r(&raw, &time); else localtime_r(&raw, &time);
+    return time;
+}
+
+// Days between two dates of a calendar, whatever its clocks did in between.
+int days_between(std::tm from, std::tm to) {
+    for (auto* date : {&from, &to}) date->tm_hour = date->tm_min = date->tm_sec = 0;
+    return static_cast<int>((timegm(&to) - timegm(&from)) / 86400);
+}
+
+std::string clock_words(const std::tm& time) {
+    char text[8];
+    std::strftime(text, sizeof(text), "%H:%M", &time);
+    return text;
+}
+
+// "tomorrow at 09:00, in 14 h 20 min"
+std::string launch_words(std::int64_t moment, std::int64_t now, const std::string& timezone) {
+    const auto then = time_in(moment, timezone);
+    const int days = days_between(time_in(now, timezone), then);
+    char date[32];
+    std::strftime(date, sizeof(date), days < 7 ? "%A" : "%a %d %b", &then);
+    std::string out = days == 0 ? "today" : days == 1 ? "tomorrow" : date;
+    out += " at " + clock_words(then) + (timezone == "UTC" ? " UTC" : "");
+    const auto minutes = (moment - now + 59) / 60;
+    if (minutes < 60) out += ", in " + std::to_string(minutes) + " min";
+    else if (minutes < 48 * 60) out += ", in " + std::to_string(minutes / 60) + " h" + (minutes % 60 ? " " + std::to_string(minutes % 60) + " min" : "");
+    else out += ", in " + std::to_string(minutes / 1440) + " days";
+    return out;
+}
+} // namespace
+
+// The fields take what the mission says; the one being typed in is left alone.
 void App::update_endurance_schedule_controls() {
     auto* workflow = current_endurance_workflow();
     if (!workflow) return;
     const auto& recurrence = workflow->recurrence;
-    int frequency = 4;
-    if (recurrence.expression == "0 * * * *") frequency = 0;
-    else {
-        const std::regex daily("([0-9]+) ([0-9]+) \\* \\* \\*");
-        const std::regex weekdays("([0-9]+) ([0-9]+) \\* \\* 1-5");
-        const std::regex weekly("([0-9]+) ([0-9]+) \\* \\* 1");
-        if (std::regex_match(recurrence.expression, daily)) frequency = 1;
-        else if (std::regex_match(recurrence.expression, weekdays)) frequency = 2;
-        else if (std::regex_match(recurrence.expression, weekly)) frequency = 3;
+    const auto times = endurance_times(recurrence.expression);
+    endurance_loading_schedule_ = true;
+    const auto typed = Rwindow_get_focused_widget(window_);
+    if (times.kind == EnduranceTimes::Kind::At && typed != id("endurance.schedule.time")) {
+        char clock[8];
+        std::snprintf(clock, sizeof(clock), "%02d:%02d", times.hour % 24, times.minute % 60);
+        Rtext_input_set_text(id("endurance.schedule.time"), clock);
     }
-    Rcombo_box_set_selected(id("endurance.schedule.frequency"), frequency);
-    if (frequency > 0 && frequency < 4) {
-        int minute = 0, hour = 0;
-        std::stringstream(recurrence.expression) >> minute >> hour;
-        std::ostringstream time;
-        time << (hour < 10 ? "0" : "") << hour << ':' << (minute < 10 ? "0" : "") << minute;
-        Rtext_input_set_text(id("endurance.schedule.time"), time.str().c_str());
-    }
+    if (typed != id("endurance.schedule.cron")) Rtext_input_set_text(id("endurance.schedule.cron"), recurrence.expression.c_str());
     Rcheckbox_set_checked(id("endurance.schedule.enabled"), recurrence.enabled);
-    Rcombo_box_set_selected(id("endurance.schedule.timezone"), recurrence.timezone == "UTC" ? 1 : 0);
-    Rcombo_box_set_selected(id("endurance.schedule.overlap"), recurrence.overlap == "queue" ? 1 : 0);
-    Rcombo_box_set_selected(id("endurance.schedule.missed"), recurrence.missed_runs == "run_once" ? 1 : 0);
-    Rtext_input_set_text(id("endurance.schedule.cron"), recurrence.expression.c_str());
-    Rwidget_set_visibility(id("endurance.schedule.time"), frequency == 0 || frequency == 4 ? R_COLLAPSED : R_VISIBLE);
-    Rwidget_set_visibility(id("endurance.schedule.cron"), frequency == 4 ? R_VISIBLE : R_COLLAPSED);
-    Rbutton_set_text(id("endurance.recurrence.toggle"), recurrence.enabled ? "Scheduled" : "Schedule");
-    const auto* schedule = endurance_.schedule(workflow->path);
-    std::string next = schedule ? "Next run · " + time_label(schedule->next_at, recurrence.timezone) : "Manual trigger only";
-    // Another Stellar (a `stellar-ide serve` on this workspace) fires the schedule meanwhile.
-    if (recurrence.enabled && !endurance_.scheduler() && scheduler_lock_) {
-        const auto holder = scheduler_lock_->holder();
-        next = "Fired by " + (holder.empty() ? std::string("another Stellar") : holder);
-    }
-    Rlabel_set_text(id("endurance.schedule.next"), next.c_str());
-    Rlabel_set_text(id("endurance.schedule.summary"), recurrence.enabled
-        ? (recurrence.expression + " · " + recurrence.timezone + " · overlap " + recurrence.overlap + " · missed " + recurrence.missed_runs).c_str()
-        : "Turn on Scheduled and save to launch this mission automatically.");  // the header already says "Manual trigger only"
+    endurance_loading_schedule_ = false;
+    endurance_schedule_rule_ = times.kind == EnduranceTimes::Kind::Rule;
+    show_endurance_schedule();
 }
 
-void App::save_endurance_recurrence() {
+// What the schedule means: the sentence, the next launch and the week.
+void App::show_endurance_schedule(const std::string& wrong) {
     auto* workflow = current_endurance_workflow();
     if (!workflow) return;
-    auto& recurrence = workflow->recurrence;
-    recurrence.enabled = Rcheckbox_is_checked(id("endurance.schedule.enabled"));
-    recurrence.timezone = Rcombo_box_get_selected(id("endurance.schedule.timezone")) == 1 ? "UTC" : "local";
-    recurrence.overlap = Rcombo_box_get_selected(id("endurance.schedule.overlap")) == 1 ? "queue" : "skip";
-    recurrence.missed_runs = Rcombo_box_get_selected(id("endurance.schedule.missed")) == 1 ? "run_once" : "skip";
-    const int frequency = Rcombo_box_get_selected(id("endurance.schedule.frequency"));
-    const auto time = std::string(Rtext_input_get_text(id("endurance.schedule.time")));
-    const std::regex time_pattern("([01][0-9]|2[0-3]):([0-5][0-9])");
-    if (frequency > 0 && frequency < 4 && !std::regex_match(time, time_pattern)) {
-        set_status("Schedule time must use 24-hour HH:MM format");
-        return;
+    const auto& recurrence = workflow->recurrence;
+    const auto times = endurance_times(recurrence.expression);
+    const bool hourly = times.kind == EnduranceTimes::Kind::Hourly, rule = endurance_schedule_rule_;
+    controls::set_segment(id("endurance.schedule.kind.at"), !rule && !hourly);
+    controls::set_segment(id("endurance.schedule.kind.hourly"), !rule && hourly);
+    controls::set_segment(id("endurance.schedule.kind.rule"), rule);
+    controls::set_segment(id("endurance.schedule.zone.local"), recurrence.timezone != "UTC");
+    controls::set_segment(id("endurance.schedule.zone.utc"), recurrence.timezone == "UTC");
+    controls::set_segment(id("endurance.schedule.overlap.skip"), recurrence.overlap != "queue");
+    controls::set_segment(id("endurance.schedule.overlap.queue"), recurrence.overlap == "queue");
+    controls::set_segment(id("endurance.schedule.missed.skip"), recurrence.missed_runs != "run_once");
+    controls::set_segment(id("endurance.schedule.missed.once"), recurrence.missed_runs == "run_once");
+    Rwidget_set_visibility(id("endurance.schedule.time"), rule || hourly ? R_COLLAPSED : R_VISIBLE);
+    Rwidget_set_visibility(id("endurance.schedule.cron"), rule ? R_VISIBLE : R_COLLAPSED);
+
+    const auto now = endurance_now();
+    const auto today = time_in(now, recurrence.timezone);
+    launch_week_ = {};
+    launch_week_.on = recurrence.enabled;
+    launch_week_.now = (static_cast<float>(today.tm_hour) + static_cast<float>(today.tm_min) / 60.0f) / 24.0f;
+    endurance_schedule_shown_ = now / 60;
+    std::int64_t next = 0;
+    std::string problem = wrong;
+    std::set<int> days;
+    try {
+        next = endurance_next_cron(recurrence.expression, now, recurrence.timezone);
+        for (const auto launch : endurance_launches(recurrence.expression, now, now + 7 * 86400, recurrence.timezone, 400)) {
+            const auto time = time_in(launch, recurrence.timezone);
+            const int day = days_between(today, time);
+            if (day > 6) break;
+            days.insert(time.tm_wday);
+            launch_week_.launches.push_back(static_cast<float>(day) + (static_cast<float>(time.tm_hour) + static_cast<float>(time.tm_min) / 60.0f) / 24.0f);
+            launch_week_.times.push_back(clock_words(time));
+        }
+    } catch (const std::exception& error) { if (problem.empty()) problem = error.what(); }
+    if (!rule) days = times.days;
+    static const char* names[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
+    static const char* whole[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
+    for (int i = 0; i < 7; ++i) {
+        const auto button = id(("endurance.schedule.day." + std::to_string(i)).c_str());
+        const int day = (today.tm_wday + i) % 7;
+        Rbutton_set_text(button, i == 0 ? "Today" : names[day]);
+        Rwidget_set_user_handle(button, reinterpret_cast<void*>(static_cast<intptr_t>(day + 1)));
+        controls::set_segment(button, days.count(day) > 0);
+        Rwidget_set_accessible_role(button, R_ROLE_CHECKBOX);
+        Rwidget_set_accessible_name(button, (std::string(whole[day]) + (i == 0 ? ", today" : "")).c_str());
+        Rwidget_set_enabled(button, rule ? R_FALSE : R_TRUE);
+        Rwidget_set_tooltip(button, (std::string(days.count(day) ? "Launches" : "Does not launch") + " on " + whole[day] + "s").c_str());
     }
-    int hour = 9, minute = 0;
-    if (frequency > 0 && frequency < 4) std::sscanf(time.c_str(), "%d:%d", &hour, &minute);
-    if (frequency == 0) recurrence.expression = "0 * * * *";
-    else if (frequency == 1) recurrence.expression = std::to_string(minute) + " " + std::to_string(hour) + " * * *";
-    else if (frequency == 2) recurrence.expression = std::to_string(minute) + " " + std::to_string(hour) + " * * 1-5";
-    else if (frequency == 3) recurrence.expression = std::to_string(minute) + " " + std::to_string(hour) + " * * 1";
-    else recurrence.expression = Rtext_input_get_text(id("endurance.schedule.cron"));
-    if (const auto errors = endurance_validate(*workflow); !errors.empty()) {
-        set_status(errors.front());
-        return;
+
+    const auto words = endurance_times_words(times);
+    auto inside = words;
+    inside[0] = static_cast<char>(std::tolower(static_cast<unsigned char>(inside[0])));
+    Rlabel_set_text(id("endurance.schedule.words"), recurrence.enabled ? words.c_str() : "Only when you launch it");
+    std::string line;
+    if (!problem.empty()) line = problem;
+    else if (recurrence.enabled) {
+        line = "Next launch " + launch_words(next, now, recurrence.timezone) + ".";
+        // Another Stellar (a `stellar-ide serve` on this workspace) fires the schedule meanwhile.
+        if (!endurance_.scheduler() && scheduler_lock_) {
+            const auto holder = scheduler_lock_->holder();
+            line += " " + (holder.empty() ? std::string("Another Stellar") : holder) + " launches it.";
+        }
+        const auto gates = std::count_if(workflow->steps.begin(), workflow->steps.end(), [](const auto& step) { return step.type == "approval"; });
+        if (gates) line += gates == 1 ? " It waits for your approval on the way." : " It waits for your approval " + std::to_string(gates) + " times on the way.";
+    } else line = "Turn it on and it also launches " + inside + (recurrence.timezone == "UTC" ? " UTC" : "") + ".";
+    Rlabel_set_text(id("endurance.schedule.next"), line.c_str());
+    set_label_danger(id("endurance.schedule.next"), !problem.empty());
+    if (problem.empty()) Rwidget_set_class(id("endurance.schedule.next"), "muted");
+    Rbutton_set_text(id("endurance.recurrence.toggle"), recurrence.enabled ? "Scheduled" : "Schedule");
+    Rwidget_set_tooltip(id("endurance.recurrence.toggle"), recurrence.enabled && next ? (words + " · next " + launch_words(next, now, recurrence.timezone)).c_str() : "When this mission launches itself");
+    Rwidget_invalidate(id("endurance.schedule.week"));
+}
+
+// One of its choices. Each is kept at once: there is nothing to save, and what is not valid yet is said
+// and waits.
+bool App::endurance_schedule_action(const std::string& name, Rid sender) {
+    const std::string prefix = "endurance.schedule.";
+    if (name.rfind(prefix, 0) != 0) return false;
+    auto* workflow = current_endurance_workflow();
+    if (!workflow || endurance_loading_schedule_) return true;
+    const auto what = name.substr(prefix.size());
+    auto recurrence = workflow->recurrence;
+    auto times = endurance_times(recurrence.expression);
+    const auto clock = [&] {
+        static const std::regex pattern("([01]?[0-9]|2[0-3]):([0-5][0-9])");
+        const std::string said = Rtext_input_get_text(id("endurance.schedule.time"));
+        if (!std::regex_match(said, pattern)) return false;
+        std::sscanf(said.c_str(), "%d:%d", &times.hour, &times.minute);
+        return true;
+    };
+    if (what == "enabled") recurrence.enabled = Rcheckbox_is_checked(id("endurance.schedule.enabled")) != 0;
+    else if (what == "kind.rule") {
+        endurance_schedule_rule_ = true;
+        show_endurance_schedule();
+        Rwidget_focus(id("endurance.schedule.cron"));
+        return true;
+    } else if (what == "kind.at" || what == "kind.hourly") {
+        endurance_schedule_rule_ = false;
+        times.kind = what == "kind.at" ? EnduranceTimes::Kind::At : EnduranceTimes::Kind::Hourly;
+        if (what == "kind.at") clock();
+        recurrence.expression = endurance_cron(times);
+    } else if (what == "time" || what == "typed") {
+        endurance_schedule_typed_ = true;
+        // A time on its way to being one is not wrong yet.
+        static const std::regex begun("[0-2]?[0-9]?:?[0-5]?[0-9]?");
+        if (const std::string said = Rtext_input_get_text(id("endurance.schedule.time")); what == "typed" && !clock() && said.size() < 5 && std::regex_match(said, begun)) return show_endurance_schedule(), true;
+        if (!clock()) return show_endurance_schedule("Write the time in 24 hours, as 09:00."), true;
+        times.kind = EnduranceTimes::Kind::At;
+        recurrence.expression = endurance_cron(times);
+    } else if (what == "cron") {
+        endurance_schedule_typed_ = true;
+        recurrence.expression = Rtext_input_get_text(id("endurance.schedule.cron"));
     }
+    else if (what == "day") {
+        const int day = static_cast<int>(reinterpret_cast<intptr_t>(Rwidget_get_user_handle(sender))) - 1;
+        if (day < 0 || day > 6 || endurance_schedule_rule_) return true;
+        if (!times.days.erase(day)) times.days.insert(day);
+        if (times.days.empty()) return show_endurance_schedule("It needs one day at least. Turn it off to launch it only yourself."), true;
+        recurrence.expression = endurance_cron(times);
+    } else if (what == "zone.local") recurrence.timezone = "local";
+    else if (what == "zone.utc") recurrence.timezone = "UTC";
+    else if (what == "overlap.skip") recurrence.overlap = "skip";
+    else if (what == "overlap.queue") recurrence.overlap = "queue";
+    else if (what == "missed.skip") recurrence.missed_runs = "skip";
+    else if (what == "missed.once") recurrence.missed_runs = "run_once";
+    else return false;
+
+    auto changed = *workflow;
+    changed.recurrence = recurrence;
+    try { endurance_next_cron(recurrence.expression, endurance_now(), recurrence.timezone); }
+    catch (const std::exception&) { return show_endurance_schedule("Five parts: minute, hour, day of the month, month, day of the week. For example 0 9 * * 1-5."), true; }
+    if (const auto errors = endurance_validate(changed); !errors.empty()) {
+        Rcheckbox_set_checked(id("endurance.schedule.enabled"), workflow->recurrence.enabled);
+        return show_endurance_schedule(errors.front()), true;
+    }
+    workflow->recurrence = recurrence;
     try {
         save_endurance_workflow();
         endurance_.update_schedule(*workflow);
-        Rwidget_set_visibility(id("endurance.schedule"), R_COLLAPSED);
-        update_endurance_schedule_controls();
-        set_status(recurrence.enabled ? "Schedule saved · " + time_label(endurance_.schedule(workflow->path)->next_at, recurrence.timezone) : "Schedule disabled · manual trigger retained");
-    } catch (const std::exception& error) {
-        set_status(std::string("Schedule could not be saved · ") + error.what());
-    }
+    } catch (const std::exception& error) { return show_endurance_schedule(std::string("It could not be saved: ") + error.what()), true; }
+    if (what == "kind.at" || what == "kind.hourly") update_endurance_schedule_controls();
+    else show_endurance_schedule();
+    return true;
 }
 
 void App::start_endurance_run() {
@@ -1331,6 +1468,18 @@ void App::pump_endurance() {
     }
     claim_scheduler();
     endurance_.tick(endurance_workflows_);
+    // A field left with something that is no time goes back to the last one that was.
+    if (endurance_schedule_typed_ && Rwindow_get_focused_widget(window_) != id("endurance.schedule.cron") && Rwindow_get_focused_widget(window_) != id("endurance.schedule.time")) {
+        endurance_schedule_typed_ = false;
+        const bool rule = endurance_schedule_rule_;
+        update_endurance_schedule_controls();
+        if (rule && !endurance_schedule_rule_) {   // (a rule that happens to say days is still being looked at as one)
+            endurance_schedule_rule_ = true;
+            show_endurance_schedule();
+        }
+    }
+    // "in 14 min" goes on while it is looked at.
+    if (Rwidget_get_visibility(id("endurance.schedule")) == R_VISIBLE && Rwindow_get_focused_widget(window_) != id("endurance.schedule.cron") && Rwindow_get_focused_widget(window_) != id("endurance.schedule.time") && endurance_schedule_shown_ != endurance_now() / 60) show_endurance_schedule();
     // A flight in progress: its clocks move once a second.
     if (const auto* run = endurance_.active_run(); run && (run->status == "running" || run->status == "waiting")) {
         const auto now = std::chrono::steady_clock::now();

@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -105,6 +106,20 @@ bool endurance_is_terminal(const std::string& status);
 void endurance_block_downstream(EnduranceRun& run, const std::string& step_id);
 void endurance_reset_for_resume(EnduranceRun& run);
 std::int64_t endurance_now();
+// When a mission launches itself, as a person chooses it: some days of the week, at a time or every
+// hour. Anything else a cron expression can say stays a `rule`.
+struct EnduranceTimes {
+    enum class Kind { At, Hourly, Rule } kind = Kind::At;
+    std::set<int> days{1, 2, 3, 4, 5};   // 0 is Sunday
+    int hour = 9, minute = 0;
+    std::string rule;
+};
+EnduranceTimes endurance_times(const std::string& expression);
+std::string endurance_cron(const EnduranceTimes& times);
+// "Every weekday at 09:00", "Every Monday and Friday at 18:30", "Every hour on weekends".
+std::string endurance_times_words(const EnduranceTimes& times);
+// Its launches after `after` and before `until`, at most `limit`.
+std::vector<std::int64_t> endurance_launches(const std::string& expression, std::int64_t after, std::int64_t until, const std::string& timezone, size_t limit);
 std::int64_t endurance_next_cron(const std::string& expression, std::int64_t after, const std::string& timezone = "local");
 
 class EnduranceStore {

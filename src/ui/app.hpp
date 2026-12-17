@@ -1112,7 +1112,12 @@ private:
     void layout_endurance_graph();
     void toggle_endurance_recurrence();
     void update_endurance_schedule_controls();
-    void save_endurance_recurrence();
+    void show_endurance_schedule(const std::string& wrong = {});
+    bool endurance_schedule_action(const std::string& name, Rid sender);
+    LaunchWeek launch_week_;                          // the days ahead, as the panel draws them
+    RSpring launch_lit_{};
+    std::int64_t endurance_schedule_shown_ = 0;       // the minute it was last said
+    bool endurance_schedule_rule_ = false, endurance_schedule_typed_ = false, endurance_loading_schedule_ = false;
     void start_endurance_run();
     void stop_endurance_run();
     void resume_endurance_run();

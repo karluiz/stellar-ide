@@ -106,6 +106,19 @@ int main() {
         try { (void)stellar::endurance_next_cron("invalid", after); } catch (...) { rejected = true; }
         expect(rejected, "invalid cron was accepted");
 
+        // What a person chooses and what the file says are the same thing.
+        const auto said = [](const char* cron) { return stellar::endurance_times_words(stellar::endurance_times(cron)); };
+        expect(said("0 9 * * 1-5") == "Every weekday at 09:00", "weekdays were not said");
+        expect(said("30 18 * * 1,5") == "Every Monday and Friday at 18:30", "chosen days were not said");
+        expect(said("0 8 * * 0,6") == "Every Saturday and Sunday at 08:00", "a week must begin on Monday");
+        expect(said("0 * * * *") == "Every hour" && said("0 * * * 1-5") == "Every hour on weekdays", "hours were not said");
+        expect(said("5 4 * * *") == "Every day at 04:05", "every day was not said");
+        for (const char* cron : {"0 9 * * 1-5", "30 18 * * 1,3,5", "0 * * * *", "0 * * * 0,6", "5 4 * * *", "0 9 1 * *", "*/15 * * * *", "0 9 * * 99", "words"})
+            expect(stellar::endurance_cron(stellar::endurance_times(cron)) == cron, "a schedule changed by being read");
+        expect(stellar::endurance_times("0 9 1 * *").kind == stellar::EnduranceTimes::Kind::Rule, "a rule was read as days");
+        const auto launches = stellar::endurance_launches("0 9 * * 1-5", after, after + 7 * 86400, "UTC", 50);
+        expect(launches.size() == 5 && launches.front() == timestamp(2026, 11, 4, 9, 0), "the week's launches are wrong");
+
         std::filesystem::remove_all(root);
         std::cout << "All Endurance tests passed\n";
         return 0;

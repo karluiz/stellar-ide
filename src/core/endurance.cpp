@@ -10,6 +10,7 @@
 #include <array>
 #include <cctype>
 #include <chrono>
+#include <cstdio>
 #include <cmath>
 #include <ctime>
 #include <fstream>
@@ -431,6 +432,64 @@ std::string endurance_render_prompt(const EnduranceRun& run, const EnduranceStep
 
 std::int64_t endurance_now() {
     return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+}
+
+EnduranceTimes endurance_times(const std::string& expression) {
+    EnduranceTimes times;
+    times.rule = expression;
+    times.kind = EnduranceTimes::Kind::Rule;
+    std::stringstream input(expression);
+    std::vector<std::string> parts;
+    for (std::string part; input >> part;) parts.push_back(part);
+    const auto number = [](const std::string& text, int most) {
+        if (text.empty() || text.size() > 2 || text.find_first_not_of("0123456789") != std::string::npos) return -1;
+        const int value = std::stoi(text);
+        return value <= most ? value : -1;
+    };
+    if (parts.size() != 5 || parts[2] != "*" || parts[3] != "*") return times;
+    const int minute = number(parts[0], 59), hour = number(parts[1], 23);
+    const bool hourly = parts[1] == "*" && minute == 0;
+    if (!hourly && (minute < 0 || hour < 0)) return times;
+    if (parts[4].find('/') != std::string::npos) return times;
+    try { times.days = cron_field(parts[4], 0, 7, true).values; } catch (const std::exception&) { return times; }
+    times.days.erase(7);
+    if (times.days.empty()) return times;
+    times.kind = hourly ? EnduranceTimes::Kind::Hourly : EnduranceTimes::Kind::At;
+    if (!hourly) { times.hour = hour; times.minute = minute; }
+    return times;
+}
+
+std::string endurance_cron(const EnduranceTimes& times) {
+    if (times.kind == EnduranceTimes::Kind::Rule) return times.rule;
+    std::string days;
+    if (times.days.size() >= 7) days = "*";
+    else if (times.days == std::set<int>{1, 2, 3, 4, 5}) days = "1-5";
+    else for (const int day : times.days) days += (days.empty() ? "" : ",") + std::to_string(day);
+    return (times.kind == EnduranceTimes::Kind::Hourly ? std::string("0 *") : std::to_string(times.minute) + " " + std::to_string(times.hour)) + " * * " + days;
+}
+
+std::string endurance_times_words(const EnduranceTimes& times) {
+    if (times.kind == EnduranceTimes::Kind::Rule) return "By its own rule";
+    static const char* names[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
+    std::vector<std::string> said;
+    for (int i = 1; i <= 7; ++i) if (times.days.count(i % 7)) said.push_back(names[i % 7]);   // a week begins on Monday
+    std::string list;
+    for (size_t i = 0; i < said.size(); ++i) list += (i == 0 ? "" : i + 1 == said.size() ? " and " : ", ") + said[i];
+    const bool all = said.size() == 7, work = times.days == std::set<int>{1, 2, 3, 4, 5}, rest = times.days == std::set<int>{0, 6};
+    if (times.kind == EnduranceTimes::Kind::Hourly) return all ? "Every hour" : "Every hour on " + (work ? "weekdays" : rest ? "weekends" : list);
+    char clock[16];
+    std::snprintf(clock, sizeof(clock), " at %02d:%02d", times.hour % 24, times.minute % 60);
+    return "Every " + (all ? "day" : work ? "weekday" : list) + clock;
+}
+
+std::vector<std::int64_t> endurance_launches(const std::string& expression, std::int64_t after, std::int64_t until, const std::string& timezone, size_t limit) {
+    std::vector<std::int64_t> launches;
+    while (launches.size() < limit) {
+        after = endurance_next_cron(expression, after, timezone);
+        if (after >= until) break;
+        launches.push_back(after);
+    }
+    return launches;
 }
 
 std::int64_t endurance_next_cron(const std::string& expression, std::int64_t after, const std::string& timezone) {

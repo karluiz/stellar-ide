@@ -587,28 +587,53 @@
                                 </VBox>
                             </Border>
                         </HBox>
-                        <Border Name="endurance.schedule" Class="section-header" Padding="16" BorderWidth="1" CornerRadius="10" Slot.Padding="16,0,16,12" Visibility="Collapsed" Appear="Fade">
-                            <VBox Spacing="12">
+                        <!-- When the mission launches itself (App::show_endurance_schedule): said in a sentence, drawn as the
+                             week ahead, whose days are the buttons. Every choice is kept at once. -->
+                        <Border Name="endurance.schedule" Class="composer" Padding="20,16,12,18" BorderWidth="1" Slot.Padding="16,0,16,12" Visibility="Collapsed" Appear="Fade" AccessibleName="When this mission launches itself">
+                            <VBox Spacing="16">
                                 <HBox Spacing="8">
-                                    <VBox Slot.Fill="1" Spacing="4">
-                                        <Label Text="Schedule" TextSize="14"/>
-                                        <Label Name="endurance.schedule.next" Text="Manual trigger only" Class="muted" TextSize="12"/>
+                                    <VBox Slot.Fill="1" Spacing="3">
+                                        <Label Name="endurance.schedule.words" Class="title display" TextSize="22" Wrap="true"/>
+                                        <Label Name="endurance.schedule.next" Class="muted" TextSize="14" Wrap="true"/>
                                     </VBox>
-                                    <Checkbox Name="endurance.schedule.enabled" Text="Scheduled" Style="Switch" OnChanged="endurance.schedule.enabled" Slot.VAlign="Center"/>
-                                    <Overlay Width="32" Height="32" Slot.VAlign="Center"><Button Text="" Style="Flat" Width="32" Height="32" OnClicked="endurance.recurrence.toggle" Tooltip="Close the schedule" AccessibleName="Close the schedule"/><Image Source="icons/close.png" Width="12" Height="12" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/></Overlay>
+                                    <Checkbox Name="endurance.schedule.enabled" Text="Launch by itself" Style="Switch" OnChanged="endurance.schedule.enabled" Slot.VAlign="Top" Slot.Padding="0,6,0,0"/>
+                                    <Overlay Width="32" Height="32" Slot.VAlign="Top"><Button Text="" Style="Flat" Width="32" Height="32" OnClicked="endurance.recurrence.toggle" Tooltip="Close the schedule" AccessibleName="Close the schedule"/><Image Source="icons/close.png" Width="12" Height="12" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/></Overlay>
                                 </HBox>
-                                <HBox Spacing="8">
-                                    <ComboBox Name="endurance.schedule.frequency" Items="Every hour|Every day|Every weekday|Every Monday|Custom cron" Selected="2" Width="170" OnChanged="endurance.schedule.frequency" AccessibleName="Schedule frequency"/>
-                                    <TextInput Name="endurance.schedule.time" Text="09:00" Width="78" Tooltip="Local time in 24-hour HH:MM format" AccessibleName="Schedule time"/>
-                                    <ComboBox Name="endurance.schedule.timezone" Items="Local timezone|UTC" Selected="0" Width="145" AccessibleName="Schedule timezone"/>
-                                    <ComboBox Name="endurance.schedule.overlap" Items="Skip if running|Queue one run" Selected="0" Width="145" Tooltip="Policy when this mission is already in flight" AccessibleName="Schedule overlap policy"/>
-                                    <ComboBox Name="endurance.schedule.missed" Items="Skip missed runs|Run once on reopen" Selected="0" Width="170" Tooltip="Policy for occurrences missed while Stellar is closed" AccessibleName="Missed run policy"/>
-                                </HBox>
-                                <HBox Spacing="8">
-                                    <TextInput Name="endurance.schedule.cron" Text="0 9 * * 1-5" Placeholder="minute hour day month weekday" Slot.Fill="1" AccessibleName="Custom cron expression"/>
-                                    <Button Text="Save schedule" Style="Primary" OnClicked="endurance.schedule.save" Slot.VAlign="Center" Tooltip="Keep this schedule"/>
-                                </HBox>
-                                <Label Name="endurance.schedule.summary" Text="Turn on Scheduled and save to launch this mission automatically." Class="muted" TextSize="12" Wrap="true"/>
+                                <VBox Spacing="4" Slot.Padding="0,0,8,0">
+                                    <UniformGrid Name="endurance.schedule.days" Columns="7" Spacing="4">
+                                        <Button Name="endurance.schedule.day.0" Text="" Style="Flat" OnClicked="endurance.schedule.day" Height="28" Class="segment"/>
+                                        <Button Name="endurance.schedule.day.1" Text="" Style="Flat" OnClicked="endurance.schedule.day" Height="28" Class="segment"/>
+                                        <Button Name="endurance.schedule.day.2" Text="" Style="Flat" OnClicked="endurance.schedule.day" Height="28" Class="segment"/>
+                                        <Button Name="endurance.schedule.day.3" Text="" Style="Flat" OnClicked="endurance.schedule.day" Height="28" Class="segment"/>
+                                        <Button Name="endurance.schedule.day.4" Text="" Style="Flat" OnClicked="endurance.schedule.day" Height="28" Class="segment"/>
+                                        <Button Name="endurance.schedule.day.5" Text="" Style="Flat" OnClicked="endurance.schedule.day" Height="28" Class="segment"/>
+                                        <Button Name="endurance.schedule.day.6" Text="" Style="Flat" OnClicked="endurance.schedule.day" Height="28" Class="segment"/>
+                                    </UniformGrid>
+                                    <Custom Name="endurance.schedule.week" Height="50" HitTestable="false" AccessibleHidden="true"/>
+                                </VBox>
+                                <WrapBox Spacing="12">
+                                    <Border Padding="2" BorderWidth="1" CornerRadius="8" Slot.VAlign="Center" AccessibleName="How often"><HBox Spacing="2">
+                                        <Button Name="endurance.schedule.kind.at" Text="At a time" Style="Flat" OnClicked="endurance.schedule.kind.at" Height="26" Class="segment" Tooltip="Once on each day you choose"/>
+                                        <Button Name="endurance.schedule.kind.hourly" Text="Every hour" Style="Flat" OnClicked="endurance.schedule.kind.hourly" Height="26" Class="segment" Tooltip="On the hour, on each day you choose"/>
+                                        <Button Name="endurance.schedule.kind.rule" Text="Rule" Style="Flat" OnClicked="endurance.schedule.kind.rule" Height="26" Class="segment" Tooltip="A cron expression, for anything else"/>
+                                    </HBox></Border>
+                                    <TextInput Name="endurance.schedule.time" Text="09:00" Width="72" Height="32" OnChanged="endurance.schedule.time" Tooltip="24 hours, as 09:00" AccessibleName="Time of the launch"/>
+                                    <TextInput Name="endurance.schedule.cron" Text="0 9 * * 1-5" Width="190" Height="32" OnChanged="endurance.schedule.cron" Placeholder="0 9 * * 1-5" Tooltip="Minute, hour, day of the month, month, day of the week" AccessibleName="Cron expression"/>
+                                    <Border Padding="2" BorderWidth="1" CornerRadius="8" Slot.VAlign="Center" AccessibleName="Time zone"><HBox Spacing="2">
+                                        <Button Name="endurance.schedule.zone.local" Text="Local time" Style="Flat" OnClicked="endurance.schedule.zone.local" Height="26" Class="segment" Tooltip="This computer's time"/>
+                                        <Button Name="endurance.schedule.zone.utc" Text="UTC" Style="Flat" OnClicked="endurance.schedule.zone.utc" Height="26" Class="segment" Tooltip="The same moment wherever this computer is"/>
+                                    </HBox></Border>
+                                </WrapBox>
+                                <WrapBox Spacing="28">
+                                    <HBox Spacing="10"><Label Text="If it is still flying" Class="muted" Slot.VAlign="Center"/><Border Padding="2" BorderWidth="1" CornerRadius="8" Slot.VAlign="Center" AccessibleName="If it is still flying"><HBox Spacing="2">
+                                        <Button Name="endurance.schedule.overlap.skip" Text="Skip that launch" Style="Flat" OnClicked="endurance.schedule.overlap.skip" Height="26" Class="segment" Tooltip="One flight at a time: the next one comes at its own time"/>
+                                        <Button Name="endurance.schedule.overlap.queue" Text="Launch after it" Style="Flat" OnClicked="endurance.schedule.overlap.queue" Height="26" Class="segment" Tooltip="It waits for the flight to end, once"/>
+                                    </HBox></Border></HBox>
+                                    <HBox Spacing="10"><Label Text="If Stellar was closed" Class="muted" Slot.VAlign="Center"/><Border Padding="2" BorderWidth="1" CornerRadius="8" Slot.VAlign="Center" AccessibleName="If Stellar was closed"><HBox Spacing="2">
+                                        <Button Name="endurance.schedule.missed.skip" Text="Skip it" Style="Flat" OnClicked="endurance.schedule.missed.skip" Height="26" Class="segment" Tooltip="What was missed stays missed"/>
+                                        <Button Name="endurance.schedule.missed.once" Text="Launch when it opens" Style="Flat" OnClicked="endurance.schedule.missed.once" Height="26" Class="segment" Tooltip="Once, however many were missed"/>
+                                    </HBox></Border></HBox>
+                                </WrapBox>
                             </VBox>
                         </Border>
                         <!-- The flight plan's tools sit at the right end of the tab strip, one row instead of two. -->

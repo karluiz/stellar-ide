@@ -517,7 +517,9 @@ bool App::create() {
         "theme.gallery.dark", "theme.gallery.light", "theme.gallery.glass", "memory.open", "memory.fit", "memory.center", "memory.closer", "memory.farther", "memory.forget", "memory.conflict", "memory.play", "splash.skip", "splash.sound",
         "tesseract.open", "tesseract.export", "tesseract.fit", "tesseract.zoom.in", "tesseract.zoom.out", "tesseract.zoom.reset", "tesseract.selection.clear", "composer.quote.clear",
         "endurance.open", "endurance.yaml.show", "endurance.step.first", "endurance.workflow", "endurance.new", "endurance.duplicate", "endurance.validate", "endurance.more", "endurance.run", "endurance.view",
-        "endurance.recurrence.toggle", "endurance.schedule.enabled", "endurance.schedule.frequency", "endurance.schedule.save",
+        "endurance.recurrence.toggle", "endurance.schedule.enabled", "endurance.schedule.day", "endurance.schedule.time", "endurance.schedule.cron",
+        "endurance.schedule.kind.at", "endurance.schedule.kind.hourly", "endurance.schedule.kind.rule", "endurance.schedule.zone.local", "endurance.schedule.zone.utc",
+        "endurance.schedule.overlap.skip", "endurance.schedule.overlap.queue", "endurance.schedule.missed.skip", "endurance.schedule.missed.once",
         "endurance.graph.fit", "endurance.graph.layout", "endurance.step.add", "endurance.step.duplicate", "endurance.step.delete", "endurance.step.changed",
         "endurance.run.open", "endurance.run.select", "endurance.run.stop", "endurance.run.resume", "endurance.approval.accept", "endurance.approval.reject", "endurance.log.toggle",
         "encore.toggle", "encore.group.new", "encore.selection.open", "encore.selection.stack", "encore.rename",
@@ -11490,16 +11492,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
         app.rebuild_endurance_graph();
     }
     else if (name == "endurance.recurrence.toggle") app.toggle_endurance_recurrence();
-    else if (name == "endurance.schedule.save") app.save_endurance_recurrence();
-    else if (name == "endurance.schedule.enabled") {
-        Rlabel_set_text(app.id("endurance.schedule.summary"), Rcheckbox_is_checked(app.id("endurance.schedule.enabled"))
-            ? "Scheduled recurrence will be saved with this mission." : "Turn on Scheduled and save to launch this mission automatically.");
-    }
-    else if (name == "endurance.schedule.frequency") {
-        const int frequency = Rcombo_box_get_selected(app.id("endurance.schedule.frequency"));
-        Rwidget_set_visibility(app.id("endurance.schedule.time"), frequency == 0 || frequency == 4 ? R_COLLAPSED : R_VISIBLE);
-        Rwidget_set_visibility(app.id("endurance.schedule.cron"), frequency == 4 ? R_VISIBLE : R_COLLAPSED);
-    }
+    else if (app.endurance_schedule_action(name, sender)) {}
     else if (name == "endurance.graph.fit") app.fit_endurance_graph();
     else if (name == "endurance.graph.layout") app.layout_endurance_graph();
     else if (name == "endurance.step.add") app.add_endurance_step();

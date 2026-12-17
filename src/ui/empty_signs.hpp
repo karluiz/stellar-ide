@@ -62,6 +62,17 @@ void paint_project_scene(Rid widget, RPainter* painter, float width, float heigh
 enum class StepSign { Ahead, Here, Done, Stopped };
 void paint_step_sign(Rid widget, RPainter* painter, float width, float height, StepSign sign, float age, const SceneView& view);
 
+// The week ahead of a mission that launches itself: a line through seven days from today, `now` on it,
+// and a light at each launch (all of them in days from today's midnight). They ignite one after the
+// other when it is turned on, and a light travels to the next one.
+struct LaunchWeek {
+    float now = 0.0f;
+    std::vector<float> launches;
+    std::vector<std::string> times;                  // said under each, when there is room
+    bool on = false;
+};
+void paint_launch_week(Rid widget, RPainter* painter, float width, float height, const LaunchWeek& week, const SceneView& view, RSpring& lit);
+
 // Where the Knowledge header's line of stars was being drawn from, kept between frames.
 struct SkyGrowth {
     int from = 0;         // the star the line grows from

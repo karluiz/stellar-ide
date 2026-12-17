@@ -1138,6 +1138,64 @@ void paint_project_scene(Rid widget, RPainter* painter, float width, float heigh
     write(scene.name, scene.font, large ? 25.0f : 19.0f, core.x, core.y + radius + 8.0f, smooth(span(born, 1.6f, 2.3f)));
 }
 
+void paint_launch_week(Rid widget, RPainter* painter, float width, float height, const LaunchWeek& week, const SceneView& view, RSpring& lit) {
+    auto g = stage_for(widget, painter, view);
+    g.ox = g.oy = 0.0f;
+    const Ink words = role(widget, R_COLOR_TEXT);
+    const float day = width / 7.0f, y = 20.0f;
+    const float on = view.still ? (week.on ? 1.0f : 0.0f) : Rdraw_spring(painter, &lit, week.on ? 1.0f : 0.0f, R_MOTION_SMOOTH);
+    const auto at = [&](float days) { return days * day; };
+    // Each lights a little after the one before it.
+    const auto glow = [&](float days) { return smooth(on * 1.7f - days * 0.10f); };
+    for (int i = 0; i <= 7; ++i) {
+        const float x = std::clamp(at(static_cast<float>(i)), 0.5f, width - 0.5f);
+        g.line({x, y - 8.0f}, {x, y + 8.0f}, 1.0f, fade(g.text, 0.28f));
+        if (i < 7) for (int quarter = 1; quarter < 4; ++quarter) g.line({at(i + quarter * 0.25f), y - 2.5f}, {at(i + quarter * 0.25f), y + 2.5f}, 1.0f, fade(g.text, 0.22f));
+    }
+    const float now = at(std::clamp(week.now, 0.0f, 7.0f)), next = week.launches.empty() ? -1.0f : at(week.launches.front());
+    g.line({0.0f, y}, {now, y}, 1.0f, fade(g.text, 0.18f));
+    g.line({now, y}, {width, y}, 1.2f, fade(g.text, 0.45f));
+    if (next > now) g.line({now, y}, {now + (next - now) * smooth(on), y}, 2.0f, fade(g.accent, 0.85f * smooth(on)));
+    const bool many = week.launches.size() > 14;
+    float said_to = -100.0f;
+    for (size_t i = 0; i < week.launches.size(); ++i) {
+        const Point p{std::clamp(at(week.launches[i]), 4.0f, width - 4.0f), y};
+        const float there = glow(week.launches[i]);
+        if (many && i > 0) {
+            g.line({p.x, y - 4.5f}, {p.x, y + 4.5f}, 1.6f, mix(fade(g.text, 0.6f), g.accent, there));
+            continue;
+        }
+        const float r = 4.6f;
+        if (i == 0) g.glow(p, 18.0f, g.accent, 0.75f * there);
+        g.dot(p, r + 1.6f, {g.ground.r, g.ground.g, g.ground.b, 1.0f});
+        g.ring(p, r, 1.4f, mix(fade(g.text, 0.9f), g.accent, there));
+        g.dot(p, r * there, g.accent);
+        if (i == 0 && !view.still && there > 0.5f) {
+            const float wave = std::fmod(view.time, 3.2f) / 1.5f;
+            if (wave < 1.0f) g.ring(p, r + 9.0f * out_quint(wave), 1.1f, fade(g.accent, (1.0f - wave) * 0.7f * there));
+        }
+        if (many || i >= week.times.size()) continue;
+        float w = 0.0f, h = 0.0f;
+        Rfont_measure_text(R_INVALID_ID, 12.0f, week.times[i].c_str(), &w, &h);
+        const float x = std::round(std::clamp(p.x - w * 0.5f, 0.0f, width - w));
+        if (x < said_to) continue;
+        said_to = x + w + 8.0f;
+        const Ink ink = mix(g.text, i == 0 ? words : g.text, there);
+        Rdraw_text(painter, R_INVALID_ID, 12.0f, x, std::round(y + 12.0f), week.times[i].c_str(), ink.r, ink.g, ink.b, ink.a);
+    }
+    // Now, and from it the light that goes to the next launch.
+    g.dot({now, y}, 2.6f, words);
+    if (next - now > 24.0f && on > 0.9f && !view.still) {
+        const float t = std::fmod(view.time, 4.8f) / 1.8f;
+        if (t < 1.0f) {
+            const float go = in_out(t);
+            const auto way = [&](float share) -> Point { return {now + (next - now) * unit(share), y}; };
+            ribbon(g, [&](float ago) { return way(go - ago); }, std::min(0.3f, go * 0.95f), 14, 4.0f, fade(g.accent, std::sin(kPi * t)));
+            g.star(way(go), 6.0f, fade(g.accent, std::sin(kPi * t)), 0.8f);
+        }
+    }
+}
+
 void paint_step_sign(Rid widget, RPainter* painter, float width, float height, StepSign sign, float age, const SceneView& view) {
     auto g = stage_for(widget, painter, view);
     g.ox = width * 0.5f;
