@@ -1525,11 +1525,14 @@ private:
     void begin_project();
     struct CaptainRow { Rid row = R_INVALID_ID; std::function<void()> run; bool line = true; };   // line: a list row, not a button
     // Spaces that are no programs (app_space.cpp): the ideas, and what such a space ends in.
-    Rid ideas_ = R_INVALID_ID, ideas_title_ = R_INVALID_ID, ideas_detail_ = R_INVALID_ID;
+    Rid ideas_ = R_INVALID_ID, ideas_title_ = R_INVALID_ID, ideas_detail_ = R_INVALID_ID, ideas_dots_ = R_INVALID_ID;
     std::array<std::vector<CaptainRow>, 5> ideas_rows_;
     bool ideas_writing_ = false, space_shown_ = false, nav_unfolded_ = false;
     void write_idea(const std::string& sentence);
     void render_ideas(Rid body);
+    std::array<RSpring, 5> ideas_springs_{};
+    int ideas_pointed_ = -1;
+    void paint_ideas_dots(Rid widget, RPainter* painter, float width, float height);
     void turn_ideas(int page);
     void ideas_turned(int page);
     void ideas_follow(const std::string& words);

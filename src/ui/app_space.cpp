@@ -84,10 +84,24 @@ constexpr Ideas kIdeas[] = {
         {"space-news", "A topic", "A word only when there is news", "Tell me when there is news about …"},
         {"nav-files", "A folder that fills up", "What is new in it, and what needs you", "Every day, tell me what is new in …"}}},
 };
+constexpr Idea kPlainBuilds[] = {
+    {"nav-canvas", "A website", "Pages people can visit and share", "A website for …"},
+    {"space-sheet", "A place to keep track", "A list you add to, search and look back on", "An app to keep track of …"},
+    {"space-code", "A small tool", "One command that saves you a chore", "A command-line tool that …"},
+};
 constexpr int kPages = static_cast<int>(std::size(kIdeas));
 
 std::string place_words(size_t count, const char* one, const char* many) { return std::to_string(count) + " " + (count == 1 ? one : many); }
 
+// The dots of the slider: the page shown is a longer one, and the space between any two is the same.
+constexpr float kDot = 7.0f, kDotLong = 22.0f, kDotGap = 10.0f, kDotsSide = 6.0f;
+constexpr float kDotsWidth = kDotsSide * 2.0f + kDotLong + (kDot + kDotGap) * (kPages - 1);
+
+int dot_under(float x, int page) {
+    float right = kDotsSide - kDotGap * 0.5f;
+    for (int i = 0; i < kPages; ++i) if (x < (right += (i == page ? kDotLong : kDot) + kDotGap)) return i;
+    return kPages - 1;
+}
 } // namespace
 
 // ---- The ideas -----------------------------------------------------------------------------------
@@ -126,11 +140,36 @@ void App::render_ideas(Rid body) {
             if (at > 0 && at <= app.captain_callbacks_.size()) app.encore_pending_.push_back(app.captain_callbacks_[at - 1]);
         }, this);
     };
+    // One control turns the pages: the dots stand between the arrows, so nothing hangs under the cards.
     arrow("chevron-left", "Ideas before", -1);
+    ideas_dots_ = Rwidget_add_child(head, Rwidget_create(R_WIDGET_CUSTOM));
+    Rwidget_set_size(ideas_dots_, kDotsWidth, 32.0f);
+    Rslot_set_valign(ideas_dots_, R_VALIGN_CENTER);
+    Rwidget_set_accessible_hidden(ideas_dots_, R_TRUE);   // the slider itself says its page
+    Rwidget_set_cursor(ideas_dots_, R_CURSOR_HAND);
+    ideas_pointed_ = -1;
+    Rcustom_set_paint_callback(ideas_dots_, [](Rid widget, RPainter* painter, float width, float height, void* user) {
+        static_cast<App*>(user)->paint_ideas_dots(widget, painter, width, height);
+    }, this);
+    Rwidget_set_event_callback(ideas_dots_, [](Rid widget, const REvent* event, void* user) -> int {
+        auto& app = *static_cast<App*>(user);
+        const auto point = [&](int page) { if (page != app.ideas_pointed_) { app.ideas_pointed_ = page; Rwidget_invalidate(widget); } };
+        switch (event->type) {
+        case R_EVENT_MOUSE_MOVE: point(dot_under(event->local_x, app.new_project_.page)); return R_TRUE;
+        case R_EVENT_MOUSE_LEAVE: point(-1); return R_FALSE;
+        case R_EVENT_MOUSE_DOWN:
+            if (event->button != R_MOUSE_LEFT) return R_FALSE;
+            app.turn_ideas(dot_under(event->local_x, app.new_project_.page));
+            return R_TRUE;
+        default: return R_FALSE;
+        }
+    }, this);
     arrow("chevron-right", "More ideas", 1);
+    Rslot_set_padding(head, 0, 0, -10, 0);   // the last arrow's sign stands on the edge of the cards
 
     ideas_ = Rwidget_add_child(section, Rcarousel_create());
-    Rwidget_set_size(ideas_, -1.0f, 62.0f * 2.0f + 8.0f + 38.0f);
+    Rwidget_set_size(ideas_, -1.0f, 62.0f * 2.0f + 8.0f);
+    Rcarousel_set_indicators_visible(ideas_, R_FALSE);
     Rcarousel_set_arrows_visible(ideas_, R_FALSE);
     Rcarousel_set_loop(ideas_, R_TRUE);
     Rwidget_set_accessible_name(ideas_, "What a space can be for");
@@ -196,6 +235,14 @@ void App::render_ideas(Rid body) {
                 new_project_.like.clear();
                 take(3, "A page to …");
             });
+            // With few projects open, plain ideas fill the page: every page is as full as the next.
+            for (int i = 0; shown + 1 + i < 4; ++i) {
+                const auto& idea = kPlainBuilds[i];
+                tile(idea.sign, idea.title, idea.detail, mine && made.picked == 4 + i, [this, take, i, sentence = std::string(idea.sentence)] {
+                    new_project_.like.clear();
+                    take(4 + i, sentence);
+                });
+            }
         } else for (int i = 0; i < 4; ++i) {
             const auto& idea = kIdeas[page].ideas[i];
             tile(idea.sign, idea.title, idea.detail, mine && made.picked == i, [this, take, i, sentence = std::string(idea.sentence)] {
@@ -209,6 +256,29 @@ void App::render_ideas(Rid body) {
     Rcarousel_set_page_changed_callback(ideas_, [](Rid, int page, void* user) { static_cast<App*>(user)->ideas_turned(page); }, this);
 }
 
+// Turning a page, its dot grows as the last one shrinks: also from the fifth to the first.
+void App::paint_ideas_dots(Rid widget, RPainter* painter, float width, float height) {
+    float ink[4], accent[4], share[kPages], all = kDotGap * (kPages - 1);
+    Rwidget_get_color(widget, R_COLOR_TEXT, &ink[0], &ink[1], &ink[2], &ink[3]);
+    Rwidget_get_color(widget, R_COLOR_ACCENT, &accent[0], &accent[1], &accent[2], &accent[3]);
+    for (int i = 0; i < kPages; ++i) {
+        const float wanted = i == new_project_.page ? 1.0f : 0.0f;
+        auto& spring = ideas_springs_[static_cast<size_t>(i)];
+        if (Raccessibility_get_reduce_motion()) Rspring_set(&spring, wanted);
+        share[i] = std::clamp(Rdraw_spring(painter, &spring, wanted, R_MOTION_SMOOTH), 0.0f, 1.0f);
+        all += kDot + (kDotLong - kDot) * share[i];
+    }
+    float x = (width - all) * 0.5f;
+    for (int i = 0; i < kPages; ++i) {
+        const float length = kDot + (kDotLong - kDot) * share[i], rest = i == ideas_pointed_ ? 0.85f : 0.5f;
+        float c[4];
+        for (int k = 0; k < 3; ++k) c[k] = ink[k] + (accent[k] - ink[k]) * share[i];
+        c[3] = rest + (1.0f - rest) * share[i];
+        Rdraw_rect(painter, x, (height - kDot) * 0.5f, length, kDot, kDot * 0.5f, c[0], c[1], c[2], c[3]);
+        x += length + kDotGap;
+    }
+}
+
 void App::turn_ideas(int page) {
     page = (page % kPages + kPages) % kPages;
     if (!Rwidget_is_valid(ideas_)) return;
@@ -219,6 +289,7 @@ void App::turn_ideas(int page) {
 void App::ideas_turned(int page) {
     if (page < 0 || page >= kPages) return;
     new_project_.page = page;
+    if (Rwidget_is_valid(ideas_dots_)) Rwidget_invalidate(ideas_dots_);
     captain_selected_ = -1;
     captain_rows_ = ideas_rows_[static_cast<size_t>(page)];
     if (Rwidget_is_valid(ideas_title_)) set_label(ideas_title_, kIdeas[page].title);
