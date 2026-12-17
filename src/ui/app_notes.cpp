@@ -239,6 +239,11 @@ void App::setup_notes() {
     page_notes_ = PageNoteStore(workspace_.root());
     page_notes_.load();
     settle_old_notes();
+    Rcustom_set_paint_callback(id("code.web.frame"), [](Rid, RPainter* painter, float width, float height, void* user) {
+        float c[4];
+        Rwidget_get_color(static_cast<App*>(user)->id("code.editor"), R_COLOR_BORDER, &c[0], &c[1], &c[2], &c[3]);
+        Rdraw_rect_outline(painter, 0.0f, 0.0f, width, height, 14.0f, 1.0f, c[0], c[1], c[2], c[3]);
+    }, this);
     const auto editor = id("notes.text");
     Rtext_editor_set_line_numbers(editor, R_FALSE);
     Rwidget_set_event_callback(editor, [](Rid, const REvent* event, void* user) -> int {
