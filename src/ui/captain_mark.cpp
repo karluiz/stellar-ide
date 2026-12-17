@@ -16,10 +16,10 @@ void ring(RPainter* painter, float x, float y, float radius, float width, const 
 }
 
 // Four thin points, two triangles each.
-void star(RPainter* painter, float x, float y, float radius, const Ink& ink) {
+void star(RPainter* painter, float x, float y, float radius, const Ink& ink, float turn = 0.0f) {
     const float waist = radius * 0.21f;
     for (int i = 0; i < 4; ++i) {
-        const float a = kTau * static_cast<float>(i) / 4.0f;
+        const float a = turn + kTau * static_cast<float>(i) / 4.0f;
         const float px = x + std::cos(a) * radius, py = y + std::sin(a) * radius;
         const float l = a - kTau / 8.0f, r = a + kTau / 8.0f, w = waist * 1.414f;
         Rdraw_triangle(painter, px, py, x + std::cos(l) * w, y + std::sin(l) * w, x + std::cos(r) * w, y + std::sin(r) * w, ink.r, ink.g, ink.b, ink.a);
@@ -29,7 +29,7 @@ void star(RPainter* painter, float x, float y, float radius, const Ink& ink) {
 
 } // namespace
 
-void paint_captain_mark(Rid widget, RPainter* painter, float x, float y, float radius, CaptainMood mood, float time, bool still) {
+void paint_captain_mark(Rid widget, RPainter* painter, float x, float y, float radius, CaptainMood mood, float time, bool still, float pose) {
     Ink ink{};
     Rwidget_get_color(widget, mood == CaptainMood::Hail ? R_COLOR_WARNING : R_COLOR_ACCENT, &ink.r, &ink.g, &ink.b, &ink.a);
     const auto faint = [&](float a) { return Ink{ink.r, ink.g, ink.b, ink.a * a}; };
@@ -44,7 +44,7 @@ void paint_captain_mark(Rid widget, RPainter* painter, float x, float y, float r
         }
     }
     const bool quiet = mood == CaptainMood::Think;
-    const float turn = quiet ? 0.0f : time * kTau / 60.0f;
+    const float turn = (quiet ? 0.0f : time * kTau / 60.0f) + pose * kTau / 8.0f;
     for (int i = 0; i < 8; ++i) {
         const float a = turn + kTau * static_cast<float>(i) / 8.0f - kTau / 4.0f;
         const float from = body + line * 0.5f, to = i % 2 == 0 ? outer : outer - radius * 0.07f;
@@ -61,7 +61,7 @@ void paint_captain_mark(Rid widget, RPainter* painter, float x, float y, float r
     ring(painter, x, y, body, line, ink);
     const float beat = still ? 1.0f : mood == CaptainMood::Listen ? 1.0f + 0.08f * std::sin(time * kTau / 1.6f)
         : mood == CaptainMood::Answer ? 1.0f + 0.05f * std::sin(time * kTau / 1.1f) : 1.0f;
-    star(painter, x, y, body * 0.72f * beat, quiet ? faint(0.75f) : ink);
+    star(painter, x, y, body * 0.72f * beat * (1.0f + 0.16f * std::clamp(pose, 0.0f, 1.2f)), quiet ? faint(0.75f) : ink, -pose * kTau / 8.0f);
     if (quiet) {
         const float at = (still ? 0.0f : std::fmod(time / 1.7f, 1.0f)) * kTau - kTau / 4.0f;
         Rdraw_circle(painter, x + std::cos(at) * body, y + std::sin(at) * body, line * 1.5f, ink.r, ink.g, ink.b, ink.a);

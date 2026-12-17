@@ -148,7 +148,15 @@ void App::setup_captain() {
             : widget == app.id("captain.mark") && app.captain_away() ? app.captain_mood() : CaptainMood::Rest;
         // The open panel moves; the header's compass only while it works with the panel closed.
         const bool still = Raccessibility_get_reduce_motion() != 0 || (widget == app.id("captain.mark") && !app.captain_away()) || widget == app.id("settings.captain.mark");
-        paint_captain_mark(widget, painter, width * 0.5f, height * 0.5f, std::min(width, height) * 0.5f, mood, time, still);
+        // Pointed at, the header's compass finds its bearing: the dial swings an eighth round and settles.
+        float pose = 0.0f;
+        if (widget == app.id("captain.mark")) {
+            const auto button = app.id("captain.button");
+            const bool wanted = Rwidget_is_hovered(button) || Rwidget_is_focus_visible(button);
+            pose = Rdraw_spring(painter, &app.captain_mark_hover_, wanted ? 1.0f : 0.0f, R_MOTION_BOUNCY);
+            if (Raccessibility_get_reduce_motion()) pose = 0.0f;
+        }
+        paint_captain_mark(widget, painter, width * 0.5f, height * 0.5f, std::min(width, height) * 0.5f, mood, time, still, pose);
         if (widget == app.id("captain.mark") && (!app.captain_hails_.empty() || app.captain_unread_)) {
             float c[4];
             Rwidget_get_color(widget, app.captain_hails_.empty() ? R_COLOR_ACCENT : R_COLOR_WARNING, &c[0], &c[1], &c[2], &c[3]);
