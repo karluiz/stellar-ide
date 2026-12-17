@@ -110,6 +110,18 @@ When opening a pull request:
 - Keep unrelated refactors out of the change.
 - Be responsive to review feedback and follow the Code of Conduct.
 
+## Releasing
+
+The version is the one in `project(stellar_ide VERSION …)` in `CMakeLists.txt`. To publish it, push an annotated tag `vX.Y.Z` on that commit; the tag's message becomes the release notes. `.github/workflows/release.yml` builds on Ubuntu 24.04, runs the tests, signs the archive and its manifest and publishes them with `install.sh`. Installed copies pick the release up on their own.
+
+Signing needs a key, made once and kept by the maintainer:
+
+```bash
+ssh-keygen -t ed25519 -N "" -C stellar-release -f stellar-release
+```
+
+The private half goes in the `STELLAR_RELEASE_KEY` Actions secret and nowhere else; the public half is committed as `packaging/release-key.pub`. Until both exist the workflow stops, and a build without the key does not update itself. Installed copies trust only the key they were built with, so replacing it means installing again.
+
 ## Security and privacy
 
 Do not open a public issue for a sensitive security or privacy report. Contact **karluiz@karluiz.com** with enough detail to reproduce and assess the issue.
