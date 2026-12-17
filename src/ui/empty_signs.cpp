@@ -723,13 +723,112 @@ void orbit_scene(const Stage& g, float time) {
     for (const auto& m : moons) if (place(m, 0.0f).z <= 0.0f) draw(m);
 }
 
+// ---- Alerts: a light on a small world looks round the dark; whatever it finds sends word home.
+void alerts_scene(const Stage& g, float time) {
+    const Point lamp{180, 58}, world{180, 144};
+    constexpr float kSpeed = 0.80f, kGlobe = 35.0f, kTravel = 1.5f;
+    const float turned = time * kSpeed - 0.9f;
+    // The plane the light turns in, seen a little from above and leaning with the pointer.
+    const float depth = 46.0f * (1.0f + g.pitch * 1.6f);
+    const auto out = [&](float angle, float far) -> Point {
+        const float z = std::sin(angle), near = 1.0f - 0.16f * z;
+        return {lamp.x + far * std::cos(angle) * near, lamp.y - depth * (far / 150.0f) * z * near, z};
+    };
+    const auto since = [&](float angle) { const float a = std::fmod(turned - angle, kTau); return (a < 0.0f ? a + kTau : a) / kSpeed; };
+
+    // The sky, brighter where the light has just been.
+    for (int i = 0; i < 46; ++i) {
+        const float angle = hash(i * 5 + 1) * kTau, far = 46.0f + 118.0f * hash(i * 5 + 2);
+        auto p = out(angle, far);
+        p.y += (hash(i * 5 + 3) - 0.5f) * 34.0f;
+        if (std::hypot(p.x - world.x, p.y - world.y) < kGlobe + 5.0f) continue;
+        const float seen = std::exp(-since(angle) * 1.5f), size = 0.6f + 0.9f * hash(i * 5 + 4);
+        g.dot(p, size * (1.0f + 0.5f * seen), fade(mix(g.text, g.accent, seen), 0.30f + 0.65f * seen));
+    }
+    for (int i = 0; i < 120; i += 2) {
+        const auto a = out(kTau * i / 120.0f, 138.0f), b = out(kTau * (i + 0.9f) / 120.0f, 138.0f);
+        if (a.y < world.y - kGlobe || std::abs(a.x - world.x) > kGlobe) g.line(a, b, 1.0f, fade(g.text, a.z < 0.0f ? 0.42f : 0.22f));
+    }
+
+    // The beam: thin sheets of light laid over one another, so it fades out and has soft sides.
+    const auto beam = [&](float angle, float strength) {
+        const auto end = out(angle, 164.0f);
+        const float dx = end.x - lamp.x, dy = end.y - lamp.y, length = std::hypot(dx, dy);
+        if (length < 1.0f) return;
+        const float wide = (15.0f + 5.0f * std::max(0.0f, -end.z)) * length / 150.0f + 2.0f, side = smooth(span(length, 30.0f, 110.0f));
+        constexpr int kSheets = 26;
+        for (int i = 1; i <= kSheets; ++i) {
+            const float share = static_cast<float>(i) / kSheets, open = wide * share * (0.45f + 0.55f * hash(i + 60));
+            const float x = lamp.x + dx * share, y = lamp.y + dy * share, nx = -dy / length * open, ny = dx / length * open;
+            const float alpha = g.accent.a * strength * (0.35f + 0.65f * side) * 0.058f * (1.04f - share) * (g.light ? 1.5f : 1.0f);
+            Rdraw_triangle(g.painter, g.x(lamp.x), g.y(lamp.y), g.x(x + nx), g.y(y + ny), g.x(x - nx), g.y(y - ny), g.accent.r, g.accent.g, g.accent.b, alpha);
+        }
+    };
+    const bool ahead = std::sin(turned) < 0.0f;   // the beam that looks this way is drawn over the tower
+    beam(ahead ? turned + kPi : turned, ahead ? 0.45f : 1.0f);
+
+    // The world, and the tower on it.
+    g.globe(world, kGlobe, time * 0.22f, g.text);
+    const float foot = world.y - kGlobe + 1.5f, top = lamp.y + 8.0f;
+    const float facing = std::cos(turned);
+    for (float y = top; y < foot; y += 0.8f) {
+        const float down = (y - top) / (foot - top), half = 3.6f + 3.4f * down * (0.6f + 0.4f * down);
+        g.line({180 - half, y}, {180 + half, y}, 1.0f, {g.ground.r, g.ground.g, g.ground.b, 1.0f});
+        const bool band = std::fmod(down * 2.5f, 1.0f) < 0.5f;
+        g.line({180 - half, y}, {180 + half, y}, 1.0f, fade(g.text, band ? 0.86f : 0.26f));
+        g.line({180 + half * 0.25f, y}, {180 + half, y}, 1.0f, {g.ground.r, g.ground.g, g.ground.b, 0.30f});
+    }
+    g.line({174.6f, top}, {185.4f, top}, 1.8f, fade(g.text, 0.95f));
+    for (const float x : {175.2f, 184.8f}) g.line({x, top}, {x, top - 3.2f}, 0.9f, fade(g.text, 0.7f));
+    for (const float x : {176.6f, 183.4f}) g.line({x, top - 1}, {x, lamp.y - 5}, 1.0f, fade(g.text, 0.8f));
+    for (int i = 0; i < 6; ++i) g.line({180 - 5.2f + 0.95f * i, lamp.y - 5.6f - 0.9f * i}, {180 + 5.2f - 0.95f * i, lamp.y - 5.6f - 0.9f * i}, 1.2f, fade(g.text, 0.95f));
+    g.line({180, lamp.y - 10}, {180, lamp.y - 14.5f}, 1.0f, fade(g.text, 0.8f));
+
+    // Those out there: each is found as the light passes, answers, and its word comes home.
+    struct Away { float angle, far; };
+    static constexpr Away kAway[] = {{0.42f, 138.0f}, {2.62f, 138.0f}, {3.78f, 138.0f}, {5.62f, 138.0f}};
+    float arrived = 0.0f;
+    for (int i = 0; i < 4; ++i) {
+        const auto& one = kAway[i];
+        auto p = out(one.angle, one.far);
+        p.y += 1.6f * std::sin(time * 0.9f + i * 1.7f);
+        const float age = since(one.angle), lit = smooth(age / 0.12f) * std::exp(-std::max(0.0f, age - 1.2f) * 0.8f);
+        const Ink body = mix(fade(g.text, 0.85f), g.accent, lit);
+        g.glow(p, 20.0f, g.accent, 0.75f * lit);
+        for (const float side : {-1.0f, 1.0f}) g.line({p.x + side * 4.6f, p.y - 2.2f}, {p.x + side * 4.6f, p.y + 2.2f}, 3.0f, fade(body, 0.7f));
+        g.line({p.x - 4, p.y}, {p.x + 4, p.y}, 1.1f, body);
+        g.dot(p, 2.5f, body);
+        const float wave = span(age, 0.0f, 1.3f);
+        if (wave < 1.0f) g.ring(p, 5 + 17 * out_quint(wave), 1.3f, fade(g.accent, (1.0f - wave) * 0.9f));
+        // (over the top, the way a thing thrown comes down)
+        const Point lift{(p.x + lamp.x) * 0.5f, std::min(p.y, lamp.y) - 34.0f};
+        const auto way = [&](float at) { return bezier(p, blend(p, lift, 0.8f), blend(lamp, lift, 0.8f), lamp, unit(at)); };
+        const float at = (age - 0.35f) / kTravel;
+        if (at > 0.0f && at < 1.0f) {
+            const float u = in_out(at);
+            g.trail([&](float ago) { return way(u - ago); }, 0.30f, 22, 2.2f, fade(g.accent, 0.9f));
+            g.star(way(u), 5.5f * smooth(at / 0.15f), g.accent, 0.9f);
+        }
+        const float home = age - 0.35f - kTravel;
+        if (home > 0.0f) arrived = std::max(arrived, std::exp(-home * 2.4f));
+        if (home > 0.0f && home < 1.2f) g.ring(lamp, 6 + 20 * out_quint(home / 1.2f), 1.3f, fade(g.accent, (1.0f - home / 1.2f) * 0.8f));
+    }
+
+    // The lamp: it flares as it looks at you, and when word comes in.
+    beam(ahead ? turned : turned + kPi, ahead ? 1.0f : 0.45f);
+    const float eye = std::pow(std::max(0.0f, -std::sin(turned)), 10.0f) * (1.0f - std::abs(facing));
+    g.glow(lamp, 24.0f + 22.0f * eye, g.accent, 0.55f + 0.45f * std::max(eye, arrived));
+    g.star(lamp, 7.5f + 11.0f * eye + 5.0f * arrived, g.accent, 0.5f);
+    g.dot(lamp, 2.6f + 0.8f * arrived, mix(g.accent, {1, 1, 1, g.accent.a}, g.light ? 0.0f : 0.55f));
+}
+
 struct Scene { const char* kind; void (*paint)(const Stage&, float); float still; };
 // `still`: the moment that says it best, for those who asked for less motion.
 constexpr Scene kScenes[] = {
     {"review", review_scene, 8.6f}, {"mission", mission_scene, 4.3f}, {"worktrees", worktrees_scene, 7.5f},
     {"knowledge", knowledge_scene, 4.9f}, {"proposal", proposal_scene, 6.4f}, {"notes", notes_scene, 7.9f},
     {"compare", compare_scene, 1.3f}, {"remote", remote_scene, 4.4f}, {"files", files_scene, 0.6f},
-    {"runs", runs_scene, 4.6f}, {"orbit", orbit_scene, 2.0f},
+    {"runs", runs_scene, 4.6f}, {"alerts", alerts_scene, 2.45f}, {"orbit", orbit_scene, 2.0f},
 };
 
 Ink role(Rid widget, RColorRole which) {

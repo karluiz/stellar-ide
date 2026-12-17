@@ -2129,9 +2129,16 @@
                         </VBox>
                     </ScrollBox>
                     <VBox Slot.Title="Log" Slot.Padding="16,0,16,16" Spacing="12">
-                        <ListView Name="alerts.list" Slot.Fill="0.55" AccessibleName="Notification history"/>
-                        <ScrollBox Slot.Fill="0.45" KeyboardScroll="true" Metric.CornerRadius="10" AccessibleName="Notification details">
-                            <Label Name="alerts.detail" Text="Complete a run or mission to see results, failures, and follow-up actions here." Class="muted" TextSize="12" Wrap="true" Slot.Padding="4"/>
+                        <ScrollBox Name="alerts.quiet" Slot.Fill="1" AccessibleName="No alerts">
+                            <VBox Spacing="12" Slot.Padding="16,48,16,24">
+                                <Custom Name="sign.alerts" Class="empty-sign" Width="290" Height="153" Appear="Fade" AppearDelay="0.05" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.Padding="0,0,0,14"/>
+                                <Label Class="title display" Text="All quiet out there" TextSize="22" TextAlign="Center" Slot.HAlign="Center"/>
+                                <Label Text="When a run or a mission finishes, fails or needs you, word of it comes here and waits." Class="muted" TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="250" Slot.HAlign="Center"/>
+                            </VBox>
+                        </ScrollBox>
+                        <ListView Name="alerts.list" Slot.Fill="0.55" AccessibleName="Notification history" Visibility="Collapsed"/>
+                        <ScrollBox Name="alerts.details" Visibility="Collapsed" Slot.Fill="0.45" KeyboardScroll="true" Metric.CornerRadius="10" AccessibleName="Notification details">
+                            <Label Name="alerts.detail" Text="Select an event to inspect it and open its destination." Class="muted" TextSize="12" Wrap="true" Slot.Padding="4"/>
                         </ScrollBox>
                         <HBox Name="alerts.actions" Spacing="8" Visibility="Collapsed">
                             <Button Name="alerts.clear" Text="Clear alerts" OnClicked="alerts.clear" Tooltip="Remove every event from the log" Class="quiet"/>

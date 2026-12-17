@@ -636,7 +636,7 @@ bool App::create() {
         return R_TRUE;
     }, this);
     // Each empty state's drawn sign; its name after "sign." says which (src/ui/empty_signs.cpp).
-    for (const char* kind : {"files", "runs", "worktrees", "mission", "knowledge", "notes", "remote", "review", "proposal", "compare", "orbit"}) {
+    for (const char* kind : {"files", "runs", "worktrees", "mission", "knowledge", "notes", "remote", "review", "proposal", "compare", "alerts", "orbit"}) {
         const auto sign = id((std::string("sign.") + kind).c_str());
         if (!Rwidget_is_valid(sign)) continue;
         Rwidget_set_user_handle(sign, const_cast<char*>(kind));
@@ -6238,13 +6238,13 @@ void App::refresh_notifications() {
         Rlist_view_add_item(id("alerts.list"), (shortened(title, 34) + (age.empty() ? "" : " · " + age)).c_str());
     }
     Rwidget_set_visibility(id("alerts.actions"), entries.empty() ? R_COLLAPSED : R_VISIBLE);
-    Rwidget_set_visibility(id("alerts.list"), entries.empty() ? R_COLLAPSED : R_VISIBLE);
+    for (const char* part : {"alerts.list", "alerts.details"}) Rwidget_set_visibility(id(part), entries.empty() ? R_COLLAPSED : R_VISIBLE);
+    Rwidget_set_visibility(id("alerts.quiet"), entries.empty() ? R_VISIBLE : R_COLLAPSED);
     if (selected >= 0) Rlist_view_set_selected(id("alerts.list"), selected);
     else {
         Rlist_view_set_selected(id("alerts.list"), -1);
         set_action_enabled("alerts.open", false);
-        Rlabel_set_text(id("alerts.detail"), entries.empty() ? "Complete a run or mission to see results, failures, and follow-up actions here." :
-            "Select an event to inspect it and open its destination.");
+        Rlabel_set_text(id("alerts.detail"), "Select an event to inspect it and open its destination.");
     }
 }
 
