@@ -1330,6 +1330,7 @@ private:
     void show_reaction(size_t index, bool arriving);
     void refresh_reactions();
     void take_reaction(std::string& text);
+    void drop_streaming_answer();
     // Rows that fit a narrow window (app_fit.cpp): what each sets aside first, second…
     struct FitRow {
         Rid row = R_INVALID_ID;

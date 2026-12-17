@@ -4748,6 +4748,17 @@ void App::add_tool_activity(const ClaudeEvent& event) {
     update_activity_summary(action + (detail.empty() ? "" : " · " + shortened(detail, 56)));
 }
 
+// The answer being written turned out to hold nothing: its card goes.
+void App::drop_streaming_answer() {
+    if (Rwidget_is_valid(current_message_)) {
+        const auto box = Rwidget_get_parent(current_message_);
+        const auto card = Rwidget_is_valid(box) ? Rwidget_get_parent(box) : R_INVALID_ID;
+        if (Rwidget_is_valid(card) && Rwidget_get_parent(card) == id("transcript")) Rwidget_destroy(card);
+    }
+    current_message_ = streaming_copy_ = R_INVALID_ID;
+    rail_dirty_ = true;
+}
+
 void App::reveal_streaming_copy() {
     if (Rwidget_is_valid(streaming_copy_)) Rwidget_set_visibility(streaming_copy_, R_VISIBLE);
     streaming_copy_ = R_INVALID_ID;
@@ -5501,7 +5512,13 @@ void App::render_thread_messages(const ConversationThread* thread) {
     for (size_t i = 0; i < thread_messages_.size(); ++i) {
         const auto& message = thread_messages_[i];
         if (!message.has_close) {
-            add_message(message.role, message.text, message.user, message.images, message.image_numbers, i);
+            // (an answer saved as only its reaction line, before that was left out, shows nothing)
+            auto shown = message.text;
+            if (!message.user && message.role == "ORCHESTRATOR") {
+                split_reaction(shown);
+                if (trimmed(shown).empty()) continue;
+            }
+            add_message(message.role, shown, message.user, message.images, message.image_numbers, i);
         } else if (i == last_close) {
             // A later failed run has no close: its error closes the chat instead.
             const bool closes_chat = thread && thread->has_last_run_close &&
@@ -7108,12 +7125,19 @@ void App::handle_lead_event(const ClaudeEvent& event) {
         const auto kept = answer;
         take_reaction(answer);
         if (auto note = take_team_note(answer); !note.empty()) run_team_note_ = note;
-        if (saw_delta_ && current_message_ != R_INVALID_ID) {
-            Rlabel_set_text(current_message_, answer.c_str());
+        if (trimmed(answer).empty()) {
+            // An answer that was only its reaction line (the agent wrote it apart, before its
+            // first step): the reaction is on your message, and nothing is left to show.
+            drop_streaming_answer();
+            transcript_text_ += "\n\nASSISTANT:\n" + kept;
         } else {
-            add_message("ORCHESTRATOR", answer);
+            if (saw_delta_ && current_message_ != R_INVALID_ID) {
+                Rlabel_set_text(current_message_, answer.c_str());
+            } else {
+                add_message("ORCHESTRATOR", answer);
+            }
+            turns::answer(thread_messages_, transcript_text_, kept);
         }
-        turns::answer(thread_messages_, transcript_text_, kept);
     }
         save_thread();
         reveal_streaming_copy();
@@ -7163,7 +7187,8 @@ void App::handle_lead_event(const ClaudeEvent& event) {
             }
             take_moves(current_text_);
             if (project_store_.ends == "moves") Rlabel_set_text(current_message_, current_text_.c_str());
-            if (auto note = turns::answer(thread_messages_, transcript_text_, current_text_); !note.empty()) {
+            if (trimmed(current_text_).empty()) drop_streaming_answer();
+            else if (auto note = turns::answer(thread_messages_, transcript_text_, current_text_); !note.empty()) {
                 run_team_note_ = note;
                 current_text_ = thread_messages_.back().text;
                 Rlabel_set_text(current_message_, current_text_.c_str());
