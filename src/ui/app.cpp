@@ -7421,7 +7421,9 @@ void App::advance_scenes() {
         if (std::abs(tall - sh) > 1.5f) Rwidget_set_size(sign, std::round(tall * 500.0f / 264.0f), tall);
     }
     if (Raccessibility_get_reduce_motion()) return;
-    const bool awake = Rwindow_is_active(window_) && now - scene_awake_ < std::chrono::seconds(45);
+    // A project being drafted or made is watched without touching anything.
+    const bool watched = (project_store_.state == "making" && project_store_.known() && !project_store_.entered) || (new_project_.working && captain_open() && captain_view_ == CaptainView::Drawing);
+    const bool awake = Rwindow_is_active(window_) && (watched || now - scene_awake_ < std::chrono::seconds(45));
     scene_speed_ += ((awake ? 1.0 : 0.0) - scene_speed_) * (1.0 - std::exp(-elapsed * 2.5));
     Rwidget_get_rect(Rwindow_get_content(window_), &wx, &wy, &w, &h);
     if (w > 1.0f && h > 1.0f) {

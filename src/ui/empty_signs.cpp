@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <string>
 #include <vector>
 
 // The scenes of the empty pages. Each acts out what will happen there, in the orbital line work of
@@ -54,7 +55,8 @@ struct Stage {
         if (c.a > 0.004f) Rdraw_line(painter, x(a.x), y(a.y), x(b.x), y(b.y), w * s, c.r, c.g, c.b, c.a);
     }
     void dot(Point p, float radius, Ink c) const {
-        if (c.a > 0.004f && radius > 0.05f) Rdraw_circle(painter, x(p.x), y(p.y), radius * s, c.r, c.g, c.b, c.a);
+        // (a line's round end: Raven sets shapes on whole pixels, and a slow one would tremble)
+        if (c.a > 0.004f && radius > 0.05f) Rdraw_line(painter, x(p.x) - 0.01f, y(p.y), x(p.x) + 0.01f, y(p.y), radius * 2.0f * s, c.r, c.g, c.b, c.a);
     }
     void glow(Point p, float radius, Ink c, float strength) const {
         const float a = c.a * strength * (light ? 0.55f : 1.0f);
@@ -794,7 +796,7 @@ void paint_star_field(Rid widget, RPainter* painter, float width, float height, 
         float x = sx - time * 0.9f * depth - (view.still ? 0.0f : view.lean_x * 16.0f * depth);
         x = std::fmod(std::fmod(x, width) + width, width);
         const float y = sy - (view.still ? 0.0f : view.lean_y * 11.0f * depth);
-        Rdraw_circle(painter, x, y, 0.45f + size * 0.85f, text.r, text.g, text.b, text.a * alpha * wave);
+        Rdraw_line(painter, x - 0.01f, y, x + 0.01f, y, 0.9f + size * 1.7f, text.r, text.g, text.b, text.a * alpha * wave);
     }
     if (view.still) return;
     // Now and then, one falls.
@@ -810,6 +812,359 @@ void paint_star_field(Rid widget, RPainter* painter, float width, float height, 
         Rdraw_line(painter, from_x + ax * (head - tail * a), from_y + ay * (head - tail * a), from_x + ax * (head - tail * b), from_y + ay * (head - tail * b),
                    1.8f * (1.0f - a * 0.8f), accent.r, accent.g, accent.b, (1.0f - a) * (1.0f - go) * 0.85f);
     }
+}
+
+// ---- A new project, born.
+namespace {
+
+// Moving along the tilted disc everything of a project turns in. `radius` is a share of the scene's
+// size; z is under zero on the near half.
+struct Disc {
+    Point centre;
+    float size;
+    Point at(float radius, float angle) const {
+        constexpr float kTilt = -0.24f;
+        const float a = std::cos(angle) * radius * size, b = std::sin(angle) * radius * (0.50f + (radius - 0.20f) * 0.43f) * size;
+        return {centre.x + a * std::cos(kTilt) - b * std::sin(kTilt), centre.y + a * std::sin(kTilt) + b * std::cos(kTilt), -std::sin(angle)};
+    }
+};
+constexpr float kRings[] = {0.21f, 0.32f, 0.43f}, kPlaces[] = {3.58f, -0.66f, 2.06f};
+
+// A tail in one piece: joined corner to corner, since lines with round ends show a bead at every joint.
+template <class At>
+void ribbon(const Stage& g, At at, float length, int pieces, float w, Ink c) {
+    if (c.a <= 0.004f) return;
+    Point left{}, right{};
+    for (int i = 0; i <= pieces; ++i) {
+        const float share = static_cast<float>(i) / pieces;
+        const Point here = at(length * share), ahead = at(length * (share + 1.0f / pieces));
+        float dx = ahead.x - here.x, dy = ahead.y - here.y;
+        const float far = std::hypot(dx, dy);
+        if (far < 0.01f) return;
+        dx /= far;
+        dy /= far;
+        const float half = w * 0.5f * (1.0f - 0.85f * share);
+        const Point l{here.x - dy * half, here.y + dx * half}, r{here.x + dy * half, here.y - dx * half};
+        if (i > 0) {
+            const Ink k = fade(c, (1.0f - share) * (1.0f - share));
+            Rdraw_triangle(g.painter, g.x(left.x), g.y(left.y), g.x(right.x), g.y(right.y), g.x(l.x), g.y(l.y), k.r, k.g, k.b, k.a);
+            Rdraw_triangle(g.painter, g.x(right.x), g.y(right.y), g.x(r.x), g.y(r.y), g.x(l.x), g.y(l.y), k.r, k.g, k.b, k.a);
+        }
+        left = l;
+        right = r;
+    }
+}
+
+// A world still on paper: its outline, and the lines of its globe turning.
+void blueprint(const Stage& g, Point p, float radius, float spin, Ink c, float strength) {
+    const float w = radius > 24.0f ? 1.1f : 0.9f;
+    const int steps = radius > 24.0f ? 18 : 9;
+    for (int k = 0; k < 6; ++k) {
+        const float longitude = std::fmod(spin + kPi * k / 6.0f, kPi) - kPi * 0.5f, wide = std::sin(longitude), facing = std::cos(longitude);
+        Point last{p.x, p.y - radius};
+        for (int i = 1; i <= steps; ++i) {
+            const float latitude = -kPi * 0.5f + kPi * static_cast<float>(i) / steps;
+            const Point next{p.x + radius * std::cos(latitude) * wide, p.y + radius * std::sin(latitude)};
+            g.line(last, next, w, fade(c, strength * 0.55f * facing));
+            last = next;
+        }
+    }
+    for (const float at : {-0.5f, 0.0f, 0.5f}) {
+        const float half = radius * std::sqrt(1.0f - at * at), sag = radius * 0.16f;
+        Point last{p.x - half, p.y + at * radius};
+        for (int i = 1; i <= steps; ++i) {
+            const float a = kPi - kPi * static_cast<float>(i) / steps;
+            const Point next{p.x + half * std::cos(a), p.y + at * radius + sag * std::sin(a)};
+            g.line(last, next, w, fade(c, strength * 0.34f));
+            last = next;
+        }
+    }
+    g.ring(p, radius, radius > 24.0f ? 1.6f : 1.5f, fade(c, strength));
+}
+
+// A world that is there, lit from the middle of its system.
+void lit_world(const Stage& g, Point p, float radius, Point sun, Ink c, float strength) {
+    const float dx = sun.x - p.x, dy = sun.y - p.y, far = std::max(1.0f, std::hypot(dx, dy));
+    g.glow(p, radius * 4.2f, c, 0.75f * strength);
+    const Ink shade = mix(g.ground, c, 0.42f), bright = mix(c, g.light ? c : Ink{1.0f, 1.0f, 1.0f, 1.0f}, 0.45f);
+    g.dot(p, radius, fade({shade.r, shade.g, shade.b, 1.0f}, strength));
+    for (int i = 1; i <= 6; ++i) {
+        const float t = static_cast<float>(i) / 6.0f;
+        g.dot({p.x + dx / far * radius * 0.46f * t, p.y + dy / far * radius * 0.46f * t}, radius * (1.0f - 0.54f * t), fade(mix(shade, bright, t), strength * 0.5f));
+    }
+    g.ring(p, radius, 1.2f, fade(c, strength));
+}
+
+} // namespace
+
+void paint_project_scene(Rid widget, RPainter* painter, float width, float height, const ProjectScene& scene, const SceneView& view, ProjectSky& sky) {
+    using Moment = ProjectScene::Moment;
+    auto g = stage_for(widget, painter, view);
+    g.ox = g.oy = 0.0f;
+    const Ink words = role(widget, R_COLOR_TEXT), grey = g.text, light = g.accent;
+    const bool drafting = scene.moment == Moment::Drafting, stopped = scene.moment == Moment::Stopped, working = scene.moment == Moment::Making;
+
+    // Its own clock: a view that opens anew goes on from where the last one was.
+    const float tick = view.time >= sky.seen ? std::min(view.time - sky.seen, 0.1f) : 0.0f;
+    sky.seen = view.time;
+    sky.clock += tick;
+    const float now = sky.clock;
+    const auto since = [&](float moment) { return view.still ? 99.0f : moment < 0.0f ? -1.0f : now - moment; };
+    if (drafting) {
+        sky.formed = sky.ready = -1.0f;
+        for (auto& came : sky.came) came = -1.0f;
+        for (auto& name : sky.names) name.clear();
+    } else if (sky.formed < 0.0f) sky.formed = now;
+    if (!drafting) for (size_t i = 0; i < 3; ++i) {
+        const auto name = i < scene.parts.size() ? scene.parts[i] : std::string();
+        if (name == sky.names[i]) continue;
+        // All of them arrive one after the other; a part an answer changed arrives alone.
+        sky.came[i] = std::max(now, sky.formed + 0.7f + 0.45f * static_cast<float>(i));
+        sky.names[i] = name;
+    }
+    if (scene.moment == Moment::Ready) { if (sky.ready < 0.0f) sky.ready = now + (sky.built < 0.9f ? 2.2f : 0.0f); }
+    else sky.ready = -1.0f;
+    if (sky.deeds < 0 || scene.deeds < sky.deeds) sky.deeds = scene.deeds;
+    if (!view.still && sky.deeds < scene.deeds && now - sky.lights[(sky.next_light + 5) % 6] > 0.28f && since(sky.formed) > 3.6f) {
+        sky.lights[sky.next_light] = now;
+        sky.next_light = (sky.next_light + 1) % 6;
+        ++sky.deeds;
+        if (scene.deeds - sky.deeds > 6) sky.deeds = scene.deeds - 6;
+    }
+    const float wanted = drafting ? 0.0f : scene.built;
+    if (view.still) sky.built = wanted;
+    else if (since(sky.formed) > 2.4f || wanted < sky.built) sky.built += (wanted - sky.built) * (1.0f - std::exp(-tick * 0.9f));
+
+    const float size = std::min(width * 1.04f, height * (drafting ? 1.75f : 1.42f)), born = drafting ? 0.0f : since(sky.formed);
+    const bool large = size > 420.0f;
+    const Disc disc{{width * 0.5f, height * 0.47f}, size};
+    const Point core = disc.centre;
+    const float form = drafting ? 0.0f : in_out(born / 2.4f), radius = size * (large ? 0.066f : 0.072f);
+    const float quiet = stopped ? 0.45f : 1.0f;
+
+    g.glow(core, size * 0.36f, light, (g.light ? 0.10f : 0.13f) * quiet);
+
+    // Where the names stand: what is behind them keeps out of the way, so they need no patch.
+    struct Room { float x0, y0, x1, y1; } rooms[4];
+    int taken = 0;
+    const auto reserve = [&](const std::string& said, Rid face, float points, float x, float y) {
+        if (said.empty()) return;
+        float w = 0.0f, h = 0.0f;
+        Rfont_measure_text(face, points, said.c_str(), &w, &h);
+        x = std::clamp(x - w * 0.5f, 4.0f, std::max(4.0f, width - w - 4.0f));
+        rooms[taken++] = {x - 5.0f, y, x + w + 5.0f, y + h};
+    };
+    const auto world_radius = [&](int i) { return (large ? 12.5f : 8.5f) + static_cast<float>((i + 1) % 3) * (large ? 2.0f : 0.9f); };
+    if (!drafting && born > 1.9f) reserve(scene.name, scene.font, large ? 25.0f : 19.0f, core.x, core.y + radius + 8.0f);
+    for (int i = 0; i < 3; ++i) if (!sky.names[i].empty() && since(sky.came[i]) > 1.7f) {
+        const auto p = disc.at(kRings[i], kPlaces[i]);
+        reserve(sky.names[i], R_INVALID_ID, 13.0f, p.x, p.y + world_radius(i) + 6.0f);
+    }
+    const auto covered = [&](Point p) {
+        for (int i = 0; i < taken; ++i) if (p.x > rooms[i].x0 && p.x < rooms[i].x1 && p.y > rooms[i].y0 && p.y < rooms[i].y1) return true;
+        return false;
+    };
+
+    // The orbits: each drawn by a light that goes once round it.
+    float drawn[3];
+    for (int ring = 0; ring < 3; ++ring) drawn[ring] = drafting ? 0.0f : in_out(span(born, 0.5f + 0.28f * ring, 2.3f + 0.28f * ring));
+    const auto orbits = [&](bool front) {
+        const int kSteps = large ? 144 : 96;
+        for (int ring = 0; ring < 3; ++ring) {
+            const int upto = static_cast<int>(drawn[ring] * static_cast<float>(kSteps));
+            const float from = kPlaces[ring];
+            for (int i = 0; i < upto; ++i) {
+                const auto a = disc.at(kRings[ring], from + kTau * static_cast<float>(i) / static_cast<float>(kSteps)), b = disc.at(kRings[ring], from + kTau * static_cast<float>(i + 1) / static_cast<float>(kSteps));
+                if ((a.z + b.z < 0.0f) == front && !covered(a) && !covered(b)) g.line(a, b, 1.1f, fade(light, (front ? 0.46f : 0.20f) * quiet));
+            }
+        }
+    };
+    orbits(false);
+
+    // Dust. Drafting, it runs down two arms into the star; then every grain finds an orbit, and keeps
+    // to it, the inner ones faster.
+    const int grains = large || drafting ? 210 : 120;
+    const float spun = drafting || sky.formed < 0.0f ? now : std::min(now, sky.formed), loose = view.still ? 3.0f : spun, held = view.still ? 0.0f : now - spun;
+    const auto grain = [&](int i, float ago, float& shown) -> Point {
+        const float h = hash(i), k = hash(i + 300), m = hash(i + 700);
+        const float fall = std::fmod(h + (loose - ago * (1.0f - form)) * (0.035f + 0.03f * k), 1.0f);
+        const float out = 0.055f + 0.42f * std::pow(1.0f - fall, 1.25f);
+        const float arm = (i % 2) * kPi + (m - 0.5f) * (0.5f + 1.5f * fall) - 2.5f * std::log(out / 0.1f) + (loose - ago * (1.0f - form)) * 0.42f;
+        const float home = kRings[i % 3] + (k - 0.5f) * (i % 4 == 0 ? 0.085f : 0.018f);
+        const float pace = 0.30f * std::pow(0.21f / home, 1.5f) * quiet;
+        shown = (1.0f - form) * std::sin(fall * kPi) * (0.45f + 0.55f * m) + form * (0.16f + 0.40f * m * m);
+        return disc.at(out + (home - out) * form, arm + pace * (held - ago * form));
+    };
+    const auto dust = [&](bool front) {
+        for (int i = 0; i < grains; ++i) {
+            float shown = 0.0f, then = 0.0f;
+            const auto p = grain(i, 0.0f, shown);
+            if ((p.z < 0.0f) != front || covered(p)) continue;
+            const auto tail = grain(i, 0.10f + 0.12f * hash(i + 41), then);
+            const bool warm = i % 5 < 2;
+            g.line(tail, p, (large ? 1.0f : 0.9f) + 1.1f * hash(i + 90) * (front ? 1.0f : 0.6f), fade(warm ? light : grey, shown * (front ? 1.0f : 0.6f)));
+        }
+    };
+    dust(false);
+
+    // A young star, until there is a world to see.
+    const float star = drafting ? 1.0f : 1.0f - smooth(span(born, 1.0f, 1.7f));
+    if (star > 0.0f) {
+        const float breath = view.still ? 0.5f : 0.5f + 0.5f * std::sin(now * 1.9f), grown = view.still ? 1.0f : out_quint(now / 1.6f);
+        const float swell = drafting ? 1.0f : 1.0f + 0.35f * std::sin(kPi * span(born, 0.2f, 1.9f));
+        g.glow(core, radius * (2.9f + 0.4f * breath) * swell, light, 0.45f * star * grown);
+        g.star(core, radius * (1.05f + 0.16f * breath) * swell * grown, fade(light, star), 0.6f);
+        g.ring(core, radius * (0.62f + 0.05f * breath) * grown, 1.0f, fade(light, 0.35f * star));
+        g.dot(core, radius * (0.30f + 0.04f * breath) * swell * grown, fade(mix(light, {1.0f, 1.0f, 1.0f, 1.0f}, g.light ? 0.25f : 0.75f), star));
+        // While it looks for a shape, an orbit is tried, and let go.
+        if (drafting && !view.still) {
+            constexpr float kTry = 3.4f;
+            const int which = static_cast<int>(now / kTry);
+            const float t = std::fmod(now, kTry), head = in_out(t / 2.2f), gone = smooth((kTry - t) / 1.1f);
+            const float r = 0.17f + 0.27f * hash(which + 17), from = hash(which + 5) * kTau;
+            for (int i = 0; i < static_cast<int>(head * 72.0f); ++i)
+                g.line(disc.at(r, from + kTau * i / 72.0f), disc.at(r, from + kTau * (i + 1) / 72.0f), 1.0f, fade(light, 0.34f * gone));
+            if (head < 0.995f) g.star(disc.at(r, from + kTau * head), large ? 7.0f : 5.0f, fade(light, smooth(t / 0.3f)), 0.8f);
+        }
+    }
+    // It becomes one: a wave goes out through the dust.
+    for (int i = 0; i < 2 && !drafting && !view.still; ++i) {
+        const float wave = span(born, 1.1f + 0.22f * i, 2.8f + 0.22f * i);
+        if (wave <= 0.0f || wave >= 1.0f) continue;
+        for (int k = 0; k < 72; ++k) g.line(disc.at(0.5f * out_quint(wave), kTau * k / 72.0f), disc.at(0.5f * out_quint(wave), kTau * (k + 1) / 72.0f), 1.6f, fade(light, (1.0f - wave) * 0.7f));
+    }
+
+    // The world in the middle: lines on paper above, made below, and the light of the work between.
+    const float globe = drafting ? 0.0f : smooth(span(born, 1.1f, 2.0f)) * (1.0f + 0.12f * std::sin(kPi * span(born, 1.1f, 2.4f)));
+    if (globe > 0.0f) {
+        const float r = radius * globe, made = std::clamp(sky.built, 0.0f, 1.0f), level = core.y + r - 2.0f * r * made, turning = view.still ? 0.4f : now * 0.32f;
+        g.dot(core, r, {g.ground.r, g.ground.g, g.ground.b, 0.88f * unit(globe)});
+        g.dot(core, r, fade(light, 0.10f));
+        if (made < 0.995f) blueprint(g, core, r, turning, fade(light, quiet), smooth(globe));
+        if (made > 0.004f && scene.world) {
+            const bool part = made < 0.995f;
+            if (part) Rdraw_push_clip_rect(painter, core.x - r * 1.4f, level, r * 2.8f, r * 2.8f);
+            scene.world(core.x, core.y, r, turning * 2.0f);
+            if (part) Rdraw_pop_clip_rect(painter);
+            if (part && !stopped) {
+                const float half = std::sqrt(std::max(0.0f, r * r - (level - core.y) * (level - core.y)));
+                const float hum = working && !view.still ? 0.75f + 0.25f * std::sin(now * 3.1f) : 0.6f;
+                g.line({core.x - half - 3.0f, level}, {core.x + half + 3.0f, level}, 5.0f, fade(light, 0.16f * hum));
+                g.line({core.x - half, level}, {core.x + half, level}, 1.5f, fade(mix(light, {1.0f, 1.0f, 1.0f, 1.0f}, g.light ? 0.0f : 0.4f), hum));
+                // Sparks where it is being made.
+                if (working && !view.still) for (int i = 0; i < 14; ++i) {
+                    const float life = std::fmod(now * (0.45f + 0.35f * hash(i + 8)) + hash(i), 1.0f), at = hash(i * 7 + static_cast<int>(now * 0.45f + hash(i))) * 2.0f - 1.0f;
+                    g.dot({core.x + at * half * 0.94f, level - life * r * 0.55f}, 1.3f * (1.0f - life), fade(light, 0.9f * std::sin(life * kPi)));
+                }
+            }
+        }
+    }
+    orbits(true);
+    dust(true);
+    for (int ring = 0; ring < 3; ++ring) if (drawn[ring] > 0.0f && drawn[ring] < 0.995f) g.star(disc.at(kRings[ring], kPlaces[ring] + kTau * drawn[ring]), large ? 8.0f : 5.5f, light, 0.8f);
+
+    // What it is made of. A world comes in from outside, round its orbit and slower and slower, and
+    // keeps its place: its name never moves, since text that follows a slow movement steps.
+    const auto write = [&](const std::string& said, Rid face, float points, float x, float y, float strength) {
+        if (said.empty() || strength <= 0.01f) return;
+        float w = 0.0f, h = 0.0f;
+        Rfont_measure_text(face, points, said.c_str(), &w, &h);
+        Rdraw_text(painter, face, points, std::round(std::clamp(x - w * 0.5f, 4.0f, std::max(4.0f, width - w - 4.0f))), std::round(y), said.c_str(), words.r, words.g, words.b, words.a * strength);
+    };
+    const float lit_for = scene.moment == Moment::Ready ? since(sky.ready) : -1.0f;
+    const Point first = disc.at(kRings[0], kPlaces[0]);
+    for (int i = 0; i < 3; ++i) {
+        if (sky.names[i].empty()) continue;
+        const float age = since(sky.came[i]);
+        if (age <= 0.0f) continue;
+        const float r = world_radius(i);
+        const auto way = [&](float at) {
+            const float left = 1.0f - out_quint(std::max(0.0f, at) / 2.6f);
+            return disc.at(kRings[i] * (1.0f + 0.55f * left), kPlaces[i] - 4.4f * left);
+        };
+        const Point p = way(age);
+        const float here = smooth(age / 0.5f);
+        if (age < 2.4f) ribbon(g, [&](float ago) { return way(age - ago); }, std::min(0.42f, age * 0.9f), 34, r * 0.9f, fade(light, 0.7f * here * (1.0f - smooth(span(age, 1.5f, 2.4f)))));
+        const float lit = i == 0 && lit_for > 0.0f ? smooth(lit_for / 0.5f) : 0.0f;
+        const bool next = i == 0 && working;
+        g.glow(p, r * 2.6f, light, (next ? 0.40f : 0.18f) * here * quiet);
+        if (lit < 1.0f) {
+            g.dot(p, r, {g.ground.r, g.ground.g, g.ground.b, here * 0.92f});
+            g.dot(p, r, fade(light, 0.14f * here));
+            blueprint(g, p, r, view.still ? 0.5f : now * (0.5f - 0.11f * i) + i, fade(light, quiet), here * (1.0f - lit));
+        }
+        if (lit > 0.0f) lit_world(g, p, r * (1.0f + 0.5f * std::sin(kPi * span(lit_for, 0.0f, 0.9f))), core, light, lit);
+        const float landed = span(age, 1.45f, 2.5f);
+        if (landed > 0.0f && landed < 1.0f) g.ring(p, r + r * 1.7f * out_quint(landed), 1.3f, fade(light, (1.0f - landed) * 0.8f));
+        // The one being worked on next is measured all the time.
+        if (next && !view.still && age > 2.5f) g.ring(p, r + 5.0f, 1.5f, fade(light, 0.75f * smooth((age - 2.5f) / 0.6f)), now * 1.1f, now * 1.1f + 1.5f);
+        write(sky.names[i], R_INVALID_ID, 13.0f, disc.at(kRings[i], kPlaces[i]).x, disc.at(kRings[i], kPlaces[i]).y + r + 6.0f, smooth(span(age, 1.5f, 2.1f)) * (stopped ? 0.7f : 0.95f));
+    }
+
+    // What the agent does: a light for each thing, from outside into the world it is making.
+    for (int i = 0; i < 6 && !view.still; ++i) {
+        const float age = now - sky.lights[i];
+        if (age < 0.0f || age > 2.1f) continue;
+        const float from = hash(i * 13 + static_cast<int>(sky.lights[i] * 7.0f)) * kTau, go = in_out(age / 1.3f);
+        const auto way = [&](float share) { share = unit(share); return disc.at(0.50f * (1.0f - share) + 0.02f * share, from + 2.3f * share); };
+        if (age < 1.3f) {
+            ribbon(g, [&](float ago) { return way(go - ago); }, std::min(0.26f, go * 0.95f), 22, 3.2f, fade(light, smooth(age / 0.3f)));
+            g.star(way(go), large ? 8.0f : 5.5f, fade(light, smooth(age / 0.3f)), 0.9f);
+        } else {
+            const float hit = (age - 1.3f) / 0.8f;
+            g.ring(core, radius * (1.0f + 0.55f * out_quint(hit)), 1.6f, fade(light, (1.0f - hit) * 0.8f));
+        }
+    }
+
+    // Something to see: the first part takes fire, and from then on light goes out to it.
+    if (lit_for > 0.0f && !view.still) {
+        for (int i = 0; i < 3; ++i) {
+            const float wave = span(lit_for, 0.05f + 0.24f * i, 1.9f + 0.24f * i);
+            if (wave > 0.0f && wave < 1.0f) g.ring(first, 14.0f + (large ? 92.0f : 44.0f) * out_quint(wave), 1.8f, fade(light, (1.0f - wave) * 0.85f));
+        }
+        const float burst = span(lit_for, 0.0f, 1.5f);
+        if (burst < 1.0f) for (int i = 0; i < 26; ++i) {
+            const float a = kTau * hash(i + 60), far = (large ? 84.0f : 40.0f) * (0.35f + 0.65f * hash(i + 160)) * out_quint(burst);
+            const Point tip{first.x + far * std::cos(a), first.y + far * std::sin(a)}, root{first.x + far * 0.82f * std::cos(a), first.y + far * 0.82f * std::sin(a)};
+            g.line(root, tip, 1.6f, fade(light, (1.0f - burst) * 0.9f));
+        }
+        const float beat = std::fmod(std::max(0.0f, lit_for - 2.0f), 4.5f);
+        if (lit_for > 2.0f && beat < 1.4f) {
+            const auto way = [&](float share) { share = unit(share); return blend(core, first, share); };
+            const float start = radius / std::max(1.0f, std::hypot(first.x - core.x, first.y - core.y)), go = start + (1.0f - start) * in_out(beat / 1.4f);
+            ribbon(g, [&](float ago) { return way(go - ago); }, std::min(0.35f, (go - start) * 0.95f), 14, 2.8f, fade(light, std::sin(kPi * unit(beat / 1.4f))));
+        }
+    }
+    write(scene.name, scene.font, large ? 25.0f : 19.0f, core.x, core.y + radius + 8.0f, smooth(span(born, 1.6f, 2.3f)));
+}
+
+void paint_step_sign(Rid widget, RPainter* painter, float width, float height, StepSign sign, float age, const SceneView& view) {
+    auto g = stage_for(widget, painter, view);
+    g.ox = width * 0.5f;
+    g.oy = height * 0.5f;
+    if (view.still) age = 9.0f;
+    const Ink done = role(widget, R_COLOR_SUCCESS);
+    if (sign == StepSign::Ahead) return g.ring({}, 4.6f, 1.2f, fade(g.text, 0.7f));
+    if (sign == StepSign::Stopped) {
+        const Ink danger = role(widget, R_COLOR_DANGER);
+        g.line({0.0f, -5.0f}, {0.0f, 1.2f}, 1.9f, danger);
+        return g.dot({0.0f, 5.0f}, 1.2f, danger);
+    }
+    if (sign == StepSign::Here) {
+        const float turned = view.still ? 0.0f : view.time * 2.6f;
+        g.glow({}, 12.0f, g.accent, 0.45f);
+        g.ring({}, 6.0f, 1.1f, fade(g.accent, 0.30f));
+        for (int i = 0; i < 14; ++i) {
+            const float a = turned - i * 0.13f, b = a - 0.13f;
+            g.line({6.0f * std::cos(a), 6.0f * std::sin(a)}, {6.0f * std::cos(b), 6.0f * std::sin(b)}, 1.8f, fade(g.accent, 1.0f - i / 14.0f));
+        }
+        return g.dot({}, 2.6f, g.accent);
+    }
+    const Point a{-5.0f, 0.4f}, b{-1.6f, 3.8f}, c{5.2f, -4.0f};
+    const float one = smooth(age / 0.16f), two = out_quint((age - 0.14f) / 0.4f), wave = span(age, 0.1f, 0.9f);
+    if (wave > 0.0f && wave < 1.0f) g.ring({}, 4.0f + 6.0f * out_quint(wave), 1.2f, fade(done, 1.0f - wave));
+    g.line(a, blend(a, b, one), 1.9f, done);
+    if (two > 0.0f) g.line(b, blend(b, c, two), 1.9f, done);
 }
 
 void paint_knowledge_sky(Rid widget, RPainter* painter, float width, float height, int records, const SceneView& view, SkyGrowth& growth) {

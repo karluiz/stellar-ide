@@ -1481,6 +1481,7 @@ private:
         std::filesystem::path clone_to;
         bool cloning = false, clone_stopped = false;
         Rid doing = R_INVALID_ID, sky = R_INVALID_ID, place = R_INVALID_ID;
+        ProjectSky scene;                             // goes on from the drafting into the plan
     } new_project_;
     struct ProjectServer {
         BackgroundCommand command;
@@ -1491,7 +1492,12 @@ private:
     ProjectStore project_store_;                      // of the workspace on screen
     std::map<std::filesystem::path, std::unique_ptr<ProjectServer>> project_servers_;
     Rid project_web_ = R_INVALID_ID, project_button_ = R_INVALID_ID;
-    std::string project_web_address_, project_signature_;
+    std::string project_web_address_, project_signature_, project_doing_rest_;
+    Rid project_doing_ = R_INVALID_ID;                // the line of the step under way
+    ProjectSky project_sky_;
+    struct { std::string heard; std::chrono::steady_clock::time_point at{}; } project_read_;
+    int project_done_ = 0, project_deeds_ = 0;        // steps done; things the agent did
+    std::array<std::chrono::steady_clock::time_point, 6> project_checked_{};
     bool project_full_ = false, project_next_aside_ = false, project_changing_ = false;
     std::chrono::steady_clock::time_point project_hint_until_{}, project_quiet_since_{};
     void begin_project();

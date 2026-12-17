@@ -76,64 +76,6 @@ std::string crew_words(const ProjectPlan& plan) {
     return out;
 }
 
-// The project as a system: its name in the middle and what it is made of on its orbits. `lit` worlds
-// are there; the others are still to come.
-void paint_system(Rid widget, RPainter* painter, float width, float height, const std::string& name, const std::vector<std::string>& parts, int lit, bool drafted, Rid font, const SceneView& view) {
-    float accent[4], text[4], ground[4];
-    Rwidget_get_color(widget, R_COLOR_ACCENT, &accent[0], &accent[1], &accent[2], &accent[3]);
-    Rwidget_get_color(widget, R_COLOR_TEXT, &text[0], &text[1], &text[2], &text[3]);
-    Rwidget_get_color(widget, R_COLOR_WINDOW, &ground[0], &ground[1], &ground[2], &ground[3]);
-    const auto under = [&](float strength, float* out) { for (int i = 0; i < 3; ++i) out[i] = ground[i] + (accent[i] - ground[i]) * strength; };
-    constexpr float kTilt = -0.24f;
-    const float size = std::min(width, height * 1.36f), cx = width * 0.5f, cy = height * 0.47f;
-    const float tc = std::cos(kTilt), ts = std::sin(kTilt), time = view.still ? 0.0f : view.time;
-    const auto place = [&](int ring, float angle, float& x, float& y) {
-        static constexpr float rx[] = {0.20f, 0.31f, 0.42f}, ry[] = {0.10f, 0.17f, 0.25f};
-        const float a = std::cos(angle) * rx[ring] * size, b = std::sin(angle) * ry[ring] * size;
-        x = cx + a * tc - b * ts;
-        y = cy + a * ts + b * tc;
-    };
-    for (int ring = 0; ring < 3; ++ring) {
-        float px = 0.0f, py = 0.0f;
-        place(ring, 0.0f, px, py);
-        constexpr int kSteps = 72;
-        for (int i = 1; i <= kSteps; ++i) {
-            float x, y;
-            place(ring, 6.2831853f * static_cast<float>(i) / kSteps, x, y);
-            Rdraw_line(painter, px, py, x, y, 1.0f, accent[0], accent[1], accent[2], 0.26f);
-            px = x;
-            py = y;
-        }
-    }
-    float fill[3];
-    const float core = size * 0.055f;
-    under(0.18f, fill);
-    Rdraw_circle(painter, cx, cy, core + 1.5f, accent[0], accent[1], accent[2], 1.0f);
-    Rdraw_circle(painter, cx, cy, core, fill[0], fill[1], fill[2], 1.0f);
-    const auto write = [&](const std::string& words, Rid face, float points, float x, float y, float strength) {
-        if (words.empty()) return;
-        float w = 0.0f, h = 0.0f;
-        Rfont_measure_text(face, points, words.c_str(), &w, &h);
-        // A quiet patch keeps the orbits off the words.
-        Rdraw_rect(painter, x - w * 0.5f - 4.0f, y, w + 8.0f, h, 4.0f, ground[0], ground[1], ground[2], 0.72f);
-        Rdraw_text(painter, face, points, std::round(std::clamp(x - w * 0.5f, 4.0f, std::max(4.0f, width - w - 4.0f))), std::round(y), words.c_str(), text[0], text[1], text[2], text[3] * strength);
-    };
-    const bool large = size > 420.0f;
-    write(name, font, large ? 24.0f : 19.0f, cx, cy + core + 7.0f, 1.0f);
-    static constexpr float start[] = {3.58f, -0.66f, 2.06f}, pace[] = {0.030f, -0.021f, 0.014f};
-    for (size_t i = 0; i < parts.size() && i < 3; ++i) {
-        float x, y;
-        place(static_cast<int>(i), start[i] + std::sin(time * std::abs(pace[i]) * 6.0f) * 0.22f * (pace[i] > 0 ? 1.0f : -1.0f), x, y);
-        const float radius = (large ? 9.0f : 6.5f) + static_cast<float>(i) * 1.3f;
-        const bool there = static_cast<int>(i) < lit;
-        if (there) for (int halo = 3; halo > 0; --halo) Rdraw_circle(painter, x, y, radius + static_cast<float>(halo) * 4.0f, accent[0], accent[1], accent[2], 0.07f);
-        Rdraw_circle(painter, x, y, radius + 1.5f, accent[0], accent[1], accent[2], 1.0f);
-        under(there ? 1.0f : drafted ? 0.36f : 0.14f, fill);
-        Rdraw_circle(painter, x, y, radius, fill[0], fill[1], fill[2], 1.0f);
-        write(parts[i], R_INVALID_ID, 13.0f, x, y + radius + 5.0f, there || drafted ? 0.95f : 0.72f);
-    }
-}
-
 // Links that leave the running app open in the person's own browser; its own stay in the page.
 const char* kAppPage = R"js((() => {
   if (window.__stellarApp) return;
@@ -327,6 +269,7 @@ void App::draw_project(const std::string& change) {
     made.turn = {};
     made.turn.doing = change.empty() ? "Looking at how you build things" : "Reading the plan again";
     made.since = std::chrono::steady_clock::now();
+    made.scene = {};
     project_go(CaptainView::Drawing);
 }
 
@@ -417,7 +360,7 @@ void App::render_project_drawing(Rid body) {
         auto& app = *static_cast<App*>(user);
         const auto view = app.scene_view(widget);
         paint_star_field(widget, painter, width, height, view);
-        paint_system(widget, painter, width, height, "", {"", "", ""}, 0, false, app.display_font(), view);
+        paint_project_scene(widget, painter, width, height, {}, view, app.new_project_.scene);
     }, this);
     made.sky = sky;
 }
@@ -536,7 +479,12 @@ void App::render_project_plan(Rid body) {
         auto& app = *static_cast<App*>(user);
         const auto view = app.scene_view(widget);
         paint_star_field(widget, painter, width, height, view);
-        paint_system(widget, painter, width, height, project_folder_name(app.new_project_.draft.name), app.new_project_.shown.parts, 0, true, app.display_font(), view);
+        ProjectScene scene;
+        scene.moment = ProjectScene::Moment::Plan;
+        scene.name = project_folder_name(app.new_project_.draft.name);
+        scene.parts = app.new_project_.shown.parts;
+        scene.font = app.display_font();
+        paint_project_scene(widget, painter, width, height, scene, view, app.new_project_.scene);
     }, this);
     made.sky = sky;
     Rslot_set_padding(label(right, "Tasks, one after the other", "section", 12.0f), 0, 4, 0, 0);
@@ -746,7 +694,19 @@ void App::setup_project() {
     const auto sky = id("project.sky");
     Rcustom_set_paint_callback(sky, [](Rid widget, RPainter* painter, float width, float height, void* user) {
         auto& app = *static_cast<App*>(user);
-        paint_system(widget, painter, width, height, app.project_store_.name, app.project_store_.parts, app.project_store_.state == "ready" ? 1 : 0, false, app.display_font(), app.scene_view(widget));
+        using Moment = ProjectScene::Moment;
+        const auto& store = app.project_store_;
+        ProjectScene scene;
+        scene.moment = store.state == "ready" ? Moment::Ready : store.state == "failed" ? Moment::Stopped : Moment::Making;
+        scene.name = store.name;
+        scene.parts = store.parts;
+        // A step is worth a share of the world, and the work inside it a little more.
+        scene.built = app.project_done_ >= 5 ? 1.0f : (app.project_done_ >= 4 ? 0.68f : 0.34f) + 0.22f * (1.0f - std::exp(-0.10f * static_cast<float>(app.project_deeds_)));
+        scene.deeds = app.project_deeds_;
+        scene.font = app.display_font();
+        Rwidget_set_user_handle(widget, reinterpret_cast<void*>(static_cast<intptr_t>(app.theme_index_ + 1)));
+        scene.world = [&](float x, float y, float radius, float time) { app.theme_gallery_.paint_planet_only(widget, painter, x, y, radius, time); };
+        paint_project_scene(widget, painter, width, height, scene, app.scene_view(widget), app.project_sky_);
     }, this);
     Rcustom_set_paint_callback(id("project.stars"), [](Rid widget, RPainter* painter, float width, float height, void* user) {
         paint_star_field(widget, painter, width, height, static_cast<App*>(user)->scene_view(widget));
@@ -764,6 +724,8 @@ void App::project_workspace_changed() {
     project_web_address_.clear();
     project_next_aside_ = project_changing_ = false;
     project_signature_.clear();
+    project_sky_ = {};
+    project_read_ = {};
     project_store_ = ProjectStore(workspace_.root());
     project_store_.load();
     show_project_page();
@@ -810,14 +772,28 @@ void App::refresh_project_page() {
             save_project();
         }
     }
+    const bool failed = store.state == "failed", running = lead_process_->running();
+    // The run is read again when it has said something, not at every frame.
+    const auto heard = store.state + (running ? "+" : "-") + current_thread_id_ + ":" + std::to_string(run_events_.size());
+    if (heard == project_read_.heard && !project_signature_.empty() && now - project_read_.at < std::chrono::seconds(1)) return;
+    project_read_ = {heard, now};
     const int done = project_progress();
-    const bool failed = store.state == "failed";
-    auto doing = store.state == "making" && lead_process_->running() ? captain_doing(run_events_) : std::string();
+    if (current_thread_id_ == store.thread) project_deeds_ = static_cast<int>(std::count_if(run_events_.begin(), run_events_.end(), [](const auto& event) { return event.kind == EventKind::ToolStarted; }));
+    auto doing = store.state == "making" && running ? captain_doing(run_events_) : std::string();
     // (a command said in words of its own: "Run the tests")
     if (doing.rfind("Running ", 0) == 0 && doing.size() > 8 && std::isupper(static_cast<unsigned char>(doing[8]))) doing.erase(0, 8);
-    const auto signature = std::to_string(done) + store.state + doing;
-    if (signature == project_signature_) return;
+    const auto signature = std::to_string(done) + store.state;
+    if (signature == project_signature_) {
+        // Only what it is doing changed: the list stays, and the button under the pointer with it.
+        if (Rwidget_is_valid(project_doing_)) set_label(project_doing_, doing.empty() ? project_doing_rest_ : doing);
+        return;
+    }
+    // The steps that were just done draw their check, one after the other.
+    for (int at = 1; at <= 5; ++at) if (at > done) project_checked_[at] = {};
+        else if (project_signature_.empty() || at > project_done_) project_checked_[at] = now + std::chrono::milliseconds(project_signature_.empty() ? 250 + 170 * at : 60 * (at - project_done_));
+    project_done_ = done;
     project_signature_ = signature;
+    project_doing_ = R_INVALID_ID;
     const auto body = id("project.words");
     const auto focused = Rwindow_get_focused_widget(window_);
     const bool had_focus = Rwidget_is_valid(focused) && Rwidget_is_valid(project_button_) && focused == project_button_;
@@ -835,15 +811,29 @@ void App::refresh_project_page() {
         const auto row = box(body, false, 14.0f);
         Rslot_set_padding(row, 0, 11, 0, 11);
         const bool here = at == done + 1;
-        const auto sign = label(row, done >= at ? "✓" : here && failed ? "!" : here ? "●" : "○", nullptr, done >= at ? 15.0f : 13.0f);
-        Rwidget_set_size(sign, 16.0f, -1.0f);
+        const auto sign = Rwidget_add_child(row, Rwidget_create(R_WIDGET_CUSTOM));
+        Rwidget_set_size(sign, 18.0f, 20.0f);
         Rslot_set_valign(sign, R_VALIGN_TOP);
-        Rwidget_set_color_role(sign, R_COLOR_TEXT, done >= at ? R_COLOR_SUCCESS : here && failed ? R_COLOR_DANGER : here ? R_COLOR_ACCENT : R_COLOR_TEXT_DISABLED, 1.0f);
+        Rwidget_set_hit_testable(sign, R_FALSE);
+        Rwidget_set_accessible_hidden(sign, R_TRUE);
+        Rwidget_set_user_handle(sign, reinterpret_cast<void*>(static_cast<intptr_t>(at)));
+        Rcustom_set_paint_callback(sign, [](Rid widget, RPainter* painter, float width, float height, void* user) {
+            auto& app = *static_cast<App*>(user);
+            const int at = static_cast<int>(reinterpret_cast<intptr_t>(Rwidget_get_user_handle(widget)));
+            const bool here = at == app.project_done_ + 1;
+            const auto look = at <= app.project_done_ ? StepSign::Done : here && app.project_store_.state == "failed" ? StepSign::Stopped : here ? StepSign::Here : StepSign::Ahead;
+            paint_step_sign(widget, painter, width, height, look, std::chrono::duration<float>(std::chrono::steady_clock::now() - app.project_checked_[static_cast<size_t>(std::clamp(at, 0, 5))]).count(), app.scene_view(widget));
+        }, this);
         const auto words = box(row, true, 2.0f);
         Rslot_set_fill(words, 1.0f);
         const auto name = label(words, title, done + 1 < at ? "muted" : nullptr, 0.0f, true);
         Rwidget_set_accessible_description(name, done >= at ? "Done" : here ? (failed ? "Stopped here" : "Under way") : "Ahead");
-        Rlabel_set_ellipsis(label(words, here && !doing.empty() ? doing : detail, "muted", 13.0f), R_TRUE);
+        const auto under = label(words, here && !doing.empty() ? doing : detail, "muted", 13.0f);
+        Rlabel_set_ellipsis(under, R_TRUE);
+        if (here && !failed) {
+            project_doing_ = under;
+            project_doing_rest_ = detail;
+        }
     };
     step(1, "Folder and Git repository", short_path(workspace_.root()));
     step(2, "Its crew", store.crew);

@@ -2,6 +2,10 @@
 
 #include <Raven.h>
 
+#include <functional>
+#include <string>
+#include <vector>
+
 namespace stellar {
 
 // How a scene is looked at: its own time (seconds since its page was opened), and where the pointer
@@ -26,6 +30,37 @@ void paint_moon(Rid widget, RPainter* painter, float x, float y, float world, co
 // The sky behind an empty page: faint stars at three depths that drift and twinkle, and now and then
 // one that falls.
 void paint_star_field(Rid widget, RPainter* painter, float width, float height, const SceneView& view);
+
+// A new project being born: one story across the Captain's panel and the project's own page. While it
+// is drafted, dust spirals into a young star; the plan is what the dust settles into, a blueprint of
+// orbits whose worlds arrive one by one; while it is made the world in the middle is built from the
+// ground up, and each thing the agent does sends it a light; when there is something to see, the first
+// part ignites.
+struct ProjectScene {
+    enum class Moment { Drafting, Plan, Making, Ready, Stopped } moment = Moment::Drafting;
+    std::string name;
+    std::vector<std::string> parts;                  // at most three are drawn
+    float built = 0.0f;                              // how much of the middle world is made, 0 to 1
+    int deeds = 0;                                   // what the agent has done so far
+    Rid font = R_INVALID_ID;                         // of the name
+    std::function<void(float x, float y, float radius, float time)> world;   // the theme's own planet
+};
+// What the scene remembers between frames, and between one view and the next.
+struct ProjectSky {
+    float seen = 0.0f;                               // the view's time at the last frame
+    float clock = 0.0f, formed = -1.0f, ready = -1.0f, built = 0.0f;
+    int deeds = -1;
+    std::string names[3];
+    float came[3] = {-1.0f, -1.0f, -1.0f};
+    float lights[6] = {-9.0f, -9.0f, -9.0f, -9.0f, -9.0f, -9.0f};
+    int next_light = 0;
+};
+void paint_project_scene(Rid widget, RPainter* painter, float width, float height, const ProjectScene& scene, const SceneView& view, ProjectSky& sky);
+
+// A step of the list beside it: still ahead, under way (a light goes round it), done (the check is
+// drawn, `age` seconds ago) or stopped.
+enum class StepSign { Ahead, Here, Done, Stopped };
+void paint_step_sign(Rid widget, RPainter* painter, float width, float height, StepSign sign, float age, const SceneView& view);
 
 // Where the Knowledge header's line of stars was being drawn from, kept between frames.
 struct SkyGrowth {
