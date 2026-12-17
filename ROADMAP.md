@@ -4,6 +4,10 @@ What is done, what is next. Newest first in each section.
 
 ## Done
 
+- **2026-12-16 · Updates.** Stellar has versions and releases: a tag builds, signs and publishes
+  one, and installed copies fetch it in the background and show *Update ready* in the status bar.
+  Restarting waits for running agents; `stellar-ide update` does the same from a terminal and
+  `--rollback` goes back. Linux x86-64 first; macOS needs a notarized bundle.
 - **2026-12-13 · Flight log and cargo hold.** Missions record a flight log (every tool call, landing,
   docking and approval), shown live under the flight plan and filterable by waypoint. Waypoints
   carry cargo chips, and Flights is now a cargo hold: each step's report, findings or changes as a

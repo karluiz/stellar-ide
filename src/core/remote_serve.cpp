@@ -147,7 +147,7 @@ int serve_main(int argc, char** argv, const std::filesystem::path& knowledge_bin
     const auto workspace_path = std::filesystem::absolute(options.workspace);
     if (install_service || uninstall_service) {
         // The service starts with the options parsed here, values included.
-        const auto command = service_command(current_executable(), workspace_path, options, tailscale, pairing_address);
+        const auto command = service_command(launch_path(default_update_options(), current_executable()), workspace_path, options, tailscale, pairing_address);
         const auto service = service_definition(command, workspace_path, macos);
         const auto uid = std::to_string(::getuid());
         if (uninstall_service) {

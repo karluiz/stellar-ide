@@ -826,9 +826,7 @@ void App::toggle_share() {
     auto share = std::make_unique<Share>();
     ServerOptions options;
     options.workspace = workspace_.root();
-    const std::string installed = STELLAR_IDE_INSTALLED_KNOWLEDGE_BIN;
-    std::error_code exists;
-    options.knowledge_binary = std::filesystem::exists(installed, exists) ? installed : STELLAR_IDE_KNOWLEDGE_BIN;
+    options.knowledge_binary = knowledge_binary();
     // All interfaces, tailnet peers only: see serve_main in core/remote.cpp.
     options.bind = "0.0.0.0";
     options.tailnet_only = true;

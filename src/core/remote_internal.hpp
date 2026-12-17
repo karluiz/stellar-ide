@@ -11,6 +11,7 @@
 #include "service.hpp"
 #include "tailscale.hpp"
 #include "turns.hpp"
+#include "update.hpp"
 #include "wake.hpp"
 #include "web_client.hpp"
 #include "websocket.hpp"
@@ -33,9 +34,6 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#ifdef __APPLE__
-#include <mach-o/dyld.h>
-#endif
 
 
 namespace stellar::remote_detail {
@@ -164,18 +162,6 @@ inline json run_summary(const EnduranceRun& run) {
     return {{"id", run.id}, {"workflow", run.workflow_name}, {"workflow_path", run.workflow_path}, {"status", run.status},
             {"error", run.error}, {"scheduled", run.scheduled}, {"created_at", run.created_at}, {"finished_at", run.finished_at},
             {"steps", steps}, {"approval", approval}};
-}
-
-inline std::filesystem::path current_executable() {
-#ifdef __APPLE__
-    char buffer[4096];
-    std::uint32_t size = sizeof(buffer);
-    if (_NSGetExecutablePath(buffer, &size) == 0) return std::filesystem::weakly_canonical(buffer);
-#else
-    std::error_code error;
-    if (auto path = std::filesystem::read_symlink("/proc/self/exe", error); !error) return path;
-#endif
-    return "stellar-ide-server";
 }
 
 // Server log lines: "2026-12-14T16:27:03-0500 INFO text", on standard error and, with --log, in a

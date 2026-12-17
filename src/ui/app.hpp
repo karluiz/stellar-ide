@@ -32,6 +32,7 @@
 #include "theme_gallery.hpp"
 #include "cue_audio.hpp"
 #include "tesseract.hpp"
+#include "update.hpp"
 #include "empty_signs.hpp"
 #include "encore.hpp"
 #include "pricing.hpp"
@@ -177,11 +178,15 @@ public:
     static void file_tree_selected(Rid tree, Rid item, void* user);
     std::string workspace_summary() const;
     Rid window() const;
+    // An update asked for a restart: the window closes as usual and the new version starts (main.cpp).
+    bool restart_requested() const { return restart_requested_; }
     bool has_animation_frames() const;
     bool has_run_timers() const;
     // Turns a freeze or runaway-memory report from an earlier session into an alert.
     // `restarted`: the last session ended because the GPU driver stopped answering, and started this one.
     void announce_watchdog_reports(bool restarted = false);
+    // Says once that this start is the first of a new version.
+    void announce_update();
 
 private:
     Workspace workspace_;
@@ -1982,6 +1987,32 @@ private:
     void refresh_share();
     void share_pair_device();
     std::string remote_chip_shown_;
+
+    // Updates (app_update.cpp).
+    struct UpdateWork {
+        std::atomic<bool> done{false};
+        std::string error;
+    };
+    UpdateOptions update_options_;
+    std::string update_reason_;        // why this program does not update itself; empty when it does
+    std::shared_ptr<UpdateWork> update_work_;
+    bool update_asked_ = false;        // the check under way was asked for in Settings
+    std::string update_error_;
+    Release update_ready_;             // installed, waiting for a restart
+    std::string update_started_;       // the version this start is the first of
+    std::string update_chip_shown_;
+    bool update_when_idle_ = false;    // restart as soon as no agent is at work
+    bool restart_requested_ = false;
+    void start_updates();
+    void update_tick();
+    void look_for_update(bool asked);
+    void pump_update();
+    void pump_update_restart();
+    void show_update_card(bool shown);
+    void restart_for_update();
+    void refresh_update_settings();
+    bool update_action(const std::string& name);
+    bool runs_working() const;
     bool remote_send_ready_ = true;      // Remote's send wears the accent (something to send)       // what the status bar chip says now
     void refresh_remote_chip();
 
