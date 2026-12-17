@@ -1,4 +1,5 @@
 #include "service.hpp"
+#include "spaces.hpp"
 
 #include "turns.hpp"
 
@@ -172,6 +173,7 @@ bool CoreService::start_turn(const TurnRequest& request, std::string& thread_id,
     RunOptions options;
     options.working_directory = workspace_.root();
     options.read_only = request.mode != RunMode::Build;
+    options.web = space_reads_web(workspace_.root());
     options.harness = request.harness;
     options.session_id = thread.session_id;
     options.model = request.model;

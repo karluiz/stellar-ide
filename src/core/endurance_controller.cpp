@@ -1,4 +1,5 @@
 #include "endurance_controller.hpp"
+#include "spaces.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -92,6 +93,7 @@ RunOptions EnduranceController::options(const EnduranceStep& step, const Enduran
     for (const auto& agent : agents) if (agent.name == options.agent && !agent.path.empty()) options.agent_file = agent.path;
     options.knowledge_binary = knowledge_binary_;
     options.read_only = step.mode != "build";
+    options.web = space_reads_web(workspace_.root());
     options.session_id = result.session_id;
     if (options.harness == Harness::ClaudeCode) {
         options.model = step.model.empty() ? preferences_.claude_model : step.model;

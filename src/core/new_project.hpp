@@ -14,7 +14,8 @@
 
 namespace stellar {
 
-// A new project with the Captain: one sentence becomes a draft the person settles by answering
+// A new space with the Captain: something to build, to get ready, to find out, to put in order or to keep
+// an eye on. One sentence becomes a draft the person settles by answering
 // what could not be guessed, then a folder, its crew and its first run. The draft carries what each
 // answer changes, so answering needs no second model call.
 
@@ -56,7 +57,7 @@ struct ProjectTask {
 struct ProjectOption {
     std::string label;
     // What choosing it changes; what is empty stays as the draft has it.
-    std::string stack, stack_why, run;
+    std::string stack, stack_why, run, when;
     std::vector<ProjectAgent> agents;                  // added to the crew
     std::vector<ProjectDecision> decisions;
     std::vector<std::pair<size_t, std::string>> parts; // the part at that place takes this name
@@ -68,6 +69,16 @@ struct ProjectQuestion {
     size_t chosen = 0;         // the first is what the Captain would pick
 };
 struct ProjectPlan {
+    std::string kind = "build";  // "build", "ready", "find", "order" or "watch"
+    // What it leaves: "page" (its command shows one), "part" (a program with none), "file" (`show`),
+    // "moves" (in `folder`, which the person already has) or "looks" (a mission, at `when`).
+    std::string ends = "page";
+    std::string show;            // the file to look at, an .html of the folder itself
+    std::string folder;          // where the files to put in order are; "" when the sentence does not say
+    std::string when = "0 8 * * 1-5";   // a cron expression: how often it looks
+    std::string look;            // what it does each time
+    bool web = false;            // its runs may read the web
+    std::string reads, reads_note, leaves, leaves_note;   // in words, for whoever approves it
     std::string headline;
     std::string name;          // the folder's
     std::string stack, stack_why;
@@ -86,10 +97,13 @@ struct ProjectAsk {
     std::string change;                          // what to change in `draft`; "" for a first one
     const ProjectPlan* draft = nullptr;
     std::string like;                            // the neighbour to follow first
+    std::string kind;                            // of the idea it began with; "" when the sentence is the person's own
     std::vector<ProjectNeighbour> neighbours;
     std::vector<ProjectMaterial> materials;      // their files are in the folder the run works in
     std::vector<std::string> taken;              // names of folders that exist there
 };
+// Where the plan is kept in the folder: out of the way when the folder was the person's already.
+std::string project_plan_file(const ProjectPlan& plan);
 std::string project_prompt(const ProjectAsk& ask);
 // Reads the draft out of an answer. False with `error` when it holds none that can be used.
 bool project_read(const std::string& answer, const std::vector<ProjectNeighbour>& neighbours, ProjectPlan& plan, std::string& error);
@@ -109,7 +123,7 @@ void project_make(const std::filesystem::path& root, const std::string& idea, co
 std::string project_plan_text(const std::string& idea, const ProjectPlan& settled, const std::vector<ProjectNeighbour>& neighbours, bool material);
 // What the first run is told (the first two tasks), and a later one (its own).
 std::string project_first_prompt(const std::string& idea, const ProjectPlan& settled);
-std::string project_next_prompt(const ProjectTask& task);
+std::string project_next_prompt(const ProjectTask& task, const std::string& kind = "build", const std::string& show = {});
 
 // A project on its way, in its own .stellar/project.json.
 class ProjectStore {
@@ -121,6 +135,9 @@ public:
     bool known() const { return !name.empty(); }
 
     std::string idea, name, stack, run, crew;
+    std::string kind = "build", ends = "page", show, when, look, mission;
+    bool web = false;
+    bool builds() const { return kind == "build"; }
     std::vector<std::string> parts;
     std::vector<ProjectTask> first;     // the two of the first run
     std::vector<ProjectTask> next;      // those still ahead; the first is offered

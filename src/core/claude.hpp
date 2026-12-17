@@ -88,6 +88,7 @@ struct RunOptions {
     std::vector<std::filesystem::path> image_links;
     Harness harness = Harness::ClaudeCode;
     bool read_only = false;
+    bool web = false;          // may search and read the web (a space whose plan says so)
     bool wiki_schema = false;
 };
 

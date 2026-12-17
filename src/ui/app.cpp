@@ -425,7 +425,7 @@ const std::vector<PaletteCommand>& palette_commands() {
         {"Knowledge", "Browse accepted entities, relations, and run memories", "knowledge.open_tab", "nav-knowledge", "Go to"},
         {"Activity", "Inspect live agent work and run details", "activity.open", "activity", "View"},
         {"Alerts", "Open notification history", "alerts.view", "activity-dim", "View"},
-        {"New project", "Tell the Captain what you want to build", "project.new", "compass", "Go to"},
+        {"New space", "A project, a talk, a question: say it to the Captain", "project.new", "compass", "Go to"},
         {"Clone a repository", "From GitHub, or any Git address", "project.clone", "clone", "Go to"},
         {"Run this project", "Start it and show its page beside the chat", "project.run", "run", "View"},
         {"Choose your world", "Open the planet theme gallery", "theme.browser", "worlds", "View"},
@@ -493,7 +493,7 @@ bool App::create() {
         "proposal.discard", "checkpoint.review", "checkpoint.history_changed", "checkpoint.open", "checkpoint.restore", "review.mode.split", "review.mode.unified", "review.previous", "review.next", "review.comment", "review.undo", "review.keep", "review.keep.all", "review.redo", "review.chat", "review.page.code", "review.page.knowledge", "review.part.changes", "review.part.checks",
         "code.annotate", "notes.add", "notes.now", "notes.cancel", "notes.retype",
         "project.new", "project.clone", "project.enter", "project.chat", "project.run", "project.again", "project.close", "project.full", "project.browser", "project.make",
-        "project.next.start", "project.next.change", "project.next.aside",
+        "project.next.start", "project.next.change", "project.next.aside", "project.show", "project.annotate", "nav.more",
         "verification.fix", "watch.open", "watch.close", "watch.live", "watch.play", "watch.review", "watch.continue", "watch.back",
         "review.note.cancel", "review.note.add", "review.comments.clear", "review.comments.send",
         "verification.open_diagnostic", "verification.rerun", "verification.watch",
@@ -750,7 +750,9 @@ bool App::create() {
             const int count = static_cast<int>(std::size(order));
             int at = 0;
             while (at < count && app.id(order[at]) != button) ++at;
-            const int to = at + (event->key == R_KEY_DOWN ? 1 : -1);
+            const int step = event->key == R_KEY_DOWN ? 1 : -1;
+            int to = at + step;
+            while (to >= 0 && to < count && Rwidget_get_visibility(app.id(order[to])) != R_VISIBLE) to += step;   // (folded away)
             if (at < count && to >= 0 && to < count) Rwidget_focus(app.id(order[to]));
             return R_TRUE;
         }, this);
@@ -6778,6 +6780,7 @@ void App::start_run(bool queue) {
         ? STELLAR_IDE_INSTALLED_KNOWLEDGE_BIN : STELLAR_IDE_KNOWLEDGE_BIN;
     const auto tool = shell_quote(knowledge_binary) + " --workspace " + shell_quote(workspace_.root().string());
     options.read_only = run_mode_ != RunMode::Build;
+    options.web = project_store_.known() && project_store_.web;
     if (run_tesseract_) {
         options.prompt = tesseract_.agent_guide(run_tesseract_context_);
         if (const auto knowledge = workspace_.knowledge_for_run(prompt, current_thread_id_, vector_recall_); !knowledge.empty()) {
@@ -7065,7 +7068,8 @@ void App::handle_lead_event(const ClaudeEvent& event) {
         saw_delta_ = true;
         // The reaction line is never shown: held back while it may still be one, then taken off.
         if (reaction_open_ && !reaction_line_pending(current_text_)) take_reaction(current_text_);
-        Rlabel_set_text(current_message_, reaction_open_ ? "" : current_text_.c_str());
+        // (a list of moves is shown beside the chat, not in it)
+        Rlabel_set_text(current_message_, reaction_open_ ? "" : project_store_.ends == "moves" ? current_text_.substr(0, current_text_.find("```moves")).c_str() : current_text_.c_str());
         Rwidget_invalidate(id("transcript.caret"));
         set_current_action("Writing the response");
         follow_transcript(false);
@@ -7075,6 +7079,8 @@ void App::handle_lead_event(const ClaudeEvent& event) {
         if (!event.parent_tool_id.empty()) break;
     {
         auto answer = event.text;
+        take_moves(answer);
+        const auto kept = answer;
         take_reaction(answer);
         if (auto note = take_team_note(answer); !note.empty()) run_team_note_ = note;
         if (saw_delta_ && current_message_ != R_INVALID_ID) {
@@ -7082,7 +7088,7 @@ void App::handle_lead_event(const ClaudeEvent& event) {
         } else {
             add_message("ORCHESTRATOR", answer);
         }
-        turns::answer(thread_messages_, transcript_text_, event.text);
+        turns::answer(thread_messages_, transcript_text_, kept);
     }
         save_thread();
         reveal_streaming_copy();
@@ -7130,6 +7136,8 @@ void App::handle_lead_event(const ClaudeEvent& event) {
                 take_reaction(current_text_);
                 Rlabel_set_text(current_message_, current_text_.c_str());
             }
+            take_moves(current_text_);
+            if (project_store_.ends == "moves") Rlabel_set_text(current_message_, current_text_.c_str());
             if (auto note = turns::answer(thread_messages_, transcript_text_, current_text_); !note.empty()) {
                 run_team_note_ = note;
                 current_text_ = thread_messages_.back().text;
@@ -9145,7 +9153,7 @@ void App::open_workspace_menu() {
         Rmenu_item_set_clicked_callback(item, clicked, this);
     };
     // Each runs once the menu is gone: they open a panel or a dialog of their own.
-    door("New project", "Tell the Captain what you want to build", "compass", [](Rid, void* user) { auto& app = *static_cast<App*>(user); app.encore_pending_.push_back([&app] { app.begin_project(); }); });
+    door("New space", "A project, a talk, a question: say it", "compass", [](Rid, void* user) { auto& app = *static_cast<App*>(user); app.encore_pending_.push_back([&app] { app.begin_project(); }); });
     door("Clone a repository", "From GitHub, or any Git address", "clone", [](Rid, void* user) { auto& app = *static_cast<App*>(user); app.encore_pending_.push_back([&app] { app.begin_clone(); }); });
     door("Open a folder…", "One you already have", "files", [](Rid, void* user) { static_cast<App*>(user)->open_workspace(); });
     if (!recent.empty()) {

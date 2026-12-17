@@ -993,7 +993,8 @@ std::string clock_words(const std::tm& time) {
     return text;
 }
 
-// "tomorrow at 09:00, in 14 h 20 min"
+} // namespace
+
 std::string launch_words(std::int64_t moment, std::int64_t now, const std::string& timezone) {
     const auto then = time_in(moment, timezone);
     const int days = days_between(time_in(now, timezone), then);
@@ -1007,7 +1008,6 @@ std::string launch_words(std::int64_t moment, std::int64_t now, const std::strin
     else out += ", in " + std::to_string(minutes / 1440) + " days";
     return out;
 }
-} // namespace
 
 // The fields take what the mission says; the one being typed in is left alone.
 void App::update_endurance_schedule_controls() {

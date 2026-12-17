@@ -21,6 +21,7 @@
 #include "recovery.hpp"
 #include "remote.hpp"
 #include "scheduler_lock.hpp"
+#include "spaces.hpp"
 #include "run_digest.hpp"
 #include "catalog.hpp"
 #include "service.hpp"
@@ -71,6 +72,9 @@ std::vector<std::string> harness_effort_labels(Harness harness);
 
 // The lead's instruction for the reaction line (app_reactions.cpp).
 std::string reaction_prompt();
+
+// "tomorrow at 09:00, in 14 h 20 min" (app_endurance.cpp)
+std::string launch_words(std::int64_t moment, std::int64_t now, const std::string& timezone);
 
 class App {
 public:
@@ -1491,6 +1495,10 @@ private:
         bool cloning = false, clone_stopped = false;
         Rid doing = R_INVALID_ID, sky = R_INVALID_ID, place = R_INVALID_ID;
         ProjectSky scene;                             // goes on from the drafting into the plan
+        int page = 0, picked = -1;                    // of the ideas: the page shown, and the one taken
+        std::string kind, written;                    // its kind, and the sentence it wrote
+        std::filesystem::path folder_there;           // the folder to put in order
+        bool placed = false;                          // the person chose where it goes
     } new_project_;
     struct ProjectServer {
         BackgroundCommand command;
@@ -1510,6 +1518,40 @@ private:
     bool project_full_ = false, project_next_aside_ = false, project_changing_ = false;
     std::chrono::steady_clock::time_point project_hint_until_{}, project_quiet_since_{};
     void begin_project();
+    struct CaptainRow { Rid row = R_INVALID_ID; std::function<void()> run; bool line = true; };   // line: a list row, not a button
+    // Spaces that are no programs (app_space.cpp): the ideas, and what such a space ends in.
+    Rid ideas_ = R_INVALID_ID, ideas_title_ = R_INVALID_ID, ideas_detail_ = R_INVALID_ID;
+    std::array<std::vector<CaptainRow>, 5> ideas_rows_;
+    bool ideas_writing_ = false, space_shown_ = false, nav_unfolded_ = false;
+    void write_idea(const std::string& sentence);
+    void render_ideas(Rid body);
+    void turn_ideas(int page);
+    void ideas_turned(int page);
+    void ideas_follow(const std::string& words);
+    SpaceMoves space_moves_;
+    std::vector<SpaceLook> space_looks_;
+    std::uintmax_t space_looks_size_ = 0;
+    std::chrono::steady_clock::time_point space_looks_at_{};
+    std::filesystem::file_time_type space_file_written_{};
+    std::string space_signature_, space_said_;
+    int space_refused_ = 0;
+    std::vector<std::function<void()>> space_callbacks_;
+    bool space_pane() const;
+    void space_changed();
+    void pump_space_pane();
+    void take_moves(std::string& answer);
+    Rid space_button(Rid parent, const std::string& text, bool primary, std::function<void()> run);
+    void render_space_moves();
+    void apply_space_moves();
+    void undo_space_moves();
+    void make_look_mission();
+    void look_now();
+    void render_space_looks();
+    void follow_looks();
+    void fold_code_places();
+    bool space_action(const std::string& name);
+    void make_project_web();
+    void place_project();                             // where this kind of space goes, unless the person said
     void begin_clone();
     bool project_view() const;                        // the Captain's panel shows one of its views
     void project_go(CaptainView view);
@@ -1612,7 +1654,6 @@ private:
     size_t captain_turn_ = 0;                  // the one shown
     std::unique_ptr<HostedRun> captain_process_;
     std::vector<std::function<void()>> captain_callbacks_;
-    struct CaptainRow { Rid row = R_INVALID_ID; std::function<void()> run; bool line = true; };   // line: a list row, not a button
     std::vector<CaptainRow> captain_rows_;
     std::vector<std::string> captain_editing_;  // orders whose instructions are unfolded, by title
     int captain_selected_ = -1;

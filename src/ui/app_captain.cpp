@@ -183,6 +183,11 @@ void App::setup_captain() {
             app.select_captain_row(std::clamp(next, 0, count - 1));
             return R_TRUE;
         }
+        // Beginning a space, an empty field leaves them free to turn the ideas.
+        if (app.captain_view_ == CaptainView::Begin && (event->key == R_KEY_LEFT || event->key == R_KEY_RIGHT) && (event->modifiers & R_MOD_ALT) == 0 && !*Rtext_input_get_text(app.id("captain.ask"))) {
+            app.turn_ideas(app.new_project_.page + (event->key == R_KEY_LEFT ? -1 : 1));
+            return R_TRUE;
+        }
         // In the log an empty field leaves the side arrows free to turn the days.
         if (app.captain_view_ == CaptainView::Log && (event->key == R_KEY_LEFT || event->key == R_KEY_RIGHT) && (event->modifiers & R_MOD_ALT) == 0) {
             const auto end = (app.captain_log_end_ ? app.captain_log_end_ : wall_now()) + (event->key == R_KEY_LEFT ? -7 : 7) * 86400;
@@ -451,7 +456,11 @@ void App::captain_changed() {
     captain_typed_ = std::chrono::steady_clock::now();
     Rwidget_set_visibility(id("captain.placeholder"), *Rtext_input_get_text(id("captain.ask")) ? R_COLLAPSED : R_VISIBLE);
     if (!captain_open()) return;
-    if (project_view()) { captain_selected_ = -1; return; }   // its field holds the sentence, not a search
+    if (project_view()) {
+        captain_selected_ = -1;
+        if (captain_view_ == CaptainView::Begin) ideas_follow(Rtext_input_get_text(id("captain.ask")));
+        return;
+    }   // its field holds the sentence, not a search
     const std::string text = Rtext_input_get_text(id("captain.ask"));
     const bool blank = text.find_first_not_of(" \t") == std::string::npos;
     if (blank) {

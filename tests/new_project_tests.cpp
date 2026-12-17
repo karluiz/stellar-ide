@@ -1,6 +1,8 @@
 #include "new_project.hpp"
+#include "spaces.hpp"
 
 #include <algorithm>
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 #include <unistd.h>
@@ -121,6 +123,73 @@ void command_tests(const fs::path& root) {
     for (const char* bad : {"", "--upload-pack=x", "word", "a b/c", "file:///etc"}) expect(clone_source(bad).first.empty(), "something that is no repository got through");
 }
 
+void space_tests(const fs::path& root) {
+    ProjectPlan plan;
+    std::string error;
+    const auto draft = [&](const std::string& rest) {
+        return project_read("```project\n{\"headline\": \"A workshop\", \"name\": \"taller\", \"stack\": \"React\", \"run\": \"npm start\", " + rest +
+            ", \"tasks\": [{\"title\": \"The story\", \"note\": \"\", \"task\": \"Write it\"}, {\"title\": \"The slides\", \"note\": \"\", \"task\": \"Draw them\"}]}\n```", {}, plan, error);
+    };
+    expect(draft(R"("kind": "ready", "ends": "file", "show": "../../etc/Slides One.html", "reads": "3 files", "leaves": "slides.html", "web": true)") && plan.ends == "file" && plan.show == "slides-one.html" && plan.stack.empty() && plan.run.empty() && plan.web, "a space to get ready was misread");
+    const auto ready = root / "taller";
+    project_make(ready, "Un taller", plan, {}, {});
+    expect(!fs::exists(ready / ".git") && read_file(ready / "notes" / "plan.md").find("Built with") == std::string::npos && read_file(ready / "notes" / "plan.md").find("## Ends with") != std::string::npos, "a space that is no program speaks of one");
+    const auto told = project_first_prompt("Un taller", plan);
+    expect(told.find("slides-one.html") != std::string::npos && told.find("Run the tests") == std::string::npos, "its first run is told the wrong thing");
+    expect(draft(R"("kind": "watch", "when": "0 8 * * 1-5", "look": "Open it")") && plan.ends == "looks" && plan.when == "0 8 * * 1-5" && project_plan_text("x", plan, {}, false).find("looks.jsonl") != std::string::npos, "a space that watches was misread");
+    expect(draft(R"("kind": "watch", "when": "every day")") && plan.when == "0 8 * * 1-5" && plan.look == "Draw them", "a time no clock can follow got through");
+    expect(draft(R"("kind": "nonsense")") && plan.kind == "build" && plan.ends == "page", "an unknown kind is not a project");
+    expect(draft(R"("kind": "order", "ends": "file")") && plan.ends == "file" && plan.show == "report.html", "a check of files was misread");
+    expect(draft(R"("kind": "order", "folder": "~/Downloads")") && plan.ends == "moves" && plan.folder == "~/Downloads", "a space to put in order was misread");
+
+    const auto mess = root / "mess";
+    fs::create_directories(mess / "old" / "deep");
+    fs::create_directories(mess / "repo" / ".git");
+    for (const char* name : {"a.png", "b.png", "c.pdf", "taken.txt", "old/deep/d.txt"}) write_file(mess / name, name);
+    fs::create_directories(mess / "Work");
+    write_file(mess / "Work" / "taken.txt", "mine");
+    fs::create_directory_symlink(root, mess / "out");
+    project_make(mess, "Order", plan, {}, {});
+    expect(fs::is_regular_file(mess / ".stellar" / "plan.md") && !fs::exists(mess / "notes") && !fs::exists(mess / ".git"), "putting in order left its own mess");
+    const auto listing = read_file(mess / ".stellar" / "listing.txt");
+    expect(listing.find("old/deep/d.txt") != std::string::npos && listing.find("repo/\tfolder") != std::string::npos && listing.find(".stellar") == std::string::npos, "the listing is wrong");
+    std::string answer = "Here.\n```moves\n{\"moves\": [{\"from\": \"a.png\", \"to\": \"Pictures/New/\", \"why\": \"a picture\"}, {\"from\": \"b.png\", \"to\": \"Pictures/New/b.png\"}, {\"from\": \"c.pdf\", \"to\": \"Papers/bill.pdf\", \"sure\": false},"
+        "{\"from\": \"../idea.md\", \"to\": \"x\"}, {\"from\": \"taken.txt\", \"to\": \"Work/taken.txt\"}, {\"from\": \"old\", \"to\": \"old/inside\"}, {\"from\": \"a.png\", \"to\": \"again.png\"}, {\"from\": \"taken.txt\", \"to\": \"/tmp/x\"},"
+        "{\"from\": \"taken.txt\", \"to\": \"out/x.txt\"}, {\"from\": \"gone\", \"to\": \"y\"}, {\"from\": \"taken.txt\", \"to\": \".stellar/x\"}, 7]}\n```\nThat is all.";
+    SpaceMoves moves(mess);
+    int refused = 0;
+    expect(take_space_moves(answer, mess, moves.proposed, refused) && moves.proposed.size() == 3 && refused == 9, "the moves were misread");
+    expect(answer.find("moves") == std::string::npos && answer.find("Here.") == 0 && answer.find("That is all.") != std::string::npos, "the list stayed in the words");
+    const auto groups = group_space_moves(moves.proposed);
+    expect(groups.size() == 2 && groups[0].title == "a.png and 1 more" && groups[0].place == "Pictures / New" && groups[1].place == "Papers / bill.pdf" && !groups[1].sure, "the moves were not gathered");
+    expect(!moves.proposed[2].chosen, "an unsure move was chosen for the person");
+    std::string problem;
+    expect(moves.apply(problem) == 2 && problem.empty() && fs::exists(mess / "Pictures" / "New" / "a.png") && fs::exists(mess / "c.pdf") && moves.proposed.size() == 1, "the moves were not made");
+    SpaceMoves again(mess);
+    again.load();
+    expect(again.done.size() == 2 && again.proposed.size() == 1 && !again.proposed[0].chosen, "the moves did not come back");
+    write_file(mess / "a.png", "another");
+    expect(again.undo(problem) == 1 && !problem.empty() && again.done.size() == 1 && fs::exists(mess / "b.png") && read_file(mess / "a.png") == "another", "undoing wrote over something");
+    fs::remove(mess / "a.png");
+    problem.clear();
+    expect(again.undo(problem) == 1 && problem.empty() && again.proposed.size() == 3 && read_file(mess / "a.png") == "a.png" && !fs::exists(mess / "Pictures") && fs::exists(mess / "Work"), "not everything went back");
+    bool twice = false;
+    ProjectStore store(mess);
+    store.name = "mess"; store.kind = "order"; store.ends = "moves"; store.web = true;
+    store.save();
+    try { project_make(mess, "Order", plan, {}, {}); } catch (const std::exception&) { twice = true; }
+    expect(twice && space_reads_web(mess) && !space_reads_web(ready), "a space was made twice in one folder");
+    ProjectStore back(mess);
+    back.load();
+    expect(back.kind == "order" && back.ends == "moves" && !back.builds(), "its kind did not come back");
+
+    { std::ofstream out(space_looks_file(mess)); out << "{\"at\": 5, \"changed\": true, \"title\": \"New version\", \"detail\": \"x\"}\nnonsense\n{\"at\": 9, \"changed\": false}\n"; }
+    for (const auto& [words, kind] : {std::pair{"A two-hour workshop about intent", "ready"}, {"Un taller para mi equipo", "ready"}, {"Every morning, tell me what changed", "watch"}, {"Put my Downloads folder in order", "order"},
+                                      {"Comparar tres herramientas", "find"}, {"A page to log my habits", "build"}, {"hmm", ""}}) expect(space_kind_of(words) == kind, words);
+    const auto looks = read_space_looks(mess);
+    expect(looks.size() == 2 && looks[0].changed && looks[1].title == "Nothing changed", "the looks were misread");
+}
+
 } // namespace
 
 int main() {
@@ -132,6 +201,7 @@ int main() {
         name_tests(root);
         make_tests(root);
         stack_tests(root);
+        space_tests(root);
         command_tests(root);
         std::cout << "All new project tests passed\n";
     } catch (const std::exception& error) {

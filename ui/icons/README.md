@@ -70,8 +70,20 @@ touching them are in `third-party/README.md`.
 | `full-screen` | Full screen (HTML preview) | Two corners open around a planet |
 | `open-out` | Open in browser | A window with its planet, and the way out of it |
 | `attach` | Attach the open file | A clip holding a body |
+| `space-talk` | An idea for a new space | A screen with a body on it |
+| `space-proposal` | An idea for a new space | A page, and the line to sign |
+| `space-report` | An idea for a new space | A page of lines |
+| `space-join` | An idea for a new space | Two ways that meet in one body |
+| `space-papers` | An idea for a new space | Sheets, one over the other |
+| `space-code` | An idea for a new space | Brackets around a body |
+| `space-decision` | An idea for a new space | A scale with one side solid |
+| `space-sheet` | An idea for a new space | A grid with one cell filled |
+| `space-picture` | An idea for a new space | A picture with its sun |
+| `space-move` | An idea for a new space | A folder that goes on |
+| `space-look` | An idea for a new space | A clock whose hand passes a body |
+| `space-news` | An idea for a new space | A pulse that reaches a body |
 
-The last four and the sidebar's are drawn by `src/ui/nav_icons.cpp`, which moves them: change both.
+The four of an open file (`annotate` to `attach`) and the sidebar's are drawn by `src/ui/nav_icons.cpp`, which moves them: change both.
 
 ### Agent kinds
 

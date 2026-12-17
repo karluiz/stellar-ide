@@ -158,6 +158,13 @@
                             <Label Text="Worktrees" Slot.VAlign="Center"/>
                         </HBox>
                     </Button>
+                    <!-- In a space without code, the four places that are for it (App::fold_code_places). -->
+                    <Button Class="instant-hover" Name="nav.more" Height="32" Metric.PaddingX="8" Style="Flat" OnClicked="nav.more" Visibility="Collapsed" Tooltip="Tesseract UI, Compare, Review and Worktrees">
+                        <HBox Spacing="8" HitTestable="false" Slot.HAlign="Left" Slot.VAlign="Center">
+                            <Label Text="···" Width="16" Class="muted" TextAlign="Center" AccessibleHidden="true" Slot.VAlign="Center"/>
+                            <Label Name="nav.more.label" Text="4 more, for code" Class="muted" Slot.VAlign="Center"/>
+                        </HBox>
+                    </Button>
                     <Button Class="instant-hover" Name="nav.remote" Height="32" Metric.PaddingX="8" OnClicked="nav.remote" Tooltip="Chats and missions on a paired Stellar server, over Tailscale (Ctrl+Alt+R)">
                         <HBox Spacing="8" HitTestable="false" Slot.HAlign="Left" Slot.VAlign="Center">
                             <Custom Name="nav.remote.icon" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
@@ -397,6 +404,7 @@
                                     <Label Name="project.pane.title" Text="Starting" TextSize="14" Slot.VAlign="Center"/>
                                     <Label Name="project.pane.note" Class="muted" TextSize="13" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
                                     <Button Name="project.again" Text="Start again" Height="28" OnClicked="project.again" Visibility="Collapsed" Slot.VAlign="Center"/>
+                                    <Button Name="project.annotate" Text="Annotate" Height="28" OnClicked="project.annotate" Visibility="Collapsed" Tooltip="Point at what should change, and send it to the agent" Slot.VAlign="Center"/>
                                     <Button Name="project.browser" Text="Open in browser" Style="Flat" Height="28" OnClicked="project.browser" Tooltip="Open the page in your own browser" Slot.VAlign="Center"/>
                                     <Button Name="project.full" Text="Full screen" Style="Flat" Height="28" OnClicked="project.full" Tooltip="The page over the whole screen (F11) · Esc leaves" Slot.VAlign="Center"/>
                                     <Overlay Width="28" Height="28" Slot.VAlign="Center">
@@ -405,6 +413,7 @@
                                     </Overlay>
                                 </HBox>
                                 <Overlay Name="project.view" Slot.Fill="1">
+                                    <ScrollBox Name="project.list.scroll" Visibility="Collapsed"><VBox Name="project.list" Slot.HAlign="Fill"/></ScrollBox>
                                     <Label Name="project.pane.message" Class="muted" TextSize="14" Wrap="true" TextAlign="Center" Slot.HAlign="Fill" Slot.VAlign="Center" Slot.Padding="32,0,32,0"/>
                                 </Overlay>
                             </VBox>

@@ -606,7 +606,7 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
         // Every --allowedTools value is collected and passed once at the end.
         std::vector<std::string> allowed_tools;
         if (options.read_only) {
-            arguments.insert(arguments.end(), {"--tools", options.wiki_schema ? "" : "Read,Glob,Grep"});
+            arguments.insert(arguments.end(), {"--tools", options.wiki_schema ? "" : options.web ? "Read,Glob,Grep,WebSearch,WebFetch" : "Read,Glob,Grep"});
         } else {
             arguments.insert(arguments.end(), {"--permission-mode", "acceptEdits"});
             // acceptEdits only covers file edits. Nothing can answer a permission prompt in a
@@ -614,6 +614,8 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
             // run can never verify its own change. Kimi runs already approve tool calls.
             allowed_tools.push_back("Bash");
         }
+        // (nobody can answer a permission prompt: what is not allowed here is refused)
+        if (options.web && !options.wiki_schema) allowed_tools.insert(allowed_tools.end(), {"WebSearch", "WebFetch"});
         if (!agent_definitions.empty()) arguments.insert(arguments.end(), {"--agents", agent_definitions});
         if (!options.agent.empty()) arguments.insert(arguments.end(), {"--agent", options.agent});
         if (!options.session_id.empty()) arguments.insert(arguments.end(), {"--resume", options.session_id});

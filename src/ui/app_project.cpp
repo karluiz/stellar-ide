@@ -71,7 +71,7 @@ void set_label(Rid label, const std::string& text) {
 }
 
 std::string crew_words(const ProjectPlan& plan) {
-    std::string out = "orchestrator, code-reviewer";
+    std::string out = plan.kind == "build" ? "orchestrator, code-reviewer" : "orchestrator";
     for (const auto& agent : plan.agents) out += ", " + agent.name;
     return out;
 }
@@ -138,8 +138,8 @@ void App::read_project_neighbours() {
 
 std::string App::project_placeholder() const {
     switch (captain_view_) {
-    case CaptainView::Begin: return "What do you want to build?";
-    case CaptainView::Plan: return "Change anything: the name, the stack, the order";
+    case CaptainView::Begin: return "What is this space for?";
+    case CaptainView::Plan: return "Change anything, in your own words";
     case CaptainView::Clone: return "owner/name, or a Git address";
     default: return "";
     }
@@ -158,75 +158,41 @@ void App::render_project_begin(Rid body) {
     auto& made = new_project_;
     const auto head = box(body, true, 6.0f);
     Rlabel_set_font(label(head, "Say it in a sentence.", "title display", 26.0f), display_font());
-    std::string known;
-    size_t built = 0;
-    for (const auto& one : made.neighbours) if (!one.stack.empty()) { known += (known.empty() ? "" : ", ") + one.name; ++built; }
-    label(head, built ? "I know how you built your other projects (" + cut(known, 80) + "), so I only ask what I cannot guess." : "I draft the whole project from it, and ask only what I cannot guess.", "muted", 0.0f, true);
+    label(head, "A project to build, a talk to give, a question to settle. Or take one of these and finish the sentence.", "muted", 0.0f, true);
     if (!made.error.empty()) set_label_danger(label(head, made.error, nullptr, 13.0f, true), true);
+    render_ideas(body);
 
-    const auto section = box(body, true, 8.0f);
-    label(section, "Or begin with", "section", 12.0f);
-    const auto grid = Rwidget_add_child(section, Rwidget_create(R_WIDGET_UNIFORM_GRID));
-    Runiform_grid_set_columns(grid, 2);
-    Rpanel_set_spacing(grid, 8.0f);
-    const auto tile = [&](const char* sign, const std::string& title, const std::string& detail, bool chosen, std::function<void()> act) {
-        const auto button = Rwidget_add_child(grid, controls::button("", chosen ? controls::Button::Secondary : controls::Button::Quiet));
-        if (chosen) Rwidget_set_class(button, "row-chosen");
-        Rwidget_set_size(button, -1.0f, 62.0f);
-        Rwidget_set_metric(button, R_METRIC_CORNER_RADIUS, 12.0f);
-        Rwidget_set_metric(button, R_METRIC_PADDING_X, 14.0f);
-        Rslot_set_halign(button, R_HALIGN_FILL);
-        Rwidget_set_accessible_name(button, (title + ", " + detail).c_str());
-        Rwidget_set_accessible_role(button, R_ROLE_CHECKBOX);
-        Rwidget_set_accessible_checked(button, chosen ? 1 : 0);
-        Rwidget_set_user_handle(button, reinterpret_cast<void*>(captain_callback(act)));
-        Rbutton_set_clicked_callback(button, [](Rid sender, void* user) {
-            auto& app = *static_cast<App*>(user);
-            const auto at = reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(sender));
-            if (at > 0 && at <= app.captain_callbacks_.size()) app.encore_pending_.push_back(app.captain_callbacks_[at - 1]);
-        }, this);
-        const auto content = box(button, false, 13.0f);
-        Rwidget_set_hit_testable(content, R_FALSE);
-        Rslot_set_halign(content, R_HALIGN_FILL);
-        Rslot_set_valign(content, R_VALIGN_CENTER);
-        icon(content, icon_texture(chosen ? "check" : sign), 17.0f);
-        const auto words = box(content, true, 2.0f);
-        Rslot_set_fill(words, 1.0f);
-        Rslot_set_valign(words, R_VALIGN_CENTER);
-        Rlabel_set_ellipsis(label(words, title), R_TRUE);
-        Rlabel_set_ellipsis(label(words, detail, "muted", 13.0f), R_TRUE);
-        captain_rows_.push_back({button, std::move(act), false});
-    };
-    // A choice stays in the field's company: the words typed so far are kept.
+    // What goes along, whatever the space is for. A choice keeps the words typed so far.
     const auto again = [this] {
         new_project_.idea = Rtext_input_get_text(id("captain.ask"));
         render_captain();
         Rwidget_focus(id("captain.ask"));
     };
-    size_t shown = 0;
-    for (const auto& one : made.neighbours) {
-        if (one.stack.empty() || shown++ >= 3) continue;
-        tile("worlds", "The setup of " + one.name, one.stack, made.like == one.name, [this, again, name = one.name] {
-            new_project_.like = new_project_.like == name ? "" : name;
-            again();
-        });
-    }
-    if (!transcript_text_.empty() && !current_thread_id_.empty()) tile("nav-chat", "This chat: " + cut(run_title_.empty() ? "untitled" : run_title_, 40), "Its words move into the project", made.chat, [this, again] {
-        new_project_.chat = !new_project_.chat;
-        again();
-    });
-    if (!tesseract_.empty()) tile("nav-canvas", "The design in Tesseract", "Its screens become the first task", made.design, [this, again] {
-        new_project_.design = !new_project_.design;
-        again();
-    });
-    std::string files;
-    for (const auto& file : made.files) files += (files.empty() ? "" : ", ") + file.filename().string();
-    tile("files", made.files.empty() ? "Notes, a PDF or pictures" : std::to_string(made.files.size()) + (made.files.size() == 1 ? " file" : " files"), made.files.empty() ? "I read them first, and they move along" : files, !made.files.empty(), [this, again] {
+    Rwidget_set_accessible_hidden(Rwidget_add_child(body, Rwidget_create(R_WIDGET_SEPARATOR)), R_TRUE);
+    const auto along = Rwidget_add_child(body, Rwidget_create(R_WIDGET_WRAP_BOX));
+    Rpanel_set_spacing(along, 8.0f);
+    Rslot_set_padding(label(along, "Take along", "muted", 13.0f), 0, 8, 6, 0);
+    const auto chip = [&](const char* sign, const std::string& text, bool chosen, std::function<void()> act, const char* tip) {
+        const auto button = captain_button("", chosen ? controls::Button::Secondary : controls::Button::Quiet, std::move(act), tip);
+        Rwidget_add_child(along, button);
+        if (chosen) Rwidget_set_class(button, "row-chosen");
+        Rwidget_set_accessible_name(button, text.c_str());
+        Rwidget_set_accessible_role(button, R_ROLE_CHECKBOX);
+        Rwidget_set_accessible_checked(button, chosen ? 1 : 0);
+        const auto row = box(button, false, 8.0f);
+        Rwidget_set_hit_testable(row, R_FALSE);
+        Rslot_set_valign(row, R_VALIGN_CENTER);
+        icon(row, icon_texture(chosen ? "check" : sign), 15.0f);
+        label(row, text);
+    };
+    std::string names;
+    for (const auto& file : made.files) names += (names.empty() ? "" : "\n") + file.filename().string();
+    chip("attach", made.files.empty() ? "Notes, a PDF or pictures" : std::to_string(made.files.size()) + (made.files.size() == 1 ? " file" : " files"), !made.files.empty(), [this, again] {
         auto& files = new_project_.files;
         if (!files.empty()) { files.clear(); return again(); }
         RFileDialogDesc desc{};
         desc.parent = window_;
-        desc.title = "What the project begins with";
+        desc.title = "What the space begins with";
         desc.flags = R_FILE_DIALOG_MULTIPLE;
         if (Rfile_dialog_open(&desc)) for (int i = 0; i < Rfile_dialog_get_result_count() && files.size() < 12; ++i) {
             std::error_code error;
@@ -234,9 +200,16 @@ void App::render_project_begin(Rid body) {
             if (fs::is_regular_file(file, error) && fs::file_size(file, error) < 30u * 1024u * 1024u) files.push_back(file);
         }
         again();
-    });
-    const auto row = box(section, false, 4.0f);
-    Rwidget_add_child(row, captain_button("Look at another project…", controls::Button::Flat, [this, again] {
+    }, names.empty() ? "They are read first, and copied in" : names.c_str());
+    if (!transcript_text_.empty() && !current_thread_id_.empty()) chip("nav-chat", "This chat", made.chat, [this, again] {
+        new_project_.chat = !new_project_.chat;
+        again();
+    }, "Its words move into the space");
+    if (!tesseract_.empty()) chip("nav-canvas", "The design in Tesseract", made.design, [this, again] {
+        new_project_.design = !new_project_.design;
+        again();
+    }, "Its screens become the first task");
+    chip("worlds", "The setup of another project…", false, [this, again] {
         RFileDialogDesc desc{};
         desc.parent = window_;
         desc.title = "A project whose setup you like";
@@ -246,10 +219,13 @@ void App::render_project_begin(Rid body) {
             const fs::path root = SessionStore::normalize(chosen);
             new_project_.more.push_back(root);
             new_project_.like = root.filename().string();
+            new_project_.kind = "build";
+            new_project_.picked = 0;
+            new_project_.page = 0;
             read_project_neighbours();
         }
         again();
-    }, "It is read, never changed"));
+    }, "It is read, never changed");
 }
 
 // ---- Drawing the plan ----------------------------------------------------------------------------
@@ -292,6 +268,7 @@ void App::start_project_draft() {
     ask.change = made.change;
     ask.draft = made.drafted ? &made.draft : nullptr;
     ask.like = made.like;
+    ask.kind = made.kind;
     ask.neighbours = made.neighbours;
     ask.materials = project_materials();
     for (auto& one : ask.materials) for (auto& file : one.files) {
@@ -370,6 +347,7 @@ void App::render_project_drawing(Rid body) {
 void App::render_project_plan(Rid body) {
     auto& made = new_project_;
     const auto plan = project_settled(made.draft);
+    made.shown = plan;
     const auto columns = box(body, false, 24.0f);
     const auto left = box(columns, true, 18.0f);
     Rslot_set_fill(left, 1.0f);
@@ -423,6 +401,21 @@ void App::render_project_plan(Rid body) {
     {
         const auto content = fact("Place");
         const auto row = box(content, false, 8.0f);
+        if (plan.ends == "moves") {
+            // It works where the files are.
+            const auto there = label(row, made.folder_there.empty() ? "Which folder?" : short_path(made.folder_there));
+            Rslot_set_padding(there, 0, 0, 4, 0);
+            Rwidget_add_child(row, captain_button(made.folder_there.empty() ? "Choose it…" : "Another…", controls::Button::Secondary, [this] {
+                RFileDialogDesc desc{};
+                desc.parent = window_;
+                desc.title = "The folder to put in order";
+                const auto start = new_project_.folder_there.string();
+                desc.directory = start.c_str();
+                if (const char* chosen = Rfile_dialog_select_folder(&desc)) new_project_.folder_there = SessionStore::normalize(chosen);
+                render_captain();
+            }));
+            made.place = label(content, "Where it is: nothing is copied. Stellar keeps its own notes in a .stellar folder there", "muted", 13.0f, true);
+        } else {
         const auto name = Rwidget_add_child(row, Rwidget_create(R_WIDGET_TEXT_INPUT));
         Rwidget_set_size(name, 220.0f, -1.0f);
         Rwidget_set_accessible_name(name, "Name of the project and its folder");
@@ -433,7 +426,7 @@ void App::render_project_plan(Rid body) {
             desc.title = "Where the project's folder goes";
             const auto start = new_project_.parent.string();
             desc.directory = start.c_str();
-            if (const char* chosen = Rfile_dialog_select_folder(&desc)) new_project_.parent = chosen;
+            if (const char* chosen = Rfile_dialog_select_folder(&desc)) new_project_.parent = chosen, new_project_.placed = true;
             render_captain();
         }, "Choose the folder it goes in"));
         made.place = label(content, "", "muted", 13.0f);
@@ -449,16 +442,21 @@ void App::render_project_plan(Rid body) {
             static_cast<App*>(user)->close_captain();
             return R_TRUE;
         }, this);
+        }
     }
     const auto two = [&](const char* name, const std::string& first, const std::string& second) {
         const auto content = fact(name);
         label(content, first, nullptr, 0.0f, true);
         if (!second.empty()) label(content, second, "muted", 13.0f, true);
     };
-    two("Built with", plan.stack, plan.stack_why);
+    if (plan.kind == "build") two("Built with", plan.stack, plan.stack_why);
+    else if (!plan.reads.empty()) two(plan.ends == "looks" ? "Looks at" : "Reads", plan.reads, plan.reads_note);
+    if (plan.ends == "looks") two("Looks", endurance_times_words(endurance_times(plan.when)), "While this space is open here. What was missed runs once when you come back");
+    if (plan.web && plan.reads.find("eb") == std::string::npos) two("Web", "Its agents may read the web", "They sign in nowhere, and send nothing");
     if (!plan.run.empty()) two("Starts with", plan.run, "Stellar runs it here to show you the page");
     std::string from;
     for (const auto& agent : plan.agents) if (!agent.from.empty() && from.find(agent.from) == std::string::npos) from += (from.empty() ? "" : " and ") + agent.from;
+    if (plan.kind != "build") two("Ends with", plan.leaves, plan.leaves_note);
     two("Crew", crew_words(plan), from.empty() ? "Agents you can edit" : "Agents you can edit, copied from " + from);
     std::string kept;
     for (const auto& one : plan.decisions) kept += (kept.empty() ? "" : " · ") + one.text;
@@ -503,16 +501,32 @@ void App::render_project_plan(Rid body) {
         label(text, plan.tasks[i].title, nullptr, 0.0f, true);
         if (!plan.tasks[i].note.empty()) label(text, plan.tasks[i].note, "muted", 13.0f, true);
     }
-    label(right, plan.tasks.size() > 2 ? "The first two start at once. The rest wait for your word." : "Both start at once.", "muted", 12.0f, true);
+    label(right, plan.tasks.size() > 2 ? plan.ends == "moves" ? "They only read. You choose what moves." : "The first two start at once. The rest wait for your word." : plan.ends == "moves" ? "They only read. You choose what moves." : plan.ends == "looks" ? "Both start at once. Then it looks by itself." : "Both start at once.", "muted", 12.0f, true);
+}
+
+// A program goes beside the others; the rest goes with the documents, and what is to be put in order is
+// where it is. What the person chose stays.
+void App::place_project() {
+    auto& made = new_project_;
+    const char* home = std::getenv("HOME");
+    const fs::path house = home ? home : "";
+    std::error_code error;
+    if (made.draft.kind != "build" && !made.placed && !house.empty())
+        for (const char* name : {"Documents", "Documentos"}) if (fs::is_directory(house / name, error)) { made.parent = house / name; break; }
+    if (made.draft.ends != "moves" || !made.folder_there.empty() || made.draft.folder.empty()) return;
+    auto said = made.draft.folder;
+    if (said.rfind("~/", 0) == 0) said.erase(0, 2);
+    const fs::path path = fs::path(said).is_absolute() ? fs::path(said) : house / said;
+    if (fs::is_directory(path, error)) made.folder_there = SessionStore::normalize(path);
 }
 
 void App::show_project_place() {
     const auto& made = new_project_;
-    if (!Rwidget_is_valid(made.place)) return;
+    if (!Rwidget_is_valid(made.place) || made.draft.ends == "moves") return;
     const auto name = project_folder_name(made.draft.name);
     std::error_code error;
     const bool taken = !name.empty() && fs::exists(made.parent / name, error);
-    Rlabel_set_text(made.place, name.empty() ? "It needs a name of letters or digits" : taken ? (short_path(made.parent / name) + " is taken").c_str() : (short_path(made.parent / name) + ", with its own Git repository").c_str());
+    Rlabel_set_text(made.place, name.empty() ? "It needs a name of letters or digits" : taken ? (short_path(made.parent / name) + " is taken").c_str() : (short_path(made.parent / name) + (made.shown.kind == "build" ? ", with its own Git repository" : ", a plain folder")).c_str());
     set_label_danger(made.place, name.empty() || taken);
     if (!name.empty() && !taken) Rwidget_set_class(made.place, "muted");
     if (Rwidget_is_valid(made.sky)) Rwidget_invalidate(made.sky);
@@ -547,6 +561,7 @@ void App::render_project_foot(Rid foot) {
     const auto space = [&] { Rslot_set_fill(Rwidget_add_child(foot, Rwidget_create(R_WIDGET_SPACER)), 1.0f); };
     if (captain_view_ == CaptainView::Begin) {
         key("Enter", "draw the plan");
+        key("←→", "more ideas, while the field is empty");
         space();
         label(foot, "Makes nothing until you approve", "muted", 12.0f);
     } else if (captain_view_ == CaptainView::Drawing) {
@@ -558,7 +573,9 @@ void App::render_project_foot(Rid foot) {
         space();
         label(foot, "Into " + short_path(made.parent), "muted", 12.0f);
     } else {
-        label(foot, "Makes the folder and its repository, and starts one chat. Commits and publishes nothing.", "muted", 12.0f);
+        label(foot, (made.draft.kind == "build" ? "Makes the folder and its repository, and starts one chat. Commits and publishes nothing."
+            : made.draft.ends == "moves" ? "Starts one chat in that folder. Nothing moves until you choose it." : made.draft.ends == "looks" ? "Makes the folder, one chat, and one mission you can stop. Sends nothing to anyone."
+            : "Makes the folder and starts one chat. Nothing is sent to anyone."), "muted", 12.0f);
         space();
         key("Ctrl+Enter", "");
         Rwidget_add_child(foot, captain_button("Make it", controls::Button::Primary, [this] { make_project(); }));
@@ -623,19 +640,31 @@ void App::make_project() {
     if (session_.tabs().size() >= SessionStore::max_tabs) return say("Close a workspace tab first: there is no room for another.");
     if (compare_.busy() || endurance_.busy()) return say("A comparison or a mission is under way here. Let it land first.");
     made.draft.name = name;
-    const auto root = SessionStore::normalize(made.parent / name);
     const auto plan = project_settled(made.draft);
+    const bool here = plan.ends == "moves";
+    if (here && made.folder_there.empty()) return say("Choose the folder to put in order first.");
+    const auto root = SessionStore::normalize(here ? made.folder_there : made.parent / name);
+    if (here) {
+        const char* home = std::getenv("HOME");
+        if (root == root.root_path() || (home && root == SessionStore::normalize(home))) return say("That is too much at once. Choose one folder inside it.");
+    }
     ProjectStore store(root);
     try {
         project_make(root, made.idea, plan, made.neighbours, project_materials());
         // It opens as this workspace looks and works: the theme, the harness, the models.
         share_profile(root);
         store.idea = made.idea;
-        store.name = plan.name;
+        store.name = here ? root.filename().string() : plan.name;
         store.stack = plan.stack;
         store.run = plan.run;
         store.crew = crew_words(plan);
         store.parts = plan.parts;
+        store.kind = plan.kind;
+        store.ends = plan.ends;
+        store.show = plan.show;
+        store.when = plan.when;
+        store.look = plan.look;
+        store.web = plan.web;
         store.first = {plan.tasks[0], plan.tasks[1]};
         store.next.assign(plan.tasks.begin() + 2, plan.tasks.end());
         store.state = "making";
@@ -646,7 +675,7 @@ void App::make_project() {
     close_captain();
     open_workspace_tab(root);
     if (workspace_.root() != root) {
-        set_status(plan.name + " is made in " + short_path(made.parent) + " · open it from the + menu");
+        set_status(plan.name + " is made in " + short_path(root.parent_path()) + " · open it from the + menu");
         return;
     }
     const auto idea = made.idea;
@@ -656,15 +685,23 @@ void App::make_project() {
     made.like.clear();
     made.files.clear();
     made.draft = {};
-    run_mode_ = RunMode::Build;
+    made.kind.clear();
+    made.written.clear();
+    made.picked = -1;
+    made.folder_there.clear();
+    made.placed = false;
+    made.parent.clear();
+    // (who puts in order only reads: Stellar moves what is chosen)
+    run_mode_ = here ? RunMode::Ask : RunMode::Build;
     Rcombo_box_set_selected(id("run.mode"), static_cast<int>(run_mode_));
     const bool started = send_words(project_first_prompt(idea, plan)) && lead_process_->running();
     if (started) {
-        run_title_ = "First page";
+        run_title_ = plan.ends == "page" ? "First page" : plan.ends == "moves" ? "What would move" : plan.ends == "looks" ? "The first look" : "First part";
         Rlabel_set_text(id("run.title"), run_title_.c_str());
         save_thread();
     }
     project_store_.thread = current_thread_id_;
+    space_changed();
     project_store_.state = started ? "making" : "failed";
     save_project();
     show_project_page();
@@ -713,6 +750,7 @@ void App::setup_project() {
     }, this);
     project_store_ = ProjectStore(workspace_.root());
     project_store_.load();
+    space_changed();
     show_project_page();
 }
 
@@ -728,6 +766,7 @@ void App::project_workspace_changed() {
     project_read_ = {};
     project_store_ = ProjectStore(workspace_.root());
     project_store_.load();
+    space_changed();
     show_project_page();
 }
 
@@ -745,6 +784,19 @@ int App::project_progress() {
     if (project_store_.state == "ready") return 5;
     const auto* events = &run_events_;
     if (current_thread_id_ != project_store_.thread) return 3;
+    if (!project_store_.builds()) {
+        // No checks to tell by: the first task is behind it once it wrote something, or read for a while.
+        std::set<std::string> writes;
+        int landed = 0;
+        for (const auto& event : *events) {
+            if (event.kind == EventKind::ToolStarted && (event.name == "Write" || event.name == "Edit")) writes.insert(event.tool_id);
+            else if (event.kind == EventKind::ToolFinished && !event.is_error) {
+                ++landed;
+                if (project_store_.ends == "file" ? writes.count(event.tool_id) > 0 : landed >= 3) return 4;
+            }
+        }
+        return 3;
+    }
     std::set<std::string> checks;
     for (const auto& event : *events) {
         if (event.kind == EventKind::ToolStarted) {
@@ -763,12 +815,19 @@ void App::refresh_project_page() {
     const auto now = std::chrono::steady_clock::now();
     if (lead_process_->running()) project_quiet_since_ = now;
     if (store.state == "failed" && current_thread_id_ == store.thread && lead_process_->running()) store.state = "making";   // tried again
-    if (store.state == "making" && current_thread_id_ == store.thread && !lead_process_->running()) {
+    // (one that has no chat yet has not begun: what ran before it here says nothing about it)
+    if (store.state == "making" && !store.thread.empty() && current_thread_id_ == store.thread && !lead_process_->running()) {
         // The process is gone a moment before its last word is read: how it ended is in that word.
         const auto ended = std::find_if(run_events_.rbegin(), run_events_.rend(), [](const auto& event) { return event.kind == EventKind::RunFinished; });
         const bool said = ended != run_events_.rend();
         if (said || now - project_quiet_since_ > std::chrono::seconds(3)) {
             store.state = (said ? !ended->is_error : captain_order_state(store.thread) == "landed") ? "ready" : "failed";
+            if (store.state == "ready") {
+                make_look_mission();
+                // (it landed while another space was on screen: its list is still in its words)
+                if (store.ends == "moves" && space_moves_.proposed.empty() && space_moves_.done.empty())
+                    for (auto message = thread_messages_.rbegin(); message != thread_messages_.rend() && !message->user; ++message) if (!message->has_close) take_moves(message->text);
+            }
             save_project();
         }
     }
@@ -801,9 +860,9 @@ void App::refresh_project_page() {
     project_button_ = R_INVALID_ID;
     const auto head = box(body, true, 10.0f);
     Rslot_set_padding(head, 0, 0, 0, 22);
-    Rlabel_set_font(label(head, done == 5 ? (store.run.empty() ? store.name + " has its first part." : store.name + " has its first page.") : failed ? store.name + " stopped on the way." : store.name + " is taking shape.", "title display", 32.0f, true), display_font());
+    Rlabel_set_font(label(head, done == 5 ? store.name + (store.ends == "page" ? " has its first page." : store.ends == "moves" ? " has a list of moves." : store.ends == "looks" ? " has had its first look." : store.ends == "file" ? " has something to look at." : " has its first part.") : failed ? store.name + " stopped on the way." : store.name + " is taking shape.", "title display", 32.0f, true), display_font());
     const auto ahead = store.next.size();
-    label(head, done == 5 ? (ahead == 0 ? std::string("That was the whole plan.") : ahead == 1 ? std::string("One task is still ahead. It starts when you say so.") : (ahead == 2 ? "Two" : ahead == 3 ? "Three" : std::to_string(ahead)) + " tasks are still ahead. Each starts when you say so.")
+    label(head, done == 5 ? (store.ends == "moves" ? std::string("Nothing has moved yet: you choose what does.") : store.ends == "looks" ? std::string("From here on it looks by itself, and speaks when something changed.") : ahead == 0 ? std::string("That was the whole plan.") : ahead == 1 ? std::string("One task is still ahead. It starts when you say so.") : (ahead == 2 ? "Two" : ahead == 3 ? "Three" : std::to_string(ahead)) + " tasks are still ahead. Each starts when you say so.")
         : failed ? std::string("Its chat says why. Tell the agent how to go on, or try again there.")
         : std::string("You can go on with something else: it keeps working here, and its tab tells you when there is something to see."), "muted", 0.0f, true);
     const auto step = [&](int at, const std::string& title, const std::string& detail) {
@@ -835,7 +894,7 @@ void App::refresh_project_page() {
             project_doing_rest_ = detail;
         }
     };
-    step(1, "Folder and Git repository", short_path(workspace_.root()));
+    step(1, store.builds() ? "Folder and Git repository" : store.ends == "moves" ? "The folder, as it is" : "Its folder", short_path(workspace_.root()));
     step(2, "Its crew", store.crew);
     step(3, "What you decided", "Kept in Knowledge, with the reasons");
     if (store.first.size() > 1) {
@@ -849,7 +908,7 @@ void App::refresh_project_page() {
         Rwidget_set_action(made, action);
         return made;
     };
-    if (done == 5) project_button_ = button(store.run.empty() ? "Go in" : "See the first page", controls::Button::Primary, "project.enter");
+    if (done == 5) project_button_ = button(store.ends == "page" ? "See the first page" : store.ends == "file" ? "Look at it" : store.ends == "moves" ? "See what would move" : store.ends == "looks" ? "See what it found" : "Go in", controls::Button::Primary, "project.enter");
     else project_button_ = button(failed ? "Open its chat" : "Follow it in its chat", failed ? controls::Button::Primary : controls::Button::Secondary, "project.chat");
     if (had_focus || done == 5) Rwidget_focus(project_button_);
     Rwidget_invalidate(id("project.sky"));
@@ -861,7 +920,9 @@ void App::enter_project(bool page) {
     show_project_page();
     set_active_view(id("center.tabs"), 0);
     refresh_navigation();
-    if (page && !project_store_.run.empty()) run_project();
+    if (page && project_store_.ends == "page" && !project_store_.run.empty()) run_project();
+    space_shown_ = true;
+    space_signature_.clear();
     Rwidget_focus(id("composer"));
 }
 
@@ -886,6 +947,7 @@ void App::run_project() {
 
 void App::close_project_pane() {
     set_project_full(false);
+    space_shown_ = false;
     if (const auto server = project_servers_.find(workspace_.root()); server != project_servers_.end()) {
         server->second->open = false;
         server->second->command.stop();   // nobody looks at it: it does not go on working
@@ -898,13 +960,42 @@ void App::close_project_pane() {
     Rwidget_focus(id("composer"));
 }
 
+void App::make_project_web() {
+    if (Rwidget_is_valid(project_web_)) return;
+    project_web_ = Rwidget_add_child(id("project.view"), Rweb_view_create());
+    Rslot_set_halign(project_web_, R_HALIGN_FILL);
+    Rslot_set_valign(project_web_, R_VALIGN_FILL);
+    Rwidget_set_accessible_name(project_web_, "The running page");
+    Rweb_view_set_corner_radius(project_web_, 10.0f);
+    Rweb_view_set_event_callback(project_web_, [](Rid view, RWebEvent event, void*) {
+        if (event == R_WEB_EVENT_LOADED) Rweb_view_run_javascript(view, kAppPage, nullptr, nullptr);
+    }, this);
+    Rweb_view_set_message_callback(project_web_, [](Rid, const char* said, void*) {
+        const std::string words = said ? said : "";
+        if (words.rfind("link:http://", 0) == 0 || words.rfind("link:https://", 0) == 0) Ropen_url(words.substr(5).c_str());
+    }, this);
+    Rweb_view_set_input_callback(project_web_, [](Rid view, const REvent* event, void* user) -> int {
+        auto& app = *static_cast<App*>(user);
+        if (event->type != R_EVENT_KEY_DOWN) return R_FALSE;
+        if (event->key == R_KEY_ESCAPE && app.project_full_) return app.set_project_full(false), R_TRUE;
+        if (event->key == R_KEY_F11) return app.set_project_full(!app.project_full_), R_TRUE;
+        if (event->key == R_KEY_F5) return Rweb_view_reload(view), R_TRUE;
+        return R_FALSE;
+    }, this);
+}
+
 void App::pump_project_pane() {
     const auto pane = id("project.pane");
     const auto found = project_servers_.find(workspace_.root());
     auto* server = found == project_servers_.end() ? nullptr : found->second.get();
-    const bool on = server && server->open && !encore_.on;
+    const bool space = space_pane() && !encore_.on;
+    const bool on = space || (server && server->open && !encore_.on);
     if ((Rwidget_get_visibility(pane) == R_VISIBLE) != on) Rwidget_set_visibility(pane, on ? R_VISIBLE : R_COLLAPSED);
     if (!on) return;
+    if (space) return pump_space_pane();
+    if (Rwidget_get_visibility(id("project.annotate")) == R_VISIBLE) Rwidget_set_visibility(id("project.annotate"), R_COLLAPSED);
+    if (Rwidget_get_visibility(id("project.list.scroll")) == R_VISIBLE) Rwidget_set_visibility(id("project.list.scroll"), R_COLLAPSED);
+    for (const char* name : {"project.full", "project.browser"}) if (Rwidget_get_visibility(id(name)) != R_VISIBLE) Rwidget_set_visibility(id(name), R_VISIBLE);
     const bool running = server->command.running();
     const auto output = server->command.output();
     const auto address = running ? local_address(output) : std::string();
@@ -929,28 +1020,7 @@ void App::pump_project_pane() {
     const auto again = id("project.again");
     if ((Rwidget_get_visibility(again) == R_VISIBLE) == running) Rwidget_set_visibility(again, running ? R_COLLAPSED : R_VISIBLE);
     if (!address.empty() && address != project_web_address_) {
-        if (!Rwidget_is_valid(project_web_)) {
-            project_web_ = Rwidget_add_child(id("project.view"), Rweb_view_create());
-            Rslot_set_halign(project_web_, R_HALIGN_FILL);
-            Rslot_set_valign(project_web_, R_VALIGN_FILL);
-            Rwidget_set_accessible_name(project_web_, "The running page");
-            Rweb_view_set_corner_radius(project_web_, 10.0f);
-            Rweb_view_set_event_callback(project_web_, [](Rid view, RWebEvent event, void*) {
-                if (event == R_WEB_EVENT_LOADED) Rweb_view_run_javascript(view, kAppPage, nullptr, nullptr);
-            }, this);
-            Rweb_view_set_message_callback(project_web_, [](Rid, const char* said, void*) {
-                const std::string words = said ? said : "";
-                if (words.rfind("link:http://", 0) == 0 || words.rfind("link:https://", 0) == 0) Ropen_url(words.substr(5).c_str());
-            }, this);
-            Rweb_view_set_input_callback(project_web_, [](Rid view, const REvent* event, void* user) -> int {
-                auto& app = *static_cast<App*>(user);
-                if (event->type != R_EVENT_KEY_DOWN) return R_FALSE;
-                if (event->key == R_KEY_ESCAPE && app.project_full_) return app.set_project_full(false), R_TRUE;
-                if (event->key == R_KEY_F11) return app.set_project_full(!app.project_full_), R_TRUE;
-                if (event->key == R_KEY_F5) return Rweb_view_reload(view), R_TRUE;
-                return R_FALSE;
-            }, this);
-        }
+        make_project_web();
         Rweb_view_load_url(project_web_, address.c_str());
         project_web_address_ = address;
     }
@@ -988,7 +1058,7 @@ void App::refresh_project_next() {
         if (!store.next.empty()) store.next.erase(store.next.begin());
         save_project();
     } else if (project_changing_ && !busy && current_thread_id_ == store.thread && trimmed(Rtext_editor_get_text(id("composer"))).empty()) project_changing_ = false;
-    const bool pane = project_servers_.count(workspace_.root()) && project_servers_[workspace_.root()]->open;
+    const bool pane = space_pane() || (project_servers_.count(workspace_.root()) && project_servers_[workspace_.root()]->open);
     const bool next = store.known() && store.entered && !store.next.empty() && !project_next_aside_ && !project_changing_;
     const bool on = next && !busy && !encore_.on && current_thread_id_ == store.thread;
     const auto row = id("project.next.row");
@@ -1000,7 +1070,7 @@ void App::refresh_project_next() {
     set_label(id("project.next.title"), store.next.front().title);
     set_label(id("project.next.note"), store.next.front().note);
     const auto show = id("project.next.show");
-    const bool offer = !pane && !store.run.empty();
+    const bool offer = !pane && store.ends != "part";
     if ((Rwidget_get_visibility(show) == R_VISIBLE) != offer) Rwidget_set_visibility(show, offer ? R_VISIBLE : R_COLLAPSED);
 }
 
@@ -1010,10 +1080,10 @@ void App::start_project_task(bool change_first) {
     const auto composer = id("composer");
     if (run_mode_ != RunMode::Build) return set_status("Switch the run setup to Build first: the task changes files");
     if (!change_first) {
-        if (!send_words(project_next_prompt(task))) return;   // refused: the words stay in the composer
+        if (!send_words(project_next_prompt(task, project_store_.kind, project_store_.show))) return;   // refused: the words stay in the composer
     } else {
         const std::string draft = Rtext_editor_get_text(composer);
-        Rtext_editor_set_text(composer, (project_next_prompt(task) + (trimmed(draft).empty() ? "" : "\n\n" + draft)).c_str());
+        Rtext_editor_set_text(composer, (project_next_prompt(task, project_store_.kind, project_store_.show) + (trimmed(draft).empty() ? "" : "\n\n" + draft)).c_str());
         composer_changed();   // as tall as what was put in it
         Rwidget_focus(composer);
         project_changing_ = true;
@@ -1024,12 +1094,15 @@ void App::start_project_task(bool change_first) {
 }
 
 bool App::project_action(const std::string& name) {
+    if (name == "nav.more") return space_action(name);
     if (name.rfind("project.", 0) != 0) return false;
     if (name == "project.new") begin_project();
     else if (name == "project.clone") begin_clone();
     else if (name == "project.enter") enter_project(true);
     else if (name == "project.chat") enter_project(false);
-    else if (name == "project.run" || name == "project.again") run_project();
+    else if (space_action(name)) {}
+    else if (name == "project.run") { if (project_store_.ends == "page") run_project(); else space_action("project.show"); }
+    else if (name == "project.again") run_project();
     else if (name == "project.close") close_project_pane();
     else if (name == "project.full") set_project_full(!project_full_);
     else if (name == "project.browser") { if (!project_web_address_.empty()) Ropen_url(project_web_address_.c_str()); }
@@ -1069,8 +1142,9 @@ void App::pump_project() {
             ProjectPlan draft;
             std::string why = made.turn.error;
             if (why.empty() && project_read(made.turn.text, made.neighbours, draft, why)) {
-                draft.name = project_free_name(made.parent, draft.name);
                 made.draft = std::move(draft);
+                place_project();
+                made.draft.name = project_free_name(made.parent, made.draft.name);
                 made.drafted = true;
                 made.error.clear();
             } else made.error = why.empty() ? "The plan did not arrive." : why;
@@ -1113,6 +1187,7 @@ void App::pump_project() {
             }
         }
     }
+    follow_looks();
     refresh_project_page();
     refresh_project_next();
     pump_project_pane();

@@ -505,7 +505,7 @@ void App::refresh_review_head() {
         }
         const auto add = [&](const std::string& words) { if (!words.empty()) summary += (summary.empty() ? "" : " · ") + words; };
         if (undone) add("Undone: the files are as they were before it");
-        else if (verdict.empty()) add("Nothing was built or tested");
+        else if (verdict.empty() && (!project_store_.known() || project_store_.builds())) add("Nothing was built or tested");
         if (undone) {}
         else if (review_all_ > 0) add(review_left_ == 0 ? "all " + std::to_string(review_all_) + (review_all_ == 1 ? " change" : " changes") + " reviewed"
                                                         : std::to_string(review_all_ - review_left_) + " of " + std::to_string(review_all_) + " reviewed");
@@ -1054,7 +1054,8 @@ void App::add_proof(Rid turn, const ThreadRunClose& close, size_t index, bool la
     const auto* checkpoint = checkpoint_store_.find(close.checkpoint_id);
     if (!checkpoint) return;
     const auto proof = prove(checkpoint->checks);
-    const bool unproven = !proof.any() && !close.files.empty();
+    // (a space without code has nothing to build: not said there)
+    const bool unproven = !proof.any() && !close.files.empty() && (!project_store_.known() || project_store_.builds());
     // Code nobody built is worth a word on the turn that just ended, not on every old one.
     if (!proof.any() && (!unproven || !latest || inert)) return;
     // One strip as wide as the card of changes under it: the verdicts, what is worth knowing beside
