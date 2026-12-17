@@ -78,15 +78,15 @@
                     <Label Name="encore.toggle.label" Text="Endurance" HitTestable="false" Slot.VAlign="Center"/>
                 </HBox>
             </Button>
-            <Button Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="thread.new" Tooltip="Start a new conversation (Ctrl+N)" AccessibleName="New chat" Slot.HAlign="Right">
+            <Button Name="header.new" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="thread.new" Tooltip="Start a new conversation (Ctrl+N)" AccessibleName="New chat" Slot.HAlign="Right">
                 <HBox Spacing="8" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center">
-                    <Image Source="icons/new-chat.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                    <Custom Name="header.new.icon" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                     <Label Name="header.new.label" Text="New chat" HitTestable="false" Slot.VAlign="Center"/>
                 </HBox>
             </Button>
-            <Button Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="activity.open" Tooltip="Show live agent activity" AccessibleName="Activity" Slot.HAlign="Right">
+            <Button Name="header.activity" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="activity.open" Tooltip="Show live agent activity" AccessibleName="Activity" Slot.HAlign="Right">
                 <HBox Spacing="8" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center">
-                    <Image Source="icons/activity.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                    <Custom Name="header.activity.icon" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                     <Label Name="header.activity.label" Text="Activity" HitTestable="false" Slot.VAlign="Center"/>
                 </HBox>
             </Button>

@@ -329,10 +329,45 @@ void attach(Pen& pen, float t, float) {
     clip.dot({11.9f + 1.8f * t, 15.6f - 9.0f * t}, 2.3f - 0.4f * t, pen.lit);   // what is attached slides under the clip
 }
 
+// The header's actions.
+void new_chat(Pen& pen, float t, float u) {
+    pen.stroke("M18.24 11.06A7.5 7.5 0 0 1 8.07 19.9L4 21.5l.2-5.33A7.5 7.5 0 0 1 12.94 5.76", pen.ink);
+    // The spark turns and grows, and someone begins to write.
+    const Dot spark{18.5f, 5.5f};
+    const float reach = 3.3f * (1.0f + 0.25f * t), waist = reach * 0.2f;
+    std::vector<Dot> points;
+    for (int i = 0; i < 8; ++i) {
+        const float a = static_cast<float>(i) * kPi / 4.0f, r = i % 2 == 0 ? reach : waist * 1.414f;
+        points.push_back({spark.x + r * std::sin(a), spark.y - r * std::cos(a)});
+    }
+    auto star = pen;
+    star.pivot[0] = spark;
+    star.angle[0] = 90.0f * t;
+    star.solid(points, spark, 0.8f, pen.lit);
+    for (int i = 0; i < 3; ++i) {     // and someone begins to write in the empty bubble
+        auto dot = pen.lit;
+        dot.c[3] *= std::clamp(u * 3.0f - static_cast<float>(i), 0.0f, 1.0f);
+        pen.dot({8.4f + 3.0f * static_cast<float>(i), 13.8f}, 1.15f, dot);
+    }
+}
+
+void activity(Pen& pen, float t, float) {
+    auto disc = pen;                 // the pulsar turns its beam towards you
+    disc.pivot[0] = {12.0f, 12.0f};
+    disc.angle[0] = -20.0f + 40.0f * t;
+    disc.stroke("M2.6 12.2a9.4 3.6 0 0 0 18.8 0", pen.ink);
+    const float jet = 1.0f + 0.25f * t;
+    auto beam = mix(pen.ink, pen.lit, t);
+    disc.line({12.0f, 7.4f}, {12.0f, 7.4f - 5.6f * jet}, beam);
+    disc.line({12.0f, 17.6f}, {12.0f, 17.6f + 4.6f * jet}, beam);
+    pen.dot({12.0f, 11.6f}, 3.2f * (1.0f + 0.12f * t), pen.lit);
+}
+
 struct Icon { const char* row; void (*draw)(Pen&, float, float); };
 constexpr Icon kIcons[] = {{"nav.chat", chat}, {"nav.canvas", canvas}, {"nav.workflows", missions}, {"nav.compare", compare}, {"nav.files", files},
     {"nav.agents", agents}, {"nav.review", review}, {"nav.knowledge", knowledge}, {"nav.worktrees", worktrees}, {"nav.remote", remote}, {"nav.settings", settings},
-    {"code.annotate", annotate}, {"code.full", full_screen}, {"code.browser", open_out}, {"code.attach", attach}};
+    {"code.annotate", annotate}, {"code.full", full_screen}, {"code.browser", open_out}, {"code.attach", attach},
+    {"header.new", new_chat}, {"header.activity", activity}};
 
 } // namespace
 

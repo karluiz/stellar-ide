@@ -1804,7 +1804,7 @@ private:
     void setup_fold_buttons();
     // The sidebar's icons, each with its one move (nav_icons.cpp).
     struct NavIcon { Rid row = R_INVALID_ID; int which = 0; RSpring spring{}; bool filled = false; };
-    std::array<NavIcon, 15> nav_icons_;
+    std::array<NavIcon, 17> nav_icons_;
     void setup_nav_icons();
     // Endurance's icon in the header: a ship that docks and lights when it is turned on, and coasts
     // down when it is turned off (nav_icons.cpp).
