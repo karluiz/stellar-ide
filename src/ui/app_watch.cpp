@@ -216,12 +216,18 @@ void App::refresh_watch() {
     const auto shown = [&](const char* name, bool on) {
         if ((Rwidget_get_visibility(id(name)) == R_VISIBLE) != on) Rwidget_set_visibility(id(name), on ? R_VISIBLE : R_COLLAPSED);
     };
-    const bool offered = running && !encore_.on && !watch_open();
-    shown("watch.open", offered);
+    // Offered once the run has changed code (before that there is nothing to watch).
+    const auto changes = running ? checkpoint_store_.steps(active_checkpoint_id_).size() : 0;
+    const bool offered = changes > 0 && !encore_.on && !watch_open();
+    shown("watch.open.box", offered);
     if (offered) {
-        const auto count = checkpoint_store_.steps(active_checkpoint_id_).size();
-        const auto text = count == 0 ? std::string("Watch") : "Watch · " + std::to_string(count);
-        if (send_paint_["watch.open"] != text) Rbutton_set_text(id("watch.open"), (send_paint_["watch.open"] = text).c_str());
+        const auto text = std::to_string(changes);
+        if (send_paint_["watch.open"] != text) {
+            send_paint_["watch.open"] = text;
+            const auto tip = "See the code as it is written · " + text + (changes == 1 ? " change" : " changes");
+            Rwidget_set_tooltip(id("watch.open"), tip.c_str());
+            Rwidget_set_accessible_name(id("watch.open"), tip.c_str());
+        }
     }
     if (!watch_open()) return;
     const auto count = checkpoint_store_.steps(watch_checkpoint_).size();
