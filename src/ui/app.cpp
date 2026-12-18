@@ -623,6 +623,7 @@ bool App::create() {
     setup_nav_icons();
     setup_endurance_icon();
     setup_run_orbit();
+    setup_note_actions();
     setup_mark();
     setup_columns();
     setup_captain();
@@ -7569,6 +7570,7 @@ void App::pump() {
     pump_detached_runs();
     pump_encore();
     advance_browse_grow();
+    update_note_actions();
     pump_light();
     auto wiki_events = wiki_process_->drain();
     for (const auto& event : wiki_events) handle_wiki_event(event);

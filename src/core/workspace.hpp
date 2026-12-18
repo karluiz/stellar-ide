@@ -86,6 +86,9 @@ public:
     void save_agent(const AgentDefinition& agent, const std::string& content) const;
     void delete_agent(const std::filesystem::path& path) const;
     void save_note(const WikiNote& note, const std::string& content) const;
+    // Gives a note another name: its file, its own heading when that is its old name, and every
+    // [[link]] to it in the wiki (an alias after | is kept). Returns the note under its new name.
+    WikiNote rename_note(const WikiNote& note, const std::string& title) const;
     void stage_run_episode(const std::string& session_id, const std::string& title, const std::string& harness,
                            const std::string& transcript, const std::string& status) const;
 

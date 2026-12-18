@@ -992,6 +992,14 @@ private:
     std::vector<WikiNote> notes_;
     std::vector<int> agent_rows_;
     std::vector<int> note_rows_;
+    // Renaming a note from its row (app_note_rename.cpp).
+    int note_action_row_ = -1, note_renaming_ = -1;
+    bool note_rename_focused_ = false;
+    std::array<float, 4> note_action_place_{}, note_field_place_{};
+    void setup_note_actions();
+    void start_note_rename(int row);
+    void finish_note_rename(const std::string& name, bool keep);
+    void update_note_actions();
     int current_agent_ = -1;
     int current_note_ = -1;
     bool current_agent_modified_ = false;

@@ -110,6 +110,24 @@ void workspace_tests() {
     expect(architecture != notes.end(), "wiki note was not indexed");
     expect(architecture->links.size() == 2, "wiki links were not extracted");
     expect(architecture->backlinks.size() == 1 && architecture->backlinks[0] == "Home", "backlinks were not indexed");
+    {
+        // A note renamed: its file, its heading, and the links to it, aliases kept.
+        auto home = std::find_if(notes.begin(), notes.end(), [](const auto& item) { return item.title == "Home"; });
+        expect(home != notes.end(), "the Home note was not indexed");
+        const auto renamed = workspace.rename_note(*home, "  Start here ");
+        expect(renamed.title == "Start here" && std::filesystem::exists(renamed.path) && !std::filesystem::exists(home->path), "the note was not renamed");
+        expect(stellar::read_file(renamed.path).rfind("# Start here\n", 0) == 0, "the note's heading did not follow its name");
+        const auto linked = stellar::read_file(note.path);
+        expect(linked.find("[[Start here]]") != std::string::npos && linked.find("[[Home]]") == std::string::npos && linked.find("[[Decisions|ADR index]]") != std::string::npos, "a link to the note was not renamed");
+        bool refused = false;
+        try { workspace.rename_note(renamed, "architecture"); } catch (const std::exception&) { refused = true; }
+        expect(refused, "a name taken by another note was accepted");
+        refused = false;
+        try { workspace.rename_note(renamed, "a/b"); } catch (const std::exception&) { refused = true; }
+        expect(refused, "a name with a slash was accepted");
+        const auto back = workspace.rename_note(renamed, "Home");
+        expect(back.title == "Home" && stellar::read_file(note.path).find("[[Home]]") != std::string::npos, "the note did not take its name back");
+    }
     expect(stellar::Workspace::expand_wiki_links("See [[Home|start]].") == "See [start](wiki:Home).", "wiki link expansion failed");
     expect(stellar::Workspace::expand_wiki_links("[[Session Expiry]]") == "[Session Expiry](wiki:Session%20Expiry)",
            "wiki link targets were not URL encoded");

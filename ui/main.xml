@@ -1495,7 +1495,15 @@
                                             <Button Text="New note" OnClicked="wiki.new" Tooltip="Create a Markdown note (Ctrl+Shift+N)" Slot.VAlign="Center"/>
                                         </HBox>
                                         <Label Name="notes.nomatch" Text="No notes match" Class="muted" TextSize="12" Wrap="true" Slot.Padding="4,8,4,0" Visibility="Collapsed"/>
-                                        <ListView Name="wiki" Class="nav-list" Slot.Fill="1" OnActivated="wiki.open" Slot.Padding="0,8,0,0" Metric.BorderWidth="0" Metric.CornerRadius="10" AccessibleName="Workspace notes"/>
+                                        <!-- The list, the pencil that floats on the row pointed at, and the field that renames it (src/ui/app_note_rename.cpp). -->
+                                        <Overlay Name="wiki.stage" Slot.Fill="1" Slot.Padding="0,8,0,0">
+                                            <ListView Name="wiki" Class="nav-list" OnActivated="wiki.open" Metric.BorderWidth="0" Metric.CornerRadius="10" AccessibleName="Workspace notes" AccessibleDescription="F2 renames the selected note"/>
+                                            <Overlay Name="wiki.rename.box" Width="28" Height="28" Visibility="Collapsed" Slot.HAlign="Right" Slot.VAlign="Top">
+                                                <Button Name="wiki.rename" Text="" Width="28" Height="28" Style="Flat" Tooltip="Rename (F2) · its links follow" AccessibleName="Rename note"/>
+                                                <Image Source="icons/edit.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                            </Overlay>
+                                            <TextInput Name="wiki.rename.field" Height="32" Visibility="Collapsed" Tooltip="Enter keeps the name · Esc the old one" AccessibleName="Name of the note" Slot.HAlign="Left" Slot.VAlign="Top"/>
+                                        </Overlay>
                                     </VBox>
                                     <VBox Slot.Fill="1" Spacing="8">
                                         <Border Class="section-header wiki-chrome" Padding="16,12" BorderWidth="1" CornerRadius="10">

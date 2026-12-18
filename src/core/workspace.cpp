@@ -401,6 +401,58 @@ void Workspace::save_note(const WikiNote& note, const std::string& content) cons
     write_file(note.path, content);
 }
 
+WikiNote Workspace::rename_note(const WikiNote& note, const std::string& title) const {
+    safe_wiki_path(fs::relative(note.path, wiki_root()).string());
+    const auto name = trim(title);
+    if (name.empty()) throw std::runtime_error("A note needs a name");
+    if (name.find_first_of("/\\") != std::string::npos || name.front() == '.') throw std::runtime_error("A name cannot hold / or \\, or start with a dot");
+    if (name.size() > 120) throw std::runtime_error("That name is too long");
+    const auto old = note.path.stem().string();
+    WikiNote renamed = note;
+    renamed.title = name;
+    renamed.path = note.path.parent_path() / (name + ".md");
+    if (name == old) return renamed;
+    for (const auto& other : wiki_notes()) {
+        if (other.path != note.path && lower(other.title) == lower(name)) throw std::runtime_error("A note with that name already exists");
+    }
+    // The links first, in every note, this one too: [[Old]] and [[Old|alias]], whatever their case.
+    const auto relink = [&](const std::string& text) {
+        std::string result;
+        size_t position = 0;
+        while (position < text.size()) {
+            const auto start = text.find("[[", position);
+            const auto end = start == std::string::npos ? std::string::npos : text.find("]]", start + 2);
+            if (end == std::string::npos) { result += text.substr(position); break; }
+            const auto inside = text.substr(start + 2, end - start - 2);
+            const auto pipe = inside.find('|');
+            const auto target = trim(pipe == std::string::npos ? inside : inside.substr(0, pipe));
+            result += text.substr(position, start - position);
+            if (lower(target) == lower(old)) result += "[[" + name + (pipe == std::string::npos ? std::string() : inside.substr(pipe)) + "]]";
+            else result += text.substr(start, end + 2 - start);
+            position = end + 2;
+        }
+        return result;
+    };
+    for (const auto& other : wiki_notes()) {
+        auto content = relink(other.content);
+        // Its own heading follows its name when it was its name.
+        if (other.path == note.path && content.rfind("# " + old + "\n", 0) == 0) content = "# " + name + content.substr(2 + old.size());
+        if (content != other.content) write_file(other.path, content);
+    }
+    std::error_code error;
+    if (lower(name) == lower(old)) {
+        // (a change of case only: some file systems take it as the same name)
+        const auto between = note.path.parent_path() / (name + ".renaming.md");
+        fs::rename(note.path, between, error);
+        if (!error) fs::rename(between, renamed.path, error);
+    } else {
+        fs::rename(note.path, renamed.path, error);
+    }
+    if (error) throw std::runtime_error("The note could not be renamed: " + error.message());
+    renamed.content = read_file(renamed.path);
+    return renamed;
+}
+
 void Workspace::stage_run_episode(const std::string& session_id, const std::string& title, const std::string& harness,
                                   const std::string& transcript, const std::string& status) const {
     const auto session = trim(session_id).empty() ? "current" : trim(session_id);
