@@ -9283,6 +9283,10 @@ void App::open_workspace_path(const std::filesystem::path& path) {
         apply_profile();
         Rwidget_set_transition(id("left.sidebar"), R_TRANSITION_SLIDE_RIGHT, 0.0f);
         Rwidget_set_transition(id("right.sidebar"), R_TRANSITION_SLIDE_LEFT, 0.0f);
+        // (setting a transition on a pane already shown plays it at once: the navigation slid in
+        // again on every change of tab, which flickered. Only showing a pane plays it.)
+        Rwidget_play_transition(id("left.sidebar"), R_TRANSITION_NONE, 0.0f);
+        Rwidget_play_transition(id("right.sidebar"), R_TRANSITION_NONE, 0.0f);
         switch_step("profile");
         if (rebind) {
             endurance_store_ = EnduranceStore(workspace_.root());
