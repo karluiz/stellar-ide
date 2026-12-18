@@ -92,11 +92,13 @@ void App::update_take() {
         take_.since = now;
         take_.kind = piece.kind;
         take_.row = piece.row;
+        take_.rows = piece.rows;
         take_.text = piece.text ? piece.text : "";
         take_.row_text = piece.row_text ? piece.row_text : "";
         take_.column_name = piece.column_name ? piece.column_name : "";
         take_.row_name = piece.row_name ? piece.row_name : "";
         take_.column_text = piece.column_text ? piece.column_text : "";
+        take_.table_text = piece.table_text ? piece.table_text : "";
         take_.x = piece.x; take_.y = piece.y; take_.w = piece.width; take_.h = piece.height;
     }
     if (take_.shown) return;
@@ -105,8 +107,14 @@ void App::update_take() {
         return;
     }
     // Above the piece's right end, or under it when there is no room above.
-    const bool cell = take_.kind == R_LABEL_PIECE_CELL && take_.row > 0;
+    // A cell's fourth: its row; a header's: the whole table.
+    const bool cell = take_.kind == R_LABEL_PIECE_CELL;
+    const bool header = cell && take_.row == 0;
     Rwidget_set_visibility(id("take.row.box"), cell ? R_VISIBLE : R_COLLAPSED);
+    Rimage_set_texture(id("take.row.icon"), icon_texture(header ? "table" : "row"));
+    const char* fourth = header ? "Quote the whole table" : "Quote the whole row";
+    Rwidget_set_tooltip(id("take.row"), fourth);
+    Rwidget_set_accessible_name(id("take.row"), fourth);
     float ox = 0.0f, oy = 0.0f, ow = 0.0f, oh = 0.0f;
     Rwidget_get_rect(id("transcript.overlay"), &ox, &oy, &ow, &oh);
     const float width = cell ? 132.0f : 102.0f, height = 36.0f;
@@ -127,11 +135,12 @@ void App::update_take() {
 void App::take_action(int what) {
     if (take_.key.empty()) return;
     const bool header = take_.kind == R_LABEL_PIECE_CELL && take_.row == 0;
-    std::string value = header ? take_.column_text : what == 3 ? take_.row_text : take_.text;
+    std::string value = what == 3 ? (header ? take_.table_text : take_.row_text) : header ? take_.column_text : take_.text;
     std::string source;
     switch (take_.kind) {
     case R_LABEL_PIECE_CELL:
-        if (header) source = "column " + take_.column_name;
+        if (header && what == 3) source = "table · " + std::to_string(std::max(0, take_.rows - 1)) + (take_.rows == 2 ? " row" : " rows");
+        else if (header) source = "column " + take_.column_name;
         else if (what == 3) source = "row · " + take_.row_name;
         else source = take_.column_name + (take_.row_name.empty() || take_.row_name == take_.text ? std::string() : " · " + take_.row_name);
         break;
@@ -163,7 +172,24 @@ void App::take_action(int what) {
     }
     // Quote and Row: a chip on the composer.
     if (taken_pieces_.size() >= 8) taken_pieces_.erase(taken_pieces_.begin());
-    taken_pieces_.push_back({value, source});
+    // A table's chip says its columns; the agent gets the table itself.
+    std::string shown;
+    if (header && what == 3) {
+        shown = take_.table_text.substr(0, take_.table_text.find('\n'));
+        std::string names;
+        size_t at = 0;
+        while ((at = shown.find('|', at)) != std::string::npos) {
+            const auto next = shown.find('|', at + 1);
+            if (next == std::string::npos) break;
+            auto cell = shown.substr(at + 1, next - at - 1);
+            cell.erase(0, cell.find_first_not_of(' '));
+            cell.erase(cell.find_last_not_of(' ') + 1);
+            if (!cell.empty()) names += (names.empty() ? "" : " · ") + cell;
+            at = next;
+        }
+        shown = names;
+    }
+    taken_pieces_.push_back({value, source, shown});
     refresh_taken_pieces();
     set_status("On the composer · it goes with your next message");
     hide_take();
@@ -192,9 +218,10 @@ void App::refresh_taken_pieces() {
         Rwidget_set_accessible_hidden(mark, R_TRUE);
         Rslot_set_valign(mark, R_VALIGN_CENTER);
         Rimage_set_texture(mark, icon_texture("quote"));
-        const auto value = Rwidget_add_child(row, Rlabel_create(one_line(piece.text, 44).c_str()));
+        const auto& words = piece.shown.empty() ? piece.text : piece.shown;
+        const auto value = Rwidget_add_child(row, Rlabel_create(one_line(words, 44).c_str()));
         Rlabel_set_text_size(value, 12);
-        if (!spaced(piece.text)) Rlabel_set_font(value, Rfont_get_monospace());
+        if (!spaced(words)) Rlabel_set_font(value, Rfont_get_monospace());
         Rslot_set_valign(value, R_VALIGN_CENTER);
         const auto from = Rwidget_add_child(row, Rlabel_create(one_line(piece.source, 32).c_str()));
         Rwidget_set_class(from, "muted");
@@ -243,7 +270,10 @@ std::string App::taken_pieces_block() {
         std::string line;
         std::istringstream lines(piece.text);
         while (std::getline(lines, line)) {
-            block += "> " + (first && !piece.source.empty() ? piece.source + ": " : std::string()) + line + "\n";
+            // (a table goes as itself, its source on a line of its own, so it stays a table)
+            if (first && piece.source.rfind("table", 0) == 0) block += "> " + piece.source + ":\n";
+            else if (first && !piece.source.empty()) { block += "> " + piece.source + ": " + line + "\n"; first = false; continue; }
+            block += "> " + line + "\n";
             first = false;
         }
         block += "\n";

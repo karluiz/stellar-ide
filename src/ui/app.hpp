@@ -1030,12 +1030,12 @@ private:
         bool shown = false;
         std::chrono::steady_clock::time_point since{};
         float scroll = 0.0f;
-        int kind = 0, row = 0;
+        int kind = 0, row = 0, rows = 0;
         float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
         float pill_x = 0.0f, pill_y = 0.0f, pill_w = 0.0f, pill_h = 0.0f;
-        std::string text, row_text, column_name, row_name, column_text;
+        std::string text, row_text, column_name, row_name, column_text, table_text;
     } take_;
-    struct TakenPiece { std::string text, source; };
+    struct TakenPiece { std::string text, source, shown; };   // `shown`: what the chip says, when not the text
     std::vector<TakenPiece> taken_pieces_;
     std::map<Rid, size_t> taken_piece_buttons_;
     std::vector<Rid> answer_bodies_;   // the lead's answers on screen, whose pieces can be taken
