@@ -11,6 +11,7 @@
 using namespace stellar;
 namespace fs = std::filesystem;
 namespace {
+std::string read_tuning_text(const std::string& text) { return text; }
 
 void expect(bool condition, const char* message) { if (!condition) throw std::runtime_error(message); }
 
@@ -289,6 +290,23 @@ void studio_tests(const fs::path& root) {
     const auto lock_made = read_style_lock(made);
     const auto dial = read_tuning(made / "tuning.json");
     expect(lock_made.known && lock_made.grid == 16 && lock_made.palette.size() == 5 && dial.size() == soft.size() && dial[0].name == "jump_velocity", "the chosen feel and look were not written");
+
+    // The sentence is read: its genre, verb and scope come chosen, and the feel follows the kind of game.
+    const auto name_of = [](const StudioRead& read) { return read.genre >= 0 ? std::string(studio_genres()[static_cast<size_t>(read.genre)].name) : std::string(); };
+    const auto waifu = studio_read("We want to create a waifu simulator game");
+    expect(name_of(waifu).rfind("Visual novel", 0) == 0 && std::string(studio_verbs()[static_cast<size_t>(waifu.verb)].name) == "Talk" && waifu.scope == 1 && waifu.why.find("waifu") != std::string::npos,
+           ("a waifu simulator was read as " + name_of(waifu)).c_str());
+    expect(name_of(studio_read("Un MMO de fantasía con dragones")) == "RPG" && studio_read("Un MMO de fantasía con dragones").scope == 3, "an MMO was not read as an online RPG");
+    expect(name_of(studio_read("a kart racing game")) == "Racing" && name_of(studio_read("un juego de cartas tipo deckbuilder")) == "Card game", "racing or cards were missed");
+    const auto jam = studio_read("a tiny puzzle for a jam");
+    expect(name_of(jam) == "Puzzle" && jam.scope == 0, "a jam's puzzle was missed");
+    expect(studio_read("something nobody has made").genre == -1, "a sentence with no genre was given one");
+    const auto order = studio_genre_order(waifu);
+    expect(order.front() == waifu.genre && studio_genres()[static_cast<size_t>(order.back())].name == std::string("Your own") && order.size() == studio_genres().size(), "the genres are not ordered by the read");
+    for (const auto& genre : studio_genres()) for (const int verb : genre.verbs) expect(verb >= 0 && verb < static_cast<int>(studio_verbs().size()), (std::string("a verb of ") + genre.name + " does not exist").c_str());
+    StudioChoices story;
+    story.genre = waifu.genre;
+    expect(studio_feel_values(story).front().name == "text_speed" && read_tuning_text(studio_tuning_json(story)).find("jump") == std::string::npos, "a story's feel still tunes a jump");
 
     // Scope: a large game brings departments, a production plan and the schema of its content.
     expect(studio_scope_crew(0, {}).size() == 3 && studio_departments(1).empty(), "a small game grew a studio");

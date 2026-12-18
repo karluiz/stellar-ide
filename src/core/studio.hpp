@@ -150,10 +150,14 @@ struct StudioGenre {
     const char* name;
     const char* detail;        // a line on its card
     const char* about;         // what makes it work, for the side panel
-    int verb;                  // its starter verb, in studio_verbs()
+    std::vector<int> verbs;    // in studio_verbs(); the first is its starter
     int easy, feel, art, levels;   // 1..5: how easy to make, how much feel to tune, art and levels to make
-    const char* lead;          // the crew member who leads it
+    const char* lead;          // the crew member who leads it, as said
+    const char* lead_role;     // and by name (studio_role)
     const char* engine;
+    int kind;                  // what its feel tunes: 0 action (jumps, speed), 1 story (text, choices), 2 systems (pace, economy)
+    int scope;                 // the scope it suggests (studio_scopes())
+    const char* words;         // what in a sentence says it, "|" between, lower case, English and Spanish
 };
 struct StudioVerb { const char* name; const char* detail; };
 struct StudioPalette { const char* name; const char* hex[5]; const char* names[5]; };
@@ -162,6 +166,16 @@ const std::vector<StudioVerb>& studio_verbs();
 const std::vector<StudioPalette>& studio_palettes();
 extern const char* const kStudioSessions[4];   // "1 min", "5 min", "15 min", "An hour"
 extern const char* const kStudioLooks[4];      // "Pixel", "Vector", "Hand-drawn", "Low-poly"
+
+// What the sentence already says: the genres it points at, best first, and why.
+struct StudioRead {
+    std::vector<int> genres;   // matched, best first; empty when nothing matched
+    int genre = -1, verb = -1, scope = -1;
+    std::string why;           // the words that said it: "waifu", "simulator"
+};
+StudioRead studio_read(const std::string& idea);
+// The order the genre step shows them in: the read's first, then the others, "Your own" last.
+std::vector<int> studio_genre_order(const StudioRead& read);
 
 struct StudioChoices {
     int scope = 1;                         // studio_scopes(): 0 jam, 1 indie, 2 RPG, 3 an online world

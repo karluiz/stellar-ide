@@ -559,16 +559,60 @@ std::vector<BalanceSim> read_balance_sims(const fs::path& root) {
 
 // ---- A new game, step by step -------------------------------------------------------------------
 
+// The verbs, in this order (the genres name them by index).
+enum Verb { kJump, kDash, kGrab, kShoot, kSwap, kTalk, kChoose, kBuild, kExplore, kFight, kCollect, kManage, kCraft, kTap, kSteer };
+
 const std::vector<StudioGenre>& studio_genres() {
+    // (the order is the scenes' too: app_game_steps.cpp draws genre i as scene i)
     static const std::vector<StudioGenre> genres = {
-        {"Platformer", "Jump, land, again", "A body that jumps, gaps that ask for it, a goal across them. The genre where game feel shows most.", 0, 4, 5, 3, 4, "Feel engineer", "Phaser 3, in the browser"},
-        {"Puzzle", "One rule, every way to turn it", "One rule the player learns, then every way to turn it. The craft is in the order of the puzzles.", 4, 4, 2, 2, 5, "Level designer", "Phaser 3, in the browser"},
-        {"Shooter", "Dodge, aim, survive", "Things to dodge and things to hit, in waves that grow. Readability and feedback carry it.", 3, 3, 5, 4, 3, "Feel engineer", "Phaser 3, in the browser"},
-        {"Runner", "Never stop moving", "The world moves; the player answers it. One or two verbs, rising speed, a score to beat.", 1, 5, 4, 3, 2, "Systems & economy", "Phaser 3, in the browser"},
-        {"Cozy", "Calm loops, small joys", "Nothing to lose, much to grow: small tasks that add up, and rewards you can see.", 2, 3, 2, 4, 2, "Game designer", "Phaser 3, in the browser"},
-        {"Roguelike", "A new map every run", "Runs that end, and something that stays between them. Rooms made by rules, choices that matter.", 3, 2, 3, 3, 4, "Systems & economy", "Phaser 3, in the browser"},
-        {"Rhythm", "Play on the beat", "Inputs on the music's beat, judged to the frame. Sound and timing are the whole game.", 1, 3, 5, 2, 3, "Sound designer", "Phaser 3, in the browser"},
-        {"Your own", "Say it; the Captain shapes it", "No genre to start from: the sentence decides, and the Captain says what it borrows from where.", 0, 3, 3, 3, 3, "Game designer", "Chosen from your sentence"},
+        {"Platformer", "Jump, land, again", "A body that jumps, gaps that ask for it, a goal across them. The genre where game feel shows most.", {kJump, kDash, kGrab}, 4, 5, 3, 4, "Feel engineer", "feel-engineer", "Phaser 3, in the browser", 0, 1,
+         "platform|plataforma|jump|salt|metroidvania|side-scroll"},
+        {"Puzzle", "One rule, every way to turn it", "One rule the player learns, then every way to turn it. The craft is in the order of the puzzles.", {kSwap, kChoose, kBuild}, 4, 2, 2, 5, "Level designer", "level-designer", "Phaser 3, in the browser", 2, 1,
+         "puzzle|rompecabezas|match-3|match three|logic|lógica|logica|sokoban|riddle|acertijo"},
+        {"Shooter", "Dodge, aim, survive", "Things to dodge and things to hit, in waves that grow. Readability and feedback carry it.", {kShoot, kDash}, 3, 5, 4, 3, "Feel engineer", "feel-engineer", "Phaser 3, in the browser", 0, 1,
+         "shooter|shoot|disparo|dispara|shmup|bullet|fps|twin-stick|nave|spaceship"},
+        {"Runner", "Never stop moving", "The world moves; the player answers it. One or two verbs, rising speed, a score to beat.", {kJump, kDash, kSteer}, 5, 4, 3, 2, "Systems & economy", "systems-designer", "Phaser 3, in the browser", 0, 0,
+         "runner|endless|infinite run|correr|corredor infinito"},
+        {"Cozy", "Calm loops, small joys", "Nothing to lose, much to grow: small tasks that add up, and rewards you can see.", {kCraft, kCollect, kTalk}, 3, 2, 4, 2, "Game designer", "game-designer", "Phaser 3, in the browser", 2, 1,
+         "cozy|acogedor|relax|farm|granja|garden|jardín|jardin|wholesome|tranquil"},
+        {"Roguelike", "A new map every run", "Runs that end, and something that stays between them. Rooms made by rules, choices that matter.", {kFight, kExplore, kCollect}, 2, 3, 3, 4, "Systems & economy", "systems-designer", "Phaser 3, in the browser", 0, 1,
+         "roguelike|roguelite|rogue|dungeon crawl|mazmorra|procedural|permadeath"},
+        {"Rhythm", "Play on the beat", "Inputs on the music's beat, judged to the frame. Sound and timing are the whole game.", {kTap, kDash}, 3, 5, 2, 3, "Sound designer", "sound-designer", "Phaser 3, in the browser", 0, 1,
+         "rhythm|ritmo|music game|juego musical|beat|dance|baile|guitar"},
+        {"Your own", "Say it; the Captain shapes it", "No genre to start from: the sentence decides, and the Captain says what it borrows from where.", {kChoose, kExplore, kBuild}, 3, 3, 3, 3, "Game designer", "game-designer", "Chosen from your sentence", 0, 1, ""},
+        {"Visual novel · dating sim", "Characters, choices, a bond that grows", "Characters worth knowing, choices that change how they see you, and scenes that pay them off. Writing, art and pacing carry it.",
+         {kTalk, kChoose, kCollect}, 4, 2, 5, 3, "Narrative designer", "narrative-designer", "Ren'Py, or Phaser in the browser", 1, 1,
+         "waifu|husbando|dating|citas|cita|romance|romántic|romantic|visual novel|novela visual|otome|galge|girlfriend|boyfriend|novia|novio|anime girl|bond|relationship|relación|relacion|confession|confes"},
+        {"Life sim", "A life to live, a day at a time", "A character, their days and the people around them: routines that change, needs to care for, a home that becomes theirs.",
+         {kTalk, kCraft, kManage}, 3, 2, 4, 3, "Systems & economy", "systems-designer", "Godot 4", 2, 1,
+         "life sim|simulador de vida|simulator|simulador|simulation|simulación|simulacion|sim |pet|mascota|virtual pet|raise|criar|daily life|vida diaria"},
+        {"RPG", "A hero, a world, a story", "A party that grows, a world to explore, fights that ask for a plan, and a story that keeps them moving.",
+         {kFight, kExplore, kTalk}, 2, 3, 5, 5, "Game designer", "quest-designer", "Godot 4", 0, 2,
+         "rpg|role-playing|role playing|rol|jrpg|arpg|quest|misión|mision|party|level up|subir de nivel|dragon|fantasy|fantasía|fantasia|open world|mundo abierto"},
+        {"Strategy", "Plan, move, outthink", "Units on a map, turns or real time, and choices whose cost shows later. Clarity of the board is everything.",
+         {kManage, kChoose, kBuild}, 2, 2, 3, 4, "Systems & economy", "systems-designer", "Godot 4", 2, 1,
+         "strategy|estrategia|tactic|táctic|tactic|rts|turn-based|por turnos|war|guerra|army|ejército|ejercito|conquer|conquista|4x|chess|ajedrez"},
+        {"Management", "Run it, grow it", "A place to run (a city, a shop, a park), flows of people and money, and the satisfaction of watching it work.",
+         {kManage, kBuild, kChoose}, 3, 2, 4, 3, "Systems & economy", "systems-designer", "Godot 4", 2, 1,
+         "tycoon|management|gestión|gestion|manage|city builder|construir ciudad|ciudad|restaurant|restaurante|shop|tienda|hospital|park|parque|business|negocio|factory|fábrica|fabrica"},
+        {"Survival", "Gather, build, endure", "A hostile place, hunger and night, what you gather and what you build from it. Each day earned.",
+         {kCraft, kCollect, kExplore}, 2, 3, 4, 3, "Systems & economy", "systems-designer", "Godot 4", 2, 2,
+         "survival|supervivencia|survive|sobrevivir|crafting|craft|sandbox|island|isla|zombie|zombi|wilderness|base building"},
+        {"Card game", "A deck that tells your story", "Cards to collect and play, combos to find, and a deck that becomes the player's own way of winning.",
+         {kChoose, kCollect, kFight}, 3, 2, 4, 3, "Systems & economy", "systems-designer", "Phaser 3, in the browser", 2, 1,
+         "card|carta|cartas|deck|mazo|deckbuilder|tcg|ccg|solitaire|solitario|poker"},
+        {"Horror", "What is in the dark", "Light that is never enough, sounds that lie, and dread that builds slower than the scares.",
+         {kExplore, kChoose, kCollect}, 3, 3, 4, 3, "Sound designer", "sound-designer", "Godot 4", 1, 1,
+         "horror|terror|scary|miedo|haunted|embrujad|ghost|fantasma|creepy|spooky|survival horror"},
+        {"Racing", "Faster, cleaner, first", "Tracks that reward a clean line, speed you can feel, and rivals just ahead.",
+         {kSteer, kDash}, 3, 5, 4, 3, "Feel engineer", "feel-engineer", "Godot 4", 0, 1,
+         "racing|race|carrera|carreras|car|coche|auto|kart|drift|moto|motorbike"},
+        {"Fighting", "Read them, then strike", "Two fighters, moves with answers, and the moment of reading the other right. Timing is the language.",
+         {kFight, kDash, kGrab}, 2, 5, 4, 2, "Feel engineer", "feel-engineer", "Godot 4", 0, 1,
+         "fighting|fighter|pelea|peleas|lucha|brawl|brawler|beat 'em up|martial|marcial|boxing|boxeo"},
+        {"Sports", "Play the match", "A field, a ball, a team: rules everyone knows, and the feel of a good pass or shot.",
+         {kShoot, kSteer, kDash}, 3, 4, 3, 2, "Feel engineer", "feel-engineer", "Godot 4", 0, 1,
+         "sport|deporte|football|fútbol|futbol|soccer|basketball|básquet|basquet|baloncesto|tennis|tenis|golf|baseball|béisbol"},
     };
     return genres;
 }
@@ -576,9 +620,62 @@ const std::vector<StudioGenre>& studio_genres() {
 const std::vector<StudioVerb>& studio_verbs() {
     static const std::vector<StudioVerb> verbs = {
         {"Jump", "Up, over, across"}, {"Dash", "A burst, then a breath"}, {"Grab", "Hold, swing, let go"},
-        {"Shoot", "Aim at what moves"}, {"Swap", "Trade places with the world"},
+        {"Shoot", "Aim at what moves"}, {"Swap", "Trade places with the world"}, {"Talk", "Words that change how they see you"},
+        {"Choose", "A fork, and what it costs"}, {"Build", "Piece by piece"}, {"Explore", "What is past the edge"},
+        {"Fight", "Read, then strike"}, {"Collect", "Find it, keep it"}, {"Manage", "Keep it all in balance"},
+        {"Craft", "Two things become a third"}, {"Tap", "On the beat"}, {"Steer", "Hold the line"},
     };
     return verbs;
+}
+
+StudioRead studio_read(const std::string& idea) {
+    StudioRead out;
+    const auto words = " " + lower(idea) + " ";
+    const auto& genres = studio_genres();
+    std::vector<std::pair<int, int>> scored;   // score, genre
+    std::string why;
+    for (size_t g = 0; g < genres.size(); ++g) {
+        int score = 0;
+        std::stringstream keys(genres[g].words);
+        for (std::string key; std::getline(keys, key, '|');) {
+            if (key.empty() || words.find(key) == std::string::npos) continue;
+            // (a generic word says less than a specific one)
+            const bool generic = key == "simulator" || key == "simulador" || key == "simulation" || key == "sim " || key == "car" || key == "rol" || key == "card" || key == "craft";
+            score += generic ? 1 : 3;
+            if (!generic && why.find(key) == std::string::npos && why.size() < 60) why += (why.empty() ? "" : ", ") + key;
+        }
+        if (score > 0) scored.emplace_back(score, static_cast<int>(g));
+    }
+    std::stable_sort(scored.begin(), scored.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    for (const auto& [score, g] : scored) out.genres.push_back(g);
+    if (!out.genres.empty()) {
+        out.genre = out.genres.front();
+        out.verb = genres[static_cast<size_t>(out.genre)].verbs.front();
+        out.scope = genres[static_cast<size_t>(out.genre)].scope;
+    }
+    // The scope the words say, over the genre's.
+    const auto has = [&](std::initializer_list<const char*> keys) { return std::any_of(keys.begin(), keys.end(), [&](const char* key) { return words.find(key) != std::string::npos; }); };
+    if (has({"mmo", "online", "en línea", "en linea", "multiplayer", "multijugador", "persistent world", "mundo persistente"})) out.scope = 3;
+    else if (has({"open world", "mundo abierto", "epic", "épic", "huge", "enorme", "aaa"})) out.scope = std::max(out.scope, 2);
+    else if (has({"jam", "weekend", "fin de semana", "tiny", "small", "pequeñ", "simple", "prototype", "prototipo"})) out.scope = 0;
+    // A verb the sentence names, over the genre's starter.
+    const auto& verbs = studio_verbs();
+    static const std::pair<const char*, int> verb_words[] = {{"talk", kTalk}, {"hablar", kTalk}, {"convers", kTalk}, {"build", kBuild}, {"constru", kBuild},
+        {"explor", kExplore}, {"fight", kFight}, {"pelea", kFight}, {"collect", kCollect}, {"colecci", kCollect}, {"recolect", kCollect}, {"craft", kCraft},
+        {"jump", kJump}, {"salt", kJump}, {"shoot", kShoot}, {"dispar", kShoot}, {"drive", kSteer}, {"conduc", kSteer}, {"choose", kChoose}, {"elegir", kChoose}, {"decid", kChoose}};
+    for (const auto& [key, verb] : verb_words) if (words.find(key) != std::string::npos && verb < static_cast<int>(verbs.size())) { out.verb = verb; break; }
+    out.why = why;
+    return out;
+}
+
+std::vector<int> studio_genre_order(const StudioRead& read) {
+    std::vector<int> out = read.genres;
+    const int own = 7;   // "Your own" goes last
+    for (int g = 0; g < static_cast<int>(studio_genres().size()); ++g)
+        if (g != own && std::find(out.begin(), out.end(), g) == out.end()) out.push_back(g);
+    out.erase(std::remove(out.begin(), out.end(), own), out.end());
+    out.push_back(own);
+    return out;
 }
 
 const std::vector<StudioPalette>& studio_palettes() {
@@ -611,7 +708,25 @@ std::string studio_verb_words(const StudioChoices& choices) {
 std::vector<TuningValue> studio_feel_values(const StudioChoices& choices) {
     const double f = std::clamp(choices.feeling, 0.0f, 1.0f), d = std::clamp(choices.difficulty, 0.0f, 1.0f);
     const auto step = [](double value, double by) { return std::round(value / by) * by; };
-    // Calm floats, tense snaps; gentle forgives, demanding does not.
+    const auto& genres = studio_genres();
+    const int kind = genres[static_cast<size_t>(std::clamp(choices.genre, 0, static_cast<int>(genres.size()) - 1))].kind;
+    if (kind == 1)   // a story: how words arrive, how long a choice waits, how fast a bond grows
+        return {
+            {"text_speed", step(24 + 40 * f, 2), 8, 120, 2, "Letters a second as a line is written"},
+            {"auto_advance_ms", step(2600 - 1400 * f, 100), 0, 6000, 100, "How long a finished line waits before the next, when auto is on"},
+            {"choice_timer_ms", d < 0.4 ? 0.0 : step(14000 - 9000 * d, 500), 0, 20000, 500, "Time to choose before the moment passes (0: no timer)"},
+            {"affection_per_choice", step(6 - 3 * d, 0.5), 0, 20, 0.5, "How much a well-chosen word brings someone closer"},
+            {"events_per_hour", step(3 + 6 * f, 1), 0, 20, 1, "How often something happens that was not asked for"},
+        };
+    if (kind == 2)   // systems: the pace of a day or turn, how fast things grow, how hard the world pushes back
+        return {
+            {"day_length_s", step(720 - 420 * f, 30), 60, 1800, 30, "How long a day (or a turn's clock) lasts"},
+            {"resource_rate", step(1.4 - 0.6 * d, 0.05), 0.2, 3, 0.05, "How fast what the player gathers comes in"},
+            {"starting_resources", step(600 - 400 * d, 50), 0, 2000, 50, "What the player begins with"},
+            {"event_frequency", step(0.1 + 0.5 * f, 0.05), 0, 1, 0.05, "How often the world throws something at the player"},
+            {"pressure", step(0.2 + 0.7 * d, 0.05), 0, 1, 0.05, "How hard rivals, hunger or time push back"},
+        };
+    // Action. Calm floats, tense snaps; gentle forgives, demanding does not.
     return {
         {"jump_velocity", step(460 + 140 * f, 10), 200, 900, 10, "How high a jump goes"},
         {"gravity_fall", step(1.15 + 0.6 * f, 0.05), 0.5, 3, 0.05, "How much heavier the fall is than the rise"},

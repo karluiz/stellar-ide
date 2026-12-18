@@ -1599,12 +1599,15 @@ private:
         bool placed = false;                          // the person chose where it goes
         // Nebula's steps for a game, between the idea and the plan (app_game_steps.cpp).
         StudioChoices studio;
+        StudioRead read;                              // what the sentence said, read when the steps begin
+        std::string read_of;                          // the sentence it was read from
         bool stepped = false;                         // the person went through them: the Captain is told
         int game_step = 1;                            // 1 genre, 2 verb, 3 crew, 4 feel
     } new_project_;
     void begin_game_steps();
     void game_step_to(int step);
     void render_game_steps(Rid body);
+    void render_game_read(Rid body, const std::string& said);   // "From your words: …"
     Rid render_game_stepper(Rid parent, int step);
     void render_game_scope(Rid body);
     void render_game_genre(Rid body);

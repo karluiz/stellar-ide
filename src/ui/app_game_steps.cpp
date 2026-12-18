@@ -311,6 +311,241 @@ void paint_scene(RPainter* painter, float width, float height, int genre, const 
         }
         break;
     }
+    case 8: {   // a visual novel: a room at dusk, a character who breathes and blinks, a line typing itself, two choices, a heart
+        sky(painter, width, height, mix(ink.sky, ink.accent, 0.18f), mix(ink.sky, ink.light, 0.25f));
+        rect(206, 16, 92, 62, 4, mix(ink.sky, ink.light, 0.35f));
+        rect(206, 16, 92, 62, 4, ink.hero, 0.06f);
+        line(252, 16, 252, 78, 2, ink.far);
+        line(206, 46, 298, 46, 2, ink.far);
+        glow(painter, X(282), Y(30), 4 * s, ink.light, 0.8f);
+        const float breathe = std::sin(time * 1.6f) * 1.2f;
+        const float sway = std::sin(time * 1.1f) * 2.0f;
+        const auto hair = mix(ink.accent, ink.far, 0.25f);
+        rect(108, 98 + breathe, 84, 60, 26, mix(ink.ground, ink.accent, 0.3f));                       // shoulders
+        rect(141, 82 + breathe, 18, 20, 6, ink.hero, 0.95f);                                           // neck
+        Rdraw_circle(painter, X(150 + sway * 0.2f), Y(58 + breathe), 30 * s, hair[0], hair[1], hair[2], 1.0f);   // hair behind
+        rect(118 + sway, 56 + breathe, 12, 52, 6, hair);
+        rect(170 + sway, 56 + breathe, 12, 52, 6, hair);
+        Rdraw_circle(painter, X(150), Y(62 + breathe), 22 * s, ink.hero[0], ink.hero[1], ink.hero[2], 1.0f);        // face
+        Rdraw_circle(painter, X(150 + sway * 0.3f), Y(46 + breathe), 22 * s, hair[0], hair[1], hair[2], 1.0f);      // fringe
+        const bool blink = std::fmod(time, 3.6f) < 0.14f;
+        for (float ex : {141.0f, 159.0f}) {
+            if (blink) line(ex - 4, 64 + breathe, ex + 4, 64 + breathe, 1.6f, ink.far);
+            else {
+                rect(ex - 3.5f, 59 + breathe, 7, 9, 3.5f, ink.far);
+                rect(ex - 1.5f, 60 + breathe, 2.5f, 2.5f, 1.2f, ink.hero, 0.9f);
+            }
+        }
+        rect(136, 70 + breathe, 6, 3, 1.5f, ink.accent, 0.35f);
+        rect(158, 70 + breathe, 6, 3, 1.5f, ink.accent, 0.35f);
+        // the dialogue box: a name, a line writing itself, two choices
+        rect(16, 108, 288, 38, 8, mix(ink.sky, Colour{0, 0, 0, 1}, 0.35f), 0.92f);
+        rect(16, 108, 288, 38, 8, ink.hero, 0.05f);
+        rect(24, 101, 46, 12, 6, ink.accent);
+        const float typed = std::fmod(time * 0.5f, 1.4f);
+        rect(26, 118, std::min(1.0f, typed) * 180, 3, 1.5f, ink.hero, 0.8f);
+        if (typed > 0.6f) rect(26, 126, std::min(1.0f, (typed - 0.6f) / 0.6f) * 120, 3, 1.5f, ink.hero, 0.8f);
+        if (typed > 1.1f) for (int k = 0; k < 2; ++k) rect(216, 116 + k * 12, 80, 9, 4.5f, k == 0 ? ink.accent : ink.far, k == 0 ? 0.9f : 0.8f);
+        const float beat = 1.0f + 0.18f * std::max(0.0f, std::sin(time * 5.0f));
+        const float hx = 62, hy = 34;
+        Rdraw_circle(painter, X(hx - 4 * beat), Y(hy), 5 * beat * s, ink.accent[0], ink.accent[1], ink.accent[2], 0.9f);
+        Rdraw_circle(painter, X(hx + 4 * beat), Y(hy), 5 * beat * s, ink.accent[0], ink.accent[1], ink.accent[2], 0.9f);
+        Rdraw_triangle(painter, X(hx - 9 * beat), Y(hy + 1.5f), X(hx + 9 * beat), Y(hy + 1.5f), X(hx), Y(hy + 11 * beat), ink.accent[0], ink.accent[1], ink.accent[2], 0.9f);
+        rect(48, 50, 30, 4, 2, ink.hero, 0.2f);
+        rect(48, 50, 30 * (0.4f + 0.3f * (0.5f + 0.5f * std::sin(time * 0.7f))), 4, 2, ink.accent);
+        break;
+    }
+    case 9: {   // a life sim: a room, a window whose sky turns from day to night, someone walking between bed and plant
+        const float day = 0.5f + 0.5f * std::sin(time * 0.35f);
+        sky(painter, width, height, mix(ink.sky, ink.light, 0.15f * day), mix(ink.sky, ink.far, 0.5f));
+        rect(0, 112, 320, 38, 0, mix(ink.ground, Colour{0, 0, 0, 1}, 0.25f));
+        rect(130, 20, 70, 50, 4, mix(deep, mix(ink.sky, ink.light, 0.6f), day));
+        if (day > 0.5f) glow(painter, X(184), Y(34), 5 * s, ink.light, day);
+        else for (int k = 0; k < 6; ++k) Rdraw_circle(painter, X(136 + k * 11), Y(26 + (k % 3) * 8), 0.9f * s, ink.hero[0], ink.hero[1], ink.hero[2], 0.8f);
+        rect(30, 90, 70, 24, 5, ink.ground);
+        rect(30, 84, 22, 12, 4, ink.hero, 0.8f);
+        rect(250, 82, 18, 32, 3, mix(ink.ground, Colour{0, 0, 0, 1}, 0.3f));
+        for (int k = 0; k < 4; ++k) Rdraw_circle(painter, X(255 + k * 3 + std::sin(time + k) * 1.5f), Y(72 - k * 6), (8 - k) * s, ink.top[0], ink.top[1], ink.top[2], 0.85f);
+        const float walk = 0.5f + 0.5f * std::sin(time * 0.6f);
+        figure(painter, X(110 + walk * 120), Y(116), s, ink, 0.0f, time * 10.0f);
+        glow(painter, X(110 + walk * 120 + 10), Y(76), 2.5f * s, ink.accent, 0.7f + 0.3f * std::sin(time * 3));
+        break;
+    }
+    case 10: {   // an RPG: a castle on the far hill, a road, a hero with a blade, a quest mark bobbing
+        sky(painter, width, height, deep, mix(ink.sky, ink.light, 0.2f), 0.7f);
+        stars(painter, width, height * 0.6f, time, ink.hero, 14);
+        static const float far[] = {12, 30, 22, 40, 26, 34, 18};
+        ridge(painter, width, Y(110), sy, 0, far, 7, mix(ink.far, ink.sky, 0.3f));
+        const auto stone = mix(ink.far, ink.hero, 0.15f);
+        rect(222, 46, 50, 40, 2, stone);
+        for (int k = 0; k < 3; ++k) rect(222 + k * 20, 32, 10, 18, 2, stone);
+        Rdraw_triangle(painter, X(222), Y(32), X(232), Y(32), X(227), Y(20), ink.accent[0], ink.accent[1], ink.accent[2], 0.9f);
+        rect(244, 70, 8, 16, 4, ink.light, 0.7f + 0.3f * std::sin(time * 4));
+        rect(0, 108, 320, 42, 0, ink.ground);
+        Rdraw_triangle(painter, X(120), Y(150), X(200), Y(150), X(240), Y(108), mix(ink.ground, ink.hero, 0.15f)[0], mix(ink.ground, ink.hero, 0.15f)[1], mix(ink.ground, ink.hero, 0.15f)[2], 1.0f);
+        figure(painter, X(96), Y(128), 1.2f * s, ink, 0.0f, 0.0f);
+        const float swing = std::sin(time * 2.0f) * 0.4f;
+        line(104, 112, 104 + std::cos(-0.9f + swing) * 26, 112 + std::sin(-0.9f + swing) * 26, 2.2f, ink.hero);
+        const float bob = std::sin(time * 3.0f) * 3;
+        rect(244, 4 + bob, 6, 12, 2, ink.light);
+        rect(244, 18 + bob, 6, 5, 2, ink.light);
+        break;
+    }
+    case 11: {   // strategy: a board of hexes, two armies, units moving, ground changing hands
+        sky(painter, width, height, deep, ink.sky);
+        const float r = 14;
+        const float pulse = std::fmod(time * 0.5f, 1.0f);
+        for (int q = 0; q < 9; ++q) for (int row = 0; row < 4; ++row) {
+            const float cx = 40 + q * r * 1.75f, cy = 30 + row * r * 2.0f + (q % 2) * r;
+            const bool ours = q < 3 + static_cast<int>(pulse * 3) && row != 3;
+            const bool theirs = q > 6;
+            const auto c = ours ? mix(ink.far, ink.accent, 0.55f) : theirs ? mix(ink.far, ink.light, 0.45f) : ink.far;
+            for (int k = 0; k < 6; ++k) {
+                const float a0 = k * 1.0472f, a1 = (k + 1) * 1.0472f;
+                Rdraw_triangle(painter, X(cx), Y(cy), X(cx + std::cos(a0) * (r - 1.5f)), Y(cy + std::sin(a0) * (r - 1.5f)), X(cx + std::cos(a1) * (r - 1.5f)), Y(cy + std::sin(a1) * (r - 1.5f)), c[0], c[1], c[2], 1.0f);
+            }
+        }
+        const float u = 0.5f - 0.5f * std::cos(time * 1.2f);
+        glow(painter, X(70 + u * 60), Y(58), 4 * s, ink.accent);
+        glow(painter, X(250 - u * 30), Y(72), 4 * s, ink.light);
+        line(70, 58, 130, 58, 1.2f, ink.accent, 0.4f);
+        break;
+    }
+    case 12: {   // management: a town growing block by block, coins rising, the chart going up
+        sky(painter, width, height, mix(ink.sky, ink.light, 0.1f), mix(ink.sky, ink.far, 0.4f));
+        rect(0, 124, 320, 26, 0, ink.ground);
+        for (int k = 0; k < 9; ++k) {
+            const float grow = std::clamp(std::fmod(time * 0.4f, 1.6f) * 9 - k * 0.6f, 0.0f, 1.0f);
+            const float h = (24 + (k * 37 % 5) * 12) * grow;
+            const float x = 24 + k * 31;
+            rect(x, 124 - h, 24, h, 2, mix(ink.far, ink.accent, 0.25f + 0.08f * (k % 3)));
+            for (float wy = 124 - h + 6; wy < 118; wy += 9) rect(x + 5, wy, 4, 4, 1, ink.light, 0.6f);
+        }
+        for (int k = 0; k < 5; ++k) {
+            const float u = std::fmod(time * 0.5f + k * 0.2f, 1.0f);
+            glow(painter, X(60 + k * 50), Y(110 - u * 70), 2.5f * s, ink.light, 1.0f - u);
+        }
+        float lx = 210, ly = 46;
+        for (int k = 1; k <= 8; ++k) {
+            const float nx = 210 + k * 11, ny = 46 - k * 3 - std::sin(k + time) * 3;
+            line(lx, ly, nx, ny, 1.6f, ink.top);
+            lx = nx, ly = ny;
+        }
+        break;
+    }
+    case 13: {   // survival: night in the woods, a fire with its sparks, a tent, eyes in the trees
+        sky(painter, width, height, Colour{0, 0, 0, 1}, deep);
+        stars(painter, width, height, time, ink.hero, 20);
+        rect(0, 118, 320, 32, 0, mix(ink.ground, Colour{0, 0, 0, 1}, 0.45f));
+        for (int k = 0; k < 7; ++k) {
+            const float x = 10 + k * 48 + (k % 2) * 10, h = 60 + (k % 3) * 18;
+            Rdraw_triangle(painter, X(x - 18), Y(118), X(x + 18), Y(118), X(x), Y(118 - h), deep[0] * 0.6f, deep[1] * 0.9f, deep[2] * 0.7f, 1.0f);
+        }
+        Rdraw_triangle(painter, X(200), Y(120), X(250), Y(120), X(225), Y(88), ink.far[0], ink.far[1], ink.far[2], 1.0f);
+        const float flicker = 0.8f + 0.2f * std::sin(time * 13) * std::sin(time * 7.3f);
+        Rdraw_circle(painter, X(150), Y(116), 60 * s, ink.light[0], ink.light[1], ink.light[2], 0.06f * flicker);
+        Rdraw_triangle(painter, X(140), Y(120), X(160), Y(120), X(150 + std::sin(time * 9) * 2), Y(96 - flicker * 6), ink.light[0], ink.light[1], ink.light[2], 0.95f);
+        Rdraw_triangle(painter, X(144), Y(120), X(156), Y(120), X(150), Y(104), ink.accent[0], ink.accent[1], ink.accent[2], 0.9f);
+        for (int k = 0; k < 7; ++k) {
+            const float u = std::fmod(time * 0.7f + k * 0.14f, 1.0f);
+            Rdraw_circle(painter, X(150 + std::sin(u * 9 + k) * 8), Y(96 - u * 50), 1.1f * s, ink.light[0], ink.light[1], ink.light[2], 1.0f - u);
+        }
+        if (std::fmod(time, 5.0f) > 0.2f) for (float ex : {58.0f, 64.0f}) Rdraw_circle(painter, X(ex), Y(84), 1.2f * s, ink.light[0], ink.light[1], ink.light[2], 0.9f);
+        break;
+    }
+    case 14: {   // a card game: a hand fanned out, one card lifting and turning over, its glow
+        sky(painter, width, height, deep, mix(ink.sky, ink.accent, 0.12f));
+        rect(40, 20, 240, 110, 18, ink.far, 0.35f);
+        for (int k = 0; k < 5; ++k) {
+            const float angle = (k - 2) * 0.16f;
+            const bool lifted = k == 2;
+            const float lift = lifted ? 14 + std::sin(time * 1.5f) * 4 : 0;
+            const float cx = 160 + (k - 2) * 34, cy = 92 - lift - std::abs(k - 2) * -4.0f;
+            const float turn = lifted ? std::abs(std::cos(time * 0.8f)) : 1.0f;
+            const float w = 38 * turn, h = 56;
+            const float ox = std::sin(angle) * 20;
+            rect(cx - w / 2 + ox, cy - h / 2 + 3, w, h, 5, Colour{0, 0, 0, 1}, 0.3f);
+            rect(cx - w / 2 + ox, cy - h / 2, w, h, 5, lifted ? mix(ink.ground, ink.accent, 0.4f) : ink.ground);
+            rect(cx - w / 2 + ox + 3, cy - h / 2 + 3, std::max(0.0f, w - 6), h - 6, 4, ink.hero, 0.08f);
+            if (w > 14) Rdraw_circle(painter, X(cx + ox), Y(cy), 7 * s * turn, (lifted ? ink.light : ink.top)[0], (lifted ? ink.light : ink.top)[1], (lifted ? ink.light : ink.top)[2], 0.9f);
+        }
+        glow(painter, X(160), Y(60), 3 * s, ink.light, 0.5f + 0.5f * std::sin(time * 2));
+        break;
+    }
+    case 15: {   // horror: a corridor into the dark, a torch beam sweeping, eyes that blink and are gone
+        sky(painter, width, height, Colour{0, 0, 0, 1}, deep);
+        const auto wall = mix(deep, ink.far, 0.4f);
+        Rdraw_triangle(painter, X(0), Y(0), X(130), Y(55), X(0), Y(150), wall[0], wall[1], wall[2], 1.0f);
+        Rdraw_triangle(painter, X(320), Y(0), X(190), Y(55), X(320), Y(150), wall[0], wall[1], wall[2], 1.0f);
+        rect(130, 55, 60, 45, 0, Colour{0, 0, 0, 1});
+        const float aim = std::sin(time * 0.8f) * 50;
+        for (int k = 0; k < 4; ++k) Rdraw_triangle(painter, X(160), Y(150), X(130 + aim - 30 - k * 8), Y(30), X(190 + aim + 30 + k * 8), Y(30), ink.light[0], ink.light[1], ink.light[2], 0.035f);
+        const float open = std::fmod(time, 4.0f);
+        if (open > 1.0f && open < 2.6f && std::fmod(time, 1.1f) > 0.12f) for (float ex : {152.0f, 168.0f}) glow(painter, X(ex), Y(76), 1.4f * s, ink.accent, 0.9f);
+        break;
+    }
+    case 16: {   // racing: a track around a field, two cars chasing each other along it, speed in the lines
+        sky(painter, width, height, mix(ink.sky, ink.light, 0.15f), mix(ink.sky, ink.far, 0.5f), 0.35f);
+        rect(0, 52, 320, 98, 0, ink.far);
+        const float cx = 160, cy = 100, rx = 120, ry = 36;
+        for (int k = 0; k < 64; ++k) {
+            const float a0 = k * 0.0982f, a1 = (k + 1) * 0.0982f;
+            line(cx + std::cos(a0) * rx, cy + std::sin(a0) * ry, cx + std::cos(a1) * rx, cy + std::sin(a1) * ry, 18, ink.ground);
+            if (k % 4 < 2) line(cx + std::cos(a0) * rx, cy + std::sin(a0) * ry, cx + std::cos(a1) * rx, cy + std::sin(a1) * ry, 1.2f, ink.hero, 0.5f);
+        }
+        for (int car = 0; car < 2; ++car) {
+            const float a = time * 0.9f - car * 0.35f;
+            const float x = cx + std::cos(a) * rx, y = cy + std::sin(a) * ry;
+            const auto paint = car ? ink.light : ink.accent;
+            rect(x - 9, y - 5, 18, 10, 4, paint);
+            rect(x - 4, y - 4, 7, 8, 2, ink.hero, 0.6f);
+            for (int t = 1; t <= 3; ++t) line(x - std::cos(a + 1.57f) * 0 - std::sin(a) * 0 - t * 7 * -std::sin(a), y + t * 7 * std::cos(a) * -0.3f, x + t * 7 * std::sin(a), y - t * 2.0f * std::cos(a), 1.0f, paint, 0.4f - t * 0.1f);
+        }
+        break;
+    }
+    case 17: {   // fighting: two fighters on a stage, a strike and its spark, two health bars
+        sky(painter, width, height, mix(deep, ink.accent, 0.15f), ink.sky);
+        rect(0, 120, 320, 30, 0, ink.ground);
+        rect(20, 12, 120, 8, 3, ink.far);
+        rect(180, 12, 120, 8, 3, ink.far);
+        const float hit = std::fmod(time, 1.4f);
+        rect(20, 12, 120 * (0.8f), 8, 3, ink.top);
+        rect(180 + 120 * (0.45f + (hit > 0.5f ? 0.05f : 0.0f)), 12, 120 * (0.55f - (hit > 0.5f ? 0.05f : 0.0f)), 8, 3, ink.light);
+        const float lunge = hit < 0.5f ? std::sin(hit / 0.5f * 3.1416f) * 22 : 0;
+        figure(painter, X(130 + lunge), Y(122), 1.5f * s, ink, 0.0f, 0.0f);
+        Ink other = ink;
+        other.hero = ink.light;
+        figure(painter, X(200 + (hit > 0.25f && hit < 0.6f ? 6 : 0)), Y(122), 1.5f * s, other, 0.0f, 0.0f);
+        line(140 + lunge, 96, 158 + lunge, 96, 4, ink.hero);
+        if (hit > 0.22f && hit < 0.45f) {
+            const float u = (hit - 0.22f) / 0.23f;
+            for (int k = 0; k < 8; ++k) {
+                const float a = k * 0.785f;
+                line(184 + std::cos(a) * 4, 94 + std::sin(a) * 4, 184 + std::cos(a) * (8 + u * 12), 94 + std::sin(a) * (8 + u * 12), 2, ink.light, 1.0f - u);
+            }
+        }
+        break;
+    }
+    case 18: {   // sports: a pitch with its lines, a ball arcing between two players, the goal
+        sky(painter, width, height, mix(ink.sky, ink.light, 0.15f), mix(ink.sky, ink.far, 0.5f), 0.3f);
+        rect(0, 44, 320, 106, 0, mix(ink.top, ink.far, 0.55f));
+        for (int k = 0; k < 6; ++k) rect(k * 54, 44, 27, 106, 0, ink.hero, 0.03f);
+        line(160, 44, 160, 150, 1.2f, ink.hero, 0.6f);
+        Rdraw_circle(painter, X(160), Y(98), 20 * s, 0, 0, 0, 0.0f);
+        for (int k = 0; k < 40; ++k) {
+            const float a0 = k * 0.157f, a1 = (k + 1) * 0.157f;
+            line(160 + std::cos(a0) * 20, 98 + std::sin(a0) * 14, 160 + std::cos(a1) * 20, 98 + std::sin(a1) * 14, 1.2f, ink.hero, 0.6f);
+        }
+        rect(296, 78, 18, 40, 2, ink.hero, 0.25f);
+        line(296, 78, 296, 118, 2, ink.hero, 0.8f);
+        const float u = std::fmod(time * 0.6f, 1.0f);
+        figure(painter, X(80), Y(122), 1.1f * s, ink, 0.0f, time * 8);
+        figure(painter, X(230), Y(110), 1.1f * s, ink, 0.0f, time * 8 + 1);
+        const float bx = 90 + u * 200, by = 118 - std::sin(u * 3.1416f) * 50 - u * 8;
+        Rdraw_circle(painter, X(bx), Y(124), 3 * s * (1 - std::sin(u * 3.1416f) * 0.5f), 0, 0, 0, 0.25f);
+        glow(painter, X(bx), Y(by), 3.2f * s, ink.hero, 0.6f);
+        break;
+    }
     default: {   // your own: a constellation drawing itself, stars breathing, a shooting star
         sky(painter, width, height, Colour{0, 0, 0, 1}, deep);
         stars(painter, width, height * 1.6f, time, ink.line, 40);
@@ -390,6 +625,116 @@ void paint_verb(RPainter* painter, float width, float height, int verb, const Co
         }
         break;
     }
+    case 5: {   // talk: two voices, one after the other
+        for (int k = 0; k < 2; ++k) {
+            const bool speaking = std::fmod(time, 2.4f) < 1.2f ? k == 0 : k == 1;
+            const float x = k ? 132 : 40, y = k ? 50 : 26;
+            Rdraw_rect(painter, X(x), Y(y), 54 * sx, 24 * sy, 10 * s, tint[0], tint[1], tint[2], speaking ? 0.85f : 0.2f);
+            if (speaking) for (int d = 0; d < 3; ++d) Rdraw_circle(painter, X(x + 16 + d * 11), Y(y + 12 - std::max(0.0f, std::sin(time * 8 - d)) * 3), 2.2f * s, ground[0], ground[1], ground[2], 1.0f);
+        }
+        break;
+    }
+    case 6: {   // choose: a path that forks, the lit branch changing
+        Rdraw_line(painter, X(26), Y(60), X(100), Y(60), 2.0f * s, muted[0], muted[1], muted[2], 1.0f);
+        const bool up = std::fmod(time, 2.4f) < 1.2f;
+        Rdraw_curve(painter, X(100), Y(60), X(130), Y(60), X(150), Y(28), X(196), Y(28), 2.0f * s, tint[0], tint[1], tint[2], up ? 1.0f : 0.25f);
+        Rdraw_curve(painter, X(100), Y(60), X(130), Y(60), X(150), Y(88), X(196), Y(88), 2.0f * s, tint[0], tint[1], tint[2], up ? 0.25f : 1.0f);
+        body(up ? 196 : 196, up ? 28 : 88);
+        words(84, 76, "a choice");
+        break;
+    }
+    case 7: {   // build: blocks stacking, one falling into place
+        const int placed = static_cast<int>(std::fmod(time * 1.5f, 7.0f));
+        for (int k = 0; k < 6; ++k) {
+            const int row = k < 3 ? 0 : k < 5 ? 1 : 2;
+            const int col = k < 3 ? k : k < 5 ? k - 3 : 0;
+            const float x = 80 + col * 22 + row * 11, y = 74 - row * 18;
+            if (k < placed) Rdraw_rect(painter, X(x), Y(y), 20 * sx, 16 * sy, 3 * s, tint[0], tint[1], tint[2], 0.5f + 0.1f * row);
+            else if (k == placed) {
+                const float fallen = std::fmod(time * 1.5f, 1.0f);
+                Rdraw_rect(painter, X(x), Y(y - 40 * (1 - fallen)), 20 * sx, 16 * sy, 3 * s, tint[0], tint[1], tint[2], 1.0f);
+            }
+        }
+        break;
+    }
+    case 8: {   // explore: fog lifting around a walker on a winding path
+        Rdraw_rect(painter, 0, 0, width, height, 10.0f, 0, 0, 0, 0.35f);
+        const float u = t;
+        const float x = 26 + u * 168, y = 60 + std::sin(u * 9) * 18;
+        Rdraw_circle(painter, X(x), Y(y), 34 * s, ground[0], ground[1], ground[2], 1.0f);
+        for (int k = 0; k < 40; ++k) {
+            const float a = k / 40.0f, b = (k + 1) / 40.0f;
+            if (a > u + 0.15f) break;
+            Rdraw_line(painter, X(26 + a * 168), Y(60 + std::sin(a * 9) * 18), X(26 + b * 168), Y(60 + std::sin(b * 9) * 18), 1.4f, tint[0], tint[1], tint[2], 0.5f);
+        }
+        body(x, y);
+        break;
+    }
+    case 9: {   // fight: two bodies meet, a spark where they do
+        const float u = std::fmod(time * 1.2f, 1.0f);
+        const float close = std::sin(u * 3.1416f);
+        Rdraw_circle(painter, X(70 + close * 30), Y(64), 10 * s, text[0], text[1], text[2], 1.0f);
+        body(150 - close * 30, 64, 10);
+        if (close > 0.85f) for (int k = 0; k < 8; ++k) {
+            const float a = k * 0.785f;
+            Rdraw_line(painter, X(110 + std::cos(a) * 6), Y(64 + std::sin(a) * 6), X(110 + std::cos(a) * 16), Y(64 + std::sin(a) * 16), 2.0f, tint[0], tint[1], tint[2], 1.0f);
+        }
+        break;
+    }
+    case 10: {   // collect: things drifting into a bag
+        Rdraw_rect(painter, X(150), Y(50), 44 * sx, 38 * sy, 10 * s, tint[0], tint[1], tint[2], 0.3f);
+        for (int k = 0; k < 4; ++k) {
+            const float u = std::fmod(time * 0.6f + k * 0.25f, 1.0f);
+            const float x = 30 + k * 18 + u * (172 - 30 - k * 18), y = 30 + k * 8 + u * (66 - 30 - k * 8) - std::sin(u * 3.1416f) * 20;
+            body(x, y, 3.5f);
+        }
+        break;
+    }
+    case 11: {   // manage: bars that must be kept level
+        for (int k = 0; k < 5; ++k) {
+            const float h = 24 + 26 * (0.5f + 0.5f * std::sin(time * (0.8f + k * 0.3f) + k));
+            Rdraw_rect(painter, X(46 + k * 28), Y(92 - h), 18 * sx, h * sy, 3 * s, tint[0], tint[1], tint[2], h > 44 ? 1.0f : 0.5f);
+        }
+        Rdraw_line(painter, X(40), Y(48), X(186), Y(48), 1.0f, muted[0], muted[1], muted[2], 0.8f);
+        words(150, 38, "balance");
+        break;
+    }
+    case 12: {   // craft: two pieces meet and become a third
+        const float u = std::fmod(time * 0.7f, 1.0f);
+        const float meet = std::min(1.0f, u / 0.6f);
+        if (u < 0.6f) {
+            Rdraw_rect(painter, X(50 + meet * 45), Y(52), 16 * sx, 16 * sy, 3 * s, text[0], text[1], text[2], 0.8f);
+            Rdraw_circle(painter, X(170 - meet * 45), Y(60), 8 * s, tint[0], tint[1], tint[2], 0.8f);
+        } else {
+            const float grow = (u - 0.6f) / 0.4f;
+            for (int k = 0; k < 4; ++k) {
+                const float a = k * 1.5708f + time;
+                Rdraw_triangle(painter, X(110), Y(60), X(110 + std::cos(a) * 18 * grow), Y(60 + std::sin(a) * 18 * grow), X(110 + std::cos(a + 0.6f) * 7), Y(60 + std::sin(a + 0.6f) * 7), tint[0], tint[1], tint[2], 1.0f);
+            }
+        }
+        break;
+    }
+    case 13: {   // tap: pulses on the beat, each answered
+        for (int k = 0; k < 4; ++k) {
+            const float beat = std::fmod(time * 2.0f + k * 0.25f, 1.0f);
+            const float x = 50 + k * 40;
+            Rdraw_circle(painter, X(x), Y(60), (6 + beat * 14) * s, tint[0], tint[1], tint[2], 0.5f * (1 - beat));
+            Rdraw_circle(painter, X(x), Y(60), 5 * s, tint[0], tint[1], tint[2], beat < 0.15f ? 1.0f : 0.4f);
+        }
+        break;
+    }
+    case 14: {   // steer: a road that bends, held by the line it follows
+        for (int k = 0; k < 40; ++k) {
+            const float a = k / 40.0f, b = (k + 1) / 40.0f;
+            const auto at = [&](float v) { return std::pair{20 + v * 180, 60 + std::sin(v * 6.2832f + time) * 22}; };
+            const auto [x0, y0] = at(a);
+            const auto [x1, y1] = at(b);
+            Rdraw_line(painter, X(x0), Y(y0), X(x1), Y(y1), 10.0f * s, line_colour[0], line_colour[1], line_colour[2], 1.0f);
+            if (k % 3 == 0) Rdraw_line(painter, X(x0), Y(y0), X(x1), Y(y1), 1.2f, text[0], text[1], text[2], 0.4f);
+        }
+        body(110, 60 + std::sin(0.5f * 6.2832f + time) * 22);
+        break;
+    }
     default: {
         const float u = 0.5f - 0.5f * std::cos(t * 6.2832f);
         const float ax = 60 + 100 * u, bx = 160 - 100 * u, lift = std::sin(u * 3.1416f) * 22;
@@ -464,6 +809,21 @@ void App::begin_game_steps() {
     made.kind = "game";
     made.stepped = true;
     made.game_step = 1;
+    // The sentence is read first: its genre, verb, scope and the crew member it needs come chosen.
+    if (made.read_of != made.idea) {
+        made.read_of = made.idea;
+        made.read = studio_read(made.idea);
+        auto& studio = made.studio;
+        const auto& genres = studio_genres();
+        studio.genre = made.read.genre >= 0 ? made.read.genre : 7;
+        studio.verb = made.read.verb >= 0 ? made.read.verb : genres[static_cast<size_t>(studio.genre)].verbs.front();
+        studio.own_verb.clear();
+        studio.scope = made.read.scope >= 0 ? made.read.scope : 1;
+        studio.crew.clear();
+        const std::string lead = genres[static_cast<size_t>(studio.genre)].lead_role;
+        const auto& core = studio_core_crew();
+        if (std::find(core.begin(), core.end(), lead) == core.end()) studio.crew.push_back(lead);
+    }
     captain_view_ = CaptainView::Game;
     captain_selected_ = -1;
     Rscroll_box_set_offset(id("captain.scroll"), 0.0f, 0.0f);
@@ -525,6 +885,21 @@ void App::render_game_steps(Rid body) {
     }
 }
 
+// What the sentence said, over a step: the words that chose for the person, so they see why.
+void App::render_game_read(Rid body, const std::string& said) {
+    const auto& read = new_project_.read;
+    if (read.genres.empty() && read.scope < 0) return;
+    const auto row = box(body, false, 8.0f);
+    const auto sign = Rwidget_add_child(row, Rwidget_create(R_WIDGET_IMAGE));
+    Rwidget_set_size(sign, 15.0f, 15.0f);
+    Rimage_set_texture(sign, icon_texture("compass"));
+    Rimage_set_tint_role(sign, R_COLOR_ACCENT, 1.0f);
+    Rslot_set_valign(sign, R_VALIGN_CENTER);
+    const auto words = label(row, "From your words" + (read.why.empty() ? std::string() : ", “" + read.why + "”") + ": " + said, nullptr, 13.0f, true);
+    Rwidget_set_color_role(words, R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
+    Rslot_set_fill(words, 1.0f);
+}
+
 // ---- 2 · Scope ------------------------------------------------------------------------------------
 // A jam and an online world are not the same work made bigger: the scope decides the studio (a crew
 // or departments), the plan (milestones or phases with gates) and how content is made.
@@ -534,6 +909,7 @@ void App::render_game_scope(Rid body) {
     const auto head = box(body, false, 14.0f);
     Rlabel_set_font(label(head, "How big is it?", "title display", 26.0f), display_font());
     label(head, "The scope decides the studio, the plan and the engine. You can grow it later.", "muted", 14.0f);
+    if (made.read.scope >= 0) render_game_read(body, std::string(studio_scopes()[static_cast<size_t>(made.read.scope)].name) + " fits it best");
     const auto grid = Rwidget_add_child(body, Rwidget_create(R_WIDGET_UNIFORM_GRID));
     Runiform_grid_set_columns(grid, 4);
     Rpanel_set_spacing(grid, 12.0f);
@@ -564,6 +940,10 @@ void App::render_game_scope(Rid body) {
         Rslot_set_valign(dot, R_VALIGN_CENTER);
         Rwidget_set_color_role(dot, R_COLOR_PANEL, kTints[i % 4], 1.0f);
         Rlabel_set_font(label(top, scope.name, nullptr, 20.0f), display_font());
+        if (made.read.scope == static_cast<int>(i)) {
+            const auto tag = label(top, "For your idea", nullptr, 11.0f);
+            Rwidget_set_color_role(tag, R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
+        }
         label(inner, scope.sub, "muted", 13.0f, true);
         Rwidget_set_accessible_hidden(Rwidget_add_child(inner, Rwidget_create(R_WIDGET_SEPARATOR)), R_TRUE);
         for (const auto& [name, value] : {std::pair{"TEAM", scope.team}, {"PLAN", scope.plan}, {"ENGINE", scope.engine}, {"SYSTEMS", scope.systems}, {"CONTENT", scope.content}}) {
@@ -591,14 +971,18 @@ void App::render_game_genre(Rid body) {
     const auto left = box(columns, true, 14.0f);
     Rslot_set_fill(left, 1.0f);
     Rlabel_set_font(label(left, "Choose a genre", "title display", 26.0f), display_font());
+    if (!made.read.genres.empty()) render_game_read(left, std::string(genres[static_cast<size_t>(made.read.genres.front())].name) +
+                                                          (made.read.genres.size() > 1 ? ", or " + std::string(genres[static_cast<size_t>(made.read.genres[1])].name) : std::string()));
     const auto grid = Rwidget_add_child(left, Rwidget_create(R_WIDGET_UNIFORM_GRID));
     Runiform_grid_set_columns(grid, 4);
     Rpanel_set_spacing(grid, 10.0f);
-    for (size_t i = 0; i < genres.size(); ++i) {
+    for (const int order : studio_genre_order(made.read)) {
+        const size_t i = static_cast<size_t>(order);
         const bool chosen = made.studio.genre == static_cast<int>(i);
+        const bool fits = std::find(made.read.genres.begin(), made.read.genres.end(), order) != made.read.genres.end();
         const auto pick = [this, i] {
             auto& studio = new_project_.studio;
-            if (studio.genre != static_cast<int>(i)) studio.verb = studio_genres()[i].verb, studio.own_verb.clear();
+            if (studio.genre != static_cast<int>(i)) studio.verb = studio_genres()[i].verbs.front(), studio.own_verb.clear();
             studio.genre = static_cast<int>(i);
             render_captain();
         };
@@ -628,7 +1012,14 @@ void App::render_game_genre(Rid body) {
             paint_scene(painter, width, height, at, theme_ink(kTints[at % 4]));
             keep_moving(widget);
         }, this);
-        Rslot_set_padding(label(inner, genres[i].name, nullptr, 15.0f), 4, 2, 4, 0);
+        {
+            const auto title = box(inner, false, 8.0f);
+            Rslot_set_padding(title, 4, 2, 4, 0);
+            const auto name = label(title, genres[i].name, nullptr, 15.0f);
+            Rlabel_set_ellipsis(name, R_TRUE);
+            Rslot_set_fill(name, 1.0f);
+            if (fits) Rwidget_set_color_role(label(title, "For your idea", nullptr, 11.0f), R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
+        }
         Rslot_set_padding(Rwidget_add_child(inner, Rlabel_create(genres[i].detail)), 4, 0, 4, 0);
         Rwidget_set_class(Rwidget_get_child(inner, 2), "muted");
         Rlabel_set_text_size(Rwidget_get_child(inner, 2), 12.0f);
@@ -670,7 +1061,9 @@ void App::render_game_genre(Rid body) {
         Rslot_set_fill(label(row, name, "muted", 13.0f), 1.0f);
         label(row, value, nullptr, 13.0f);
     };
-    fact("Core verb", studio_verbs()[static_cast<size_t>(genre.verb)].name);
+    std::string verbs;
+    for (const int v : genre.verbs) verbs += (verbs.empty() ? "" : ", ") + std::string(studio_verbs()[static_cast<size_t>(v)].name);
+    fact("Its verbs", verbs);
     fact("Leads the crew", genre.lead);
     label(inner, genre.engine, "muted", 12.0f, true);
 }
@@ -683,10 +1076,17 @@ void App::render_game_verb(Rid body) {
     const auto head = box(body, false, 14.0f);
     Rlabel_set_font(label(head, "The core verb", "title display", 26.0f), display_font());
     label(head, "What the player does most. Everything else serves it.", "muted", 14.0f);
+    // The genre's own verbs first, marked; the rest after them.
+    const auto& genre = studio_genres()[static_cast<size_t>(std::clamp(made.studio.genre, 0, static_cast<int>(studio_genres().size()) - 1))];
+    std::vector<int> order(genre.verbs.begin(), genre.verbs.end());
+    for (int v = 0; v < static_cast<int>(verbs.size()); ++v) if (std::find(order.begin(), order.end(), v) == order.end()) order.push_back(v);
+    render_game_read(body, std::string(verbs[static_cast<size_t>(made.studio.verb)].name) + ", for " + genre.name);
     const auto grid = Rwidget_add_child(body, Rwidget_create(R_WIDGET_UNIFORM_GRID));
     Runiform_grid_set_columns(grid, 5);
     Rpanel_set_spacing(grid, 10.0f);
-    for (size_t i = 0; i < verbs.size(); ++i) {
+    for (const int index : order) {
+        const size_t i = static_cast<size_t>(index);
+        const bool fits = std::find(genre.verbs.begin(), genre.verbs.end(), index) != genre.verbs.end();
         const bool chosen = made.studio.own_verb.empty() && made.studio.verb == static_cast<int>(i);
         const auto pick = [this, i] {
             new_project_.studio.verb = static_cast<int>(i);
@@ -719,7 +1119,13 @@ void App::render_game_verb(Rid body) {
             paint_verb(painter, width, height, at, role(kTints[at % 4]));
             keep_moving(widget);
         }, this);
-        Rlabel_set_font(label(inner, verbs[i].name, nullptr, 17.0f), display_font());
+        {
+            const auto title = box(inner, false, 8.0f);
+            const auto name = label(title, verbs[i].name, nullptr, 17.0f);
+            Rlabel_set_font(name, display_font());
+            Rslot_set_fill(name, 1.0f);
+            if (fits) Rwidget_set_color_role(label(title, "Fits", nullptr, 11.0f), R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
+        }
         Rlabel_set_ellipsis(label(inner, verbs[i].detail, "muted", 12.0f), R_TRUE);
         captain_rows_.push_back({tile, pick, false});
     }
@@ -872,6 +1278,8 @@ void App::render_game_crew(Rid body) {
         const std::string name = role.name;
         const auto& core = studio_core_crew();
         if (std::find(core.begin(), core.end(), name) != core.end() || std::find(added.begin(), added.end(), name) != added.end()) continue;
+        // (a small game's call list leaves out the roles a studio of departments needs)
+        if (name == "producer" || name == "tools-engineer" || name == "network-engineer" || name == "backend-engineer" || name == "live-ops") continue;
         member(call, role, tint++, 0);
     }
 }
@@ -892,7 +1300,7 @@ void App::render_game_feel(Rid body) {
         if (Rwidget_is_valid(game_numbers_)) {
             std::string words;
             for (const auto& value : studio_feel_values(new_project_.studio)) {
-                if (value.name == "jump_buffer_ms" || value.name == "enemy_speed") continue;
+                if (value.name == "jump_buffer_ms" || value.name == "enemy_speed" || value.name == "auto_advance_ms" || value.name == "starting_resources") continue;
                 words += (words.empty() ? "" : "   ") + value.name + " " + tuning_words(value, value.value);
             }
             Rlabel_set_text(game_numbers_, words.c_str());
@@ -993,6 +1401,8 @@ void App::render_game_feel(Rid body) {
     }, this);
     game_curve_ = Rwidget_add_child(right, Rwidget_create(R_WIDGET_CUSTOM));
     Rwidget_set_size(game_curve_, -1.0f, 120.0f);
+    // (a jump's curve says nothing of a story or a city: only action games show it)
+    if (studio_genres()[static_cast<size_t>(std::clamp(studio.genre, 0, static_cast<int>(studio_genres().size()) - 1))].kind != 0) Rwidget_set_visibility(game_curve_, R_COLLAPSED);
     Rslot_set_halign(game_curve_, R_HALIGN_FILL);
     Rwidget_set_accessible_name(game_curve_, "The jump this feel gives, against a plain arc");
     Rcustom_set_paint_callback(game_curve_, [](Rid, RPainter* painter, float width, float height, void* user) {
