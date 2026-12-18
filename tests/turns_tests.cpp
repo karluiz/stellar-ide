@@ -43,7 +43,7 @@ void format_tests() {
     close.steps = 3;
     close.failed_steps = 1;
     close.usage_reported = false;
-    expect(summary(close) == "Stopped after 5s · 3 steps · 1 failed", "a stopped run's line: " + summary(close));
+    expect(summary(close) == "Stopped after 5s · 3 steps · 1 error on the way", "a stopped run's line: " + summary(close));
 }
 
 void record_tests() {

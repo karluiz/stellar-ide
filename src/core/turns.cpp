@@ -78,7 +78,8 @@ std::string cost_text(const ThreadRunClose& close) {
 std::string summary(const ThreadRunClose& close) {
     auto line = (close.stopped ? "Stopped after " : "Finished in ") + duration_text(close.elapsed_seconds);
     if (close.steps > 0) line += " · " + std::to_string(close.steps) + (close.steps == 1 ? " step" : " steps");
-    if (close.failed_steps > 0) line += " · " + std::to_string(close.failed_steps) + " failed";
+    // (a step the agent got an error from and went on: the run itself did not fail)
+    if (close.failed_steps > 0) line += " · " + std::to_string(close.failed_steps) + (close.failed_steps == 1 ? " error" : " errors") + " on the way";
     if (const auto cost = cost_text(close); !cost.empty()) line += " · " + cost;
     if (close.usage_reported && (close.input_tokens > 0 || close.output_tokens > 0)) {
         line += " · " + compact_count(static_cast<std::uint64_t>(close.input_tokens)) + " in · " +

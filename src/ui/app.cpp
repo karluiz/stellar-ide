@@ -4839,11 +4839,13 @@ void App::finish_activity(bool error) {
     const auto title = (error ? "Run failed · " : "Work activity · ") + steps + breakdown;
     Rexpander_set_title(activity_expander_, title.c_str());
     if (Rwidget_is_valid(activity_failed_label_) && activity_failed_ > 0) {
-        Rlabel_set_text(activity_failed_label_, (std::to_string(activity_failed_) + " failed").c_str());
-        set_label_danger(activity_failed_label_, true);
+        // (in Warning: a step went wrong, the run did not; when the run fails its title says so)
+        Rlabel_set_text(activity_failed_label_, (std::to_string(activity_failed_) + (activity_failed_ == 1 ? " error" : " errors")).c_str());
+        if (error) set_label_danger(activity_failed_label_, true);
+        else Rwidget_set_color_role(activity_failed_label_, R_COLOR_TEXT, R_COLOR_WARNING, 1.0f);
         Rwidget_set_visibility(activity_failed_label_, R_VISIBLE);
         Rwidget_set_accessible_description(activity_expander_,
-            (counted(static_cast<size_t>(activity_failed_), "step") + " failed. Expand to inspect individual steps.").c_str());
+            (counted(static_cast<size_t>(activity_failed_), "step") + " got an error. Expand to inspect individual steps.").c_str());
     }
 }
 
@@ -5217,7 +5219,7 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
     bool work_open = false;
     if (latest && !inert && Rwidget_is_valid(activity_expander_) && Rwidget_get_child_count(activity_expander_) > 0) {
         work_title = Rexpander_get_title(activity_expander_);
-        if (activity_failed_ > 0) work_title += " · " + std::to_string(activity_failed_) + " failed";
+        if (activity_failed_ > 0) work_title += " · " + std::to_string(activity_failed_) + (activity_failed_ == 1 ? " error" : " errors");
         work_open = Rexpander_is_expanded(activity_expander_) == R_TRUE;
         work_body = Rwidget_get_child(activity_expander_, 0);
     }
@@ -5430,11 +5432,15 @@ void App::apply_turn_figures(const TurnWidgets& widgets, const ThreadRunClose& c
     if (!Rwidget_is_valid(widgets.figures)) return;
     auto figures = (close.stopped ? "Stopped after " : "Finished in ") + run_duration_text(close.elapsed_seconds);
     if (close.steps > 0) figures += " · " + counted(static_cast<size_t>(close.steps), "step");
-    // The separators stay in the muted label, so only the failure count itself is in Danger.
+    // A step that got an error is not a run that failed: the run went on and finished (a failed run
+    // closes with its error instead). So the count is muted, in words that do not say the run failed,
+    // and Work activity names the steps.
     if (close.failed_steps > 0) figures += " ·";
     Rlabel_set_text(widgets.figures, figures.c_str());
-    Rlabel_set_text(widgets.failed, (std::to_string(close.failed_steps) + " failed").c_str());
-    set_label_danger(widgets.failed, true);
+    Rlabel_set_text(widgets.failed, (std::to_string(close.failed_steps) + (close.failed_steps == 1 ? " error" : " errors") + " on the way").c_str());
+    set_label_danger(widgets.failed, false);
+    Rwidget_set_class(widgets.failed, "muted");
+    Rwidget_set_tooltip(widgets.failed, (counted(static_cast<size_t>(close.failed_steps), "step") + " got an error and the agent went on: the run itself finished. Work activity shows which.").c_str());
     Rwidget_set_visibility(widgets.failed, close.failed_steps > 0 ? R_VISIBLE : R_COLLAPSED);
     // Cost and tokens only as the harness reported them; nothing is estimated (see PRODUCT.md).
     // Cents are enough at a glance; the exact cost is in the tooltip.
