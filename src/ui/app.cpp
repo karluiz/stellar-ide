@@ -1313,6 +1313,22 @@ void App::complete_composer(const char* prefix, Rid editor) {
         }
     }
     if (!kimi && !claude) return;
+    // The word after a skill: what that skill takes ("/impeccable critique"), from its SKILL.md.
+    if (line.size() > 2 && line[0] == '/') {
+        const auto space = line.find(' ');
+        if (space != std::string::npos && start == static_cast<int>(space) + 1) {
+            auto name = line.substr(1, space - 1);
+            if (name.rfind("skill:", 0) == 0) name = name.substr(6);
+            const auto arguments = composer_index_.has_skill(name) ? composer_index_.skill_arguments(name) : std::vector<ComposerIndex::SkillArgument>{};
+            for (const auto& argument : arguments) {
+                if (argument.name.empty() || argument.name.rfind(query, 0) != 0) continue;
+                if (argument.name == query && static_cast<size_t>(column) == line.size()) return;  // written whole
+                const auto detail = (argument.takes.empty() ? "" : argument.takes + " · ") + argument.detail;
+                Rtext_editor_add_completion_icon(editor, argument.name.c_str(), detail.c_str(), nullptr, skill_icon(name));
+            }
+            if (!arguments.empty()) return;
+        }
+    }
     const auto colon = start - 1;
     const bool namespaced = colon >= 6 && line[colon] == ':' && line.compare(static_cast<size_t>(colon - 6), 6, "/skill") == 0 &&
         (colon == 6 || std::isspace(static_cast<unsigned char>(line[colon - 7])));

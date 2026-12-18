@@ -48,6 +48,11 @@ public:
     std::string strip_mentions(const std::string& text) const;
     std::string strip_mention(const std::string& text, const std::string& relative) const;
     bool has_skill(const std::string& name) const;
+    // What a skill takes after its name: the commands its SKILL.md lists in a table whose rows start
+    // with one in backticks ("| `critique [target]` | Evaluate | UX design review… |"), each with what
+    // follows it and its description; and its argument-hint, as the first item with an empty text.
+    struct SkillArgument { std::string name, takes, detail; };
+    std::vector<SkillArgument> skill_arguments(const std::string& skill) const;
     bool has_file(const std::string& relative) const;
     // A mention's file: the path itself, or the one file whose path ends in it ("code-reviewer.md",
     // "agents/code-reviewer.md"); "" when there is none or more than one.

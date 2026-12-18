@@ -1002,8 +1002,40 @@ void App::refresh_mention_chips(Rid editor) {
                                   file_type_icon(std::filesystem::path(span.relative), false));
         }
     }
+    // A skill or command the message starts with is a chip too, with its argument when the skill
+    // lists it ("/impeccable critique"): the icon in place of the slash, on the accent.
+    if (editor == id("composer")) {
+        if (const char* first = Rtext_editor_get_line(editor, 0)) {
+            const auto call = skill_call_span(first);
+            if (call.to > 0) Rtext_editor_add_chip(editor, 0, 0, static_cast<int>(call.to), call.icon);
+        }
+    }
     mention_text_length_[editor] = std::strlen(Rtext_editor_get_text(editor));
     mention_chips_busy_ = false;
+}
+
+// "/name" (or Kimi Code's "/skill:name") at the very start, a skill or a Stellar command, and the
+// argument after it when the skill lists that one. `to` is 0 when the line starts with neither.
+App::SkillCall App::skill_call_span(const std::string& line) {
+    SkillCall out;
+    if (line.size() < 2 || line[0] != '/') return out;
+    const auto end = std::min(line.find_first_of(" \t"), line.size());
+    auto name = line.substr(1, end - 1);
+    if (name.rfind("skill:", 0) == 0) name = name.substr(6);
+    if (name.empty()) return out;
+    const bool skill = (harness_ == Harness::ClaudeCode || harness_ == Harness::KimiCode) && composer_index_.has_skill(name);
+    const bool command = find_command(name) || (project_store_.game && find_studio_command(name));
+    if (!skill && !command) return out;
+    out.name = name;
+    out.to = end;
+    out.icon = skill ? skill_icon(name) : icon_texture(project_store_.game && find_studio_command(name) ? "game" : "stellar-command");
+    if (skill && end + 1 < line.size() && line[end] == ' ') {
+        const auto after = std::min(line.find_first_of(" \t", end + 1), line.size());
+        const auto word = line.substr(end + 1, after - end - 1);
+        for (const auto& argument : composer_index_.skill_arguments(name))
+            if (!argument.name.empty() && argument.name == word) { out.argument = word; out.to = after; break; }
+    }
+    return out;
 }
 
 // A chip goes as one: Backspace just after it or Delete just before it takes the whole mention.

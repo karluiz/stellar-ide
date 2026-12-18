@@ -382,6 +382,50 @@ bool ComposerIndex::is_insignia(const std::string& name) const {
     return std::any_of(insignia_.begin(), insignia_.end(), [&](const auto& one) { return lower(one.name) == query; });
 }
 
+std::vector<ComposerIndex::SkillArgument> ComposerIndex::skill_arguments(const std::string& skill) const {
+    auto name = lower(skill);
+    if (name.rfind("skill:", 0) == 0) name = name.substr(6);
+    const auto found = skill_files_.find(name);
+    if (found == skill_files_.end()) return {};
+    std::ifstream input(found->second);
+    std::vector<SkillArgument> out;
+    std::string line;
+    int fences = 0;
+    bool frontmatter = false;
+    while (std::getline(input, line)) {
+        const auto clean = trim(line);
+        if (clean == "---" && fences < 2) { ++fences; frontmatter = fences == 1; continue; }
+        if (frontmatter) {
+            if (clean.rfind("argument-hint:", 0) == 0) {
+                auto hint = trim(clean.substr(14));
+                if (hint.size() >= 2 && (hint.front() == '"' || hint.front() == '\'') && hint.back() == hint.front()) hint = hint.substr(1, hint.size() - 2);
+                if (!hint.empty()) out.insert(out.begin(), {"", hint, ""});
+            }
+            continue;
+        }
+        // "| `name [what]` | … | detail |": the first cell a command in backticks, the last but one (or the second) its detail
+        if (clean.size() < 6 || clean[0] != '|') continue;
+        std::vector<std::string> cells;
+        for (size_t at = 1; at < clean.size();) {
+            const auto bar = clean.find('|', at);
+            if (bar == std::string::npos) break;
+            cells.push_back(trim(clean.substr(at, bar - at)));
+            at = bar + 1;
+        }
+        if (cells.size() < 2 || cells[0].size() < 3 || cells[0].front() != '`' || cells[0].back() != '`') continue;
+        const auto command = cells[0].substr(1, cells[0].size() - 2);
+        const auto space = command.find(' ');
+        const auto word = command.substr(0, space);
+        if (word.empty() || !std::all_of(word.begin(), word.end(), [](unsigned char c) { return std::islower(c) || std::isdigit(c) || c == '-' || c == '_'; })) continue;
+        if (std::any_of(out.begin(), out.end(), [&](const auto& one) { return one.name == word; })) continue;
+        // the longest cell after the first is the description
+        std::string detail;
+        for (size_t k = 1; k < cells.size(); ++k) if (cells[k].size() > detail.size() && cells[k].find("](") == std::string::npos) detail = cells[k];
+        out.push_back({word, space == std::string::npos ? "" : trim(command.substr(space + 1)), shortened(detail, 72)});
+    }
+    return out;
+}
+
 bool ComposerIndex::has_skill(const std::string& name) const {
     if (is_insignia(name)) return true;
     const auto query = lower(name);

@@ -341,6 +341,17 @@ void composer_tests() {
         const auto asked = index.asked_skills("/polish the header, then /skill:test-skill and x/polish and /nothing");
         expect(asked.size() == 2 && asked[0].first == "polish" && asked[0].second.filename() == "SKILL.md" && asked[1].first == "test-skill",
                "the skills a message asks for were not found");
+        // What a skill takes: its argument-hint, and the commands its table lists, links and headers left out.
+        stellar::write_file(root / ".claude" / "skills" / "design" / "SKILL.md",
+            "---\nname: design\ndescription: Design work\nargument-hint: \"[command] [target]\"\n---\n| Command | Category | Description | Reference |\n|---|---|---|---|\n"
+            "| `critique [target]` | Evaluate | UX design review with heuristic scoring | [reference/critique.md](reference/critique.md) |\n"
+            "| `init` | Build | Capture durable product context | [reference/init.md](reference/init.md) |\n| `Not A Command` | x | y |\n");
+        index.refresh();
+        const auto arguments = index.skill_arguments("design");
+        expect(arguments.size() == 3 && arguments[0].name.empty() && arguments[0].takes == "[command] [target]" &&
+               arguments[1].name == "critique" && arguments[1].takes == "[target]" && arguments[1].detail == "UX design review with heuristic scoring" &&
+               arguments[2].name == "init" && arguments[2].takes.empty() && index.skill_arguments("skill:design").size() == 3 && index.skill_arguments("polish").empty(),
+               "a skill's commands were not read from its SKILL.md");
         std::filesystem::remove_all(root / ".claude");
         index.refresh();
     }
