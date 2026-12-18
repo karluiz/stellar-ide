@@ -37,6 +37,10 @@ std::string clock(std::int64_t milliseconds) {
 } // namespace
 
 void App::setup_watch() {
+    // The code's frame: the field's ground and the theme's border, in every theme.
+    Rwidget_set_color_role(id("watch.frame"), R_COLOR_PANEL, R_COLOR_INPUT, 1.0f);
+    Rborder_set_outline_role(id("watch.frame"), 1, R_COLOR_BORDER, 1.0f);
+    Rwidget_set_color_role(id("watch.diff"), R_COLOR_INPUT, R_COLOR_INPUT, 0.0f);
     const auto timeline = id("watch.timeline");
     Rcustom_set_paint_callback(timeline, [](Rid widget, RPainter* painter, float width, float height, void* user) {
         static_cast<App*>(user)->paint_watch_timeline(widget, painter, width, height);
@@ -79,7 +83,8 @@ void App::record_run_step(const ClaudeEvent& event, const std::string& checkpoin
     }
 }
 
-bool App::watch_open() const { return Rwidget_get_visibility(id("watch.pane")) == R_VISIBLE; }
+// (open is where it is going: a pane closing into the edge is already closed)
+bool App::watch_open() const { return watch_grow_.to && Rwidget_get_visibility(id("watch.pane")) == R_VISIBLE; }
 
 // The chat narrows or widens beside the pane: a reader at its end stays there.
 void App::keep_chat_end() {
@@ -104,8 +109,7 @@ void App::open_watch(const std::string& checkpoint, bool live) {
     if (!watch_open()) {
         if (browse_open()) close_browse();
         keep_chat_end();
-        Rwidget_set_visibility(id("watch.pane"), R_VISIBLE);
-        if (!Raccessibility_get_reduce_motion()) Rwidget_play_transition(id("watch.pane"), R_TRANSITION_SLIDE_LEFT, 0.0f);
+        grow_pane(watch_grow_, true);
     }
     show_watch_step(checkpoint_store_.steps(checkpoint).size());
 }
@@ -113,9 +117,10 @@ void App::open_watch(const std::string& checkpoint, bool live) {
 void App::close_watch() {
     if (!watch_open()) return;
     keep_chat_end();
-    Rwidget_set_visibility(id("watch.pane"), R_COLLAPSED);
+    grow_pane(watch_grow_, false);
     watch_playing_ = false;
-    watch_checkpoint_.clear();
+    // (the run it shows is kept: the pane goes on drawing it while it closes into the edge, and
+    // opening it again names the run to show)
 }
 
 // The file a step changed (the one on screen, if it is among them), from the run's start to that

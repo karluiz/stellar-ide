@@ -553,11 +553,14 @@
                                     <Label Name="watch.detail" Class="muted" TextSize="12" Slot.VAlign="Center"/>
                                 </HBox>
                                 <WrapBox Name="watch.files" Spacing="4" Visibility="Collapsed" AccessibleName="Files of this step"/>
-                                <Overlay Slot.Fill="1">
-                                    <DiffView Name="watch.diff" Metric.CornerRadius="8" AccessibleName="The file at this step"/>
-                                    <Custom Name="watch.glow" HitTestable="false" AccessibleHidden="true"/>
-                                    <Label Name="watch.message" Class="muted" TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="320" Visibility="Collapsed" Slot.HAlign="Center" Slot.VAlign="Center"/>
-                                </Overlay>
+                                <!-- The code sits in a frame of its own, inside the pane, so it reads as one sheet (App::setup_watch). -->
+                                <Border Name="watch.frame" Padding="10,8,6,8" BorderWidth="1" CornerRadius="12" Slot.Fill="1" Slot.Padding="2,4,2,4">
+                                    <Overlay>
+                                        <DiffView Name="watch.diff" Metric.CornerRadius="8" Metric.BorderWidth="0" AccessibleName="The file at this step"/>
+                                        <Custom Name="watch.glow" HitTestable="false" AccessibleHidden="true"/>
+                                        <Label Name="watch.message" Class="muted" TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="320" Visibility="Collapsed" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                    </Overlay>
+                                </Border>
                                 <Custom Name="watch.timeline" Height="32" Tooltip="Drag, or use the arrow keys, to see the code at any step" AccessibleName="Timeline"/>
                                 <HBox Spacing="8" Height="32">
                                     <Button Name="watch.play" Text="Play" OnClicked="watch.play" Tooltip="Play the steps one after the other (Space on the timeline)" Slot.VAlign="Center"/>

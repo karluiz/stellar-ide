@@ -7650,7 +7650,8 @@ void App::pump() {
     }
     pump_detached_runs();
     pump_encore();
-    advance_browse_grow();
+    advance_pane(browse_grow_);
+    advance_pane(watch_grow_);
     update_note_actions();
     pump_insignia();
     update_take();
