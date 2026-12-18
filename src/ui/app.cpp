@@ -622,6 +622,7 @@ bool App::create() {
     setup_fold_buttons();
     setup_nav_icons();
     setup_endurance_icon();
+    setup_run_orbit();
     setup_mark();
     setup_columns();
     setup_captain();
@@ -8447,6 +8448,7 @@ int App::workspace_tab_layout() const {
     // Activity, appearance and the window buttons on the right; the timer, Stop and Retry while shown.
     float available = framebuffer_width / scale - 545.0f;
     if (Rwidget_get_visibility(id("run.timing")) == R_VISIBLE) available -= 50.0f;
+    if (Rwidget_get_visibility(id("run.orbit.stage")) == R_VISIBLE) available -= 30.0f;   // the capsule's ends
     if (Rwidget_get_visibility(id("run.stop")) == R_VISIBLE) available -= 80.0f;
     if (Rwidget_get_visibility(id("run.retry")) == R_VISIBLE) available -= 80.0f;
     float tabs = 0.0f;

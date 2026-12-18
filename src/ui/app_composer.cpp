@@ -429,7 +429,8 @@ void App::refresh_composers() {
     {
         const auto state = id("run.state");
         const std::string_view text = run_state_;  // the state code; the label shows it in words
-        const bool shown = text != "READY" && (text != "COMPLETE" || active_view(id("center.tabs")) == 0);
+        // (the capsule's light says Running, and its green says Complete: the word is for the rest)
+        const bool shown = text != "READY" && text != "RUNNING" && text != "DEMO · ACTIVE" && text != "COMPLETE";
         if ((Rwidget_get_visibility(state) == R_VISIBLE) != shown) Rwidget_set_visibility(state, shown ? R_VISIBLE : R_COLLAPSED);
         const auto title = id("run.title");
         const std::string_view name = Rlabel_get_text(title) ? Rlabel_get_text(title) : "";
@@ -442,6 +443,18 @@ void App::refresh_composers() {
         const auto timing = id("run.timing");
         const bool timed = chat_here && (live || displayed_elapsed_seconds_ > 0);
         if ((Rwidget_get_visibility(timing) == R_VISIBLE) != timed) Rwidget_set_visibility(timing, timed ? R_VISIBLE : R_COLLAPSED);
+        // The capsule holds them, and goes when none is shown; the clock takes the state's colour.
+        const bool any = Rwidget_get_visibility(state) == R_VISIBLE || Rwidget_get_visibility(title) == R_VISIBLE || timed;
+        const auto stage = id("run.orbit.stage");
+        if ((Rwidget_get_visibility(stage) == R_VISIBLE) != any) Rwidget_set_visibility(stage, any ? R_VISIBLE : R_COLLAPSED);
+        const bool running = text == "RUNNING" || text == "DEMO · ACTIVE";
+        const int role = running ? R_COLOR_ACCENT : text == "COMPLETE" ? R_COLOR_SUCCESS : (text == "ERROR" || text == "STOPPED" || text == "KNOWLEDGE ERROR") ? R_COLOR_DANGER : -1;
+        if (role != orbit_clock_role_) {
+            orbit_clock_role_ = role;
+            if (role < 0) Rwidget_clear_color(timing, R_COLOR_TEXT);
+            else colour_label(timing, role);
+            Rwidget_invalidate(id("run.orbit"));
+        }
     }
     // Cargo chips sit on the composer as small raised tiles: the control fill and the quiet border.
     if (cargo_theme_ != theme_index_) {

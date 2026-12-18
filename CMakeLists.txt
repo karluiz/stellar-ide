@@ -137,6 +137,7 @@ add_library(stellar_ide_ui
     src/ui/app_origin.cpp
     src/ui/agent_card.cpp
     src/ui/moments.cpp
+    src/ui/run_orbit.cpp
     src/ui/captain_mark.cpp
     src/ui/crew_orbit.cpp
     src/ui/watchdog.cpp

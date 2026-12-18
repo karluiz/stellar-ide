@@ -1824,6 +1824,12 @@ private:
         bool on = false, drawn = false, moving = false, hold = false;
     } ship_;
     void setup_endurance_icon();
+    // The chat's capsule in the header, with the light that circles it while the run works (run_orbit.cpp).
+    std::string orbit_state_;
+    int orbit_clock_role_ = -2;
+    std::chrono::steady_clock::time_point orbit_since_{};
+    void setup_run_orbit();
+    void paint_run_orbit(Rid widget, RPainter* painter, float width, float height);
     void paint_endurance_icon(RPainter* painter, float width);
     // The mark in the header: still, and every half minute a flyby (nav_icons.cpp).
     Rid mark_layers_[3] = {R_INVALID_ID, R_INVALID_ID, R_INVALID_ID};

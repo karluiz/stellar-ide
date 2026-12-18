@@ -56,9 +56,16 @@
             <!-- Inside an isolated task's worktree: says so and names the task (App::refresh_mission_chrome). -->
             <Label Name="mission.state" Text="Isolated task" Class="section" TextSize="12" Slot.Padding="12,0,0,0" Slot.VAlign="Center" Visibility="Collapsed"/>
             <Label Name="mission.name" Text="" TextSize="14" Slot.Padding="8,0,0,0" Slot.VAlign="Center" Visibility="Collapsed"/>
-            <Label Name="run.title" Text="New chat" TextSize="14" Class="muted" Slot.Padding="12,0,0,0" Slot.VAlign="Center"/>
-            <Label Name="run.state" Text="READY" Class="section" TextSize="12" Slot.VAlign="Center" Slot.Padding="12,0,0,0"/>
-            <Label Name="run.timing" Text="00:00" Font="monospace" TextSize="12" Class="muted" Slot.VAlign="Center" Slot.Padding="8,0,0,0" Visibility="Collapsed"/>
+            <!-- The chat's capsule (Orbit, src/ui/run_orbit.cpp): its name and clock, tinted by the run's state;
+                 a light circles it while the run works. -->
+            <Overlay Name="run.orbit.stage" Height="30" Slot.VAlign="Center" Slot.Padding="12,0,0,0">
+                <Custom Name="run.orbit" HitTestable="false" AccessibleHidden="true"/>
+                <HBox Spacing="9" Slot.VAlign="Center" Slot.Padding="14,0,14,0">
+                    <Label Name="run.title" Text="New chat" TextSize="13" Slot.VAlign="Center"/>
+                    <Label Name="run.state" Text="READY" TextSize="12" Slot.VAlign="Center"/>
+                    <Label Name="run.timing" Text="00:00" Font="monospace" TextSize="12" Slot.VAlign="Center" Visibility="Collapsed"/>
+                </HBox>
+            </Overlay>
             <Button Name="mission.header.review" Text="Review task" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="mission.review.active" Slot.HAlign="Right" Visibility="Collapsed" Tooltip="Open this task's diff in Worktrees"/>
             <Button Name="mission.header.return" Text="Return to workspace" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="mission.return" Slot.HAlign="Right" Visibility="Collapsed" Tooltip="Leave this task's worktree"/>
             <Button Name="run.retry" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="run.retry" Slot.HAlign="Right" Visibility="Collapsed" Appear="Fade" Tooltip="Send the last prompt again" AccessibleName="Retry"><HBox Spacing="8" HitTestable="false" Slot.VAlign="Center"><Image Source="icons/retry.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Retry" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
