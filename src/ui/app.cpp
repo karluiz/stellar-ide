@@ -830,6 +830,8 @@ bool App::create() {
         RLanguageDesc prompt{};
         prompt.name = "Stellar prompt";
         prompt.annotation = "[";
+        // (an id or a version in a sentence is words, not numbers to colour: "e8def15d-c21e-43ba-…")
+        prompt.flags = R_LANGUAGE_PLAIN_NUMBERS;
         Rlanguage_register(&prompt);
         // A language switches an editor to the fixed-width font; prompts stay in the interface font.
         const auto font = Rfont_is_valid(Rtheme_get_font()) ? Rtheme_get_font() : Rfont_get_default();
