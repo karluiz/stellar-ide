@@ -26,4 +26,6 @@
     <Style Widget="Label" Class="muted" Text="#C2C2C2"/>
     <!-- The proposal card is tinted glass, which lifts its ground toward the accent: the title takes a lighter tint of the accent to keep 4.5:1 on it. -->
     <Style Widget="Label" Class="proposal-title" Text="#D6E8FF"/>
+    <!-- Menus are frosted glass like the cards, so they take the world behind them as every glass surface does (a solid popup from the base theme stood apart, in another hue). -->
+    <Style Widget="Menu" Material="FrostedGlass" Popup="#161616"/>
 </Theme>
