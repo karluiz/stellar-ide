@@ -646,10 +646,12 @@ void App::add_local_cards(Rid turn, size_t index, bool latest) {
         card.port = port;
         card.address = address;
         card.card = Rwidget_add_child(turn, Rwidget_create(R_WIDGET_BORDER));
-        Rwidget_set_class(card.card, "activity");
+        // A card as the proof strip under it is one: its own ground and outline, in every theme (a
+        // class alone painted neither, and the card dissolved into the chat).
+        Rwidget_set_color_role(card.card, R_COLOR_PANEL, R_COLOR_CONTROL, 0.45f);
+        Rborder_set_outline_role(card.card, 1, R_COLOR_BORDER, 1.0f);
+        Rborder_set_corner_radius(card.card, 12, 12, 12, 12);
         Rborder_set_padding(card.card, 8.0f, 8.0f, 10.0f, 8.0f);
-        Rwidget_set_metric(card.card, R_METRIC_CORNER_RADIUS, 14.0f);
-        Rwidget_set_metric(card.card, R_METRIC_BORDER_WIDTH, 1.0f);
         const auto row = box(card.card, false, 14.0f);
         const auto frame = Rwidget_add_child(row, Rwidget_create(R_WIDGET_OVERLAY));
         Rwidget_set_size(frame, kCardWide * 0.5f, kCardTall * 0.5f);
