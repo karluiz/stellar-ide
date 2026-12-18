@@ -200,15 +200,24 @@ void App::refresh_taken_pieces() {
         Rwidget_set_class(from, "muted");
         Rlabel_set_text_size(from, 12);
         Rslot_set_valign(from, R_VALIGN_CENTER);
-        const auto clear = Rwidget_add_child(row, controls::button("", controls::Button::Inline));
+        // (the X beside its button in an overlay, as the quote chip's: a button draws no image inside it)
+        const auto holder = Rwidget_add_child(row, Rwidget_create(R_WIDGET_OVERLAY));
+        Rwidget_set_size(holder, 20.0f, 20.0f);
+        Rslot_set_valign(holder, R_VALIGN_CENTER);
+        const auto clear = Rwidget_add_child(holder, Rwidget_create(R_WIDGET_BUTTON));
+        Rbutton_set_style(clear, R_BUTTON_FLAT);
         Rwidget_set_size(clear, 20.0f, 20.0f);
+        Rwidget_set_metric(clear, R_METRIC_CORNER_RADIUS, 6.0f);
         Rwidget_set_tooltip(clear, "Leave it out");
         Rwidget_set_accessible_name(clear, "Remove this piece");
-        Rslot_set_valign(clear, R_VALIGN_CENTER);
-        const auto x = Rwidget_add_child(clear, Rwidget_create(R_WIDGET_IMAGE));
+        const auto x = Rwidget_add_child(holder, Rwidget_create(R_WIDGET_IMAGE));
         Rwidget_set_size(x, 10.0f, 10.0f);
         Rimage_set_tint_text(x, R_TRUE);
+        Rwidget_set_opacity(x, 0.7f);
         Rwidget_set_hit_testable(x, R_FALSE);
+        Rwidget_set_accessible_hidden(x, R_TRUE);
+        Rslot_set_halign(x, R_HALIGN_CENTER);
+        Rslot_set_valign(x, R_VALIGN_CENTER);
         Rimage_set_texture(x, icon_texture("close"));
         taken_piece_buttons_[clear] = i;
         Rbutton_set_clicked_callback(clear, [](Rid button, void* user) {
