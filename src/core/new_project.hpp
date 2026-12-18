@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <utility>
@@ -74,6 +75,7 @@ struct ProjectPlan {
     std::string kind = "build";  // "build", "ready", "find", "order" or "watch"
     bool game = false;           // a build that is a game, made in Nebula (studio.hpp)
     StudioBible bible;
+    std::optional<StudioChoices> chosen;   // what the person chose in Nebula's steps: seeds tuning.json and the style lock
     // What it leaves: "page" (its command shows one), "part" (a program with none), "file" (`show`),
     // "moves" (in `folder`, which the person already has) or "looks" (a mission, at `when`).
     std::string ends = "page";
@@ -105,6 +107,7 @@ struct ProjectAsk {
     std::vector<ProjectNeighbour> neighbours;
     std::vector<ProjectMaterial> materials;      // their files are in the folder the run works in
     std::vector<std::string> taken;              // names of folders that exist there
+    const StudioChoices* studio = nullptr;       // a game's steps, when the person went through them
 };
 // Where the plan is kept in the folder: out of the way when the folder was the person's already.
 std::string project_plan_file(const ProjectPlan& plan);

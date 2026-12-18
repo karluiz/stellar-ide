@@ -300,6 +300,7 @@ std::string project_prompt(const ProjectAsk& ask) {
     if (ask.draft) out << "\nTHE DRAFT SO FAR\n" << plan_json(project_settled(*ask.draft)).dump(1) << "\n";
     out << "\nTHE SENTENCE\n" << ask.idea << "\n";
     if (!ask.kind.empty() && !ask.draft) out << "(it began from an idea of the kind " << ask.kind << "; the words decide)\n";
+    if (ask.studio) out << studio_choices_prompt(*ask.studio);
     if (!ask.change.empty()) out << "\nCHANGE THIS IN THE DRAFT, AND KEEP THE REST\n" << ask.change << "\nWhat the draft already settles is not asked again.\n";
     return out.str();
 }
@@ -472,6 +473,11 @@ void project_make(const fs::path& root, const std::string& idea, const ProjectPl
         if (plan.game) {
             fs::create_directories(root / "notes");
             write_file(root / "notes" / "studio-bible.md", studio_bible_text(idea, plan.headline, plan.stack, plan.bible));
+            // What the person chose in Nebula's steps: the feel dial's first numbers and the first style lock.
+            if (plan.chosen) {
+                write_file(root / "tuning.json", studio_tuning_json(*plan.chosen));
+                write_file(root / "style-lock.json", studio_style_lock_json(*plan.chosen));
+            }
             if (!plan.bible.verb.empty()) keep("decision", "The player's verb: " + plan.bible.verb, "The core loop is built around it (Studio Bible)");
             if (!plan.bible.feeling.empty()) keep("decision", "The game should feel " + plan.bible.feeling, "Every mechanic and effect serves this feeling (MDA)");
         }

@@ -518,4 +518,110 @@ std::vector<BalanceSim> read_balance_sims(const fs::path& root) {
     return out;
 }
 
+// ---- A new game, step by step -------------------------------------------------------------------
+
+const std::vector<StudioGenre>& studio_genres() {
+    static const std::vector<StudioGenre> genres = {
+        {"Platformer", "Jump, land, again", "A body that jumps, gaps that ask for it, a goal across them. The genre where game feel shows most.", 0, 4, 5, 3, 4, "Feel engineer", "Phaser 3, in the browser"},
+        {"Puzzle", "One rule, every way to turn it", "One rule the player learns, then every way to turn it. The craft is in the order of the puzzles.", 4, 4, 2, 2, 5, "Level designer", "Phaser 3, in the browser"},
+        {"Shooter", "Dodge, aim, survive", "Things to dodge and things to hit, in waves that grow. Readability and feedback carry it.", 3, 3, 5, 4, 3, "Feel engineer", "Phaser 3, in the browser"},
+        {"Runner", "Never stop moving", "The world moves; the player answers it. One or two verbs, rising speed, a score to beat.", 1, 5, 4, 3, 2, "Systems & economy", "Phaser 3, in the browser"},
+        {"Cozy", "Calm loops, small joys", "Nothing to lose, much to grow: small tasks that add up, and rewards you can see.", 2, 3, 2, 4, 2, "Game designer", "Phaser 3, in the browser"},
+        {"Roguelike", "A new map every run", "Runs that end, and something that stays between them. Rooms made by rules, choices that matter.", 3, 2, 3, 3, 4, "Systems & economy", "Phaser 3, in the browser"},
+        {"Rhythm", "Play on the beat", "Inputs on the music's beat, judged to the frame. Sound and timing are the whole game.", 1, 3, 5, 2, 3, "Sound designer", "Phaser 3, in the browser"},
+        {"Your own", "Say it; the Captain shapes it", "No genre to start from: the sentence decides, and the Captain says what it borrows from where.", 0, 3, 3, 3, 3, "Game designer", "Chosen from your sentence"},
+    };
+    return genres;
+}
+
+const std::vector<StudioVerb>& studio_verbs() {
+    static const std::vector<StudioVerb> verbs = {
+        {"Jump", "Up, over, across"}, {"Dash", "A burst, then a breath"}, {"Grab", "Hold, swing, let go"},
+        {"Shoot", "Aim at what moves"}, {"Swap", "Trade places with the world"},
+    };
+    return verbs;
+}
+
+const std::vector<StudioPalette>& studio_palettes() {
+    static const std::vector<StudioPalette> palettes = {
+        {"Night", {"#0C1626", "#2B5D66", "#7FD1A2", "#E8C36A", "#EDF2F6"}, {"night", "deep", "mint", "glow", "light"}},
+        {"Dusk", {"#1A1226", "#5B3A6E", "#E58A8A", "#F2C38B", "#F6EFE9"}, {"dusk", "plum", "rose", "peach", "light"}},
+        {"Forest", {"#10180F", "#2E4A2A", "#7FA65A", "#D9C27A", "#EEF0E2"}, {"shade", "moss", "leaf", "straw", "light"}},
+        {"Ink", {"#111111", "#3A3A3A", "#8A8A8A", "#D94F3D", "#F4F1EA"}, {"ink", "graphite", "grey", "red", "paper"}},
+    };
+    return palettes;
+}
+
+const char* const kStudioSessions[4] = {"1 min", "5 min", "15 min", "An hour"};
+const char* const kStudioLooks[4] = {"Pixel", "Vector", "Hand-drawn", "Low-poly"};
+
+std::string studio_feeling_words(float feeling) {
+    return feeling < 0.2f ? "Calm" : feeling < 0.45f ? "Calm, a little tense" : feeling < 0.7f ? "Tense, with rests" : "Tense";
+}
+
+std::string studio_difficulty_words(float difficulty) {
+    return difficulty < 0.25f ? "Gentle" : difficulty < 0.5f ? "Forgiving" : difficulty < 0.75f ? "Fair, but firm" : "Demanding";
+}
+
+std::string studio_verb_words(const StudioChoices& choices) {
+    if (!choices.own_verb.empty()) return choices.own_verb;
+    const auto& verbs = studio_verbs();
+    return verbs[static_cast<size_t>(std::clamp(choices.verb, 0, static_cast<int>(verbs.size()) - 1))].name;
+}
+
+std::vector<TuningValue> studio_feel_values(const StudioChoices& choices) {
+    const double f = std::clamp(choices.feeling, 0.0f, 1.0f), d = std::clamp(choices.difficulty, 0.0f, 1.0f);
+    const auto step = [](double value, double by) { return std::round(value / by) * by; };
+    // Calm floats, tense snaps; gentle forgives, demanding does not.
+    return {
+        {"jump_velocity", step(460 + 140 * f, 10), 200, 900, 10, "How high a jump goes"},
+        {"gravity_fall", step(1.15 + 0.6 * f, 0.05), 0.5, 3, 0.05, "How much heavier the fall is than the rise"},
+        {"coyote_ms", step(140 - 120 * d, 10), 0, 200, 10, "A jump still counts this long after the ledge"},
+        {"jump_buffer_ms", step(150 - 100 * d, 10), 0, 200, 10, "A press this long before landing still jumps"},
+        {"screen_shake", step(0.05 + 0.35 * f, 0.05), 0, 1, 0.05, "How much the screen shakes on impact"},
+        {"enemy_speed", step(0.7 + 0.7 * d, 0.05), 0.3, 2, 0.05, "How fast what hurts moves, against the player"},
+    };
+}
+
+std::string studio_choices_prompt(const StudioChoices& choices) {
+    const auto& genres = studio_genres();
+    const auto& genre = genres[static_cast<size_t>(std::clamp(choices.genre, 0, static_cast<int>(genres.size()) - 1))];
+    const auto& palette = studio_palettes()[static_cast<size_t>(std::clamp(choices.palette, 0, static_cast<int>(studio_palettes().size()) - 1))];
+    std::ostringstream out;
+    out << "\nWHAT THE PERSON CHOSE, STEP BY STEP (Nebula; it is a game: \"game\": true)\n"
+        << "- Genre: " << genre.name << (std::string(genre.name) == "Your own" ? " (the sentence decides)" : "") << "\n"
+        << "- Core verb: " << studio_verb_words(choices) << " (the bible's verb, in the person's language)\n"
+        << "- Feeling: " << studio_feeling_words(choices.feeling) << "; difficulty: " << studio_difficulty_words(choices.difficulty) << "\n"
+        << "- Session: " << kStudioSessions[std::clamp(choices.session, 0, 3)] << "\n"
+        << "- Look: " << kStudioLooks[std::clamp(choices.look, 0, 3)] << ", palette " << palette.name << "\n"
+        << "- Crew besides game-designer, feel-engineer and playtester: ";
+    if (choices.crew.empty()) out << "none added";
+    for (size_t i = 0; i < choices.crew.size(); ++i) out << (i ? ", " : "") << choices.crew[i];
+    out << "\nThese are settled: fill the bible from them, give exactly that crew in agents, and ask no question they answer. tuning.json and style-lock.json are already in the folder from these choices; the tasks use them.\n";
+    return out.str();
+}
+
+std::string studio_tuning_json(const StudioChoices& choices) {
+    nlohmann::ordered_json out = nlohmann::ordered_json::object();
+    for (const auto& value : studio_feel_values(choices)) {
+        const bool whole = value.step >= 1;
+        out[value.name] = {{"value", whole ? nlohmann::ordered_json(static_cast<long long>(std::llround(value.value))) : nlohmann::ordered_json(std::round(value.value * 100) / 100)},
+                           {"min", value.min}, {"max", value.max}, {"step", value.step}, {"note", value.note}};
+    }
+    return out.dump(2) + "\n";
+}
+
+std::string studio_style_lock_json(const StudioChoices& choices) {
+    const auto& palette = studio_palettes()[static_cast<size_t>(std::clamp(choices.palette, 0, static_cast<int>(studio_palettes().size()) - 1))];
+    nlohmann::ordered_json out;
+    out["palette"] = nlohmann::ordered_json::array();
+    for (int i = 0; i < 5; ++i) out["palette"].push_back({{"name", palette.names[i]}, {"hex", palette.hex[i]}});
+    const int look = std::clamp(choices.look, 0, 3);
+    if (look == 0) out["grid"] = 16, out["scale"] = 3;
+    out["look"] = kStudioLooks[look];
+    out["light"] = "from the top left";
+    out["outline"] = look == 0 ? "1 px, the darkest colour" : look == 1 ? "none: shapes meet by colour" : "a soft dark line";
+    return out.dump(2) + "\n";
+}
+
 } // namespace stellar

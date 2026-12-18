@@ -112,7 +112,8 @@ void App::begin_clone() {
 }
 
 bool App::project_view() const {
-    return captain_view_ == CaptainView::Begin || captain_view_ == CaptainView::Drawing || captain_view_ == CaptainView::Plan || captain_view_ == CaptainView::Clone;
+    return captain_view_ == CaptainView::Begin || captain_view_ == CaptainView::Drawing || captain_view_ == CaptainView::Plan || captain_view_ == CaptainView::Clone ||
+           captain_view_ == CaptainView::Game;
 }
 
 void App::project_go(CaptainView view) {
@@ -143,13 +144,16 @@ std::string App::project_placeholder() const {
     case CaptainView::Begin: return "What is this space for?";
     case CaptainView::Plan: return "Change anything, in your own words";
     case CaptainView::Clone: return "owner/name, or a Git address";
+    case CaptainView::Game: return "The game, in a sentence";
     default: return "";
     }
 }
 
 // Enter in the field.
 void App::project_commit(const std::string& text) {
-    if (captain_view_ == CaptainView::Begin) draw_project({});
+    if (captain_view_ == CaptainView::Begin && nebula_chosen()) begin_game_steps();   // a game goes through its steps first
+    else if (captain_view_ == CaptainView::Begin) draw_project({});
+    else if (captain_view_ == CaptainView::Game) game_step_to(new_project_.game_step + 1);
     else if (captain_view_ == CaptainView::Plan && !trimmed(text).empty()) draw_project(trimmed(text));
     else if (captain_view_ == CaptainView::Clone) clone_project();
 }
@@ -158,6 +162,7 @@ void App::project_commit(const std::string& text) {
 
 void App::render_project_begin(Rid body) {
     auto& made = new_project_;
+    begin_stepper_ = render_game_stepper(body, 0);   // (a game's: shown on the game page)
     const auto head = box(body, true, 6.0f);
     begin_eyebrow_ = label(head, "NEBULA · STELLAR CREATIVE", "section", 12.0f);
     Rwidget_set_color_role(begin_eyebrow_, R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
@@ -253,7 +258,7 @@ void App::render_project_begin(Rid body) {
 
 void App::draw_project(const std::string& change) {
     auto& made = new_project_;
-    if (captain_view_ == CaptainView::Begin) made.idea = trimmed(Rtext_input_get_text(id("captain.ask")));
+    if (captain_view_ == CaptainView::Begin || captain_view_ == CaptainView::Game) made.idea = trimmed(Rtext_input_get_text(id("captain.ask")));
     made.error.clear();
     if (made.idea.empty()) {
         made.error = "Say what it is first: a few words are enough.";
@@ -290,6 +295,7 @@ void App::start_project_draft() {
     ask.draft = made.drafted ? &made.draft : nullptr;
     ask.like = made.like;
     ask.kind = made.kind;
+    if (made.stepped && made.kind == "game") ask.studio = &made.studio;   // (the steps of a game, not of a space chosen after)
     ask.neighbours = made.neighbours;
     ask.materials = project_materials();
     for (auto& one : ask.materials) for (auto& file : one.files) {
@@ -369,6 +375,7 @@ void App::render_project_plan(Rid body) {
     auto& made = new_project_;
     const auto plan = project_settled(made.draft);
     made.shown = plan;
+    if (plan.game && made.stepped) render_game_stepper(body, 5);
     const auto columns = box(body, false, 24.0f);
     const auto left = box(columns, true, 18.0f);
     Rslot_set_fill(left, 1.0f);
@@ -520,7 +527,7 @@ void App::render_project_plan(Rid body) {
         paint_project_scene(widget, painter, width, height, scene, view, app.new_project_.scene);
     }, this);
     made.sky = sky;
-    Rslot_set_padding(label(right, "Tasks, one after the other", "section", 12.0f), 0, 4, 0, 0);
+    Rslot_set_padding(label(right, plan.game ? "Milestones, one after the other" : "Tasks, one after the other", "section", 12.0f), 0, 4, 0, 0);
     for (size_t i = 0; i < plan.tasks.size(); ++i) {
         const auto frame = Rwidget_add_child(right, Rwidget_create(R_WIDGET_BORDER));
         Rborder_set_padding(frame, 12, 9, 12, 9);
@@ -574,7 +581,13 @@ void App::render_project_edges() {
     Rwidget_clear_children(act);
     if (!project_view()) return;
     auto& made = new_project_;
-    if (captain_view_ == CaptainView::Begin) Rwidget_add_child(act, captain_button("Draw the plan", controls::Button::Primary, [this] { draw_project({}); }));
+    if (captain_view_ == CaptainView::Begin && nebula_chosen()) Rwidget_add_child(act, captain_button("Continue", controls::Button::Primary, [this] { begin_game_steps(); }));
+    else if (captain_view_ == CaptainView::Begin) Rwidget_add_child(act, captain_button("Draw the plan", controls::Button::Primary, [this] { draw_project({}); }));
+    else if (captain_view_ == CaptainView::Game) {
+        const int step = made.game_step;
+        Rwidget_add_child(act, captain_button("Back", controls::Button::Flat, [this, step] { game_step_to(step - 1); }));
+        Rwidget_add_child(act, captain_button(step >= 4 ? "Draw the plan" : "Continue", controls::Button::Primary, [this, step] { game_step_to(step + 1); }));
+    }
     else if (captain_view_ == CaptainView::Drawing) Rwidget_add_child(act, captain_button("Stop", controls::Button::Danger, [this] { stop_project_draft(); }));
     else if (captain_view_ == CaptainView::Plan) Rwidget_add_child(act, captain_button("Start over", controls::Button::Flat, [this] {
         new_project_.drafted = false;
@@ -594,8 +607,13 @@ void App::render_project_foot(Rid foot) {
         label(pair, does, "muted", 12.0f);
     };
     const auto space = [&] { Rslot_set_fill(Rwidget_add_child(foot, Rwidget_create(R_WIDGET_SPACER)), 1.0f); };
-    if (captain_view_ == CaptainView::Begin) {
-        key("Enter", "draw the plan");
+    if (captain_view_ == CaptainView::Game) {
+        key("↑↓", "choose");
+        key("Enter", made.game_step >= 4 ? "draw the plan" : "continue");
+        space();
+        label(foot, "Nothing is made until you create it", "muted", 12.0f);
+    } else if (captain_view_ == CaptainView::Begin) {
+        key("Enter", nebula_chosen() ? "continue" : "draw the plan");
         key("←→", "more ideas, while the field is empty");
         space();
         label(foot, "Makes nothing until you approve", "muted", 12.0f);
@@ -675,7 +693,8 @@ void App::make_project() {
     if (session_.tabs().size() >= SessionStore::max_tabs) return say("Close a workspace tab first: there is no room for another.");
     if (compare_.busy() || endurance_.busy()) return say("A comparison or a mission is under way here. Let it land first.");
     made.draft.name = name;
-    const auto plan = project_settled(made.draft);
+    auto plan = project_settled(made.draft);
+    if (plan.game && made.stepped && made.kind == "game") plan.chosen = made.studio;
     const bool here = plan.ends == "moves";
     if (here && made.folder_there.empty()) return say("Choose the folder to put in order first.");
     const auto root = SessionStore::normalize(here ? made.folder_there : made.parent / name);
@@ -724,6 +743,9 @@ void App::make_project() {
     made.kind.clear();
     made.written.clear();
     made.picked = -1;
+    made.studio = {};
+    made.stepped = false;
+    made.game_step = 1;
     made.folder_there.clear();
     made.placed = false;
     made.parent.clear();

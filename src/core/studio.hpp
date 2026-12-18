@@ -143,4 +143,43 @@ struct BalanceSim {
 // Newest first, at most 12.
 std::vector<BalanceSim> read_balance_sims(const std::filesystem::path& root);
 
+// ---- A new game, step by step -------------------------------------------------------------------
+// The Captain's door for a game: after the idea, a genre, a core verb, the crew and the feel. What is
+// chosen goes to the Captain with the sentence, and seeds the game's first tuning.json and style lock.
+struct StudioGenre {
+    const char* name;
+    const char* detail;        // a line on its card
+    const char* about;         // what makes it work, for the side panel
+    int verb;                  // its starter verb, in studio_verbs()
+    int easy, feel, art, levels;   // 1..5: how easy to make, how much feel to tune, art and levels to make
+    const char* lead;          // the crew member who leads it
+    const char* engine;
+};
+struct StudioVerb { const char* name; const char* detail; };
+struct StudioPalette { const char* name; const char* hex[5]; const char* names[5]; };
+const std::vector<StudioGenre>& studio_genres();
+const std::vector<StudioVerb>& studio_verbs();
+const std::vector<StudioPalette>& studio_palettes();
+extern const char* const kStudioSessions[4];   // "1 min", "5 min", "15 min", "An hour"
+extern const char* const kStudioLooks[4];      // "Pixel", "Vector", "Hand-drawn", "Low-poly"
+
+struct StudioChoices {
+    int genre = 0, verb = 0;
+    std::string own_verb;                  // a verb in the person's words, over the chosen one
+    std::vector<std::string> crew;         // added to the three who always come, at most two
+    float feeling = 0.4f, difficulty = 0.45f;   // 0 calm / gentle .. 1 tense / demanding
+    int session = 1, look = 1, palette = 0;
+};
+// "Calm", "Calm, a little tense", "Tense"; "Gentle" … "Demanding".
+std::string studio_feeling_words(float feeling);
+std::string studio_difficulty_words(float difficulty);
+std::string studio_verb_words(const StudioChoices& choices);
+// The first numbers of the feel dial, from the feeling and the difficulty.
+std::vector<TuningValue> studio_feel_values(const StudioChoices& choices);
+// What the Captain is told the person chose.
+std::string studio_choices_prompt(const StudioChoices& choices);
+// The files a new game begins with: tuning.json from the feel, style-lock.json from the look and palette.
+std::string studio_tuning_json(const StudioChoices& choices);
+std::string studio_style_lock_json(const StudioChoices& choices);
+
 } // namespace stellar

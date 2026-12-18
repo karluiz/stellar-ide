@@ -1553,7 +1553,7 @@ private:
     float universe_time_ = 1.0f, universe_card_height_ = 200.0f;
     // The Captain (app_captain.cpp): the briefing, search, answers, orders and the log, in one panel.
     // Begin, Drawing, Plan and Clone belong to a new project (app_project.cpp).
-    enum class CaptainView { Brief, Find, Answer, Log, Begin, Drawing, Plan, Clone };
+    enum class CaptainView { Brief, Find, Answer, Log, Begin, Drawing, Plan, Clone, Game };
     struct CaptainTurn {
         std::string question;
         std::string text;                      // what the model wrote so far
@@ -1593,7 +1593,22 @@ private:
         std::string kind, written;                    // its kind, and the sentence it wrote
         std::filesystem::path folder_there;           // the folder to put in order
         bool placed = false;                          // the person chose where it goes
+        // Nebula's steps for a game, between the idea and the plan (app_game_steps.cpp).
+        StudioChoices studio;
+        bool stepped = false;                         // the person went through them: the Captain is told
+        int game_step = 1;                            // 1 genre, 2 verb, 3 crew, 4 feel
     } new_project_;
+    void begin_game_steps();
+    void game_step_to(int step);
+    void render_game_steps(Rid body);
+    Rid render_game_stepper(Rid parent, int step);
+    void render_game_genre(Rid body);
+    void render_game_verb(Rid body);
+    void render_game_crew(Rid body);
+    void render_game_feel(Rid body);
+    Rid game_preview_ = R_INVALID_ID, game_curve_ = R_INVALID_ID, game_numbers_ = R_INVALID_ID;
+    std::array<Rid, 2> game_feel_words_{R_INVALID_ID, R_INVALID_ID};   // the feeling's and the difficulty's words
+    std::function<void()> game_feel_refresh_;
     ProjectStore project_store_;                      // of the workspace on screen
     Rid project_web_ = R_INVALID_ID, project_button_ = R_INVALID_ID;
     std::string project_web_address_, project_signature_, project_doing_rest_;
@@ -1732,6 +1747,7 @@ private:
     struct CaptainRow { Rid row = R_INVALID_ID; std::function<void()> run; bool line = true; };   // line: a list row, not a button
     // Spaces that are no programs (app_space.cpp): the ideas, and what such a space ends in.
     // The Captain's door, which becomes Nebula's for a game (app_space.cpp).
+    Rid begin_stepper_ = R_INVALID_ID;
     Rid begin_eyebrow_ = R_INVALID_ID, begin_title_ = R_INVALID_ID, begin_detail_ = R_INVALID_ID, begin_crew_ = R_INVALID_ID;
     bool nebula_chosen() const;
     void show_nebula_head();

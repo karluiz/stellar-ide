@@ -568,7 +568,7 @@ void App::render_captain() {
     const auto content = Rwindow_get_content(window_);
     float x, y, width = 0.0f, height = 0.0f;
     Rwidget_get_rect(content, &x, &y, &width, &height);
-    Rwidget_set_size(id("captain.panel"), std::min(captain_view_ == CaptainView::Plan ? 1120.0f : wide ? 1040.0f : 880.0f, std::max(560.0f, width - 40.0f)), -1.0f);
+    Rwidget_set_size(id("captain.panel"), std::min(captain_view_ == CaptainView::Plan || captain_view_ == CaptainView::Game ? 1120.0f : wide ? 1040.0f : 880.0f, std::max(560.0f, width - 40.0f)), -1.0f);
     switch (captain_view_) {
     case CaptainView::Brief: render_captain_brief(body); break;
     case CaptainView::Find: render_captain_find(body); break;
@@ -578,6 +578,7 @@ void App::render_captain() {
     case CaptainView::Drawing: render_project_drawing(body); break;
     case CaptainView::Plan: render_project_plan(body); break;
     case CaptainView::Clone: render_project_clone(body); break;
+    case CaptainView::Game: render_game_steps(body); break;
     }
     render_project_edges();
     Rtext_input_set_read_only(id("captain.ask"), captain_view_ == CaptainView::Drawing || (captain_view_ == CaptainView::Clone && new_project_.clone.running()));

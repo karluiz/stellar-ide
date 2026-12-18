@@ -315,6 +315,9 @@ bool App::nebula_chosen() const {
 void App::show_nebula_head() {
     const bool game = nebula_chosen();
     if (Rwidget_is_valid(begin_eyebrow_)) show(begin_eyebrow_, game);
+    if (Rwidget_is_valid(begin_stepper_)) show(begin_stepper_, game);
+    // (the door's button and keys say what Enter does: continue to a game's steps, or draw the plan)
+    if (captain_view_ == CaptainView::Begin && captain_open()) render_project_edges(), render_captain_foot();
     if (Rwidget_is_valid(begin_crew_)) show(begin_crew_, game);
     if (Rwidget_is_valid(begin_title_)) set_label(begin_title_, game ? "Say the game in a sentence." : "Say it in a sentence.");
     if (Rwidget_is_valid(begin_detail_)) set_label(begin_detail_, game

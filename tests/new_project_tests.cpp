@@ -269,6 +269,26 @@ void studio_tests(const fs::path& root) {
     const auto sims = read_balance_sims(game);
     expect(sims.size() == 1 && sims[0].series[0].points.size() == 2 && sims[0].min_y == 0 && sims[0].max_x == 10 && sims[0].marks[0].from == 3, "the balance sims were misread");
     expect(find_studio_command("lock") && find_studio_command("trailer") && studio_role("trailer-editor"), "/lock, /trailer or the trailer editor is missing");
+
+    // Nebula's steps: the choices are told to the Captain and seed tuning.json and the style lock.
+    StudioChoices calm, tense;
+    calm.feeling = 0.0f, calm.difficulty = 0.0f;
+    tense.feeling = 1.0f, tense.difficulty = 1.0f, tense.look = 0, tense.palette = 3, tense.crew = {"level-designer"}, tense.own_verb = "rewind time";
+    const auto soft = studio_feel_values(calm), hard = studio_feel_values(tense);
+    expect(soft[1].value < hard[1].value && soft[2].value > hard[2].value, "a tense, demanding feel did not fall heavier or forgive less");
+    const auto told = studio_choices_prompt(tense);
+    expect(told.find("rewind time") != std::string::npos && told.find("level-designer") != std::string::npos && told.find("Tense") != std::string::npos && told.find("Ink") != std::string::npos,
+           "the Captain was not told what was chosen");
+    ProjectAsk asked{"A game", "", nullptr, "", "game", {}, {}, {}};
+    asked.studio = &tense;
+    expect(project_prompt(asked).find("WHAT THE PERSON CHOSE") != std::string::npos, "the steps did not reach the prompt");
+    const auto made = game.parent_path() / "chosen";
+    auto chosen = settled;
+    chosen.chosen = tense;
+    project_make(made, "A game", chosen, {}, {});
+    const auto lock_made = read_style_lock(made);
+    const auto dial = read_tuning(made / "tuning.json");
+    expect(lock_made.known && lock_made.grid == 16 && lock_made.palette.size() == 5 && dial.size() == soft.size() && dial[0].name == "jump_velocity", "the chosen feel and look were not written");
 }
 
 } // namespace
