@@ -1772,6 +1772,11 @@ private:
     // Spaces that are no programs (app_space.cpp): the ideas, and what such a space ends in.
     // The Captain's door, which becomes Nebula's for a game (app_space.cpp).
     Rid begin_stepper_ = R_INVALID_ID;
+    // "What I understand": the game read from the sentence while it is typed (app_game_steps.cpp).
+    Rid begin_understood_ = R_INVALID_ID;
+    std::string understood_shown_;
+    std::set<std::string> understood_keys_;
+    void show_understanding(const std::string& words);
     Rid begin_eyebrow_ = R_INVALID_ID, begin_title_ = R_INVALID_ID, begin_detail_ = R_INVALID_ID, begin_crew_ = R_INVALID_ID;
     bool nebula_chosen() const;
     void show_nebula_head();

@@ -1,5 +1,8 @@
 #include "new_project.hpp"
 #include "spaces.hpp"
+#include "nebula_taxonomy.hpp"
+#include <nlohmann/json.hpp>
+#include <set>
 
 #include <algorithm>
 #include <cmath>
@@ -307,6 +310,35 @@ void studio_tests(const fs::path& root) {
     StudioChoices story;
     story.genre = waifu.genre;
     expect(studio_feel_values(story).front().name == "text_speed" && read_tuning_text(studio_tuning_json(story)).find("jump") == std::string::npos, "a story's feel still tunes a jump");
+
+    // Understanding: every dimension, the rules, and the taxonomy pointing only at what exists.
+    {
+        const auto taxonomy = nlohmann::json::parse(stellar::kNebulaTaxonomy);
+        std::set<std::string> genre_ids, sub_ids;
+        for (const auto& genre : taxonomy["genres"]) {
+            genre_ids.insert(genre["id"].get<std::string>());
+            const int studio = genre["studio"].get<int>();
+            expect(studio >= 0 && studio < static_cast<int>(studio_genres().size()), "a genre of the taxonomy has no studio genre");
+            for (const auto& sub : genre["subgenres"]) expect(sub_ids.insert(sub["id"].get<std::string>()).second, "a subgenre id is used twice");
+        }
+        for (const auto& mechanic : taxonomy["mechanics"]) for (const auto& [id, weight] : mechanic["implies"].items())
+            expect(genre_ids.count(id) || sub_ids.count(id), ("a mechanic implies a genre that is not there: " + id).c_str());
+        for (const auto& rule : taxonomy["rules"]) {
+            const auto& then = rule["then"];
+            if (then.contains("genre")) expect(genre_ids.count(then["genre"].get<std::string>()) > 0, "a rule names a genre that is not there");
+            if (then.contains("subgenre")) expect(sub_ids.count(then["subgenre"].get<std::string>()) > 0, "a rule names a subgenre that is not there");
+        }
+    }
+    const auto dating = studio_understand("We want to create a waifu simulator game");
+    expect(dating.subgenre.id == "dating-sim" && dating.theme.id == "anime" && dating.tone.id == "romantic" && !dating.rules.empty() && dating.confidence > 0.7 &&
+           !dating.mechanics.empty() && dating.mechanics.front().id == "affection", ("a waifu simulator was understood as " + dating.summary()).c_str());
+    const auto haunted = studio_understand("quiero un juego de terror en primera persona en una casa embrujada");
+    expect(haunted.genre_pick.id == "horror" && haunted.theme.id == "horror-theme" && haunted.perspective.id == "first", ("Spanish horror was understood as " + haunted.summary()).c_str());
+    const auto rome = studio_understand("un juego de estrategia por turnos en el imperio romano para jugar con amigos online");
+    expect(rome.genre_pick.id == "strategy" && rome.players.id == "online-coop" && rome.scope != 3 && rome.theme.id == "historical", ("friends online were taken for an MMO: " + rome.summary()).c_str());
+    expect(studio_understand("Un MMO de fantasía con dragones y gremios").scope == 3 && studio_understand("a cozy farming game for my phone").subgenre.id == "farming-sim" &&
+           studio_understand("a cozy farming game for my phone").platform.id == "mobile", "an MMO or a farming game on phones was missed");
+    expect(studio_understand("a racing game").open.size() >= 3 && studio_understand("").genre == -1, "what is open was not said, or nothing was understood as something");
 
     // Scope: a large game brings departments, a production plan and the schema of its content.
     expect(studio_scope_crew(0, {}).size() == 3 && studio_departments(1).empty(), "a small game grew a studio");

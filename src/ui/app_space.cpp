@@ -317,6 +317,8 @@ void App::show_nebula_head() {
     const bool game = nebula_chosen();
     if (Rwidget_is_valid(begin_eyebrow_)) show(begin_eyebrow_, game);
     if (Rwidget_is_valid(begin_stepper_)) show(begin_stepper_, game);
+    // (read again: the door may have become a game's after the words were)
+    if (Rwidget_is_valid(begin_understood_) && Rwidget_is_valid(id("captain.ask"))) show_understanding(Rtext_input_get_text(id("captain.ask")));
     // (the door's button and keys say what Enter does: continue to a game's steps, or draw the plan)
     if (captain_view_ == CaptainView::Begin && captain_open()) render_project_edges(), render_captain_foot();
     if (Rwidget_is_valid(begin_crew_)) show(begin_crew_, game);
@@ -330,6 +332,7 @@ void App::show_nebula_head() {
 // What the words turned, they turn back: once they no longer say that kind (deleted, or changed),
 // the page the person was on comes back. A page the person turned themselves stays.
 void App::ideas_follow(const std::string& words) {
+    show_understanding(words);
     if (ideas_writing_ || !Rwidget_is_valid(ideas_)) return;
     auto& made = new_project_;
     const auto back = [&] {

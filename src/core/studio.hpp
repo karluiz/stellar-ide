@@ -157,7 +157,7 @@ struct StudioGenre {
     const char* engine;
     int kind;                  // what its feel tunes: 0 action (jumps, speed), 1 story (text, choices), 2 systems (pace, economy)
     int scope;                 // the scope it suggests (studio_scopes())
-    const char* words;         // what in a sentence says it, "|" between, lower case, English and Spanish
+    const char* words;         // (kept short; the full signals are in src/core/nebula/taxonomy.json)
 };
 struct StudioVerb { const char* name; const char* detail; };
 struct StudioPalette { const char* name; const char* hex[5]; const char* names[5]; };
@@ -166,6 +166,30 @@ const std::vector<StudioVerb>& studio_verbs();
 const std::vector<StudioPalette>& studio_palettes();
 extern const char* const kStudioSessions[4];   // "1 min", "5 min", "15 min", "An hour"
 extern const char* const kStudioLooks[4];      // "Pixel", "Vector", "Hand-drawn", "Low-poly"
+
+// ---- Understanding the game a person describes -------------------------------------------------
+// Every dimension of a game (genre and subgenre, theme, tone, perspective, players, platform,
+// audience, mechanics, scope, verb) read from the sentence against Nebula's taxonomy
+// (src/core/nebula/taxonomy.json, compiled in): the words that say each one, what mechanics imply,
+// and rules that combine them. Each pick keeps the words it came from.
+struct StudioPick {
+    std::string id, name, detail;
+    double score = 0;
+    std::vector<std::string> because;   // the words in the sentence that said it
+    bool known() const { return !id.empty(); }
+};
+struct StudioProfile {
+    int genre = -1;                      // in studio_genres(); -1 when nothing said one
+    std::vector<int> genres;             // every genre the sentence points at, best first
+    StudioPick genre_pick, subgenre, theme, tone, perspective, players, platform, audience;
+    std::vector<StudioPick> mechanics;
+    int scope = -1, verb = -1;
+    std::vector<std::string> rules;      // why the rules that fired did ("anime characters and a bond that grows: a dating sim")
+    std::vector<std::string> open;       // the questions still open, as the person reads them
+    double confidence = 0;               // 0 a guess .. 1 sure
+    std::string summary() const;         // one line for the Captain: "Dating sim (visual novel) · anime · romantic · …"
+};
+StudioProfile studio_understand(const std::string& idea);
 
 // What the sentence already says: the genres it points at, best first, and why.
 struct StudioRead {
@@ -178,6 +202,7 @@ StudioRead studio_read(const std::string& idea);
 std::vector<int> studio_genre_order(const StudioRead& read);
 
 struct StudioChoices {
+    std::string understood;                // what was understood of the sentence (StudioProfile::summary)
     int scope = 1;                         // studio_scopes(): 0 jam, 1 indie, 2 RPG, 3 an online world
     int genre = 0, verb = 0;
     std::string own_verb;                  // a verb in the person's words, over the chosen one

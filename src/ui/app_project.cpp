@@ -184,7 +184,15 @@ void App::render_project_begin(Rid body) {
         label(chip, role->title, nullptr, 13.0f);
     }
     Rslot_set_padding(label(begin_crew_, "and " + std::to_string(studio_crew().size() - studio_core_crew().size()) + " more on call: levels, systems, story, art, sound, engine, trailer", "muted", 13.0f), 2, 5, 0, 0);
+    // The game understood so far, under the crew: it builds itself as the sentence is typed.
+    begin_understood_ = Rwidget_add_child(head, Rwidget_create(R_WIDGET_VBOX));
+    Rpanel_set_spacing(begin_understood_, 8.0f);
+    Rslot_set_padding(begin_understood_, 0, 10, 0, 0);
+    Rwidget_set_accessible_name(begin_understood_, "What Stellar understands of the game");
+    understood_shown_.clear();
+    understood_keys_.clear();
     show_nebula_head();
+    show_understanding(Rtext_input_get_text(id("captain.ask")));
     if (!made.error.empty()) set_label_danger(label(head, made.error, nullptr, 13.0f, true), true);
     render_ideas(body);
 

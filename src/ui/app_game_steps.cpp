@@ -9,6 +9,7 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <set>
 #include <string>
 
 namespace stellar {
@@ -795,6 +796,85 @@ void paint_game_scene(RPainter* painter, float width, float height, int genre, R
     keep_moving(content);
 }
 
+// ---- What I understand ----------------------------------------------------------------------------
+// While the sentence is typed on the game's door, what Stellar reads of it builds itself: a chip for
+// each thing understood (its dimension, its value, the words it came from in the tooltip), the new
+// ones arriving with a small pop, the rules that fired in a line, and what is still open as questions.
+
+void App::show_understanding(const std::string& words) {
+    if (!Rwidget_is_valid(begin_understood_)) return;
+    const bool game = nebula_chosen();
+    const auto profile = studio_understand(words);
+    const std::string summary = game && words.find_first_not_of(" \t\n") != std::string::npos ? profile.summary() + "|" + std::to_string(profile.scope) + "|" + std::to_string(profile.open.size()) : std::string();
+    if (summary == understood_shown_) return;
+    understood_shown_ = profile.genre >= 0 || profile.theme.known() || profile.tone.known() ? summary : std::string();
+    const auto box_ = begin_understood_;
+    while (Rwidget_get_child_count(box_) > 0) Rwidget_destroy(Rwidget_get_child(box_, 0));
+    Rwidget_set_visibility(box_, game && !understood_shown_.empty() ? R_VISIBLE : R_COLLAPSED);
+    if (understood_shown_.empty()) { understood_keys_.clear(); return; }
+    const auto head = box(box_, false, 10.0f);
+    const auto sign = Rwidget_add_child(head, Rwidget_create(R_WIDGET_IMAGE));
+    Rwidget_set_size(sign, 15.0f, 15.0f);
+    Rimage_set_texture(sign, icon_texture("compass"));
+    Rimage_set_tint_role(sign, R_COLOR_ACCENT, 1.0f);
+    Rslot_set_valign(sign, R_VALIGN_CENTER);
+    Rwidget_set_color_role(label(head, "What I understand", nullptr, 13.0f), R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
+    const char* sure = profile.confidence >= 0.75 ? "sure" : profile.confidence >= 0.5 ? "likely" : profile.genre >= 0 ? "a first guess" : "still listening";
+    label(head, sure, "muted", 12.0f);
+    const auto chips = Rwidget_add_child(box_, Rwidget_create(R_WIDGET_WRAP_BOX));
+    Rpanel_set_spacing(chips, 6.0f);
+    std::set<std::string> keys;
+    const auto chip = [&](const char* dimension, const std::string& value, const std::vector<std::string>& because, bool strong) {
+        if (value.empty()) return;
+        const std::string key = std::string(dimension) + ":" + value;
+        keys.insert(key);
+        const auto frame = Rwidget_add_child(chips, Rwidget_create(R_WIDGET_BORDER));
+        Rborder_set_padding(frame, 10, 5, 11, 5);
+        Rborder_set_corner_radius(frame, 10, 10, 10, 10);
+        Rwidget_set_color_role(frame, R_COLOR_PANEL, strong ? R_COLOR_ACCENT : R_COLOR_CONTROL, strong ? 0.16f : 0.7f);
+        if (strong) Rborder_set_outline_role(frame, 1, R_COLOR_ACCENT, 0.45f);
+        std::string from;
+        for (const auto& word : because) if (from.size() < 60) from += (from.empty() ? "“" : "”, “") + word;
+        if (!from.empty()) from += "”";
+        Rwidget_set_tooltip(frame, from.empty() ? dimension : (std::string("From ") + from).c_str());
+        Rwidget_set_accessible_name(frame, (std::string(dimension) + ": " + value + (from.empty() ? "" : ", from " + from)).c_str());
+        const auto row = box(frame, false, 6.0f);
+        label(row, dimension, "muted", 11.0f);
+        label(row, value, nullptr, 13.0f);
+        // (what was not there before arrives with a pop; the rest stays still)
+        if (!understood_keys_.count(key) && !Raccessibility_get_reduce_motion()) Rwidget_set_transition(frame, R_TRANSITION_POP, 0.0f);
+    };
+    if (profile.subgenre.known()) chip("Game", profile.subgenre.name, profile.subgenre.because.empty() ? profile.genre_pick.because : profile.subgenre.because, true);
+    if (profile.genre_pick.known()) chip(profile.subgenre.known() ? "Genre" : "Game", profile.genre_pick.name, profile.genre_pick.because, !profile.subgenre.known());
+    if (profile.scope >= 0) chip("Scope", studio_scopes()[static_cast<size_t>(profile.scope)].name, {}, false);
+    if (profile.verb >= 0 && profile.genre >= 0) chip("Verb", studio_verbs()[static_cast<size_t>(profile.verb)].name, {}, false);
+    chip("World", profile.theme.name, profile.theme.because, false);
+    chip("Feeling", profile.tone.name, profile.tone.because, false);
+    chip("Seen", profile.perspective.name, profile.perspective.because, false);
+    chip("Players", profile.players.name, profile.players.because, false);
+    chip("Plays on", profile.platform.name, profile.platform.because, false);
+    chip("For", profile.audience.name, profile.audience.because, false);
+    for (size_t k = 0; k < profile.mechanics.size() && k < 3; ++k) chip("Mechanic", profile.mechanics[k].name, profile.mechanics[k].because, false);
+    understood_keys_ = keys;
+    for (const auto& why : profile.rules) {
+        const auto line = label(box_, "↳ " + why, "muted", 12.0f, true);
+        Rwidget_set_color_role(line, R_COLOR_TEXT, R_COLOR_ACCENT, 0.85f);
+    }
+    if (!profile.open.empty()) {
+        std::string open;
+        for (size_t k = 0; k < profile.open.size() && k < 3; ++k) open += (open.empty() ? "" : " · ") + profile.open[k];
+        label(box_, "Still open: " + open + " The steps ask, or say it in the sentence.", "muted", 12.0f, true);
+    }
+}
+
+namespace {
+bool plain_has(const std::string& text, const char* word) {
+    std::string lowered = text;
+    std::transform(lowered.begin(), lowered.end(), lowered.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return lowered.find(word) != std::string::npos;
+}
+} // namespace
+
 // ---- Into the steps, and between them ------------------------------------------------------------
 
 void App::begin_game_steps() {
@@ -813,7 +893,14 @@ void App::begin_game_steps() {
     if (made.read_of != made.idea) {
         made.read_of = made.idea;
         made.read = studio_read(made.idea);
+        const auto profile = studio_understand(made.idea);
         auto& studio = made.studio;
+        studio.understood = profile.summary();
+        // How it should feel, and for whom, set the dials' start.
+        const auto& tone = profile.tone.id;
+        studio.feeling = tone == "cozy" || tone == "romantic" ? 0.2f : tone == "comedic" ? 0.35f : tone == "tense" || tone == "dark" || tone == "competitive" ? 0.75f : tone == "epic" || tone == "dramatic" ? 0.6f : 0.4f;
+        studio.difficulty = profile.audience.id == "kids" ? 0.15f : tone == "tense" || profile.subgenre.id == "soulslike" || profile.subgenre.id == "precision-platformer" ? 0.8f : 0.45f;
+        if (profile.perspective.id == "side" && plain_has(made.idea, "pixel")) studio.look = 0;
         const auto& genres = studio_genres();
         studio.genre = made.read.genre >= 0 ? made.read.genre : 7;
         studio.verb = made.read.verb >= 0 ? made.read.verb : genres[static_cast<size_t>(studio.genre)].verbs.front();

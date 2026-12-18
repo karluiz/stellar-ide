@@ -1,10 +1,12 @@
 #include "studio.hpp"
+#include "nebula_taxonomy.hpp"
 
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstring>
 #include <cstdio>
 #include <fstream>
 #include <map>
@@ -628,42 +630,219 @@ const std::vector<StudioVerb>& studio_verbs() {
     return verbs;
 }
 
-StudioRead studio_read(const std::string& idea) {
-    StudioRead out;
-    const auto words = " " + lower(idea) + " ";
-    const auto& genres = studio_genres();
-    std::vector<std::pair<int, int>> scored;   // score, genre
-    std::string why;
-    for (size_t g = 0; g < genres.size(); ++g) {
-        int score = 0;
-        std::stringstream keys(genres[g].words);
-        for (std::string key; std::getline(keys, key, '|');) {
-            if (key.empty() || words.find(key) == std::string::npos) continue;
-            // (a generic word says less than a specific one)
-            const bool generic = key == "simulator" || key == "simulador" || key == "simulation" || key == "sim " || key == "car" || key == "rol" || key == "card" || key == "craft";
-            score += generic ? 1 : 3;
-            if (!generic && why.find(key) == std::string::npos && why.size() < 60) why += (why.empty() ? "" : ", ") + key;
+// ---- Understanding ------------------------------------------------------------------------------
+
+namespace {
+// Lower case, accents gone, punctuation as spaces, a space at each end: "¿Un MMO de fantasía?" is " un mmo de fantasia ".
+std::string plain_words(const std::string& text) {
+    static const std::pair<const char*, char> accents[] = {{"á", 'a'}, {"é", 'e'}, {"í", 'i'}, {"ó", 'o'}, {"ú", 'u'}, {"ü", 'u'}, {"ñ", 'n'},
+        {"Á", 'a'}, {"É", 'e'}, {"Í", 'i'}, {"Ó", 'o'}, {"Ú", 'u'}, {"Ü", 'u'}, {"Ñ", 'n'}, {"à", 'a'}, {"è", 'e'}, {"ç", 'c'}};
+    std::string out = " ";
+    for (size_t i = 0; i < text.size();) {
+        bool replaced = false;
+        for (const auto& [from, to] : accents) {
+            const size_t n = std::strlen(from);
+            if (text.compare(i, n, from) == 0) { out += to; i += n; replaced = true; break; }
         }
-        if (score > 0) scored.emplace_back(score, static_cast<int>(g));
+        if (replaced) continue;
+        const unsigned char c = static_cast<unsigned char>(text[i++]);
+        if (std::isalnum(c) || c == '-' || c == '+' || c == '\'') out += static_cast<char>(std::tolower(c));
+        else if (c >= 128) out += static_cast<char>(c);
+        else out += ' ';
     }
-    std::stable_sort(scored.begin(), scored.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
-    for (const auto& [score, g] : scored) out.genres.push_back(g);
-    if (!out.genres.empty()) {
-        out.genre = out.genres.front();
-        out.verb = genres[static_cast<size_t>(out.genre)].verbs.front();
-        out.scope = genres[static_cast<size_t>(out.genre)].scope;
+    out += ' ';
+    std::string squeezed;
+    for (const char c : out) if (!(c == ' ' && !squeezed.empty() && squeezed.back() == ' ')) squeezed += c;
+    return squeezed;
+}
+
+// Whether `key` is in the words: at the start of a word; a short one (three letters or fewer, like
+// "rpg" or "vr") only as a whole word.
+bool says(const std::string& words, const std::string& key) {
+    if (key.empty()) return false;
+    const auto needle = " " + key;
+    for (size_t at = words.find(needle); at != std::string::npos; at = words.find(needle, at + 1)) {
+        const size_t end = at + needle.size();
+        if (key.size() > 3 || key.find(' ') != std::string::npos || (end < words.size() && words[end] == ' ')) return true;
     }
-    // The scope the words say, over the genre's.
-    const auto has = [&](std::initializer_list<const char*> keys) { return std::any_of(keys.begin(), keys.end(), [&](const char* key) { return words.find(key) != std::string::npos; }); };
-    if (has({"mmo", "online", "en línea", "en linea", "multiplayer", "multijugador", "persistent world", "mundo persistente"})) out.scope = 3;
-    else if (has({"open world", "mundo abierto", "epic", "épic", "huge", "enorme", "aaa"})) out.scope = std::max(out.scope, 2);
-    else if (has({"jam", "weekend", "fin de semana", "tiny", "small", "pequeñ", "simple", "prototype", "prototipo"})) out.scope = 0;
-    // A verb the sentence names, over the genre's starter.
-    const auto& verbs = studio_verbs();
-    static const std::pair<const char*, int> verb_words[] = {{"talk", kTalk}, {"hablar", kTalk}, {"convers", kTalk}, {"build", kBuild}, {"constru", kBuild},
-        {"explor", kExplore}, {"fight", kFight}, {"pelea", kFight}, {"collect", kCollect}, {"colecci", kCollect}, {"recolect", kCollect}, {"craft", kCraft},
-        {"jump", kJump}, {"salt", kJump}, {"shoot", kShoot}, {"dispar", kShoot}, {"drive", kSteer}, {"conduc", kSteer}, {"choose", kChoose}, {"elegir", kChoose}, {"decid", kChoose}};
-    for (const auto& [key, verb] : verb_words) if (words.find(key) != std::string::npos && verb < static_cast<int>(verbs.size())) { out.verb = verb; break; }
+    return false;
+}
+
+const json& taxonomy() {
+    static const json data = json::parse(kNebulaTaxonomy);
+    return data;
+}
+
+// A signals object scored against the words: strong, weak, phrases add, `not` takes away. The words found go to `because`.
+double score_of(const json& signals, const std::string& words, std::vector<std::string>& because) {
+    if (!signals.is_object()) return 0;
+    const auto& weights = taxonomy()["weights"];
+    double score = 0;
+    for (const char* kind : {"strong", "weak", "phrases", "not"}) {
+        if (!signals.contains(kind)) continue;
+        const double weight = weights.value(kind, 1.0);
+        for (const auto& key : signals[kind]) {
+            if (!key.is_string() || !says(words, key.get<std::string>())) continue;
+            score += weight;
+            if (weight > 0 && std::find(because.begin(), because.end(), key.get<std::string>()) == because.end()) because.push_back(key.get<std::string>());
+        }
+    }
+    return score;
+}
+
+// The best of a list of {id, name, signals}; none when nothing in it was said.
+StudioPick best_of(const json& list, const std::string& words, std::map<std::string, double>* all = nullptr) {
+    StudioPick best;
+    for (const auto& item : list) {
+        StudioPick pick;
+        pick.id = item.value("id", "");
+        pick.name = item.value("name", "");
+        pick.score = score_of(item.value("signals", json::object()), words, pick.because);
+        if (all) (*all)[pick.id] = pick.score;
+        if (pick.score > best.score) best = pick;
+    }
+    if (best.score <= 0) return {};
+    return best;
+}
+} // namespace
+
+std::string StudioProfile::summary() const {
+    std::string out;
+    const auto add = [&](const std::string& words) { if (!words.empty()) out += (out.empty() ? "" : " · ") + words; };
+    if (subgenre.known()) add(subgenre.name + (genre_pick.known() ? " (" + genre_pick.name + ")" : ""));
+    else add(genre_pick.name);
+    for (const auto* pick : {&theme, &tone, &perspective, &players, &platform, &audience}) if (pick->known()) add(pick->name);
+    std::string tricks;
+    for (const auto& one : mechanics) tricks += (tricks.empty() ? "" : ", ") + one.name;
+    if (!tricks.empty()) add("mechanics: " + tricks);
+    return out;
+}
+
+StudioProfile studio_understand(const std::string& idea) {
+    StudioProfile out;
+    const auto words = plain_words(idea);
+    const auto& data = taxonomy();
+    const auto& weights = data["weights"];
+    const auto& genres = studio_genres();
+    // The dimensions besides the genre, each its best and every score (the rules read them).
+    std::map<std::string, std::map<std::string, double>> scores;
+    // (a rule on one of these holds for its winner only: "with friends online" is not an MMO)
+    out.theme = best_of(data["themes"], words, &scores["theme"]);
+    out.tone = best_of(data["tones"], words, &scores["tone"]);
+    out.perspective = best_of(data["perspectives"], words, &scores["perspective"]);
+    out.players = best_of(data["players"], words, &scores["players"]);
+    out.platform = best_of(data["platforms"], words, &scores["platform"]);
+    out.audience = best_of(data["audiences"], words, &scores["audience"]);
+    // Mechanics, and the genres they imply.
+    std::map<std::string, double> implied;
+    for (const auto& item : data["mechanics"]) {
+        StudioPick pick{item.value("id", ""), item.value("name", ""), item.value("detail", ""), 0, {}};
+        pick.score = score_of(item.value("signals", json::object()), words, pick.because);
+        scores["mechanic"][pick.id] = pick.score;
+        if (pick.score <= 0) continue;
+        if (item.contains("implies")) for (const auto& [genre, weight] : item["implies"].items()) implied[genre] += weight.get<double>() * std::min(pick.score, 3.0) / 3.0;
+        out.mechanics.push_back(std::move(pick));
+    }
+    std::sort(out.mechanics.begin(), out.mechanics.end(), [](const auto& a, const auto& b) { return a.score > b.score; });
+    // Genres, with their subgenres.
+    struct Genre { std::string id; int studio = -1; double score = 0; std::vector<std::string> because; StudioPick sub; std::string name; };
+    std::vector<Genre> found;
+    for (const auto& item : data["genres"]) {
+        Genre genre;
+        genre.id = item.value("id", "");
+        genre.studio = item.value("studio", -1);
+        if (genre.studio >= 0 && genre.studio < static_cast<int>(genres.size())) genre.name = genres[static_cast<size_t>(genre.studio)].name;
+        genre.score = score_of(item.value("signals", json::object()), words, genre.because);
+        for (const auto& sub : item.value("subgenres", json::array())) {
+            StudioPick pick{sub.value("id", ""), sub.value("name", ""), sub.value("detail", ""), 0, {}};
+            pick.score = score_of(sub.value("signals", json::object()), words, pick.because);
+            scores["subgenre"][pick.id] = pick.score;
+            if (pick.score > genre.sub.score) genre.sub = pick;
+        }
+        if (genre.sub.score > 0) {
+            genre.score += weights.value("subgenre", 2.0) + genre.sub.score * 0.5;
+            for (const auto& word : genre.sub.because) if (std::find(genre.because.begin(), genre.because.end(), word) == genre.because.end()) genre.because.push_back(word);
+        }
+        if (const auto at = implied.find(genre.id); at != implied.end()) genre.score += at->second;
+        scores["genre"][genre.id] = genre.score;
+        found.push_back(std::move(genre));
+    }
+    // Rules: what several signals say together.
+    int scope_from_rule = -1;
+    const std::map<std::string, const StudioPick*> winners = {{"theme", &out.theme}, {"tone", &out.tone}, {"perspective", &out.perspective},
+                                                              {"players", &out.players}, {"platform", &out.platform}, {"audience", &out.audience}};
+    const auto holds = [&](const std::string& condition) {
+        const auto colon = condition.find(':');
+        if (colon == std::string::npos) return false;
+        if (const auto winner = winners.find(condition.substr(0, colon)); winner != winners.end()) return winner->second->id == condition.substr(colon + 1);
+        const auto& dimension = scores[condition.substr(0, colon)];
+        const auto at = dimension.find(condition.substr(colon + 1));
+        return at != dimension.end() && at->second > 0;
+    };
+    for (const auto& rule : data["rules"]) {
+        bool all = true;
+        for (const auto& condition : rule["all"]) all = all && holds(condition.get<std::string>());
+        if (!all) continue;
+        const auto& then = rule["then"];
+        const double weight = then.value("weight", 1.0);
+        for (auto& genre : found) {
+            if (then.contains("genre") && genre.id == then["genre"].get<std::string>()) genre.score += weight;
+            if (then.contains("subgenre"))
+                for (const auto& item : data["genres"]) if (item.value("id", "") == genre.id)
+                    for (const auto& sub : item.value("subgenres", json::array())) if (sub.value("id", "") == then["subgenre"].get<std::string>()) {
+                        if (genre.sub.id != sub.value("id", "")) genre.sub = {sub.value("id", ""), sub.value("name", ""), sub.value("detail", ""), 0, {}};
+                        genre.sub.score += weight;
+                        genre.score += weight * 0.5;
+                    }
+        }
+        if (then.contains("scope")) scope_from_rule = std::max(scope_from_rule, then["scope"].get<int>());
+        out.rules.push_back(rule.value("why", ""));
+    }
+    std::stable_sort(found.begin(), found.end(), [](const Genre& a, const Genre& b) { return a.score > b.score; });
+    for (const auto& genre : found) if (genre.score > 0 && genre.studio >= 0) out.genres.push_back(genre.studio);
+    if (!found.empty() && found.front().score > 0) {
+        const auto& top = found.front();
+        out.genre = top.studio;
+        out.genre_pick = {top.id, top.name, "", top.score, top.because};
+        out.subgenre = top.sub.score > 0 ? top.sub : StudioPick{};
+        const double second = found.size() > 1 ? std::max(0.0, found[1].score) : 0.0;
+        out.confidence = std::clamp(top.score / (top.score + second + 2.0), 0.0, 1.0);
+    }
+    // Scope: what the words say, then the rules, then the genre's own.
+    std::vector<std::string> scope_because;
+    double scope_best = 0;
+    for (const auto& item : data["scopes"]) {
+        std::vector<std::string> because;
+        const double score = score_of(item.value("signals", json::object()), words, because);
+        if (score > scope_best) scope_best = score, out.scope = item.value("index", -1), scope_because = because;
+    }
+    if (scope_from_rule > out.scope) out.scope = scope_from_rule;
+    if (out.scope < 0 && out.genre >= 0) out.scope = genres[static_cast<size_t>(out.genre)].scope;
+    // Verb: one the sentence names, else the genre's starter.
+    double verb_best = 0;
+    for (const auto& item : data["verbs"]) {
+        std::vector<std::string> because;
+        const double score = score_of(item.value("signals", json::object()), words, because);
+        if (score > verb_best) verb_best = score, out.verb = item.value("index", -1);
+    }
+    if (out.genre >= 0 && verb_best < 3) out.verb = genres[static_cast<size_t>(out.genre)].verbs.front();
+    // What is still open, as questions.
+    const auto& questions = data["questions"];
+    for (const auto& [name, pick] : {std::pair<const char*, const StudioPick*>{"players", &out.players}, {"platform", &out.platform}, {"perspective", &out.perspective},
+                                     {"theme", &out.theme}, {"tone", &out.tone}})
+        if (!pick->known() && questions.contains(name)) out.open.push_back(questions[name].get<std::string>());
+    return out;
+}
+
+StudioRead studio_read(const std::string& idea) {
+    const auto profile = studio_understand(idea);
+    StudioRead out;
+    out.genres = profile.genres;
+    out.genre = profile.genre;
+    out.verb = profile.genre >= 0 || profile.verb >= 0 ? profile.verb : -1;
+    out.scope = profile.scope;
+    std::string why;
+    for (const auto& word : profile.genre_pick.because) if (why.size() < 60) why += (why.empty() ? "" : ", ") + word;
     out.why = why;
     return out;
 }
@@ -743,7 +922,9 @@ std::string studio_choices_prompt(const StudioChoices& choices) {
     const auto& palette = studio_palettes()[static_cast<size_t>(std::clamp(choices.palette, 0, static_cast<int>(studio_palettes().size()) - 1))];
     std::ostringstream out;
     const int scope = std::clamp(choices.scope, 0, 3);
-    out << "\nWHAT THE PERSON CHOSE, STEP BY STEP (Nebula; it is a game: \"game\": true)\n"
+    out << "\nWHAT THE PERSON CHOSE, STEP BY STEP (Nebula; it is a game: \"game\": true)\n";
+    if (!choices.understood.empty()) out << "- What their sentence says (read by Stellar): " << choices.understood << "\n";
+    out
         << "- Scope: " << studio_scopes()[static_cast<size_t>(scope)].name << " (" << studio_scopes()[static_cast<size_t>(scope)].sub << ")\n"
         << "- Genre: " << genre.name << (std::string(genre.name) == "Your own" ? " (the sentence decides)" : "") << "\n"
         << "- Core verb: " << studio_verb_words(choices) << " (the bible's verb, in the person's language)\n"

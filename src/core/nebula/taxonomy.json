@@ -1,0 +1,3101 @@
+{
+ "version": 1,
+ "about": "How Nebula understands the game a person describes: every dimension of a game with the words that say it (lower case, without accents, English and Spanish), what each mechanic implies, and rules that combine them. Read by studio_understand() (src/core/studio.cpp).",
+ "weights": {
+  "strong": 3,
+  "weak": 1,
+  "phrases": 4,
+  "not": -5,
+  "subgenre": 2
+ },
+ "genres": [
+  {
+   "id": "platformer",
+   "studio": 0,
+   "signals": {
+    "strong": [
+     "platformer",
+     "plataformas",
+     "metroidvania",
+     "side-scroller",
+     "sidescroller"
+    ],
+    "weak": [
+     "jump",
+     "salto",
+     "saltar",
+     "plataforma",
+     "levels",
+     "niveles"
+    ],
+    "phrases": [
+     "jump between",
+     "saltar entre",
+     "run and jump"
+    ]
+   },
+   "perspective": "side",
+   "subgenres": [
+    {
+     "id": "metroidvania",
+     "name": "Metroidvania",
+     "detail": "A map that opens as abilities are found",
+     "signals": {
+      "strong": [
+       "metroidvania"
+      ],
+      "weak": [
+       "backtracking",
+       "abilities",
+       "habilidades"
+      ],
+      "phrases": [
+       "ability gates"
+      ]
+     },
+     "mechanics": [
+      "ability-gates",
+      "map"
+     ]
+    },
+    {
+     "id": "precision-platformer",
+     "name": "Precision platformer",
+     "detail": "Hard jumps, instant retries",
+     "signals": {
+      "weak": [
+       "precision",
+       "hardcore",
+       "dificil",
+       "difficult"
+      ],
+      "phrases": [
+       "one more try",
+       "otra vez"
+      ]
+     },
+     "mechanics": [
+      "instant-retry"
+     ]
+    },
+    {
+     "id": "collectathon",
+     "name": "3D collect-a-thon",
+     "detail": "A playground full of things to find",
+     "signals": {
+      "strong": [
+       "collectathon"
+      ],
+      "weak": [
+       "3d platformer",
+       "coleccionables"
+      ]
+     },
+     "mechanics": [
+      "collectibles"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "puzzle",
+   "studio": 1,
+   "signals": {
+    "strong": [
+     "puzzle",
+     "rompecabezas",
+     "sokoban",
+     "match-3",
+     "match 3",
+     "acertijo",
+     "acertijos"
+    ],
+    "weak": [
+     "logic",
+     "logica",
+     "riddle",
+     "solve",
+     "resolver",
+     "tiles",
+     "fichas"
+    ],
+    "phrases": [
+     "match three",
+     "one rule"
+    ]
+   },
+   "perspective": "board",
+   "subgenres": [
+    {
+     "id": "match-3",
+     "name": "Match-3",
+     "detail": "Swap and match, chains and combos",
+     "signals": {
+      "strong": [
+       "match-3",
+       "match 3",
+       "match three"
+      ],
+      "weak": [
+       "candy",
+       "gems",
+       "gemas"
+      ]
+     },
+     "mechanics": [
+      "combos"
+     ]
+    },
+    {
+     "id": "physics-puzzle",
+     "name": "Physics puzzle",
+     "detail": "Make the world do the work",
+     "signals": {
+      "weak": [
+       "physics",
+       "fisica"
+      ],
+      "phrases": [
+       "physics puzzle"
+      ]
+     },
+     "mechanics": [
+      "physics"
+     ]
+    },
+    {
+     "id": "escape-room",
+     "name": "Escape room",
+     "detail": "Clues, locks and the way out",
+     "signals": {
+      "strong": [
+       "escape room"
+      ],
+      "weak": [
+       "clues",
+       "pistas",
+       "locks",
+       "candados"
+      ]
+     },
+     "mechanics": [
+      "inventory",
+      "clues"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "shooter",
+   "studio": 2,
+   "signals": {
+    "strong": [
+     "shooter",
+     "shmup",
+     "fps",
+     "bullet hell",
+     "twin-stick",
+     "twin stick",
+     "disparos"
+    ],
+    "weak": [
+     "shoot",
+     "disparar",
+     "dispara",
+     "guns",
+     "armas",
+     "bullets",
+     "balas",
+     "aim",
+     "apuntar"
+    ],
+    "phrases": [
+     "bullet hell",
+     "first person shooter"
+    ],
+    "not": [
+     "photo shoot"
+    ]
+   },
+   "perspective": "top",
+   "subgenres": [
+    {
+     "id": "bullet-hell",
+     "name": "Bullet hell",
+     "detail": "Patterns to read and slip through",
+     "signals": {
+      "strong": [
+       "bullet hell",
+       "danmaku"
+      ]
+     },
+     "mechanics": [
+      "patterns"
+     ]
+    },
+    {
+     "id": "fps",
+     "name": "First-person shooter",
+     "detail": "Aim, move, outplay",
+     "signals": {
+      "strong": [
+       "fps",
+       "first person shooter",
+       "shooter en primera persona"
+      ]
+     },
+     "mechanics": [
+      "aim"
+     ]
+    },
+    {
+     "id": "hero-shooter",
+     "name": "Hero shooter",
+     "detail": "Teams of characters with abilities",
+     "signals": {
+      "strong": [
+       "hero shooter"
+      ],
+      "weak": [
+       "heroes",
+       "abilities",
+       "habilidades"
+      ]
+     },
+     "mechanics": [
+      "abilities",
+      "teams"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "runner",
+   "studio": 3,
+   "signals": {
+    "strong": [
+     "endless runner",
+     "runner",
+     "corredor infinito"
+    ],
+    "weak": [
+     "endless",
+     "infinito",
+     "run",
+     "correr",
+     "speed",
+     "velocidad"
+    ],
+    "phrases": [
+     "never stop",
+     "sin parar"
+    ]
+   },
+   "perspective": "side",
+   "subgenres": [
+    {
+     "id": "endless-runner",
+     "name": "Endless runner",
+     "detail": "The world speeds up, the score climbs",
+     "signals": {
+      "strong": [
+       "endless runner"
+      ]
+     },
+     "mechanics": [
+      "score"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cozy",
+   "studio": 4,
+   "signals": {
+    "strong": [
+     "cozy",
+     "acogedor",
+     "wholesome",
+     "farming sim",
+     "farm sim"
+    ],
+    "weak": [
+     "farm",
+     "granja",
+     "garden",
+     "jardin",
+     "relax",
+     "relaj",
+     "chill",
+     "tranquil",
+     "plants",
+     "plantas",
+     "harvest",
+     "cosecha"
+    ],
+    "phrases": [
+     "slow life",
+     "vida lenta",
+     "no combat",
+     "sin combate"
+    ]
+   },
+   "perspective": "top",
+   "subgenres": [
+    {
+     "id": "farming-sim",
+     "name": "Farming sim",
+     "detail": "Seasons, crops and a town to belong to",
+     "signals": {
+      "strong": [
+       "farming sim",
+       "farm sim",
+       "simulador de granja"
+      ],
+      "weak": [
+       "crops",
+       "cultivar",
+       "cultivos",
+       "estaciones",
+       "farm",
+       "farming",
+       "granja",
+       "seasons"
+      ]
+     },
+     "mechanics": [
+      "seasons",
+      "crops",
+      "town"
+     ]
+    },
+    {
+     "id": "decorating",
+     "name": "Decorating game",
+     "detail": "Make a space yours",
+     "signals": {
+      "weak": [
+       "decorate",
+       "decorar",
+       "decoration",
+       "decoracion",
+       "interior"
+      ]
+     },
+     "mechanics": [
+      "decorating"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "roguelike",
+   "studio": 5,
+   "signals": {
+    "strong": [
+     "roguelike",
+     "roguelite",
+     "dungeon crawler"
+    ],
+    "weak": [
+     "dungeon",
+     "mazmorra",
+     "procedural",
+     "permadeath",
+     "runs",
+     "partidas"
+    ],
+    "phrases": [
+     "every run",
+     "cada partida",
+     "new map every"
+    ]
+   },
+   "perspective": "top",
+   "subgenres": [
+    {
+     "id": "action-roguelike",
+     "name": "Action roguelike",
+     "detail": "Fast fights, builds that snowball",
+     "signals": {
+      "weak": [
+       "builds",
+       "upgrades",
+       "mejoras"
+      ]
+     },
+     "mechanics": [
+      "builds"
+     ]
+    },
+    {
+     "id": "survivors-like",
+     "name": "Survivors-like",
+     "detail": "Hordes, auto-attacks, pick-ups",
+     "signals": {
+      "strong": [
+       "survivors-like",
+       "survivor-like",
+       "bullet heaven"
+      ],
+      "weak": [
+       "hordes",
+       "hordas",
+       "auto attack"
+      ]
+     },
+     "mechanics": [
+      "hordes",
+      "auto-attack"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "rhythm",
+   "studio": 6,
+   "signals": {
+    "strong": [
+     "rhythm game",
+     "juego de ritmo",
+     "juego musical"
+    ],
+    "weak": [
+     "rhythm",
+     "ritmo",
+     "beat",
+     "music",
+     "musica",
+     "dance",
+     "baile",
+     "song",
+     "cancion",
+     "guitar",
+     "guitarra"
+    ],
+    "phrases": [
+     "on the beat",
+     "al ritmo"
+    ]
+   },
+   "perspective": "lanes",
+   "subgenres": [
+    {
+     "id": "rhythm-action",
+     "name": "Rhythm action",
+     "detail": "Play the song, fight to the beat",
+     "signals": {
+      "weak": [
+       "combat",
+       "fight"
+      ],
+      "phrases": [
+       "rhythm fighting"
+      ]
+     },
+     "mechanics": [
+      "beat-sync"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "own",
+   "studio": 7,
+   "signals": {},
+   "subgenres": []
+  },
+  {
+   "id": "visual-novel",
+   "studio": 8,
+   "signals": {
+    "strong": [
+     "visual novel",
+     "novela visual",
+     "dating sim",
+     "simulador de citas",
+     "otome",
+     "galge",
+     "eroge",
+     "waifu",
+     "husbando",
+     "kinetic novel"
+    ],
+    "weak": [
+     "romance",
+     "romantic",
+     "romantic",
+     "dating",
+     "citas",
+     "cita",
+     "girlfriend",
+     "boyfriend",
+     "novia",
+     "novio",
+     "confession",
+     "confesion",
+     "relationship",
+     "relacion",
+     "bond",
+     "anime girl",
+     "choices",
+     "decisiones",
+     "story",
+     "historia",
+     "characters",
+     "personajes"
+    ],
+    "phrases": [
+     "fall in love",
+     "enamorar",
+     "date the",
+     "salir con",
+     "choose your",
+     "elige tu"
+    ]
+   },
+   "perspective": "portraits",
+   "subgenres": [
+    {
+     "id": "dating-sim",
+     "name": "Dating sim",
+     "detail": "Characters to know, a bond that grows, routes and endings",
+     "signals": {
+      "strong": [
+       "dating sim",
+       "simulador de citas",
+       "waifu",
+       "husbando",
+       "galge",
+       "otome"
+      ],
+      "weak": [
+       "date",
+       "cita",
+       "dating",
+       "citas",
+       "love",
+       "amor",
+       "girlfriend",
+       "boyfriend",
+       "novia",
+       "novio"
+      ],
+      "phrases": [
+       "fall in love",
+       "waifu simulator"
+      ]
+     },
+     "mechanics": [
+      "affection",
+      "routes",
+      "gifts",
+      "schedule",
+      "endings"
+     ]
+    },
+    {
+     "id": "otome",
+     "name": "Otome",
+     "detail": "A heroine, her suitors, her choices",
+     "signals": {
+      "strong": [
+       "otome"
+      ]
+     },
+     "mechanics": [
+      "affection",
+      "routes",
+      "endings"
+     ]
+    },
+    {
+     "id": "story-vn",
+     "name": "Story visual novel",
+     "detail": "A story told in scenes, choices that branch",
+     "signals": {
+      "strong": [
+       "kinetic novel"
+      ],
+      "weak": [
+       "mystery",
+       "misterio",
+       "story",
+       "historia",
+       "novel"
+      ],
+      "phrases": [
+       "choose your own"
+      ]
+     },
+     "mechanics": [
+      "branching",
+      "endings"
+     ]
+    },
+    {
+     "id": "mystery-vn",
+     "name": "Mystery novel",
+     "detail": "Clues, testimony, the truth",
+     "signals": {
+      "weak": [
+       "detective",
+       "mystery",
+       "misterio",
+       "murder",
+       "asesinato",
+       "trial",
+       "juicio"
+      ]
+     },
+     "mechanics": [
+      "clues",
+      "branching"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "life-sim",
+   "studio": 9,
+   "signals": {
+    "strong": [
+     "life sim",
+     "simulador de vida",
+     "life simulator",
+     "virtual pet",
+     "mascota virtual"
+    ],
+    "weak": [
+     "simulator",
+     "simulador",
+     "simulation",
+     "simulacion",
+     "pet",
+     "mascota",
+     "raise",
+     "criar",
+     "daily life",
+     "vida diaria",
+     "needs",
+     "necesidades"
+    ],
+    "phrases": [
+     "live a life",
+     "vivir una vida"
+    ]
+   },
+   "perspective": "top",
+   "subgenres": [
+    {
+     "id": "virtual-pet",
+     "name": "Virtual pet",
+     "detail": "Something to care for, that grows",
+     "signals": {
+      "strong": [
+       "virtual pet",
+       "mascota virtual",
+       "tamagotchi"
+      ],
+      "weak": [
+       "pet",
+       "mascota",
+       "raise",
+       "criar",
+       "care",
+       "cuidar"
+      ]
+     },
+     "mechanics": [
+      "needs",
+      "growth"
+     ]
+    },
+    {
+     "id": "social-sim",
+     "name": "Social sim",
+     "detail": "People, routines, a life between them",
+     "signals": {
+      "strong": [
+       "social sim"
+      ],
+      "weak": [
+       "friends",
+       "amigos",
+       "neighbors",
+       "vecinos",
+       "school",
+       "escuela"
+      ]
+     },
+     "mechanics": [
+      "schedule",
+      "relationships"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "rpg",
+   "studio": 10,
+   "signals": {
+    "strong": [
+     "rpg",
+     "jrpg",
+     "arpg",
+     "crpg",
+     "role-playing",
+     "role playing",
+     "juego de rol",
+     "mmorpg",
+     "soulslike",
+     "souls-like"
+    ],
+    "weak": [
+     "quest",
+     "quests",
+     "mision",
+     "misiones",
+     "party",
+     "grupo",
+     "level up",
+     "subir de nivel",
+     "dragon",
+     "dragons",
+     "dragones",
+     "fantasy",
+     "fantasia",
+     "magic",
+     "magia",
+     "sword",
+     "espada",
+     "hero",
+     "heroe",
+     "dungeon"
+    ],
+    "phrases": [
+     "open world",
+     "mundo abierto",
+     "turn-based combat",
+     "combate por turnos"
+    ]
+   },
+   "perspective": "third",
+   "subgenres": [
+    {
+     "id": "jrpg",
+     "name": "JRPG",
+     "detail": "A party, a long journey, turn-based battles",
+     "signals": {
+      "strong": [
+       "jrpg"
+      ],
+      "weak": [
+       "turn-based",
+       "por turnos",
+       "party",
+       "grupo",
+       "anime"
+      ]
+     },
+     "mechanics": [
+      "party",
+      "turn-based",
+      "story"
+     ]
+    },
+    {
+     "id": "action-rpg",
+     "name": "Action RPG",
+     "detail": "Real-time fights, loot and builds",
+     "signals": {
+      "strong": [
+       "arpg",
+       "action rpg",
+       "rpg de accion"
+      ],
+      "weak": [
+       "loot",
+       "botin",
+       "builds"
+      ]
+     },
+     "mechanics": [
+      "loot",
+      "builds",
+      "skill-tree"
+     ]
+    },
+    {
+     "id": "soulslike",
+     "name": "Soulslike",
+     "detail": "Hard fights, learned patterns, a world that tests",
+     "signals": {
+      "strong": [
+       "soulslike",
+       "souls-like"
+      ],
+      "weak": [
+       "difficult",
+       "dificil",
+       "bosses",
+       "jefes"
+      ]
+     },
+     "mechanics": [
+      "stamina",
+      "checkpoints"
+     ]
+    },
+    {
+     "id": "open-world-rpg",
+     "name": "Open-world RPG",
+     "detail": "A world to wander, quests everywhere",
+     "signals": {
+      "strong": [
+       "open world",
+       "mundo abierto"
+      ]
+     },
+     "mechanics": [
+      "quests",
+      "exploration"
+     ]
+    },
+    {
+     "id": "mmorpg",
+     "name": "MMORPG",
+     "detail": "A world shared with thousands",
+     "signals": {
+      "strong": [
+       "mmorpg",
+       "mmo"
+      ],
+      "weak": [
+       "online",
+       "guilds",
+       "gremios",
+       "raids"
+      ]
+     },
+     "mechanics": [
+      "guilds",
+      "raids",
+      "economy"
+     ]
+    },
+    {
+     "id": "gacha-rpg",
+     "name": "Gacha RPG",
+     "detail": "Characters to collect, banners, teams",
+     "signals": {
+      "strong": [
+       "gacha"
+      ],
+      "weak": [
+       "banners",
+       "pulls",
+       "tiradas",
+       "characters",
+       "personajes"
+      ]
+     },
+     "mechanics": [
+      "gacha",
+      "teams"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "strategy",
+   "studio": 11,
+   "signals": {
+    "strong": [
+     "strategy",
+     "estrategia",
+     "rts",
+     "4x",
+     "tactics",
+     "tacticas",
+     "tactic",
+     "grand strategy",
+     "tower defense",
+     "defensa de torres"
+    ],
+    "weak": [
+     "war",
+     "guerra",
+     "army",
+     "ejercito",
+     "armies",
+     "ejercitos",
+     "conquer",
+     "conquistar",
+     "turn-based",
+     "por turnos",
+     "units",
+     "unidades",
+     "chess",
+     "ajedrez",
+     "empire",
+     "imperio",
+     "kingdom",
+     "reino"
+    ],
+    "phrases": [
+     "turn-based strategy",
+     "real-time strategy"
+    ]
+   },
+   "perspective": "top",
+   "subgenres": [
+    {
+     "id": "4x",
+     "name": "4X",
+     "detail": "Explore, expand, exploit, exterminate",
+     "signals": {
+      "strong": [
+       "4x"
+      ],
+      "weak": [
+       "empire",
+       "imperio",
+       "civilization",
+       "civilizacion"
+      ]
+     },
+     "mechanics": [
+      "tech-tree",
+      "diplomacy"
+     ]
+    },
+    {
+     "id": "tactics",
+     "name": "Tactics",
+     "detail": "Small squads, a grid, every move counts",
+     "signals": {
+      "strong": [
+       "tactics",
+       "tacticas",
+       "tactical rpg"
+      ],
+      "weak": [
+       "grid",
+       "cuadricula",
+       "squad",
+       "escuadron"
+      ]
+     },
+     "mechanics": [
+      "grid",
+      "turn-based"
+     ]
+    },
+    {
+     "id": "rts",
+     "name": "Real-time strategy",
+     "detail": "Bases, armies, minutes that matter",
+     "signals": {
+      "strong": [
+       "rts",
+       "real-time strategy",
+       "estrategia en tiempo real"
+      ]
+     },
+     "mechanics": [
+      "base-building",
+      "armies"
+     ]
+    },
+    {
+     "id": "tower-defense",
+     "name": "Tower defense",
+     "detail": "Lanes, waves, towers",
+     "signals": {
+      "strong": [
+       "tower defense",
+       "defensa de torres"
+      ]
+     },
+     "mechanics": [
+      "waves",
+      "towers"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "management",
+   "studio": 12,
+   "signals": {
+    "strong": [
+     "tycoon",
+     "management",
+     "gestion",
+     "city builder",
+     "constructor de ciudades",
+     "colony sim"
+    ],
+    "weak": [
+     "manage",
+     "administrar",
+     "city",
+     "ciudad",
+     "restaurant",
+     "restaurante",
+     "shop",
+     "tienda",
+     "hospital",
+     "park",
+     "parque",
+     "business",
+     "negocio",
+     "factory",
+     "fabrica",
+     "company",
+     "empresa",
+     "hotel",
+     "zoo"
+    ],
+    "phrases": [
+     "run a",
+     "dirigir un",
+     "build a city",
+     "construir una ciudad"
+    ]
+   },
+   "perspective": "isometric",
+   "subgenres": [
+    {
+     "id": "city-builder",
+     "name": "City builder",
+     "detail": "Roads, zones and a city that breathes",
+     "signals": {
+      "strong": [
+       "city builder",
+       "constructor de ciudades"
+      ],
+      "weak": [
+       "city",
+       "ciudad",
+       "zones",
+       "zonas"
+      ]
+     },
+     "mechanics": [
+      "zoning",
+      "citizens"
+     ]
+    },
+    {
+     "id": "tycoon",
+     "name": "Tycoon",
+     "detail": "A business to grow and keep afloat",
+     "signals": {
+      "strong": [
+       "tycoon"
+      ],
+      "weak": [
+       "business",
+       "negocio",
+       "profit",
+       "ganancias",
+       "shop",
+       "tienda",
+       "restaurant",
+       "restaurante"
+      ]
+     },
+     "mechanics": [
+      "economy",
+      "customers"
+     ]
+    },
+    {
+     "id": "factory",
+     "name": "Factory builder",
+     "detail": "Lines, belts and throughput",
+     "signals": {
+      "strong": [
+       "factory builder",
+       "automation"
+      ],
+      "weak": [
+       "factory",
+       "fabrica",
+       "conveyor",
+       "cintas"
+      ]
+     },
+     "mechanics": [
+      "automation"
+     ]
+    },
+    {
+     "id": "colony-sim",
+     "name": "Colony sim",
+     "detail": "Colonists with needs and stories",
+     "signals": {
+      "strong": [
+       "colony sim"
+      ],
+      "weak": [
+       "colonists",
+       "colonos",
+       "colony",
+       "colonia"
+      ]
+     },
+     "mechanics": [
+      "needs",
+      "stories"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "survival",
+   "studio": 13,
+   "signals": {
+    "strong": [
+     "survival",
+     "supervivencia",
+     "sandbox",
+     "survival crafting"
+    ],
+    "weak": [
+     "survive",
+     "sobrevivir",
+     "craft",
+     "crafting",
+     "fabricar",
+     "island",
+     "isla",
+     "zombie",
+     "zombies",
+     "zombi",
+     "hunger",
+     "hambre",
+     "wilderness",
+     "base",
+     "shelter",
+     "refugio"
+    ],
+    "phrases": [
+     "stay alive",
+     "mantenerte vivo"
+    ]
+   },
+   "perspective": "third",
+   "subgenres": [
+    {
+     "id": "survival-crafting",
+     "name": "Survival crafting",
+     "detail": "Gather, craft, build, endure",
+     "signals": {
+      "strong": [
+       "survival crafting"
+      ],
+      "weak": [
+       "craft",
+       "crafting",
+       "gather",
+       "recolectar"
+      ]
+     },
+     "mechanics": [
+      "crafting",
+      "base-building",
+      "hunger"
+     ]
+    },
+    {
+     "id": "zombie-survival",
+     "name": "Zombie survival",
+     "detail": "The dead outside, supplies inside",
+     "signals": {
+      "weak": [
+       "zombie",
+       "zombies",
+       "zombi",
+       "apocalypse",
+       "apocalipsis"
+      ]
+     },
+     "mechanics": [
+      "scavenging",
+      "base-building"
+     ]
+    },
+    {
+     "id": "sandbox",
+     "name": "Sandbox",
+     "detail": "A world to shape however you like",
+     "signals": {
+      "strong": [
+       "sandbox"
+      ],
+      "weak": [
+       "voxel",
+       "blocks",
+       "bloques",
+       "creative",
+       "creativo"
+      ]
+     },
+     "mechanics": [
+      "building",
+      "physics"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cards",
+   "studio": 14,
+   "signals": {
+    "strong": [
+     "card game",
+     "juego de cartas",
+     "deckbuilder",
+     "deck-builder",
+     "tcg",
+     "ccg",
+     "roguelike deckbuilder"
+    ],
+    "weak": [
+     "card",
+     "cards",
+     "carta",
+     "cartas",
+     "deck",
+     "mazo",
+     "poker",
+     "solitaire",
+     "solitario"
+    ],
+    "phrases": [
+     "build a deck",
+     "armar un mazo"
+    ]
+   },
+   "perspective": "board",
+   "subgenres": [
+    {
+     "id": "deckbuilder",
+     "name": "Deckbuilder",
+     "detail": "A deck that grows run by run",
+     "signals": {
+      "strong": [
+       "deckbuilder",
+       "deck-builder"
+      ],
+      "weak": [
+       "roguelike"
+      ]
+     },
+     "mechanics": [
+      "deckbuilding",
+      "runs"
+     ]
+    },
+    {
+     "id": "tcg",
+     "name": "Trading card game",
+     "detail": "Collect, build, duel",
+     "signals": {
+      "strong": [
+       "tcg",
+       "ccg",
+       "trading card"
+      ],
+      "weak": [
+       "collect",
+       "coleccionar",
+       "duel",
+       "duelo"
+      ]
+     },
+     "mechanics": [
+      "collection",
+      "pvp"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "horror",
+   "studio": 15,
+   "signals": {
+    "strong": [
+     "horror",
+     "survival horror",
+     "terror",
+     "psychological horror"
+    ],
+    "weak": [
+     "scary",
+     "miedo",
+     "haunted",
+     "embrujad",
+     "ghost",
+     "fantasma",
+     "creepy",
+     "spooky",
+     "monster",
+     "monstruo",
+     "darkness",
+     "oscuridad"
+    ],
+    "phrases": [
+     "something in the dark",
+     "algo en la oscuridad"
+    ]
+   },
+   "perspective": "first",
+   "subgenres": [
+    {
+     "id": "survival-horror",
+     "name": "Survival horror",
+     "detail": "Scarce supplies, something hunting you",
+     "signals": {
+      "strong": [
+       "survival horror"
+      ]
+     },
+     "mechanics": [
+      "scarcity",
+      "stealth"
+     ]
+    },
+    {
+     "id": "psychological",
+     "name": "Psychological horror",
+     "detail": "Dread, unreliable reality",
+     "signals": {
+      "strong": [
+       "psychological horror",
+       "terror psicologico"
+      ]
+     },
+     "mechanics": [
+      "sanity"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "racing",
+   "studio": 16,
+   "signals": {
+    "strong": [
+     "racing",
+     "carreras",
+     "kart racer",
+     "racing game"
+    ],
+    "weak": [
+     "race",
+     "carrera",
+     "car",
+     "cars",
+     "coche",
+     "coches",
+     "auto",
+     "autos",
+     "kart",
+     "drift",
+     "moto",
+     "motorbike",
+     "track",
+     "pista"
+    ],
+    "phrases": [
+     "race against",
+     "correr contra"
+    ]
+   },
+   "perspective": "third",
+   "subgenres": [
+    {
+     "id": "kart",
+     "name": "Kart racer",
+     "detail": "Items, shortcuts, chaos",
+     "signals": {
+      "strong": [
+       "kart",
+       "kart racer"
+      ],
+      "weak": [
+       "items",
+       "power-ups"
+      ]
+     },
+     "mechanics": [
+      "items"
+     ]
+    },
+    {
+     "id": "sim-racing",
+     "name": "Sim racing",
+     "detail": "Real cars, real lines",
+     "signals": {
+      "strong": [
+       "sim racing",
+       "simulador de carreras"
+      ]
+     },
+     "mechanics": [
+      "physics"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fighting",
+   "studio": 17,
+   "signals": {
+    "strong": [
+     "fighting game",
+     "juego de pelea",
+     "juego de peleas",
+     "beat 'em up",
+     "beat em up",
+     "brawler"
+    ],
+    "weak": [
+     "fight",
+     "pelea",
+     "peleas",
+     "lucha",
+     "fighter",
+     "luchador",
+     "combo",
+     "combos",
+     "martial",
+     "marcial",
+     "boxing",
+     "boxeo"
+    ],
+    "phrases": [
+     "one on one",
+     "uno contra uno"
+    ]
+   },
+   "perspective": "side",
+   "subgenres": [
+    {
+     "id": "versus",
+     "name": "Versus fighter",
+     "detail": "Two fighters, frames and reads",
+     "signals": {
+      "weak": [
+       "versus",
+       "1v1"
+      ]
+     },
+     "mechanics": [
+      "combos",
+      "frame-data"
+     ]
+    },
+    {
+     "id": "brawler",
+     "name": "Beat 'em up",
+     "detail": "Waves of enemies, friends beside you",
+     "signals": {
+      "strong": [
+       "beat 'em up",
+       "beat em up",
+       "brawler"
+      ]
+     },
+     "mechanics": [
+      "co-op"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sports",
+   "studio": 18,
+   "signals": {
+    "strong": [
+     "sports game",
+     "juego de deportes"
+    ],
+    "weak": [
+     "sport",
+     "deporte",
+     "football",
+     "futbol",
+     "soccer",
+     "basketball",
+     "basquet",
+     "baloncesto",
+     "tennis",
+     "tenis",
+     "golf",
+     "baseball",
+     "beisbol",
+     "hockey",
+     "volleyball",
+     "voleibol"
+    ],
+    "phrases": [
+     "play the match",
+     "jugar el partido"
+    ]
+   },
+   "perspective": "third",
+   "subgenres": [
+    {
+     "id": "arcade-sports",
+     "name": "Arcade sports",
+     "detail": "Big moves, quick matches",
+     "signals": {
+      "weak": [
+       "arcade"
+      ]
+     },
+     "mechanics": [
+      "quick-matches"
+     ]
+    },
+    {
+     "id": "management-sports",
+     "name": "Sports management",
+     "detail": "Run the club, not the ball",
+     "signals": {
+      "strong": [
+       "football manager"
+      ],
+      "weak": [
+       "manager",
+       "club",
+       "equipo"
+      ]
+     },
+     "mechanics": [
+      "economy"
+     ]
+    }
+   ]
+  }
+ ],
+ "themes": [
+  {
+   "id": "anime",
+   "name": "Anime",
+   "signals": {
+    "strong": [
+     "anime",
+     "manga",
+     "waifu",
+     "husbando",
+     "otaku",
+     "kawaii"
+    ],
+    "weak": [
+     "chibi",
+     "senpai",
+     "idol"
+    ]
+   }
+  },
+  {
+   "id": "fantasy",
+   "name": "Fantasy",
+   "signals": {
+    "strong": [
+     "fantasy",
+     "fantasia"
+    ],
+    "weak": [
+     "dragon",
+     "dragons",
+     "dragones",
+     "magic",
+     "magia",
+     "elves",
+     "elfos",
+     "wizard",
+     "mago",
+     "sword",
+     "espada",
+     "kingdom",
+     "reino"
+    ]
+   }
+  },
+  {
+   "id": "sci-fi",
+   "name": "Science fiction",
+   "signals": {
+    "strong": [
+     "sci-fi",
+     "scifi",
+     "ciencia ficcion",
+     "science fiction"
+    ],
+    "weak": [
+     "space",
+     "espacio",
+     "alien",
+     "aliens",
+     "robots",
+     "robot",
+     "spaceship",
+     "nave",
+     "galaxy",
+     "galaxia",
+     "future",
+     "futuro"
+    ]
+   }
+  },
+  {
+   "id": "cyberpunk",
+   "name": "Cyberpunk",
+   "signals": {
+    "strong": [
+     "cyberpunk"
+    ],
+    "weak": [
+     "neon",
+     "hackers",
+     "hacker",
+     "megacity",
+     "implants",
+     "implantes"
+    ]
+   }
+  },
+  {
+   "id": "horror-theme",
+   "name": "Dark and eerie",
+   "signals": {
+    "weak": [
+     "haunted",
+     "embrujad",
+     "ghost",
+     "fantasma",
+     "zombie",
+     "zombies",
+     "demon",
+     "demonio",
+     "cursed",
+     "maldit"
+    ]
+   }
+  },
+  {
+   "id": "historical",
+   "name": "Historical",
+   "signals": {
+    "strong": [
+     "historical",
+     "historic"
+    ],
+    "weak": [
+     "medieval",
+     "rome",
+     "roma",
+     "samurai",
+     "vikings",
+     "vikingos",
+     "egypt",
+     "egipto",
+     "war",
+     "guerra",
+     "ww2"
+    ]
+   }
+  },
+  {
+   "id": "modern",
+   "name": "Modern day",
+   "signals": {
+    "weak": [
+     "school",
+     "escuela",
+     "office",
+     "oficina",
+     "city",
+     "ciudad",
+     "apartment",
+     "departamento",
+     "college",
+     "universidad",
+     "cafe"
+    ]
+   }
+  },
+  {
+   "id": "post-apocalyptic",
+   "name": "Post-apocalyptic",
+   "signals": {
+    "strong": [
+     "post-apocalyptic",
+     "postapocaliptico"
+    ],
+    "weak": [
+     "apocalypse",
+     "apocalipsis",
+     "wasteland",
+     "ruins",
+     "ruinas"
+    ]
+   }
+  },
+  {
+   "id": "nature",
+   "name": "Nature",
+   "signals": {
+    "weak": [
+     "forest",
+     "bosque",
+     "farm",
+     "granja",
+     "garden",
+     "jardin",
+     "island",
+     "isla",
+     "ocean",
+     "oceano",
+     "sea",
+     "mar"
+    ]
+   }
+  },
+  {
+   "id": "cute",
+   "name": "Cute and soft",
+   "signals": {
+    "strong": [
+     "cute",
+     "tiern"
+    ],
+    "weak": [
+     "cats",
+     "gatos",
+     "cat",
+     "gato",
+     "dogs",
+     "perros",
+     "bunnies",
+     "conejos",
+     "animals",
+     "animales",
+     "pastel"
+    ]
+   }
+  },
+  {
+   "id": "mythology",
+   "name": "Mythology",
+   "signals": {
+    "strong": [
+     "mythology",
+     "mitologia"
+    ],
+    "weak": [
+     "gods",
+     "dioses",
+     "greek",
+     "griego",
+     "norse",
+     "nordico",
+     "aztec",
+     "azteca",
+     "olympus"
+    ]
+   }
+  },
+  {
+   "id": "pirates",
+   "name": "Pirates and the sea",
+   "signals": {
+    "strong": [
+     "pirates",
+     "piratas"
+    ],
+    "weak": [
+     "ship",
+     "barco",
+     "treasure",
+     "tesoro",
+     "sea",
+     "mar"
+    ]
+   }
+  }
+ ],
+ "tones": [
+  {
+   "id": "romantic",
+   "name": "Romantic",
+   "signals": {
+    "strong": [
+     "romantic",
+     "romantic"
+    ],
+    "weak": [
+     "love",
+     "amor",
+     "romance",
+     "date",
+     "cita",
+     "waifu",
+     "husbando",
+     "dating"
+    ]
+   }
+  },
+  {
+   "id": "cozy",
+   "name": "Cozy",
+   "signals": {
+    "strong": [
+     "cozy",
+     "acogedor",
+     "wholesome"
+    ],
+    "weak": [
+     "relax",
+     "relaj",
+     "calm",
+     "tranquil",
+     "chill",
+     "peaceful",
+     "pacifico"
+    ]
+   }
+  },
+  {
+   "id": "dark",
+   "name": "Dark",
+   "signals": {
+    "strong": [
+     "dark",
+     "oscur"
+    ],
+    "weak": [
+     "grim",
+     "sombri",
+     "brutal",
+     "bleak",
+     "horror",
+     "terror"
+    ]
+   }
+  },
+  {
+   "id": "tense",
+   "name": "Tense",
+   "signals": {
+    "strong": [
+     "tense",
+     "tens"
+    ],
+    "weak": [
+     "survive",
+     "sobrevivir",
+     "hardcore",
+     "difficult",
+     "dificil",
+     "stealth",
+     "sigilo"
+    ]
+   }
+  },
+  {
+   "id": "comedic",
+   "name": "Comedic",
+   "signals": {
+    "strong": [
+     "funny",
+     "comedy",
+     "comedia",
+     "gracios"
+    ],
+    "weak": [
+     "silly",
+     "absurd",
+     "absurdo",
+     "parody",
+     "parodia",
+     "chaos",
+     "caos"
+    ]
+   }
+  },
+  {
+   "id": "epic",
+   "name": "Epic",
+   "signals": {
+    "strong": [
+     "epic",
+     "epic"
+    ],
+    "weak": [
+     "legend",
+     "leyenda",
+     "war",
+     "guerra",
+     "heroes",
+     "destiny",
+     "destino"
+    ]
+   }
+  },
+  {
+   "id": "dramatic",
+   "name": "Dramatic",
+   "signals": {
+    "strong": [
+     "drama",
+     "dramatic",
+     "dramatic"
+    ],
+    "weak": [
+     "tragedy",
+     "tragedia",
+     "emotional",
+     "emocional",
+     "story",
+     "historia"
+    ]
+   }
+  },
+  {
+   "id": "competitive",
+   "name": "Competitive",
+   "signals": {
+    "strong": [
+     "competitive",
+     "competitiv"
+    ],
+    "weak": [
+     "ranked",
+     "ranking",
+     "esports",
+     "pvp",
+     "versus",
+     "1v1"
+    ]
+   }
+  }
+ ],
+ "perspectives": [
+  {
+   "id": "portraits",
+   "name": "Portraits and dialogue",
+   "signals": {
+    "weak": [
+     "visual novel",
+     "novela visual",
+     "dialogue",
+     "dialogo",
+     "portraits",
+     "retratos"
+    ]
+   }
+  },
+  {
+   "id": "side",
+   "name": "Side view, 2D",
+   "signals": {
+    "strong": [
+     "2d",
+     "side-scroller",
+     "sidescroller"
+    ],
+    "weak": [
+     "side view",
+     "vista lateral",
+     "pixel"
+    ]
+   }
+  },
+  {
+   "id": "top",
+   "name": "Top-down",
+   "signals": {
+    "strong": [
+     "top-down",
+     "top down",
+     "vista cenital"
+    ],
+    "weak": [
+     "overhead",
+     "cenital"
+    ]
+   }
+  },
+  {
+   "id": "isometric",
+   "name": "Isometric",
+   "signals": {
+    "strong": [
+     "isometric",
+     "isometric"
+    ]
+   }
+  },
+  {
+   "id": "first",
+   "name": "First person",
+   "signals": {
+    "strong": [
+     "first person",
+     "primera persona",
+     "fps"
+    ]
+   }
+  },
+  {
+   "id": "third",
+   "name": "Third person, 3D",
+   "signals": {
+    "strong": [
+     "third person",
+     "tercera persona",
+     "3d"
+    ],
+    "weak": [
+     "open world",
+     "mundo abierto"
+    ]
+   }
+  },
+  {
+   "id": "board",
+   "name": "Board or cards",
+   "signals": {
+    "weak": [
+     "board",
+     "tablero",
+     "cards",
+     "cartas",
+     "grid",
+     "cuadricula"
+    ]
+   }
+  },
+  {
+   "id": "lanes",
+   "name": "Lanes",
+   "signals": {
+    "weak": [
+     "lanes",
+     "carriles",
+     "notes",
+     "notas"
+    ]
+   }
+  }
+ ],
+ "players": [
+  {
+   "id": "solo",
+   "name": "Alone",
+   "signals": {
+    "strong": [
+     "single player",
+     "singleplayer",
+     "un jugador",
+     "solo"
+    ],
+    "weak": [
+     "story",
+     "historia"
+    ]
+   }
+  },
+  {
+   "id": "local-coop",
+   "name": "Together on one screen",
+   "signals": {
+    "strong": [
+     "local co-op",
+     "couch co-op",
+     "cooperativo local",
+     "pantalla dividida",
+     "split screen"
+    ],
+    "weak": [
+     "couch",
+     "sofa"
+    ]
+   }
+  },
+  {
+   "id": "online-coop",
+   "name": "Together online",
+   "signals": {
+    "strong": [
+     "online co-op",
+     "co-op online",
+     "cooperativo online"
+    ],
+    "weak": [
+     "amigos",
+     "co-op",
+     "con amigos",
+     "coop",
+     "cooperativo",
+     "en linea",
+     "friends",
+     "online",
+     "with friends"
+    ]
+   }
+  },
+  {
+   "id": "pvp",
+   "name": "Against others",
+   "signals": {
+    "strong": [
+     "pvp",
+     "versus",
+     "multiplayer",
+     "multijugador"
+    ],
+    "weak": [
+     "competitive",
+     "competitiv",
+     "ranked",
+     "battle royale"
+    ]
+   }
+  },
+  {
+   "id": "mmo",
+   "name": "A world shared online",
+   "signals": {
+    "strong": [
+     "mmo",
+     "mmorpg",
+     "massively multiplayer",
+     "persistent world",
+     "mundo persistente"
+    ],
+    "weak": [
+     "servers",
+     "servidores",
+     "guilds",
+     "gremios",
+     "raids",
+     "thousands",
+     "miles"
+    ]
+   }
+  }
+ ],
+ "platforms": [
+  {
+   "id": "pc",
+   "name": "PC",
+   "signals": {
+    "strong": [
+     "pc",
+     "steam",
+     "windows",
+     "linux"
+    ],
+    "weak": [
+     "desktop",
+     "escritorio"
+    ]
+   }
+  },
+  {
+   "id": "web",
+   "name": "The browser",
+   "signals": {
+    "strong": [
+     "browser game",
+     "juego de navegador",
+     "web game",
+     "html5"
+    ],
+    "weak": [
+     "browser",
+     "navegador",
+     "web"
+    ]
+   }
+  },
+  {
+   "id": "mobile",
+   "name": "Phones",
+   "signals": {
+    "strong": [
+     "mobile",
+     "movil",
+     "celular",
+     "android",
+     "ios",
+     "iphone"
+    ],
+    "weak": [
+     "touch",
+     "tactil",
+     "phone",
+     "telefono"
+    ]
+   }
+  },
+  {
+   "id": "console",
+   "name": "Consoles",
+   "signals": {
+    "strong": [
+     "console",
+     "consola",
+     "switch",
+     "playstation",
+     "xbox"
+    ],
+    "weak": [
+     "controller",
+     "mando"
+    ]
+   }
+  },
+  {
+   "id": "vr",
+   "name": "VR",
+   "signals": {
+    "strong": [
+     "vr",
+     "virtual reality",
+     "realidad virtual"
+    ],
+    "weak": [
+     "headset",
+     "quest"
+    ]
+   }
+  }
+ ],
+ "audiences": [
+  {
+   "id": "kids",
+   "name": "Children",
+   "signals": {
+    "strong": [
+     "for kids",
+     "para ninos",
+     "children",
+     "infantil"
+    ],
+    "weak": [
+     "kids",
+     "ninos",
+     "educational",
+     "educativo"
+    ]
+   }
+  },
+  {
+   "id": "everyone",
+   "name": "Everyone",
+   "signals": {
+    "strong": [
+     "family",
+     "familiar",
+     "everyone",
+     "todo publico"
+    ],
+    "weak": [
+     "casual"
+    ]
+   }
+  },
+  {
+   "id": "teens",
+   "name": "Teens",
+   "signals": {
+    "weak": [
+     "teen",
+     "teens",
+     "adolescentes",
+     "school",
+     "escuela"
+    ]
+   }
+  },
+  {
+   "id": "adults",
+   "name": "Adults",
+   "signals": {
+    "strong": [
+     "mature",
+     "adult",
+     "adultos",
+     "18+"
+    ],
+    "weak": [
+     "nsfw",
+     "gore",
+     "violent",
+     "violent"
+    ]
+   }
+  }
+ ],
+ "scopes": [
+  {
+   "index": 0,
+   "signals": {
+    "strong": [
+     "game jam",
+     "jam"
+    ],
+    "weak": [
+     "weekend",
+     "fin de semana",
+     "tiny",
+     "small",
+     "pequeno",
+     "simple",
+     "prototype",
+     "prototipo",
+     "quick",
+     "rapido"
+    ]
+   }
+  },
+  {
+   "index": 1,
+   "signals": {
+    "strong": [
+     "indie"
+    ],
+    "weak": [
+     "short",
+     "corto",
+     "few months",
+     "unos meses"
+    ]
+   }
+  },
+  {
+   "index": 2,
+   "signals": {
+    "strong": [
+     "open world",
+     "mundo abierto",
+     "aaa"
+    ],
+    "weak": [
+     "epic",
+     "epico",
+     "huge",
+     "enorme",
+     "big",
+     "grande",
+     "long",
+     "largo",
+     "hundreds of quests"
+    ]
+   }
+  },
+  {
+   "index": 3,
+   "signals": {
+    "strong": [
+     "mmo",
+     "mmorpg",
+     "persistent world",
+     "mundo persistente",
+     "live service"
+    ],
+    "weak": [
+     "servers",
+     "servidores",
+     "seasons",
+     "temporadas",
+     "thousands of players",
+     "miles de jugadores"
+    ]
+   }
+  }
+ ],
+ "verbs": [
+  {
+   "index": 0,
+   "signals": {
+    "strong": [
+     "jump"
+    ],
+    "weak": [
+     "salt",
+     "jumping",
+     "leap"
+    ]
+   }
+  },
+  {
+   "index": 1,
+   "signals": {
+    "strong": [
+     "dash"
+    ],
+    "weak": [
+     "rush",
+     "embestir"
+    ]
+   }
+  },
+  {
+   "index": 2,
+   "signals": {
+    "strong": [
+     "grab",
+     "grapple",
+     "agarrar"
+    ],
+    "weak": [
+     "swing",
+     "gancho"
+    ]
+   }
+  },
+  {
+   "index": 3,
+   "signals": {
+    "strong": [
+     "shoot",
+     "disparar"
+    ],
+    "weak": [
+     "aim",
+     "apuntar"
+    ]
+   }
+  },
+  {
+   "index": 4,
+   "signals": {
+    "strong": [
+     "swap"
+    ],
+    "weak": [
+     "switch",
+     "intercambiar",
+     "cambiar"
+    ]
+   }
+  },
+  {
+   "index": 5,
+   "signals": {
+    "strong": [
+     "talk",
+     "hablar",
+     "conversar"
+    ],
+    "weak": [
+     "dialogue",
+     "dialogo",
+     "chat",
+     "date",
+     "cita",
+     "flirt",
+     "coquetear"
+    ]
+   }
+  },
+  {
+   "index": 6,
+   "signals": {
+    "strong": [
+     "choose",
+     "elegir",
+     "decide",
+     "decidir"
+    ],
+    "weak": [
+     "choices",
+     "decisiones",
+     "branch"
+    ]
+   }
+  },
+  {
+   "index": 7,
+   "signals": {
+    "strong": [
+     "build",
+     "construir"
+    ],
+    "weak": [
+     "place",
+     "colocar"
+    ]
+   }
+  },
+  {
+   "index": 8,
+   "signals": {
+    "strong": [
+     "explore",
+     "explorar"
+    ],
+    "weak": [
+     "discover",
+     "descubrir",
+     "wander",
+     "recorrer"
+    ]
+   }
+  },
+  {
+   "index": 9,
+   "signals": {
+    "strong": [
+     "fight",
+     "pelear",
+     "luchar"
+    ],
+    "weak": [
+     "combat",
+     "combate",
+     "attack",
+     "atacar"
+    ]
+   }
+  },
+  {
+   "index": 10,
+   "signals": {
+    "strong": [
+     "collect",
+     "coleccionar",
+     "recolectar"
+    ],
+    "weak": [
+     "gather",
+     "juntar",
+     "loot"
+    ]
+   }
+  },
+  {
+   "index": 11,
+   "signals": {
+    "strong": [
+     "manage",
+     "administrar",
+     "gestionar"
+    ],
+    "weak": [
+     "balance",
+     "organizar"
+    ]
+   }
+  },
+  {
+   "index": 12,
+   "signals": {
+    "strong": [
+     "craft",
+     "fabricar",
+     "craftear"
+    ],
+    "weak": [
+     "combine",
+     "combinar",
+     "cook",
+     "cocinar"
+    ]
+   }
+  },
+  {
+   "index": 13,
+   "signals": {
+    "strong": [
+     "tap"
+    ],
+    "weak": [
+     "beat",
+     "ritmo"
+    ]
+   }
+  },
+  {
+   "index": 14,
+   "signals": {
+    "strong": [
+     "steer",
+     "drive",
+     "conducir",
+     "manejar"
+    ],
+    "weak": [
+     "race",
+     "carrera"
+    ]
+   }
+  }
+ ],
+ "mechanics": [
+  {
+   "id": "affection",
+   "name": "Affection meters",
+   "detail": "How much each character trusts or loves you, moved by what you say and do",
+   "signals": {
+    "weak": [
+     "affection",
+     "afecto",
+     "love meter",
+     "bond",
+     "relationship",
+     "relacion",
+     "waifu",
+     "husbando",
+     "dating",
+     "citas"
+    ]
+   },
+   "implies": {
+    "visual-novel": 3,
+    "life-sim": 1
+   }
+  },
+  {
+   "id": "routes",
+   "name": "Routes and endings",
+   "detail": "Each character's story, and how it ends, from your choices",
+   "signals": {
+    "strong": [
+     "multiple endings",
+     "finales multiples"
+    ],
+    "weak": [
+     "routes",
+     "rutas",
+     "endings",
+     "finales",
+     "ending"
+    ]
+   },
+   "implies": {
+    "visual-novel": 3
+   }
+  },
+  {
+   "id": "gifts",
+   "name": "Gifts",
+   "detail": "What you give, and what it says",
+   "signals": {
+    "weak": [
+     "gift",
+     "gifts",
+     "regalo",
+     "regalos"
+    ]
+   },
+   "implies": {
+    "visual-novel": 1,
+    "life-sim": 2,
+    "cozy": 1
+   }
+  },
+  {
+   "id": "schedule",
+   "name": "A schedule",
+   "detail": "Days and hours to spend, never enough for everything",
+   "signals": {
+    "weak": [
+     "schedule",
+     "calendario",
+     "days",
+     "dias",
+     "week",
+     "semana",
+     "routine",
+     "rutina"
+    ]
+   },
+   "implies": {
+    "life-sim": 2,
+    "visual-novel": 1,
+    "cozy": 1
+   }
+  },
+  {
+   "id": "crafting",
+   "name": "Crafting",
+   "detail": "Two things become a third",
+   "signals": {
+    "strong": [
+     "crafting"
+    ],
+    "weak": [
+     "craft",
+     "fabricar",
+     "recipes",
+     "recetas"
+    ]
+   },
+   "implies": {
+    "survival": 3,
+    "cozy": 1
+   }
+  },
+  {
+   "id": "base-building",
+   "name": "Base building",
+   "detail": "A place you build and defend",
+   "signals": {
+    "strong": [
+     "base building"
+    ],
+    "weak": [
+     "base",
+     "shelter",
+     "refugio",
+     "fort",
+     "fuerte"
+    ]
+   },
+   "implies": {
+    "survival": 2,
+    "strategy": 1
+   }
+  },
+  {
+   "id": "permadeath",
+   "name": "Permadeath",
+   "detail": "Death ends the run",
+   "signals": {
+    "strong": [
+     "permadeath",
+     "muerte permanente"
+    ]
+   },
+   "implies": {
+    "roguelike": 3
+   }
+  },
+  {
+   "id": "procedural",
+   "name": "Procedural worlds",
+   "detail": "Maps made by rules, never the same",
+   "signals": {
+    "strong": [
+     "procedural",
+     "procedimental"
+    ],
+    "weak": [
+     "random maps",
+     "mapas aleatorios"
+    ]
+   },
+   "implies": {
+    "roguelike": 2,
+    "survival": 1
+   }
+  },
+  {
+   "id": "deckbuilding",
+   "name": "Deckbuilding",
+   "detail": "A deck that grows as you play",
+   "signals": {
+    "strong": [
+     "deckbuilding",
+     "deckbuilder"
+    ]
+   },
+   "implies": {
+    "cards": 3,
+    "roguelike": 1
+   }
+  },
+  {
+   "id": "gacha",
+   "name": "Gacha",
+   "detail": "Characters or items drawn by chance",
+   "signals": {
+    "strong": [
+     "gacha"
+    ],
+    "weak": [
+     "banner",
+     "pulls",
+     "tiradas",
+     "summon",
+     "invocar"
+    ]
+   },
+   "implies": {
+    "rpg": 2,
+    "cards": 1
+   }
+  },
+  {
+   "id": "quests",
+   "name": "Quests",
+   "detail": "Tasks with a story and a reward",
+   "signals": {
+    "weak": [
+     "quest",
+     "quests",
+     "mision",
+     "misiones"
+    ]
+   },
+   "implies": {
+    "rpg": 2
+   }
+  },
+  {
+   "id": "loot",
+   "name": "Loot and builds",
+   "detail": "Gear that changes how you play",
+   "signals": {
+    "weak": [
+     "loot",
+     "botin",
+     "gear",
+     "equipo",
+     "builds"
+    ]
+   },
+   "implies": {
+    "rpg": 2,
+    "roguelike": 1
+   }
+  },
+  {
+   "id": "skill-tree",
+   "name": "Skill trees",
+   "detail": "Paths of abilities to choose",
+   "signals": {
+    "strong": [
+     "skill tree",
+     "arbol de habilidades"
+    ],
+    "weak": [
+     "skills",
+     "habilidades",
+     "talents",
+     "talentos"
+    ]
+   },
+   "implies": {
+    "rpg": 2
+   }
+  },
+  {
+   "id": "stealth",
+   "name": "Stealth",
+   "detail": "Unseen is alive",
+   "signals": {
+    "strong": [
+     "stealth",
+     "sigilo"
+    ],
+    "weak": [
+     "sneak",
+     "escabullir",
+     "hide",
+     "esconder"
+    ]
+   },
+   "implies": {
+    "horror": 1
+   }
+  },
+  {
+   "id": "waves",
+   "name": "Waves",
+   "detail": "They keep coming, each wave harder",
+   "signals": {
+    "weak": [
+     "waves",
+     "oleadas",
+     "hordes",
+     "hordas"
+    ]
+   },
+   "implies": {
+    "shooter": 1,
+    "strategy": 1,
+    "roguelike": 1
+   }
+  },
+  {
+   "id": "economy",
+   "name": "An economy",
+   "detail": "Money in, money out, and what it buys",
+   "signals": {
+    "weak": [
+     "economy",
+     "economia",
+     "money",
+     "dinero",
+     "profit",
+     "ganancias",
+     "market",
+     "mercado"
+    ]
+   },
+   "implies": {
+    "management": 2,
+    "strategy": 1
+   }
+  },
+  {
+   "id": "time-loop",
+   "name": "A time loop",
+   "detail": "The same day again, knowing more",
+   "signals": {
+    "strong": [
+     "time loop",
+     "bucle temporal"
+    ]
+   },
+   "implies": {
+    "visual-novel": 1,
+    "roguelike": 1
+   }
+  },
+  {
+   "id": "physics",
+   "name": "Physics",
+   "detail": "The world pushes back",
+   "signals": {
+    "weak": [
+     "physics",
+     "fisica",
+     "ragdoll"
+    ]
+   },
+   "implies": {
+    "puzzle": 1,
+    "sandbox": 1
+   }
+  },
+  {
+   "id": "beat-sync",
+   "name": "Beat sync",
+   "detail": "Everything on the music",
+   "signals": {
+    "weak": [
+     "beat",
+     "ritmo",
+     "music",
+     "musica"
+    ]
+   },
+   "implies": {
+    "rhythm": 3
+   }
+  }
+ ],
+ "rules": [
+  {
+   "all": [
+    "theme:anime",
+    "mechanic:affection"
+   ],
+   "then": {
+    "genre": "visual-novel",
+    "subgenre": "dating-sim",
+    "weight": 5
+   },
+   "why": "anime characters and a bond that grows: a dating sim"
+  },
+  {
+   "all": [
+    "tone:romantic"
+   ],
+   "then": {
+    "genre": "visual-novel",
+    "weight": 2
+   },
+   "why": "a romance is told best in scenes and choices"
+  },
+  {
+   "all": [
+    "players:mmo"
+   ],
+   "then": {
+    "scope": 3,
+    "genre": "rpg",
+    "subgenre": "mmorpg",
+    "weight": 2
+   },
+   "why": "a world shared online is an online world"
+  },
+  {
+   "all": [
+    "genre:rpg",
+    "subgenre:open-world-rpg"
+   ],
+   "then": {
+    "scope": 2,
+    "weight": 1
+   },
+   "why": "an open world is a large game"
+  },
+  {
+   "all": [
+    "theme:anime",
+    "genre:rpg"
+   ],
+   "then": {
+    "subgenre": "jrpg",
+    "weight": 2
+   },
+   "why": "anime and an RPG: a JRPG"
+  },
+  {
+   "all": [
+    "mechanic:deckbuilding",
+    "genre:roguelike"
+   ],
+   "then": {
+    "genre": "cards",
+    "subgenre": "deckbuilder",
+    "weight": 2
+   },
+   "why": "a roguelike built on a deck"
+  },
+  {
+   "all": [
+    "theme:horror-theme"
+   ],
+   "then": {
+    "genre": "horror",
+    "weight": 1
+   },
+   "why": "dark and eerie, the dread is the game"
+  },
+  {
+   "all": [
+    "platform:mobile",
+    "genre:puzzle"
+   ],
+   "then": {
+    "subgenre": "match-3",
+    "weight": 1
+   },
+   "why": "a puzzle for phones: often a match-3"
+  }
+ ],
+ "questions": {
+  "players": "Alone, or with others?",
+  "platform": "Where will people play it?",
+  "perspective": "How do we see the world?",
+  "theme": "Where does it happen?",
+  "tone": "How should it feel?",
+  "audience": "Who is it for?"
+ }
+}
