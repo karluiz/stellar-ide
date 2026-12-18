@@ -1,6 +1,7 @@
 #pragma once
 
 #include "captain.hpp"
+#include "studio.hpp"
 #include "workspace.hpp"
 
 #include <atomic>
@@ -62,6 +63,7 @@ struct ProjectOption {
     std::vector<ProjectDecision> decisions;
     std::vector<std::pair<size_t, std::string>> parts; // the part at that place takes this name
     std::vector<std::pair<size_t, ProjectTask>> tasks; // the task at that place becomes this one
+    StudioBible bible;                                 // a game's answers it settles (Nebula)
 };
 struct ProjectQuestion {
     std::string ask;
@@ -70,6 +72,8 @@ struct ProjectQuestion {
 };
 struct ProjectPlan {
     std::string kind = "build";  // "build", "ready", "find", "order" or "watch"
+    bool game = false;           // a build that is a game, made in Nebula (studio.hpp)
+    StudioBible bible;
     // What it leaves: "page" (its command shows one), "part" (a program with none), "file" (`show`),
     // "moves" (in `folder`, which the person already has) or "looks" (a mission, at `when`).
     std::string ends = "page";
@@ -137,6 +141,7 @@ public:
     std::string idea, name, stack, run, crew;
     std::string kind = "build", ends = "page", show, when, look, mission;
     bool web = false;
+    bool game = false;                  // made in Nebula: the lead is its creative director
     bool builds() const { return kind == "build"; }
     std::vector<std::string> parts;
     std::vector<ProjectTask> first;     // the two of the first run

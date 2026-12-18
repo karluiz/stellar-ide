@@ -316,11 +316,13 @@ std::string space_kind_of(const std::string& said) {
     }
     // How a word begins; one that ends in a dot is the whole word. The first kind that has one wins.
     static const std::pair<const char*, std::vector<std::string>> known[] = {
+        // (a game first: "a game where every night…" is still a game)
+        {"game", {"game", "games.", "videogame", "juego", "videojuego", "platformer", "plataformas", "roguelike", "metroidvania", "rpg.", "shooter", "arcade", "puzzle.", "puzzles."}},
         {"watch", {"every.", "each.", "watch", "monitor", "alert", "news", "notify", "cada.", "vigila", "avísame", "avisame", "noticias", "diario.", "semanal"}},
         {"ready", {"workshop", "talk.", "slides", "presentation", "present", "proposal", "report.", "document.", "letter", "speech", "taller", "charla", "presentaci", "propuesta", "informe", "documento", "discurso", "viaje", "trip."}},
         {"order", {"folder", "sort.", "sort", "tidy", "clean.", "organi", "duplicate", "spreadsheet", "photos", "pictures", "screenshots", "carpeta", "ordena", "orden.", "limpia", "repetid", "fotos", "excel"}},
         {"find", {"compare", "compar", "whether", "decide", "decision", "decisi", "research", "investiga", "why.", "papers", "understand", "learn", "entender", "aprender", "elegir", "versus", "vs."}},
-        {"build", {"app.", "app", "page", "site", "web.", "website", "tool", "game", "api.", "bot.", "script", "página", "pagina", "sitio", "herramienta", "juego"}}};
+        {"build", {"app.", "app", "page", "site", "web.", "website", "tool", "api.", "bot.", "script", "página", "pagina", "sitio", "herramienta"}}};
     for (const auto& [kind, starts] : known) for (const auto& start : starts) for (const auto& one : words)
         if (start.back() == '.' ? one == start.substr(0, start.size() - 1) : one.rfind(start, 0) == 0) return kind;
     return {};

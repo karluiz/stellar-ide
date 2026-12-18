@@ -1296,11 +1296,17 @@ void App::complete_composer(const char* prefix, Rid editor) {
     // Stellar's own commands come first, with every harness: Stellar does them, not the agent.
     if (start == 1 && line[0] == '/') {
         // A command written whole is complete: nothing is offered, so the list closes and Enter does it.
-        if (find_command(query) && line.size() == query.size() + 1) return;
+        if ((find_command(query) || (project_store_.game && find_studio_command(query))) && line.size() == query.size() + 1) return;
         for (const auto& command : stellar_commands()) {
             if (std::string(command.name).rfind(query, 0) != 0) continue;
             const auto detail = std::string(command.summary) + " · " + command_kind_words(command.kind);
             Rtext_editor_add_completion_icon(editor, command.name, detail.c_str(), nullptr, icon_texture("stellar-command"));
+        }
+        // A game's space has its studio's commands too (Nebula).
+        if (project_store_.game) for (const auto& command : studio_commands()) {
+            if (std::string(command.name).rfind(query, 0) != 0) continue;
+            const auto detail = std::string(command.summary) + " · Nebula · " + studio_role(command.role)->title;
+            Rtext_editor_add_completion_icon(editor, command.name, detail.c_str(), nullptr, icon_texture("game"));
         }
     }
     if (!kimi && !claude) return;
@@ -6886,6 +6892,14 @@ void App::start_run(bool queue) {
         : "Checkpoint unavailable · " + checkpoint_error);
     show_pending("STARTING", std::string(harness_name()) + " · preparing the workspace and launching the agent…");
 
+    // /juice, /playtest… in a game's space (Nebula): the studio's own commands.
+    const StudioCommand* studio_call = nullptr;
+    std::string studio_argument;
+    if (project_store_.game && !run_tesseract_ && prompt.size() > 1 && prompt.front() == '/') {
+        const auto space = prompt.find_first_of(" \n");
+        studio_call = find_studio_command(prompt.substr(1, space == std::string::npos ? std::string::npos : space - 1));
+        if (studio_call && space != std::string::npos) studio_argument = trimmed(prompt.substr(space + 1));
+    }
     RunOptions options;
     options.working_directory = workspace_.root();
     options.steerable = true;   // the person can steer this run (steer_run)
@@ -6899,13 +6913,14 @@ void App::start_run(bool queue) {
             options.prompt += "\n\nRELEVANT GRAPH CONTEXT (with provenance and inference):\n" + knowledge;
         }
         options.prompt += "\n\nUSER TASK:\n" + prompt;
-    } else if (!prompt.empty() && prompt.front() == '/' && !skill_task(prompt)) {
+    } else if (!prompt.empty() && prompt.front() == '/' && !skill_task(prompt) && !studio_call) {
         // (a command of the harness's own; a skill for Claude Code is a task like any other)
         options.prompt = prompt;
     } else {
         RunPromptInput input;
         input.mode = run_mode_;
-        input.task = prompt;
+        // A studio command of Nebula is its craft's instructions; the person's words come with them.
+        input.task = studio_call ? studio_command_prompt(*studio_call, studio_argument) + "\n\n(The person typed: " + prompt + ")" : prompt;
         input.knowledge_tool = tool;
         input.knowledge_context = workspace_.knowledge_for_run(prompt, current_thread_id_, vector_recall_);
         input.prior_conversation = prior_conversation;
@@ -6928,6 +6943,7 @@ void App::start_run(bool queue) {
         }
     }
     if (!run_tesseract_) options.prompt += insignia_guide(insignia_active_);
+    if (project_store_.game && !run_tesseract_) options.prompt += studio_guide();   // Nebula: the lead directs the studio
     for (const auto& image : last_images_) {
         options.image_links.push_back(image.path);
         options.prompt += "\n" + image_token(image.number) + " in the user task is the image file " + image.path.string() +

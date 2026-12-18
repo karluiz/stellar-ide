@@ -72,6 +72,8 @@ void set_label(Rid label, const std::string& text) {
 
 std::string crew_words(const ProjectPlan& plan) {
     std::string out = plan.kind == "build" ? "orchestrator, code-reviewer" : "orchestrator";
+    if (plan.game) for (const auto& name : studio_core_crew())
+        if (std::none_of(plan.agents.begin(), plan.agents.end(), [&](const auto& one) { return one.name == name; })) out += ", " + name;
     for (const auto& agent : plan.agents) out += ", " + agent.name;
     return out;
 }
@@ -157,8 +159,27 @@ void App::project_commit(const std::string& text) {
 void App::render_project_begin(Rid body) {
     auto& made = new_project_;
     const auto head = box(body, true, 6.0f);
-    Rlabel_set_font(label(head, "Say it in a sentence.", "title display", 26.0f), display_font());
-    label(head, "A project to build, a talk to give, a question to settle. Or take one of these and finish the sentence.", "muted", 0.0f, true);
+    begin_eyebrow_ = label(head, "NEBULA · STELLAR CREATIVE", "section", 12.0f);
+    Rwidget_set_color_role(begin_eyebrow_, R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
+    begin_title_ = label(head, "Say it in a sentence.", "title display", 26.0f);
+    Rlabel_set_font(begin_title_, display_font());
+    begin_detail_ = label(head, "", "muted", 0.0f, true);
+    // The studio crew that comes with a game: its three first, the rest on call.
+    begin_crew_ = Rwidget_add_child(head, Rwidget_create(R_WIDGET_WRAP_BOX));
+    Rpanel_set_spacing(begin_crew_, 6.0f);
+    Rslot_set_padding(begin_crew_, 0, 4, 0, 0);
+    Rwidget_set_accessible_name(begin_crew_, "The studio crew that comes along");
+    for (const auto& name : studio_core_crew()) {
+        const auto* role = studio_role(name);
+        const auto chip = Rwidget_add_child(begin_crew_, Rwidget_create(R_WIDGET_BORDER));
+        Rborder_set_padding(chip, 10, 4, 10, 4);
+        Rborder_set_corner_radius(chip, 10, 10, 10, 10);
+        Rwidget_set_color_role(chip, R_COLOR_PANEL, R_COLOR_CONTROL, 0.8f);
+        Rwidget_set_tooltip(chip, (std::string(role->does) + " · " + role->craft).c_str());
+        label(chip, role->title, nullptr, 13.0f);
+    }
+    Rslot_set_padding(label(begin_crew_, "and " + std::to_string(studio_crew().size() - studio_core_crew().size()) + " more on call: levels, systems, story, art, sound, engine", "muted", 13.0f), 2, 5, 0, 0);
+    show_nebula_head();
     if (!made.error.empty()) set_label_danger(label(head, made.error, nullptr, 13.0f, true), true);
     render_ideas(body);
 
@@ -352,6 +373,7 @@ void App::render_project_plan(Rid body) {
     const auto left = box(columns, true, 18.0f);
     Rslot_set_fill(left, 1.0f);
     const auto head = box(left, true, 6.0f);
+    if (plan.game) Rwidget_set_color_role(label(head, "NEBULA · A GAME", "section", 12.0f), R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
     label(head, "“" + cut(made.idea, 220) + "”", "muted", 13.0f, true);
     auto words = made.draft.headline;
     if (!words.empty() && words.back() != '.' && words.back() != '!' && words.back() != '?') words += ".";
@@ -449,6 +471,19 @@ void App::render_project_plan(Rid body) {
         label(content, first, nullptr, 0.0f, true);
         if (!second.empty()) label(content, second, "muted", 13.0f, true);
     };
+    // A game: its Bible first, the answers the crew builds from.
+    if (plan.game && !plan.bible.empty()) {
+        const auto content = fact("The game");
+        for (const auto& [name, value] : {std::pair{"Verb", plan.bible.verb}, {"Feeling", plan.bible.feeling}, {"Loss", plan.bible.loss},
+                                          {"Reward", plan.bible.reward}, {"Session", plan.bible.session}, {"Look", plan.bible.look}}) {
+            if (value.empty()) continue;
+            const auto row = box(content, false, 10.0f);
+            Rslot_set_padding(row, 0, 1, 0, 1);
+            Rwidget_set_size(label(row, name, "muted", 13.0f), 64.0f, -1.0f);
+            Rslot_set_fill(label(row, value, nullptr, 0.0f, true), 1.0f);
+        }
+        label(content, "Kept in notes/studio-bible.md: every agent of the crew reads it first", "muted", 13.0f, true);
+    }
     if (plan.kind == "build") two("Built with", plan.stack, plan.stack_why);
     else if (!plan.reads.empty()) two(plan.ends == "looks" ? "Looks at" : "Reads", plan.reads, plan.reads_note);
     if (plan.ends == "looks") two("Looks", endurance_times_words(endurance_times(plan.when)), "While this space is open here. What was missed runs once when you come back");
@@ -660,6 +695,7 @@ void App::make_project() {
         store.crew = crew_words(plan);
         store.parts = plan.parts;
         store.kind = plan.kind;
+        store.game = plan.game;
         store.ends = plan.ends;
         store.show = plan.show;
         store.when = plan.when;

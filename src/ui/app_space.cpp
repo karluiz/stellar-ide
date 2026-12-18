@@ -63,6 +63,11 @@ struct Idea { const char *sign, *title, *detail, *sentence; };
 struct Ideas { const char *kind, *title, *detail; Idea ideas[4]; };
 constexpr Ideas kIdeas[] = {
     {"build", "Build something", "Software, set up the way you already work", {}},
+    {"game", "Make a game", "Nebula: a studio crew, and it plays from the first step", {
+        {"game", "A game from one idea", "Its verb, its feeling, its first playable", "A game where you …"},
+        {"game-jump", "A platformer", "Jumps that feel good, levels that teach", "A platformer where you …"},
+        {"game-puzzle", "A puzzle game", "One rule, then every way to turn it", "A puzzle game about …"},
+        {"game-cozy", "A cozy game", "Calm loops, small rewards, no rush", "A cozy game about …"}}},
     {"ready", "Get something ready", "It ends as slides or a document you can hand over", {
         {"space-talk", "A workshop or a talk", "Slides, what you say, what people take home", "A two-hour workshop about … for …"},
         {"space-proposal", "A proposal", "From your notes, with the numbers checked", "A proposal for … to …"},
@@ -90,6 +95,7 @@ constexpr Idea kPlainBuilds[] = {
     {"space-code", "A small tool", "One command that saves you a chore", "A command-line tool that …"},
 };
 constexpr int kPages = static_cast<int>(std::size(kIdeas));
+
 
 std::string place_words(size_t count, const char* one, const char* many) { return std::to_string(count) + " " + (count == 1 ? one : many); }
 
@@ -120,6 +126,8 @@ void App::write_idea(const std::string& sentence) {
 }
 
 void App::render_ideas(Rid body) {
+    static_assert(std::tuple_size_v<decltype(ideas_rows_)> == static_cast<size_t>(kPages), "a row list for each page of ideas");
+    static_assert(std::tuple_size_v<decltype(ideas_springs_)> == static_cast<size_t>(kPages), "a dot for each page of ideas");
     auto& made = new_project_;
     made.page = std::clamp(made.page, 0, kPages - 1);
     const auto section = box(body, true, 12.0f);
@@ -294,6 +302,24 @@ void App::ideas_turned(int page) {
     captain_rows_ = ideas_rows_[static_cast<size_t>(page)];
     if (Rwidget_is_valid(ideas_title_)) set_label(ideas_title_, kIdeas[page].title);
     if (Rwidget_is_valid(ideas_detail_)) set_label(ideas_detail_, kIdeas[page].detail);
+    show_nebula_head();
+}
+
+// On the game page (or from a game's idea) the Captain's door becomes Nebula's: the words above the
+// field say what a game's studio does, and the crew that comes along shows under them.
+bool App::nebula_chosen() const {
+    const auto& made = new_project_;
+    return made.kind == "game" || (made.picked < 0 && made.page >= 0 && made.page < kPages && std::string(kIdeas[made.page].kind) == "game");
+}
+
+void App::show_nebula_head() {
+    const bool game = nebula_chosen();
+    if (Rwidget_is_valid(begin_eyebrow_)) show(begin_eyebrow_, game);
+    if (Rwidget_is_valid(begin_crew_)) show(begin_crew_, game);
+    if (Rwidget_is_valid(begin_title_)) set_label(begin_title_, game ? "Say the game in a sentence." : "Say it in a sentence.");
+    if (Rwidget_is_valid(begin_detail_)) set_label(begin_detail_, game
+        ? "The Captain finds its verb and its feeling, gathers a studio crew, and makes it playable before anything else. You need no experience making games."
+        : "A project to build, a talk to give, a question to settle. Or take one of these and finish the sentence.");
 }
 
 // The ideas that go with the words being written come on by themselves.

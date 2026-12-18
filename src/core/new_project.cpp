@@ -142,10 +142,28 @@ std::string cron_of(const json& item) {
     return when;
 }
 
+json bible_json(const StudioBible& bible) {
+    return {{"verb", bible.verb}, {"feeling", bible.feeling}, {"loss", bible.loss}, {"reward", bible.reward}, {"session", bible.session}, {"look", bible.look}};
+}
+
+StudioBible bible_of(const json& data) {
+    StudioBible bible;
+    if (!data.is_object() || !data.contains("bible") || !data["bible"].is_object()) return bible;
+    const auto& from = data["bible"];
+    bible.verb = line(from, "verb", 90);
+    bible.feeling = line(from, "feeling", 90);
+    bible.loss = line(from, "loss", 90);
+    bible.reward = line(from, "reward", 90);
+    bible.session = line(from, "session", 60);
+    bible.look = line(from, "look", 90);
+    return bible;
+}
+
 json plan_json(const ProjectPlan& plan) {
     json out{{"kind", plan.kind}, {"headline", plan.headline}, {"name", plan.name}, {"parts", plan.parts}};
     if (plan.kind == "build") out.update({{"stack", plan.stack}, {"stack_why", plan.stack_why}, {"run", plan.run}});
-    else out.update({{"reads", plan.reads}, {"reads_note", plan.reads_note}, {"leaves", plan.leaves}, {"leaves_note", plan.leaves_note}, {"ends", plan.ends}, {"web", plan.web}});
+    if (plan.game) out["game"] = true, out["bible"] = bible_json(plan.bible);
+    if (plan.kind != "build") out.update({{"reads", plan.reads}, {"reads_note", plan.reads_note}, {"leaves", plan.leaves}, {"leaves_note", plan.leaves_note}, {"ends", plan.ends}, {"web", plan.web}});
     if (plan.ends == "file") out["show"] = plan.show;
     if (plan.ends == "moves") out["folder"] = plan.folder;
     if (plan.ends == "looks") out["when"] = plan.when, out["look"] = plan.look;
@@ -201,6 +219,10 @@ ProjectPlan project_settled(const ProjectPlan& draft) {
         plan.decisions.insert(plan.decisions.end(), option.decisions.begin(), option.decisions.end());
         for (const auto& [at, name] : option.parts) if (at < plan.parts.size()) plan.parts[at] = name;
         for (const auto& [at, task] : option.tasks) if (at < plan.tasks.size()) plan.tasks[at] = task;
+        // (an answer about the game settles that line of its Bible)
+        for (auto [to, from] : {std::pair{&plan.bible.verb, &option.bible.verb}, {&plan.bible.feeling, &option.bible.feeling}, {&plan.bible.loss, &option.bible.loss},
+                                {&plan.bible.reward, &option.bible.reward}, {&plan.bible.session, &option.bible.session}, {&plan.bible.look, &option.bible.look}})
+            if (!from->empty()) *to = *from;
     }
     return plan;
 }
@@ -216,6 +238,7 @@ std::string project_prompt(const ProjectAsk& ask) {
            "- find: a question to settle or something to learn: a comparison, papers to read, a decision, code of others to understand.\n"
            "- order: files the person already has, to sort, rename or check.\n"
            "- watch: something to look at again and again: a page, repositories, a topic, a folder.\n"
+           "- game: a video game of any size. It is a build (\"kind\": \"build\", \"game\": true), drafted as FOR game says.\n"
            "Never make a program of something that is not one. Choose the kind whose end serves the sentence best.\n\n"
            "RULES\n"
            "- Write every text the person reads in the language of their sentence, in plain words. The folder name, file names and commands stay as they are.\n"
@@ -232,6 +255,7 @@ std::string project_prompt(const ProjectAsk& ask) {
            "- Prefer what the person already uses in the projects below, when it fits; say so in stack_why, naming the project. Do not bend the idea to fit it. When an option uses other technology it says the whole stack again.\n"
            "- The first task sets the project up until it runs and one test passes. The second makes the first thing that can be seen or used, with sample data if need be. The last part is where its data is kept, or its third part when it keeps none.\n"
            "- run: the one command that starts what can be seen in a browser and prints its address (like `npm run dev`), or \"\" when the project has nothing to show in one.\n\n"
+           << studio_draft_rules() <<
            "FOR every other kind\n"
            "- No stack, no repository, no tests: do not speak of them.\n"
            "- reads: what it starts from, in a few words (\"3 files you gave\", \"The web\"), reads_note how it treats that. leaves: what the person has at the end (\"slides.html and script.md\"), leaves_note why that is enough.\n"
@@ -249,6 +273,9 @@ std::string project_prompt(const ProjectAsk& ask) {
            "```\n"
            "For the others, in place of stack, stack_why and run:\n"
            " \"reads\": \"…\", \"reads_note\": \"…\", \"leaves\": \"…\", \"leaves_note\": \"…\", \"web\": false, \"ends\": \"file\", \"show\": \"slides.html\", \"folder\": \"\", \"when\": \"\", \"look\": \"\"\n"
+           "For a game, as for build, plus:\n"
+           " \"game\": true, \"bible\": {\"verb\": \"…\", \"feeling\": \"…\", \"loss\": \"…\", \"reward\": \"…\", \"session\": \"…\", \"look\": \"…\"}\n"
+           "and an option may hold \"bible\" with only the answers it settles.\n"
            "In an option, leave out what it does not change; n counts from 1. When two questions change the same task, write each so that it holds whatever the other answer is.\n\n"
            "THE PERSON'S PROJECTS\n";
     if (ask.neighbours.empty()) out << "(none is open)\n";
@@ -296,6 +323,9 @@ bool project_read(const std::string& answer, const std::vector<ProjectNeighbour>
     out.headline = line(data, "headline", 120);
     out.name = project_folder_name(line(data, "name", 60));
     if (const auto kind = line(data, "kind", 12); kind == "ready" || kind == "find" || kind == "order" || kind == "watch") out.kind = kind;
+    // A game is a build made in Nebula, whichever way the answer says it.
+    if (const auto kind = line(data, "kind", 12); kind == "game" || (data.contains("game") && data["game"].is_boolean() && data["game"].get<bool>())) out.kind = "build", out.game = true;
+    if (out.game) out.bible = bible_of(data);
     const bool build = out.kind == "build";
     if (!build) {
         out.reads = line(data, "reads", 120);
@@ -337,6 +367,7 @@ bool project_read(const std::string& answer, const std::vector<ProjectNeighbour>
             if (out.ends == "looks") option.when = cron_of(one);
             option.agents = agents_of(list(one, "agents"), neighbours);
             option.decisions = decisions_of(list(one, "decisions"));
+            if (out.game) option.bible = bible_of(one);
             const auto place = [](const json& entry) -> size_t { return entry.is_object() && entry.contains("n") && entry["n"].is_number_integer() && entry["n"].get<long long>() > 0 ? static_cast<size_t>(entry["n"].get<long long>() - 1) : 99; };
             for (const auto& part : list(one, "parts")) if (auto name = line(part, "name", 24); !name.empty() && place(part) < 3) option.parts.emplace_back(place(part), std::move(name));
             for (const auto& entry : list(one, "tasks")) if (auto task = task_of(entry); !task.title.empty() && !task.task.empty() && place(entry) < 6) option.tasks.emplace_back(place(entry), std::move(task));
@@ -407,8 +438,13 @@ void project_make(const fs::path& root, const std::string& idea, const ProjectPl
         }
         Workspace workspace(root);
         workspace.initialize();
-        for (const auto& agent : plan.agents) {
+        // A game's crew: the studio's own roles, with the ones every game begins with.
+        auto agents = plan.agents;
+        if (plan.game) for (const auto& name : studio_core_crew())
+            if (std::none_of(agents.begin(), agents.end(), [&](const auto& one) { return one.name == name; })) agents.push_back({name, studio_role(name)->does, ""});
+        for (const auto& agent : agents) {
             std::string text;
+            if (plan.game) if (const auto* role = studio_role(agent.name); role && agent.from.empty()) text = studio_agent_text(*role, plan.name, plan.stack);
             for (const auto& one : neighbours) if (one.name == agent.from) for (const auto& known : one.agents) if (known.name == agent.name) text = known.content;
             if (text.empty()) text = "---\nname: " + agent.name + "\ndescription: " + plain(agent.description) + "\n---\n\nYou work on " + plan.name + (plan.kind == "build" ? ", built with " + plan.stack : ": " + plan.headline) + ".\n\n" + agent.description +
                 "\n\nFollow what the workspace's knowledge says was decided. " + (plan.kind == "build" ? "Keep each change small, and check it before you say it is done.\n" : "Say only what you can stand behind, and where it comes from.\n");
@@ -433,6 +469,12 @@ void project_make(const fs::path& root, const std::string& idea, const ProjectPl
             captain_keep(workspace.knowledge(), fact);
         };
         if (plan.kind == "build") keep("decision", plan.name + " is built with " + plan.stack, plan.stack_why);
+        if (plan.game) {
+            fs::create_directories(root / "notes");
+            write_file(root / "notes" / "studio-bible.md", studio_bible_text(idea, plan.headline, plan.stack, plan.bible));
+            if (!plan.bible.verb.empty()) keep("decision", "The player's verb: " + plan.bible.verb, "The core loop is built around it (Studio Bible)");
+            if (!plan.bible.feeling.empty()) keep("decision", "The game should feel " + plan.bible.feeling, "Every mechanic and effect serves this feeling (MDA)");
+        }
         for (const auto& one : plan.decisions) keep("decision", one.text, one.reason);
         const auto notes = root / (here ? ".stellar/notes" : "notes");
         for (const auto& material : materials) {
@@ -530,6 +572,7 @@ void ProjectStore::load() {
     run = line(data, "run", 160);
     crew = line(data, "crew", 300);
     if (const auto said = line(data, "kind", 12); !said.empty()) kind = said;
+    game = data.contains("game") && data["game"].is_boolean() && data["game"].get<bool>();
     if (const auto said = line(data, "ends", 12); !said.empty()) ends = said;
     else ends = run.empty() ? "part" : "page";   // made before there was anything but projects
     show = line(data, "show", 120);
@@ -555,7 +598,7 @@ void ProjectStore::save() const {
     };
     fs::create_directories(path_.parent_path());
     write_file(path_, json{{"version", 1}, {"idea", idea}, {"name", name}, {"stack", stack}, {"run", run}, {"crew", crew}, {"parts", parts}, {"first", tasks(first)}, {"next", tasks(next)},
-                           {"thread", thread}, {"state", state}, {"entered", entered}, {"kind", kind}, {"ends", ends}, {"show", show}, {"when", when}, {"look", look},
+                           {"thread", thread}, {"state", state}, {"entered", entered}, {"kind", kind}, {"game", game}, {"ends", ends}, {"show", show}, {"when", when}, {"look", look},
                            {"mission", mission}, {"web", web}}.dump(2) + "\n");
 }
 

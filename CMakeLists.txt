@@ -66,6 +66,7 @@ add_library(stellar_ide_core
     src/core/place.cpp
     src/core/missions.cpp
     src/core/new_project.cpp
+    src/core/studio.cpp
     src/core/spaces.cpp
     src/core/local_pages.cpp
     src/core/notifications.cpp

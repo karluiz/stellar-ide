@@ -185,9 +185,37 @@ void space_tests(const fs::path& root) {
 
     { std::ofstream out(space_looks_file(mess)); out << "{\"at\": 5, \"changed\": true, \"title\": \"New version\", \"detail\": \"x\"}\nnonsense\n{\"at\": 9, \"changed\": false}\n"; }
     for (const auto& [words, kind] : {std::pair{"A two-hour workshop about intent", "ready"}, {"Un taller para mi equipo", "ready"}, {"Every morning, tell me what changed", "watch"}, {"Put my Downloads folder in order", "order"},
-                                      {"Comparar tres herramientas", "find"}, {"A page to log my habits", "build"}, {"hmm", ""}}) expect(space_kind_of(words) == kind, words);
+                                      {"Comparar tres herramientas", "find"}, {"A page to log my habits", "build"}, {"A game where every night you hide", "game"}, {"Un juego de plataformas", "game"}, {"hmm", ""}}) expect(space_kind_of(words) == kind, words);
     const auto looks = read_space_looks(mess);
     expect(looks.size() == 2 && looks[0].changed && looks[1].title == "Nothing changed", "the looks were misread");
+}
+
+// Nebula: a game is a build with its Bible, its crew and its own commands.
+void studio_tests(const fs::path& root) {
+    const std::string answer = "```project\n{\"kind\": \"game\", \"headline\": \"Drift between lights\", \"name\": \"driftlight\", \"stack\": \"Phaser 3\", \"run\": \"npm run dev\","
+        "\"bible\": {\"verb\": \"Jump\", \"feeling\": \"Calm\", \"look\": \"Pixel art\"}, \"agents\": [{\"name\": \"level-designer\", \"description\": \"Levels\", \"from\": \"\"}],"
+        "\"tasks\": [{\"title\": \"The jump\", \"task\": \"x\"}, {\"title\": \"Feel\", \"task\": \"y\"}],"
+        "\"questions\": [{\"ask\": \"How hard?\", \"options\": [{\"label\": \"Gentle\"}, {\"label\": \"Hard\", \"bible\": {\"feeling\": \"Tense\"}}]}]}\n```";
+    ProjectPlan plan;
+    std::string error;
+    expect(project_read(answer, {}, plan, error), ("a game's draft was not read: " + error).c_str());
+    expect(plan.kind == "build" && plan.game && plan.bible.verb == "Jump" && plan.bible.feeling == "Calm", "a game is a build with its Bible");
+    plan.questions[0].chosen = 1;
+    const auto settled = project_settled(plan);
+    expect(settled.bible.feeling == "Tense" && settled.bible.verb == "Jump", "an answer did not settle its line of the Bible");
+    expect(project_prompt({"A game", "", nullptr, "", "game", {}, {}, {}}).find("FOR game") != std::string::npos, "the Captain was not told how to draft a game");
+
+    const auto game = root / "driftlight";
+    project_make(game, "A game where you jump", settled, {}, {});
+    for (const char* name : {"game-designer", "feel-engineer", "playtester", "level-designer"})
+        expect(fs::is_regular_file(Workspace(game).agents_root() / (std::string(name) + ".md")), (std::string("the crew lacks ") + name).c_str());
+    std::ifstream bible(game / "notes" / "studio-bible.md");
+    const std::string text((std::istreambuf_iterator<char>(bible)), std::istreambuf_iterator<char>());
+    expect(text.find("**Feeling:** Tense") != std::string::npos && text.find("(to decide:") != std::string::npos, "the Studio Bible lacks its answers or its open ones");
+
+    expect(find_studio_command("juice") && !find_studio_command("remember"), "the studio's commands are not its own");
+    expect(studio_command_prompt(*find_studio_command("playtest"), "the second gap").find("playtester") != std::string::npos, "/playtest does not go to the playtester");
+    expect(studio_guide().find("studio-bible.md") != std::string::npos, "the lead is not pointed at the Bible");
 }
 
 } // namespace
@@ -203,6 +231,7 @@ int main() {
         stack_tests(root);
         space_tests(root);
         command_tests(root);
+        studio_tests(root);
         std::cout << "All new project tests passed\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
