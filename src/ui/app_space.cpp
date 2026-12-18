@@ -296,6 +296,7 @@ void App::turn_ideas(int page) {
 
 void App::ideas_turned(int page) {
     if (page < 0 || page >= kPages) return;
+    if (!ideas_following_) ideas_followed_from_ = -1;   // (the person turned it: it stays)
     new_project_.page = page;
     if (Rwidget_is_valid(ideas_dots_)) Rwidget_invalidate(ideas_dots_);
     captain_selected_ = -1;
@@ -326,13 +327,30 @@ void App::show_nebula_head() {
 }
 
 // The ideas that go with the words being written come on by themselves.
+// What the words turned, they turn back: once they no longer say that kind (deleted, or changed),
+// the page the person was on comes back. A page the person turned themselves stays.
 void App::ideas_follow(const std::string& words) {
     if (ideas_writing_ || !Rwidget_is_valid(ideas_)) return;
     auto& made = new_project_;
-    if (words.empty()) { made.picked = -1; made.kind.clear(); made.written.clear(); return; }
+    const auto back = [&] {
+        if (ideas_followed_from_ < 0) return;
+        const int page = ideas_followed_from_;
+        ideas_followed_from_ = -1;
+        ideas_following_ = true;
+        if (page != made.page) turn_ideas(page);
+        ideas_following_ = false;
+    };
+    if (words.empty()) { made.picked = -1; made.kind.clear(); made.written.clear(); return back(); }
     if (made.picked >= 0) return;   // it began from one of them
     const auto kind = space_kind_of(words);
-    for (int page = 0; page < kPages; ++page) if (kind == kIdeas[page].kind && page != made.page) turn_ideas(page);
+    for (int page = 0; page < kPages; ++page) if (kind == kIdeas[page].kind && page != made.page) {
+        if (ideas_followed_from_ < 0) ideas_followed_from_ = made.page;
+        ideas_following_ = true;
+        turn_ideas(page);
+        ideas_following_ = false;
+        return;
+    }
+    if (kind.empty()) back();
 }
 
 // ---- Beside the chat: what the space ends in -----------------------------------------------------

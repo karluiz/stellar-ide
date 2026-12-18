@@ -1757,6 +1757,8 @@ private:
     Rid begin_eyebrow_ = R_INVALID_ID, begin_title_ = R_INVALID_ID, begin_detail_ = R_INVALID_ID, begin_crew_ = R_INVALID_ID;
     bool nebula_chosen() const;
     void show_nebula_head();
+    int ideas_followed_from_ = -1;     // the page the words turned away from; -1 when they turned none
+    bool ideas_following_ = false;     // (a turn the words make, not the person)
     Rid ideas_ = R_INVALID_ID, ideas_title_ = R_INVALID_ID, ideas_detail_ = R_INVALID_ID, ideas_dots_ = R_INVALID_ID;
     std::array<std::vector<CaptainRow>, 6> ideas_rows_;   // one a page of ideas (app_space.cpp kIdeas)
     bool ideas_writing_ = false, space_shown_ = false, nav_unfolded_ = false;
