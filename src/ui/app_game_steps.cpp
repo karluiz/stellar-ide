@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <string>
 
@@ -71,93 +72,272 @@ Ink palette_ink(const StudioPalette& palette) {
     return {a, mix(a, b, 0.5f), b, c, e, c, d, c, mix(a, e, 0.3f)};
 }
 
-void glow(RPainter* painter, float x, float y, float r, const Colour& c) {
-    Rdraw_circle(painter, x, y, r * 3.0f, c[0], c[1], c[2], 0.06f);
-    Rdraw_circle(painter, x, y, r * 2.0f, c[0], c[1], c[2], 0.1f);
+// Time for the pictures that move: seconds since the first one was drawn. Still under reduced
+// motion (a set moment of each loop, chosen to read well).
+float scene_time() {
+    static const auto start = std::chrono::steady_clock::now();
+    if (Raccessibility_get_reduce_motion()) return 1.3f;
+    return std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count();
+}
+// A moving picture asks for the next frame while it is drawn: only what is on screen moves.
+void keep_moving(Rid widget) {
+    if (!Raccessibility_get_reduce_motion()) Rwindow_request_redraw(Rwidget_get_window(widget));
+}
+
+void glow(RPainter* painter, float x, float y, float r, const Colour& c, float strength = 1.0f) {
+    Rdraw_circle(painter, x, y, r * 3.2f, c[0], c[1], c[2], 0.05f * strength);
+    Rdraw_circle(painter, x, y, r * 2.1f, c[0], c[1], c[2], 0.09f * strength);
+    Rdraw_circle(painter, x, y, r * 1.4f, c[0], c[1], c[2], 0.16f * strength);
     Rdraw_circle(painter, x, y, r, c[0], c[1], c[2], 1.0f);
 }
 
-void figure(RPainter* painter, float x, float y, float s, const Ink& ink) {
-    Rdraw_rect(painter, x - 9 * s, y - 26 * s, 18 * s, 24 * s, 6 * s, ink.hero[0], ink.hero[1], ink.hero[2], 1.0f);
-    Rdraw_rect(painter, x - 6 * s, y - 21 * s, 12 * s, 7 * s, 3 * s, ink.visor[0], ink.visor[1], ink.visor[2], 1.0f);
-    Rdraw_rect(painter, x - 7 * s, y - 3 * s, 5 * s, 8 * s, 2 * s, ink.line[0], ink.line[1], ink.line[2], 1.0f);
-    Rdraw_rect(painter, x + 2 * s, y - 3 * s, 5 * s, 8 * s, 2 * s, ink.line[0], ink.line[1], ink.line[2], 1.0f);
+// A sky that darkens towards its top: thin bands from one colour to the next.
+void sky(RPainter* painter, float width, float height, const Colour& top, const Colour& bottom, float until = 1.0f) {
+    const int bands = 18;
+    for (int k = 0; k < bands; ++k) {
+        const auto c = mix(top, bottom, static_cast<float>(k) / (bands - 1));
+        const float y0 = height * until * k / bands, y1 = height * until * (k + 1) / bands;
+        Rdraw_rect(painter, 0, y0, width, y1 - y0 + 1.0f, 0.0f, c[0], c[1], c[2], 1.0f);
+    }
 }
 
-// One scene a genre, drawn in a 320×150 world scaled to the box.
-void paint_scene(RPainter* painter, float width, float height, int genre, const Ink& ink) {
-    Rdraw_rect(painter, 0, 0, width, height, 10.0f, ink.sky[0], ink.sky[1], ink.sky[2], 1.0f);
+// A mountain range: peaks joined by triangles down to the floor, so any shape fills.
+void ridge(RPainter* painter, float width, float floor, float s, float shift, const float* peaks, int count, const Colour& c, float alpha = 1.0f) {
+    const float step = width / (count - 1);
+    for (int k = 0; k + 1 < count; ++k) {
+        const float x0 = k * step - shift, x1 = (k + 1) * step - shift;
+        const float y0 = floor - peaks[k] * s, y1 = floor - peaks[k + 1] * s;
+        Rdraw_triangle(painter, x0, y0, x1, y1, x0, floor, c[0], c[1], c[2], alpha);
+        Rdraw_triangle(painter, x1, y1, x1, floor, x0, floor, c[0], c[1], c[2], alpha);
+    }
+}
+
+void stars(RPainter* painter, float width, float height, float time, const Colour& c, int count = 26) {
+    for (int k = 0; k < count; ++k) {
+        const float x = std::fmod(k * 97.31f, 1.0f * 977) / 977.0f * width, y = std::fmod(k * 53.7f, 1.0f * 331) / 331.0f * height * 0.55f;
+        const float twinkle = 0.35f + 0.65f * (0.5f + 0.5f * std::sin(time * (1.3f + (k % 5) * 0.4f) + k));
+        Rdraw_circle(painter, x, y, 0.6f + (k % 3) * 0.35f, c[0], c[1], c[2], twinkle * 0.8f);
+    }
+}
+
+// The hero: a rounded body with a visor, a shadow under it, squashed on landing and stretched in the air.
+void figure(RPainter* painter, float x, float y, float s, const Ink& ink, float stretch = 0.0f, float step = 0.0f) {
+    const float sx = 1.0f - stretch * 0.18f, sy = 1.0f + stretch * 0.22f;
+    Rdraw_circle(painter, x, y + 6 * s, 8 * s * sx, 0, 0, 0, 0.0f);
+    Rdraw_rect(painter, x - 10 * s * sx, y + 3 * s, 20 * s * sx, 3 * s, 1.5f * s, 0, 0, 0, 0.22f);
+    Rdraw_rect(painter, x - 9 * s * sx, y - 26 * s * sy, 18 * s * sx, 24 * s * sy, 6 * s, ink.hero[0], ink.hero[1], ink.hero[2], 1.0f);
+    Rdraw_rect(painter, x - 6 * s * sx, y - 21 * s * sy, 12 * s * sx, 7 * s, 3 * s, ink.visor[0], ink.visor[1], ink.visor[2], 1.0f);
+    Rdraw_rect(painter, x - 3 * s * sx, y - 20 * s * sy, 4 * s, 2 * s, 1 * s, 1, 1, 1, 0.55f);
+    const float lift = std::sin(step) * 2.2f * s;
+    Rdraw_rect(painter, x - 7 * s, y - 3 * s - std::max(0.0f, lift), 5 * s, 8 * s, 2 * s, ink.line[0], ink.line[1], ink.line[2], 1.0f);
+    Rdraw_rect(painter, x + 2 * s, y - 3 * s - std::max(0.0f, -lift), 5 * s, 8 * s, 2 * s, ink.line[0], ink.line[1], ink.line[2], 1.0f);
+}
+
+// One scene a genre, drawn in a 320×150 world scaled to the box, moving with time. `fall` is how
+// much heavier the fall is than the rise (the feel's preview jumps with it).
+void paint_scene(RPainter* painter, float width, float height, int genre, const Ink& ink, float fall = 1.4f) {
+    const float time = scene_time();
     Rdraw_push_clip_rect(painter, 0, 0, width, height);
     const float sx = width / 320.0f, sy = height / 150.0f, s = std::min(sx, sy);
     const auto X = [&](float x) { return x * sx; };
     const auto Y = [&](float y) { return y * sy; };
     const auto rect = [&](float x, float y, float w, float h, float r, const Colour& c, float a = 1.0f) { Rdraw_rect(painter, X(x), Y(y), w * sx, h * sy, r * s, c[0], c[1], c[2], a); };
     const auto line = [&](float x0, float y0, float x1, float y1, float t, const Colour& c, float a = 1.0f) { Rdraw_line(painter, X(x0), Y(y0), X(x1), Y(y1), t * s, c[0], c[1], c[2], a); };
+    const auto deep = mix(ink.sky, Colour{0, 0, 0, 1}, 0.45f);
     switch (genre) {
-    case 0:   // a platformer: hills, platforms over gaps, a jump's arc, a light to reach
-        Rdraw_triangle(painter, X(0), Y(150), X(70), Y(80), X(150), Y(150), ink.far[0], ink.far[1], ink.far[2], 1.0f);
-        Rdraw_triangle(painter, X(120), Y(150), X(220), Y(70), X(320), Y(150), ink.far[0], ink.far[1], ink.far[2], 1.0f);
-        for (const auto& [x, y, w] : {std::array<float, 3>{10, 116, 80}, {118, 96, 60}, {204, 80, 60}, {280, 108, 40}}) {
-            rect(x, y, w, 9, 4, ink.ground);
+    case 0: {   // a platformer: a dusk sky, three layers of hills drifting, platforms, a hero who runs and jumps
+        sky(painter, width, height, deep, mix(ink.sky, ink.far, 0.6f));
+        stars(painter, width, height, time, ink.hero);
+        glow(painter, X(250), Y(40), 7 * s, ink.light, 0.9f + 0.1f * std::sin(time * 2.0f));
+        static const float far[] = {20, 46, 30, 58, 34, 50, 26, 44, 22};
+        static const float mid[] = {14, 30, 22, 36, 18, 28, 16, 32, 20};
+        ridge(painter, width * 1.3f, Y(150), sy, std::fmod(time * 3.0f * s, width * 0.3f), far, 9, mix(ink.far, ink.sky, 0.35f));
+        ridge(painter, width * 1.3f, Y(150), sy, std::fmod(time * 7.0f * s, width * 0.3f), mid, 9, ink.far);
+        const float bob = std::sin(time * 1.6f) * 3.0f;
+        const std::array<std::array<float, 3>, 4> plats{{{6, 112, 86}, {124, 94, 58}, {206, 78 + bob, 56}, {284, 104, 40}}};
+        for (const auto& [x, y, w] : plats) {
+            rect(x, y + 3, w, 14, 4, mix(ink.ground, Colour{0, 0, 0, 1}, 0.35f));
+            rect(x, y, w, 10, 4, ink.ground);
             rect(x, y, w, 3, 1.5f, ink.top);
+            for (float k = x + 6; k < x + w - 4; k += 9) rect(k, y + 5, 3, 1.5f, 0.7f, mix(ink.ground, ink.top, 0.35f), 0.8f);
         }
-        Rdraw_curve(painter, X(58), Y(114), X(80), Y(52), X(112), Y(52), X(140), Y(94), 1.5f * s, ink.top[0], ink.top[1], ink.top[2], 0.75f);
-        glow(painter, X(232), Y(52), 5 * s, ink.light);
-        figure(painter, X(56), Y(116), s, ink);
+        // the hero: runs the first platform, jumps the gap (heavier on the way down), lands, again
+        const float loop = 2.6f, t = std::fmod(time, loop) / loop;
+        float hx, hy, stretch = 0.0f;
+        const float rise = 1.0f / (1.0f + fall);
+        if (t < 0.32f) { hx = 26 + t / 0.32f * 56; hy = 112; }
+        else if (t < 0.72f) {
+            const float u = (t - 0.32f) / 0.40f;
+            hx = 82 + u * 72;
+            const float arc = u < rise ? 1.0f - std::pow(1.0f - u / rise, 2.0f) : 1.0f - std::pow((u - rise) / (1.0f - rise), 2.0f);
+            hy = 112 + (94 - 112) * u - 46 * arc;
+            stretch = u < rise ? 0.6f : 0.8f;
+        } else { hx = 154 + (t - 0.72f) / 0.28f * 20; hy = 94; stretch = t < 0.78f ? -0.8f : 0.0f; }
+        if (t > 0.32f && t < 0.72f) for (int k = 1; k <= 5; ++k) Rdraw_circle(painter, X(hx - k * 6), Y(hy - 10 + k * 1.5f), 1.2f * s, ink.top[0], ink.top[1], ink.top[2], 0.5f - k * 0.08f);
+        figure(painter, X(hx), Y(hy), s, ink, stretch, t < 0.32f || t > 0.72f ? time * 14.0f : 0.0f);
+        for (int k = 0; k < 3; ++k) glow(painter, X(222 + k * 14), Y(62 + bob + std::sin(time * 3 + k) * 2), 2.2f * s, ink.light, 0.8f);
         break;
-    case 1:   // a puzzle: a board of tiles, one lit
+    }
+    case 1: {   // a puzzle: a bevelled board; a lit marker walks a path, the tiles it leaves stay lit
+        sky(painter, width, height, deep, ink.sky);
+        rect(60, 14, 200, 122, 12, mix(ink.sky, Colour{0, 0, 0, 1}, 0.4f));
+        static const int path[][2] = {{0, 0}, {1, 0}, {1, 1}, {2, 1}, {3, 1}, {3, 2}, {4, 2}};
+        const int steps = 7;
+        const float pos = std::fmod(time * 1.6f, static_cast<float>(steps + 2));
         for (int i = 0; i < 5; ++i) for (int j = 0; j < 3; ++j) {
-            const bool lit = i == 2 && j == 1;
-            rect(70 + i * 38, 20 + j * 38, 32, 32, 6, lit ? ink.accent : ink.far);
+            int visited = -1;
+            for (int k = 0; k < steps; ++k) if (path[k][0] == i && path[k][1] == j) visited = k;
+            const bool lit = visited >= 0 && visited < pos;
+            const float x = 70 + i * 37, y = 22 + j * 37;
+            rect(x, y + 2, 31, 31, 6, Colour{0, 0, 0, 1}, 0.35f);
+            rect(x, y, 31, 31, 6, lit ? mix(ink.far, ink.accent, 0.75f) : ink.far);
+            rect(x + 2, y + 2, 27, 4, 2, ink.hero, lit ? 0.35f : 0.08f);
         }
-        glow(painter, X(161), Y(77), 3 * s, ink.hero);
+        const int at = std::min(steps - 1, static_cast<int>(pos));
+        const float frac = std::min(1.0f, pos - at);
+        const int next = std::min(steps - 1, at + 1);
+        const float mx = 70 + (path[at][0] + (path[next][0] - path[at][0]) * frac) * 37 + 15.5f;
+        const float my = 22 + (path[at][1] + (path[next][1] - path[at][1]) * frac) * 37 + 15.5f;
+        glow(painter, X(mx), Y(my), 4.5f * s, ink.hero);
+        Rdraw_circle(painter, X(mx), Y(my), (9 + 2 * std::sin(time * 6)) * s, ink.accent[0], ink.accent[1], ink.accent[2], 0.25f);
         break;
-    case 2:   // a shooter: a ship, its shots, what comes
-        for (const auto& [x, y] : {std::array<float, 2>{30, 20}, {90, 46}, {200, 26}, {270, 66}, {60, 120}, {300, 118}}) Rdraw_circle(painter, X(x), Y(y), 1.2f * s, ink.line[0], ink.line[1], ink.line[2], 1.0f);
-        Rdraw_triangle(painter, X(150), Y(132), X(162), Y(106), X(174), Y(132), ink.hero[0], ink.hero[1], ink.hero[2], 1.0f);
-        for (int k = 0; k < 3; ++k) line(162, 96 - k * 22.0f, 162, 86 - k * 22.0f, 2, ink.light);
-        for (const auto& [x, y] : {std::array<float, 2>{118, 34}, {205, 26}, {240, 56}}) glow(painter, X(x), Y(y), 6 * s, ink.accent);
+    }
+    case 2: {   // a shooter: two layers of stars falling, a ship that sways with its flame, shots and a wave
+        sky(painter, width, height, deep, ink.sky);
+        for (int layer = 0; layer < 2; ++layer) for (int k = 0; k < 22; ++k) {
+            const float x = std::fmod(k * 61.3f + layer * 17, 320.0f);
+            const float y = std::fmod(k * 37.1f + time * (layer ? 46.0f : 18.0f), 150.0f);
+            Rdraw_circle(painter, X(x), Y(y), (layer ? 1.1f : 0.7f) * s, ink.line[0], ink.line[1], ink.line[2], layer ? 0.9f : 0.5f);
+        }
+        const float sway = std::sin(time * 1.4f) * 30;
+        for (int k = 0; k < 5; ++k) {
+            const float ex = 110 + k * 26 + std::sin(time * 1.1f + k) * 8, ey = 30 + (k % 2) * 12;
+            glow(painter, X(ex), Y(ey), 4.5f * s, ink.accent, 0.8f);
+        }
+        const float sx0 = 160 + sway;
+        for (int k = 0; k < 4; ++k) {
+            const float by = 118 - std::fmod(time * 120.0f + k * 30, 100.0f);
+            if (by > 30) line(sx0, by, sx0, by - 8, 2.2f, ink.light);
+        }
+        const float flame = 6 + std::sin(time * 30) * 2;
+        Rdraw_triangle(painter, X(sx0 - 4), Y(132), X(sx0 + 4), Y(132), X(sx0), Y(132 + flame), ink.light[0], ink.light[1], ink.light[2], 0.9f);
+        Rdraw_triangle(painter, X(sx0 - 12), Y(132), X(sx0), Y(104), X(sx0 + 12), Y(132), ink.hero[0], ink.hero[1], ink.hero[2], 1.0f);
+        Rdraw_circle(painter, X(sx0), Y(120), 3 * s, ink.visor[0], ink.visor[1], ink.visor[2], 1.0f);
+        const float boom = std::fmod(time, 1.6f) / 1.6f;
+        Rdraw_circle(painter, X(162 + std::sin(time) * 8), Y(36), (4 + boom * 16) * s, ink.light[0], ink.light[1], ink.light[2], 0.4f * (1.0f - boom));
         break;
-    case 3:   // a runner: a road to the horizon, speed
-        Rdraw_triangle(painter, X(0), Y(150), X(150), Y(62), X(170), Y(62), ink.far[0], ink.far[1], ink.far[2], 1.0f);
-        Rdraw_triangle(painter, X(0), Y(150), X(170), Y(62), X(320), Y(150), ink.far[0], ink.far[1], ink.far[2], 1.0f);
-        for (int k = 0; k < 5; ++k) line(160 + (k - 2) * 6.0f, 62, 160 + (k - 2) * 80.0f, 150, 1, ink.ground);
-        glow(painter, X(160), Y(46), 6 * s, ink.accent);
-        figure(painter, X(160), Y(136), 1.15f * s, ink);
-        for (int k = 0; k < 3; ++k) line(122 - k * 14.0f, 114 + k * 6.0f, 104 - k * 14.0f, 114 + k * 6.0f, 1, ink.accent, 0.7f);
+    }
+    case 3: {   // a runner: a sunset, a road rushing to the horizon, posts flying past, a runner bobbing
+        sky(painter, width, height, mix(ink.sky, ink.accent, 0.25f), mix(ink.sky, ink.light, 0.35f), 0.42f);
+        glow(painter, X(160), Y(56), 12 * s, ink.light, 0.9f);
+        rect(0, 62, 320, 88, 0, ink.far);
+        Rdraw_triangle(painter, X(146), Y(62), X(174), Y(62), X(330), Y(150), ink.ground[0], ink.ground[1], ink.ground[2], 1.0f);
+        Rdraw_triangle(painter, X(146), Y(62), X(330), Y(150), X(-10), Y(150), ink.ground[0], ink.ground[1], ink.ground[2], 1.0f);
+        for (int k = 0; k < 6; ++k) {
+            const float d = std::fmod(k / 6.0f + time * 0.55f, 1.0f), z = d * d;
+            const float y = 62 + z * 88, half = 1 + z * 5;
+            rect(160 - half / 2, y, half, 2 + z * 8, 1, ink.top, 0.85f);
+            for (int side : {-1, 1}) rect(160 + side * (14 + z * 150), y - 4 - z * 18, 2 + z * 3, 4 + z * 18, 1, ink.hero, 0.55f);
+        }
+        const float bob = std::abs(std::sin(time * 9.0f)) * 4;
+        figure(painter, X(160), Y(134 - bob), 1.15f * s, ink, 0.0f, time * 18.0f);
+        for (int k = 0; k < 3; ++k) line(120 - k * 12, 112 + k * 7, 104 - k * 12, 112 + k * 7, 1, ink.accent, 0.6f);
         break;
-    case 4:   // cozy: a low sun, a house, plants
-        glow(painter, X(250), Y(40), 12 * s, ink.light);
-        rect(0, 118, 320, 32, 0, ink.far);
-        rect(110, 86, 60, 32, 3, ink.ground);
-        Rdraw_triangle(painter, X(104), Y(88), X(140), Y(64), X(176), Y(88), ink.ground[0], ink.ground[1], ink.ground[2], 1.0f);
-        rect(133, 98, 14, 20, 3, ink.light);
-        for (const auto& [x, y, r] : {std::array<float, 3>{60, 112, 13}, {80, 116, 9}, {210, 114, 11}, {230, 117, 8}}) Rdraw_circle(painter, X(x), Y(y), r * s, ink.top[0], ink.top[1], ink.top[2], 0.85f);
+    }
+    case 4: {   // cozy: a warm evening, a breathing sun, smoke from the chimney, trees in the wind, fireflies
+        sky(painter, width, height, mix(ink.sky, ink.light, 0.15f), mix(ink.sky, ink.light, 0.45f), 0.8f);
+        glow(painter, X(250), Y(40), (12 + std::sin(time) * 1.0f) * s, ink.light, 0.9f);
+        static const float hills[] = {10, 22, 16, 26, 14, 20, 12};
+        ridge(painter, width, Y(150), sy * 1.4f, 0, hills, 7, ink.far);
+        rect(0, 120, 320, 30, 0, mix(ink.far, Colour{0, 0, 0, 1}, 0.2f));
+        rect(110, 86, 60, 34, 3, ink.ground);
+        Rdraw_triangle(painter, X(102), Y(88), X(140), Y(60), X(178), Y(88), mix(ink.ground, Colour{0, 0, 0, 1}, 0.25f)[0], mix(ink.ground, Colour{0, 0, 0, 1}, 0.25f)[1], mix(ink.ground, Colour{0, 0, 0, 1}, 0.25f)[2], 1.0f);
+        rect(152, 62, 9, 18, 1, ink.ground);
+        for (int k = 0; k < 5; ++k) {
+            const float u = std::fmod(time * 0.35f + k * 0.2f, 1.0f);
+            Rdraw_circle(painter, X(156 + u * 14 + std::sin(u * 6 + k) * 4), Y(58 - u * 40), (3 + u * 6) * s, ink.hero[0], ink.hero[1], ink.hero[2], 0.25f * (1.0f - u));
+        }
+        const float flicker = 0.75f + 0.25f * std::sin(time * 7.0f) * std::sin(time * 3.1f);
+        glow(painter, X(140), Y(102), 5 * s, ink.light, flicker);
+        rect(133, 96, 14, 12, 2, ink.light, flicker);
+        for (const auto& [x, y, r] : {std::array<float, 3>{56, 104, 14}, {80, 110, 10}, {212, 108, 12}, {234, 112, 9}}) {
+            const float lean = std::sin(time * 1.3f + x) * 2.0f;
+            rect(x - 1.5f, y, 3, 16, 1, mix(ink.ground, Colour{0, 0, 0, 1}, 0.4f));
+            Rdraw_circle(painter, X(x + lean), Y(y), r * s, ink.top[0], ink.top[1], ink.top[2], 0.85f);
+            Rdraw_circle(painter, X(x + lean - r * 0.3f), Y(y - r * 0.3f), r * 0.45f * s, ink.hero[0], ink.hero[1], ink.hero[2], 0.12f);
+        }
+        for (int k = 0; k < 6; ++k) glow(painter, X(40 + k * 48 + std::sin(time * 0.9f + k) * 10), Y(90 + std::cos(time * 1.2f + k * 2) * 12), 1.3f * s, ink.light, 0.5f + 0.5f * std::sin(time * 3 + k));
         break;
-    case 5: {   // a roguelike: rooms joined by corridors, one lit
-        const std::array<std::array<float, 4>, 6> rooms{{{40, 22, 60, 38}, {130, 18, 50, 32}, {210, 30, 70, 46}, {60, 86, 70, 44}, {160, 84, 50, 46}, {240, 96, 50, 38}}};
+    }
+    case 5: {   // a roguelike: rooms in the dark, a torch walking the corridors, the rooms it saw stay dimly lit
+        sky(painter, width, height, Colour{0, 0, 0, 1}, deep);
+        const std::array<std::array<float, 4>, 6> rooms{{{30, 18, 62, 40}, {126, 14, 54, 34}, {214, 26, 72, 48}, {50, 88, 72, 46}, {150, 84, 54, 50}, {236, 96, 56, 40}}};
+        static const int route[] = {0, 1, 2, 5, 4, 3, 0};
+        const float pos = std::fmod(time * 0.6f, 6.0f);
+        const int at = static_cast<int>(pos);
+        const float frac = pos - at;
         for (const auto& [a, b] : {std::pair{0, 1}, {1, 2}, {0, 3}, {3, 4}, {4, 5}, {2, 5}})
-            line(rooms[a][0] + rooms[a][2] / 2, rooms[a][1] + rooms[a][3] / 2, rooms[b][0] + rooms[b][2] / 2, rooms[b][1] + rooms[b][3] / 2, 3, ink.far);
-        for (size_t i = 0; i < rooms.size(); ++i) rect(rooms[i][0], rooms[i][1], rooms[i][2], rooms[i][3], 6, i == 4 ? ink.accent : ink.ground);
+            line(rooms[a][0] + rooms[a][2] / 2, rooms[a][1] + rooms[a][3] / 2, rooms[b][0] + rooms[b][2] / 2, rooms[b][1] + rooms[b][3] / 2, 4, ink.far);
+        for (size_t i = 0; i < rooms.size(); ++i) {
+            bool seen = false;
+            for (int k = 0; k <= at; ++k) if (route[k] == static_cast<int>(i)) seen = true;
+            rect(rooms[i][0], rooms[i][1], rooms[i][2], rooms[i][3], 6, seen ? mix(ink.ground, ink.accent, 0.3f) : mix(ink.far, Colour{0, 0, 0, 1}, 0.3f));
+            rect(rooms[i][0] + 3, rooms[i][1] + 3, rooms[i][2] - 6, 3, 1.5f, ink.hero, seen ? 0.18f : 0.04f);
+        }
+        const auto& from = rooms[route[at]];
+        const auto& to = rooms[route[at + 1]];
+        const float tx = from[0] + from[2] / 2 + (to[0] + to[2] / 2 - from[0] - from[2] / 2) * frac;
+        const float ty = from[1] + from[3] / 2 + (to[1] + to[3] / 2 - from[1] - from[3] / 2) * frac;
+        Rdraw_circle(painter, X(tx), Y(ty), 30 * s, ink.light[0], ink.light[1], ink.light[2], 0.08f);
+        glow(painter, X(tx), Y(ty), (3 + std::sin(time * 12) * 0.5f) * s, ink.light);
         break;
     }
-    case 6:   // rhythm: lanes, notes coming down, the line to hit them on
-        for (int k = 0; k < 4; ++k) rect(70 + k * 48.0f, 0, 40, 150, 0, ink.far);
-        rect(60, 118, 200, 3, 1, ink.top);
-        for (const auto& [k, y] : {std::array<float, 2>{0, 30}, {1, 74}, {2, 110}, {3, 50}, {0, 96}}) rect(74 + k * 48, y, 32, 9, 4.5f, y > 100 ? ink.top : ink.ground);
+    case 6: {   // rhythm: lanes, notes falling to the line, a flash where each is hit, bars dancing
+        sky(painter, width, height, deep, ink.sky);
+        for (int k = 0; k < 4; ++k) rect(70 + k * 48.0f, 0, 40, 150, 4, mix(ink.far, Colour{0, 0, 0, 1}, k % 2 ? 0.1f : 0.25f));
+        rect(62, 116, 196, 3, 1.5f, ink.top);
+        for (int n = 0; n < 8; ++n) {
+            const int lane = (n * 3 + 1) % 4;
+            const float y = std::fmod(time * 70.0f + n * 37.0f, 150.0f) - 20;
+            if (y < 116) rect(74 + lane * 48, y, 32, 9, 4.5f, y > 96 ? ink.top : ink.ground);
+            else if (y < 132) {
+                const float u = (y - 116) / 16;
+                Rdraw_circle(painter, X(90 + lane * 48), Y(117), (8 + u * 14) * s, ink.top[0], ink.top[1], ink.top[2], 0.45f * (1 - u));
+            }
+        }
+        for (int k = 0; k < 16; ++k) {
+            const float h = 4 + std::abs(std::sin(time * (3 + k % 4) + k)) * 12;
+            rect(64 + k * 12.2f, 148 - h, 8, h, 1, ink.accent, 0.5f);
+        }
         break;
-    default: {   // your own: a constellation
-        const std::array<std::array<float, 2>, 5> stars{{{60, 104}, {110, 52}, {170, 80}, {220, 36}, {270, 90}}};
-        for (size_t i = 1; i < stars.size(); ++i) line(stars[i - 1][0], stars[i - 1][1], stars[i][0], stars[i][1], 1, ink.line);
-        for (const auto& [x, y] : stars) glow(painter, X(x), Y(y), 3 * s, ink.hero);
+    }
+    default: {   // your own: a constellation drawing itself, stars breathing, a shooting star
+        sky(painter, width, height, Colour{0, 0, 0, 1}, deep);
+        stars(painter, width, height * 1.6f, time, ink.line, 40);
+        const std::array<std::array<float, 2>, 6> points{{{50, 104}, {100, 54}, {160, 82}, {210, 34}, {262, 92}, {292, 58}}};
+        const float drawn = std::fmod(time * 0.8f, 7.0f);
+        for (size_t i = 1; i < points.size(); ++i) {
+            const float u = std::clamp(drawn - static_cast<float>(i - 1), 0.0f, 1.0f);
+            if (u <= 0) break;
+            line(points[i - 1][0], points[i - 1][1], points[i - 1][0] + (points[i][0] - points[i - 1][0]) * u, points[i - 1][1] + (points[i][1] - points[i - 1][1]) * u, 1.2f, ink.hero, 0.6f);
+        }
+        for (size_t i = 0; i < points.size(); ++i) glow(painter, X(points[i][0]), Y(points[i][1]), (2.6f + std::sin(time * 2 + i) * 0.6f) * s, ink.hero, 0.8f);
+        const float shoot = std::fmod(time, 4.0f);
+        if (shoot < 0.8f) {
+            const float u = shoot / 0.8f;
+            line(20 + u * 160, 20 + u * 40, 10 + u * 160, 16 + u * 40, 1.6f, ink.hero, 1.0f - u);
+        }
         break;
     }
     }
+    // a soft vignette: the edges a little darker, the eye to the middle
+    for (int k = 0; k < 6; ++k) Rdraw_rect_outline(painter, 0, 0, width, height, 10.0f, (6 - k) * 2.0f * s, 0, 0, 0, 0.05f);
     Rdraw_pop_clip_rect(painter);
 }
 
-// One diagram a verb: how it moves, in a 220×110 world scaled to the box.
+// One diagram a verb: how it moves, in a 220×110 world, with a body moving through it.
 void paint_verb(RPainter* painter, float width, float height, int verb, const Colour& tint) {
+    const float time = scene_time();
     const auto ground = role(R_COLOR_WINDOW), line_colour = role(R_COLOR_BORDER), muted = role(R_COLOR_TEXT_DISABLED), text = role(R_COLOR_TEXT);
     Rdraw_rect(painter, 0, 0, width, height, 10.0f, ground[0], ground[1], ground[2], 1.0f);
     const float sx = width / 220.0f, sy = height / 110.0f, s = std::min(sx, sy);
@@ -165,36 +345,60 @@ void paint_verb(RPainter* painter, float width, float height, int verb, const Co
     const auto Y = [&](float y) { return y * sy; };
     Rdraw_line(painter, X(16), Y(92), X(204), Y(92), 1.0f, line_colour[0], line_colour[1], line_colour[2], 1.0f);
     const auto words = [&](float x, float y, const char* what) { Rdraw_text(painter, R_INVALID_ID, 10.0f, X(x), Y(y), what, muted[0], muted[1], muted[2], 1.0f); };
+    const auto body = [&](float x, float y, float r = 4.0f) {
+        Rdraw_circle(painter, X(x), Y(y), r * 2.2f * s, tint[0], tint[1], tint[2], 0.15f);
+        Rdraw_circle(painter, X(x), Y(y), r * s, tint[0], tint[1], tint[2], 1.0f);
+    };
+    const float t = std::fmod(time, 2.0f) / 2.0f;
     switch (verb) {
-    case 0:
-        Rdraw_curve(painter, X(30), Y(92), X(70), Y(4), X(130), Y(4), X(190), Y(92), 2.0f * s, tint[0], tint[1], tint[2], 1.0f);
-        Rdraw_circle(painter, X(106), Y(27), 3.0f * s, tint[0], tint[1], tint[2], 1.0f);
+    case 0: {
+        Rdraw_curve(painter, X(30), Y(92), X(70), Y(4), X(130), Y(4), X(190), Y(92), 1.6f * s, tint[0], tint[1], tint[2], 0.45f);
         words(114, 16, "apex");
         words(158, 52, "fall x1.4");
+        // along the curve (a cubic), the fall a little faster
+        const float u = t < 0.55f ? t / 0.55f * 0.5f : 0.5f + (t - 0.55f) / 0.45f * 0.5f;
+        const float a = 1 - u, b0 = a * a * a, b1 = 3 * a * a * u, b2 = 3 * a * u * u, b3 = u * u * u;
+        body(30 * b0 + 70 * b1 + 130 * b2 + 190 * b3, 92 * b0 + 4 * b1 + 4 * b2 + 92 * b3 - 4);
         break;
-    case 1:
-        Rdraw_line(painter, X(30), Y(64), X(180), Y(64), 2.0f * s, tint[0], tint[1], tint[2], 1.0f);
-        for (int k = 0; k < 6; ++k) Rdraw_line(painter, X(30 + k * 12.0f), Y(56 + (k % 2) * 16.0f), X(44 + k * 12.0f), Y(56 + (k % 2) * 16.0f), 1.0f, tint[0], tint[1], tint[2], 0.4f);
-        Rdraw_circle(painter, X(182), Y(64), 4.0f * s, tint[0], tint[1], tint[2], 1.0f);
+    }
+    case 1: {
+        Rdraw_line(painter, X(30), Y(64), X(180), Y(64), 1.4f * s, tint[0], tint[1], tint[2], 0.35f);
+        const float u = t < 0.25f ? 1.0f - std::pow(1.0f - t / 0.25f, 3.0f) : 1.0f;
+        const float x = 30 + u * 150;
+        for (int k = 1; k <= 6; ++k) if (t < 0.35f) Rdraw_line(painter, X(x - k * 10), Y(58 + (k % 2) * 12), X(x - k * 10 + 8), Y(58 + (k % 2) * 12), 1.0f, tint[0], tint[1], tint[2], 0.5f - k * 0.07f);
+        body(x, 64);
         words(120, 44, "burst, then ease");
         break;
-    case 2:
+    }
+    case 2: {
         Rdraw_circle(painter, X(110), Y(14), 3.0f * s, muted[0], muted[1], muted[2], 1.0f);
-        Rdraw_curve(painter, X(40), Y(62), X(80), Y(110), X(140), Y(110), X(180), Y(62), 1.5f * s, tint[0], tint[1], tint[2], 0.7f);
-        Rdraw_line(painter, X(110), Y(14), X(150), Y(84), 1.0f, muted[0], muted[1], muted[2], 1.0f);
-        Rdraw_circle(painter, X(150), Y(86), 4.0f * s, tint[0], tint[1], tint[2], 1.0f);
+        const float angle = std::sin(time * 2.4f) * 0.9f;
+        const float bx = 110 + std::sin(angle) * 72, by = 14 + std::cos(angle) * 72;
+        Rdraw_curve(painter, X(40), Y(62), X(80), Y(110), X(140), Y(110), X(180), Y(62), 1.2f * s, tint[0], tint[1], tint[2], 0.3f);
+        Rdraw_line(painter, X(110), Y(14), X(bx), Y(by), 1.2f, muted[0], muted[1], muted[2], 1.0f);
+        body(bx, by);
         break;
-    case 3:
+    }
+    case 3: {
         Rdraw_circle(painter, X(40), Y(74), 5.0f * s, text[0], text[1], text[2], 1.0f);
-        Rdraw_triangle(painter, X(45), Y(72), X(200), Y(24), X(200), Y(64), tint[0], tint[1], tint[2], 0.15f);
-        Rdraw_line(painter, X(45), Y(73), X(200), Y(44), 2.0f * s, tint[0], tint[1], tint[2], 1.0f);
+        Rdraw_triangle(painter, X(45), Y(72), X(200), Y(24), X(200), Y(64), tint[0], tint[1], tint[2], 0.12f);
+        Rdraw_line(painter, X(45), Y(73), X(200), Y(44), 1.2f * s, tint[0], tint[1], tint[2], 0.5f);
+        for (int k = 0; k < 3; ++k) {
+            const float u = std::fmod(t + k / 3.0f, 1.0f);
+            const float x = 45 + u * 155, y = 73 + (44 - 73) * u;
+            Rdraw_line(painter, X(x), Y(y), X(x + 10), Y(y - 2), 2.2f * s, tint[0], tint[1], tint[2], 1.0f - u * 0.6f);
+        }
         break;
-    default:
-        Rdraw_circle(painter, X(60), Y(56), 12.0f * s, tint[0], tint[1], tint[2], 0.25f);
-        Rdraw_circle(painter, X(160), Y(56), 12.0f * s, tint[0], tint[1], tint[2], 0.8f);
-        Rdraw_curve(painter, X(78), Y(48), X(100), Y(28), X(120), Y(28), X(142), Y(48), 1.0f, muted[0], muted[1], muted[2], 1.0f);
-        Rdraw_curve(painter, X(142), Y(64), X(120), Y(84), X(100), Y(84), X(78), Y(64), 1.0f, muted[0], muted[1], muted[2], 1.0f);
+    }
+    default: {
+        const float u = 0.5f - 0.5f * std::cos(t * 6.2832f);
+        const float ax = 60 + 100 * u, bx = 160 - 100 * u, lift = std::sin(u * 3.1416f) * 22;
+        Rdraw_curve(painter, X(78), Y(48), X(100), Y(28), X(120), Y(28), X(142), Y(48), 1.0f, muted[0], muted[1], muted[2], 0.6f);
+        Rdraw_curve(painter, X(142), Y(64), X(120), Y(84), X(100), Y(84), X(78), Y(64), 1.0f, muted[0], muted[1], muted[2], 0.6f);
+        Rdraw_circle(painter, X(ax), Y(56 - lift), 12.0f * s, tint[0], tint[1], tint[2], 0.25f);
+        Rdraw_circle(painter, X(bx), Y(56 + lift), 12.0f * s, tint[0], tint[1], tint[2], 0.85f);
         break;
+    }
     }
 }
 
@@ -243,6 +447,7 @@ constexpr RColorRole kTints[] = {R_COLOR_ACCENT, R_COLOR_SUCCESS, R_COLOR_WARNIN
 void paint_game_scene(RPainter* painter, float width, float height, int genre, Rid content) {
     g_content = content;
     paint_scene(painter, width, height, genre, theme_ink(kTints[genre % 4]));
+    keep_moving(content);
 }
 
 // ---- Into the steps, and between them ------------------------------------------------------------
@@ -421,6 +626,7 @@ void App::render_game_genre(Rid body) {
         Rcustom_set_paint_callback(art, [](Rid widget, RPainter* painter, float width, float height, void*) {
             const auto at = static_cast<int>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(widget))) - 1;
             paint_scene(painter, width, height, at, theme_ink(kTints[at % 4]));
+            keep_moving(widget);
         }, this);
         Rslot_set_padding(label(inner, genres[i].name, nullptr, 15.0f), 4, 2, 4, 0);
         Rslot_set_padding(Rwidget_add_child(inner, Rlabel_create(genres[i].detail)), 4, 0, 4, 0);
@@ -511,6 +717,7 @@ void App::render_game_verb(Rid body) {
         Rcustom_set_paint_callback(art, [](Rid widget, RPainter* painter, float width, float height, void*) {
             const auto at = static_cast<int>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(widget))) - 1;
             paint_verb(painter, width, height, at, role(kTints[at % 4]));
+            keep_moving(widget);
         }, this);
         Rlabel_set_font(label(inner, verbs[i].name, nullptr, 17.0f), display_font());
         Rlabel_set_ellipsis(label(inner, verbs[i].detail, "muted", 12.0f), R_TRUE);
@@ -777,9 +984,12 @@ void App::render_game_feel(Rid body) {
     Rwidget_set_size(game_preview_, -1.0f, 200.0f);
     Rslot_set_halign(game_preview_, R_HALIGN_FILL);
     Rwidget_set_accessible_name(game_preview_, "A preview of the game, in its palette");
-    Rcustom_set_paint_callback(game_preview_, [](Rid, RPainter* painter, float width, float height, void* user) {
+    Rcustom_set_paint_callback(game_preview_, [](Rid widget, RPainter* painter, float width, float height, void* user) {
         const auto& studio = static_cast<App*>(user)->new_project_.studio;
-        paint_scene(painter, width, height, studio.genre, palette_ink(studio_palettes()[static_cast<size_t>(std::clamp(studio.palette, 0, 3))]));
+        // (the hero jumps with this feel's fall)
+        paint_scene(painter, width, height, studio.genre, palette_ink(studio_palettes()[static_cast<size_t>(std::clamp(studio.palette, 0, 3))]),
+                    static_cast<float>(studio_feel_values(studio)[1].value));
+        keep_moving(widget);
     }, this);
     game_curve_ = Rwidget_add_child(right, Rwidget_create(R_WIDGET_CUSTOM));
     Rwidget_set_size(game_curve_, -1.0f, 120.0f);
