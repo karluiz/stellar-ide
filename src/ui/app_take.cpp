@@ -111,13 +111,16 @@ void App::update_take() {
     const bool cell = take_.kind == R_LABEL_PIECE_CELL;
     const bool header = cell && take_.row == 0;
     Rwidget_set_visibility(id("take.row.box"), cell ? R_VISIBLE : R_COLLAPSED);
+    // A code block has Copy in its own band, always there: the bar leaves it out.
+    const bool block = take_.kind == R_LABEL_PIECE_CODE_BLOCK;
+    Rwidget_set_visibility(id("take.copy.box"), block ? R_COLLAPSED : R_VISIBLE);
     Rimage_set_texture(id("take.row.icon"), icon_texture(header ? "table" : "row"));
     const char* fourth = header ? "Quote the whole table" : "Quote the whole row";
     Rwidget_set_tooltip(id("take.row"), fourth);
     Rwidget_set_accessible_name(id("take.row"), fourth);
     float ox = 0.0f, oy = 0.0f, ow = 0.0f, oh = 0.0f;
     Rwidget_get_rect(id("transcript.overlay"), &ox, &oy, &ow, &oh);
-    const float width = cell ? 132.0f : 102.0f, height = 36.0f;
+    const float width = cell ? 132.0f : block ? 72.0f : 102.0f, height = 36.0f;
     float left = take_.x + take_.w - width - ox;
     float top = take_.y - height - 4.0f - oy;
     if (top < 4.0f) top = take_.y + take_.h + 4.0f - oy;

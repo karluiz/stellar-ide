@@ -4575,7 +4575,11 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
     // What the person sends always shows; anything else only follows a reader who is at the end.
     follow_transcript(user);
     if (!user && role == "ORCHESTRATOR" && !rendering_thread_) run_answer_body_ = body;   // the run's answer, for its insignia
-    if (!user && role == "ORCHESTRATOR") answer_bodies_.push_back(body);
+    if (!user && role == "ORCHESTRATOR") {
+        answer_bodies_.push_back(body);
+        // (its inline code is copied from the floating bar, not by a click of its own: one Copy)
+        Rlabel_set_inline_copy(body, R_FALSE);
+    }
     return body;
 }
 
