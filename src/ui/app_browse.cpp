@@ -136,7 +136,6 @@ void App::browse(const std::string& address) {
         close_watch();
         keep_chat_end();
         place.open = true;
-        if (!Raccessibility_get_reduce_motion()) Rwidget_play_transition(id("browse.pane"), R_TRANSITION_SLIDE_LEFT, 0.0f);
     }
     set_active_view(id("center.tabs"), 0);
     refresh_navigation();
@@ -292,7 +291,7 @@ void App::refresh_browse() {
     refresh_local_cards();
     const bool chat = !browse_wide_ || !place.open;
     show(id("encore.grid"), chat);
-    show(pane, place.open);
+    grow_browse(place.open);
     if (!place.open) return;
     const int port = local_port(place.address);
     auto* seen = port ? &local_seen_[port] : nullptr;
@@ -745,6 +744,51 @@ void App::take_browse_picture() {
 }
 
 // ---- The room it takes ---------------------------------------------------------------------------
+
+// The pane opens from the window's right edge: it takes its share of the room in 0.45 s while the chat
+// gives it up at the same pace, and fades in as it comes; closing, it goes back the same way. The
+// share is the pane's fill (1.6 against the chat's 1), so both move in the same frame.
+namespace {
+constexpr float kBrowseFill = 1.6f, kBrowseMin = 420.0f, kBrowseGrow = 0.45f;
+}
+
+void App::grow_browse(bool open) {
+    const auto pane = id("browse.pane");
+    const bool visible = Rwidget_get_visibility(pane) == R_VISIBLE;
+    if (open && !visible) {
+        browse_grow_ = 0.0f;
+        show(pane, true);
+    }
+    if (!open && !visible) return;
+    if (open != browse_grow_to_ || (open && browse_grow_ == 0.0f)) {
+        browse_grow_to_ = open;
+        browse_grow_from_ = browse_grow_;
+        browse_grow_at_ = std::chrono::steady_clock::now();
+    }
+    advance_browse_grow();
+}
+
+void App::advance_browse_grow() {
+    const auto pane = id("browse.pane");
+    const float to = browse_grow_to_ ? 1.0f : 0.0f;
+    if (browse_grow_ == to && (browse_grow_to_ || Rwidget_get_visibility(pane) != R_VISIBLE)) return;
+    const float t = Raccessibility_get_reduce_motion() ? 1.0f
+        : std::clamp(std::chrono::duration<float>(std::chrono::steady_clock::now() - browse_grow_at_).count() / kBrowseGrow, 0.0f, 1.0f);
+    // Out of the edge quickly and settling; back into it gathering speed.
+    const float eased = browse_grow_to_ ? 1.0f - std::pow(1.0f - t, 3.0f) : t * t * (3.0f - 2.0f * t);
+    browse_grow_ = browse_grow_from_ + (to - browse_grow_from_) * eased;
+    if (t >= 1.0f) browse_grow_ = to;
+    Rslot_set_fill(pane, kBrowseFill * std::max(browse_grow_, 0.001f));
+    Rwidget_set_min_size(pane, browse_grow_ >= 1.0f ? kBrowseMin : 0.0f, -1.0f);
+    Rwidget_set_opacity(pane, std::clamp(browse_grow_ * 1.8f - 0.2f, 0.0f, 1.0f));
+    if (browse_grow_ <= 0.0f && !browse_grow_to_) {
+        show(pane, false);
+        Rslot_set_fill(pane, kBrowseFill);
+        Rwidget_set_opacity(pane, 1.0f);
+        return;
+    }
+    if (browse_grow_ != to) Rwindow_request_redraw(window_);
+}
 
 void App::set_browse_wide(bool on) {
     if (on == browse_wide_) return;

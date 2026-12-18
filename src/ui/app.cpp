@@ -7568,6 +7568,7 @@ void App::pump() {
     }
     pump_detached_runs();
     pump_encore();
+    advance_browse_grow();
     pump_light();
     auto wiki_events = wiki_process_->drain();
     for (const auto& event : wiki_events) handle_wiki_event(event);

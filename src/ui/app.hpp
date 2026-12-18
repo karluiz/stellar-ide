@@ -1587,6 +1587,12 @@ private:
     void refresh_local_cards();
     void take_browse_picture();
     void set_browse_wide(bool on);
+    // The pane opening from the right edge and closing into it (app_browse.cpp).
+    float browse_grow_ = 0.0f, browse_grow_from_ = 0.0f;
+    bool browse_grow_to_ = false;
+    std::chrono::steady_clock::time_point browse_grow_at_{};
+    void grow_browse(bool open);
+    void advance_browse_grow();
     void set_browse_full(bool on);
     void set_browse_marking(bool on);
     void mark_browse_page();
