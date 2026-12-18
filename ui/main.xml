@@ -272,6 +272,16 @@
                                             <VBox Name="transcript" MaxWidth="860" Slot.Fill="1" Spacing="16"/>
                                         </HBox>
                                     </ScrollBox>
+                                    <!-- Take it to the next message (src/ui/app_take.cpp): Copy, Quote and Insert float over the piece
+                                         of an answer under the pointer (a table's cell, code, a link); on a cell, Row quotes its row. -->
+                                    <Border Name="take.pill" Padding="3" BorderWidth="1" CornerRadius="10" Shadow="22,0,8" Visibility="Collapsed" Slot.HAlign="Left" Slot.VAlign="Top">
+                                        <HBox Spacing="2">
+                                            <Overlay Width="30" Height="28"><Button Name="take.copy" Text="" Width="30" Height="28" Style="Flat" Metric.CornerRadius="7" Tooltip="Copy" AccessibleName="Copy"/><Image Name="take.copy.icon" Source="icons/copy.png" Width="15" Height="15" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/></Overlay>
+                                            <Overlay Width="30" Height="28"><Button Name="take.quote" Text="" Width="30" Height="28" Style="Flat" Metric.CornerRadius="7" Tooltip="Quote · keeps it for your next message" AccessibleName="Quote in the next message"/><Image Name="take.quote.icon" Source="icons/quote.png" Width="15" Height="15" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/></Overlay>
+                                            <Overlay Width="30" Height="28"><Button Name="take.insert" Text="" Width="30" Height="28" Style="Flat" Metric.CornerRadius="7" Tooltip="Insert where you write" AccessibleName="Insert where you write"/><Image Name="take.insert.icon" Source="icons/insert.png" Width="15" Height="15" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/></Overlay>
+                                            <Overlay Name="take.row.box" Width="30" Height="28" Visibility="Collapsed"><Button Name="take.row" Text="" Width="30" Height="28" Style="Flat" Metric.CornerRadius="7" Tooltip="Quote the whole row" AccessibleName="Quote the whole row"/><Image Source="icons/row.png" Width="15" Height="15" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/></Overlay>
+                                        </HBox>
+                                    </Border>
                                     <!-- The streaming answer's comet caret (src/ui/moments.cpp). -->
                                     <Custom Name="transcript.caret" HitTestable="false" AccessibleHidden="true"/>
                                     <!-- The message rail (App::refresh_chat_rail): a tick per message, in the middle of the left edge. -->
@@ -366,6 +376,8 @@
                                                             </HBox>
                                                         </Border>
                                                     </HBox>
+                                                    <!-- Pieces of answers quoted with Take (src/ui/app_take.cpp): one chip each, with where it came from. -->
+                                                    <WrapBox Name="composer.pieces" Spacing="6" Visibility="Collapsed"/>
                                                     <HBox Name="composer.image.bar" Spacing="12" Visibility="Collapsed"/>
                                                     <TextEditor Name="composer" Class="composer-input" Height="44" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="Describe a task · @ files · paste an image" AccessibleName="Message to the selected agent"/>
                                                     <!-- Files mentioned with @ read as chips in the text itself (App::refresh_mention_chips);

@@ -1023,7 +1023,28 @@ private:
     std::map<Rid, std::function<void()>> command_actions_;
     void command_card(const std::string& line, const std::string& result, bool ok, std::vector<std::pair<std::string, std::function<void()>>> actions);
     bool run_stellar_command(const std::string& message);
-    bool keep_run_title_ = false;   // a handoff keeps the chat's name though its session starts again
+    bool keep_run_title_ = false;
+    // Take it to the next message (app_take.cpp).
+    struct TakePiece {
+        std::string key;
+        bool shown = false;
+        std::chrono::steady_clock::time_point since{};
+        float scroll = 0.0f;
+        int kind = 0, row = 0;
+        float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+        float pill_x = 0.0f, pill_y = 0.0f, pill_w = 0.0f, pill_h = 0.0f;
+        std::string text, row_text, column_name, row_name, column_text;
+    } take_;
+    struct TakenPiece { std::string text, source; };
+    std::vector<TakenPiece> taken_pieces_;
+    std::map<Rid, size_t> taken_piece_buttons_;
+    std::vector<Rid> answer_bodies_;   // the lead's answers on screen, whose pieces can be taken
+    void setup_take();
+    void hide_take();
+    void update_take();
+    void take_action(int what);
+    void refresh_taken_pieces();
+    std::string taken_pieces_block();   // a handoff keeps the chat's name though its session starts again
     void note_insignia_use(const std::string& text);
     void wear_answer_insignia();
     void mark_answer_insignia(Rid body, const std::string& id);

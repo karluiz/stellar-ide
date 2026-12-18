@@ -625,6 +625,7 @@ bool App::create() {
     setup_run_orbit();
     setup_note_actions();
     setup_insignia();
+    setup_take();
     setup_mark();
     setup_columns();
     setup_captain();
@@ -1460,6 +1461,8 @@ void App::clear_transcript() {
     rail_entries_.clear();
     rail_dirty_ = true;
     hover_actions_.clear();
+    answer_bodies_.clear();
+    hide_take();
     transcript_following_ = true;
     transcript_followed_offset_ = -1.0f;
     turn_widgets_.clear();
@@ -4572,6 +4575,7 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
     // What the person sends always shows; anything else only follows a reader who is at the end.
     follow_transcript(user);
     if (!user && role == "ORCHESTRATOR" && !rendering_thread_) run_answer_body_ = body;   // the run's answer, for its insignia
+    if (!user && role == "ORCHESTRATOR") answer_bodies_.push_back(body);
     return body;
 }
 
@@ -6709,6 +6713,8 @@ void App::start_run(bool queue) {
         prompt = block + "\n" + prompt;
         clear_quote();
     }
+    // Pieces taken from answers go first, each with where it came from.
+    if (!tesseract && !taken_pieces_.empty()) prompt = taken_pieces_block() + prompt;
     const auto attached = sent_images(tesseract, prompt);
     if (!attached.empty()) {
         // A prompt that is nothing but images still needs a request.
@@ -7647,6 +7653,7 @@ void App::pump() {
     advance_browse_grow();
     update_note_actions();
     pump_insignia();
+    update_take();
     pump_light();
     auto wiki_events = wiki_process_->drain();
     for (const auto& event : wiki_events) handle_wiki_event(event);
