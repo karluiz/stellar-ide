@@ -5151,17 +5151,14 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
     // The debrief (DESIGN.md): the whole close is one card. Its first line says what happened with
     // every figure and the run's two actions; under it the checks, then the lenses (Changes, Activity,
     // Crew), one open at a time; then one footer.
-    const auto card = Rwidget_add_child(turn, Rwidget_create(R_WIDGET_BORDER));
-    Rborder_set_corner_radius(card, 14, 14, 14, 14);
-    Rborder_set_padding(card, 0, 0, 0, 0);
-    Rwidget_set_color_role(card, R_COLOR_PANEL, R_COLOR_CONTROL, 0.28f);
-    Rborder_set_outline_role(card, 1, R_COLOR_BORDER, 1.0f);
-    Rslot_set_halign(card, R_HALIGN_FILL);
-    const auto deck = Rwidget_add_child(card, Rwidget_create(R_WIDGET_VBOX));
+    // No frame and no ground of its own: a box here would read as a second composer under the
+    // answer. The lines and the rules hold it together.
+    const auto deck = Rwidget_add_child(turn, Rwidget_create(R_WIDGET_VBOX));
+    Rslot_set_halign(deck, R_HALIGN_FILL);
     const auto head = Rwidget_add_child(deck, Rwidget_create(R_WIDGET_HBOX));
     Rpanel_set_spacing(head, 8);
-    Rwidget_set_size(head, -1.0f, 48.0f);
-    Rslot_set_padding(head, 16, 0, 10, 0);
+    Rwidget_set_size(head, -1.0f, 40.0f);
+    Rslot_set_padding(head, 2, 0, 0, 0);
     {
         const auto state = Rwidget_add_child(head, Rwidget_create(R_WIDGET_IMAGE));
         Rwidget_set_size(state, 15.0f, 15.0f);
@@ -5197,9 +5194,11 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
 
     if (!inert) add_local_cards(deck, index, latest);
     add_proof(deck, close, index, latest, inert);
+    // The second line: the lenses at its start, the footer's signs at its end.
     const auto lenses = Rwidget_add_child(deck, Rwidget_create(R_WIDGET_HBOX));
     Rpanel_set_spacing(lenses, 4);
-    Rslot_set_padding(lenses, 10, 2, 10, 8);
+    Rwidget_set_size(lenses, -1.0f, 40.0f);
+    Rslot_set_padding(lenses, 0, 0, 0, 0);
     Rwidget_set_accessible_name(lenses, "What this run did");
     const auto drawers = Rwidget_add_child(deck, Rwidget_create(R_WIDGET_VBOX));
     // (Work activity's state is read first: an open one keeps its lens open over Changes)
@@ -5323,18 +5322,12 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
         }
     }
 
-    // (no lens: the line under the first one goes too)
-    if (Rwidget_get_child_count(lenses) == 0) Rwidget_set_visibility(lenses, R_COLLAPSED);
-    // One footer: rate it, then what can be done with the answer. An answer with nothing more to show
-    // (no checks, no lens) is one slim line: the footer's signs join the first line.
+    // The footer's signs (rate it, then what can be done with the answer) end the lenses' line; with
+    // no lens and no checks they end the first line, and the close is one slim line.
     const bool slim = Rwidget_get_child_count(lenses) == 0 && Rwidget_get_child_count(deck) == 3;
-    if (!slim) Rwidget_set_accessible_hidden(Rwidget_add_child(deck, Rwidget_create(R_WIDGET_SEPARATOR)), R_TRUE);
-    const auto row = slim ? head : Rwidget_add_child(deck, Rwidget_create(R_WIDGET_HBOX));
-    if (!slim) {
-        Rpanel_set_spacing(row, 2);
-        Rwidget_set_size(row, -1.0f, 44.0f);
-        Rslot_set_padding(row, 8, 0, 10, 0);
-    } else Rwidget_set_size(row, -1.0f, 44.0f);
+    if (slim) Rwidget_set_visibility(lenses, R_COLLAPSED);
+    const auto row = slim ? head : lenses;
+    if (!slim) Rslot_set_fill(Rwidget_add_child(row, Rwidget_create(R_WIDGET_SPACER)), 1);   // (the signs at the line's end)
     const bool stored_turn = inert || (index < thread_messages_.size() && thread_messages_[index].has_close);
     if (stored_turn) {
         widgets.up = add_turn_icon_button(row, "thumb-up", "Helpful", index, [](Rid button, void* user) {
@@ -5383,7 +5376,6 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
             : R_INVALID_ID;
         run_close_knowledge_ = action("Review knowledge", "proposal.open", "Open the knowledge proposal in Review", "nav-knowledge");
     }
-    if (!slim) Rslot_set_fill(Rwidget_add_child(row, Rwidget_create(R_WIDGET_SPACER)), 1);
     if (stored_turn && (inert || !turn_answer(index).empty())) {
         const auto first_icon = Rwidget_get_child_count(row);
         // Its word beside each sign: four signs alone have to be learned. Returns the word.

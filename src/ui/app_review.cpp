@@ -1061,13 +1061,13 @@ void App::add_proof(Rid turn, const ThreadRunClose& close, size_t index, bool la
     // One strip as wide as the card of changes under it: the verdicts, what is worth knowing beside
     // them, and at its end what to do about it. Only a failure tints the whole strip.
     const auto content = Rwindow_get_content(window_);
-    // A row of the run's debrief card, under its first line: a rule above it, and the danger's tint
-    // only when something failed.
-    Rwidget_set_accessible_hidden(Rwidget_add_child(turn, Rwidget_create(R_WIDGET_SEPARATOR)), R_TRUE);
+    // A line of the run's debrief, under its first: no ground of its own, the danger's tint only when
+    // something failed.
     const auto strip = Rwidget_add_child(turn, Rwidget_create(R_WIDGET_BORDER));
-    if (!proof.ok()) Rwidget_set_color_role(strip, R_COLOR_PANEL, R_COLOR_DANGER, 0.08f);
-    Rborder_set_padding(strip, 16, 0, 10, 0);
-    Rwidget_set_size(strip, -1.0f, 40.0f);
+    Rwidget_set_color_role(strip, R_COLOR_PANEL, proof.ok() ? R_COLOR_WINDOW : R_COLOR_DANGER, proof.ok() ? 0.0f : 0.08f);
+    Rborder_set_corner_radius(strip, 10, 10, 10, 10);
+    Rborder_set_padding(strip, proof.ok() ? 2 : 12, 0, proof.ok() ? 0 : 6, 0);
+    Rwidget_set_size(strip, -1.0f, 36.0f);
     const auto row = Rwidget_add_child(strip, Rwidget_create(R_WIDGET_HBOX));
     Rpanel_set_spacing(row, 6);
     Rslot_set_valign(row, R_VALIGN_CENTER);
