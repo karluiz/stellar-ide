@@ -810,6 +810,7 @@ void App::setup_project() {
     project_store_.load();
     space_changed();
     show_project_page();
+    studio_mode_changed();   // (a game opens on its Stage)
 }
 
 // Another workspace came on screen.
@@ -825,6 +826,7 @@ void App::project_workspace_changed() {
     project_store_ = ProjectStore(workspace_.root());
     project_store_.load();
     studio_workspace_changed();
+    studio_mode_changed();
     space_changed();
     show_project_page();
 }

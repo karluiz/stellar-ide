@@ -145,6 +145,7 @@ add_library(stellar_ide_ui
     src/ui/app_insignia.cpp
     src/ui/app_studio.cpp
     src/ui/app_game_steps.cpp
+    src/ui/app_stage.cpp
     src/ui/app_commands.cpp
     src/ui/app_take.cpp
     src/ui/captain_mark.cpp

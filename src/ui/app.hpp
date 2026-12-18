@@ -60,6 +60,8 @@
 #include <vector>
 
 namespace stellar {
+// A game of that genre (studio_genres()), drawn in the theme's colours (app_game_steps.cpp).
+void paint_game_scene(RPainter* painter, float width, float height, int genre, Rid content);
 
 void paint_row_orbit(Rid widget, RPainter* painter, float width, float height);  // src/ui/moments.cpp
 
@@ -1695,6 +1697,19 @@ private:
     PaneGrow browse_grow_{"browse.pane", 1.6f, 420.0f};
     PaneGrow watch_grow_{"watch.pane", 1.0f, 380.0f};
     PaneGrow ghosts_grow_{"ghosts.pane", 1.2f, 420.0f};
+    // Nebula Studio (app_stage.cpp): a game's own way, and its Stage.
+    Rid stage_web_ = R_INVALID_ID;
+    std::string stage_address_, stage_address_shown_, stage_build_checkpoint_;
+    std::chrono::steady_clock::time_point stage_checked_{};
+    bool stage_shown() const;
+    void setup_stage();
+    void studio_mode_changed();
+    void show_stage();
+    void start_game();
+    void refresh_stage();
+    void direct_studio();
+    void open_studio_tab(int tab);
+    bool stage_action(const std::string& name);
     // Nebula's feel dial and ghost runs (app_studio.cpp).
     struct FeelRow { std::string name; Rid slider = R_INVALID_ID, number = R_INVALID_ID; };
     bool feel_open_ = false;

@@ -240,6 +240,11 @@ std::string initials(const std::string& name) {
 constexpr RColorRole kTints[] = {R_COLOR_ACCENT, R_COLOR_SUCCESS, R_COLOR_WARNING, R_COLOR_DANGER};
 } // namespace
 
+void paint_game_scene(RPainter* painter, float width, float height, int genre, Rid content) {
+    g_content = content;
+    paint_scene(painter, width, height, genre, theme_ink(kTints[genre % 4]));
+}
+
 // ---- Into the steps, and between them ------------------------------------------------------------
 
 void App::begin_game_steps() {

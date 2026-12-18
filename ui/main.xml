@@ -116,7 +116,41 @@
         <Splitter Name="workspace.splitter" Slot.Fill="1" MinPaneSize="300">
             <VBox Name="left.sidebar" Class="surface" Slot.Fill="0.21" MinWidth="240" MaxWidth="340" Appear="SlideRight">
                 <VBox Slot.Padding="8,12,8,4" Spacing="2">
-                    <Label Text="Work" Class="section" Slot.Padding="8,0,8,4"/>
+                    <!-- A game's own way (Nebula Studio, src/ui/app_stage.cpp): only in a game's workspace. -->
+                    <VBox Name="studio.nav" Spacing="2" Visibility="Collapsed" Slot.Padding="0,0,0,10">
+                    <Label Text="Studio" Class="section" Slot.Padding="8,0,8,4"/>
+                    <Button Class="instant-hover" Name="nav.stage" Height="32" Metric.PaddingX="8" OnClicked="nav.stage" Tooltip="The game, its latest build and the crew at work">
+                        <HBox Spacing="10" HitTestable="false" Slot.VAlign="Center">
+                            <Image Source="icons/game.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                            <Label Text="Stage" Slot.VAlign="Center"/>
+                        </HBox>
+                    </Button>
+                    <Button Class="instant-hover" Name="nav.bible" Height="32" Metric.PaddingX="8" OnClicked="nav.bible" Tooltip="The game in its answers: notes/studio-bible.md">
+                        <HBox Spacing="10" HitTestable="false" Slot.VAlign="Center">
+                            <Image Source="icons/note-add.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                            <Label Text="Studio Bible" Slot.VAlign="Center"/>
+                        </HBox>
+                    </Button>
+                    <Button Class="instant-hover" Name="nav.playtests" Height="32" Metric.PaddingX="8" OnClicked="nav.playtests" Tooltip="Ghost runs: the playtester's tries over the level">
+                        <HBox Spacing="10" HitTestable="false" Slot.VAlign="Center">
+                            <Image Source="icons/ghost.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                            <Label Text="Playtests" Slot.VAlign="Center"/>
+                        </HBox>
+                    </Button>
+                    <Button Class="instant-hover" Name="nav.data" Height="32" Metric.PaddingX="8" OnClicked="nav.data" Tooltip="The game's content and every check on it">
+                        <HBox Spacing="10" HitTestable="false" Slot.VAlign="Center">
+                            <Image Source="icons/table.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                            <Label Text="Data" Slot.VAlign="Center"/>
+                        </HBox>
+                    </Button>
+                    <Button Class="instant-hover" Name="nav.production" Height="32" Metric.PaddingX="8" OnClicked="nav.production" Tooltip="The phases, their gates and where the game is">
+                        <HBox Spacing="10" HitTestable="false" Slot.VAlign="Center">
+                            <Image Source="icons/nav-workflows.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                            <Label Text="Production" Slot.VAlign="Center"/>
+                        </HBox>
+                    </Button>
+                    </VBox>
+                    <Label Name="nav.work.title" Text="Work" Class="section" Slot.Padding="8,0,8,4"/>
                     <Button Class="instant-hover" Name="nav.chat" Height="32" Metric.PaddingX="8" OnClicked="nav.chat" Tooltip="Chat with your lead agent">
                         <HBox Spacing="8" HitTestable="false" Slot.HAlign="Left" Slot.VAlign="Center">
                             <Custom Name="nav.chat.icon" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
@@ -2223,6 +2257,67 @@
                         <HBox Name="compare.footer.row" Slot.Padding="16,0,16,14" Spacing="8">
                             <Spacer Slot.Fill="1"/>
                             <Button Class="quiet danger" Name="compare.discard" Text="Discard both" OnClicked="compare.discard" Tooltip="Remove both worktrees without applying anything" Enabled="false" Visibility="Collapsed"/>
+                        </HBox>
+                    </VBox>
+                    <!-- Stage (Nebula Studio, src/ui/app_stage.cpp): the game in the centre with its build, the crew
+                         at work and the game's health beside it, and one line to direct the studio. -->
+                    <VBox Class="workspace" Slot.Title="Stage" Name="stage.view">
+                        <HBox Slot.Fill="1">
+                            <VBox Slot.Fill="1">
+                                <HBox Name="stage.bar" Height="56" Spacing="10" Slot.Padding="18,0,14,0">
+                                    <VBox Spacing="1" Slot.Fill="1" Slot.VAlign="Center">
+                                        <HBox Spacing="10">
+                                            <Label Name="stage.build" Text="No build yet" TextSize="15" Slot.VAlign="Center"/>
+                                            <Label Name="stage.build.meta" Class="muted" Font="monospace" TextSize="11" Slot.VAlign="Center"/>
+                                        </HBox>
+                                        <Label Name="stage.build.what" Class="muted" TextSize="13" Ellipsis="true"/>
+                                    </VBox>
+                                    <Button Name="stage.review" Text="What changed" Height="32" OnClicked="stage.review" Tooltip="This build's changes, in Review" Slot.VAlign="Center"/>
+                                    <Button Name="stage.restart" Text="Restart" Height="32" OnClicked="stage.restart" Tooltip="Start the game again with its own command" Slot.VAlign="Center"/>
+                                    <Button Name="stage.outside" Text="In your browser" Height="32" OnClicked="stage.outside" Tooltip="Open the game in your own browser" Slot.VAlign="Center"/>
+                                </HBox>
+                                <Separator AccessibleHidden="true"/>
+                                <Overlay Name="stage.frame" Slot.Fill="1">
+                                    <Border Name="stage.screen" Padding="0" BorderWidth="1" CornerRadius="12" Slot.Padding="22,20,22,20" AccessibleName="The game"/>
+                                    <VBox Name="stage.empty" Spacing="12" Visibility="Collapsed" Slot.HAlign="Center" Slot.VAlign="Center" Slot.Padding="24,0,24,0">
+                                        <Custom Name="stage.empty.art" Width="420" Height="200" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center"/>
+                                        <Label Name="stage.empty.title" Class="title display" TextSize="26" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="560" Slot.HAlign="Center"/>
+                                        <Label Name="stage.empty.words" Class="muted" TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="520" Slot.HAlign="Center"/>
+                                        <Button Name="stage.start" Text="Start the game" Style="Primary" OnClicked="stage.start" Slot.HAlign="Center" Slot.Padding="0,6,0,0"/>
+                                    </VBox>
+                                </Overlay>
+                                <Separator AccessibleHidden="true"/>
+                                <VBox Spacing="10" Slot.Padding="18,12,18,16">
+                                    <WrapBox Name="stage.quick" Spacing="6" AccessibleName="Studio commands"/>
+                                    <Border Name="stage.direct.box" Padding="16,4,6,4" BorderWidth="1" CornerRadius="14">
+                                        <HBox Spacing="8">
+                                            <TextInput Name="stage.direct" Class="captain-ask" Height="44" Placeholder="Direct the studio: say what to change, the Captain hands it out" AccessibleName="Direct the studio" Slot.Fill="1" Slot.VAlign="Center"/>
+                                            <Overlay Width="38" Height="38" Slot.VAlign="Center">
+                                                <Button Name="stage.send" Text="" Width="38" Height="38" Class="send-button" Style="Primary" OnClicked="stage.send" Tooltip="Send (Enter)" AccessibleName="Send to the studio"/>
+                                                <Image Source="icons/send.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                            </Overlay>
+                                        </HBox>
+                                    </Border>
+                                </VBox>
+                            </VBox>
+                            <Border Name="stage.side" Width="320" Padding="18,16,18,16" BorderWidth="0">
+                                <ScrollBox>
+                                    <VBox Spacing="22" Slot.HAlign="Fill">
+                                        <VBox Spacing="6">
+                                            <HBox Spacing="8"><Label Text="Crew at work" TextSize="14" Slot.Fill="1"/><Label Name="stage.crew.count" Class="muted" TextSize="12"/></HBox>
+                                            <VBox Name="stage.crew" Spacing="0" Slot.HAlign="Fill"/>
+                                        </VBox>
+                                        <VBox Spacing="6">
+                                            <Label Text="Health" TextSize="14"/>
+                                            <VBox Name="stage.health" Spacing="0" Slot.HAlign="Fill"/>
+                                        </VBox>
+                                        <VBox Spacing="6">
+                                            <HBox Spacing="8"><Label Name="stage.phase" Text="Production" TextSize="14" Slot.Fill="1"/><Label Name="stage.phase.count" Class="muted" TextSize="12"/></HBox>
+                                            <VBox Name="stage.gate" Spacing="2" Slot.HAlign="Fill"/>
+                                        </VBox>
+                                    </VBox>
+                                </ScrollBox>
+                            </Border>
                         </HBox>
                     </VBox>
                 </Switcher>

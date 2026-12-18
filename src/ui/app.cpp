@@ -502,7 +502,7 @@ bool App::create() {
         "project.next.start", "project.next.change", "project.next.aside", "project.show", "project.annotate", "nav.more",
         "browse.open", "browse.back", "browse.forward", "browse.reload", "browse.full", "browse.tablet", "browse.phone", "browse.note", "browse.wide", "browse.close",
         "browse.keep", "browse.ask", "browse.fix", "browse.note.add", "browse.note.cancel", "browse.line.send",
-        "browse.feel", "feel.ask", "ghosts.open", "ghosts.close", "ghosts.again", "studio.tab.ghosts", "studio.tab.look", "studio.tab.balance", "studio.tab.content",
+        "browse.feel", "feel.ask", "ghosts.open", "ghosts.close", "ghosts.again", "studio.tab.ghosts", "studio.tab.look", "studio.tab.balance", "studio.tab.content", "nav.stage", "nav.bible", "nav.playtests", "nav.data", "nav.production", "stage.review", "stage.restart", "stage.outside", "stage.start", "stage.send",
         "verification.fix", "watch.open", "watch.close", "watch.live", "watch.play", "watch.review", "watch.continue", "watch.back",
         "review.note.cancel", "review.note.add", "review.comments.clear", "review.comments.send",
         "verification.open_diagnostic", "verification.rerun", "verification.watch",
@@ -636,6 +636,7 @@ bool App::create() {
     setup_universe();
     setup_watch();
     setup_studio();
+    setup_stage();
     key_layout_tooltips(Rwindow_get_content(window_));
     for (const char* combo : {"harness", "settings.harness", "remote.harness"}) mark_brand_items(id(combo));
     // A status note that leads somewhere opens it on a click.
@@ -4272,7 +4273,8 @@ void App::refresh_navigation() {
     const int center = active_view(id("center.tabs"));
     const int more = active_view(id("more.tabs"));
     std::string selected = "chat";
-    if (center == 5) selected = "canvas";
+    if (center == 7) selected = "stage";
+    else if (center == 5) selected = "canvas";
     else if (center == 6) selected = "compare";
     else if (center == 2) selected = "workflows";
     else if (center == 4) selected = "review";
@@ -4289,7 +4291,7 @@ void App::refresh_navigation() {
     const auto content = Rwindow_get_content(window_);
     // The destination you are on is a soft tint with full-strength text; the others are quieter
     // (the theme's secondary text, which clears 4.5:1), so the work in the centre leads.
-    static const char* names[] = {"chat", "canvas", "workflows", "compare", "files", "agents", "review", "knowledge", "worktrees", "remote", "settings"};
+    static const char* names[] = {"chat", "canvas", "workflows", "compare", "files", "agents", "review", "knowledge", "worktrees", "remote", "settings", "stage", "bible", "playtests", "data", "production"};
     for (const auto* name : names) {
         const auto button = id((std::string("nav.") + name).c_str());
         const bool active = selected == name;
@@ -7714,6 +7716,7 @@ void App::pump() {
     advance_pane(browse_grow_);
     advance_pane(watch_grow_);
     advance_pane(ghosts_grow_);
+    refresh_stage();
     pump_studio();
     update_note_actions();
     pump_insignia();
@@ -11553,6 +11556,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name.rfind("review.", 0) == 0 && app.review_action(name)) return;
     else if (name.rfind("watch.", 0) == 0 && app.watch_action(name)) return;
     else if (app.studio_action(name)) return;
+    else if (app.stage_action(name)) return;
     else if (name == "checkpoint.open") app.open_checkpoint_file();
     else if (name == "checkpoint.restore") app.restore_checkpoint();
     else if (name == "verification.open_diagnostic") app.open_diagnostic();

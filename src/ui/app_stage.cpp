@@ -1,0 +1,388 @@
+// Nebula Studio: a game's workspace has its own way. The sidebar opens with the studio (Stage, Studio
+// Bible, Playtests, Data, Production) and the code-only places step aside; the Stage puts the game in
+// the centre with its latest build, the crew at work and the game's health beside it, and one line
+// to direct the studio. Files, Review, Knowledge, the crew's agents and the chat are Stellar's own.
+#include "app.hpp"
+#include "controls.hpp"
+
+#include <raven_web.h>
+
+#include <algorithm>
+#include <chrono>
+#include <fstream>
+#include <sstream>
+#include <string>
+
+namespace stellar {
+namespace fs = std::filesystem;
+namespace {
+
+constexpr int kStageView = 7;   // in center.tabs, after Compare
+
+void show(Rid widget, bool on) {
+    if ((Rwidget_get_visibility(widget) == R_VISIBLE) != on) Rwidget_set_visibility(widget, on ? R_VISIBLE : R_COLLAPSED);
+}
+
+void set_text(Rid label, const std::string& text) {
+    const char* shown = Rlabel_get_text(label);
+    if (!shown || text != shown) Rlabel_set_text(label, text.c_str());
+}
+
+Rid text(Rid parent, const std::string& words, const char* style, float size, bool wrap = false) {
+    const auto item = Rwidget_add_child(parent, Rlabel_create(words.c_str()));
+    if (style) Rwidget_set_class(item, style);
+    Rlabel_set_text_size(item, size);
+    if (wrap) Rlabel_set_wrap(item, R_TRUE);
+    Rslot_set_valign(item, R_VALIGN_CENTER);
+    return item;
+}
+
+Rid row_box(Rid parent, float spacing) {
+    const auto item = Rwidget_add_child(parent, Rwidget_create(R_WIDGET_HBOX));
+    Rpanel_set_spacing(item, spacing);
+    Rslot_set_halign(item, R_HALIGN_FILL);
+    return item;
+}
+
+void clear(Rid box) { while (Rwidget_get_child_count(box) > 0) Rwidget_destroy(Rwidget_get_child(box, 0)); }
+
+std::string ago(std::int64_t at) {
+    if (at <= 0) return {};
+    if (at > 100'000'000'000LL) at /= 1000;   // (milliseconds)
+    const auto now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    const auto seconds = std::max<std::int64_t>(0, now - at);
+    if (seconds < 60) return "just now";
+    if (seconds < 3600) return std::to_string(seconds / 60) + " min ago";
+    if (seconds < 86400) return std::to_string(seconds / 3600) + " h ago";
+    return std::to_string(seconds / 86400) + " d ago";
+}
+
+std::string initials(const std::string& name) {
+    std::string out;
+    bool start = true;
+    for (const char c : name) {
+        if (c == ' ' || c == '-' || c == '_') { start = true; continue; }
+        if (start && out.size() < 2) out += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        start = false;
+    }
+    return out.empty() ? "?" : out;
+}
+
+constexpr RColorRole kTints[] = {R_COLOR_ACCENT, R_COLOR_SUCCESS, R_COLOR_WARNING, R_COLOR_DANGER};
+} // namespace
+
+bool App::stage_shown() const { return active_view(id("center.tabs")) == kStageView; }
+
+void App::setup_stage() {
+    Rwidget_set_color_role(id("stage.screen"), R_COLOR_PANEL, R_COLOR_WINDOW, 1.0f);
+    Rborder_set_outline_role(id("stage.screen"), 1, R_COLOR_BORDER, 1.0f);
+    Rwidget_set_color_role(id("stage.direct.box"), R_COLOR_PANEL, R_COLOR_INPUT, 1.0f);
+    Rborder_set_outline_role(id("stage.direct.box"), 1, R_COLOR_ACCENT, 0.45f);
+    Rwidget_set_color_role(id("stage.side"), R_COLOR_PANEL, R_COLOR_CONTROL, 0.18f);
+    // While the game is not on stage, a picture of one stands there, so the stage is never a void.
+    Rcustom_set_paint_callback(id("stage.empty.art"), [](Rid, RPainter* painter, float width, float height, void* user) {
+        auto& app = *static_cast<App*>(user);
+        paint_game_scene(painter, width, height, 0, Rwindow_get_content(app.window_));
+    }, this);
+    // The studio's own commands, a click away: each writes itself into the line to direct the studio.
+    static const char* const lines[] = {"/playtest", "/juice the landing", "/level a room that teaches the verb", "/lock", "/balance"};
+    for (size_t i = 0; i < std::size(lines); ++i) {
+        const auto chip = Rwidget_add_child(id("stage.quick"), controls::button(lines[i], controls::Button::Quiet));
+        Rwidget_set_user_handle(chip, reinterpret_cast<void*>(i + 1));
+        Rwidget_set_size(chip, -1.0f, 28.0f);
+        Rwidget_set_metric(chip, R_METRIC_CORNER_RADIUS, 14.0f);
+        Rwidget_set_tooltip(chip, "Write it in the line below");
+        Rbutton_set_clicked_callback(chip, [](Rid sender, void* user) {
+            auto& app = *static_cast<App*>(user);
+            const auto field = app.id("stage.direct");
+            const auto at = reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(sender));
+            static const char* const said[] = {"/playtest", "/juice the landing", "/level a room that teaches the verb", "/lock", "/balance"};
+            if (at == 0 || at > std::size(said)) return;
+            Rtext_input_set_text(field, (std::string(said[at - 1]) + " ").c_str());
+            Rwidget_focus(field);
+        }, this);
+    }
+    Rtext_input_set_committed_callback(id("stage.direct"), [](Rid, const char*, void* user) { static_cast<App*>(user)->direct_studio(); }, this);
+}
+
+// Into a game's workspace: the studio's way. (Called when the workspace on screen changes.)
+void App::studio_mode_changed() {
+    const bool game = project_store_.game;
+    show(id("studio.nav"), game);
+    // The places that are for code step aside; Files, Review, Knowledge and the crew stay.
+    for (const char* name : {"nav.canvas", "nav.workflows", "nav.compare", "nav.worktrees", "nav.remote"}) show(id(name), !game);
+    show(id("nav.work.title"), !game);
+    if (const auto label = Rwidget_get_child(Rwidget_get_child(id("nav.agents"), 0), 1); Rwidget_is_valid(label)) set_text(label, game ? "Crew" : "Agents");
+    if (Rwidget_is_valid(stage_web_)) Rwidget_destroy(stage_web_);
+    stage_web_ = R_INVALID_ID;
+    stage_address_.clear();
+    stage_checked_ = {};
+    if (game) encore_pending_.push_back([this] { show_stage(); });
+    else if (stage_shown()) set_active_view(id("center.tabs"), 0);
+    refresh_navigation();
+}
+
+void App::show_stage() {
+    if (!project_store_.game) return;
+    set_active_view(id("center.tabs"), kStageView);
+    refresh_navigation();
+    stage_checked_ = {};
+    refresh_stage();
+}
+
+// The game's own server, started as the project's page is, without opening the browser beside the chat.
+void App::start_game() {
+    if (project_store_.run.empty()) return set_status("This game says no command that starts it: ask the engine engineer for one");
+    Served* served = nullptr;
+    for (const auto& one : served_) if (one->project && one->root == workspace_.root()) served = one.get();
+    if (!served) {
+        served_.push_back(std::make_unique<Served>());
+        served = served_.back().get();
+        served->project = true;
+        served->root = served->folder = workspace_.root();
+    }
+    if (served->process.running()) served->process.stop();
+    served->command = project_store_.run;
+    served->port = 0;
+    served->error.clear();
+    served->answered = served->stopped = false;
+    served->since = std::chrono::steady_clock::now();
+    served->process.start(workspace_.root(), project_store_.run, served->error);
+    stage_address_.clear();
+    stage_checked_ = {};
+    set_status("Starting the game · " + project_store_.run);
+}
+
+// Once a frame while the Stage is on screen; the files and the server are looked at twice a second.
+void App::refresh_stage() {
+    if (!stage_shown()) return;
+    const auto now = std::chrono::steady_clock::now();
+    if (now - stage_checked_ < std::chrono::milliseconds(500)) return;
+    stage_checked_ = now;
+    const auto root = workspace_.root();
+
+    // The latest build: the newest run that changed the game.
+    int builds = 0;
+    const TaskCheckpoint* latest = nullptr;
+    for (const auto& checkpoint : checkpoint_store_.checkpoints()) {
+        if (checkpoint.changes.empty()) continue;
+        if (!latest) latest = &checkpoint;
+        ++builds;
+    }
+    if (latest) {
+        set_text(id("stage.build"), "Build " + std::to_string(builds));
+        set_text(id("stage.build.meta"), ago(latest->finished_at ? latest->finished_at : latest->created_at) + " · " + std::to_string(latest->changes.size()) +
+                                         (latest->changes.size() == 1 ? " file" : " files"));
+        set_text(id("stage.build.what"), latest->title.empty() ? "A run that changed the game" : "“" + latest->title + "”");
+    } else {
+        set_text(id("stage.build"), "No build yet");
+        set_text(id("stage.build.meta"), "");
+        set_text(id("stage.build.what"), "The first run that changes the game makes build 1");
+    }
+    Rwidget_set_enabled(id("stage.review"), latest ? R_TRUE : R_FALSE);
+    if (latest) stage_build_checkpoint_ = latest->id;
+
+    // The game itself: its server's address, then a page beside nothing but the studio.
+    std::string address;
+    bool running = false;
+    for (const auto& one : served_) if (one->project && one->root == root && one->process.running()) {
+        running = true;
+        address = one->port ? "http://localhost:" + std::to_string(one->port) + "/" : local_address(one->process.output());
+    }
+    const bool web = Rweb_is_available();
+    const bool playing = running && !address.empty() && web;
+    show(id("stage.empty"), !playing);
+    show(id("stage.screen"), playing);
+    Rwidget_set_enabled(id("stage.outside"), !address.empty() ? R_TRUE : R_FALSE);
+    show(id("stage.restart"), running);
+    show(id("stage.outside"), running);
+    stage_address_shown_ = address;
+    if (!playing) {
+        set_text(id("stage.empty.title"), project_store_.run.empty() ? "No way to start the game yet" : running ? "The game is starting…" : address.empty() && running ? "Waiting for the game's address…" : "The game is not running");
+        set_text(id("stage.empty.words"), project_store_.run.empty() ? "The engine engineer gives it one command that starts it; then it plays here."
+                                          : !web && running ? "It plays here with a Chromium browser (Chromium, Chrome, Edge or Brave). Until then, open it in your own browser."
+                                          : "It runs with its own command, " + project_store_.run + ", and plays here, the studio around it.");
+        Rbutton_set_text(id("stage.start"), running ? "Restart it" : "Start the game");
+        show(id("stage.start"), !project_store_.run.empty() && !(running && address.empty()));
+    } else if (address != stage_address_) {
+        stage_address_ = address;
+        if (!Rwidget_is_valid(stage_web_)) {
+            stage_web_ = Rwidget_add_child(id("stage.screen"), Rweb_view_create());
+            Rslot_set_halign(stage_web_, R_HALIGN_FILL);
+            Rslot_set_valign(stage_web_, R_VALIGN_FILL);
+            Rwidget_set_accessible_name(stage_web_, "The game");
+            Rweb_view_set_corner_radius(stage_web_, 12.0f);
+        }
+        Rweb_view_load_url(stage_web_, address.c_str());
+    }
+
+    // The crew: the workspace's agents, the one at work first, with what it is doing.
+    const auto crew = id("stage.crew");
+    clear(crew);
+    const bool working = lead_process_ && lead_process_->running();
+    const std::string lead = lead_agent_.empty() ? std::string("orchestrator") : lead_agent_;
+    const char* doing = Rlabel_get_text(id("composer.strip.action"));
+    std::vector<const AgentDefinition*> order;
+    for (const auto& agent : agents_) if (agent.name == lead) order.insert(order.begin(), &agent); else order.push_back(&agent);
+    int shown = 0, tint = 0;
+    for (const auto* agent : order) {
+        if (agent->name == "wiki-curator" || shown >= 9) continue;
+        const bool busy = working && agent->name == lead;
+        const auto line = row_box(crew, 10.0f);
+        Rslot_set_padding(line, 0, 7, 0, 7);
+        const auto ring = Rwidget_add_child(line, Rwidget_create(R_WIDGET_BORDER));
+        Rwidget_set_size(ring, 30.0f, 30.0f);
+        Rborder_set_corner_radius(ring, 15, 15, 15, 15);
+        Rslot_set_valign(ring, R_VALIGN_CENTER);
+        Rwidget_set_color_role(ring, R_COLOR_PANEL, R_COLOR_WINDOW, 1.0f);
+        Rborder_set_outline_role(ring, 1, kTints[tint % 4], busy ? 1.0f : 0.55f);
+        const auto letters = text(ring, initials(agent->name), nullptr, 11.0f);
+        Rslot_set_halign(letters, R_HALIGN_CENTER);
+        Rwidget_set_color_role(letters, R_COLOR_TEXT, kTints[tint % 4], 1.0f);
+        const auto words = Rwidget_add_child(line, Rwidget_create(R_WIDGET_VBOX));
+        Rpanel_set_spacing(words, 1);
+        Rslot_set_fill(words, 1.0f);
+        const auto role = studio_role(agent->name);
+        std::string named = role ? role->title : agent->name;
+        if (!named.empty()) named[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(named[0])));
+        for (auto& c : named) if (c == '-') c = ' ';
+        text(words, named, nullptr, 13.0f);
+        std::string now_doing = doing ? doing : "";
+        while (!now_doing.empty() && (now_doing.front() == ' ' || now_doing.rfind("·", 0) == 0)) now_doing.erase(0, now_doing.front() == ' ' ? 1 : std::string("·").size());
+        const auto what = text(words, busy ? (!now_doing.empty() ? now_doing : std::string("At work")) : role ? std::string(role->craft) : agent->description, "muted", 12.0f);
+        Rlabel_set_ellipsis(what, R_TRUE);
+        const auto state = text(line, busy ? "now" : "ready", busy ? nullptr : "muted", 11.0f);
+        if (busy) Rwidget_set_color_role(state, R_COLOR_TEXT, R_COLOR_SUCCESS, 1.0f);
+        ++shown, ++tint;
+    }
+    set_text(id("stage.crew.count"), working ? "1 at work" : std::to_string(shown) + " ready");
+
+    // The game's health, each line opening its tab of the studio pane.
+    const auto health = id("stage.health");
+    clear(health);
+    const auto line = [&](const char* icon, const char* name, const std::string& state, RColorRole tone, int tab) {
+        const auto button = Rwidget_add_child(health, controls::button("", controls::Button::Flat));
+        Rslot_set_halign(button, R_HALIGN_FILL);
+        Rwidget_set_size(button, -1.0f, 36.0f);
+        Rwidget_set_metric(button, R_METRIC_PADDING_X, 6.0f);
+        Rwidget_set_accessible_name(button, (std::string(name) + ": " + state).c_str());
+        Rwidget_set_user_handle(button, reinterpret_cast<void*>(static_cast<std::uintptr_t>(tab + 1)));
+        Rbutton_set_clicked_callback(button, [](Rid sender, void* user) {
+            auto& app = *static_cast<App*>(user);
+            const int tab = static_cast<int>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(sender))) - 1;
+            app.encore_pending_.push_back([&app, tab] { app.open_studio_tab(tab); });
+        }, this);
+        const auto inner = row_box(button, 10.0f);
+        Rwidget_set_hit_testable(inner, R_FALSE);
+        Rslot_set_valign(inner, R_VALIGN_CENTER);
+        const auto sign = Rwidget_add_child(inner, Rwidget_create(R_WIDGET_IMAGE));
+        Rwidget_set_size(sign, 15.0f, 15.0f);
+        Rimage_set_texture(sign, icon_texture(icon));
+        Rimage_set_tint_role(sign, tone, 1.0f);
+        Rslot_set_valign(sign, R_VALIGN_CENTER);
+        Rslot_set_fill(text(inner, name, nullptr, 13.0f), 1.0f);
+        const auto said = text(inner, state, nullptr, 12.0f);
+        Rwidget_set_color_role(said, R_COLOR_TEXT, tone, 1.0f);
+    };
+    const auto content = validate_content(root);
+    if (content.known) line("table", "Content", content.problems() ? std::to_string(content.problems()) + (content.problems() == 1 ? " problem" : " problems")
+                                                 : content.findings.empty() ? "clean" : std::to_string(content.findings.size()) + " warnings",
+                            content.problems() ? R_COLOR_DANGER : content.findings.empty() ? R_COLOR_SUCCESS : R_COLOR_WARNING, 3);
+    const auto ghosts = read_ghost_runs(root);
+    line("ghost", "Ghost runs", ghosts.runs.empty() ? "no playtest yet" : ghosts.spots.empty() ? std::to_string(ghosts.runs.size()) + " tries, no drop spot"
+                                : std::to_string(ghosts.spots.size()) + (ghosts.spots.size() == 1 ? " drop spot" : " drop spots"),
+         ghosts.runs.empty() ? R_COLOR_TEXT_DISABLED : ghosts.spots.empty() ? R_COLOR_SUCCESS : R_COLOR_WARNING, 0);
+    const auto lock = read_style_lock(root);
+    line("feel", "Look", lock.known ? std::to_string(lock.palette.size()) + "-colour lock" : "no style lock", lock.known ? R_COLOR_SUCCESS : R_COLOR_TEXT_DISABLED, 1);
+    const auto sims = read_balance_sims(root);
+    int stretches = 0;
+    for (const auto& sim : sims) stretches += static_cast<int>(sim.marks.size());
+    line("activity", "Balance", sims.empty() ? "not simulated" : stretches ? std::to_string(stretches) + (stretches == 1 ? " stretch to look at" : " stretches to look at") : "on the curve",
+         sims.empty() ? R_COLOR_TEXT_DISABLED : stretches ? R_COLOR_WARNING : R_COLOR_SUCCESS, 2);
+
+    // Where the game is: the phase and its gate (a large game), or the tasks ahead (a small one).
+    const auto gate = id("stage.gate");
+    clear(gate);
+    std::string phase, criteria;
+    {
+        std::ifstream in(root / "notes" / "production.md");
+        for (std::string line_text; std::getline(in, line_text);) {
+            if (line_text.find("← here") == std::string::npos) continue;
+            if (const auto a = line_text.find("**"), b = line_text.find("**", line_text.find("**") + 2); a != std::string::npos && b != std::string::npos) phase = line_text.substr(a + 2, b - a - 2);
+            std::string next;
+            if (std::getline(in, next)) if (const auto at = next.find("Gate:"); at != std::string::npos) criteria = next.substr(at + 5);
+            break;
+        }
+    }
+    const auto item = [&](const std::string& words, bool first) {
+        const auto row = row_box(gate, 10.0f);
+        Rslot_set_padding(row, 0, 4, 0, 4);
+        const auto dot = Rwidget_add_child(row, Rwidget_create(R_WIDGET_BORDER));
+        Rwidget_set_size(dot, 8.0f, 8.0f);
+        Rborder_set_corner_radius(dot, 4, 4, 4, 4);
+        Rslot_set_valign(dot, R_VALIGN_TOP);
+        Rslot_set_padding(dot, 0, 6, 0, 0);
+        if (first) Rwidget_set_color_role(dot, R_COLOR_PANEL, R_COLOR_ACCENT, 1.0f);
+        else Rborder_set_outline_role(dot, 1, R_COLOR_BORDER, 1.0f);
+        Rslot_set_fill(text(row, words, first ? nullptr : "muted", 13.0f, true), 1.0f);
+    };
+    if (!phase.empty()) {
+        set_text(id("stage.phase"), phase);
+        set_text(id("stage.phase.count"), "its gate");
+        std::stringstream parts(criteria);
+        bool first = true;
+        for (std::string part; std::getline(parts, part, ';');) {
+            while (!part.empty() && (part.front() == ' ')) part.erase(0, 1);
+            while (!part.empty() && (part.back() == '.' || part.back() == ' ')) part.pop_back();
+            if (!part.empty()) item(part, first), first = false;
+        }
+    } else {
+        set_text(id("stage.phase"), "Next");
+        set_text(id("stage.phase.count"), project_store_.next.empty() ? "" : std::to_string(project_store_.next.size()) + " ahead");
+        bool first = true;
+        for (const auto& task : project_store_.next) { item(task.title, first); first = false; }
+        if (project_store_.next.empty()) item("Every task of the plan is done: say what comes next below", true);
+    }
+}
+
+// The line under the game: what is said goes to the studio as a message, and the Stage stays.
+void App::direct_studio() {
+    const std::string said = Rtext_input_get_text(id("stage.direct"));
+    if (said.find_first_not_of(" \t\n") == std::string::npos) return;
+    Rtext_input_set_text(id("stage.direct"), "");
+    Rtext_editor_set_text(id("composer"), said.c_str());
+    composer_changed();
+    start_run();
+    show_stage();
+    set_status("Sent to the studio · the crew's work shows here, the conversation in Chat");
+}
+
+// A health line, or Playtests and Data in the sidebar: the studio pane at that tab, beside the chat.
+void App::open_studio_tab(int tab) {
+    set_active_view(id("center.tabs"), 0);
+    refresh_navigation();
+    open_ghosts();
+    set_studio_tab(tab);
+}
+
+bool App::stage_action(const std::string& name) {
+    if (name == "nav.stage") show_stage();
+    else if (name == "nav.bible") open_code_file(workspace_.root() / "notes" / "studio-bible.md", 0);
+    else if (name == "nav.production") {
+        const auto file = workspace_.root() / "notes" / "production.md";
+        std::error_code error;
+        open_code_file(fs::is_regular_file(file, error) ? file : workspace_.root() / "notes" / "plan.md", 0);
+    } else if (name == "nav.playtests") open_studio_tab(0);
+    else if (name == "nav.data") open_studio_tab(3);
+    else if (name == "stage.start" || name == "stage.restart") start_game();
+    else if (name == "stage.outside") { if (!stage_address_shown_.empty()) Ropen_url(stage_address_shown_.c_str()); }
+    else if (name == "stage.review") {
+        if (stage_build_checkpoint_.empty()) return true;
+        run_close_checkpoint_id_ = stage_build_checkpoint_;
+        Raction_fire("checkpoint.review", id("stage.review"));
+    } else if (name == "stage.send") direct_studio();
+    else return false;
+    return true;
+}
+
+} // namespace stellar
