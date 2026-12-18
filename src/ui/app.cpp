@@ -1276,17 +1276,18 @@ void App::complete_composer(const char* prefix, Rid editor) {
         }
     }
 
-    if (harness_ != Harness::KimiCode || editor != id("composer")) return;
+    const bool kimi = harness_ == Harness::KimiCode, claude = harness_ == Harness::ClaudeCode;
+    if ((!kimi && !claude) || editor != id("composer")) return;
     const auto colon = start - 1;
     const bool namespaced = colon >= 6 && line[colon] == ':' && line.compare(static_cast<size_t>(colon - 6), 6, "/skill") == 0 &&
         (colon == 6 || std::isspace(static_cast<unsigned char>(line[colon - 7])));
     const bool shorthand = start > 0 && line[start - 1] == '/' &&
         (start == 1 || std::isspace(static_cast<unsigned char>(line[start - 2])));
     if (!namespaced && !shorthand) return;
-    for (const auto& item : composer_index_.skills(query, namespaced)) {
+    for (const auto& item : composer_index_.skills(query, namespaced, claude)) {
         Rtext_editor_add_completion_icon(editor, item.text.c_str(), item.detail.c_str(), nullptr, skill_icon(item.text));
     }
-    if (!namespaced) {
+    if (!namespaced && kimi) {
         for (const auto& command : system_commands()) {
             if (command.text.rfind(query, 0) == 0) {
                 Rtext_editor_add_completion_icon(editor, command.text.c_str(), command.detail.c_str(), nullptr, icon_texture("command"));
@@ -5999,7 +6000,7 @@ void App::refresh_send_button(bool tesseract) {
     } else if (busy) {
         placeholder = tesseract ? "Enter queues a refinement after knowledge review" : "Write a task · Enter sends it now, the knowledge review steps aside";
     } else if (!tesseract) {
-        placeholder = harness_ == Harness::KimiCode ? "Describe a task · @ files · / skills · paste an image" : "Describe a task · @ files · paste an image";
+        placeholder = harness_ == Harness::KimiCode || harness_ == Harness::ClaudeCode ? "Describe a task · @ files · / skills · paste an image" : "Describe a task · @ files · paste an image";
     }
     // Idle, the Tesseract placeholder follows the selection: refresh_tesseract_chrome writes it.
     if (placeholder) Rtext_editor_set_placeholder(id(tesseract ? "tesseract.composer" : "composer"), placeholder);
@@ -6831,7 +6832,9 @@ void App::start_run(bool queue) {
             options.prompt += "\n\nRELEVANT GRAPH CONTEXT (with provenance and inference):\n" + knowledge;
         }
         options.prompt += "\n\nUSER TASK:\n" + prompt;
-    } else if (!prompt.empty() && prompt.front() == '/') {
+    } else if (!prompt.empty() && prompt.front() == '/' &&
+               !(run_harness_ == Harness::ClaudeCode && (finish_composer_index(true), !composer_index_.asked_skills(prompt).empty()))) {
+        // (a command of the harness's own; a skill for Claude Code is a task like any other)
         options.prompt = prompt;
     } else {
         RunPromptInput input;
@@ -6845,6 +6848,13 @@ void App::start_run(bool queue) {
     }
     finish_composer_index(true);   // @ mentions in this prompt must resolve against the finished index
     options.resource_links = composer_index_.mentions(prompt);
+    // Claude Code has no /name for a skill in a run like this: it is told which the user asked for,
+    // and where each one is written.
+    if (run_harness_ == Harness::ClaudeCode) {
+        for (const auto& [name, file] : composer_index_.asked_skills(prompt)) {
+            options.prompt += "\nThe user asked for the skill /" + name + ": use it for this task (its instructions are in " + file.string() + ").";
+        }
+    }
     for (const auto& image : last_images_) {
         options.image_links.push_back(image.path);
         options.prompt += "\n" + image_token(image.number) + " in the user task is the image file " + image.path.string() +

@@ -75,20 +75,20 @@ CompletionItem read_skill(const std::filesystem::path& path, bool directory_form
     return {name, shortened(description, 72)};
 }
 
-void scan_skills(const std::filesystem::path& root, std::map<std::string, CompletionItem>& result) {
+void scan_skills(const std::filesystem::path& root, std::map<std::string, CompletionItem>& result, std::map<std::string, std::filesystem::path>& files) {
     std::error_code error;
     if (!std::filesystem::is_directory(root, error)) return;
     for (const auto& entry : std::filesystem::directory_iterator(root, error)) {
         if (!entry.is_regular_file() || entry.path().extension() != ".md") continue;
         auto skill = read_skill(entry.path(), false);
-        if (!skill.text.empty()) result[lower(skill.text)] = std::move(skill);
+        if (!skill.text.empty()) { files[lower(skill.text)] = entry.path(); result[lower(skill.text)] = std::move(skill); }
     }
     for (const auto& entry : std::filesystem::directory_iterator(root, error)) {
         if (!entry.is_directory()) continue;
         const auto path = entry.path() / "SKILL.md";
         if (!std::filesystem::is_regular_file(path, error)) continue;
         auto skill = read_skill(path, true);
-        if (!skill.text.empty()) result[lower(skill.text)] = std::move(skill);
+        if (!skill.text.empty()) { files[lower(skill.text)] = path; result[lower(skill.text)] = std::move(skill); }
     }
 }
 
@@ -102,14 +102,19 @@ void ComposerIndex::refresh() {
     skills_.clear();
     files_.clear();
     file_set_.clear();
+    skill_files_.clear();
     std::map<std::string, CompletionItem> skills;
+    // The user's skills, then the workspace's (a workspace's own wins): Kimi Code's, the shared
+    // .agents ones, and Claude Code's.
     if (const auto* home = std::getenv("HOME")) {
-        scan_skills(std::filesystem::path(home) / ".kimi-code" / "skills", skills);
-        scan_skills(std::filesystem::path(home) / ".agents" / "skills", skills);
+        scan_skills(std::filesystem::path(home) / ".claude" / "skills", skills, skill_files_);
+        scan_skills(std::filesystem::path(home) / ".kimi-code" / "skills", skills, skill_files_);
+        scan_skills(std::filesystem::path(home) / ".agents" / "skills", skills, skill_files_);
     }
-    scan_skills(root_ / ".kimi-code" / "skills", skills);
-    scan_skills(root_ / ".agents" / "skills", skills);
-    scan_skills(root_ / ".stellar" / "skills", skills);
+    scan_skills(root_ / ".claude" / "skills", skills, skill_files_);
+    scan_skills(root_ / ".kimi-code" / "skills", skills, skill_files_);
+    scan_skills(root_ / ".agents" / "skills", skills, skill_files_);
+    scan_skills(root_ / ".stellar" / "skills", skills, skill_files_);
     for (auto& [name, skill] : skills) skills_.push_back(std::move(skill));
     std::sort(skills_.begin(), skills_.end(), [](const auto& a, const auto& b) {
         return lower(a.text) < lower(b.text);
@@ -138,12 +143,12 @@ void ComposerIndex::refresh() {
     std::sort(files_.begin(), files_.end());
 }
 
-std::vector<CompletionItem> ComposerIndex::skills(const std::string& prefix, bool namespaced) const {
+std::vector<CompletionItem> ComposerIndex::skills(const std::string& prefix, bool namespaced, bool plain) const {
     std::vector<CompletionItem> result;
     const auto query = lower(prefix);
     for (const auto& skill : skills_) {
         if (lower(skill.text).rfind(query, 0) != 0) continue;
-        auto text = namespaced || !query.empty() ? skill.text : "skill:" + skill.text;
+        auto text = plain || namespaced || !query.empty() ? skill.text : "skill:" + skill.text;
         result.push_back({std::move(text), skill.detail});
         if (result.size() >= 400) break;
     }
@@ -339,6 +344,22 @@ std::string ComposerIndex::strip_mentions(const std::string& text) const {
         if (resolve_mention(result.substr(begin, end - begin)).empty()) continue;
         erase_mention(result, token, end + (quoted ? 1 : 0));
         i = token;
+    }
+    return result;
+}
+
+std::vector<std::pair<std::string, std::filesystem::path>> ComposerIndex::asked_skills(const std::string& text) const {
+    std::vector<std::pair<std::string, std::filesystem::path>> result;
+    for (size_t at = text.find('/'); at != std::string::npos; at = text.find('/', at + 1)) {
+        if (at > 0 && !std::isspace(static_cast<unsigned char>(text[at - 1]))) continue;
+        size_t from = at + 1;
+        if (text.compare(from, 6, "skill:") == 0) from += 6;
+        size_t to = from;
+        while (to < text.size() && !std::isspace(static_cast<unsigned char>(text[to]))) ++to;
+        const auto found = skill_files_.find(lower(text.substr(from, to - from)));
+        if (found == skill_files_.end()) continue;
+        const auto name = text.substr(from, to - from);
+        if (std::none_of(result.begin(), result.end(), [&](const auto& one) { return lower(one.first) == lower(name); })) result.emplace_back(name, found->second);
     }
     return result;
 }

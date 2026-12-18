@@ -1153,7 +1153,7 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
     preview.editor = editor;
     Rtext_editor_set_placeholder(editor, run && !run->finished && thread != current_thread_id_
         ? "Steer the run · Enter sends it now · Alt+Enter queues it"
-        : harness == Harness::KimiCode ? "Describe a task · @ files · / skills · paste an image" : "Describe a task · @ files · paste an image");
+        : harness == Harness::KimiCode || harness == Harness::ClaudeCode ? "Describe a task · @ files · / skills · paste an image" : "Describe a task · @ files · paste an image");
     Rwidget_set_hit_testable(editor, R_FALSE);
     const auto controls = Rwidget_add_child(lines, Rwidget_create(R_WIDGET_HBOX));
     Rpanel_set_spacing(controls, 2);

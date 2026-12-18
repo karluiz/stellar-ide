@@ -330,6 +330,18 @@ void composer_tests() {
            "project skill completion failed");
     const auto namespaced = index.skills("test", true);
     expect(namespaced.size() == 1 && namespaced[0].text == "test-skill", "namespaced skill completion failed");
+    {
+        // Claude Code's skills (.claude/skills) are offered too, as /name, and a message names them.
+        stellar::write_file(root / ".claude" / "skills" / "polish" / "SKILL.md", "---\nname: polish\ndescription: Polish the UI\n---\nDo it.\n");
+        index.refresh();
+        const auto plain = index.skills("", false, true);
+        expect(std::any_of(plain.begin(), plain.end(), [](const auto& item) { return item.text == "polish"; }), "a .claude skill was not offered as /name");
+        const auto asked = index.asked_skills("/polish the header, then /skill:test-skill and x/polish and /nothing");
+        expect(asked.size() == 2 && asked[0].first == "polish" && asked[0].second.filename() == "SKILL.md" && asked[1].first == "test-skill",
+               "the skills a message asks for were not found");
+        std::filesystem::remove_all(root / ".claude");
+        index.refresh();
+    }
     const auto files = index.files("src/", "ma");
     expect(files.size() == 1 && files[0].text == "main.cpp" && files[0].detail == "src",
            "nested workspace file completion failed");

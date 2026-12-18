@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -30,7 +31,10 @@ public:
     void set_workspace(std::filesystem::path root);
     void refresh();
 
-    std::vector<CompletionItem> skills(const std::string& prefix, bool namespaced) const;
+    // `plain`: as Claude Code takes them, /name; otherwise Kimi Code's /skill:name.
+    std::vector<CompletionItem> skills(const std::string& prefix, bool namespaced, bool plain = false) const;
+    // The skills a message asks for, /name or /skill:name at the start of a word, with their files.
+    std::vector<std::pair<std::string, std::filesystem::path>> asked_skills(const std::string& text) const;
     std::vector<CompletionItem> files(const std::string& directory, const std::string& prefix) const;
     std::vector<CompletionItem> search_files(const std::string& query, size_t limit = 80) const;
     std::vector<ContentMatch> search_content(const std::string& query, size_t limit = 80) const;
@@ -58,6 +62,7 @@ public:
 private:
     std::filesystem::path root_;
     std::vector<CompletionItem> skills_;
+    std::map<std::string, std::filesystem::path> skill_files_;   // lower-case name → its file
     std::vector<std::string> files_;
     std::unordered_set<std::string> file_set_;
 };
