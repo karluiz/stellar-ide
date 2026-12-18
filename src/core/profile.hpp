@@ -50,7 +50,7 @@ struct WorkspaceProfile {
 };
 
 // The folder whose profile a workspace root uses. An isolated task's worktree
-// (<workspace>/.stellar/missions/<id>/worktree) is the same person working on the same project, so
+// (<workspace>/.stellar/wt/<name>, or .stellar/missions/<id>/worktree from before) is the same person working on the same project, so
 // it shares the profile of the workspace it was created from: entering a task keeps the theme,
 // models and shortcuts, and a setting changed inside the task is still there after returning.
 // Every other folder owns its profile.

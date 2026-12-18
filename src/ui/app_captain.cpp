@@ -1137,7 +1137,7 @@ void App::make_captain_creation(size_t turn, size_t index) {
 // A design is a Tesseract run in a chat of its own; the chat on screen keeps its place.
 bool App::start_captain_design(const std::string& brief) {
     if (!active_mission_id_.empty()) {
-        set_status("Return from the isolated task first · designs belong to the workspace");
+        set_status("Go back to the workspace first · designs belong to the workspace");
         return false;
     }
     const auto composer = id("tesseract.composer");
@@ -1612,7 +1612,7 @@ void App::open_captain_record(const CaptainRecord& source) {
 void App::launch_captain_plan(size_t count) {
     if (captain_turn_ >= captain_turns_.size() || captain_store_.plan.live()) return;
     if (!active_mission_id_.empty()) {
-        set_status("Return from the isolated task first · orders run in the workspace");
+        set_status("Go back to the workspace first · orders run in the workspace");
         return;
     }
     auto plan = captain_turns_[captain_turn_].reply.plan;

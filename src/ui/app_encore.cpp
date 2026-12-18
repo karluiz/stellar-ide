@@ -241,7 +241,7 @@ void App::new_outside_chat() {
             if (!active_mission_id_.empty()) {
                 encore_.on = true;
                 save_encore();
-                set_status("This chat is working in an isolated task · finish it before starting a chat outside Endurance");
+                set_status("This chat is working in a worktree · finish it before starting a chat outside Endurance");
                 return;
             }
             save_thread();
@@ -270,7 +270,7 @@ bool App::switch_chat(const std::string& thread) {
     if (thread.empty() || thread == current_thread_id_) return true;
     if (lead_process_->running() || wiki_process_->running()) {
         if (!active_mission_id_.empty()) {
-            set_status("This chat is working in an isolated task · finish it before switching chats");
+            set_status("This chat is working in a worktree · finish it before switching chats");
             return false;
         }
         save_thread();
@@ -536,7 +536,7 @@ void App::encore_new_group() {
     save_thread();
     if (lead_process_->running() || wiki_process_->running()) {
         if (!active_mission_id_.empty()) {
-            set_status("This chat is working in an isolated task · finish it before starting a group");
+            set_status("This chat is working in a worktree · finish it before starting a group");
             encore_.remove_group(group.id);
             return;
         }
@@ -564,7 +564,7 @@ void App::encore_new_chat() {
     const bool running = lead_process_->running() || wiki_process_->running();
     // Even beside an empty chat: asking for another place means wanting one.
     if (running && !active_mission_id_.empty()) {
-        set_status("This chat is working in an isolated task · finish it before starting a chat beside it");
+        set_status("This chat is working in a worktree · finish it before starting a chat beside it");
         return;
     }
     static int sequence = 0;

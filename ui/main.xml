@@ -54,7 +54,7 @@
                 <Image Source="icons/plus.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
             </Overlay>
             <!-- Inside an isolated task's worktree: says so and names the task (App::refresh_mission_chrome). -->
-            <Label Name="mission.state" Text="Isolated task" Class="section" TextSize="12" Slot.Padding="12,0,0,0" Slot.VAlign="Center" Visibility="Collapsed"/>
+            <Label Name="mission.state" Text="Worktree" Class="section" TextSize="12" Slot.Padding="12,0,0,0" Slot.VAlign="Center" Visibility="Collapsed"/>
             <Label Name="mission.name" Text="" TextSize="14" Slot.Padding="8,0,0,0" Slot.VAlign="Center" Visibility="Collapsed"/>
             <!-- The chat's capsule (Orbit, src/ui/run_orbit.cpp): its name and clock, tinted by the run's state;
                  a light circles it while the run works. -->
@@ -66,8 +66,8 @@
                     <Label Name="run.timing" Text="00:00" Font="monospace" TextSize="12" Slot.VAlign="Center" Visibility="Collapsed"/>
                 </HBox>
             </Overlay>
-            <Button Name="mission.header.review" Text="Review task" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="mission.review.active" Slot.HAlign="Right" Visibility="Collapsed" Tooltip="Open this task's diff in Worktrees"/>
-            <Button Name="mission.header.return" Text="Return to workspace" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="mission.return" Slot.HAlign="Right" Visibility="Collapsed" Tooltip="Leave this task's worktree"/>
+            <Button Name="mission.header.review" Text="Review" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="mission.review.active" Slot.HAlign="Right" Visibility="Collapsed" Tooltip="Open this task's diff in Worktrees"/>
+            <Button Name="mission.header.return" Text="Back to workspace" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="mission.return" Slot.HAlign="Right" Visibility="Collapsed" Tooltip="Leave this task's worktree"/>
             <Button Name="run.retry" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="run.retry" Slot.HAlign="Right" Visibility="Collapsed" Appear="Fade" Tooltip="Send the last prompt again" AccessibleName="Retry"><HBox Spacing="8" HitTestable="false" Slot.VAlign="Center"><Image Source="icons/retry.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Retry" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
             <Button Name="run.stop" Class="danger" Height="28" Slot.VAlign="Center" OnClicked="run.stop" Slot.HAlign="Right" Visibility="Collapsed" Appear="Fade" Tooltip="Stop the run" AccessibleName="Stop"><HBox Spacing="8" HitTestable="false" Slot.VAlign="Center"><Image Source="icons/stop.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Stop" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
             <!-- The Captain (src/ui/app_captain.cpp): its compass is at rest, says that it calls, or, with the
@@ -1443,7 +1443,7 @@
                         <Border Class="tool-header" Padding="0" BorderWidth="0" CornerRadius="10" Slot.Padding="16,12,16,12">
                             <HBox Spacing="16">
                                 <VBox Slot.Fill="1" Spacing="4">
-                                    <Label Class="title display" Text="Isolated worktrees" TextSize="26"/>
+                                    <Label Class="title display" Text="Worktrees" TextSize="26"/>
                                     <Label Name="mission.summary" Text="Create a Git worktree, then review exactly what returns to this workspace." Class="muted" Wrap="true"/>
                                 </VBox>
                             </HBox>
@@ -1455,7 +1455,7 @@
                                 <Spacer Slot.Fill="0.38"/>
                                 <Custom Name="sign.worktrees" Class="empty-sign" Width="500" Height="264" Appear="Fade" AppearDelay="0.05" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.Padding="0,0,0,14"/>
                                 <Label Class="title display" Text="Worktrees need a Git repository" TextSize="22" Wrap="true" Hug="true" TextAlign="Center" Slot.HAlign="Center"/>
-                                <Label Text="An isolated task runs in its own copy of this folder, a Git worktree, and nothing reaches the workspace until you review the diff and apply it. Initializing runs git init in the workspace folder and commits its current files as the first commit." Class="muted" TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
+                                <Label Text="A worktree is a checkout of its own in .stellar/wt, cut from a branch, and nothing reaches the workspace or that branch until you review the diff and land it. Initializing runs git init in the workspace folder and commits its current files as the first commit." Class="muted" TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
                                 <Button Name="mission.nogit.init" Text="Initialize Git here" Style="Primary" OnClicked="mission.git.init" Tooltip="Create a Git repository in the workspace folder" Slot.HAlign="Center" Slot.Padding="0,8,0,0"/>
                                 <Label Name="mission.nogit.error" Text="" TextSize="12" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center" Slot.Padding="0,8,0,0" Visibility="Collapsed"/>
                                 <Spacer Slot.Fill="0.62"/>
@@ -1464,7 +1464,7 @@
                         <HBox Name="mission.form" Slot.Padding="16,0,16,12">
                             <Border Name="mission.shell" Class="composer" Padding="12" BorderWidth="1" MaxWidth="860" Slot.Fill="1">
                                 <VBox Spacing="4">
-                                    <TextEditor Name="mission.title" Class="composer-input" Height="44" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="Describe an isolated task · @ files" AccessibleName="Isolated task"/>
+                                    <TextEditor Name="mission.title" Class="composer-input" Height="44" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="Describe a task · end with “on develop” to start from that branch · @ files" AccessibleName="Task for a new worktree"/>
                                     <HBox Spacing="2">
                                         <ComboBox Name="mission.repo" Visibility="Collapsed" AccessibleName="Task repository"/>
                                         <Button Name="mission.agent" Text="" Height="32" Style="Flat" Class="header-action" OnClicked="lead.agent.open" Tooltip="Who works in the worktree" AccessibleName="Agent for the task" Slot.VAlign="Center"/>
@@ -1488,22 +1488,24 @@
                             <VBox Spacing="4">
                                 <Spacer Slot.Fill="0.38"/>
                                 <Custom Name="sign.mission" Class="empty-sign" Width="500" Height="264" Appear="Fade" AppearDelay="0.05" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.Padding="0,0,0,14"/>
-                                <Label Class="title display" Name="mission.empty.title" Text="No isolated tasks yet" TextSize="22" TextAlign="Center" Slot.HAlign="Center"/>
+                                <Label Class="title display" Name="mission.empty.title" Text="No worktrees yet" TextSize="22" TextAlign="Center" Slot.HAlign="Center"/>
                                 <Label Name="mission.empty.body" Text="Use one for risky or exploratory changes: the agent works in a separate Git worktree, and nothing reaches this workspace until you review the diff and apply it." Class="muted" TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
                                 <Spacer Slot.Fill="0.62"/>
                             </VBox>
                         </Overlay>
-                        <Label Name="mission.selection" Text="Select a task to inspect its diff and available actions." Class="muted" Wrap="true" MaxWidth="640" Slot.Padding="16,0,16,16" Visibility="Collapsed"/>
-                        <ListView Name="mission.list" Height="140" OnActivated="mission.review" Slot.Padding="16,0,16,12" Metric.BorderWidth="0" Metric.CornerRadius="10" AccessibleName="Isolated tasks" Visibility="Collapsed"/>
+                        <Label Name="mission.selection" Text="Select a worktree to see its diff and what can be done with it." Class="muted" Wrap="true" MaxWidth="640" Slot.Padding="16,0,16,16" Visibility="Collapsed"/>
+                        <ListView Name="mission.list" Height="140" OnActivated="mission.review" Slot.Padding="16,0,16,12" Metric.BorderWidth="0" Metric.CornerRadius="10" AccessibleName="Worktrees" Visibility="Collapsed"/>
                         <HBox Name="mission.hunks.row" Slot.Padding="16,0,16,8" Spacing="8" Visibility="Collapsed">
                             <ComboBox Name="mission.hunks" Slot.Fill="1" Tooltip="Task hunk to apply" AccessibleName="Task diff hunk"/>
                             <Button Name="mission.apply_hunk" Text="Apply hunk" OnClicked="mission.apply_hunk" Tooltip="Bring only this change to the workspace"/>
                         </HBox>
                         <HBox Name="mission.actions.row" Slot.Padding="16,0,16,12" Spacing="8" Visibility="Collapsed">
                             <Button Name="mission.review" Text="Refresh diff" OnClicked="mission.review" Class="quiet" Tooltip="Read the task's changes again"/>
-                            <Button Name="mission.enter" Text="Open task" OnClicked="mission.enter" Tooltip="Go back into this task's worktree and its conversation" Visibility="Collapsed"/>
+                            <Button Name="mission.enter" Text="Open" OnClicked="mission.enter" Tooltip="Go back into this worktree and its conversation" Visibility="Collapsed"/>
+                            <Button Name="mission.sync" Text="Sync" OnClicked="mission.sync" Visibility="Collapsed"/>
                             <Spacer Slot.Fill="1"/>
-                            <Button Class="quiet danger" Name="mission.discard" Text="Discard task" OnClicked="mission.discard" Tooltip="Remove this task and its worktree"/>
+                            <Button Class="quiet danger" Name="mission.discard" Text="Drop" OnClicked="mission.discard" Tooltip="Remove this worktree, its branch and every change that has not landed"/>
+                            <Button Name="mission.land" Text="Commit to base" OnClicked="mission.land" Visibility="Collapsed"/>
                             <Button Name="mission.apply" Text="Apply to workspace" Style="Primary" OnClicked="mission.apply" Tooltip="Bring every change of this task to the workspace"/>
                         </HBox>
                         <TextEditor Name="mission.diff" Language="Diff" Font="monospace" Slot.Fill="1" Slot.Padding="16,0,16,16" ReadOnly="true" LineNumbers="false" Wrap="false" Placeholder="Select a task to inspect its complete diff" Visibility="Collapsed"/>

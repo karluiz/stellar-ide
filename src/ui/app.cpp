@@ -514,7 +514,7 @@ bool App::create() {
         "knowledge.search", "knowledge.search.clear", "knowledge.open", "knowledge.open_tab", "navigation.search", "code.save", "code.mode.edit", "code.mode.preview", "code.width.centered", "code.width.wide", "agent.mode.card", "agent.mode.source", "sidebar.left", "sidebar.right",
         "files.column.toggle", "agents.column.toggle", "tesseract.prompt.hide", "tesseract.prompt.show", "nav.chat", "nav.canvas", "nav.workflows", "nav.compare", "nav.files", "nav.agents", "nav.review", "review.start_build", "nav.knowledge", "nav.worktrees", "nav.settings", "activity.open", "alerts.view", "context.close",
         "compare.start", "compare.stop", "compare.discard", "compare.history", "compare.a.keep", "compare.b.keep", "compare.a.review", "compare.b.review", "compare.git.init",
-        "mission.create", "mission.review", "mission.apply", "mission.apply_hunk", "mission.discard", "mission.return", "mission.enter", "mission.review.active", "mission.open", "mission.git.init",
+        "mission.create", "mission.review", "mission.apply", "mission.apply_hunk", "mission.discard", "mission.return", "mission.enter", "mission.land", "mission.sync", "mission.review.active", "mission.open", "mission.git.init",
         "settings.toggle", "settings.close", "settings.harness.changed", "settings.vector", "settings.chatter", "settings.motion", "settings.cues", "settings.font", "activity.live", "compare.new", "compare.a.show.answer", "compare.a.show.diff", "compare.b.show.answer", "compare.b.show.diff", "appearance.toggle",
         "settings.interface.decrease", "settings.interface.reset", "settings.interface.increase",
         "settings.editor.decrease", "settings.editor.reset", "settings.editor.increase",
@@ -2979,7 +2979,7 @@ void App::new_thread() {
     // A run in the chat being left keeps working in the background, as when switching chats.
     if (lead_process_->running() || wiki_process_->running()) {
         if (!active_mission_id_.empty()) {
-            set_status("This chat is working in an isolated task · finish it before starting a new chat");
+            set_status("This chat is working in a worktree · finish it before starting a new chat");
             return;
         }
         save_thread();
@@ -5185,7 +5185,7 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
             const auto review = Rwidget_add_child(header, controls::button("Review", controls::Button::Secondary));
             Rwidget_set_size(review, -1.0f, 28.0f);   // it sits in the card's title line
             Rwidget_set_tooltip(review, latest && !active_mission_id_.empty()
-                ? "Open this task's diff in Worktrees, to apply or discard it" : "Open this run's checkpoint in Review");
+                ? "Open this worktree's diff, to land or drop it" : "Open this run's checkpoint in Review");
             Rslot_set_valign(review, R_VALIGN_CENTER);
             Rwidget_set_user_handle(review, reinterpret_cast<void*>(static_cast<std::uintptr_t>(index)));
             Rbutton_set_clicked_callback(review, [](Rid button, void* user) {
@@ -5332,7 +5332,7 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
         run_close_changes_ = close.files.empty() && close.commits.empty()
             ? (active_mission_id_.empty()
                 ? action("Review changes", "checkpoint.review", "Open this run's checkpoint in Review", "nav-review")
-                : action("Review changes", "mission.review.active", "Open this task's diff in Worktrees, to apply or discard it", "nav-worktrees"))
+                : action("Review changes", "mission.review.active", "Open this worktree's diff, to land or drop it", "nav-worktrees"))
             : R_INVALID_ID;
         run_close_knowledge_ = action("Review knowledge", "proposal.open", "Open the knowledge proposal in Review", "nav-knowledge");
     }
@@ -8441,6 +8441,7 @@ void App::pump_verification() {
         git_init_running_ = false;
         finish_initialize_git(git_init_future_.get());
     }
+    pump_worktree_setup();
     if (verification_rerun_running_ && rerun_future_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
         const auto result = rerun_future_.get();
         verification_rerun_running_ = false;
@@ -9452,10 +9453,10 @@ void App::refresh_missions() {
     Rcombo_box_set_selected(id("mission.repo"), repositories_.empty() ? -1 : 0);
     if (!active_mission_id_.empty()) {
         if (const auto* active = mission_store_.find(active_mission_id_)) {
-            Rlabel_set_text(id("mission.summary"), ("Working in an isolated worktree · " + active->title).c_str());
+            Rlabel_set_text(id("mission.summary"), ("Working in the worktree " + worktree_label(*active) + " · " + active->title).c_str());
         }
     } else {
-        Rlabel_set_text(id("mission.summary"), "Create a Git worktree, then review exactly what returns to this workspace.");
+        Rlabel_set_text(id("mission.summary"), "Each one is a checkout of its own in .stellar/wt, cut from a branch and landed back on it when you say.");
     }
 
     Rlist_view_clear_items(id("mission.list"));
@@ -9464,7 +9465,9 @@ void App::refresh_missions() {
     for (const auto& mission : mission_store_.missions()) {
         if (mission.id == selected_mission_id_) selected = static_cast<int>(mission_rows_.size());
         mission_rows_.push_back(mission.id);
-        Rlist_view_add_item(id("mission.list"), (mission.status + " · " + mission.title).c_str());
+        const int behind = worktree_landed(mission) ? 0 : mission_store_.behind(mission.id);
+        Rlist_view_add_item(id("mission.list"), (worktree_words(mission) + " · " + worktree_label(mission) +
+            (behind > 0 ? " · behind " + std::to_string(behind) : std::string())).c_str());
     }
     Rlist_view_set_selected(id("mission.list"), selected);
     const bool running = lead_process_->running() || wiki_process_->running();
@@ -9494,7 +9497,26 @@ void App::refresh_missions() {
         }
     }
     // With nothing left to apply there are no hunks to pick and Apply is not the call to action.
-    const bool changes = mission && mission->status != "applied" && !mission_hunk_ids_.empty();
+    const bool changes = mission && !worktree_landed(*mission) && !mission_hunk_ids_.empty();
+    // Apply writes to the files checked out here, so it is the landing only for a worktree cut from
+    // that branch; any worktree with a named base can land on it as one commit.
+    const bool apply_here = mission && mission_store_.base_checked_out(mission->id);
+    const bool named_base = mission && !mission->base_branch.empty();
+    const int behind = mission && !worktree_landed(*mission) ? mission_store_.behind(mission->id) : 0;
+    Rwidget_set_visibility(id("mission.land"), changes && named_base ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("mission.sync"), behind > 0 ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_enabled(id("mission.land"), changes && !running);
+    Rwidget_set_enabled(id("mission.sync"), !running);
+    if (named_base) {
+        Rbutton_set_text(id("mission.land"), ("Commit to " + shortened(mission->base_branch, 24)).c_str());
+        Rwidget_set_tooltip(id("mission.land"), ("Land every change as one commit on " + mission->base_branch +
+            (apply_here ? " · the files here follow it" : " · the files checked out here stay as they are")).c_str());
+        Rbutton_set_text(id("mission.sync"), ("Sync with " + shortened(mission->base_branch, 24)).c_str());
+        Rwidget_set_tooltip(id("mission.sync"), (mission->base_branch + " has " + std::to_string(behind) +
+            (behind == 1 ? " commit" : " commits") + " this worktree does not · replay it on them").c_str());
+    }
+    Rwidget_set_tooltip(id("mission.apply"), apply_here || !mission ? "Bring every change of this worktree to the files here, uncommitted"
+        : ("This worktree lands on " + mission->base_branch + ", which is not checked out here · commit to it instead").c_str());
     Rwidget_set_visibility(id("mission.hunks.row"), changes ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("mission.actions.row"), mission ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("mission.diff"), mission ? R_VISIBLE : R_COLLAPSED);
@@ -9504,12 +9526,12 @@ void App::refresh_missions() {
     Rwidget_set_visibility(id("mission.repo.chip"), repositories_.empty() ? R_COLLAPSED : R_VISIBLE);
     mission_create_ready_ = active_mission_id_.empty() && !repositories_.empty() && !running && run_mode_ == RunMode::Build;
     Rwidget_set_enabled(id("mission.review"), mission && !running);
-    set_primary_live(id("mission.apply"), changes && !running);
-    Rwidget_set_enabled(id("mission.apply_hunk"), mission && mission->status != "applied" && !running && !mission_hunk_ids_.empty());
+    set_primary_live(id("mission.apply"), changes && !running && apply_here);
+    Rwidget_set_enabled(id("mission.apply_hunk"), changes && !running && apply_here);
     Rwidget_set_enabled(id("mission.discard"), mission && !running);
     // A task left with Return can be entered again while it still has work to apply.
     Rwidget_set_visibility(id("mission.enter"), mission && mission->id != active_mission_id_ ? R_VISIBLE : R_COLLAPSED);
-    Rwidget_set_enabled(id("mission.enter"), mission && mission->status != "applied" && !running && active_mission_id_.empty());
+    Rwidget_set_enabled(id("mission.enter"), mission && !worktree_landed(*mission) && !running && active_mission_id_.empty());
     if (!mission) {
         Rtext_editor_set_text(id("mission.diff"), "");
         Rcombo_box_clear_items(id("mission.hunks"));
@@ -9559,26 +9581,41 @@ void App::finish_initialize_git(const std::string& error) {
     set_status("Git repository created · the first commit holds this folder's files");
 }
 
-void App::create_mission() {
+void App::create_mission(const std::string& command_line) {
     if (!active_mission_id_.empty()) {
-        set_status("Finish or return from the current task first");
+        set_status("Finish or return from the current worktree first");
         return;
     }
     if (lead_process_->running() || wiki_process_->running()) {
-        set_status("Finish the current run before creating a task");
+        set_status("Finish the current run before opening a worktree");
         return;
     }
     if (run_mode_ != RunMode::Build) {
-        set_status("Isolated tasks require Build mode");
+        set_status("Worktrees require Build mode");
         return;
     }
     const auto repository = Rcombo_box_get_selected(id("mission.repo"));
     if (repository < 0 || repository >= static_cast<int>(mission_repository_rows_.size())) {
-        set_status("Select a Git repository for the task");
+        set_status("Select a Git repository for the worktree");
         return;
     }
     try {
-        const auto mission = mission_store_.create(mission_repository_rows_[repository], Rtext_editor_get_text(id("mission.title")));
+        const std::filesystem::path repo = mission_repository_rows_[repository];
+        const auto defaults = worktree_defaults(mission_store_.workspace());
+        // The base is named: "… on develop" when the repository has that branch, else wt.yaml's
+        // base, else the branch checked out.
+        const std::string written = Rtext_editor_get_text(id("mission.title"));
+        const auto call = parse_worktree_call(written);
+        WorktreeRequest request;
+        request.origin = command_line.empty() ? "page" : "chat";
+        std::string task = written;
+        if (call.verb == WorktreeCall::Verb::Open && !call.base.empty() && mission_store_.has_branch(repo, call.base)) {
+            request.base = call.base;
+            task = call.plain;
+        } else if (!defaults.base.empty() && mission_store_.has_branch(repo, defaults.base)) {
+            request.base = defaults.base;
+        }
+        const auto mission = mission_store_.create(repo, task, request);
         active_mission_id_ = mission.id;
         selected_mission_id_ = mission.id;
         Rtext_editor_set_text(id("mission.title"), "");
@@ -9587,11 +9624,21 @@ void App::create_mission() {
             active_mission_id_.clear();
             return;
         }
-        start_with_prompt(mission.title);
+        // The card follows the task into the chat: a run's first message opens the conversation.
+        const auto from = (mission.base_branch.empty() ? std::string("a detached HEAD") : mission.base_branch) + " @ " + mission.base_head.substr(0, 7);
+        const auto opened = "Opened **" + mission.id + "** · this chat works there, and the workspace is untouched until it lands\n\nfrom " +
+            from + " · branch `" + mission.branch + "` · `.stellar/wt/" + mission.id + "/`";
+        if (defaults.setup.empty()) {
+            start_with_prompt(mission.title);
+            if (!command_line.empty()) command_card(command_line, opened, true, {});
+        } else {
+            start_worktree_setup(mission.worktree, defaults.setup, mission.title, command_line, opened);
+        }
     } catch (const std::exception& error) {
         active_mission_id_.clear();
         set_status(error.what());
-        Rmessage_box(window_, "Task not created", error.what(), R_MESSAGE_OK);
+        if (command_line.empty()) Rmessage_box(window_, "Worktree not opened", error.what(), R_MESSAGE_OK);
+        else command_card(command_line, error.what(), false, {});
     }
 }
 
@@ -9612,7 +9659,7 @@ void App::load_mission_diff(const std::string& mission_id) {
 
 void App::review_mission(const std::string& mission_id) {
     if (lead_process_->running() || wiki_process_->running()) {
-        set_status("Finish active work before reviewing a task diff");
+        set_status("Finish active work before reviewing a worktree's diff");
         return;
     }
     const auto* mission = mission_store_.find(mission_id);
@@ -9626,23 +9673,23 @@ void App::review_mission(const std::string& mission_id) {
         refresh_missions();
     } catch (const std::exception& error) {
         set_status(error.what());
-        Rmessage_box(window_, "Cannot review task", error.what(), R_MESSAGE_OK);
+        Rmessage_box(window_, "Cannot review worktree", error.what(), R_MESSAGE_OK);
     }
 }
 
 void App::apply_mission() {
     if (lead_process_->running() || wiki_process_->running()) {
-        set_status("Finish active work before applying a task");
+        set_status("Finish active work before applying a worktree");
         return;
     }
     const auto* selected = mission_store_.find(selected_mission_id_);
     if (!selected) {
-        set_status("Select a task to apply");
+        set_status("Select a worktree to apply");
         return;
     }
     const auto mission = *selected;
-    if (mission.status == "applied") {
-        set_status("This task has already been applied");
+    if (worktree_landed(mission)) {
+        set_status("This worktree has already landed");
         return;
     }
     const auto message = "Apply the complete diff for “" + mission.title + "” to " + mission.repository.string() +
@@ -9656,52 +9703,52 @@ void App::apply_mission() {
             open_workspace_path(mission_store_.workspace());
             selected_mission_id_ = mission.id;
             refresh_missions();
-            set_status("Task applied to the original workspace · no commit or merge was created");
-            notify_event("Stellar · Task applied", mission.title, false, "mission", "mission", mission.id);
+            set_status("Applied to the workspace · no commit or merge was created");
+            notify_event("Stellar · Worktree applied", mission.title, false, "mission", "mission", mission.id);
         } catch (const std::exception& error) {
             set_status(error.what());
-            Rmessage_box(window_, "Task not applied", error.what(), R_MESSAGE_OK);
+            Rmessage_box(window_, "Worktree not applied", error.what(), R_MESSAGE_OK);
         }
     }, true);
 }
 
 void App::apply_mission_hunk() {
     if (lead_process_->running() || wiki_process_->running()) {
-        set_status("Finish active work before applying a task hunk");
+        set_status("Finish active work before applying a hunk");
         return;
     }
     const auto index = Rcombo_box_get_selected(id("mission.hunks"));
     if (selected_mission_id_.empty() || index < 0 || index >= static_cast<int>(mission_hunk_ids_.size())) {
-        set_status("Select a task hunk to apply");
+        set_status("Select a hunk to apply");
         return;
     }
     const auto hunk_id = mission_hunk_ids_[index];
-    if (!confirm("Apply this hunk?", "Apply only this task hunk to the original workspace? Conflicts will stop the apply.", "Apply hunk", false)) return;
+    if (!confirm("Apply this hunk?", "Apply only this hunk to the workspace? Conflicts will stop the apply.", "Apply hunk", false)) return;
     work_on("mission.apply_hunk", "Applying…", [this, hunk_id] {
         try {
             mission_store_.apply_hunks(selected_mission_id_, {hunk_id});
             review_mission(selected_mission_id_);
-            set_status("Task hunk applied · remaining hunks are still isolated");
+            set_status("Hunk applied · the rest stays in the worktree");
         } catch (const std::exception& error) {
             set_status(error.what());
-            Rmessage_box(window_, "Task hunk not applied", error.what(), R_MESSAGE_OK);
+            Rmessage_box(window_, "Hunk not applied", error.what(), R_MESSAGE_OK);
         }
     });
 }
 
 void App::discard_mission() {
     if (lead_process_->running() || wiki_process_->running()) {
-        set_status("Finish active work before discarding a task");
+        set_status("Finish active work before dropping a worktree");
         return;
     }
     const auto* selected = mission_store_.find(selected_mission_id_);
     if (!selected) {
-        set_status("Select a task to discard");
+        set_status("Select a worktree to drop");
         return;
     }
     const auto mission = *selected;
-    const auto message = "Permanently discard “" + mission.title + "”, its worktree, and every unapplied change? This cannot be undone.";
-    if (!confirm("Discard this task?", message, "Discard task", true)) return;
+    const auto message = "Permanently drop “" + mission.title + "”: its checkout, its branch, its conversation and every change that has not landed? This cannot be undone.";
+    if (!confirm("Drop this worktree?", message, "Drop worktree", true)) return;
     work_on("mission.discard", "Discarding…", [this, mission] {
         try {
             if (active_mission_id_ == mission.id) {
@@ -9712,10 +9759,10 @@ void App::discard_mission() {
             selected_mission_id_.clear();
             Rtext_editor_set_text(id("mission.diff"), "");
             refresh_missions();
-            set_status("Task discarded");
+            set_status("Worktree dropped");
         } catch (const std::exception& error) {
             set_status(error.what());
-            Rmessage_box(window_, "Task not discarded", error.what(), R_MESSAGE_OK);
+            Rmessage_box(window_, "Worktree not dropped", error.what(), R_MESSAGE_OK);
         }
     });
 }
@@ -9731,25 +9778,25 @@ void App::return_from_mission() {
     active_mission_id_.clear();
     selected_mission_id_ = mission.id;
     open_workspace_path(mission_store_.workspace());
-    set_status("Returned to the original workspace · task changes remain isolated");
+    set_status("Back in the workspace · the changes stay in the worktree");
 }
 
 // Opens the selected task's worktree again, with the conversation and checkpoints it kept.
 void App::enter_mission() {
     if (lead_process_->running() || wiki_process_->running()) {
-        set_status("Finish active work before opening a task");
+        set_status("Finish active work before opening a worktree");
         return;
     }
     if (!active_mission_id_.empty()) return;
     const auto* found = mission_store_.find(selected_mission_id_);
     if (!found) {
-        set_status("Select a task to open");
+        set_status("Select a worktree to open");
         return;
     }
     const auto mission = *found;
     std::error_code error;
     if (!std::filesystem::is_directory(mission.worktree, error)) {
-        set_status("This task's worktree no longer exists");
+        set_status("This worktree's checkout no longer exists");
         return;
     }
     active_mission_id_ = mission.id;
@@ -9758,7 +9805,7 @@ void App::enter_mission() {
         active_mission_id_.clear();
         return;
     }
-    set_status("Working in the isolated task · " + mission.title);
+    set_status("Working in the worktree " + worktree_label(mission));
 }
 
 // The task's diff with Apply and Discard, from anywhere inside its worktree.
@@ -9791,16 +9838,17 @@ void App::refresh_mission_chrome() {
     Rwidget_set_visibility(id("mission.header.review"), visibility);
     Rwidget_set_visibility(id("mission.header.return"), visibility);
     if (!mission) return;
-    Rlabel_set_text(id("mission.name"), shortened(mission->title, 28).c_str());
-    const auto described = "Working in an isolated worktree of " + mission_store_.workspace().filename().string() + " · " + mission->title;
+    Rlabel_set_text(id("mission.name"), shortened(worktree_label(*mission), 44).c_str());
+    const auto described = "Working in a worktree of " + mission_store_.workspace().filename().string() + " · " + mission->title +
+        (mission->base_branch.empty() ? std::string() : " · lands on " + mission->base_branch);
     Rwidget_set_tooltip(id("mission.state"), described.c_str());
     Rwidget_set_tooltip(id("mission.name"), described.c_str());
     Rwidget_set_enabled(id("mission.header.review"), busy ? R_FALSE : R_TRUE);
     Rwidget_set_enabled(id("mission.header.return"), busy ? R_FALSE : R_TRUE);
     Rwidget_set_tooltip(id("mission.header.review"), busy ? "Available when the run has finished"
-        : "Open this task's diff in Worktrees, to apply or discard it");
+        : "Open this worktree's diff, to land or drop it");
     Rwidget_set_tooltip(id("mission.header.return"), busy ? "Available when the run has finished"
-        : "Go back to the workspace · the task's changes stay in its worktree");
+        : "Go back to the workspace · the changes stay in the worktree");
 }
 
 // The editor, the path and Save exist only while a file is open; otherwise one message stands in
@@ -11632,6 +11680,8 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "mission.apply") app.apply_mission();
     else if (name == "mission.apply_hunk") app.apply_mission_hunk();
     else if (name == "mission.discard") app.discard_mission();
+    else if (name == "mission.land") app.land_mission(app.selected_mission_id_, "commit", {});
+    else if (name == "mission.sync") app.sync_mission(app.selected_mission_id_, {});
     else if (name == "mission.return") app.return_from_mission();
     else if (name == "mission.enter") app.enter_mission();
     else if (name == "mission.review.active") app.open_active_mission_review();
@@ -12041,7 +12091,7 @@ void App::setup_keyboard() {
     // Fields named only by a placeholder, which a screen reader does not read once there is text.
     for (const auto& [name, label] : {std::pair{"agent.search", "Search agents"}, std::pair{"catalog.agents.search", "Search agent templates"},
                                       std::pair{"catalog.skills.search", "Search skills"}, std::pair{"notes.search", "Search notes"},
-                                      std::pair{"mission.title", "Isolated task"}, std::pair{"agents", "Agent definitions"},
+                                      std::pair{"mission.title", "Task for a new worktree"}, std::pair{"agents", "Agent definitions"},
                                       std::pair{"mission.diff", "Worktree diff"}, 
                                       std::pair{"verification.detail", "Check output"}, std::pair{"proposal.diff", "Proposed knowledge, as text"}}) {
         Rwidget_set_accessible_name(id(name), label);

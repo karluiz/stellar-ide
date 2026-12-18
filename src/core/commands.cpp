@@ -39,7 +39,8 @@ const std::vector<StellarCommand>& stellar_commands() {
         {"know", "a question", "Memory", "What memory holds about it, and where it came from", CommandKind::Instant},
         {"note", "a title", "Memory", "Save the last answer as a workspace note", CommandKind::Instant},
         {"mission", "a name", "Work", "Launch a saved mission", CommandKind::Agent},
-        {"task", "what to do", "Work", "Do it in an isolated worktree", CommandKind::Agent},
+        {"task", "what to do", "Work", "Do it in a worktree of its own · add “on develop” to start from that branch", CommandKind::Agent},
+        {"wt", "a task · or go, back, sync, land, drop", "Work", "Worktrees: open one for a task, list them, land one on its branch", CommandKind::Agent},
         {"compare", "a task", "Work", "Two harnesses take it side by side", CommandKind::Agent},
         {"schedule", "when", "Work", "Keep the last message as a mission that launches by itself", CommandKind::Instant},
         {"title", "a name", "Chat", "Rename this chat", CommandKind::Instant},
@@ -77,6 +78,47 @@ std::optional<CommandCall> parse_command(const std::string& message) {
     const auto* command = find_command(text.substr(1, end - 1));
     if (!command) return std::nullopt;
     return CommandCall{command, trim(text.substr(end))};
+}
+
+WorktreeCall parse_worktree_call(const std::string& argument) {
+    WorktreeCall call;
+    const auto text = trim(argument);
+    if (text.empty()) return call;
+    std::vector<std::string> words;
+    std::istringstream input(text);
+    for (std::string word; input >> word;) words.push_back(word);
+    const auto verb = lower(words[0]);
+    const auto rest = words.size() - 1;
+    using Verb = WorktreeCall::Verb;
+    if (verb == "list" && rest == 0) return call;
+    if (verb == "back" && rest == 0) { call.verb = Verb::Back; return call; }
+    if (verb == "go" && rest == 1) { call.verb = Verb::Go; call.name = words[1]; return call; }
+    if ((verb == "sync" || verb == "drop") && rest <= 1) {
+        call.verb = verb == "sync" ? Verb::Sync : Verb::Drop;
+        if (rest == 1) call.name = words[1];
+        return call;
+    }
+    if (verb == "land" && rest <= 2) {
+        call.verb = Verb::Land;
+        for (size_t i = 1; i < words.size(); ++i) {
+            const auto word = lower(words[i]);
+            if (call.mode.empty() && (word == "apply" || word == "commit" || word == "pr")) call.mode = word;
+            else if (call.name.empty()) call.name = words[i];
+            else { call = WorktreeCall{}; goto task; }   // two names: a sentence, not the verb
+        }
+        return call;
+    }
+task:
+    call.verb = Verb::Open;
+    call.task = text;
+    call.plain = text;
+    // "… on develop": the last two words, the second a branch's name.
+    std::smatch on;
+    if (std::regex_match(text, on, std::regex(R"re(^(.*\S)\s+on\s+([A-Za-z0-9][A-Za-z0-9._/\-]*)$)re"))) {
+        call.plain = on[1].str();
+        call.base = on[2].str();
+    }
+    return call;
 }
 
 GraphOperation remembered_record(const std::string& fact, const std::string& chat_title) {

@@ -747,6 +747,162 @@ void initialize_repository_tests() {
     std::filesystem::remove_all(root);
 }
 
+// Stellar Worktree Protocol: a named folder under .stellar/wt, a named base, landing as a commit on
+// the base without touching the workspace's checkout, sync, and no leftovers.
+void worktree_protocol_tests() {
+    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-worktree-protocol-tests";
+    std::filesystem::remove_all(root);
+    stellar::write_file(root / "src" / "main.cpp", "int main() { return 0; }\n");
+    stellar::write_file(root / "README.md", "one\n");
+    const auto git = [&](const std::string& arguments) {
+        const auto command = "git -C \"" + root.string() + "\" " + arguments + " >/dev/null 2>&1";
+        expect(std::system(command.c_str()) == 0, "Git test setup failed");
+    };
+    const auto said = [&](const std::string& arguments) {
+        std::string output;
+        FILE* pipe = popen(("git -C \"" + root.string() + "\" " + arguments + " 2>/dev/null").c_str(), "r");
+        char buffer[512];
+        while (pipe && std::fgets(buffer, sizeof buffer, pipe)) output += buffer;
+        if (pipe) pclose(pipe);
+        while (!output.empty() && (output.back() == '\n' || output.back() == ' ')) output.pop_back();
+        return output;
+    };
+    git("init -b main");
+    git("config user.email stellar@example.test");
+    git("config user.name Stellar");
+    git("config commit.gpgsign false");
+    git("add -A");
+    git("commit -m initial");
+    git("branch develop");
+
+    expect(stellar::worktree_name("Fix the login redirect") == "fix-login-redirect" && stellar::worktree_name("¿?") == "worktree" &&
+           stellar::worktree_name("Rewrite all of the parsing code in one long go today") == "rewrite-all-parsing-code",
+           "a worktree was not named after its task");
+
+    stellar::GitMissionStore store(root);
+    expect(store.current_branch(root) == "main" && store.has_branch(root, "develop") && !store.has_branch(root, "hover"), "branches were not read");
+    const auto made = store.create(root, "Fix the login redirect", {"develop", "chat"});
+    expect(made.id == "fix-login-redirect" && made.worktree == root / ".stellar" / "wt" / "fix-login-redirect" &&
+           std::filesystem::is_regular_file(root / ".stellar" / "wt" / "fix-login-redirect.json") &&
+           made.branch == "stellar/fix-login-redirect" && made.base_branch == "develop" && made.origin == "chat",
+           "a worktree was not laid out as the protocol says");
+    expect(stellar::profile_workspace(made.worktree) == root, "a worktree did not use its workspace's profile");
+    expect(store.create(root, "Fix the login redirect").id == "fix-login-redirect-2", "a second worktree of the same name was not numbered");
+    expect(store.find("fix-login-redirect-2")->base_branch == "main", "a worktree with no base named did not take the checked-out branch");
+    store.discard("fix-login-redirect-2");
+    bool refused = false;
+    try { store.create(root, "Nowhere", {"no-such-branch", ""}); } catch (const std::exception&) { refused = true; }
+    expect(refused && store.missions().size() == 1, "a worktree was cut from a branch that does not exist");
+
+    // Its base is develop and the workspace is on main: Apply is not its landing, a commit is.
+    stellar::write_file(made.worktree / "src" / "main.cpp", "int main() { return 2; }\n");
+    stellar::write_file(made.worktree / "docs" / "new.md", "new\n");
+    const auto stats = store.stats(made.id);
+    expect(stats.files == 2 && stats.added == 2 && stats.removed == 1, "what is left to land was miscounted");
+    expect(!store.base_checked_out(made.id), "a base on another branch read as checked out");
+    refused = false;
+    try { store.apply(made.id); } catch (const std::exception&) { refused = true; }
+    expect(refused && stellar::read_file(root / "src" / "main.cpp") == "int main() { return 0; }\n", "a worktree on develop was applied over main");
+
+    // develop moves on: the worktree is behind, and sync replays it with its uncommitted work.
+    git("checkout -q develop");
+    stellar::write_file(root / "README.md", "two\n");
+    git("commit -qam moved");
+    git("checkout -q main");
+    expect(store.behind(made.id) == 1, "a base that moved on was not noticed");
+    expect(store.sync(made.id).empty() && store.behind(made.id) == 0, "sync did not bring the worktree to its base's tip");
+    expect(stellar::read_file(made.worktree / "README.md") == "two\n" &&
+           stellar::read_file(made.worktree / "src" / "main.cpp") == "int main() { return 2; }\n", "sync lost the base's commit or the worktree's work");
+    expect(store.stats(made.id).files == 2, "after a sync the diff holds something other than the worktree's work");
+
+    const auto before = said("rev-parse develop");
+    const auto main_before = said("rev-parse main");
+    const auto landed = store.land_commit(made.id);
+    expect(landed.mode == "commit" && landed.base == "develop" && landed.before == before && said("rev-parse develop") == landed.after &&
+           said("rev-parse develop^") == before, "the landing is not one commit on the base");
+    expect(said("show develop:src/main.cpp") == "int main() { return 2; }" && said("show develop:docs/new.md") == "new" &&
+           said("log -1 --format=%s develop") == "Fix the login redirect", "the landing commit does not hold the worktree's work");
+    expect(said("rev-parse main") == main_before && said("status --porcelain").empty() &&
+           stellar::read_file(root / "src" / "main.cpp") == "int main() { return 0; }\n", "landing on develop moved the workspace on main");
+    store.load();
+    expect(store.find(made.id)->status == "landed" && store.find(made.id)->landed_as == "commit" && store.find(made.id)->landed_commit == landed.after,
+           "the landing was not recorded");
+    refused = false;
+    try { store.land_commit(made.id); } catch (const std::exception&) { refused = true; }
+    expect(refused, "a worktree landed twice");
+
+    // A base that is checked out here: the commit lands and the files follow it; other work stays.
+    const auto here = store.create(root, "Greet");
+    stellar::write_file(here.worktree / "src" / "main.cpp", "int main() { return 7; }\n");
+    stellar::write_file(root / "notes.txt", "mine\n");
+    expect(store.base_checked_out(here.id), "the checked-out base was not seen");
+    store.land_commit(here.id);
+    expect(said("log -1 --format=%s main") == "Greet" && stellar::read_file(root / "src" / "main.cpp") == "int main() { return 7; }\n" &&
+           said("status --porcelain") == "?? notes.txt", "a commit on the checked-out base left its files behind");
+
+    // Uncommitted work on the same file stops the landing before anything moves.
+    const auto clash = store.create(root, "Clash");
+    stellar::write_file(clash.worktree / "src" / "main.cpp", "int main() { return 8; }\n");
+    stellar::write_file(root / "src" / "main.cpp", "int main() { return 99; }\n");
+    const auto tip = said("rev-parse main");
+    refused = false;
+    try { store.land_commit(clash.id); } catch (const std::exception&) { refused = true; }
+    expect(refused && said("rev-parse main") == tip && stellar::read_file(root / "src" / "main.cpp") == "int main() { return 99; }\n",
+           "a landing overwrote uncommitted work");
+    git("checkout -q -- src/main.cpp");
+
+    // A pull request: one commit pushed to the worktree's branch at origin; without gh, a note.
+    const auto remote = std::filesystem::temp_directory_path() / "stellar-ide-worktree-protocol-remote.git";
+    std::filesystem::remove_all(remote);
+    expect(std::system(("git init -q --bare \"" + remote.string() + "\"").c_str()) == 0, "Git test setup failed");
+    git("remote add origin \"" + remote.string() + "\"");
+    git("push -q origin main");
+    const auto review = store.land_pull_request(clash.id);
+    const auto pushed = "git --git-dir=\"" + remote.string() + "\" rev-parse --verify --quiet refs/heads/stellar/clash >/dev/null";
+    expect(review.mode == "pr" && std::system(pushed.c_str()) == 0 && store.find(clash.id)->status == "in-review" &&
+           std::filesystem::is_directory(clash.worktree), "a pull-request landing did not push the worktree's branch and keep the worktree");
+    std::filesystem::remove_all(remote);
+
+    // Leftovers are named and removed: a record whose checkout is gone, a checkout with no record.
+    expect(store.strays().empty(), "a tidy store reported leftovers");
+    std::filesystem::remove_all(clash.worktree);
+    git("worktree add -q -b stellar/orphan .stellar/wt/orphan main");
+    expect(store.strays().size() == 2 && store.remove_strays() == 2 && store.strays().empty() && !store.find(clash.id) &&
+           !std::filesystem::exists(root / ".stellar" / "wt" / "orphan") && said("branch --list stellar/orphan").empty() &&
+           said("branch --list stellar/clash").empty(), "leftovers were not removed");
+
+    // A task from before the protocol still loads from .stellar/missions and can be discarded.
+    const auto old = root / ".stellar" / "missions" / "mission-1-1";
+    git("worktree add -q -b stellar/mission-1-1 .stellar/missions/mission-1-1/worktree main");
+    stellar::write_file(old / "mission.json", nlohmann::json({{"id", "mission-1-1"}, {"title", "Old"}, {"repository", root.string()},
+        {"worktree", (old / "worktree").string()}, {"branch", "stellar/mission-1-1"}, {"base_head", said("rev-parse main")}, {"status", "ready"}}).dump());
+    store.load();
+    expect(store.find("mission-1-1") && store.find("mission-1-1")->legacy && store.base_checked_out("mission-1-1"), "a task from before the protocol was not read");
+    store.discard("mission-1-1");
+    expect(!std::filesystem::exists(old) && said("branch --list stellar/mission-1-1").empty(), "a task from before the protocol was not discarded");
+
+    stellar::write_file(root / ".stellar" / "wt.yaml", "base: develop\nland: commit\nsetup: echo ready\n");
+    const auto defaults = stellar::worktree_defaults(root);
+    expect(defaults.base == "develop" && defaults.land == "commit" && defaults.setup == "echo ready", "wt.yaml was not read");
+    stellar::write_file(root / ".stellar" / "wt.yaml", "land: merge\n");
+    refused = false;
+    try { stellar::worktree_defaults(root); } catch (const std::exception&) { refused = true; }
+    expect(refused, "a landing that does not exist was accepted from wt.yaml");
+
+    using Verb = stellar::WorktreeCall::Verb;
+    const auto open = stellar::parse_worktree_call("fix the login redirect on develop");
+    expect(open.verb == Verb::Open && open.base == "develop" && open.plain == "fix the login redirect" && open.task == "fix the login redirect on develop",
+           "/wt did not read a task and its base");
+    expect(stellar::parse_worktree_call("").verb == Verb::List && stellar::parse_worktree_call("back").verb == Verb::Back &&
+           stellar::parse_worktree_call("go fix-login").name == "fix-login" && stellar::parse_worktree_call("sync").verb == Verb::Sync &&
+           stellar::parse_worktree_call("drop fix-login").verb == Verb::Drop, "/wt did not read its verbs");
+    const auto land = stellar::parse_worktree_call("land commit fix-login");
+    expect(land.verb == Verb::Land && land.mode == "commit" && land.name == "fix-login" && stellar::parse_worktree_call("land").mode.empty(), "/wt land was not read");
+    expect(stellar::parse_worktree_call("drop the legacy parser").verb == Verb::Open && stellar::parse_worktree_call("land the plane softly").verb == Verb::Open,
+           "a task that starts with a verb's word was taken for the verb");
+    std::filesystem::remove_all(root);
+}
+
 void mission_tests() {
     const auto root = std::filesystem::temp_directory_path() / "stellar-ide-mission-tests";
     std::filesystem::remove_all(root);
@@ -1250,6 +1406,8 @@ void profile_tests() {
         expect(stellar::WorkspaceProfileStore(root).data.theme == 12, "unknown theme did not fall back to Earth Dark");
     }
     // An isolated task's worktree uses the profile of the workspace it was created from.
+    expect(stellar::profile_workspace(root / ".stellar" / "wt" / "fix-login") == root && stellar::profile_workspace(root / "wt" / "fix-login") == root / "wt" / "fix-login",
+           "a worktree under .stellar/wt did not resolve to its workspace");
     const auto worktree = root / ".stellar" / "missions" / "mission-1-1" / "worktree";
     expect(stellar::profile_workspace(worktree) == root, "a mission worktree did not resolve to its workspace's profile");
     expect(stellar::profile_workspace(worktree / "") == root, "a trailing separator changed the profile's workspace");
@@ -1928,6 +2086,7 @@ int main() {
         step_tests();
         initialize_repository_tests();
         mission_tests();
+        worktree_protocol_tests();
         recovery_tests();
         notification_tests();
         recall_tests();

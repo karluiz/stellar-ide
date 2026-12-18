@@ -42,13 +42,15 @@ std::filesystem::path profile_workspace(const std::filesystem::path& workspace_r
     // "a/b/" normalizes to a path whose last component is empty.
     if (!root.has_filename() && root.has_parent_path()) root = root.parent_path();
     for (;;) {
-        const auto missions = root.parent_path().parent_path();
-        const auto state = missions.parent_path();
-        if (root.filename() != "worktree" || root.parent_path().filename().empty() ||
-            missions.filename() != "missions" || state.filename() != ".stellar" || !state.has_parent_path() ||
-            state.parent_path() == state) {
-            return root;
+        // A worktree's checkout: <workspace>/.stellar/wt/<name>, or, for a task from before the
+        // protocol, <workspace>/.stellar/missions/<id>/worktree.
+        const auto folder = root.parent_path();
+        std::filesystem::path state;
+        if (folder.filename() == "wt" && !root.filename().empty()) state = folder.parent_path();
+        else if (root.filename() == "worktree" && !folder.filename().empty() && folder.parent_path().filename() == "missions") {
+            state = folder.parent_path().parent_path();
         }
+        if (state.empty() || state.filename() != ".stellar" || !state.has_parent_path() || state.parent_path() == state) return root;
         root = state.parent_path();
     }
 }

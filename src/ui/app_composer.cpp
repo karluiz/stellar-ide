@@ -203,7 +203,7 @@ void App::submit_place(int composer) {
         case 6: remote_send(); break;
         case 4:
             if (written(Rtext_editor_get_text(id("mission.title")))) create_mission();
-            else set_status("Describe the isolated task first");
+            else set_status("Describe the task first");
             break;
         default: break;
     }

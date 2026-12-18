@@ -33,6 +33,19 @@ struct CommandCall {
 // A message that is a Stellar command: "/name" at its very start, alone or followed by a space.
 std::optional<CommandCall> parse_command(const std::string& message);
 
+// /wt: the worktree protocol from the chat. Alone it lists; with a task it opens a worktree; and
+// go, back, sync, land and drop move one. A verb is read as one only when at most a name (or, for
+// land, a way and a name) follows it, so "/wt drop the legacy parser" is still a task.
+struct WorktreeCall {
+    enum class Verb { List, Open, Go, Back, Sync, Land, Drop } verb = Verb::List;
+    std::string task;   // Open: the whole argument
+    std::string plain;  // Open: the task without a closing "on <branch>"
+    std::string base;   // Open: that branch; the caller uses it only if the repository has it
+    std::string name;   // Go, Sync, Land, Drop: which one; empty for the one the chat is in
+    std::string mode;   // Land: "apply", "commit" or "pr"; empty for the repository's default
+};
+WorktreeCall parse_worktree_call(const std::string& argument);
+
 // /remember: what you say becomes an accepted record, you being its source.
 GraphOperation remembered_record(const std::string& fact, const std::string& chat_title);
 // /forget and /know: accepted records whose name or reason holds every word, best first.

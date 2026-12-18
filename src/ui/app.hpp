@@ -1479,7 +1479,29 @@ private:
     void open_workspace();
     void open_workspace_path(const std::filesystem::path& path);
     void refresh_missions();
-    void create_mission();
+    void create_mission(const std::string& command_line = {});
+    // Stellar Worktree Protocol, from the chat (/wt) and the Worktrees page (app_commands.cpp).
+    static bool worktree_landed(const GitMission& mission) { return mission.status == "applied" || mission.status == "landed"; }
+    std::string worktree_words(const GitMission& mission) const;
+    std::string worktree_label(const GitMission& mission) const;
+    void worktree_command(const std::string& line, const std::string& argument);
+    void worktree_report(const std::string& line, const std::string& text, bool ok,
+                         std::vector<std::pair<std::string, std::function<void()>>> actions = {});
+    const GitMission* worktree_named(const std::string& name, const std::string& line);
+    void worktree_list(const std::string& line);
+    void land_mission(const std::string& mission_id, std::string mode, const std::string& line);
+    void sync_mission(const std::string& mission_id, const std::string& line);
+    // wt.yaml's setup command runs off the interface thread in a new checkout; the task starts after it.
+    void start_worktree_setup(const std::filesystem::path& root, const std::string& command, const std::string& prompt,
+                              const std::string& line, const std::string& opened);
+    void pump_worktree_setup();
+    std::future<std::string> worktree_setup_future_;
+    bool worktree_setup_running_ = false;
+    std::filesystem::path worktree_setup_root_;
+    std::string worktree_setup_command_;
+    std::string worktree_setup_prompt_;
+    std::string worktree_setup_line_;
+    std::string worktree_setup_opened_;
     void initialize_git(bool from_compare);
     void review_mission(const std::string& id);
     void apply_mission();

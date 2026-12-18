@@ -582,7 +582,7 @@ bool App::notes_running() {
 void App::send_notes(std::vector<int> chosen) {
     if (lead_process_->running()) return set_status("The agent is working · send the notes when it lands");
     if (run_mode_ != RunMode::Build) return set_status("Switch the run setup to Build: the agent changes the page");
-    if (!active_mission_id_.empty()) return set_status("Return from the isolated task first · the page is in the workspace");
+    if (!active_mission_id_.empty()) return set_status("Go back to the workspace first · the page is in the workspace");
     restore_notes();
     const auto page = noted_page();
     std::vector<PageNote> sent;

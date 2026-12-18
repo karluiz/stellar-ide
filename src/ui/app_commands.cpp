@@ -7,7 +7,10 @@
 #include <raven_web.h>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
+#include <cstdio>
+#include <sys/wait.h>
 
 namespace stellar {
 namespace {
@@ -19,6 +22,19 @@ std::string lowered(std::string text) {
 
 std::string clipped(const std::string& text, size_t size) {
     return text.size() <= size ? text : text.substr(0, size - 1) + "…";
+}
+
+std::string counted_changes(const WorktreeStats& stats) {
+    return std::to_string(stats.files) + (stats.files == 1 ? " file" : " files") + " · +" + std::to_string(stats.added) + " −" + std::to_string(stats.removed);
+}
+
+// A card's words on the status bar: without the marks that make them bold or monospace.
+std::string plain_words(std::string text) {
+    for (const char* mark : {"**", "`"}) {
+        for (auto at = text.find(mark); at != std::string::npos; at = text.find(mark, at)) text.erase(at, std::char_traits<char>::length(mark));
+    }
+    for (auto& c : text) if (c == '\n') c = ' ';
+    return text;
 }
 
 } // namespace
@@ -158,11 +174,13 @@ bool App::run_stellar_command(const std::string& message) {
             start_endurance_run();
             command_card(line, "Launched · " + workflows[static_cast<size_t>(found)].name, true, {{"Watch it", [this] { open_endurance(); }}});
         } else if (name == "task") {
-            if (arg.empty()) return fail("Write the task after /task"), true;
+            if (arg.empty()) return fail("Write the task after /task · end it with “on develop” to start from that branch"), true;
+            if (!active_mission_id_.empty()) return fail("This chat is already in a worktree · /wt back first"), true;
             refresh_missions();
             Rtext_editor_set_text(id("mission.title"), arg.c_str());
-            command_card(line, "An isolated task, in a worktree of its own: the workspace is untouched until you apply it", true, {});
-            create_mission();
+            create_mission(line);
+        } else if (name == "wt") {
+            worktree_command(line, arg);
         } else if (name == "compare") {
             const auto task = arg.empty() ? last_message() : arg;
             if (task.empty()) return fail("Write the task after /compare"), true;
@@ -242,6 +260,334 @@ bool App::run_stellar_command(const std::string& message) {
         fail(error.what());
     }
     return true;
+}
+
+// ---- Stellar Worktree Protocol ---------------------------------------------------------------
+// One store (src/core/missions.hpp) keeps every worktree in .stellar/wt with its base branch. The
+// chat drives it with /wt, the Worktrees page with its buttons; both end here.
+
+std::string App::worktree_words(const GitMission& mission) const {
+    if (worktree_landed(mission)) return "landed";
+    if (mission.status == "in-review") return "in review";
+    if (mission.status == "partially-applied") return "partly applied";
+    if (mission.id == active_mission_id_ && (lead_process_->running() || wiki_process_->running())) return "running";
+    return "ready";
+}
+
+// Its name and where it lands: "fix-login-redirect → develop". A task from before the protocol
+// has only an id that says nothing, so its title stands in.
+std::string App::worktree_label(const GitMission& mission) const {
+    return (mission.legacy ? mission.title : mission.id) + (mission.base_branch.empty() ? std::string() : " → " + mission.base_branch);
+}
+
+// From the chat a result is a card; from the page it is the status bar, and a dialog when it failed.
+void App::worktree_report(const std::string& line, const std::string& text, bool ok,
+                          std::vector<std::pair<std::string, std::function<void()>>> actions) {
+    if (!line.empty()) {
+        command_card(line, text, ok, std::move(actions));
+        if (!ok) set_status(plain_words(text));
+        return;
+    }
+    set_status(plain_words(text));
+    if (!ok) Rmessage_box(window_, "Worktree", plain_words(text).c_str(), R_MESSAGE_OK);
+}
+
+// The worktree a command means: the named one (its name or the start of it), or with no name the
+// one the chat is in, or the only one still open.
+const GitMission* App::worktree_named(const std::string& name, const std::string& line) {
+    std::vector<const GitMission*> open;
+    for (const auto& mission : mission_store_.missions()) if (!worktree_landed(mission)) open.push_back(&mission);
+    const auto names = [&] {
+        std::string all;
+        for (const auto* one : open) all += (all.empty() ? "" : ", ") + one->id;
+        return all;
+    };
+    if (name.empty()) {
+        if (!active_mission_id_.empty()) return mission_store_.find(active_mission_id_);
+        if (open.size() == 1) return open.front();
+        worktree_report(line, open.empty() ? "There is no worktree to do that with · /wt and a task opens one" : "Which one? " + names(), false);
+        return nullptr;
+    }
+    if (const auto* exact = mission_store_.find(name)) return exact;
+    std::vector<const GitMission*> starting;
+    for (const auto& mission : mission_store_.missions()) if (mission.id.rfind(lowered(name), 0) == 0) starting.push_back(&mission);
+    if (starting.size() == 1) return starting.front();
+    worktree_report(line, (starting.empty() ? "No worktree is called “" + name + "”" : "More than one starts with “" + name + "”") +
+        (open.empty() ? std::string() : " · there are: " + names()), false);
+    return nullptr;
+}
+
+void App::worktree_list(const std::string& line) {
+    const auto& all = mission_store_.missions();
+    const auto strays = mission_store_.strays();
+    if (all.empty() && strays.empty()) {
+        command_card(line, "No worktrees yet · `/wt fix the login redirect on develop` opens one from that branch", true,
+            {{"Open Worktrees", [] { Raction_fire("mission.open", R_INVALID_ID); }}});
+        return;
+    }
+    const bool running = lead_process_->running() || wiki_process_->running();
+    std::string list;
+    int landed = 0;
+    for (const auto& mission : all) {
+        list += (list.empty() ? "- **" : "\n- **") + worktree_label(mission) + "** · " + worktree_words(mission);
+        if (mission.id == active_mission_id_) list += " · here";
+        if (worktree_landed(mission)) {
+            ++landed;
+            list += mission.landed_as == "commit" ? " as commit `" + mission.landed_commit.substr(0, 7) + "`" : " in the workspace's files";
+            continue;
+        }
+        if (!mission.pull_request.empty()) list += " · " + mission.pull_request;
+        // A running agent is writing these files; they are counted once it rests.
+        if (!(running && mission.id == active_mission_id_)) {
+            try {
+                list += " · " + counted_changes(mission_store_.stats(mission.id));
+            } catch (const std::exception&) {
+                list += " · its checkout is gone";
+            }
+        }
+        const int behind = mission_store_.behind(mission.id);
+        if (behind > 0) list += " · behind " + std::to_string(behind);
+    }
+    std::vector<std::pair<std::string, std::function<void()>>> actions;
+    if (!strays.empty()) {
+        list += std::string(list.empty() ? "" : "\n\n") + "Leftovers:";
+        for (const auto& stray : strays) list += "\n- " + stray;
+        actions.push_back({"Remove leftovers", [this, line] {
+            try {
+                const int removed = mission_store_.remove_strays();
+                refresh_missions();
+                worktree_report(line, "Removed " + std::to_string(removed) + (removed == 1 ? " leftover" : " leftovers"), true);
+            } catch (const std::exception& error) {
+                worktree_report(line, error.what(), false);
+            }
+        }});
+    }
+    if (landed > 0) {
+        actions.push_back({landed == 1 ? "Drop the landed one" : "Drop the " + std::to_string(landed) + " landed", [this, line, landed] {
+            const auto message = "Remove " + std::string(landed == 1 ? "the landed worktree" : "the " + std::to_string(landed) + " landed worktrees") +
+                ": the checkout, the branch and the conversation kept in it? What landed stays where it landed.";
+            if (!confirm("Drop landed worktrees?", message, "Drop them", true)) return;
+            std::vector<std::string> ids;
+            for (const auto& mission : mission_store_.missions()) if (worktree_landed(mission) && mission.id != active_mission_id_) ids.push_back(mission.id);
+            try {
+                for (const auto& one : ids) mission_store_.discard(one);
+                if (std::find(ids.begin(), ids.end(), selected_mission_id_) != ids.end()) selected_mission_id_.clear();
+                refresh_missions();
+                worktree_report(line, "Dropped " + std::to_string(ids.size()) + " landed", true);
+            } catch (const std::exception& error) {
+                refresh_missions();
+                worktree_report(line, error.what(), false);
+            }
+        }});
+    }
+    actions.push_back({"Open Worktrees", [] { Raction_fire("mission.open", R_INVALID_ID); }});
+    command_card(line, list, true, std::move(actions));
+}
+
+void App::worktree_command(const std::string& line, const std::string& argument) {
+    refresh_missions();
+    if (repositories_.empty()) return worktree_report(line, "Worktrees need a Git repository · the Worktrees page can initialize one here", false,
+        {{"Open Worktrees", [] { Raction_fire("mission.open", R_INVALID_ID); }}});
+    const auto call = parse_worktree_call(argument);
+    using Verb = WorktreeCall::Verb;
+    if (call.verb == Verb::List) return worktree_list(line);
+    if (lead_process_->running() || wiki_process_->running()) {
+        return worktree_report(line, "A run is working · wait for it or stop it, then say it again", false);
+    }
+    switch (call.verb) {
+    case Verb::List: break;
+    case Verb::Open:
+        if (!active_mission_id_.empty()) return worktree_report(line, "This chat is already in the worktree **" + active_mission_id_ + "** · `/wt back` first", false);
+        Rtext_editor_set_text(id("mission.title"), call.task.c_str());
+        create_mission(line);
+        break;
+    case Verb::Back: {
+        const auto* active = active_mission_id_.empty() ? nullptr : mission_store_.find(active_mission_id_);
+        if (!active) return worktree_report(line, "This chat is in the workspace already", false);
+        const auto was = active->id;
+        return_from_mission();
+        if (!active_mission_id_.empty()) return;
+        command_card(line, "Back in the workspace · **" + was + "** keeps its changes and its conversation", true,
+            {{"Go back in", [this, was] { worktree_command("/wt go " + was, "go " + was); }}});
+        break;
+    }
+    case Verb::Go: {
+        const auto* found = worktree_named(call.name, line);
+        if (!found) return;
+        const auto mission = *found;
+        if (worktree_landed(mission)) return worktree_report(line, "**" + mission.id + "** has landed · there is nothing left to work on in it", false);
+        if (mission.id == active_mission_id_) return worktree_report(line, "This chat is in **" + mission.id + "** already", true);
+        if (!active_mission_id_.empty()) {
+            return_from_mission();
+            if (!active_mission_id_.empty()) return;
+        }
+        selected_mission_id_ = mission.id;
+        enter_mission();
+        if (active_mission_id_ != mission.id) return;
+        command_card(line, "In **" + worktree_label(mission) + "** · its conversation and its changes are as you left them", true,
+            {{"Back to workspace", [this] { return_from_mission(); }}});
+        break;
+    }
+    case Verb::Sync:
+        if (const auto* found = worktree_named(call.name, line)) sync_mission(found->id, line);
+        break;
+    case Verb::Land:
+        if (const auto* found = worktree_named(call.name, line)) land_mission(found->id, call.mode, line);
+        break;
+    case Verb::Drop: {
+        const auto* found = worktree_named(call.name, line);
+        if (!found) return;
+        const auto mission = *found;
+        const auto message = "Permanently drop “" + mission.title + "”: its checkout, its branch, its conversation" +
+            (worktree_landed(mission) ? "? What landed stays where it landed." : " and every change that has not landed? This cannot be undone.");
+        if (!confirm("Drop this worktree?", message, "Drop worktree", true)) return;
+        try {
+            if (active_mission_id_ == mission.id) {
+                active_mission_id_.clear();
+                open_workspace_path(mission_store_.workspace());
+            }
+            mission_store_.discard(mission.id);
+            if (selected_mission_id_ == mission.id) selected_mission_id_.clear();
+            mission_diff_loaded_.clear();
+            refresh_missions();
+            worktree_report(line, "Dropped **" + mission.id + "** · its checkout, its branch and its record are gone", true);
+        } catch (const std::exception& error) {
+            refresh_missions();
+            worktree_report(line, error.what(), false);
+        }
+        break;
+    }
+    }
+}
+
+void App::sync_mission(const std::string& mission_id, const std::string& line) {
+    if (lead_process_->running() || wiki_process_->running()) return worktree_report(line, "Finish active work before syncing a worktree", false);
+    const auto* found = mission_store_.find(mission_id);
+    if (!found) return worktree_report(line, "Select a worktree to sync", false);
+    const auto mission = *found;
+    if (mission.base_branch.empty()) return worktree_report(line, "**" + mission.id + "** names no base branch to sync with", false);
+    try {
+        if (mission_store_.behind(mission.id) == 0) return worktree_report(line, "**" + mission.id + "** is on the tip of " + mission.base_branch + " already", true);
+        const auto note = mission_store_.sync(mission.id);
+        mission_diff_loaded_.clear();
+        refresh_missions();
+        const auto* now = mission_store_.find(mission.id);
+        worktree_report(line, note.empty() ? "Synced **" + mission.id + "** · it now starts from " + mission.base_branch + " @ `" +
+            (now ? now->base_head.substr(0, 7) : std::string()) + "`" : "**" + mission.id + "** · " + note, note.empty());
+    } catch (const std::exception& error) {
+        worktree_report(line, error.what(), false);
+    }
+}
+
+// Landing, the only way a worktree's work reaches its base: applied to the files here (when the
+// base is what is checked out), as one commit on the base, or pushed for a pull request. With no
+// way named: wt.yaml's, else apply where it can be and a commit where it cannot.
+void App::land_mission(const std::string& mission_id, std::string mode, const std::string& line) {
+    if (lead_process_->running() || wiki_process_->running()) return worktree_report(line, "Finish active work before landing a worktree", false);
+    const auto* found = mission_store_.find(mission_id);
+    if (!found) return worktree_report(line, "Select a worktree to land", false);
+    const auto mission = *found;
+    if (worktree_landed(mission)) return worktree_report(line, "**" + mission.id + "** has already landed", false);
+    try {
+        const bool here = mission_store_.base_checked_out(mission.id);
+        if (mode.empty()) {
+            mode = worktree_defaults(mission_store_.workspace()).land;
+            if (mode.empty() || (mode == "apply" && !here) || (mode != "apply" && mission.base_branch.empty())) mode = here ? "apply" : "commit";
+        }
+        const auto stats = mission_store_.stats(mission.id);
+        if (stats.files == 0) return worktree_report(line, "**" + mission.id + "** holds nothing to land", false);
+        const auto what = "“" + mission.title + "” (" + counted_changes(stats) + ")";
+        const auto& base = mission.base_branch;
+        LandResult result;
+        if (mode == "apply") {
+            if (!confirm("Apply to workspace?", "Apply " + what + " to the files in " + mission.repository.string() +
+                    ", uncommitted? Changes there that conflict stop it before anything is written.", "Apply to workspace", false)) return;
+            mission_store_.apply(mission.id);
+        } else if (mode == "commit") {
+            if (!confirm("Commit to " + base + "?", "Land " + what + " as one commit on " + base + "? " +
+                    (here ? "The files checked out here follow the commit." : "The files checked out here stay as they are.") +
+                    " Nothing is pushed.", "Commit to " + base, false)) return;
+            result = mission_store_.land_commit(mission.id);
+        } else {
+            if (!confirm("Push and open a pull request?", "Push " + what + " to origin as " + mission.branch +
+                    " and open a pull request against " + base + "? This sends the code to the remote.", "Push and open", false)) return;
+            result = mission_store_.land_pull_request(mission.id);
+        }
+        mission_diff_loaded_.clear();
+        if (mode == "pr") {
+            refresh_missions();
+            worktree_report(line, "Pushed **" + mission.id + "** as `" + mission.branch + "` · " +
+                (result.url.empty() ? result.note : "pull request against " + base + ": " + result.url) +
+                "\n\nThe worktree stays open for the review's changes; `/wt land pr` pushes them again.", true);
+            return;
+        }
+        // What landed is in the workspace or on its branch now, so the chat goes back there.
+        if (active_mission_id_ == mission.id) {
+            active_mission_id_.clear();
+            open_workspace_path(mission_store_.workspace());
+        }
+        selected_mission_id_ = mission.id;
+        refresh_missions();
+        const auto drop = std::pair<std::string, std::function<void()>>{"Drop the worktree", [this, name = mission.id] {
+            worktree_command("/wt drop " + name, "drop " + name);
+        }};
+        if (mode == "apply") {
+            worktree_report(line, "Applied **" + mission.id + "** to the workspace · uncommitted, no commit or merge was made", true, {drop});
+            notify_event("Stellar · Worktree applied", mission.title, false, "mission", "mission", mission.id);
+        } else {
+            worktree_report(line, "Landed **" + mission.id + "** on " + base + " as one commit · `" + result.before.substr(0, 7) + " → " +
+                result.after.substr(0, 7) + "` · not pushed", true, {drop});
+            notify_event("Stellar · Worktree landed on " + base, mission.title, false, "mission", "mission", mission.id);
+        }
+    } catch (const std::exception& error) {
+        refresh_missions();
+        worktree_report(line, error.what(), false);
+    }
+}
+
+void App::start_worktree_setup(const std::filesystem::path& root, const std::string& command, const std::string& prompt,
+                               const std::string& line, const std::string& opened) {
+    worktree_setup_running_ = true;
+    worktree_setup_opened_ = opened;
+    worktree_setup_root_ = root;
+    worktree_setup_command_ = command;
+    worktree_setup_prompt_ = prompt;
+    worktree_setup_line_ = line;
+    set_status("Setting up the worktree · " + command);
+    worktree_setup_future_ = std::async(std::launch::async, [root, command]() -> std::string {
+        std::string quoted = "'";
+        for (const char c : root.string()) quoted += c == '\'' ? std::string("'\\''") : std::string(1, c);
+        FILE* pipe = popen(("cd " + quoted + "' && ( " + command + " ) 2>&1 </dev/null").c_str(), "r");
+        if (!pipe) return "it could not be started";
+        std::array<char, 4096> buffer{};
+        std::string last, text;
+        while (std::fgets(buffer.data(), static_cast<int>(buffer.size()), pipe)) {
+            text = buffer.data();
+            while (!text.empty() && (text.back() == '\n' || text.back() == '\r')) text.pop_back();
+            if (!text.empty()) last = text;
+        }
+        const int status = pclose(pipe);
+        if (status != -1 && WIFEXITED(status) && WEXITSTATUS(status) == 0) return {};
+        return last.empty() ? std::string("it failed") : last;
+    });
+}
+
+void App::pump_worktree_setup() {
+    if (!worktree_setup_running_ || worktree_setup_future_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+    worktree_setup_running_ = false;
+    const auto problem = worktree_setup_future_.get();
+    // Left for another workspace meanwhile: the task waits in the worktree's composer no longer.
+    if (workspace_.root() != worktree_setup_root_) return;
+    if (problem.empty()) {
+        set_status("Worktree set up · " + worktree_setup_command_);
+        if (lead_process_->running() || wiki_process_->running()) return;
+        start_with_prompt(worktree_setup_prompt_);
+        if (!worktree_setup_line_.empty()) command_card(worktree_setup_line_, worktree_setup_opened_ + " · `" + worktree_setup_command_ + "` ran", true, {});
+        return;
+    }
+    draft_prompt(worktree_setup_prompt_);
+    worktree_report(worktree_setup_line_, "Setup failed · `" + worktree_setup_command_ + "` · " + clipped(problem, 160) +
+        "\n\nThe worktree is open and the task is in the composer: send it when the checkout is ready.", false);
 }
 
 } // namespace stellar
