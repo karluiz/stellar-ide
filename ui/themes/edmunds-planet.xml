@@ -43,9 +43,9 @@
     <Style Widget="Button" Class="destroy" Text="#FFFFFF" Control="#992E27" ControlHovered="#812721" ControlPressed="#6B201B"/>
     <Style Widget="Button" Class="header-action" Control="#00000000" ControlHovered="#EBE7E3" ControlPressed="#E3DDD8" Text="#251D17"/>
     <Style Widget="Button" Class="send-button" Control="#E3DDD8" ControlHovered="#CEC7C2" ControlPressed="#BCB5B0" Text="#251D17" CornerRadius="17"/>
-    <!-- Text fields and editors are told from their ground by the outline, so it meets 3:1 (the editor's is on its scrollbar rule above);
+    <!-- Text fields and editors are told from their ground by the outline, a step above the quiet card border but well below the text, so a field reads as a field without a heavy frame (the editor's is on its scrollbar rule above);
          plain Border stays quiet for cards and dividers. -->
-    <Style Widget="TextInput" Border="#8D827B"/>
+    <Style Widget="TextInput" Border="#B6ADA8"/>
     <Style Widget="HeaderBar" Header="#EFEBE9" Text="#251D17"/>
     <Style Widget="TextEditor" Class="composer-input" Input="#00000000" Border="#00000000" ControlBorder="#00000000" RowHovered="#00000000"/>
     <!-- Secondary text is a grey leaning toward the hue; only data and links carry a colour of their own. -->

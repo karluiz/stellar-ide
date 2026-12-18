@@ -3378,7 +3378,9 @@ void App::update_composer_focus() {
         const char* editor = composer_editor(composer);
         const char* shell = composer_shell(composer);
         if (Rwidget_is_focused(id(editor))) {
-            Rwidget_set_color_role(id(shell), R_COLOR_BORDER, R_COLOR_FOCUS, 1.0f);
+            // (on a light ground the full accent outline is a heavy frame: there it is a tint of it)
+            const bool light = theme_index_ == 4 || theme_index_ == 5 || theme_index_ == 8 || theme_index_ == 11 || theme_index_ == 13 || theme_index_ == 20;
+            Rwidget_set_color_role(id(shell), R_COLOR_BORDER, R_COLOR_FOCUS, light ? 0.45f : 1.0f);
         } else {
             Rwidget_clear_color(id(shell), R_COLOR_BORDER);
         }
