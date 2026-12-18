@@ -115,6 +115,7 @@ void ComposerIndex::refresh() {
     scan_skills(root_ / ".kimi-code" / "skills", skills, skill_files_);
     scan_skills(root_ / ".agents" / "skills", skills, skill_files_);
     scan_skills(root_ / ".stellar" / "skills", skills, skill_files_);
+    for (const auto& one : insignia_) { skills.erase(lower(one.name)); skill_files_[lower(one.name)] = one.file; }
     for (auto& [name, skill] : skills) skills_.push_back(std::move(skill));
     std::sort(skills_.begin(), skills_.end(), [](const auto& a, const auto& b) {
         return lower(a.text) < lower(b.text);
@@ -146,6 +147,10 @@ void ComposerIndex::refresh() {
 std::vector<CompletionItem> ComposerIndex::skills(const std::string& prefix, bool namespaced, bool plain) const {
     std::vector<CompletionItem> result;
     const auto query = lower(prefix);
+    // The insignia lead, as /name whatever the harness: Stellar tells the agent where they are written.
+    for (const auto& one : insignia_) {
+        if (one.offered && lower(one.name).rfind(query, 0) == 0) result.push_back({one.name, one.detail});
+    }
     for (const auto& skill : skills_) {
         if (lower(skill.text).rfind(query, 0) != 0) continue;
         auto text = plain || namespaced || !query.empty() ? skill.text : "skill:" + skill.text;
@@ -364,7 +369,21 @@ std::vector<std::pair<std::string, std::filesystem::path>> ComposerIndex::asked_
     return result;
 }
 
+void ComposerIndex::set_insignia(std::vector<InsigniaEntry> entries) {
+    for (const auto& one : insignia_) skill_files_.erase(lower(one.name));
+    insignia_ = std::move(entries);
+    for (const auto& one : insignia_) skill_files_[lower(one.name)] = one.file;
+    // (a skill the user has under the same name gives way to the insignia)
+    skills_.erase(std::remove_if(skills_.begin(), skills_.end(), [&](const auto& skill) { return is_insignia(skill.text); }), skills_.end());
+}
+
+bool ComposerIndex::is_insignia(const std::string& name) const {
+    const auto query = lower(name);
+    return std::any_of(insignia_.begin(), insignia_.end(), [&](const auto& one) { return lower(one.name) == query; });
+}
+
 bool ComposerIndex::has_skill(const std::string& name) const {
+    if (is_insignia(name)) return true;
     const auto query = lower(name);
     return std::any_of(skills_.begin(), skills_.end(), [&](const auto& skill) {
         return lower(skill.text) == query;

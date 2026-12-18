@@ -624,6 +624,7 @@ bool App::create() {
     setup_endurance_icon();
     setup_run_orbit();
     setup_note_actions();
+    setup_insignia();
     setup_mark();
     setup_columns();
     setup_captain();
@@ -1236,10 +1237,21 @@ void App::refresh_composer_index() {
     std::thread(std::move(task)).detach();
 }
 
+// A message that starts with a skill the agent cannot take as a command of its own: Claude Code's
+// skills, and Stellar's insignia with any harness. It goes as a task, told which skill to use.
+bool App::skill_task(const std::string& prompt) {
+    finish_composer_index(true);
+    for (const auto& [name, file] : composer_index_.asked_skills(prompt)) {
+        if (run_harness_ == Harness::ClaudeCode || composer_index_.is_insignia(name)) return true;
+    }
+    return false;
+}
+
 void App::finish_composer_index(bool wait) {
     if (!composer_index_pending_.valid()) return;
     if (!wait && composer_index_pending_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
     composer_index_ = composer_index_pending_.get();
+    refresh_insignia();   // (the new index knows nothing of them yet)
     // Mentions typed (or restored with a draft) before the index was ready now resolve: show them.
     update_context_summary();
 }
@@ -4546,6 +4558,7 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
     if (user || role == "ORCHESTRATOR") note_rail_message(card, body, user);
     // What the person sends always shows; anything else only follows a reader who is at the end.
     follow_transcript(user);
+    if (!user && role == "ORCHESTRATOR" && !rendering_thread_) run_answer_body_ = body;   // the run's answer, for its insignia
     return body;
 }
 
@@ -5521,7 +5534,8 @@ void App::render_thread_messages(const ConversationThread* thread) {
                 split_reaction(shown);
                 if (trimmed(shown).empty()) continue;
             }
-            add_message(message.role, shown, message.user, message.images, message.image_numbers, i);
+            const auto body = add_message(message.role, shown, message.user, message.images, message.image_numbers, i);
+            if (!message.insignia.empty()) mark_answer_insignia(body, message.insignia);
         } else if (i == last_close) {
             // A later failed run has no close: its error closes the chat instead.
             const bool closes_chat = thread && thread->has_last_run_close &&
@@ -6832,8 +6846,7 @@ void App::start_run(bool queue) {
             options.prompt += "\n\nRELEVANT GRAPH CONTEXT (with provenance and inference):\n" + knowledge;
         }
         options.prompt += "\n\nUSER TASK:\n" + prompt;
-    } else if (!prompt.empty() && prompt.front() == '/' &&
-               !(run_harness_ == Harness::ClaudeCode && (finish_composer_index(true), !composer_index_.asked_skills(prompt).empty()))) {
+    } else if (!prompt.empty() && prompt.front() == '/' && !skill_task(prompt)) {
         // (a command of the harness's own; a skill for Claude Code is a task like any other)
         options.prompt = prompt;
     } else {
@@ -6850,11 +6863,18 @@ void App::start_run(bool queue) {
     options.resource_links = composer_index_.mentions(prompt);
     // Claude Code has no /name for a skill in a run like this: it is told which the user asked for,
     // and where each one is written.
-    if (run_harness_ == Harness::ClaudeCode) {
-        for (const auto& [name, file] : composer_index_.asked_skills(prompt)) {
-            options.prompt += "\nThe user asked for the skill /" + name + ": use it for this task (its instructions are in " + file.string() + ").";
+    // An insignia is told the same way with every harness: none of them knows it by itself.
+    run_insignia_.clear();
+    run_answer_body_ = R_INVALID_ID;
+    for (const auto& [name, file] : composer_index_.asked_skills(prompt)) {
+        const bool insignia = composer_index_.is_insignia(name);
+        if (run_harness_ != Harness::ClaudeCode && !insignia) continue;
+        options.prompt += "\nThe user asked for the skill /" + name + ": use it for this task (its instructions are in " + file.string() + ").";
+        if (insignia && run_insignia_.empty()) {
+            if (const auto found = insignia_by_skill_.find(lowercase(name)); found != insignia_by_skill_.end()) run_insignia_ = found->second;
         }
     }
+    if (!run_tesseract_) options.prompt += insignia_guide(insignia_active_);
     for (const auto& image : last_images_) {
         options.image_links.push_back(image.path);
         options.prompt += "\n" + image_token(image.number) + " in the user task is the image file " + image.path.string() +
@@ -7159,6 +7179,7 @@ void App::handle_lead_event(const ClaudeEvent& event) {
         break;
     case EventKind::ToolStarted:
         dismiss_pending();
+        note_insignia_use(event.detail + " " + event.text);
         add_tool_activity(event);
         chatter_.set_kind(chatter_kind(activity_noun(event)));
         set_current_action(tool_action(event) + (event.detail.empty() ? "" : " · " + shortened(event.detail, 56)));
@@ -7211,6 +7232,7 @@ void App::handle_lead_event(const ClaudeEvent& event) {
             saw_delta_ = false;
         }
         reaction_open_ = false;
+        wear_answer_insignia();
         save_thread();
         run_changed_files_ = 0;
         finish_checkpoint(event.is_error ? "error" : "complete");
@@ -7581,6 +7603,7 @@ void App::pump() {
     pump_encore();
     advance_browse_grow();
     update_note_actions();
+    pump_insignia();
     pump_light();
     auto wiki_events = wiki_process_->drain();
     for (const auto& event : wiki_events) handle_wiki_event(event);

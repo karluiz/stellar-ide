@@ -189,6 +189,7 @@ void ThreadStore::load() {
             }
             entry.at = message.value("at", static_cast<std::int64_t>(0));
             entry.reaction = message.value("reaction", "");
+            entry.insignia = message.value("insignia", "");
             if (message.contains("close") && message["close"].is_object()) {
                 entry.has_close = true;
                 entry.close = run_close_from_json(message["close"]);
@@ -221,6 +222,7 @@ void ThreadStore::save() const {
             if (message.has_close) entry["close"] = run_close_to_json(message.close);
             if (message.at > 0) entry["at"] = message.at;
             if (!message.reaction.empty()) entry["reaction"] = message.reaction;
+            if (!message.insignia.empty()) entry["insignia"] = message.insignia;
             item["messages"].push_back(std::move(entry));
         }
         if (thread.has_last_run_close) item["last_run_close"] = run_close_to_json(thread.last_run_close);

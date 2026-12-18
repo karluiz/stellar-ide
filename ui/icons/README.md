@@ -148,3 +148,5 @@ The concept boards live in the "Stellar icon concepts" design canvas (ask the te
 6. **Commit both files**, the `.svg` and the `.png`, and add a row to the table above.
 
 `ui/icons/render.sh --all` re-renders every PNG. Only use it after a change that touches every icon, since it rewrites PNGs you didn't change.
+
+| `insignia-impeccable`, `insignia-taste`, `insignia-hyperframes`, `insignia-pstack` | Stellar insignia (Settings, the / menu, an answer's heading) | Mission patches in colour, each its own shape and thread with a stitched inner border; drawn as SVG, kept as 96 px PNG |

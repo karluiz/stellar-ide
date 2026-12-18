@@ -189,6 +189,8 @@ Rid App::skill_icon(const std::string& name) {
     };
     auto words = lower(name);
     if (const auto colon = words.rfind(':'); colon != std::string::npos) words = words.substr(colon + 1);
+    // An insignia wears its patch.
+    if (const auto worn = insignia_by_skill_.find(words); worn != insignia_by_skill_.end()) return insignia_patch(worn->second);
     std::vector<std::string> parts;
     std::string word;
     for (const char c : words + "-") {

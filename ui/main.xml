@@ -1081,6 +1081,16 @@
                                         </HBox>
                                     </VBox>
                                 </Border>
+                                <!-- Stellar insignia (src/ui/app_insignia.cpp): skills that come with Stellar, switched on for every workspace. -->
+                                <Border Name="settings.insignia" Class="section-header" Padding="16" BorderWidth="0" CornerRadius="14">
+                                    <VBox Spacing="12">
+                                        <VBox Spacing="4">
+                                            <Label Text="Insignia" Class="title" TextSize="14"/>
+                                            <Label Text="Skills that come with Stellar, each worn as a patch. Switched on, every agent in every workspace may use them, with any harness; they lead the / menu, and an answer made with one wears its patch." Class="muted" TextSize="12" Wrap="true"/>
+                                        </VBox>
+                                        <VBox Name="settings.insignia.rows" Spacing="6"/>
+                                    </VBox>
+                                </Border>
                                 <!-- The Captain (src/ui/app_captain.cpp): who answers for it, what it reads, when it speaks first. -->
                                 <Border Name="settings.captain" Class="section-header" Padding="16" BorderWidth="0" CornerRadius="14">
                                     <VBox Spacing="16">

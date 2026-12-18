@@ -62,6 +62,7 @@ struct ThreadMessage {
     ThreadRunClose close;
     std::int64_t at = 0;  // when a user message was sent (Unix seconds); 0 for older chats
     std::string reaction;  // how the agent reacted to a user message (a reaction_keys() word), if it did
+    std::string insignia;  // the Stellar insignia an answer was made with (its id), if any
 };
 
 struct ConversationThread {

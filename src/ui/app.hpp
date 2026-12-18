@@ -25,6 +25,7 @@
 #include "spaces.hpp"
 #include "run_digest.hpp"
 #include "catalog.hpp"
+#include "insignia.hpp"
 #include "service.hpp"
 #include "session.hpp"
 #include "compare.hpp"
@@ -1000,6 +1001,26 @@ private:
     void start_note_rename(int row);
     void finish_note_rename(const std::string& name, bool keep);
     void update_note_actions();
+    // Stellar insignia (app_insignia.cpp).
+    struct InsigniaRow { std::string id; Rid toggle = R_INVALID_ID, here = R_INVALID_ID, status = R_INVALID_ID; };
+    std::vector<InsigniaRow> insignia_rows_;
+    struct InsigniaFetch { std::string id; std::future<std::string> result; };
+    std::vector<InsigniaFetch> insignia_fetches_;
+    std::map<std::string, std::string> insignia_errors_;
+    std::vector<InsigniaSkill> insignia_active_;
+    std::map<std::string, std::string> insignia_by_skill_;   // lower-case skill name → its insignia
+    std::string run_insignia_;
+    Rid run_answer_body_ = R_INVALID_ID;
+    Rid insignia_patch(const std::string& id);
+    void setup_insignia();
+    void wear_insignia(const std::string& id, bool on);
+    bool insignia_fetching(const std::string& id) const;
+    void pump_insignia();
+    void refresh_insignia();
+    bool skill_task(const std::string& prompt);
+    void note_insignia_use(const std::string& text);
+    void wear_answer_insignia();
+    void mark_answer_insignia(Rid body, const std::string& id);
     int current_agent_ = -1;
     int current_note_ = -1;
     bool current_agent_modified_ = false;

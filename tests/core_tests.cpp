@@ -28,6 +28,7 @@
 #include "threads.hpp"
 #include "verification.hpp"
 #include "workspace.hpp"
+#include "insignia.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -1832,6 +1833,57 @@ void handoff_tests() {
     std::filesystem::remove_all(root);
 }
 
+// Stellar insignia: switched on for every workspace, off in one, found where the user keeps a copy,
+// and named to the agent with their files. (No fetch here: that needs the network.)
+void insignia_tests() {
+    const auto home = std::filesystem::temp_directory_path() / "stellar-insignia-tests";
+    std::filesystem::remove_all(home);
+    const auto keep = [](const char* name) { const char* value = std::getenv(name); return value ? std::string(value) : std::string(); };
+    const auto old_home = keep("HOME"), old_config = keep("XDG_CONFIG_HOME"), old_data = keep("XDG_DATA_HOME");
+    setenv("HOME", home.c_str(), 1);
+    setenv("XDG_CONFIG_HOME", (home / "config").c_str(), 1);
+    setenv("XDG_DATA_HOME", (home / "data").c_str(), 1);
+    expect(stellar::insignia_catalog().size() == 4 && stellar::find_insignia("pstack") && stellar::find_insignia("pstack")->pack, "the insignia catalogue is not as shipped");
+    for (const auto& one : stellar::insignia_catalog()) {
+        expect(one.commit.size() == 40 && !one.licence.empty() && !one.repository.empty(), "an insignia is not pinned or has no licence");
+        expect(std::filesystem::exists(std::filesystem::path(STELLAR_IDE_UI_DIR) / "icons" / ("insignia-" + one.id + ".png")), "an insignia has no patch");
+    }
+    const auto workspace = home / "work";
+    std::filesystem::create_directories(workspace);
+    expect(stellar::insignia_on().empty() && stellar::active_insignia_skills(workspace).empty(), "an insignia is on before it was switched on");
+    // The user's own copy of Taste is used; nothing of HyperFrames is on this machine.
+    stellar::write_file(home / ".agents" / "skills" / "design-taste-frontend" / "SKILL.md", "---\nname: design-taste-frontend\ndescription: >-\n  Anti-slop\n  frontend\n---\nDo it.\n");
+    stellar::set_insignia_on({"taste", "hyperframes", "nonsense"});
+    expect(stellar::insignia_on() == std::set<std::string>{"hyperframes", "taste"}, "the insignia switched on were not kept (or an unknown one was)");
+    expect(stellar::insignia_source(*stellar::find_insignia("taste")) == "yours" && stellar::insignia_source(*stellar::find_insignia("hyperframes")).empty(), "where an insignia was found is wrong");
+    auto active = stellar::active_insignia_skills(workspace);
+    expect(active.size() == 1 && active[0].name == "design-taste-frontend" && active[0].description == "Anti-slop frontend" && active[0].entry, "the insignia worn were not found");
+    const auto guide = stellar::insignia_guide(active);
+    expect(guide.find("design-taste-frontend (Taste)") != std::string::npos && guide.find("SKILL.md") != std::string::npos, "the agent is not told which insignia it may wear");
+    // A fetched pack offers its way in, and keeps the rest known.
+    stellar::write_file(home / "data" / "stellar" / "insignia" / "pstack" / "poteto-mode" / "SKILL.md", "---\nname: poteto-mode\ndescription: Rigour\n---\n");
+    stellar::write_file(home / "data" / "stellar" / "insignia" / "pstack" / "tdd" / "SKILL.md", "---\nname: tdd\ndescription: Tests first\n---\n");
+    stellar::set_insignia_on({"taste", "pstack"});
+    active = stellar::active_insignia_skills(workspace);
+    expect(active.size() == 3 && std::count_if(active.begin(), active.end(), [](const auto& one) { return one.entry; }) == 2, "a pack's way in was not told from its other skills");
+    expect(stellar::insignia_guide(active).find("other skills are folders beside it") != std::string::npos, "the agent is not told where a pack's other skills are");
+    stellar::set_insignia_off_in(workspace, {"pstack"});
+    active = stellar::active_insignia_skills(workspace);
+    expect(active.size() == 1 && active[0].insignia == "taste", "an insignia switched off in a workspace was still worn there");
+    stellar::ComposerIndex index;
+    index.set_workspace(workspace);
+    index.set_insignia({{"poteto-mode", "pstack · insignia", home / "x" / "SKILL.md", true}, {"tdd", "pstack · insignia", home / "y" / "SKILL.md", false}});
+    index.refresh();
+    const auto offered = index.skills("", false, true);
+    expect(!offered.empty() && offered[0].text == "poteto-mode" && std::none_of(offered.begin(), offered.end(), [](const auto& one) { return one.text == "tdd"; }), "the insignia do not lead the / menu, or a pack's inner skill is offered");
+    const auto asked = index.asked_skills("/tdd then /poteto-mode");
+    expect(asked.size() == 2 && index.is_insignia("TDD"), "a message naming an insignia's skill was not understood");
+    setenv("HOME", old_home.c_str(), 1);
+    if (old_config.empty()) unsetenv("XDG_CONFIG_HOME"); else setenv("XDG_CONFIG_HOME", old_config.c_str(), 1);
+    if (old_data.empty()) unsetenv("XDG_DATA_HOME"); else setenv("XDG_DATA_HOME", old_data.c_str(), 1);
+    std::filesystem::remove_all(home);
+}
+
 int main() {
     try {
         workspace_tests();
@@ -1840,6 +1892,7 @@ int main() {
         knowledge_tests();
         memory_tests();
         composer_tests();
+        insignia_tests();
         verification_tests();
         checkpoint_tests();
         hunk_review_tests();

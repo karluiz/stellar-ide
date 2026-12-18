@@ -35,6 +35,11 @@ public:
     std::vector<CompletionItem> skills(const std::string& prefix, bool namespaced, bool plain = false) const;
     // The skills a message asks for, /name or /skill:name at the start of a word, with their files.
     std::vector<std::pair<std::string, std::filesystem::path>> asked_skills(const std::string& text) const;
+    // The insignia switched on (Stellar's own skills): offered first, their way in only, and known
+    // whenever a message names one of theirs. Kept across refresh().
+    struct InsigniaEntry { std::string name, detail; std::filesystem::path file; bool offered = true; };
+    void set_insignia(std::vector<InsigniaEntry> entries);
+    bool is_insignia(const std::string& name) const;
     std::vector<CompletionItem> files(const std::string& directory, const std::string& prefix) const;
     std::vector<CompletionItem> search_files(const std::string& query, size_t limit = 80) const;
     std::vector<ContentMatch> search_content(const std::string& query, size_t limit = 80) const;
@@ -63,6 +68,7 @@ private:
     std::filesystem::path root_;
     std::vector<CompletionItem> skills_;
     std::map<std::string, std::filesystem::path> skill_files_;   // lower-case name → its file
+    std::vector<InsigniaEntry> insignia_;
     std::vector<std::string> files_;
     std::unordered_set<std::string> file_set_;
 };
