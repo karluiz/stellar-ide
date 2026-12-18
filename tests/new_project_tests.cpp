@@ -246,6 +246,29 @@ void studio_tests(const fs::path& root) {
     const auto ghosts = read_ghost_runs(game);
     expect(ghosts.runs.size() == 4 && ghosts.won == 1 && ghosts.width == 1000 && ghosts.picture.empty(), "the ghost runs were misread, or a picture outside the folder was taken");
     expect(ghosts.spots.size() == 1 && ghosts.spots[0].count == 2 && ghosts.spots[0].why == "fell" && std::abs(ghosts.median_seconds - 7) < 1e-9, "the drop spot or the median is wrong");
+
+    // The style lock: a palette, a grid; a picture's colours on it (transparent ones aside) and its size in whole cells.
+    expect(!read_style_lock(game).known, "a style lock was read where there is none");
+    { std::ofstream out(style_lock_file(game)); out << "{\"palette\": [{\"name\": \"night\", \"hex\": \"#0A141C\"}, \"#7FD1A2\", \"nonsense\"], \"grid\": 2, \"light\": \"top left\"}"; }
+    const auto lock = read_style_lock(game);
+    expect(lock.known && lock.palette.size() == 2 && lock.palette[1].g == 0xD1 && lock.grid == 2 && lock.light == "top left", "the style lock was misread");
+    const std::uint8_t on[] = {10, 20, 28, 255, 130, 207, 160, 255, 0, 0, 0, 0, 10, 20, 28, 255};      // night, mint (near), clear, night
+    const std::uint8_t off[] = {10, 20, 28, 255, 255, 0, 0, 255, 0, 0, 255, 200};                      // night, red, blue
+    expect(check_style(lock, on, 2, 2).passes(), "a picture on the palette and the grid failed");
+    const auto verdict = check_style(lock, off, 3, 1);
+    expect(verdict.off_colours == 2 && verdict.off_grid && verdict.words(3, 1, 2) == "2 colours off the palette · 3×1 is off the 2 grid", "a picture off the lock passed, or was said oddly");
+    fs::create_directories(game / "assets" / "sprites");
+    { std::ofstream out(game / "assets" / "sprites" / "a.png"); out << "x"; }
+    { std::ofstream out(game / "assets" / "notes.txt"); out << "x"; }
+    expect(style_assets(game).size() == 1, "the pictures held to the lock are not the PNGs under assets/");
+
+    // Balance sims: series, the stretches marked, an axis from zero.
+    fs::create_directories(game / "notes" / "balance");
+    { std::ofstream out(game / "notes" / "balance" / "gold.json"); out << "{\"title\": \"Gold\", \"x\": \"minutes\", \"series\": [{\"name\": \"careful\", \"points\": [[0, 5], [10, 50], [\"x\", 1]]}], \"marks\": [{\"from\": 6, \"to\": 3, \"label\": \"stuck\"}]}"; }
+    { std::ofstream out(game / "notes" / "balance" / "broken.json"); out << "{\"title\": \"No series\"}"; }
+    const auto sims = read_balance_sims(game);
+    expect(sims.size() == 1 && sims[0].series[0].points.size() == 2 && sims[0].min_y == 0 && sims[0].max_x == 10 && sims[0].marks[0].from == 3, "the balance sims were misread");
+    expect(find_studio_command("lock") && find_studio_command("trailer") && studio_role("trailer-editor"), "/lock, /trailer or the trailer editor is missing");
 }
 
 } // namespace

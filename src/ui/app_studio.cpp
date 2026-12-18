@@ -8,6 +8,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <fstream>
+#include <iterator>
 #include <string>
 
 namespace stellar {
@@ -61,6 +63,9 @@ void App::studio_workspace_changed() {
     if (Rtexture_is_valid(ghosts_texture_)) Rtexture_destroy(ghosts_texture_);
     ghosts_texture_ = R_INVALID_ID;
     ghosts_picture_.clear();
+    look_signature_.clear();
+    balance_signature_.clear();
+    balance_sims_.clear();
     if (ghosts_open()) close_ghosts();
     show(id("feel.panel"), false);
 }
@@ -75,7 +80,7 @@ void App::pump_studio() {
         return;
     }
     controls::set_segment(id("browse.feel"), feel_open_);
-    if (ghosts_open() && !Raccessibility_get_reduce_motion()) Rwidget_invalidate(id("ghosts.view")), Rwindow_request_redraw(window_);
+    if (ghosts_open() && studio_tab_ == 0 && !Raccessibility_get_reduce_motion()) Rwidget_invalidate(id("ghosts.view")), Rwindow_request_redraw(window_);
     const auto now = std::chrono::steady_clock::now();
     if (now - studio_checked_ < std::chrono::milliseconds(500)) return;
     studio_checked_ = now;
@@ -96,6 +101,7 @@ void App::pump_studio() {
             ghosts_time_ = time;
             load_ghosts();
         }
+        refresh_studio_tab(false);
     }
 }
 
@@ -194,6 +200,7 @@ void App::open_ghosts() {
     if (browse_open()) close_browse();
     ghosts_time_ = written(ghost_runs_file(workspace_.root()));
     load_ghosts();
+    set_studio_tab(studio_tab_);
     keep_chat_end();
     grow_pane(ghosts_grow_, true);
 }
@@ -214,6 +221,7 @@ void App::load_ghosts() {
     }
     const auto count = ghosts_.runs.size();
     const bool none = count == 0;
+    Rwidget_set_accessible_description(id("ghosts.view"), (std::to_string(count) + " tries").c_str());
     set_text(id("ghosts.message"), "No ghost runs yet. /playtest has the playtester play the build many times and leave every try here, over the level.");
     show(id("ghosts.message"), none);
     std::string stats;
@@ -223,6 +231,7 @@ void App::load_ghosts() {
                 (seconds >= 60 ? std::to_string(seconds / 60) + " min " + std::to_string(seconds % 60) + " s" : std::to_string(seconds) + " s");
         if (!ghosts_.spots.empty()) stats += " · " + std::to_string(ghosts_.spots.size()) + (ghosts_.spots.size() == 1 ? " drop spot" : " drop spots");
     }
+    if (studio_tab_ != 0) return Rwidget_invalidate(id("ghosts.view"));   // (the other tabs say their own)
     set_text(id("ghosts.stats"), stats);
     std::string legend;
     if (!ghosts_.spots.empty()) {
@@ -310,9 +319,275 @@ bool App::studio_action(const std::string& name) {
     else if (name == "feel.ask") start_with_prompt("/juice the verb, and put every number that shapes the feel in tuning.json");
     else if (name == "ghosts.open") ghosts_open() ? close_ghosts() : open_ghosts();
     else if (name == "ghosts.close") close_ghosts();
-    else if (name == "ghosts.again") start_with_prompt("/playtest");
+    else if (name == "ghosts.again") {
+        // The foot's button does the tab's own next step.
+        if (studio_tab_ == 0) start_with_prompt("/playtest");
+        else if (studio_tab_ == 1 && !look_locked_) start_with_prompt("/lock");
+        else if (studio_tab_ == 1) {
+            std::string names;
+            for (const auto& one : look_failing_) names += (names.empty() ? "" : ", ") + one;
+            start_with_prompt(look_failing_.empty() ? std::string("/asset the next picture the game needs most") : "/asset fix these pictures so they pass the style lock: " + names);
+        } else start_with_prompt("/balance");
+    }
+    else if (name == "studio.tab.ghosts") set_studio_tab(0);
+    else if (name == "studio.tab.look") set_studio_tab(1);
+    else if (name == "studio.tab.balance") set_studio_tab(2);
     else return false;
     return true;
+}
+
+// ---- The studio's tabs ---------------------------------------------------------------------------
+
+void App::set_studio_tab(int tab) {
+    studio_tab_ = std::clamp(tab, 0, 2);
+    controls::set_segment(id("studio.tab.ghosts"), studio_tab_ == 0);
+    controls::set_segment(id("studio.tab.look"), studio_tab_ == 1);
+    controls::set_segment(id("studio.tab.balance"), studio_tab_ == 2);
+    show(id("ghosts.frame"), studio_tab_ == 0);
+    show(id("look.scroll"), false);
+    show(id("balance.scroll"), false);
+    show(id("studio.message"), false);
+    if (studio_tab_ == 0) {
+        load_ghosts();
+        Rbutton_set_text(id("ghosts.again"), "Playtest again");
+        Rwidget_set_tooltip(id("ghosts.again"), "/playtest: the playtester plays the build and leaves its tries here");
+    }
+    refresh_studio_tab(true);
+}
+
+// What a tab shows is read again when its files change (looked at twice a second).
+void App::refresh_studio_tab(bool force) {
+    const auto root = workspace_.root();
+    const auto stamp = [](const fs::path& file) { return std::to_string(written(file).time_since_epoch().count()); };
+    if (studio_tab_ == 1) {
+        std::string signature = stamp(style_lock_file(root));
+        for (const auto& file : style_assets(root)) signature += "|" + file.string() + stamp(file);
+        if (force || signature != look_signature_) look_signature_ = signature, build_look();
+    } else if (studio_tab_ == 2) {
+        std::string signature;
+        std::error_code error;
+        if (fs::is_directory(root / "notes" / "balance", error))
+            for (const auto& entry : fs::directory_iterator(root / "notes" / "balance", error)) signature += entry.path().filename().string() + stamp(entry.path()) + "|";
+        if (force || signature != balance_signature_) balance_signature_ = signature, build_balance();
+    }
+}
+
+namespace {
+Rid studio_label(Rid parent, const std::string& text, const char* style, float size, bool wrap = false) {
+    const auto item = Rwidget_add_child(parent, Rlabel_create(text.c_str()));
+    if (style) Rwidget_set_class(item, style);
+    if (size > 0) Rlabel_set_text_size(item, size);
+    if (wrap) Rlabel_set_wrap(item, R_TRUE);
+    Rslot_set_valign(item, R_VALIGN_CENTER);
+    return item;
+}
+Rid studio_box(Rid parent, bool vertical, float spacing) {
+    const auto item = Rwidget_add_child(parent, Rwidget_create(vertical ? R_WIDGET_VBOX : R_WIDGET_HBOX));
+    Rpanel_set_spacing(item, spacing);
+    return item;
+}
+void clear(Rid box) { while (Rwidget_get_child_count(box) > 0) Rwidget_destroy(Rwidget_get_child(box, 0)); }
+} // namespace
+
+// The look: the lock (its palette as swatches, its grid, light and outline), then every picture
+// under assets/ with what it fails, the ones that fail first.
+void App::build_look() {
+    const auto rows = id("look.rows");
+    clear(rows);
+    for (const auto texture : look_textures_) if (Rtexture_is_valid(texture)) Rtexture_destroy(texture);
+    look_textures_.clear();
+    look_failing_.clear();
+    const auto root = workspace_.root();
+    const auto lock = read_style_lock(root);
+    look_locked_ = lock.known;
+    const auto assets = style_assets(root);
+    Rbutton_set_text(id("ghosts.again"), !lock.known ? "Write the style lock" : "Fix what fails");
+    Rwidget_set_tooltip(id("ghosts.again"), !lock.known ? "/lock: the art director writes the palette, grid, light and outline" : "/asset: the asset smith fixes the pictures that fail the lock");
+    if (!lock.known) {
+        set_text(id("studio.message"), "No style lock yet. The art director writes one (a palette, a grid, the light, the outline) to style-lock.json, and every picture under assets/ is checked against it here.");
+        show(id("studio.message"), true);
+        set_text(id("ghosts.stats"), assets.empty() ? "" : std::to_string(assets.size()) + (assets.size() == 1 ? " picture" : " pictures") + " · no lock");
+        set_text(id("ghosts.legend"), "");
+        return;
+    }
+    show(id("look.scroll"), true);
+    // The lock itself.
+    const auto card = Rwidget_add_child(rows, Rwidget_create(R_WIDGET_BORDER));
+    Rborder_set_padding(card, 14, 12, 14, 12);
+    Rborder_set_corner_radius(card, 12, 12, 12, 12);
+    Rwidget_set_color_role(card, R_COLOR_PANEL, R_COLOR_INPUT, 1.0f);
+    Rborder_set_outline_role(card, 1, R_COLOR_BORDER, 1.0f);
+    Rslot_set_halign(card, R_HALIGN_FILL);
+    const auto inner = studio_box(card, true, 10.0f);
+    studio_label(inner, "Style lock", nullptr, 14.0f);
+    const auto swatches = Rwidget_add_child(inner, Rwidget_create(R_WIDGET_WRAP_BOX));
+    Rpanel_set_spacing(swatches, 8.0f);
+    Rwidget_set_accessible_name(swatches, "The palette");
+    for (const auto& colour : lock.palette) {
+        const auto one = studio_box(swatches, true, 4.0f);
+        const auto chip = Rwidget_add_child(one, Rwidget_create(R_WIDGET_BORDER));
+        Rwidget_set_size(chip, 40.0f, 28.0f);
+        Rborder_set_corner_radius(chip, 7, 7, 7, 7);
+        // (the game's own colour, from its file: no role of the theme)
+        Rwidget_set_color(chip, R_COLOR_PANEL, colour.r / 255.0f, colour.g / 255.0f, colour.b / 255.0f, 1.0f);
+        Rborder_set_outline_role(chip, 1, R_COLOR_BORDER, 1.0f);
+        Rwidget_set_tooltip(chip, colour.name.c_str());
+        Rwidget_set_accessible_name(chip, colour.name.c_str());
+        const auto name = studio_label(one, colour.name, "muted", 11.0f);
+        Rwidget_set_size(name, 40.0f, -1.0f);
+        Rlabel_set_ellipsis(name, R_TRUE);
+    }
+    std::string facts;
+    const auto add = [&](const std::string& words) { if (!words.empty()) facts += (facts.empty() ? "" : " · ") + words; };
+    if (lock.grid) add("Grid " + std::to_string(lock.grid));
+    if (!lock.light.empty()) add("Light " + lock.light);
+    if (!lock.outline.empty()) add("Outline " + lock.outline);
+    if (lock.scale) add("Shown ×" + std::to_string(lock.scale));
+    if (!facts.empty()) studio_label(inner, facts, "muted", 13.0f, true);
+
+    // The pictures.
+    struct Seen { fs::path file; int width = 0, height = 0; StyleVerdict verdict; bool read = false; };
+    std::vector<Seen> seen;
+    for (const auto& file : assets) {
+        Seen one{file};
+        std::error_code error;
+        if (fs::file_size(file, error) < 8u * 1024u * 1024u) {
+            std::ifstream in(file, std::ios::binary);
+            const std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            if (auto* pixels = Rimage_decode_frame(bytes.data(), bytes.size(), 0, &one.width, &one.height, nullptr)) {
+                one.verdict = check_style(lock, pixels, one.width, one.height);
+                one.read = true;
+                Rpixels_free(pixels);
+            }
+        }
+        seen.push_back(std::move(one));
+    }
+    std::stable_sort(seen.begin(), seen.end(), [](const Seen& a, const Seen& b) { return !a.verdict.passes() && b.verdict.passes(); });
+    int passing = 0;
+    for (const auto& one : seen) if (one.read && one.verdict.passes()) ++passing;
+    const auto count = seen.size();
+    set_text(id("ghosts.stats"), count == 0 ? "No pictures under assets/ yet" : std::to_string(count) + (count == 1 ? " picture · " : " pictures · ") + std::to_string(passing) + " pass");
+    if (!seen.empty()) Rslot_set_padding(studio_label(rows, "Pictures under assets/", "section", 12.0f), 0, 4, 0, 0);
+    for (const auto& one : seen) {
+        const auto relative = fs::relative(one.file, root).generic_string();
+        const auto row = studio_box(rows, false, 12.0f);
+        Rslot_set_halign(row, R_HALIGN_FILL);
+        const auto frame = Rwidget_add_child(row, Rwidget_create(R_WIDGET_BORDER));
+        Rwidget_set_size(frame, 44.0f, 44.0f);
+        Rborder_set_corner_radius(frame, 8, 8, 8, 8);
+        Rborder_set_padding(frame, 4, 4, 4, 4);
+        Rwidget_set_color_role(frame, R_COLOR_PANEL, R_COLOR_CONTROL, 0.6f);
+        const auto picture = Rwidget_add_child(frame, Rwidget_create(R_WIDGET_IMAGE));
+        Rwidget_set_accessible_hidden(picture, R_TRUE);
+        const auto texture = Rtexture_create_from_file(one.file.string().c_str());
+        if (Rtexture_is_valid(texture)) Rimage_set_texture(picture, texture), look_textures_.push_back(texture);
+        const auto words = studio_box(row, true, 2.0f);
+        Rslot_set_fill(words, 1.0f);
+        Rslot_set_valign(words, R_VALIGN_CENTER);
+        Rlabel_set_ellipsis(studio_label(words, relative + (one.read ? "  " + std::to_string(one.width) + "×" + std::to_string(one.height) : ""), nullptr, 13.0f), R_TRUE);
+        const bool passes = one.read && one.verdict.passes();
+        const auto verdict = studio_label(words, one.read ? one.verdict.words(one.width, one.height, lock.grid) : "Could not be read", passes ? "muted" : nullptr, 12.0f, true);
+        if (!passes) {
+            Rwidget_set_color_role(verdict, R_COLOR_TEXT, R_COLOR_WARNING, 1.0f);
+            look_failing_.push_back(relative);
+        }
+    }
+    set_text(id("ghosts.legend"), look_failing_.empty() ? (count ? "Every picture follows the lock" : "") :
+        std::to_string(look_failing_.size()) + (look_failing_.size() == 1 ? " picture fails the lock" : " pictures fail the lock"));
+}
+
+// Balance: each simulation as a chart, its series in the theme's colours, the stretches where a
+// player gets rich, stuck or bored as bands with their words.
+void App::build_balance() {
+    const auto rows = id("balance.rows");
+    clear(rows);
+    balance_sims_ = read_balance_sims(workspace_.root());
+    Rbutton_set_text(id("ghosts.again"), "Simulate again");
+    Rwidget_set_tooltip(id("ghosts.again"), "/balance: the systems designer simulates a system and leaves its curves here");
+    const auto count = balance_sims_.size();
+    set_text(id("ghosts.stats"), count ? std::to_string(count) + (count == 1 ? " simulation" : " simulations") : "");
+    if (balance_sims_.empty()) {
+        set_text(id("studio.message"), "No balance sims yet. /balance has the systems designer play a system many times with simple strategies, and draw where players get rich, stuck or bored here.");
+        show(id("studio.message"), true);
+        set_text(id("ghosts.legend"), "");
+        return;
+    }
+    show(id("balance.scroll"), true);
+    int marks = 0;
+    for (size_t i = 0; i < balance_sims_.size(); ++i) {
+        const auto& sim = balance_sims_[i];
+        marks += static_cast<int>(sim.marks.size());
+        const auto block = studio_box(rows, true, 6.0f);
+        Rslot_set_halign(block, R_HALIGN_FILL);
+        studio_label(block, sim.title, nullptr, 14.0f);
+        if (!sim.y.empty() || !sim.x.empty()) studio_label(block, sim.y + (sim.x.empty() ? "" : " over " + sim.x) + " · " + fs::path(sim.file).filename().string(), "muted", 12.0f);
+        const auto chart = Rwidget_add_child(block, Rwidget_create(R_WIDGET_CUSTOM));
+        Rwidget_set_size(chart, -1.0f, 220.0f);
+        Rslot_set_halign(chart, R_HALIGN_FILL);
+        Rwidget_set_user_handle(chart, reinterpret_cast<void*>(i + 1));
+        std::string described = sim.title;
+        for (const auto& mark : sim.marks) described += ". " + mark.label;
+        Rwidget_set_accessible_name(chart, described.c_str());
+        Rcustom_set_paint_callback(chart, [](Rid widget, RPainter* painter, float width, float height, void* user) {
+            static_cast<App*>(user)->paint_balance(widget, painter, width, height);
+        }, this);
+    }
+    set_text(id("ghosts.legend"), marks ? std::to_string(marks) + (marks == 1 ? " stretch to look at" : " stretches to look at") : "No stretch marked");
+}
+
+void App::paint_balance(Rid widget, RPainter* painter, float width, float height) {
+    const auto at = reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(widget));
+    if (at == 0 || at > balance_sims_.size()) return;
+    const auto& sim = balance_sims_[at - 1];
+    const auto content = Rwindow_get_content(window_);
+    const auto colour = [&](RColorRole role) {
+        std::array<float, 4> out{};
+        Rwidget_get_color(content, role, &out[0], &out[1], &out[2], &out[3]);
+        return out;
+    };
+    const auto ground = colour(R_COLOR_INPUT), line = colour(R_COLOR_BORDER), muted = colour(R_COLOR_TEXT_DISABLED), warning = colour(R_COLOR_WARNING), text = colour(R_COLOR_TEXT);
+    // (told apart by lightness too, and none in the warning colour the bands wear; success is the
+    // accent's green in many themes, so it is left out)
+    const std::array<std::array<float, 4>, 4> tints{colour(R_COLOR_ACCENT), colour(R_COLOR_TEXT), colour(R_COLOR_DANGER), colour(R_COLOR_TEXT_DISABLED)};
+    Rdraw_rect(painter, 0, 0, width, height, 10.0f, ground[0], ground[1], ground[2], 1.0f);
+    Rdraw_rect_outline(painter, 0, 0, width, height, 10.0f, 1.0f, line[0], line[1], line[2], 1.0f);
+    const float left = 52.0f, right = width - 14.0f, top = 34.0f, bottom = height - 26.0f;
+    if (right <= left || bottom <= top) return;
+    const auto x_of = [&](double x) { return left + static_cast<float>((x - sim.min_x) / (sim.max_x - sim.min_x)) * (right - left); };
+    const auto y_of = [&](double y) { return bottom - static_cast<float>((y - sim.min_y) / (sim.max_y - sim.min_y)) * (bottom - top); };
+    const auto mono = Rfont_get_monospace();
+    const auto number = [](double value) {
+        char words[32];
+        std::snprintf(words, sizeof words, std::abs(value) >= 100 || value == std::round(value) ? "%.0f" : "%.1f", value);
+        return std::string(words);
+    };
+    // The bands first, under the curves.
+    for (const auto& mark : sim.marks) {
+        const float x0 = std::max(left, x_of(mark.from)), x1 = std::min(right, x_of(mark.to));
+        if (x1 <= x0) continue;
+        Rdraw_rect(painter, x0, top, x1 - x0, bottom - top, 0.0f, warning[0], warning[1], warning[2], 0.12f);
+        Rdraw_text(painter, R_INVALID_ID, 11.0f, x0 + 4.0f, top + 4.0f, mark.label.c_str(), warning[0], warning[1], warning[2], 0.95f);
+    }
+    // Floor, top, and the axes' ends.
+    Rdraw_line(painter, left, bottom, right, bottom, 1.0f, line[0], line[1], line[2], 1.0f);
+    Rdraw_line(painter, left, top, right, top, 1.0f, line[0], line[1], line[2], 0.4f);
+    Rdraw_text(painter, mono, 11.0f, 8.0f, bottom - 8.0f, number(sim.min_y).c_str(), muted[0], muted[1], muted[2], 1.0f);
+    Rdraw_text(painter, mono, 11.0f, 8.0f, top - 6.0f, number(sim.max_y).c_str(), muted[0], muted[1], muted[2], 1.0f);
+    Rdraw_text(painter, mono, 11.0f, left, bottom + 6.0f, number(sim.min_x).c_str(), muted[0], muted[1], muted[2], 1.0f);
+    const auto end = number(sim.max_x) + (sim.x.empty() ? "" : " " + sim.x);
+    Rdraw_text(painter, mono, 11.0f, right - 7.0f * static_cast<float>(end.size()), bottom + 6.0f, end.c_str(), muted[0], muted[1], muted[2], 1.0f);
+    // The series, each in its colour, and their names along the top.
+    float legend = left;
+    for (size_t i = 0; i < sim.series.size(); ++i) {
+        const auto& series = sim.series[i];
+        const auto& tint = tints[i % tints.size()];
+        for (size_t k = 1; k < series.points.size(); ++k)
+            Rdraw_line(painter, x_of(series.points[k - 1][0]), y_of(series.points[k - 1][1]), x_of(series.points[k][0]), y_of(series.points[k][1]), 2.0f, tint[0], tint[1], tint[2], 0.95f);
+        if (series.name.empty()) continue;
+        Rdraw_rect(painter, legend, 12.0f, 10.0f, 3.0f, 1.5f, tint[0], tint[1], tint[2], 1.0f);
+        Rdraw_text(painter, R_INVALID_ID, 12.0f, legend + 14.0f, 6.0f, series.name.c_str(), text[0], text[1], text[2], 0.9f);
+        legend += 14.0f + 7.0f * static_cast<float>(series.name.size()) + 18.0f;
+    }
 }
 
 } // namespace stellar

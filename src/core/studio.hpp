@@ -5,6 +5,7 @@
 // the length of a session), a crew of niche agents who each carry their craft, and a Studio Bible
 // every run reads first. The game stays playable beside the chat from the first task on.
 #include <array>
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -97,5 +98,49 @@ struct GhostRuns {
 };
 std::filesystem::path ghost_runs_file(const std::filesystem::path& root);
 GhostRuns read_ghost_runs(const std::filesystem::path& root);
+
+// ---- The style lock ----------------------------------------------------------------------------
+// style-lock.json at the top of the game's folder, written by the art director:
+// {"palette": [{"name": "night", "hex": "#0A141C"}, …], "grid": 16, "light": "from the top left",
+//  "outline": "1 px, the darkest colour", "scale": 3}
+// Every picture under assets/ is held to it: its colours on the palette (transparent pixels aside),
+// its size a whole number of grid cells.
+struct StyleColour { std::string name; std::uint8_t r = 0, g = 0, b = 0; };
+struct StyleLock {
+    std::vector<StyleColour> palette;
+    int grid = 0;              // 0: none said
+    std::string light, outline;
+    int scale = 0;
+    bool known = false;        // the file is there and holds a palette
+};
+std::filesystem::path style_lock_file(const std::filesystem::path& root);
+StyleLock read_style_lock(const std::filesystem::path& root);
+// The pictures held to it: the PNGs under assets/ (and public/assets/), at most 200, by path.
+std::vector<std::filesystem::path> style_assets(const std::filesystem::path& root);
+struct StyleVerdict {
+    int off_colours = 0;       // distinct colours not on the palette
+    int off_pixels = 0;
+    bool off_grid = false;
+    bool passes() const { return off_colours == 0 && !off_grid; }
+    std::string words(int width, int height, int grid) const;   // "Passes", "3 colours off the palette · 17×17 is off the 16 grid"
+};
+// RGBA8 pixels, as Raven decodes them. A colour within a small distance of one on the palette is on it.
+StyleVerdict check_style(const StyleLock& lock, const std::uint8_t* rgba, int width, int height);
+
+// ---- Balance sims --------------------------------------------------------------------------------
+// The systems designer's simulations, one file each in notes/balance/:
+// {"title": "Gold over a session", "x": "minutes", "y": "gold", "series": [{"name": "careful", "points": [[0, 0], [1, 30]]}],
+//  "marks": [{"from": 3, "to": 5, "label": "stuck: nothing to buy"}]}
+struct BalanceSeries { std::string name; std::vector<std::array<double, 2>> points; };
+struct BalanceMark { double from = 0, to = 0; std::string label; };
+struct BalanceSim {
+    std::string title, x, y;
+    std::filesystem::path file;
+    std::vector<BalanceSeries> series;
+    std::vector<BalanceMark> marks;
+    double min_x = 0, max_x = 1, min_y = 0, max_y = 1;
+};
+// Newest first, at most 12.
+std::vector<BalanceSim> read_balance_sims(const std::filesystem::path& root);
 
 } // namespace stellar

@@ -1701,6 +1701,18 @@ private:
     void close_ghosts();
     void load_ghosts();
     void paint_ghosts(Rid widget, RPainter* painter, float width, float height);
+    // The studio pane's other two: the style lock with its pictures, and the balance sims.
+    int studio_tab_ = 0;                  // 0 ghost runs, 1 the look, 2 balance
+    std::vector<Rid> look_textures_;
+    std::string look_signature_, balance_signature_;
+    std::vector<std::string> look_failing_;
+    bool look_locked_ = false;
+    std::vector<BalanceSim> balance_sims_;
+    void set_studio_tab(int tab);
+    void refresh_studio_tab(bool force);
+    void build_look();
+    void build_balance();
+    void paint_balance(Rid widget, RPainter* painter, float width, float height);
     void grow_pane(PaneGrow& grow, bool open);
     void advance_pane(PaneGrow& grow);
     void set_browse_full(bool on);

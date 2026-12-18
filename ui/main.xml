@@ -91,11 +91,11 @@
                     <Label Name="header.new.label" Text="New chat" HitTestable="false" Slot.VAlign="Center"/>
                 </HBox>
             </Button>
-            <!-- A game's ghost runs (Nebula): only in a game's space. -->
-            <Button Name="header.ghosts" Style="Flat" Class="header-action" Height="28" Visibility="Collapsed" Slot.VAlign="Center" OnClicked="ghosts.open" Tooltip="Ghost runs: the playtester's tries, over the level" AccessibleName="Ghost runs" Slot.HAlign="Right">
+            <!-- A game's studio (Nebula): ghost runs, the look, the balance; only in a game's space. -->
+            <Button Name="header.ghosts" Style="Flat" Class="header-action" Height="28" Visibility="Collapsed" Slot.VAlign="Center" OnClicked="ghosts.open" Tooltip="The studio: ghost runs, the look and the balance" AccessibleName="Studio" Slot.HAlign="Right">
                 <HBox Spacing="8" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center">
-                    <Image Source="icons/ghost.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
-                    <Label Text="Ghost runs" HitTestable="false" Slot.VAlign="Center"/>
+                    <Image Source="icons/game.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                    <Label Text="Studio" HitTestable="false" Slot.VAlign="Center"/>
                 </HBox>
             </Button>
             <Button Name="header.activity" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="activity.open" Tooltip="Show live agent activity" AccessibleName="Activity" Slot.HAlign="Right">
@@ -602,23 +602,35 @@
                             </VBox>
                         </Border>
                         <!-- Ghost runs (Nebula, src/ui/app_studio.cpp): the playtester's tries over the level. -->
-                        <Border Name="ghosts.pane" Class="activity" Padding="14,10,14,12" BorderWidth="1" CornerRadius="14" Slot.Fill="1.2" Slot.Padding="0,12,12,12" MinWidth="420" Visibility="Collapsed" AccessibleName="Ghost runs: the playtester's tries over the level">
+                        <Border Name="ghosts.pane" Class="activity" Padding="14,10,14,12" BorderWidth="1" CornerRadius="14" Slot.Fill="1.2" Slot.Padding="0,12,12,12" MinWidth="420" Visibility="Collapsed" AccessibleName="The studio: ghost runs, the look and the balance">
                             <VBox Spacing="8">
                                 <HBox Spacing="8" Height="32">
-                                    <Image Source="icons/ghost.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
-                                    <Label Text="Ghost runs" TextSize="14" Slot.VAlign="Center"/>
+                                    <Border Class="segment" Padding="2" BorderWidth="1" CornerRadius="8" Slot.VAlign="Center" AccessibleName="What the studio shows">
+                                        <HBox Spacing="0">
+                                            <Button Name="studio.tab.ghosts" Text="Ghost runs" Height="26" Style="Flat" Class="segment" OnClicked="studio.tab.ghosts" Tooltip="The playtester's tries, over the level"/>
+                                            <Button Name="studio.tab.look" Text="Look" Height="26" Style="Flat" Class="segment" OnClicked="studio.tab.look" Tooltip="The style lock, and every picture held to it"/>
+                                            <Button Name="studio.tab.balance" Text="Balance" Height="26" Style="Flat" Class="segment" OnClicked="studio.tab.balance" Tooltip="The systems designer's simulations, as curves"/>
+                                        </HBox>
+                                    </Border>
                                     <Label Name="ghosts.stats" Class="muted" TextSize="13" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
                                     <Overlay Width="28" Height="28" Slot.VAlign="Center">
                                         <Button Name="ghosts.close" Text="" Width="28" Height="28" Style="Flat" OnClicked="ghosts.close" Tooltip="Close" AccessibleName="Close the ghost runs"/>
                                         <Image Source="icons/close.png" Width="12" Height="12" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                     </Overlay>
                                 </HBox>
-                                <Border Name="ghosts.frame" Padding="0" BorderWidth="1" CornerRadius="12" Slot.Fill="1" Slot.Padding="2,4,2,4">
-                                    <Overlay>
-                                        <Custom Name="ghosts.view" AccessibleName="The level, with every try drawn over it"/>
-                                        <Label Name="ghosts.message" Class="muted" TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="340" Visibility="Collapsed" Slot.HAlign="Center" Slot.VAlign="Center"/>
-                                    </Overlay>
-                                </Border>
+                                <Overlay Slot.Fill="1">
+                                    <Border Name="ghosts.frame" Padding="0" BorderWidth="1" CornerRadius="12" Slot.Padding="2,4,2,4">
+                                        <Overlay>
+                                            <Custom Name="ghosts.view" AccessibleName="The level, with every try drawn over it"/>
+                                            <Label Name="ghosts.message" Class="muted" TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="340" Visibility="Collapsed" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                        </Overlay>
+                                    </Border>
+                                    <!-- The look: the style lock, then each picture under assets/ with its verdict. -->
+                                    <ScrollBox Name="look.scroll" Visibility="Collapsed"><VBox Name="look.rows" Spacing="14" Slot.HAlign="Fill" Slot.Padding="2,6,8,6"/></ScrollBox>
+                                    <!-- Balance: each simulation, newest first, as curves. -->
+                                    <ScrollBox Name="balance.scroll" Visibility="Collapsed"><VBox Name="balance.rows" Spacing="18" Slot.HAlign="Fill" Slot.Padding="2,6,8,6"/></ScrollBox>
+                                    <Label Name="studio.message" Class="muted" TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="360" Visibility="Collapsed" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                </Overlay>
                                 <HBox Spacing="14" Height="32">
                                     <Label Name="ghosts.legend" Class="muted" TextSize="12" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
                                     <Button Name="ghosts.again" Text="Playtest again" OnClicked="ghosts.again" Tooltip="/playtest: the playtester plays the build and leaves its tries here" Slot.VAlign="Center"/>

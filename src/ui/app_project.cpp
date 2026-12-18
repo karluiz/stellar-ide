@@ -178,7 +178,7 @@ void App::render_project_begin(Rid body) {
         Rwidget_set_tooltip(chip, (std::string(role->does) + " · " + role->craft).c_str());
         label(chip, role->title, nullptr, 13.0f);
     }
-    Rslot_set_padding(label(begin_crew_, "and " + std::to_string(studio_crew().size() - studio_core_crew().size()) + " more on call: levels, systems, story, art, sound, engine", "muted", 13.0f), 2, 5, 0, 0);
+    Rslot_set_padding(label(begin_crew_, "and " + std::to_string(studio_crew().size() - studio_core_crew().size()) + " more on call: levels, systems, story, art, sound, engine, trailer", "muted", 13.0f), 2, 5, 0, 0);
     show_nebula_head();
     if (!made.error.empty()) set_label_danger(label(head, made.error, nullptr, 13.0f, true), true);
     render_ideas(body);

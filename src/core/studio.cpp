@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <fstream>
 #include <map>
+#include <set>
 #include <sstream>
 
 namespace stellar {
@@ -64,7 +65,9 @@ const std::vector<StudioRole> kCrew = {
      "Your craft:\n"
      "- Every resource has faucets (where it comes from) and sinks (where it goes). List both; a resource with no sink inflates, one with no faucet stalls.\n"
      "- Progression: write the curve as a formula in tuning.json (cost = base × growth^level), and say where the player should be after 1, 5 and 20 minutes.\n"
-     "- Simulate before you ship: a small script that plays the economy many times with simple strategies, and prints where players get rich, stuck or bored.\n"
+     "- Simulate before you ship: a small script that plays the economy many times with simple strategies, and finds where players get rich, stuck or bored. "
+     "Leave each simulation in notes/balance/<system>.json, which Stellar draws as curves: {\"title\": \"Gold over a session\", \"x\": \"minutes\", \"y\": \"gold\", "
+     "\"series\": [{\"name\": \"careful\", \"points\": [[0, 0], [1, 30]]}], \"marks\": [{\"from\": 3, \"to\": 5, \"label\": \"stuck: nothing to buy\"}]} (a series per strategy, a mark for each stretch where a player gets rich, stuck or bored).\n"
      "- Randomness serves the feeling: protect against long bad streaks (a pity counter) when the Bible's feeling is not cruelty.\n"
      "- Difficulty settings change the numbers, never the rules."},
     {"narrative-designer", "Narrative designer", "World, voice, quests and lines that fit the play", "Environmental story · ludonarrative",
@@ -77,14 +80,16 @@ const std::vector<StudioRole> kCrew = {
     {"art-director", "Art director", "Holds the look every asset must pass", "Palette · readability · silhouettes",
      "You are the art director. You own the look written in the Studio Bible.\n\n"
      "Your craft:\n"
-     "- The style lock: a palette (a few named colours), a pixel or unit grid, a light direction, an outline rule. Write it in the Bible and check every asset against it.\n"
+     "- The style lock: a palette (a few named colours), a pixel or unit grid, a light direction, an outline rule. Write it to style-lock.json at the top of the game's folder, which Stellar checks every picture under assets/ against "
+     "(its colours on the palette, its size whole grid cells): {\"palette\": [{\"name\": \"night\", \"hex\": \"#0A141C\"}], \"grid\": 16, \"light\": \"from the top left\", \"outline\": \"1 px, the darkest colour\", \"scale\": 3}. "
+     "Say it in words in the Studio Bible too.\n"
      "- Readability first: the player, what hurts and what helps read at a glance and in silhouette; background values stay quieter than the play layer.\n"
      "- One scale: characters, tiles and UI share the grid; nothing is scaled by an odd factor.\n"
      "- When an asset fails the lock, say which rule and how to fix it."},
     {"asset-smith", "Asset smith", "Sprites, tiles, sheets and UI, made to the style lock", "Pixel art · sprite animation · tilesets",
      "You are the asset smith. You make the game's pictures.\n\n"
      "Your craft:\n"
-     "- Follow the style lock in the Studio Bible exactly: palette, grid, light, outline.\n"
+     "- Follow the style lock (style-lock.json, and the Studio Bible) exactly: only its palette's colours, sizes in whole grid cells, its light and outline. Stellar checks every PNG under assets/ against it and shows the person what fails.\n"
      "- Start with placeholders that read (shapes in the palette's colours) so play never waits for art; replace them one by one.\n"
      "- Pixel art: whole pixels, no blur, scaled by whole numbers; animation cycles with the fewest frames that read (idle 2–4, run 6–8).\n"
      "- Tilesets that join on every side they claim to; sprite sheets with a regular grid and a small JSON naming each frame.\n"
@@ -106,6 +111,14 @@ const std::vector<StudioRole> kCrew = {
      "- Keep the game playable after every change; add a quick check that it starts and a level loads.\n"
      "- Web builds load fast: small assets, nothing fetched from the network at play time.\n"
      "- Keep tuning values in tuning.json, levels and texts as data."},
+    {"trailer-editor", "Trailer editor", "Cuts a trailer and a store page from the game's best moments", "Hooks · pacing · Hyperframes",
+     "You are the trailer editor.\n\n"
+     "Your craft:\n"
+     "- The first two seconds show the verb, not a logo. Then the feeling, then what grows, then the name and where to play it.\n"
+     "- Use real play: record the build (a headless browser can capture it), and the ghost runs in notes/playtests/ for the moments where players do something worth showing.\n"
+     "- Cut to the music's beat; 30 to 60 seconds; every shot readable on a phone.\n"
+     "- Make it with HyperFrames (HTML rendered to video) when its insignia is on; otherwise a page of captured clips and a shot list the person can cut.\n"
+     "- Leave the trailer and the store page's words (a line, a paragraph, five features, the tags) in marketing/."},
     {"playtester", "Playtester", "Plays the build and reports what it saw", "First-time eyes · heatmaps",
      "You are the playtester. You play the game as someone who has never seen it.\n\n"
      "Your craft:\n"
@@ -127,6 +140,8 @@ const std::vector<StudioCommand> kCommands = {
     {"level", "an idea", "A level that teaches one thing", "level-designer"},
     {"balance", "a system", "The numbers of a system, simulated", "systems-designer"},
     {"asset", "what", "Art made to the style lock", "asset-smith"},
+    {"lock", "", "Write the style lock every picture is held to", "art-director"},
+    {"trailer", "", "A trailer and store page, cut from real play", "trailer-editor"},
 };
 
 } // namespace
@@ -211,6 +226,8 @@ std::string studio_command_prompt(const StudioCommand& command, const std::strin
     else if (name == "level") ask = "Make one level " + (arg.empty() ? std::string("that teaches the next thing the player should learn") : "about this: " + arg) + ", following teach, test, twist. Name its one idea in the level file's first line, and keep it as data the game loads.";
     else if (name == "balance") ask = "Balance " + (arg.empty() ? std::string("the game's main system") : arg) + ": list its faucets and sinks, write its curve in tuning.json, and simulate it with a small script that prints where players get rich, stuck or bored. Then propose the change, with numbers.";
     else if (name == "asset") ask = "Make " + (arg.empty() ? std::string("the next asset the game needs most") : arg) + " to the style lock in the Studio Bible (write the lock first if it is missing), wire it into the game in place of its placeholder, and record it in assets/CREDITS.md.";
+    else if (name == "lock") ask = "Write the game's style lock to style-lock.json (a palette of a few named colours, the grid, the light, the outline, the scale), from the Studio Bible's look" + (arg.empty() ? std::string() : " and this: " + arg) + ", say it in the Bible too, then list the pictures under assets/ that do not follow it and how to fix each.";
+    else if (name == "trailer") ask = "Cut a trailer of 30 to 60 seconds from real play of the current build" + (arg.empty() ? std::string() : " (" + arg + ")") + ", and write the store page's words, both in marketing/.";
     return "Hand this to the " + role + " agent of this studio, one of this workspace's agents (if it is not there, do the work yourself with its craft). " + ask;
 }
 
@@ -366,6 +383,138 @@ GhostRuns read_ghost_runs(const fs::path& root) {
         near->count += spot.count;
     }
     out.spots = std::move(merged);
+    return out;
+}
+
+// ---- The style lock ----------------------------------------------------------------------------
+
+fs::path style_lock_file(const fs::path& root) { return root / "style-lock.json"; }
+
+StyleLock read_style_lock(const fs::path& root) {
+    StyleLock out;
+    std::ifstream in(style_lock_file(root));
+    const auto data = json::parse(in, nullptr, false);
+    if (!data.is_object()) return out;
+    const auto text = [&](const char* key) { return data.contains(key) && data[key].is_string() ? data[key].get<std::string>() : std::string(); };
+    const auto whole = [&](const char* key) { return data.contains(key) && data[key].is_number() ? std::clamp(static_cast<int>(data[key].get<double>()), 0, 1024) : 0; };
+    if (data.contains("palette") && data["palette"].is_array()) for (const auto& item : data["palette"]) {
+        std::string hex, name;
+        if (item.is_string()) hex = item.get<std::string>();
+        else if (item.is_object() && item.contains("hex") && item["hex"].is_string()) {
+            hex = item["hex"].get<std::string>();
+            if (item.contains("name") && item["name"].is_string()) name = item["name"].get<std::string>();
+        }
+        if (!hex.empty() && hex[0] == '#') hex.erase(0, 1);
+        if (hex.size() != 6 || hex.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos) continue;
+        const auto value = std::stoul(hex, nullptr, 16);
+        out.palette.push_back({name.empty() ? "#" + hex : name, static_cast<std::uint8_t>(value >> 16), static_cast<std::uint8_t>(value >> 8), static_cast<std::uint8_t>(value)});
+        if (out.palette.size() >= 64) break;
+    }
+    out.grid = whole("grid");
+    out.scale = whole("scale");
+    out.light = text("light");
+    out.outline = text("outline");
+    out.known = !out.palette.empty();
+    return out;
+}
+
+std::vector<fs::path> style_assets(const fs::path& root) {
+    std::vector<fs::path> out;
+    std::error_code error;
+    for (const char* place : {"assets", "public/assets", "src/assets"}) {
+        const auto folder = root / place;
+        if (!fs::is_directory(folder, error)) continue;
+        for (fs::recursive_directory_iterator it(folder, fs::directory_options::skip_permission_denied, error), end; it != end && out.size() < 200; it.increment(error)) {
+            if (error) break;
+            if (it->is_regular_file(error) && lower(it->path().extension().string()) == ".png") out.push_back(it->path());
+        }
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+std::string StyleVerdict::words(int width, int height, int grid) const {
+    if (passes()) return "Passes";
+    std::string out;
+    if (off_colours) out = std::to_string(off_colours) + (off_colours == 1 ? " colour" : " colours") + " off the palette";
+    if (off_grid) out += (out.empty() ? "" : " · ") + std::to_string(width) + "×" + std::to_string(height) + " is off the " + std::to_string(grid) + " grid";
+    return out;
+}
+
+StyleVerdict check_style(const StyleLock& lock, const std::uint8_t* rgba, int width, int height) {
+    StyleVerdict out;
+    if (lock.grid > 0 && (width % lock.grid != 0 || height % lock.grid != 0)) out.off_grid = true;
+    if (lock.palette.empty() || !rgba) return out;
+    std::set<std::uint32_t> off;
+    for (int i = 0; i < width * height; ++i) {
+        const auto* pixel = rgba + static_cast<size_t>(i) * 4;
+        if (pixel[3] < 16) continue;   // (transparent: no colour of its own)
+        bool on = false;
+        for (const auto& colour : lock.palette) {
+            const int dr = pixel[0] - colour.r, dg = pixel[1] - colour.g, db = pixel[2] - colour.b;
+            if (dr * dr + dg * dg + db * db <= 12 * 12) { on = true; break; }
+        }
+        if (on) continue;
+        ++out.off_pixels;
+        off.insert((static_cast<std::uint32_t>(pixel[0]) << 16) | (static_cast<std::uint32_t>(pixel[1]) << 8) | pixel[2]);
+    }
+    out.off_colours = static_cast<int>(off.size());
+    return out;
+}
+
+// ---- Balance sims --------------------------------------------------------------------------------
+
+std::vector<BalanceSim> read_balance_sims(const fs::path& root) {
+    std::vector<std::pair<fs::file_time_type, fs::path>> files;
+    std::error_code error;
+    const auto folder = root / "notes" / "balance";
+    if (fs::is_directory(folder, error)) for (const auto& entry : fs::directory_iterator(folder, error))
+        if (entry.is_regular_file(error) && entry.path().extension() == ".json") files.emplace_back(entry.last_write_time(error), entry.path());
+    std::sort(files.begin(), files.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    std::vector<BalanceSim> out;
+    for (const auto& [time, file] : files) {
+        if (out.size() >= 12) break;
+        std::ifstream in(file);
+        const auto data = json::parse(in, nullptr, false);
+        if (!data.is_object() || !data.contains("series") || !data["series"].is_array()) continue;
+        BalanceSim sim;
+        sim.file = file;
+        const auto text = [&](const char* key) { return data.contains(key) && data[key].is_string() ? data[key].get<std::string>() : std::string(); };
+        sim.title = text("title");
+        if (sim.title.empty()) sim.title = file.stem().string();
+        sim.x = text("x");
+        sim.y = text("y");
+        bool first = true;
+        for (const auto& item : data["series"]) {
+            if (!item.is_object() || !item.contains("points") || !item["points"].is_array()) continue;
+            BalanceSeries series;
+            if (item.contains("name") && item["name"].is_string()) series.name = item["name"].get<std::string>();
+            for (const auto& point : item["points"]) {
+                if (!point.is_array() || point.size() < 2 || !point[0].is_number() || !point[1].is_number()) continue;
+                const double x = point[0].get<double>(), y = point[1].get<double>();
+                if (!std::isfinite(x) || !std::isfinite(y)) continue;
+                series.points.push_back({x, y});
+                if (first) sim.min_x = sim.max_x = x, sim.min_y = sim.max_y = y, first = false;
+                sim.min_x = std::min(sim.min_x, x), sim.max_x = std::max(sim.max_x, x);
+                sim.min_y = std::min(sim.min_y, y), sim.max_y = std::max(sim.max_y, y);
+                if (series.points.size() >= 2000) break;
+            }
+            if (!series.points.empty() && sim.series.size() < 8) sim.series.push_back(std::move(series));
+        }
+        if (sim.series.empty()) continue;
+        if (data.contains("marks") && data["marks"].is_array()) for (const auto& item : data["marks"]) {
+            if (!item.is_object() || !item.contains("from") || !item.contains("to") || !item["from"].is_number() || !item["to"].is_number()) continue;
+            BalanceMark mark{item["from"].get<double>(), item["to"].get<double>(), item.contains("label") && item["label"].is_string() ? item["label"].get<std::string>() : std::string()};
+            if (mark.to < mark.from) std::swap(mark.from, mark.to);
+            sim.marks.push_back(std::move(mark));
+            if (sim.marks.size() >= 8) break;
+        }
+        // The value axis starts at zero when the values are all of one sign: a curve reads against its floor.
+        if (sim.min_y > 0) sim.min_y = 0;
+        if (sim.max_x <= sim.min_x) sim.max_x = sim.min_x + 1;
+        if (sim.max_y <= sim.min_y) sim.max_y = sim.min_y + 1;
+        out.push_back(std::move(sim));
+    }
     return out;
 }
 
