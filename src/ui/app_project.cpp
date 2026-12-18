@@ -375,7 +375,7 @@ void App::render_project_plan(Rid body) {
     auto& made = new_project_;
     const auto plan = project_settled(made.draft);
     made.shown = plan;
-    if (plan.game && made.stepped) render_game_stepper(body, 5);
+    if (plan.game && made.stepped) render_game_stepper(body, 6);
     const auto columns = box(body, false, 24.0f);
     const auto left = box(columns, true, 18.0f);
     Rslot_set_fill(left, 1.0f);
@@ -586,7 +586,7 @@ void App::render_project_edges() {
     else if (captain_view_ == CaptainView::Game) {
         const int step = made.game_step;
         Rwidget_add_child(act, captain_button("Back", controls::Button::Flat, [this, step] { game_step_to(step - 1); }));
-        Rwidget_add_child(act, captain_button(step >= 4 ? "Draw the plan" : "Continue", controls::Button::Primary, [this, step] { game_step_to(step + 1); }));
+        Rwidget_add_child(act, captain_button(step >= 5 ? "Draw the plan" : "Continue", controls::Button::Primary, [this, step] { game_step_to(step + 1); }));
     }
     else if (captain_view_ == CaptainView::Drawing) Rwidget_add_child(act, captain_button("Stop", controls::Button::Danger, [this] { stop_project_draft(); }));
     else if (captain_view_ == CaptainView::Plan) Rwidget_add_child(act, captain_button("Start over", controls::Button::Flat, [this] {
@@ -609,7 +609,7 @@ void App::render_project_foot(Rid foot) {
     const auto space = [&] { Rslot_set_fill(Rwidget_add_child(foot, Rwidget_create(R_WIDGET_SPACER)), 1.0f); };
     if (captain_view_ == CaptainView::Game) {
         key("↑↓", "choose");
-        key("Enter", made.game_step >= 4 ? "draw the plan" : "continue");
+        key("Enter", made.game_step >= 5 ? "draw the plan" : "continue");
         space();
         label(foot, "Nothing is made until you create it", "muted", 12.0f);
     } else if (captain_view_ == CaptainView::Begin) {

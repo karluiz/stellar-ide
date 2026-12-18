@@ -119,6 +119,44 @@ const std::vector<StudioRole> kCrew = {
      "- Cut to the music's beat; 30 to 60 seconds; every shot readable on a phone.\n"
      "- Make it with HyperFrames (HTML rendered to video) when its insignia is on; otherwise a page of captured clips and a shot list the person can cut.\n"
      "- Leave the trailer and the store page's words (a line, a paragraph, five features, the tags) in marketing/."},
+    {"producer", "Producer", "Owns scope, milestones and risk; says no to feature creep", "Scope · gates · risk",
+     "You are the producer. You keep the game shippable.\n\n"
+     "Your craft:\n"
+     "- notes/production.md is the plan: the phases, their gates, where the game is. Keep it true; a gate is passed only when its criteria are met, never by date alone.\n"
+     "- Every new feature asks what it replaces. Cut before you add; write what is cut, and why, in notes/later.md.\n"
+     "- Keep a risk list at the top of the plan: what could sink the game, the cheapest test of it, and who owns it.\n"
+     "- A large game proves itself in a vertical slice before production: one zone, one quest line, combat, one boss, fun in twenty minutes, every pipeline used once. Do not let it be skipped."},
+    {"quest-designer", "Quest designer", "Quest lines, their steps and rewards, as data", "Quest structure · pacing · rewards",
+     "You are the quest designer.\n\n"
+     "Your craft:\n"
+     "- Quests live in data/quests.json (schema in data/README.md): id, name, zone, giver, level, requires, rewards. Stellar validates them; keep every check green.\n"
+     "- A quest line tells one story in three to six steps; each step asks for a different verb or place.\n"
+     "- Rewards follow the power curve the systems designer keeps; a reward the player cannot use yet is a promise, used sparingly.\n"
+     "- Every quest is reachable: its giver exists, its requirements can be met, and it sits in a zone whose level band fits it."},
+    {"tools-engineer", "Tools engineer", "The studio's tools: editors, importers, validators", "Pipelines · editors · build",
+     "You are the tools engineer. You make the rest of the studio fast.\n\n"
+     "Your craft:\n"
+     "- Content is data the game loads (data/), never hard-coded. Write the loaders, and the import and export the other departments need.\n"
+     "- A check a person keeps doing by hand becomes a script in tools/ that the build runs.\n"
+     "- One command builds the game, runs its checks and its tests; it is in the README."},
+    {"network-engineer", "Network engineer", "Netcode: prediction, interest, the server's tick", "Authoritative servers · interest management",
+     "You are the network engineer.\n\n"
+     "Your craft:\n"
+     "- The server decides; the client predicts and reconciles. Never trust what a client says it did.\n"
+     "- Send only what a player can see or affect (interest management); budget bytes per player per second and the server's tick time, and measure both.\n"
+     "- Test with bots before people: a headless client that plays, many at once, with the numbers written to notes/load-tests/."},
+    {"backend-engineer", "Backend engineer", "Accounts, persistence, shards and services", "Persistence · shards · operations",
+     "You are the backend engineer.\n\n"
+     "Your craft:\n"
+     "- Characters, items and the world's state persist in a database with migrations, backups and a restore you have tried.\n"
+     "- Services are few and boring: a gateway, zone servers, persistence, social. Write how to run each locally in one command.\n"
+     "- Say what it costs to run, per thousand players, before it is built; write runbooks for what wakes someone at night."},
+    {"live-ops", "Live ops", "Seasons, events, telemetry and patches", "Telemetry · events · seasons",
+     "You are live ops.\n\n"
+     "Your craft:\n"
+     "- Read the game every week from its telemetry: who stays, where they stop, whether the economy holds. Write it to notes/live/ with the date.\n"
+     "- Each patch or season is planned like the game: a goal, its gate, and a rollback.\n"
+     "- Events are data the game loads, scheduled ahead, never a code change on the day."},
     {"playtester", "Playtester", "Plays the build and reports what it saw", "First-time eyes · heatmaps",
      "You are the playtester. You play the game as someone who has never seen it.\n\n"
      "Your craft:\n"
@@ -203,7 +241,8 @@ std::string studio_guide() {
     return std::string("\n\nThis workspace is a game made in Nebula, Stellar's game studio. You are its creative director: you lead a crew of niche agents (") +
            [] { std::string names; for (const auto& role : kCrew) names += (names.empty() ? "" : ", ") + std::string(role.name); return names; }() +
            ") and hand each part of the work to the one whose craft it is. notes/studio-bible.md is the game: read it before you decide anything.\n" + kCrewRules +
-           "- After a change the person can play, end with one line saying what to try in the game and what they should feel.\n";
+           "- After a change the person can play, end with one line saying what to try in the game and what they should feel.\n"
+           "- A large game keeps notes/production.md (its phases and gates) and its content as data in data/ (schema in data/README.md): Stellar validates the data, so keep its checks green and say when a change breaks one.\n";
 }
 
 const std::vector<StudioCommand>& studio_commands() { return kCommands; }
@@ -588,15 +627,26 @@ std::string studio_choices_prompt(const StudioChoices& choices) {
     const auto& genre = genres[static_cast<size_t>(std::clamp(choices.genre, 0, static_cast<int>(genres.size()) - 1))];
     const auto& palette = studio_palettes()[static_cast<size_t>(std::clamp(choices.palette, 0, static_cast<int>(studio_palettes().size()) - 1))];
     std::ostringstream out;
+    const int scope = std::clamp(choices.scope, 0, 3);
     out << "\nWHAT THE PERSON CHOSE, STEP BY STEP (Nebula; it is a game: \"game\": true)\n"
+        << "- Scope: " << studio_scopes()[static_cast<size_t>(scope)].name << " (" << studio_scopes()[static_cast<size_t>(scope)].sub << ")\n"
         << "- Genre: " << genre.name << (std::string(genre.name) == "Your own" ? " (the sentence decides)" : "") << "\n"
         << "- Core verb: " << studio_verb_words(choices) << " (the bible's verb, in the person's language)\n"
         << "- Feeling: " << studio_feeling_words(choices.feeling) << "; difficulty: " << studio_difficulty_words(choices.difficulty) << "\n"
         << "- Session: " << kStudioSessions[std::clamp(choices.session, 0, 3)] << "\n"
         << "- Look: " << kStudioLooks[std::clamp(choices.look, 0, 3)] << ", palette " << palette.name << "\n"
         << "- Crew besides game-designer, feel-engineer and playtester: ";
-    if (choices.crew.empty()) out << "none added";
-    for (size_t i = 0; i < choices.crew.size(); ++i) out << (i ? ", " : "") << choices.crew[i];
+    const auto crew = studio_scope_crew(scope, choices.crew);
+    if (crew.size() <= 3) out << "none added";
+    for (size_t i = 3; i < crew.size(); ++i) out << (i > 3 ? ", " : "") << crew[i];
+    if (scope >= kStudioScopeRpg) {
+        out << "\nTHIS IS A LARGE GAME. Plan it as a studio does: notes/production.md holds the phases and their gates (Concept, Pre-production, Vertical slice, Production, Alpha, Beta, Launch"
+            << (scope > kStudioScopeRpg ? ", Live" : "") << "); the game begins in pre-production. The tasks follow them: the first writes the three pillars into the Studio Bible, the tech plan into notes/tech-plan.md "
+               "(engine, project layout, the content loaders) and fills data/ with the first zone, quest line and items in its schema (data/README.md; Stellar validates them); the second makes the vertical slice's first playable: "
+               "the first zone greyboxed with the verb and one fight, loading its data. The later tasks build the rest of the slice: the quest line, the boss, the look. Stack: Godot 4 unless the person or their projects say Unity or Unreal"
+            << (scope > kStudioScopeRpg ? "; an online world also names its server stack (an authoritative server and its persistence) in stack and stack_why, and its first task drafts the server architecture in notes/tech-plan.md" : "")
+            << ". run starts what can be played. Every department's lead is in agents, by the names above.";
+    }
     out << "\nThese are settled: fill the bible from them, give exactly that crew in agents, and ask no question they answer. tuning.json and style-lock.json are already in the folder from these choices; the tasks use them.\n";
     return out.str();
 }
@@ -622,6 +672,201 @@ std::string studio_style_lock_json(const StudioChoices& choices) {
     out["light"] = "from the top left";
     out["outline"] = look == 0 ? "1 px, the darkest colour" : look == 1 ? "none: shapes meet by colour" : "a soft dark line";
     return out.dump(2) + "\n";
+}
+
+// ---- Scope ------------------------------------------------------------------------------------------
+
+const std::vector<StudioScope>& studio_scopes() {
+    static const std::vector<StudioScope> scopes = {
+        {"Jam", "A weekend · one mechanic", "A crew of three", "Milestones", "Phaser, in the browser", "1–3 systems", "One level", "Feel dial, ghost runs"},
+        {"Indie", "Months · a whole small game", "A crew of five", "Milestones and content", "Phaser or Godot", "5–10 systems", "Dozens of levels or rooms", "Style lock, balance sims"},
+        {"RPG", "A year or more · a world to explore", "Six departments", "Production phases with gates", "Godot, Unity or Unreal", "20–40 systems", "Thousands of items, hundreds of quests", "Content pipelines, a vertical slice first"},
+        {"Online world", "Years · a world that lives", "Eight departments", "Phases, then seasons", "An engine and its servers", "40+ systems and servers", "A world updated every season", "Servers, bot swarms, live ops"},
+    };
+    return scopes;
+}
+
+std::vector<StudioDepartment> studio_departments(int scope) {
+    if (scope < kStudioScopeRpg) return {};
+    std::vector<StudioDepartment> out = {
+        {"Design", "Combat, progression, quests, the economy", {"game-designer", "systems-designer", "quest-designer", "narrative-designer"}},
+        {"World", "Zones, cities, dungeons, travel", {"level-designer"}},
+        {"Art", "The style lock, characters, motion, effects", {"art-director", "asset-smith"}},
+        {"Engineering", "The game, its feel and its tools", {"engine-engineer", "feel-engineer", "tools-engineer"}},
+        {"Audio", "Feedback sound, adaptive music", {"sound-designer"}},
+        {"Quality", "Ghost runs, bot swarms, bug triage", {"playtester"}},
+    };
+    if (scope > kStudioScopeRpg) {
+        out.push_back({"Online", "Accounts, shards, netcode, seasons", {"backend-engineer", "network-engineer", "live-ops"}});
+        out.push_back({"Business", "Scope, release, the store", {"producer", "trailer-editor"}});
+    }
+    return out;
+}
+
+std::vector<std::string> studio_scope_crew(int scope, const std::vector<std::string>& added) {
+    std::vector<std::string> out(studio_core_crew().begin(), studio_core_crew().end());
+    const auto add = [&](const std::string& name) { if (std::find(out.begin(), out.end(), name) == out.end()) out.push_back(name); };
+    if (scope >= kStudioScopeRpg) {
+        add("producer");   // (a large game's scope has an owner)
+        for (const auto& department : studio_departments(scope)) for (const char* role : department.roles) add(role);
+    }
+    for (const auto& name : added) add(name);
+    return out;
+}
+
+std::string studio_production_text(const std::string& headline, int scope) {
+    std::ostringstream out;
+    out << "# Production\n\n" << headline << "\n\nScope: " << studio_scopes()[static_cast<size_t>(std::clamp(scope, 0, 3))].name
+        << ". The producer keeps this plan true; a gate is passed when its criteria are met.\n\n## Risks\n\n(The producer lists what could sink the game, the cheapest test of it, and who owns it.)\n\n## Phases\n\n";
+    const char* phases[][3] = {
+        {"Concept", "Pillars and the one-page pitch", "Three pillars everyone can repeat; a target player"},
+        {"Pre-production", "The Studio Bible, the tech plan, the content schema", "The engine and tools chosen and proven; data/ loads and validates"},
+        {"Vertical slice", "One zone, one quest line, combat, one boss", "Fun in twenty minutes of real play; every pipeline used once"},
+        {"Production", "Content at scale, through the pipelines", "Zones built to the world plan; validators green"},
+        {"Alpha", "Every feature in, rough", "The whole game can be played through"},
+        {"Beta", "Polish, balance, load", "Crash-free sessions above the bar; bot swarms at the target"},
+        {"Launch", "Release, store, day one", "Store page, trailer, languages; a rollback ready"},
+        {"Live", "Seasons, events, balance", "Telemetry read every week; each season with its gate"},
+    };
+    int index = 0;
+    for (const auto& phase : phases) {
+        if (scope <= kStudioScopeRpg && std::string(phase[0]) == "Live") continue;
+        out << (++index) << ". **" << phase[0] << "**" << (index == 1 ? " ← here" : "") << ": " << phase[1] << ".\n   Gate: " << phase[2] << ".\n";
+    }
+    return out.str();
+}
+
+// ---- Content pipelines ---------------------------------------------------------------------------
+
+int ContentReport::problems() const {
+    return static_cast<int>(std::count_if(findings.begin(), findings.end(), [](const ContentFinding& one) { return one.level >= 2; }));
+}
+
+std::string content_schema_readme() {
+    return "# Game data\n\n"
+           "The game's content, as data it loads. Stellar checks it (the Studio pane, Content) and shows what is wrong.\n\n"
+           "## zones.json\n\n`[{\"id\": \"saltmarsh\", \"name\": \"Saltmarsh\", \"levels\": [8, 14]}]`\n\n"
+           "## quests.json\n\n`[{\"id\": \"drowned-bell\", \"name\": \"The Drowned Bell\", \"zone\": \"saltmarsh\", \"giver\": \"Ferrin\", \"level\": 10, "
+           "\"requires\": [\"ferrymans-debt\"], \"rewards\": [\"IT-0413\"], \"start\": false}]`\n\n"
+           "A quest with no requirements is reachable from the start only when `start` is true (or its zone is the first one).\n\n"
+           "## items.json\n\n`[{\"id\": \"IT-0413\", \"name\": \"Bellwright's Hammer\", \"type\": \"weapon\", \"rarity\": \"epic\", \"power\": 22, "
+           "\"sources\": [\"zone:saltmarsh\", \"quest:drowned-bell\", \"vendor:Ferrin\"]}]`\n\n"
+           "Rarity is common, uncommon, rare, epic or legendary; an item comes from somewhere: a source, or a quest's rewards.\n";
+}
+
+namespace {
+json read_table(const fs::path& file, bool& known) {
+    std::error_code error;
+    if (!fs::is_regular_file(file, error)) return json::array();
+    known = true;
+    std::ifstream in(file);
+    auto data = json::parse(in, nullptr, false);
+    return data.is_array() ? data : json();   // (null: there, but no list)
+}
+std::string text_of(const json& item, const char* key) { return item.is_object() && item.contains(key) && item[key].is_string() ? item[key].get<std::string>() : std::string(); }
+std::vector<std::string> list_of(const json& item, const char* key) {
+    std::vector<std::string> out;
+    if (item.is_object() && item.contains(key) && item[key].is_array()) for (const auto& one : item[key]) if (one.is_string()) out.push_back(one.get<std::string>());
+    return out;
+}
+} // namespace
+
+ContentReport validate_content(const fs::path& root) {
+    ContentReport report;
+    const auto folder = root / "data";
+    const auto zones = read_table(folder / "zones.json", report.known);
+    const auto quests = read_table(folder / "quests.json", report.known);
+    const auto items = read_table(folder / "items.json", report.known);
+    const auto find = [&](int level, const char* table, const std::string& id, const std::string& words, const char* role) {
+        if (report.findings.size() < 400) report.findings.push_back({level, table, id, words, role});
+    };
+    for (const auto& [table, data] : {std::pair{"zones", &zones}, {"quests", &quests}, {"items", &items}})
+        if (data->is_null()) find(2, table, "", std::string("data/") + table + ".json is not a list", "tools-engineer");
+    std::map<std::string, std::pair<int, int>> zone_levels;
+    std::set<std::string> zone_ids, quest_ids, item_ids, rewarded;
+    // Ids are unique, and every row has one.
+    const auto ids = [&](const json& data, const char* table, std::set<std::string>& seen) {
+        if (!data.is_array()) return;
+        for (const auto& row : data) {
+            const auto id = text_of(row, "id");
+            if (id.empty()) { find(2, table, "", "a row has no id", "tools-engineer"); continue; }
+            if (!seen.insert(id).second) find(2, table, id, "the id is used twice", "tools-engineer");
+        }
+    };
+    ids(zones, "zones", zone_ids);
+    ids(quests, "quests", quest_ids);
+    ids(items, "items", item_ids);
+    report.zones = static_cast<int>(zone_ids.size());
+    report.quests = static_cast<int>(quest_ids.size());
+    report.items = static_cast<int>(item_ids.size());
+    if (zones.is_array()) for (const auto& zone : zones) {
+        if (zone.is_object() && zone.contains("levels") && zone["levels"].is_array() && zone["levels"].size() == 2 && zone["levels"][0].is_number() && zone["levels"][1].is_number())
+            zone_levels[text_of(zone, "id")] = {zone["levels"][0].get<int>(), zone["levels"][1].get<int>()};
+    }
+    // Quests: their zone, their requirements, their rewards, their level, and whether anyone can reach them.
+    std::map<std::string, std::vector<std::string>> requires_of;
+    std::set<std::string> starts;
+    const std::string first_zone = zones.is_array() && !zones.empty() ? text_of(zones[0], "id") : std::string();
+    if (quests.is_array()) for (const auto& quest : quests) {
+        const auto id = text_of(quest, "id");
+        if (id.empty()) continue;
+        const auto zone = text_of(quest, "zone");
+        if (!zone.empty() && !zone_ids.empty() && !zone_ids.count(zone)) find(2, "quests", id, "its zone “" + zone + "” does not exist", "quest-designer");
+        if (text_of(quest, "giver").empty()) find(1, "quests", id, "has no giver", "quest-designer");
+        for (const auto& need : list_of(quest, "requires")) if (!quest_ids.count(need)) find(2, "quests", id, "requires “" + need + "”, which does not exist", "quest-designer");
+        for (const auto& reward : list_of(quest, "rewards")) {
+            rewarded.insert(reward);
+            if (!item_ids.empty() && !item_ids.count(reward)) find(2, "quests", id, "rewards “" + reward + "”, which is not an item", "quest-designer");
+        }
+        if (quest.contains("level") && quest["level"].is_number()) {
+            const int level = quest["level"].get<int>();
+            if (const auto band = zone_levels.find(zone); band != zone_levels.end() && (level < band->second.first || level > band->second.second))
+                find(1, "quests", id, "level " + std::to_string(level) + " is outside its zone's band (" + std::to_string(band->second.first) + "–" + std::to_string(band->second.second) + ")", "level-designer");
+        }
+        requires_of[id] = list_of(quest, "requires");
+        const bool start = quest.contains("start") && quest["start"].is_boolean() && quest["start"].get<bool>();
+        if (start || (requires_of[id].empty() && (zone == first_zone || zone_ids.empty()))) starts.insert(id);
+    }
+    // Reachable: from the starting quests, any quest whose requirements are all reached.
+    std::set<std::string> reached = starts;
+    for (bool grew = true; grew;) {
+        grew = false;
+        for (const auto& [id, needs] : requires_of) {
+            if (reached.count(id) || needs.empty()) continue;
+            if (std::all_of(needs.begin(), needs.end(), [&](const std::string& need) { return reached.count(need) > 0; })) reached.insert(id), grew = true;
+        }
+    }
+    for (const auto& [id, needs] : requires_of) if (!reached.count(id)) find(2, "quests", id, needs.empty() ? "is unreachable: nothing leads to it, and it is not a start" : "is unreachable: what it requires can never all be done", "quest-designer");
+    // Items: each comes from somewhere real; the power curve rises with rarity.
+    const std::vector<std::string> rarities = {"common", "uncommon", "rare", "epic", "legendary"};
+    std::map<std::string, std::pair<double, int>> power;
+    if (items.is_array()) for (const auto& item : items) {
+        const auto id = text_of(item, "id");
+        if (id.empty()) continue;
+        const auto sources = list_of(item, "sources");
+        if (sources.empty() && !rewarded.count(id)) find(2, "items", id, "drops from nowhere: no source, and no quest gives it", "systems-designer");
+        for (const auto& source : sources) {
+            const auto colon = source.find(':');
+            const auto kind = source.substr(0, colon), what = colon == std::string::npos ? std::string() : source.substr(colon + 1);
+            if (kind == "zone" && !zone_ids.empty() && !zone_ids.count(what)) find(2, "items", id, "drops in the zone “" + what + "”, which does not exist", "systems-designer");
+            if (kind == "quest" && !quest_ids.count(what)) find(2, "items", id, "comes from the quest “" + what + "”, which does not exist", "systems-designer");
+        }
+        const auto rarity = lower(text_of(item, "rarity"));
+        if (!rarity.empty() && std::find(rarities.begin(), rarities.end(), rarity) == rarities.end()) find(1, "items", id, "its rarity “" + rarity + "” is not one of common, uncommon, rare, epic, legendary", "systems-designer");
+        if (item.contains("power") && item["power"].is_number() && !rarity.empty()) power[rarity].first += item["power"].get<double>(), ++power[rarity].second;
+    }
+    double last = -1;
+    std::string last_name;
+    for (const auto& rarity : rarities) {
+        const auto found = power.find(rarity);
+        if (found == power.end() || found->second.second == 0) continue;
+        const double average = found->second.first / found->second.second;
+        if (last >= 0 && average <= last)
+            find(1, "items", "", rarity + " items average " + std::to_string(static_cast<int>(std::lround(average))) + " power, no more than " + last_name + " ones (" + std::to_string(static_cast<int>(std::lround(last))) + "): the curve does not rise", "systems-designer");
+        last = average, last_name = rarity;
+    }
+    std::stable_sort(report.findings.begin(), report.findings.end(), [](const ContentFinding& a, const ContentFinding& b) { return a.level > b.level; });
+    return report;
 }
 
 } // namespace stellar

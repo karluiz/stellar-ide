@@ -164,6 +164,7 @@ extern const char* const kStudioSessions[4];   // "1 min", "5 min", "15 min", "A
 extern const char* const kStudioLooks[4];      // "Pixel", "Vector", "Hand-drawn", "Low-poly"
 
 struct StudioChoices {
+    int scope = 1;                         // studio_scopes(): 0 jam, 1 indie, 2 RPG, 3 an online world
     int genre = 0, verb = 0;
     std::string own_verb;                  // a verb in the person's words, over the chosen one
     std::vector<std::string> crew;         // added to the three who always come, at most two
@@ -181,5 +182,46 @@ std::string studio_choices_prompt(const StudioChoices& choices);
 // The files a new game begins with: tuning.json from the feel, style-lock.json from the look and palette.
 std::string studio_tuning_json(const StudioChoices& choices);
 std::string studio_style_lock_json(const StudioChoices& choices);
+
+// ---- Scope: from a jam to an online world ----------------------------------------------------
+// Past a small game the studio changes shape: departments with a lead each instead of a crew,
+// production phases with gates instead of milestones, and content made as data the game loads.
+struct StudioScope {
+    const char* name;      // "Jam", "Indie", "RPG", "Online world"
+    const char* sub;       // "A weekend · one mechanic"
+    const char* team, *plan, *engine, *systems, *content, *adds;
+};
+const std::vector<StudioScope>& studio_scopes();
+constexpr int kStudioScopeRpg = 2;      // from here on: departments, phases, content pipelines
+struct StudioDepartment {
+    const char* name;
+    const char* does;
+    std::vector<const char*> roles;     // the first leads it
+};
+// The departments of a large game (RPG: six; an online world: eight); none for a small one.
+std::vector<StudioDepartment> studio_departments(int scope);
+// Every crew member a game of that scope begins with.
+std::vector<std::string> studio_scope_crew(int scope, const std::vector<std::string>& added);
+// notes/production.md: the phases, their gates, and where the game is.
+std::string studio_production_text(const std::string& headline, int scope);
+
+// ---- Content pipelines ---------------------------------------------------------------------------
+// A large game's content is data the game loads, in data/: zones.json, quests.json, items.json
+// (the schema is in data/README.md). Stellar checks it the way a person would not have time to.
+struct ContentFinding {
+    int level = 1;              // 2 a problem, 1 a warning
+    std::string table, id;      // "items", "IT-0416"
+    std::string words;          // "drops from nowhere: no source and no quest gives it"
+    std::string role;           // who fixes it: "quest-designer", "systems-designer"
+};
+struct ContentReport {
+    bool known = false;         // data/ holds at least one of the tables
+    int zones = 0, quests = 0, items = 0;
+    std::vector<ContentFinding> findings;   // problems first
+    int problems() const;
+};
+ContentReport validate_content(const std::filesystem::path& root);
+// data/README.md and the three empty tables a large game begins with.
+std::string content_schema_readme();
 
 } // namespace stellar

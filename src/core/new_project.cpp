@@ -441,8 +441,10 @@ void project_make(const fs::path& root, const std::string& idea, const ProjectPl
         workspace.initialize();
         // A game's crew: the studio's own roles, with the ones every game begins with.
         auto agents = plan.agents;
-        if (plan.game) for (const auto& name : studio_core_crew())
-            if (std::none_of(agents.begin(), agents.end(), [&](const auto& one) { return one.name == name; })) agents.push_back({name, studio_role(name)->does, ""});
+        // (a large game's whole studio: every department's crew, from the scope that was chosen)
+        const auto crew = plan.chosen ? studio_scope_crew(plan.chosen->scope, plan.chosen->crew) : studio_core_crew();
+        if (plan.game) for (const auto& name : crew)
+            if (const auto* role = studio_role(name); role && std::none_of(agents.begin(), agents.end(), [&](const auto& one) { return one.name == name; })) agents.push_back({name, role->does, ""});
         for (const auto& agent : agents) {
             std::string text;
             if (plan.game) if (const auto* role = studio_role(agent.name); role && agent.from.empty()) text = studio_agent_text(*role, plan.name, plan.stack);
@@ -477,6 +479,13 @@ void project_make(const fs::path& root, const std::string& idea, const ProjectPl
             if (plan.chosen) {
                 write_file(root / "tuning.json", studio_tuning_json(*plan.chosen));
                 write_file(root / "style-lock.json", studio_style_lock_json(*plan.chosen));
+                // A large game: its production plan and the schema of its content, before anything else.
+                if (plan.chosen->scope >= kStudioScopeRpg) {
+                    write_file(root / "notes" / "production.md", studio_production_text(plan.headline, plan.chosen->scope));
+                    fs::create_directories(root / "data");
+                    write_file(root / "data" / "README.md", content_schema_readme());
+                    for (const char* table : {"zones.json", "quests.json", "items.json"}) write_file(root / "data" / table, "[]\n");
+                }
             }
             if (!plan.bible.verb.empty()) keep("decision", "The player's verb: " + plan.bible.verb, "The core loop is built around it (Studio Bible)");
             if (!plan.bible.feeling.empty()) keep("decision", "The game should feel " + plan.bible.feeling, "Every mechanic and effect serves this feeling (MDA)");

@@ -264,7 +264,7 @@ void App::game_step_to(int step) {
     auto& made = new_project_;
     made.idea = Rtext_input_get_text(id("captain.ask"));
     if (step < 1) return project_go(CaptainView::Begin);
-    if (step > 4) return draw_project({});
+    if (step > 5) return draw_project({});
     made.game_step = step;
     captain_selected_ = -1;
     Rscroll_box_set_offset(id("captain.scroll"), 0.0f, 0.0f);
@@ -276,9 +276,9 @@ Rid App::render_game_stepper(Rid parent, int step) {
     const auto row = box(parent, false, 10.0f);
     Rslot_set_halign(row, R_HALIGN_CENTER);
     Rslot_set_padding(row, 0, 0, 0, 6);
-    Rwidget_set_accessible_name(row, ("Step " + std::to_string(step + 1) + " of 6").c_str());
-    const char* names[] = {"Idea", "Genre", "Core verb", "Crew", "Feel", "Plan"};
-    for (int i = 0; i < 6; ++i) {
+    Rwidget_set_accessible_name(row, ("Step " + std::to_string(step + 1) + " of 7").c_str());
+    const char* names[] = {"Idea", "Scope", "Genre", "Core verb", "Crew", "Feel", "Plan"};
+    for (int i = 0; i < 7; ++i) {
         const bool done = i < step, here = i == step;
         const auto dot = Rwidget_add_child(row, Rwidget_create(R_WIDGET_BORDER));
         Rwidget_set_size(dot, 22.0f, 22.0f);
@@ -292,7 +292,7 @@ Rid App::render_game_stepper(Rid parent, int step) {
         Rwidget_set_color_role(number, R_COLOR_TEXT, here ? R_COLOR_WINDOW : done ? R_COLOR_ACCENT : R_COLOR_TEXT_DISABLED, 1.0f);
         const auto name = label(row, names[i], here ? nullptr : "muted", 13.0f);
         Rwidget_set_accessible_hidden(name, R_TRUE);
-        if (i < 5) {
+        if (i < 6) {
             const auto line = Rwidget_add_child(row, Rwidget_create(R_WIDGET_BORDER));
             Rwidget_set_size(line, 26.0f, 1.0f);
             Rslot_set_valign(line, R_VALIGN_CENTER);
@@ -307,14 +307,72 @@ void App::render_game_steps(Rid body) {
     g_content = Rwindow_get_content(window_);
     render_game_stepper(body, made.game_step);
     switch (made.game_step) {
-    case 1: render_game_genre(body); break;
-    case 2: render_game_verb(body); break;
-    case 3: render_game_crew(body); break;
+    case 1: render_game_scope(body); break;
+    case 2: render_game_genre(body); break;
+    case 3: render_game_verb(body); break;
+    case 4: render_game_crew(body); break;
     default: render_game_feel(body); break;
     }
 }
 
-// ---- 2 · Genre ------------------------------------------------------------------------------------
+// ---- 2 · Scope ------------------------------------------------------------------------------------
+// A jam and an online world are not the same work made bigger: the scope decides the studio (a crew
+// or departments), the plan (milestones or phases with gates) and how content is made.
+
+void App::render_game_scope(Rid body) {
+    auto& made = new_project_;
+    const auto head = box(body, false, 14.0f);
+    Rlabel_set_font(label(head, "How big is it?", "title display", 26.0f), display_font());
+    label(head, "The scope decides the studio, the plan and the engine. You can grow it later.", "muted", 14.0f);
+    const auto grid = Rwidget_add_child(body, Rwidget_create(R_WIDGET_UNIFORM_GRID));
+    Runiform_grid_set_columns(grid, 4);
+    Rpanel_set_spacing(grid, 12.0f);
+    const auto& scopes = studio_scopes();
+    for (size_t i = 0; i < scopes.size(); ++i) {
+        const auto& scope = scopes[i];
+        const bool chosen = made.studio.scope == static_cast<int>(i);
+        const auto pick = [this, i] { new_project_.studio.scope = static_cast<int>(i); render_captain(); };
+        const auto tile = captain_button("", chosen ? controls::Button::Secondary : controls::Button::Quiet, pick);
+        Rwidget_add_child(grid, tile);
+        if (chosen) Rwidget_set_class(tile, "row-chosen");
+        Rwidget_set_metric(tile, R_METRIC_CORNER_RADIUS, 12.0f);
+        Rwidget_set_metric(tile, R_METRIC_PADDING_X, 16.0f);
+        Rwidget_set_metric(tile, R_METRIC_PADDING_Y, 14.0f);
+        Rwidget_set_size(tile, -1.0f, 330.0f);
+        Rslot_set_halign(tile, R_HALIGN_FILL);
+        Rwidget_set_accessible_name(tile, (std::string(scope.name) + ", " + scope.sub + ". " + scope.team + ", " + scope.plan).c_str());
+        Rwidget_set_accessible_role(tile, R_ROLE_RADIO_BUTTON);
+        Rwidget_set_accessible_checked(tile, chosen ? 1 : 0);
+        const auto inner = box(tile, true, 8.0f);
+        Rwidget_set_hit_testable(inner, R_FALSE);
+        Rslot_set_halign(inner, R_HALIGN_FILL);
+        Rslot_set_valign(inner, R_VALIGN_TOP);
+        const auto top = box(inner, false, 10.0f);
+        const auto dot = Rwidget_add_child(top, Rwidget_create(R_WIDGET_BORDER));
+        Rwidget_set_size(dot, 10.0f, 10.0f);
+        Rborder_set_corner_radius(dot, 5, 5, 5, 5);
+        Rslot_set_valign(dot, R_VALIGN_CENTER);
+        Rwidget_set_color_role(dot, R_COLOR_PANEL, kTints[i % 4], 1.0f);
+        Rlabel_set_font(label(top, scope.name, nullptr, 20.0f), display_font());
+        label(inner, scope.sub, "muted", 13.0f, true);
+        Rwidget_set_accessible_hidden(Rwidget_add_child(inner, Rwidget_create(R_WIDGET_SEPARATOR)), R_TRUE);
+        for (const auto& [name, value] : {std::pair{"TEAM", scope.team}, {"PLAN", scope.plan}, {"ENGINE", scope.engine}, {"SYSTEMS", scope.systems}, {"CONTENT", scope.content}}) {
+            const auto fact = box(inner, true, 1.0f);
+            label(fact, name, "muted", 10.0f);
+            label(fact, value, nullptr, 13.0f, true);
+        }
+        const auto adds = label(inner, scope.adds, nullptr, 12.0f, true);
+        Rwidget_set_color_role(adds, R_COLOR_TEXT, kTints[i % 4], 1.0f);
+        captain_rows_.push_back({tile, pick, false});
+    }
+    if (made.studio.scope >= kStudioScopeRpg) {
+        const auto note = card(body, 14.0f);
+        Rslot_set_halign(note, R_HALIGN_FILL);
+        label(note, "A large game proves itself in a vertical slice first: one zone, one quest line, combat and a boss, fun in twenty minutes. The plan starts in pre-production, with the content schema the studio fills and Stellar checks.", "muted", 13.0f, true);
+    }
+}
+
+// ---- 3 · Genre ------------------------------------------------------------------------------------
 
 void App::render_game_genre(Rid body) {
     auto& made = new_project_;
@@ -487,6 +545,53 @@ void App::render_game_verb(Rid body) {
 void App::render_game_crew(Rid body) {
     auto& made = new_project_;
     auto& added = made.studio.crew;
+    // A large game brings its whole studio: departments, each with its lead, under the Captain and a producer.
+    if (made.studio.scope >= kStudioScopeRpg) {
+        const auto departments = studio_departments(made.studio.scope);
+        const auto head = box(body, false, 14.0f);
+        Rlabel_set_font(label(head, "Your studio", "title display", 26.0f), display_font());
+        label(head, std::to_string(departments.size()) + " departments, each with a lead who plans its work. They answer to the Captain (the vision) and the producer (the scope).", "muted", 14.0f, true);
+        const auto grid = Rwidget_add_child(body, Rwidget_create(R_WIDGET_UNIFORM_GRID));
+        Runiform_grid_set_columns(grid, 4);
+        Rpanel_set_spacing(grid, 10.0f);
+        int tint = 0;
+        for (const auto& department : departments) {
+            const auto frame = card(grid, 14.0f);
+            Rslot_set_halign(frame, R_HALIGN_FILL);
+            Rslot_set_valign(frame, R_VALIGN_TOP);
+            std::string people;
+            for (const char* name : department.roles) if (const auto* role = studio_role(name)) people += (people.empty() ? "" : ", ") + std::string(role->title);
+            Rwidget_set_accessible_name(frame, (std::string(department.name) + ": " + people).c_str());
+            const auto inner = box(frame, true, 8.0f);
+            Rlabel_set_font(label(inner, department.name, nullptr, 16.0f), display_font());
+            label(inner, department.does, "muted", 12.0f, true);
+            for (size_t k = 0; k < department.roles.size(); ++k) {
+                const auto* role = studio_role(department.roles[k]);
+                if (!role) continue;
+                const auto row = box(inner, false, 8.0f);
+                const auto avatar = Rwidget_add_child(row, Rwidget_create(R_WIDGET_BORDER));
+                Rwidget_set_size(avatar, 26.0f, 26.0f);
+                Rborder_set_corner_radius(avatar, 13, 13, 13, 13);
+                Rslot_set_valign(avatar, R_VALIGN_CENTER);
+                Rwidget_set_color_role(avatar, R_COLOR_PANEL, R_COLOR_WINDOW, 1.0f);
+                Rborder_set_outline_role(avatar, 1, kTints[tint % 4], 1.0f);
+                const auto letters = label(avatar, initials(role->title), nullptr, 10.0f);
+                Rslot_set_halign(letters, R_HALIGN_CENTER);
+                Rwidget_set_color_role(letters, R_COLOR_TEXT, kTints[tint % 4], 1.0f);
+                const auto name = label(row, role->title, k == 0 ? nullptr : "muted", 13.0f);
+                Rlabel_set_ellipsis(name, R_TRUE);
+                Rslot_set_fill(name, 1.0f);
+                Rslot_set_halign(row, R_HALIGN_FILL);
+                Rwidget_set_tooltip(row, (std::string(role->does) + " · " + role->craft).c_str());
+                if (k == 0) label(row, "lead", "muted", 11.0f);
+            }
+            ++tint;
+        }
+        const auto note = card(body, 14.0f);
+        Rslot_set_halign(note, R_HALIGN_FILL);
+        label(note, "Every department's missions run in Endurance side by side; notes/production.md keeps the phases and their gates.", "muted", 13.0f, true);
+        return;
+    }
     const auto head = box(body, false, 14.0f);
     Rlabel_set_font(label(head, "Your crew", "title display", 26.0f), display_font());
     label(head, "Three always come. Add up to two for this game.", "muted", 14.0f);

@@ -1604,6 +1604,7 @@ private:
     void game_step_to(int step);
     void render_game_steps(Rid body);
     Rid render_game_stepper(Rid parent, int step);
+    void render_game_scope(Rid body);
     void render_game_genre(Rid body);
     void render_game_verb(Rid body);
     void render_game_crew(Rid body);
@@ -1729,6 +1730,9 @@ private:
     void refresh_studio_tab(bool force);
     void build_look();
     void build_balance();
+    void build_content();
+    std::string content_signature_;
+    ContentReport content_;
     void paint_balance(Rid widget, RPainter* painter, float width, float height);
     void grow_pane(PaneGrow& grow, bool open);
     void advance_pane(PaneGrow& grow);

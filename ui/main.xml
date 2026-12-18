@@ -610,6 +610,7 @@
                                             <Button Name="studio.tab.ghosts" Text="Ghost runs" Height="26" Style="Flat" Class="segment" OnClicked="studio.tab.ghosts" Tooltip="The playtester's tries, over the level"/>
                                             <Button Name="studio.tab.look" Text="Look" Height="26" Style="Flat" Class="segment" OnClicked="studio.tab.look" Tooltip="The style lock, and every picture held to it"/>
                                             <Button Name="studio.tab.balance" Text="Balance" Height="26" Style="Flat" Class="segment" OnClicked="studio.tab.balance" Tooltip="The systems designer's simulations, as curves"/>
+                                            <Button Name="studio.tab.content" Text="Content" Height="26" Style="Flat" Class="segment" OnClicked="studio.tab.content" Tooltip="The game's data (zones, quests, items) and what is wrong in it"/>
                                         </HBox>
                                     </Border>
                                     <Label Name="ghosts.stats" Class="muted" TextSize="13" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
@@ -629,6 +630,8 @@
                                     <ScrollBox Name="look.scroll" Visibility="Collapsed"><VBox Name="look.rows" Spacing="14" Slot.HAlign="Fill" Slot.Padding="2,6,8,6"/></ScrollBox>
                                     <!-- Balance: each simulation, newest first, as curves. -->
                                     <ScrollBox Name="balance.scroll" Visibility="Collapsed"><VBox Name="balance.rows" Spacing="18" Slot.HAlign="Fill" Slot.Padding="2,6,8,6"/></ScrollBox>
+                                    <!-- Content: the game's data in data/, counted, and every check Stellar runs on it. -->
+                                    <ScrollBox Name="content.scroll" Visibility="Collapsed"><VBox Name="content.rows" Spacing="6" Slot.HAlign="Fill" Slot.Padding="2,6,8,6"/></ScrollBox>
                                     <Label Name="studio.message" Class="muted" TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="360" Visibility="Collapsed" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                 </Overlay>
                                 <HBox Spacing="14" Height="32">

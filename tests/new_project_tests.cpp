@@ -289,6 +289,53 @@ void studio_tests(const fs::path& root) {
     const auto lock_made = read_style_lock(made);
     const auto dial = read_tuning(made / "tuning.json");
     expect(lock_made.known && lock_made.grid == 16 && lock_made.palette.size() == 5 && dial.size() == soft.size() && dial[0].name == "jump_velocity", "the chosen feel and look were not written");
+
+    // Scope: a large game brings departments, a production plan and the schema of its content.
+    expect(studio_scope_crew(0, {}).size() == 3 && studio_departments(1).empty(), "a small game grew a studio");
+    const auto rpg_crew = studio_scope_crew(2, {}), online_crew = studio_scope_crew(3, {});
+    expect(std::find(rpg_crew.begin(), rpg_crew.end(), "quest-designer") != rpg_crew.end() && std::find(rpg_crew.begin(), rpg_crew.end(), "producer") != rpg_crew.end() &&
+           std::find(rpg_crew.begin(), rpg_crew.end(), "network-engineer") == rpg_crew.end() && std::find(online_crew.begin(), online_crew.end(), "network-engineer") != online_crew.end(),
+           "the scopes' crews are wrong");
+    for (const auto& name : online_crew) expect(studio_role(name) != nullptr, ("no role for " + name).c_str());
+    StudioChoices big;
+    big.scope = 3;
+    expect(studio_choices_prompt(big).find("THIS IS A LARGE GAME") != std::string::npos && studio_choices_prompt(tense).find("THIS IS A LARGE GAME") == std::string::npos, "the Captain was not told the game is large");
+    expect(studio_production_text("x", 3).find("Live") != std::string::npos && studio_production_text("x", 2).find("Live") == std::string::npos, "the phases do not follow the scope");
+    auto large = settled;
+    large.chosen = big;
+    const auto world = game.parent_path() / "world";
+    project_make(world, "An online world", large, {}, {});
+    expect(fs::is_regular_file(world / "notes" / "production.md") && fs::is_regular_file(world / "data" / "README.md") &&
+           fs::is_regular_file(Workspace(world).agents_root() / "network-engineer.md"), "a large game did not begin with its plan, its schema and its studio");
+    const auto empty = validate_content(world);
+    expect(empty.known && empty.findings.empty() && empty.items == 0, "empty tables are not a clean start");
+
+    // Content: references, reachability, level bands, the power curve.
+    {
+        std::ofstream(world / "data" / "zones.json") << R"([{"id": "marsh", "levels": [1, 8]}, {"id": "hills", "levels": [8, 14]}])";
+        std::ofstream(world / "data" / "quests.json") << R"([
+            {"id": "arrive", "zone": "marsh", "giver": "Ferrin", "level": 2, "rewards": ["IT-1"]},
+            {"id": "bell", "zone": "hills", "giver": "Ava", "level": 30, "requires": ["arrive"], "rewards": ["IT-9"]},
+            {"id": "shrine", "zone": "hills", "giver": "Ava", "level": 10},
+            {"id": "loop-a", "zone": "hills", "giver": "Ava", "level": 10, "requires": ["loop-b"]},
+            {"id": "loop-b", "zone": "hills", "giver": "Ava", "level": 10, "requires": ["loop-a"]},
+            {"id": "ghost", "zone": "moon", "giver": "", "requires": ["nothing"]}])";
+        std::ofstream(world / "data" / "items.json") << R"([
+            {"id": "IT-1", "rarity": "common", "power": 10},
+            {"id": "IT-2", "rarity": "epic", "power": 8, "sources": ["zone:marsh"]},
+            {"id": "IT-3", "rarity": "rare", "power": 12},
+            {"id": "IT-3", "rarity": "shiny", "sources": ["quest:nope"]}])";
+    }
+    const auto report = validate_content(world);
+    const auto has = [&](const std::string& id, const std::string& words) {
+        return std::any_of(report.findings.begin(), report.findings.end(), [&](const ContentFinding& one) { return one.id == id && one.words.find(words) != std::string::npos; });
+    };
+    expect(report.zones == 2 && report.quests == 6 && report.items == 3, "the tables were miscounted");
+    expect(has("bell", "outside its zone's band") && has("bell", "IT-9") && has("shrine", "unreachable") && has("loop-a", "unreachable") && has("ghost", "moon") && has("ghost", "nothing") && has("ghost", "no giver"),
+           "a quest problem was missed");
+    expect(has("IT-3", "used twice") && has("IT-3", "drops from nowhere") && has("IT-3", "nope") && has("IT-3", "shiny") && has("", "the curve does not rise") && !has("IT-1", "nowhere") && !has("arrive", "unreachable"),
+           "an item problem was missed, or a good one flagged");
+    expect(report.findings.front().level == 2, "problems do not come first");
 }
 
 } // namespace

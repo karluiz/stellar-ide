@@ -327,11 +327,20 @@ bool App::studio_action(const std::string& name) {
             std::string names;
             for (const auto& one : look_failing_) names += (names.empty() ? "" : ", ") + one;
             start_with_prompt(look_failing_.empty() ? std::string("/asset the next picture the game needs most") : "/asset fix these pictures so they pass the style lock: " + names);
-        } else start_with_prompt("/balance");
+        } else if (studio_tab_ == 2) start_with_prompt("/balance");
+        else {
+            // Every problem, to the crew member whose craft it is.
+            std::string list;
+            for (const auto& one : content_.findings) if (one.level >= 2 && list.size() < 6000)
+                list += "\n- data/" + one.table + ".json" + (one.id.empty() ? "" : " " + one.id) + ": " + one.words + " (" + one.role + ")";
+            start_with_prompt(list.empty() ? std::string("Fill data/ with the vertical slice's first zone, its quest line and its items, in the schema of data/README.md, so every check Stellar runs passes.")
+                                           : "Fix these problems in the game's data so every check Stellar runs passes; hand each to the crew member named:" + list);
+        }
     }
     else if (name == "studio.tab.ghosts") set_studio_tab(0);
     else if (name == "studio.tab.look") set_studio_tab(1);
     else if (name == "studio.tab.balance") set_studio_tab(2);
+    else if (name == "studio.tab.content") set_studio_tab(3);
     else return false;
     return true;
 }
@@ -339,13 +348,15 @@ bool App::studio_action(const std::string& name) {
 // ---- The studio's tabs ---------------------------------------------------------------------------
 
 void App::set_studio_tab(int tab) {
-    studio_tab_ = std::clamp(tab, 0, 2);
+    studio_tab_ = std::clamp(tab, 0, 3);
     controls::set_segment(id("studio.tab.ghosts"), studio_tab_ == 0);
     controls::set_segment(id("studio.tab.look"), studio_tab_ == 1);
     controls::set_segment(id("studio.tab.balance"), studio_tab_ == 2);
+    controls::set_segment(id("studio.tab.content"), studio_tab_ == 3);
     show(id("ghosts.frame"), studio_tab_ == 0);
     show(id("look.scroll"), false);
     show(id("balance.scroll"), false);
+    show(id("content.scroll"), false);
     show(id("studio.message"), false);
     if (studio_tab_ == 0) {
         load_ghosts();
@@ -369,6 +380,10 @@ void App::refresh_studio_tab(bool force) {
         if (fs::is_directory(root / "notes" / "balance", error))
             for (const auto& entry : fs::directory_iterator(root / "notes" / "balance", error)) signature += entry.path().filename().string() + stamp(entry.path()) + "|";
         if (force || signature != balance_signature_) balance_signature_ = signature, build_balance();
+    } else if (studio_tab_ == 3) {
+        std::string signature;
+        for (const char* table : {"zones.json", "quests.json", "items.json"}) signature += stamp(root / "data" / table) + "|";
+        if (force || signature != content_signature_) content_signature_ = signature, build_content();
     }
 }
 
@@ -494,6 +509,66 @@ void App::build_look() {
     }
     set_text(id("ghosts.legend"), look_failing_.empty() ? (count ? "Every picture follows the lock" : "") :
         std::to_string(look_failing_.size()) + (look_failing_.size() == 1 ? " picture fails the lock" : " pictures fail the lock"));
+}
+
+// Content: the game's data counted, and every check on it, problems first, each with who fixes it.
+void App::build_content() {
+    const auto rows = id("content.rows");
+    clear(rows);
+    content_ = validate_content(workspace_.root());
+    const int problems = content_.problems(), warnings = static_cast<int>(content_.findings.size()) - problems;
+    Rbutton_set_text(id("ghosts.again"), content_.known && problems == 0 ? "Add content" : content_.known ? "Fix the problems" : "Start the data");
+    Rwidget_set_tooltip(id("ghosts.again"), problems ? "Each problem goes to the crew member whose craft it is" : "The quest and systems designers fill data/, in its schema");
+    if (!content_.known) {
+        set_text(id("studio.message"), "No game data yet. A large game keeps its zones, quests and items in data/ (zones.json, quests.json, items.json), which Stellar checks: what drops from nowhere, what nobody can reach, what points at nothing.");
+        show(id("studio.message"), true);
+        set_text(id("ghosts.stats"), "");
+        set_text(id("ghosts.legend"), "");
+        return;
+    }
+    show(id("content.scroll"), true);
+    set_text(id("ghosts.stats"), std::to_string(content_.zones) + (content_.zones == 1 ? " zone · " : " zones · ") + std::to_string(content_.quests) + (content_.quests == 1 ? " quest · " : " quests · ") +
+                                 std::to_string(content_.items) + (content_.items == 1 ? " item" : " items"));
+    set_text(id("ghosts.legend"), problems ? std::to_string(problems) + (problems == 1 ? " problem" : " problems") + (warnings ? " · " + std::to_string(warnings) + (warnings == 1 ? " warning" : " warnings") : "")
+                                  : warnings ? std::to_string(warnings) + (warnings == 1 ? " warning, no problem" : " warnings, no problem") : "Every check passes");
+    // The tables, one line each, in the data face.
+    const auto tables = studio_box(rows, false, 18.0f);
+    Rslot_set_padding(tables, 0, 0, 0, 8);
+    for (const auto& [name, count] : {std::pair{"data/zones.json", content_.zones}, {"data/quests.json", content_.quests}, {"data/items.json", content_.items}}) {
+        const auto one = studio_box(tables, false, 6.0f);
+        Rlabel_set_font(studio_label(one, name, "muted", 12.0f), Rfont_get_monospace());
+        Rlabel_set_font(studio_label(one, std::to_string(count), nullptr, 12.0f), Rfont_get_monospace());
+    }
+    if (content_.findings.empty()) {
+        const auto row = studio_box(rows, false, 10.0f);
+        const auto sign = Rwidget_add_child(row, Rwidget_create(R_WIDGET_IMAGE));
+        Rwidget_set_size(sign, 15.0f, 15.0f);
+        Rimage_set_texture(sign, icon_texture("check"));
+        Rimage_set_tint_role(sign, R_COLOR_SUCCESS, 1.0f);
+        Rslot_set_valign(sign, R_VALIGN_CENTER);
+        studio_label(row, "Every zone, quest and item checks out: ids, references, reachability, level bands and the power curve.", nullptr, 13.0f, true);
+        return;
+    }
+    for (const auto& one : content_.findings) {
+        const auto row = studio_box(rows, false, 10.0f);
+        Rslot_set_halign(row, R_HALIGN_FILL);
+        Rslot_set_padding(row, 0, 6, 0, 6);
+        const auto dot = Rwidget_add_child(row, Rwidget_create(R_WIDGET_BORDER));
+        Rwidget_set_size(dot, 8.0f, 8.0f);
+        Rborder_set_corner_radius(dot, 4, 4, 4, 4);
+        Rslot_set_valign(dot, R_VALIGN_TOP);
+        Rslot_set_padding(dot, 0, 6, 0, 0);
+        Rwidget_set_color_role(dot, R_COLOR_PANEL, one.level >= 2 ? R_COLOR_DANGER : R_COLOR_WARNING, 1.0f);
+        const auto words = studio_box(row, true, 2.0f);
+        Rslot_set_fill(words, 1.0f);
+        const auto where = studio_box(words, false, 8.0f);
+        Rlabel_set_font(studio_label(where, one.table + (one.id.empty() ? "" : " · " + one.id), "muted", 12.0f), Rfont_get_monospace());
+        studio_label(where, one.level >= 2 ? "problem" : "warning", nullptr, 11.0f);
+        Rwidget_set_color_role(Rwidget_get_child(where, 1), R_COLOR_TEXT, one.level >= 2 ? R_COLOR_DANGER : R_COLOR_WARNING, 1.0f);
+        studio_label(words, one.words, nullptr, 13.0f, true);
+        if (const auto* role = studio_role(one.role)) studio_label(row, role->title, "muted", 12.0f);
+        Rwidget_set_accessible_name(row, ((one.level >= 2 ? "Problem in " : "Warning in ") + one.table + " " + one.id + ": " + one.words).c_str());
+    }
 }
 
 // Balance: each simulation as a chart, its series in the theme's colours, the stretches where a
