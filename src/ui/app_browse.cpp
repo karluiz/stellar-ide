@@ -291,6 +291,7 @@ void App::refresh_browse() {
     refresh_local_cards();
     const bool chat = !browse_wide_ || !place.open;
     show(id("encore.grid"), chat);
+    if (place.open && ghosts_open()) close_ghosts();   // one pane beside the chat
     grow_pane(browse_grow_, place.open);
     if (!place.open) return;
     const int port = local_port(place.address);
@@ -991,6 +992,7 @@ void App::setup_browse() {
 
 bool App::browse_action(const std::string& name) {
     if (name.rfind("browse.", 0) != 0) return false;
+    if (name == "browse.feel") return studio_action(name);   // the feel dial is Nebula's (app_studio.cpp)
     const bool web = Rwidget_is_valid(browse_web_);
     if (name == "browse.open") {
         if (browse_open() && Rwidget_is_focused(id("browse.address"))) close_browse();

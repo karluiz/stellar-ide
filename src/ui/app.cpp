@@ -502,6 +502,7 @@ bool App::create() {
         "project.next.start", "project.next.change", "project.next.aside", "project.show", "project.annotate", "nav.more",
         "browse.open", "browse.back", "browse.forward", "browse.reload", "browse.full", "browse.tablet", "browse.phone", "browse.note", "browse.wide", "browse.close",
         "browse.keep", "browse.ask", "browse.fix", "browse.note.add", "browse.note.cancel", "browse.line.send",
+        "browse.feel", "feel.ask", "ghosts.open", "ghosts.close", "ghosts.again",
         "verification.fix", "watch.open", "watch.close", "watch.live", "watch.play", "watch.review", "watch.continue", "watch.back",
         "review.note.cancel", "review.note.add", "review.comments.clear", "review.comments.send",
         "verification.open_diagnostic", "verification.rerun", "verification.watch",
@@ -634,6 +635,7 @@ bool App::create() {
     setup_browse();
     setup_universe();
     setup_watch();
+    setup_studio();
     key_layout_tooltips(Rwindow_get_content(window_));
     for (const char* combo : {"harness", "settings.harness", "remote.harness"}) mark_brand_items(id(combo));
     // A status note that leads somewhere opens it on a click.
@@ -7672,6 +7674,8 @@ void App::pump() {
     pump_encore();
     advance_pane(browse_grow_);
     advance_pane(watch_grow_);
+    advance_pane(ghosts_grow_);
+    pump_studio();
     update_note_actions();
     pump_insignia();
     update_take();
@@ -11461,6 +11465,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     }
     else if (name.rfind("review.", 0) == 0 && app.review_action(name)) return;
     else if (name.rfind("watch.", 0) == 0 && app.watch_action(name)) return;
+    else if (app.studio_action(name)) return;
     else if (name == "checkpoint.open") app.open_checkpoint_file();
     else if (name == "checkpoint.restore") app.restore_checkpoint();
     else if (name == "verification.open_diagnostic") app.open_diagnostic();

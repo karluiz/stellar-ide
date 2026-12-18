@@ -108,6 +108,7 @@ void App::open_watch(const std::string& checkpoint, bool live) {
     watch_fresh_.clear();
     if (!watch_open()) {
         if (browse_open()) close_browse();
+        if (ghosts_open()) close_ghosts();
         keep_chat_end();
         grow_pane(watch_grow_, true);
     }

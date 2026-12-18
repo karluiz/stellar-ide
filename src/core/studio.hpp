@@ -4,6 +4,9 @@
 // it drafts any project, with a game's own questions (the verb, the feeling, the loss, the reward,
 // the length of a session), a crew of niche agents who each carry their craft, and a Studio Bible
 // every run reads first. The game stays playable beside the chat from the first task on.
+#include <array>
+#include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -53,5 +56,46 @@ struct StudioCommand {
 const std::vector<StudioCommand>& studio_commands();
 const StudioCommand* find_studio_command(const std::string& name);
 std::string studio_command_prompt(const StudioCommand& command, const std::string& argument);
+
+// ---- The feel dial ----------------------------------------------------------------------------
+// The numbers that shape the feel live in tuning.json (at the top of the game's folder, or in src/
+// or public/): {"jump_velocity": {"value": 520, "min": 200, "max": 900, "step": 10, "note": "How high a jump goes"}}.
+// A plain number is a value too, its range from 0 to twice it. Stellar shows each as a slider and
+// writes the value back; the game reads the file again when it changes.
+struct TuningValue {
+    std::string name;
+    double value = 0, min = 0, max = 1, step = 0;
+    std::string note;
+};
+std::optional<std::filesystem::path> find_tuning(const std::filesystem::path& root);
+std::vector<TuningValue> read_tuning(const std::filesystem::path& file);
+// Writes one value, leaving everything else in the file as it was. Throws when it cannot.
+void write_tuning(const std::filesystem::path& file, const std::string& name, double value);
+// "520", "0.35", "1.2e-3": as short as the step allows.
+std::string tuning_words(const TuningValue& value, double number);
+
+// ---- Ghost runs ---------------------------------------------------------------------------------
+// The playtester's tries, in notes/playtests/: runs.jsonl holds one try a line,
+// {"run": 1, "strategy": "always right", "seconds": 12.4, "end": "fell", "points": [[0, 40, 300], [0.1, 44, 298], …]}
+// (points are [seconds, x, y] in the level's own units; end is "won", "fell", "hit", "quit" or "time"),
+// and level.json says the level's size and its picture: {"width": 1600, "height": 600, "picture": "level.png"}.
+struct GhostRun {
+    int run = 0;
+    std::string strategy, end;
+    double seconds = 0;
+    std::vector<std::array<float, 3>> points;
+    bool won() const { return end == "won"; }
+};
+struct DropSpot { float x = 0, y = 0; int count = 0; std::string why; };
+struct GhostRuns {
+    float width = 0, height = 0;               // of the level; from the points when level.json says none
+    std::filesystem::path picture;             // "" when there is none
+    std::vector<GhostRun> runs;
+    std::vector<DropSpot> spots;               // where tries that did not win ended, two or more together, most first
+    double median_seconds = 0;
+    int won = 0;
+};
+std::filesystem::path ghost_runs_file(const std::filesystem::path& root);
+GhostRuns read_ghost_runs(const std::filesystem::path& root);
 
 } // namespace stellar

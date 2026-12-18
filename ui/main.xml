@@ -91,6 +91,13 @@
                     <Label Name="header.new.label" Text="New chat" HitTestable="false" Slot.VAlign="Center"/>
                 </HBox>
             </Button>
+            <!-- A game's ghost runs (Nebula): only in a game's space. -->
+            <Button Name="header.ghosts" Style="Flat" Class="header-action" Height="28" Visibility="Collapsed" Slot.VAlign="Center" OnClicked="ghosts.open" Tooltip="Ghost runs: the playtester's tries, over the level" AccessibleName="Ghost runs" Slot.HAlign="Right">
+                <HBox Spacing="8" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center">
+                    <Image Source="icons/ghost.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                    <Label Text="Ghost runs" HitTestable="false" Slot.VAlign="Center"/>
+                </HBox>
+            </Button>
             <Button Name="header.activity" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="activity.open" Tooltip="Show live agent activity" AccessibleName="Activity" Slot.HAlign="Right">
                 <HBox Spacing="8" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center">
                     <Custom Name="header.activity.icon" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
@@ -476,6 +483,11 @@
                                                 </Overlay>
                                             </HBox>
                                         </Border>
+                                        <!-- A game's feel dial (Nebula, src/ui/app_studio.cpp): only in a game's space. -->
+                                        <Overlay Name="browse.feel.box" Width="32" Height="32" Visibility="Collapsed" Slot.VAlign="Center">
+                                            <Button Name="browse.feel" Text="" Width="32" Height="32" Style="Flat" OnClicked="browse.feel" Tooltip="The feel dial: the game's numbers as sliders, live" AccessibleName="The feel dial"/>
+                                            <Image Source="icons/feel.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                        </Overlay>
                                         <Overlay Width="32" Height="32" Slot.VAlign="Center">
                                             <Button Name="browse.note" Text="" Width="32" Height="32" Style="Flat" OnClicked="browse.note" Tooltip="Point at something and write what should change" AccessibleName="Write a note on the page"/>
                                             <Image Name="browse.note.icon" Source="icons/annotate.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
@@ -489,6 +501,7 @@
                                             <Image Name="browse.close.icon" Source="icons/close.png" Width="13" Height="13" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                         </Overlay>
                                 </HBox>
+                                <HBox Spacing="8" Slot.Fill="1">
                                 <Overlay Name="browse.stage" Slot.Fill="1">
                                     <Border Name="browse.view" Class="workspace" Padding="0" BorderWidth="0" CornerRadius="10" AccessibleName="The page"/>
                                     <Custom Name="browse.mark" HitTestable="false" AccessibleHidden="true"/>
@@ -530,6 +543,20 @@
                                         <VBox Name="browse.pop.rows" Spacing="0" Slot.HAlign="Fill"/>
                                     </Border>
                                 </Overlay>
+                                    <!-- The feel dial beside the running game: each value of tuning.json as a slider. -->
+                                    <Border Name="feel.panel" Width="300" Padding="14,12,10,12" BorderWidth="1" CornerRadius="12" Visibility="Collapsed" AccessibleName="The feel dial">
+                                        <VBox Spacing="10">
+                                            <HBox Spacing="8" Height="28">
+                                                <Image Source="icons/feel.png" Width="15" Height="15" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                                <Label Text="Feel" TextSize="14" Slot.VAlign="Center"/>
+                                                <Label Name="feel.file" Class="muted" TextSize="12" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                                            </HBox>
+                                            <ScrollBox Name="feel.scroll" Slot.Fill="1"><VBox Name="feel.rows" Spacing="14" Slot.HAlign="Fill" Slot.Padding="0,0,6,0"/></ScrollBox>
+                                            <Label Name="feel.empty" Class="muted" TextSize="13" Wrap="true" Visibility="Collapsed"/>
+                                            <Button Name="feel.ask" Text="Ask the feel engineer" OnClicked="feel.ask" Visibility="Collapsed" Tooltip="/juice: a feel pass that puts the game's numbers in tuning.json"/>
+                                        </VBox>
+                                    </Border>
+                                </HBox>
                                 <HBox Name="browse.problem" Spacing="10" Height="34" Visibility="Collapsed" Slot.Padding="8,0,0,0">
                                     <Border Width="8" Height="8" Padding="0" BorderWidth="0" CornerRadius="4" Name="browse.problem.dot" AccessibleHidden="true" Slot.VAlign="Center"/>
                                     <Label Name="browse.problem.text" TextSize="13" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
@@ -571,6 +598,30 @@
                                     <Button Name="watch.live" Text="Back to live" OnClicked="watch.live" Tooltip="Follow the code as it is written" Slot.VAlign="Center"/>
                                     <Spacer Slot.Fill="1"/>
                                     <Button Name="watch.continue" Text="Continue from here" Style="Primary" OnClicked="watch.continue" Tooltip="Put the files back to this step and tell the lead where to go from there" Slot.VAlign="Center"/>
+                                </HBox>
+                            </VBox>
+                        </Border>
+                        <!-- Ghost runs (Nebula, src/ui/app_studio.cpp): the playtester's tries over the level. -->
+                        <Border Name="ghosts.pane" Class="activity" Padding="14,10,14,12" BorderWidth="1" CornerRadius="14" Slot.Fill="1.2" Slot.Padding="0,12,12,12" MinWidth="420" Visibility="Collapsed" AccessibleName="Ghost runs: the playtester's tries over the level">
+                            <VBox Spacing="8">
+                                <HBox Spacing="8" Height="32">
+                                    <Image Source="icons/ghost.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                    <Label Text="Ghost runs" TextSize="14" Slot.VAlign="Center"/>
+                                    <Label Name="ghosts.stats" Class="muted" TextSize="13" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                                    <Overlay Width="28" Height="28" Slot.VAlign="Center">
+                                        <Button Name="ghosts.close" Text="" Width="28" Height="28" Style="Flat" OnClicked="ghosts.close" Tooltip="Close" AccessibleName="Close the ghost runs"/>
+                                        <Image Source="icons/close.png" Width="12" Height="12" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                    </Overlay>
+                                </HBox>
+                                <Border Name="ghosts.frame" Padding="0" BorderWidth="1" CornerRadius="12" Slot.Fill="1" Slot.Padding="2,4,2,4">
+                                    <Overlay>
+                                        <Custom Name="ghosts.view" AccessibleName="The level, with every try drawn over it"/>
+                                        <Label Name="ghosts.message" Class="muted" TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="340" Visibility="Collapsed" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                    </Overlay>
+                                </Border>
+                                <HBox Spacing="14" Height="32">
+                                    <Label Name="ghosts.legend" Class="muted" TextSize="12" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                                    <Button Name="ghosts.again" Text="Playtest again" OnClicked="ghosts.again" Tooltip="/playtest: the playtester plays the build and leaves its tries here" Slot.VAlign="Center"/>
                                 </HBox>
                             </VBox>
                         </Border>

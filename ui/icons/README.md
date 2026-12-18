@@ -151,6 +151,7 @@ The concept boards live in the "Stellar icon concepts" design canvas (ask the te
 
 | `insert`, `row`, `table` | Take it to the next message: Insert, quote the row, quote the table | A line turning in with its arrow; a row of three cells; a table with its header |
 | `game`, `game-jump`, `game-puzzle`, `game-cozy` | Nebula: the game page of the Captain's door and the studio's / commands | A gamepad; a figure over the arc of a jump; a puzzle piece; a small house with a chimney |
+| `feel`, `ghost` | Nebula's feel dial (the browser bar) and ghost runs (the header, its pane) | Three sliders at different heights; a small ghost with two eyes and a wavy hem |
 | `watch` | Watch the code a run writes (the run strip, shown once the run changed code) | An eye: an almond with its iris and pupil |
 | `stellar-command` | Stellar commands in the / menu | A four-point star in a ring, in a mid blue that reads on dark and light (the list draws icons as they are) |
 | `insignia-impeccable`, `insignia-taste`, `insignia-hyperframes`, `insignia-pstack` | Stellar insignia (Settings, the / menu, an answer's heading) | Mission patches in colour, each its own shape and thread with a stitched inner border; drawn as SVG, kept as 96 px PNG |

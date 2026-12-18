@@ -802,6 +802,7 @@ void App::project_workspace_changed() {
     project_read_ = {};
     project_store_ = ProjectStore(workspace_.root());
     project_store_.load();
+    studio_workspace_changed();
     space_changed();
     show_project_page();
 }

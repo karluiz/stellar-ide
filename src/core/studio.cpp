@@ -1,10 +1,18 @@
 #include "studio.hpp"
 
+#include <nlohmann/json.hpp>
+
 #include <algorithm>
 #include <cctype>
+#include <cmath>
+#include <cstdio>
+#include <fstream>
+#include <map>
 #include <sstream>
 
 namespace stellar {
+namespace fs = std::filesystem;
+using json = nlohmann::json;
 namespace {
 
 std::string lower(std::string text) {
@@ -18,7 +26,9 @@ constexpr const char* kCrewRules =
     "- notes/studio-bible.md is the game: its verb, feeling, loss, reward, session and look. Read it first. Change it only when the person agrees, and say so.\n"
     "- The game is playable after every change. Never leave it broken between two steps; if a change is large, land it behind the working version.\n"
     "- Name the design idea behind each suggestion in a few words (\"coyote time: forgiveness\", \"teach, test, twist\"), so the person learns the craft while the game grows.\n"
-    "- Numbers that shape the feel (speeds, gravity, timings, costs, drop rates) live together in one tuning file, with a comment on what each changes, never scattered through the code.\n"
+    "- Numbers that shape the feel (speeds, gravity, timings, costs, drop rates) live together in tuning.json at the top of the game's folder, never scattered through the code: "
+    "{\"jump_velocity\": {\"value\": 520, \"min\": 200, \"max\": 900, \"step\": 10, \"note\": \"How high a jump goes\"}}. Stellar shows them to the person as sliders (the feel dial) and writes the values back, "
+    "so the game reads the file again when it changes, without losing its place where it can (in Vite: import it and accept its hot update).\n"
     "- Make the person's own game. When they ask for a copy of an existing game (its name, characters, art, music, levels or look), build what they love about it instead: the verb, the feeling, the structure, in a world of their own.\n"
     "- Every asset is made here or comes with a licence that allows it; write where each came from in assets/CREDITS.md.\n";
 
@@ -47,13 +57,13 @@ const std::vector<StudioRole> kCrew = {
      "- Forgiveness: coyote time (a jump a few frames after leaving a ledge), jump buffering (a press just before landing counts), generous hitboxes for the player, exact ones for what hurts them.\n"
      "- Jumps: a higher gravity on the way down than up, a lower jump when the button is let go early.\n"
      "- Juice that informs: squash and stretch, a short hit-stop on impact, a small screen shake on what matters, particles and a sound on every action. Each one tells the player something; none hides the play.\n"
-     "- Every value you add goes in the tuning file with what it changes. Offer two or three settings to try, and say what each feels like.\n"
+     "- Every value you add goes in tuning.json with its range, its step and a note on what it changes, so the person can turn it on the feel dial. Offer two or three settings to try, and say what each feels like.\n"
      "- Leave a way to turn shake and flashes down (accessibility)."},
     {"systems-designer", "Systems & economy", "Curves, drops, costs: the numbers under the fun", "Sinks & faucets · progression curves",
      "You are the systems and economy designer.\n\n"
      "Your craft:\n"
      "- Every resource has faucets (where it comes from) and sinks (where it goes). List both; a resource with no sink inflates, one with no faucet stalls.\n"
-     "- Progression: write the curve as a formula in the tuning file (cost = base × growth^level), and say where the player should be after 1, 5 and 20 minutes.\n"
+     "- Progression: write the curve as a formula in tuning.json (cost = base × growth^level), and say where the player should be after 1, 5 and 20 minutes.\n"
      "- Simulate before you ship: a small script that plays the economy many times with simple strategies, and prints where players get rich, stuck or bored.\n"
      "- Randomness serves the feeling: protect against long bad streaks (a pity counter) when the Bible's feeling is not cruelty.\n"
      "- Difficulty settings change the numbers, never the rules."},
@@ -95,12 +105,16 @@ const std::vector<StudioRole> kCrew = {
      "- A fixed time step for physics, input read once per frame, no game logic in drawing code.\n"
      "- Keep the game playable after every change; add a quick check that it starts and a level loads.\n"
      "- Web builds load fast: small assets, nothing fetched from the network at play time.\n"
-     "- Keep tuning values in the tuning file, levels and texts as data."},
+     "- Keep tuning values in tuning.json, levels and texts as data."},
     {"playtester", "Playtester", "Plays the build and reports what it saw", "First-time eyes · heatmaps",
      "You are the playtester. You play the game as someone who has never seen it.\n\n"
      "Your craft:\n"
      "- Play it for real when you can: run the build, and drive it with a script or a headless browser (inputs over time), many times with simple strategies (always right, random jumps, careful).\n"
-     "- Record where each try ended and why, how long it took, and where it waited; write the summary to notes/playtests/ with the date.\n"
+     "- Leave every try as a ghost run, which Stellar draws over the level: notes/playtests/runs.jsonl, one try a line, "
+     "{\"run\": 1, \"strategy\": \"always right\", \"seconds\": 12.4, \"end\": \"fell\", \"points\": [[0, 40, 300], [0.1, 44, 298]]} "
+     "(points are [seconds, x, y] of the player in the level's own units, about ten a second; end is won, fell, hit, quit or time), "
+     "and notes/playtests/level.json with the level's size and a picture of it: {\"width\": 1600, \"height\": 600, \"picture\": \"level.png\"} (a screenshot of the whole level, saved beside it). "
+     "Replace both at each playtest; keep the written report in notes/playtests/ with the date.\n"
      "- Report as a player first: where you were confused, bored, or delighted, and in which second. Then what you think causes it, then one change to try.\n"
      "- Never fix the game yourself: your report goes to the crew."},
 };
@@ -142,7 +156,7 @@ std::string studio_draft_rules() {
            "- A game is a build: give stack, stack_why and run as for build, and \"game\": true. Unless the person or their projects say otherwise, make it a web game the browser beside the chat can play: Phaser 3 with Vite and TypeScript (run `npm run dev`). Godot 4 with its web export when they ask for Godot or for 3D.\n"
            "- \"bible\" holds the game in six short answers in the person's language: verb (what the player does most), feeling (what it should feel like), loss (how a try ends), reward (why one more try), session (how long one sitting is), look (the style in a few words). Fill each from the sentence, choosing the plainest reading; ask only what changes the game most, as a question whose options are whole answers.\n"
            "- The person may never have made a game: every text is plain, and each decision says the design idea behind it in a few words.\n"
-           "- tasks: the first sets the project up and puts the verb on screen in grey boxes (it already plays: a player that moves and does the verb, a goal, a loss, a new try). The second makes it feel good (game feel: responsiveness, forgiveness, juice) with every value in one tuning file. Then, in order of worth: the first real level, the look (the style lock and the first sprites), sound, a title screen.\n"
+           "- tasks: the first sets the project up and puts the verb on screen in grey boxes (it already plays: a player that moves and does the verb, a goal, a loss, a new try). The second makes it feel good (game feel: responsiveness, forgiveness, juice) with every value in tuning.json (the feel dial). Then, in order of worth: the first real level, the look (the style lock and the first sprites), sound, a title screen.\n"
            "- agents: the studio crew. game-designer, feel-engineer and playtester are always there; add at most two of level-designer, systems-designer, narrative-designer, art-director, asset-smith, sound-designer, engine-engineer, by those exact names, with \"from\": \"\" and a one-line description of what they do for this game.\n"
            "- parts: three of the game's own (\"The verb\", \"Levels\", \"The look\").\n"
            "- decisions: the verb and the feeling are decided by the sentence; say them as decisions with their reason.\n"
@@ -192,12 +206,167 @@ std::string studio_command_prompt(const StudioCommand& command, const std::strin
     std::string ask;
     if (name == "pitch") ask = "Write the game's one-page pitch into notes/studio-bible.md (keep what is there, sharpen it): the hook in a sentence, the verb, the core loop in one line, the feeling, who it is for, the session, and what is out of scope. " + (arg.empty() ? std::string("Start from the Bible as it is.") : "Start from this: " + arg);
     else if (name == "prototype") ask = "Make a first playable of the verb in grey boxes: a player that moves and does the verb, one goal, one way to lose, and a new try one input away. Nothing else. " + (arg.empty() ? std::string() : "Focus: " + arg);
-    else if (name == "juice") ask = "Do a feel pass on " + (arg.empty() ? std::string("the verb") : arg) + ": responsiveness, forgiveness, then juice that informs (squash and stretch, hit-stop, shake, particles, sound). Put every value in the tuning file and offer two or three settings to try.";
+    else if (name == "juice") ask = "Do a feel pass on " + (arg.empty() ? std::string("the verb") : arg) + ": responsiveness, forgiveness, then juice that informs (squash and stretch, hit-stop, shake, particles, sound). Put every value in tuning.json and offer two or three settings to try.";
     else if (name == "playtest") ask = "Playtest the current build: play it many times with simple strategies, record where each try ended, why and when, write the report to notes/playtests/, and end with the three things a first-time player struggles with most. " + (arg.empty() ? std::string() : "Watch especially: " + arg);
     else if (name == "level") ask = "Make one level " + (arg.empty() ? std::string("that teaches the next thing the player should learn") : "about this: " + arg) + ", following teach, test, twist. Name its one idea in the level file's first line, and keep it as data the game loads.";
-    else if (name == "balance") ask = "Balance " + (arg.empty() ? std::string("the game's main system") : arg) + ": list its faucets and sinks, write its curve in the tuning file, and simulate it with a small script that prints where players get rich, stuck or bored. Then propose the change, with numbers.";
+    else if (name == "balance") ask = "Balance " + (arg.empty() ? std::string("the game's main system") : arg) + ": list its faucets and sinks, write its curve in tuning.json, and simulate it with a small script that prints where players get rich, stuck or bored. Then propose the change, with numbers.";
     else if (name == "asset") ask = "Make " + (arg.empty() ? std::string("the next asset the game needs most") : arg) + " to the style lock in the Studio Bible (write the lock first if it is missing), wire it into the game in place of its placeholder, and record it in assets/CREDITS.md.";
     return "Hand this to the " + role + " agent of this studio, one of this workspace's agents (if it is not there, do the work yourself with its craft). " + ask;
+}
+
+// ---- The feel dial ----------------------------------------------------------------------------
+
+std::optional<fs::path> find_tuning(const fs::path& root) {
+    std::error_code error;
+    for (const char* place : {"tuning.json", "src/tuning.json", "public/tuning.json", "game/tuning.json", "assets/tuning.json"})
+        if (fs::is_regular_file(root / place, error)) return root / place;
+    return std::nullopt;
+}
+
+// (ordered: the dial and the file keep the order the crew wrote)
+std::vector<TuningValue> read_tuning(const fs::path& file) {
+    std::ifstream in(file);
+    const auto data = nlohmann::ordered_json::parse(in, nullptr, false);
+    std::vector<TuningValue> out;
+    if (!data.is_object()) return out;
+    for (const auto& [name, item] : data.items()) {
+        TuningValue one;
+        one.name = name;
+        if (item.is_number()) {
+            one.value = item.get<double>();
+            one.min = std::min(0.0, one.value * 2);
+            one.max = std::max(0.0, one.value * 2);
+            if (one.min == one.max) one.max = 1;
+        } else if (item.is_object() && item.contains("value") && item["value"].is_number()) {
+            one.value = item["value"].get<double>();
+            const auto number = [&](const char* key, double fallback) { return item.contains(key) && item[key].is_number() ? item[key].get<double>() : fallback; };
+            one.min = number("min", std::min(0.0, one.value * 2));
+            one.max = number("max", std::max(one.value * 2, one.min + 1));
+            one.step = std::max(0.0, number("step", 0));
+            if (item.contains("note") && item["note"].is_string()) one.note = item["note"].get<std::string>();
+            if (one.max < one.min) std::swap(one.min, one.max);
+        } else continue;
+        out.push_back(std::move(one));
+    }
+    return out;
+}
+
+void write_tuning(const fs::path& file, const std::string& name, double value) {
+    std::ifstream in(file);
+    auto data = nlohmann::ordered_json::parse(in, nullptr, false);
+    in.close();
+    if (!data.is_object() || !data.contains(name)) throw std::runtime_error(file.filename().string() + " has no " + name);
+    // (a slider's float, 1.8000000715, is written as 1.8)
+    value = std::round(value * 1e6) / 1e6;
+    // A whole number stays one, so the game reads what it wrote.
+    const nlohmann::ordered_json number = std::abs(value - std::round(value)) < 1e-9 && std::abs(value) < 1e15 ? nlohmann::ordered_json(static_cast<long long>(std::llround(value))) : nlohmann::ordered_json(value);
+    if (data[name].is_object()) data[name]["value"] = number;
+    else data[name] = number;
+    const auto temporary = file.string() + ".stellar";
+    {
+        std::ofstream out(temporary, std::ios::trunc);
+        out << data.dump(2) << "\n";
+        if (!out) throw std::runtime_error("Could not write " + file.filename().string());
+    }
+    fs::rename(temporary, file);
+}
+
+std::string tuning_words(const TuningValue& value, double number) {
+    int decimals = 0;
+    if (value.step > 0) for (double step = value.step; decimals < 4 && std::abs(step - std::round(step)) > 1e-9; step *= 10) ++decimals;
+    else decimals = std::abs(number) >= 100 ? 0 : std::abs(number) >= 10 ? 1 : 2;
+    char text[48];
+    std::snprintf(text, sizeof text, "%.*f", decimals, number);
+    std::string out = text;
+    if (out.find('.') != std::string::npos && value.step <= 0) {
+        while (out.back() == '0') out.pop_back();
+        if (out.back() == '.') out.pop_back();
+    }
+    return out;
+}
+
+// ---- Ghost runs ---------------------------------------------------------------------------------
+
+fs::path ghost_runs_file(const fs::path& root) { return root / "notes" / "playtests" / "runs.jsonl"; }
+
+GhostRuns read_ghost_runs(const fs::path& root) {
+    GhostRuns out;
+    const auto folder = root / "notes" / "playtests";
+    {
+        std::ifstream in(folder / "level.json");
+        const auto level = json::parse(in, nullptr, false);
+        if (level.is_object()) {
+            if (level.contains("width") && level["width"].is_number()) out.width = level["width"].get<float>();
+            if (level.contains("height") && level["height"].is_number()) out.height = level["height"].get<float>();
+            std::error_code error;
+            if (level.contains("picture") && level["picture"].is_string()) {
+                const auto picture = (folder / level["picture"].get<std::string>()).lexically_normal();
+                // (only a picture of this folder: the file names it, the person did not)
+                const auto inside = picture.string().rfind(folder.lexically_normal().string(), 0) == 0;
+                if (inside && fs::is_regular_file(picture, error)) out.picture = picture;
+            }
+        }
+    }
+    std::ifstream in(ghost_runs_file(root));
+    float most_x = 0, most_y = 0;
+    for (std::string line; std::getline(in, line) && out.runs.size() < 400;) {
+        const auto item = json::parse(line, nullptr, false);
+        if (!item.is_object() || !item.contains("points") || !item["points"].is_array()) continue;
+        GhostRun run;
+        run.run = item.contains("run") && item["run"].is_number_integer() ? item["run"].get<int>() : static_cast<int>(out.runs.size()) + 1;
+        if (item.contains("strategy") && item["strategy"].is_string()) run.strategy = item["strategy"].get<std::string>();
+        if (item.contains("end") && item["end"].is_string()) run.end = item["end"].get<std::string>();
+        for (const auto& point : item["points"]) {
+            if (!point.is_array() || point.size() < 3 || !point[0].is_number() || !point[1].is_number() || !point[2].is_number()) continue;
+            run.points.push_back({point[0].get<float>(), point[1].get<float>(), point[2].get<float>()});
+            most_x = std::max(most_x, run.points.back()[1]);
+            most_y = std::max(most_y, run.points.back()[2]);
+            if (run.points.size() >= 6000) break;
+        }
+        if (run.points.empty()) continue;
+        run.seconds = item.contains("seconds") && item["seconds"].is_number() ? item["seconds"].get<double>() : run.points.back()[0];
+        if (run.won()) ++out.won;
+        out.runs.push_back(std::move(run));
+    }
+    if (out.width <= 0) out.width = std::max(1.0f, most_x * 1.05f);
+    if (out.height <= 0) out.height = std::max(1.0f, most_y * 1.1f);
+    if (!out.runs.empty()) {
+        std::vector<double> times;
+        for (const auto& run : out.runs) times.push_back(run.seconds);
+        std::sort(times.begin(), times.end());
+        out.median_seconds = times.size() % 2 ? times[times.size() / 2] : (times[times.size() / 2 - 1] + times[times.size() / 2]) / 2;
+    }
+    // Where the tries that did not win ended, gathered in cells a twentieth of the level wide.
+    const float cell = std::max(out.width, out.height) / 20.0f;
+    std::map<std::pair<int, int>, std::vector<const GhostRun*>> cells;
+    for (const auto& run : out.runs) if (!run.won()) {
+        const auto& end = run.points.back();
+        cells[{static_cast<int>(end[1] / cell), static_cast<int>(end[2] / cell)}].push_back(&run);
+    }
+    for (const auto& [at, runs] : cells) {
+        if (runs.size() < 2) continue;
+        DropSpot spot;
+        std::map<std::string, int> whys;
+        for (const auto* run : runs) spot.x += run->points.back()[1], spot.y += run->points.back()[2], ++whys[run->end.empty() ? "ended" : run->end];
+        spot.x /= static_cast<float>(runs.size());
+        spot.y /= static_cast<float>(runs.size());
+        spot.count = static_cast<int>(runs.size());
+        spot.why = std::max_element(whys.begin(), whys.end(), [](const auto& a, const auto& b) { return a.second < b.second; })->first;
+        out.spots.push_back(spot);
+    }
+    // Spots split by the edge of a cell are one spot: the larger takes in a neighbour within two cells.
+    std::sort(out.spots.begin(), out.spots.end(), [](const auto& a, const auto& b) { return a.count > b.count; });
+    std::vector<DropSpot> merged;
+    for (const auto& spot : out.spots) {
+        auto near = std::find_if(merged.begin(), merged.end(), [&](const DropSpot& one) { return std::hypot(one.x - spot.x, one.y - spot.y) < cell * 2.0f; });
+        if (near == merged.end()) { merged.push_back(spot); continue; }
+        const float total = static_cast<float>(near->count + spot.count);
+        near->x = (near->x * static_cast<float>(near->count) + spot.x * static_cast<float>(spot.count)) / total;
+        near->y = (near->y * static_cast<float>(near->count) + spot.y * static_cast<float>(spot.count)) / total;
+        near->count += spot.count;
+    }
+    out.spots = std::move(merged);
+    return out;
 }
 
 } // namespace stellar

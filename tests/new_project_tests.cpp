@@ -2,6 +2,7 @@
 #include "spaces.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
@@ -216,6 +217,35 @@ void studio_tests(const fs::path& root) {
     expect(find_studio_command("juice") && !find_studio_command("remember"), "the studio's commands are not its own");
     expect(studio_command_prompt(*find_studio_command("playtest"), "the second gap").find("playtester") != std::string::npos, "/playtest does not go to the playtester");
     expect(studio_guide().find("studio-bible.md") != std::string::npos, "the lead is not pointed at the Bible");
+
+    // The feel dial: values with their ranges, plain numbers too; a move writes one value and keeps the rest.
+    expect(!find_tuning(game), "a tuning.json was found where there is none");
+    fs::create_directories(game / "src");
+    { std::ofstream out(game / "src" / "tuning.json"); out << "{\"jump_velocity\": {\"value\": 520, \"min\": 200, \"max\": 900, \"step\": 10, \"note\": \"How high\"}, \"shake\": 0.3, \"name\": \"x\"}"; }
+    const auto tuning = find_tuning(game);
+    expect(tuning && *tuning == game / "src" / "tuning.json", "src/tuning.json was not found");
+    auto values = read_tuning(*tuning);
+    expect(values.size() == 2 && values[0].name == "jump_velocity" && values[0].max == 900 && values[0].note == "How high" && values[1].max > 0.5, "the tuning was misread");
+    write_tuning(*tuning, "jump_velocity", 610);
+    write_tuning(*tuning, "shake", 0.45);
+    values = read_tuning(*tuning);
+    expect(values[0].value == 610 && values[0].min == 200 && std::abs(values[1].value - 0.45) < 1e-9, "a value was not written, or its range was lost");
+    expect(tuning_words(values[0], 610) == "610" && tuning_words({"g", 1.4, 0, 3, 0.1, ""}, 1.4) == "1.4", "the dial's numbers read oddly");
+
+    // Ghost runs: tries, the picture of the level, and where tries that did not win ended together.
+    fs::create_directories(game / "notes" / "playtests");
+    { std::ofstream out(game / "notes" / "playtests" / "level.json"); out << "{\"width\": 1000, \"height\": 400, \"picture\": \"../../../elsewhere.png\"}"; }
+    {
+        std::ofstream out(ghost_runs_file(game));
+        out << "{\"run\": 1, \"end\": \"fell\", \"seconds\": 4, \"points\": [[0, 10, 300], [4, 400, 380]]}\n"
+               "{\"run\": 2, \"end\": \"fell\", \"seconds\": 5, \"points\": [[0, 10, 300], [5, 410, 385]]}\n"
+               "not json\n"
+               "{\"run\": 3, \"end\": \"won\", \"seconds\": 30, \"points\": [[0, 10, 300], [30, 990, 300]]}\n"
+               "{\"run\": 4, \"end\": \"hit\", \"seconds\": 9, \"points\": [[0, 10, 300], [9, 800, 100]]}\n";
+    }
+    const auto ghosts = read_ghost_runs(game);
+    expect(ghosts.runs.size() == 4 && ghosts.won == 1 && ghosts.width == 1000 && ghosts.picture.empty(), "the ghost runs were misread, or a picture outside the folder was taken");
+    expect(ghosts.spots.size() == 1 && ghosts.spots[0].count == 2 && ghosts.spots[0].why == "fell" && std::abs(ghosts.median_seconds - 7) < 1e-9, "the drop spot or the median is wrong");
 }
 
 } // namespace
