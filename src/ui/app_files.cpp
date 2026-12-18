@@ -1014,6 +1014,13 @@ void App::refresh_mention_chips(Rid editor) {
     mention_chips_busy_ = false;
 }
 
+// The skill's mark on a chip: its sparkle alone, drawn in currentColor so it takes the chip's ink, crisp at 2×.
+Rid App::skill_mark() {
+    if (const auto found = icon_textures_.find("#skill-mark"); found != icon_textures_.end()) return found->second;
+    static const char svg[] = R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path d="M16 3.5 Q17.4 14.6 28.5 16 Q17.4 17.4 16 28.5 Q14.6 17.4 3.5 16 Q14.6 14.6 16 3.5 Z" fill="currentColor"/></svg>)";
+    return icon_textures_["#skill-mark"] = Rtexture_create_from_svg(svg, sizeof(svg) - 1, 2.0f);
+}
+
 // "/name" (or Kimi Code's "/skill:name") at the very start, a skill or a Stellar command, and the
 // argument after it when the skill lists that one. `to` is 0 when the line starts with neither.
 App::SkillCall App::skill_call_span(const std::string& line) {
@@ -1028,7 +1035,8 @@ App::SkillCall App::skill_call_span(const std::string& line) {
     if (!skill && !command) return out;
     out.name = name;
     out.to = end;
-    out.icon = skill ? skill_icon(name) : icon_texture(project_store_.game && find_studio_command(name) ? "game" : "stellar-command");
+    // (a line icon tinted with the chip: a skill's patch or brand tile is too much at the size of a letter)
+    out.icon = skill ? skill_mark() : icon_texture(project_store_.game && find_studio_command(name) ? "game" : "stellar-command");
     if (skill && end + 1 < line.size() && line[end] == ' ') {
         const auto after = std::min(line.find_first_of(" \t", end + 1), line.size());
         const auto word = line.substr(end + 1, after - end - 1);

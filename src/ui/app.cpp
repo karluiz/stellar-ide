@@ -1324,7 +1324,7 @@ void App::complete_composer(const char* prefix, Rid editor) {
                 if (argument.name.empty() || argument.name.rfind(query, 0) != 0) continue;
                 if (argument.name == query && static_cast<size_t>(column) == line.size()) return;  // written whole
                 const auto detail = (argument.takes.empty() ? "" : argument.takes + " · ") + argument.detail;
-                Rtext_editor_add_completion_icon(editor, argument.name.c_str(), detail.c_str(), nullptr, skill_icon(name));
+                Rtext_editor_add_completion(editor, argument.name.c_str(), detail.c_str());
             }
             if (!arguments.empty()) return;
         }

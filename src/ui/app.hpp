@@ -157,6 +157,7 @@ public:
     void refresh_mention_chips(Rid editor);
     struct SkillCall { size_t to = 0; std::string name, argument; Rid icon = R_INVALID_ID; };
     SkillCall skill_call_span(const std::string& line);
+    Rid skill_mark();
     bool mention_chip_key(Rid editor, const REvent* event);
     bool mention_chips_busy_ = false;
     // What is being written belongs to its chat, in its workspace (app_files.cpp).
