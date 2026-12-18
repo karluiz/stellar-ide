@@ -1278,7 +1278,9 @@ private:
         Rid body = R_INVALID_ID;
     };
     std::vector<TurnDrawer> turn_drawers_;
-    Rid add_turn_drawer(Rid row, Rid drawers, const std::string& title, const char* tooltip, Rid body, bool open, bool inert);
+    // A lens of the run's debrief: a pill with its sign, its name and its count; one open at a time.
+    Rid add_turn_drawer(Rid row, Rid drawers, const std::string& title, const char* tooltip, Rid body, bool open, bool inert,
+                        const char* icon = "activity", const std::string& count = {});
     void toggle_turn_drawer(Rid button);
     void update_chatter();
     void remove_chatter();

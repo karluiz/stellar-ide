@@ -5045,35 +5045,47 @@ void App::colour_turn_label(Rid label, int role) {
     Rwidget_set_color_role(label, R_COLOR_TEXT, static_cast<RColorRole>(role), 1.0f);
 }
 
-Rid App::add_turn_drawer(Rid row, Rid drawers, const std::string& title, const char* tooltip, Rid body, bool open, bool inert) {
+Rid App::add_turn_drawer(Rid row, Rid drawers, const std::string& title, const char* tooltip, Rid body, bool open, bool inert, const char* icon, const std::string& count) {
     (void)drawers;
-    const auto button = Rwidget_add_child(row, controls::button("", controls::Button::Chrome));
-    Rwidget_set_metric(button, R_METRIC_PADDING_X, 6.0f);
+    // A pill: its sign, its name, its count in the data face; lit while its lens is open.
+    const auto button = Rwidget_add_child(row, controls::button("", controls::Button::Flat));
+    Rwidget_set_size(button, -1.0f, 30.0f);
+    Rwidget_set_metric(button, R_METRIC_PADDING_X, 12.0f);
+    Rwidget_set_metric(button, R_METRIC_CORNER_RADIUS, 15.0f);
     Rwidget_set_tooltip(button, tooltip);
-    Rwidget_set_accessible_name(button, title.c_str());
+    Rwidget_set_accessible_name(button, (title + (count.empty() ? "" : ", " + count)).c_str());
+    Rslot_set_valign(button, R_VALIGN_CENTER);
     const auto content = Rwidget_add_child(button, Rwidget_create(R_WIDGET_HBOX));
-    Rpanel_set_spacing(content, 8);
+    Rpanel_set_spacing(content, 7);
     Rwidget_set_hit_testable(content, R_FALSE);
     Rslot_set_valign(content, R_VALIGN_CENTER);
-    const auto chevron = Rwidget_add_child(content, Rwidget_create(R_WIDGET_IMAGE));
-    Rwidget_set_size(chevron, 12.0f, 12.0f);
-    Rimage_set_tint_text(chevron, R_TRUE);
-    Rwidget_set_hit_testable(chevron, R_FALSE);
-    Rwidget_set_accessible_hidden(chevron, R_TRUE);
-    Rslot_set_valign(chevron, R_VALIGN_CENTER);
+    const auto sign = Rwidget_add_child(content, Rwidget_create(R_WIDGET_IMAGE));
+    Rwidget_set_size(sign, 14.0f, 14.0f);
+    Rimage_set_tint_text(sign, R_TRUE);
+    Rwidget_set_hit_testable(sign, R_FALSE);
+    Rwidget_set_accessible_hidden(sign, R_TRUE);
+    Rslot_set_valign(sign, R_VALIGN_CENTER);
+    if (const auto texture = icon_texture(icon); Rtexture_is_valid(texture)) Rimage_set_texture(sign, texture);
     const auto label = Rwidget_add_child(content, Rlabel_create(title.c_str()));
-    Rlabel_set_text_size(label, 14);
+    Rlabel_set_text_size(label, 13);
     Rwidget_set_hit_testable(label, R_FALSE);
     Rslot_set_valign(label, R_VALIGN_CENTER);
-    TurnDrawer drawer{row, button, chevron, label, body};
+    if (!count.empty()) {
+        const auto number = Rwidget_add_child(content, Rlabel_create(count.c_str()));
+        Rlabel_set_text_size(number, 11);
+        Rlabel_set_font(number, Rfont_get_monospace());
+        Rwidget_set_class(number, "muted");
+        Rwidget_set_hit_testable(number, R_FALSE);
+        Rslot_set_valign(number, R_VALIGN_CENTER);
+    }
+    TurnDrawer drawer{row, button, sign, label, body};
     // Old turns' drawers go with their transcript; forget them before adding.
     turn_drawers_.erase(std::remove_if(turn_drawers_.begin(), turn_drawers_.end(), [](const TurnDrawer& item) {
         return !Rwidget_is_valid(item.button);
     }), turn_drawers_.end());
     turn_drawers_.push_back(drawer);
     Rwidget_set_visibility(body, open ? R_VISIBLE : R_COLLAPSED);
-    Rwidget_set_opacity(button, open ? 1.0f : 0.72f);
-    if (const auto texture = icon_texture(open ? "chevron" : "chevron-right"); Rtexture_is_valid(texture)) Rimage_set_texture(chevron, texture);
+    controls::set_segment(button, open);
     if (inert) {
         Rwidget_set_hit_testable(button, R_FALSE);
     } else {
@@ -5092,8 +5104,7 @@ void App::toggle_turn_drawer(Rid button) {
         if (drawer.row != found->row || !Rwidget_is_valid(drawer.button)) continue;
         const bool open = opening && drawer.button == button;
         Rwidget_set_visibility(drawer.body, open ? R_VISIBLE : R_COLLAPSED);
-        Rwidget_set_opacity(drawer.button, open ? 1.0f : 0.72f);
-        if (const auto texture = icon_texture(open ? "chevron" : "chevron-right"); Rtexture_is_valid(texture)) Rimage_set_texture(drawer.chevron, texture);
+        controls::set_segment(drawer.button, open);
     }
 }
 
@@ -5137,8 +5148,63 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
         }
     }
 
-    if (!inert) add_local_cards(turn, index, latest);
-    add_proof(turn, close, index, latest, inert);
+    // The debrief (DESIGN.md): the whole close is one card. Its first line says what happened with
+    // every figure and the run's two actions; under it the checks, then the lenses (Changes, Activity,
+    // Crew), one open at a time; then one footer.
+    const auto card = Rwidget_add_child(turn, Rwidget_create(R_WIDGET_BORDER));
+    Rborder_set_corner_radius(card, 14, 14, 14, 14);
+    Rborder_set_padding(card, 0, 0, 0, 0);
+    Rwidget_set_color_role(card, R_COLOR_PANEL, R_COLOR_CONTROL, 0.28f);
+    Rborder_set_outline_role(card, 1, R_COLOR_BORDER, 1.0f);
+    Rslot_set_halign(card, R_HALIGN_FILL);
+    const auto deck = Rwidget_add_child(card, Rwidget_create(R_WIDGET_VBOX));
+    const auto head = Rwidget_add_child(deck, Rwidget_create(R_WIDGET_HBOX));
+    Rpanel_set_spacing(head, 8);
+    Rwidget_set_size(head, -1.0f, 48.0f);
+    Rslot_set_padding(head, 16, 0, 10, 0);
+    {
+        const auto state = Rwidget_add_child(head, Rwidget_create(R_WIDGET_IMAGE));
+        Rwidget_set_size(state, 15.0f, 15.0f);
+        Rwidget_set_accessible_hidden(state, R_TRUE);
+        Rslot_set_valign(state, R_VALIGN_CENTER);
+        Rslot_set_padding(state, 0, 0, 2, 0);
+        if (const auto texture = icon_texture(close.stopped ? "stop" : "check"); Rtexture_is_valid(texture)) Rimage_set_texture(state, texture);
+        Rimage_set_tint_role(state, close.stopped ? R_COLOR_WARNING : R_COLOR_SUCCESS, 1.0f);
+    }
+    // Every figure on the first line, in one run: time and steps, errors, cost, then the tokens.
+    widgets.figures = small_label(head, "", 13, nullptr);
+    widgets.failed = small_label(head, "", 12, nullptr);
+    widgets.cost = small_label(head, "", 12, "muted");
+    for (const auto& [icon, slot] : {std::pair{"tokens-in", &widgets.input}, {"tokens-out", &widgets.output}, {"cache", &widgets.cache}}) {
+        const auto chip = Rwidget_add_child(head, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(chip, 4);
+        Rslot_set_padding(chip, 8, 0, 0, 0);
+        Rslot_set_valign(chip, R_VALIGN_CENTER);
+        const auto glyph = Rwidget_add_child(chip, Rwidget_create(R_WIDGET_IMAGE));
+        Rwidget_set_size(glyph, 12.0f, 12.0f);
+        Rimage_set_tint_text(glyph, R_TRUE);
+        Rwidget_set_opacity(glyph, 0.55f);
+        Rwidget_set_accessible_hidden(glyph, R_TRUE);
+        Rslot_set_valign(glyph, R_VALIGN_CENTER);
+        if (const auto texture = icon_texture(icon); Rtexture_is_valid(texture)) Rimage_set_texture(glyph, texture);
+        const auto number = small_label(chip, "", 11, "muted");
+        Rlabel_set_font(number, Rfont_get_monospace());
+        *slot = chip;
+    }
+    Rslot_set_fill(Rwidget_add_child(head, Rwidget_create(R_WIDGET_SPACER)), 1);
+    // In a narrow place the token figures go first, then the cost, then the time and steps.
+    fit_row(head, {{widgets.input, widgets.output, widgets.cache}, {widgets.cost}, {widgets.figures}});
+
+    if (!inert) add_local_cards(deck, index, latest);
+    add_proof(deck, close, index, latest, inert);
+    const auto lenses = Rwidget_add_child(deck, Rwidget_create(R_WIDGET_HBOX));
+    Rpanel_set_spacing(lenses, 4);
+    Rslot_set_padding(lenses, 10, 2, 10, 8);
+    Rwidget_set_accessible_name(lenses, "What this run did");
+    const auto drawers = Rwidget_add_child(deck, Rwidget_create(R_WIDGET_VBOX));
+    // (Work activity's state is read first: an open one keeps its lens open over Changes)
+    const bool work_was_open = latest && !inert && Rwidget_is_valid(activity_expander_) && Rwidget_get_child_count(activity_expander_) > 0 &&
+                               Rexpander_is_expanded(activity_expander_) == R_TRUE;
 
     // What the run changed: its commits and files, with their line counts, folded into one card.
     if (!close.files.empty() || !close.commits.empty()) {
@@ -5149,23 +5215,12 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
             ? counted(close.commits.size(), "commit") + " this turn"
             : counted(close.files.size(), "file") + " changed this turn";
         if (!close.files.empty() && !close.commits.empty()) title += " · " + counted(close.commits.size(), "commit");
-        const auto frame = Rwidget_add_child(turn, Rwidget_create(R_WIDGET_OVERLAY));
-        const auto expander = Rwidget_add_child(frame, Rwidget_create(R_WIDGET_EXPANDER));
-        Rslot_set_halign(expander, R_HALIGN_FILL);
-        Rwidget_set_class(expander, "activity");
-        Rexpander_set_title(expander, title.c_str());
-        Rwidget_set_accessible_name(expander, title.c_str());
-        const auto header = Rwidget_add_child(frame, Rwidget_create(R_WIDGET_HBOX));
-        Rpanel_set_spacing(header, 8);
-        Rwidget_set_size(header, -1.0f, Rwidget_get_metric(expander, R_METRIC_ROW_HEIGHT) + 4.0f);
-        Rslot_set_halign(header, R_HALIGN_RIGHT);
-        Rslot_set_valign(header, R_VALIGN_TOP);
-        Rslot_set_padding(header, 0, 0, 8, 0);
-        diff_counts(header, added, removed, 12);
+        // The run's two actions stand at the end of the first line, as every run's do.
+        const auto header = head;
         const auto* checkpoint = checkpoint_store_.find(close.checkpoint_id);
         if (checkpoint && !inert && !checkpoint_store_.steps(checkpoint->id).empty()) {
             const auto play = Rwidget_add_child(header, controls::button("Play back", controls::Button::Secondary));
-            Rwidget_set_size(play, -1.0f, 28.0f);   // it sits in the card's title line
+            Rwidget_set_size(play, -1.0f, 30.0f);   // it sits in the card's first line
             Rwidget_set_tooltip(play, "See how the code was written, step by step");
             Rslot_set_valign(play, R_VALIGN_CENTER);
             Rwidget_set_user_handle(play, reinterpret_cast<void*>(static_cast<std::uintptr_t>(index)));
@@ -5183,7 +5238,7 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
         }
         if (checkpoint && !checkpoint->changes.empty()) {
             const auto review = Rwidget_add_child(header, controls::button("Review", controls::Button::Secondary));
-            Rwidget_set_size(review, -1.0f, 28.0f);   // it sits in the card's title line
+            Rwidget_set_size(review, -1.0f, 30.0f);   // it sits in the card's first line
             Rwidget_set_tooltip(review, latest && !active_mission_id_.empty()
                 ? "Open this worktree's diff, to land or drop it" : "Open this run's checkpoint in Review");
             Rslot_set_valign(review, R_VALIGN_CENTER);
@@ -5202,9 +5257,10 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
                 Raction_fire("checkpoint.review", button);
             }, this);
         }
-        const auto rows = Rwidget_add_child(expander, Rwidget_create(R_WIDGET_VBOX));
+        const auto rows = Rwidget_add_child(drawers, Rwidget_create(R_WIDGET_VBOX));
         Rpanel_set_spacing(rows, 8);
-        Rslot_set_padding(rows, 29, 4, 12, 12);
+        Rslot_set_padding(rows, 20, 2, 16, 14);
+        Rwidget_set_accessible_name(rows, title.c_str());
         for (const auto& commit : close.commits) {
             const auto row = Rwidget_add_child(rows, Rwidget_create(R_WIDGET_HBOX));
             Rpanel_set_spacing(row, 12);
@@ -5226,7 +5282,11 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
             Rslot_set_fill(folder, 1);
             diff_counts(row, file.added, file.removed, 11);
         }
-        Rexpander_set_expanded(expander, close.files.size() + close.commits.size() <= 6 ? R_TRUE : R_FALSE);
+        std::string count = close.files.empty() ? std::to_string(close.commits.size()) : std::to_string(close.files.size());
+        if (added > 0 || removed == 0) count += " · +" + std::to_string(added);
+        if (removed > 0) count += (added > 0 ? " −" : " · −") + std::to_string(removed);
+        add_turn_drawer(lenses, drawers, close.files.empty() ? "Commits" : "Changes", title.c_str(), rows,
+                        close.files.size() + close.commits.size() <= 6 && !work_was_open, inert, "nav-files", count);
     }
 
     // How the turn was done, folded under the answer on one quiet row: the Work activity (its steps
@@ -5242,32 +5302,39 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
         work_body = Rwidget_get_child(activity_expander_, 0);
     }
     if (Rwidget_is_valid(work_body) || !close.team_note.empty()) {
-        const auto row = Rwidget_add_child(turn, Rwidget_create(R_WIDGET_HBOX));
-        Rpanel_set_spacing(row, 18);
-        const auto drawers = Rwidget_add_child(turn, Rwidget_create(R_WIDGET_VBOX));
         if (Rwidget_is_valid(work_body)) {
             const auto body = Rwidget_add_child(drawers, work_body);
-            Rslot_set_padding(body, 13, 6, 12, 10);  // the rail under the toggle's chevron
+            Rslot_set_padding(body, 16, 2, 16, 12);
             const auto frame = Rwidget_get_parent(activity_expander_);
             Rwidget_destroy(Rwidget_is_valid(frame) && frame != id("transcript") ? frame : activity_expander_);
             activity_expander_ = R_INVALID_ID;
             activity_failed_label_ = R_INVALID_ID;
-            add_turn_drawer(row, drawers, work_title, "The tools this run used, step by step", body, work_open, inert);
+            std::string steps = close.steps > 0 ? std::to_string(close.steps) : std::string();
+            if (activity_failed_ > 0) steps += (steps.empty() ? "" : " · ") + std::to_string(activity_failed_) + "!";
+            add_turn_drawer(lenses, drawers, "Activity", "The tools this run used, step by step", body, work_open, inert, "activity", steps);
         }
         if (!close.team_note.empty()) {
             const auto body = Rwidget_add_child(drawers, Rwidget_create(R_WIDGET_VBOX));
             const auto note = small_label(body, close.team_note, 13, nullptr);
             Rlabel_set_wrap(note, R_TRUE);
             Rlabel_set_markdown(note, R_TRUE);
-            Rslot_set_padding(note, 24, 4, 12, 8);
-            add_turn_drawer(row, drawers, "Crew log", "What was asked, where, and what was done, for teammates who were not watching", body, false, inert);
+            Rslot_set_padding(note, 20, 2, 16, 12);
+            add_turn_drawer(lenses, drawers, "Crew", "The crew's log: what was asked, where, and what was done, for teammates who were not watching", body, false, inert, "team");
         }
     }
 
-    // One quiet line: rate it, what it took, then what can be done with the answer.
-    const auto row = Rwidget_add_child(turn, Rwidget_create(R_WIDGET_HBOX));
-    Rpanel_set_spacing(row, 2);
-    Rslot_set_padding(row, 0, 0, 0, 0);
+    // (no lens: the line under the first one goes too)
+    if (Rwidget_get_child_count(lenses) == 0) Rwidget_set_visibility(lenses, R_COLLAPSED);
+    // One footer: rate it, then what can be done with the answer. An answer with nothing more to show
+    // (no checks, no lens) is one slim line: the footer's signs join the first line.
+    const bool slim = Rwidget_get_child_count(lenses) == 0 && Rwidget_get_child_count(deck) == 3;
+    if (!slim) Rwidget_set_accessible_hidden(Rwidget_add_child(deck, Rwidget_create(R_WIDGET_SEPARATOR)), R_TRUE);
+    const auto row = slim ? head : Rwidget_add_child(deck, Rwidget_create(R_WIDGET_HBOX));
+    if (!slim) {
+        Rpanel_set_spacing(row, 2);
+        Rwidget_set_size(row, -1.0f, 44.0f);
+        Rslot_set_padding(row, 8, 0, 10, 0);
+    } else Rwidget_set_size(row, -1.0f, 44.0f);
     const bool stored_turn = inert || (index < thread_messages_.size() && thread_messages_[index].has_close);
     if (stored_turn) {
         widgets.up = add_turn_icon_button(row, "thumb-up", "Helpful", index, [](Rid button, void* user) {
@@ -5278,26 +5345,6 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
         });
         Rslot_set_padding(widgets.down, 0, 0, 8, 0);
     }
-    widgets.figures = small_label(row, "", 11, "muted");
-    widgets.failed = small_label(row, "", 11, nullptr);
-    widgets.cost = small_label(row, "", 11, "muted");
-    for (const auto& [icon, slot] : {std::pair{"tokens-in", &widgets.input}, {"tokens-out", &widgets.output}, {"cache", &widgets.cache}}) {
-        const auto chip = Rwidget_add_child(row, Rwidget_create(R_WIDGET_HBOX));
-        Rpanel_set_spacing(chip, 4);
-        Rslot_set_padding(chip, 12, 0, 0, 0);
-        Rslot_set_valign(chip, R_VALIGN_CENTER);
-        const auto glyph = Rwidget_add_child(chip, Rwidget_create(R_WIDGET_IMAGE));
-        Rwidget_set_size(glyph, 12.0f, 12.0f);
-        Rimage_set_tint_text(glyph, R_TRUE);
-        Rwidget_set_opacity(glyph, 0.55f);
-        Rwidget_set_accessible_hidden(glyph, R_TRUE);
-        Rslot_set_valign(glyph, R_VALIGN_CENTER);
-        if (const auto texture = icon_texture(icon); Rtexture_is_valid(texture)) Rimage_set_texture(glyph, texture);
-        small_label(chip, "", 11, "muted");
-        *slot = chip;
-    }
-    // In a narrow place the token figures go first, then the cost, then the time and steps.
-    fit_row(row, {{widgets.input, widgets.output, widgets.cache}, {widgets.cost}, {widgets.figures}});
     if (latest) {
         // Without a changes card (a legacy turn), the changes are still one click away.
         // Reviewing is optional: a quiet item of the footer (flat, 12px, the figures' opacity, its
@@ -5336,8 +5383,7 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
             : R_INVALID_ID;
         run_close_knowledge_ = action("Review knowledge", "proposal.open", "Open the knowledge proposal in Review", "nav-knowledge");
     }
-    const auto spacer = Rwidget_add_child(row, Rwidget_create(R_WIDGET_SPACER));
-    Rslot_set_fill(spacer, 1);
+    if (!slim) Rslot_set_fill(Rwidget_add_child(row, Rwidget_create(R_WIDGET_SPACER)), 1);
     if (stored_turn && (inert || !turn_answer(index).empty())) {
         const auto first_icon = Rwidget_get_child_count(row);
         // Its word beside each sign: four signs alone have to be learned. Returns the word.
@@ -5380,7 +5426,7 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
             static_cast<App*>(user)->save_turn_as_note(static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button))));
         }), "Save note");
         // Short of room the words go first, then the figures as before.
-        fit_row(row, {{copy_word, fork_word, quote_word, note_word}, {widgets.input, widgets.output, widgets.cache}, {widgets.cost}, {widgets.figures}});
+        fit_row(row, {{copy_word, fork_word, quote_word, note_word}});
         // The answer's actions show while the pointer is over the answer or its footer (or a key reaches them).
         if (!inert) {
             HoverActions group;
@@ -5402,8 +5448,9 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
 
     // Not helpful asks why, in a line under the footer; the reason goes to the knowledge proposal.
     if (stored_turn) {
-        widgets.feedback = Rwidget_add_child(turn, Rwidget_create(R_WIDGET_HBOX));
+        widgets.feedback = Rwidget_add_child(deck, Rwidget_create(R_WIDGET_HBOX));
         Rpanel_set_spacing(widgets.feedback, 8);
+        Rslot_set_padding(widgets.feedback, 16, 0, 12, 12);
         Rwidget_set_visibility(widgets.feedback, R_COLLAPSED);
         widgets.reason = Rwidget_add_child(widgets.feedback, Rwidget_create(R_WIDGET_TEXT_INPUT));
         Rtext_input_set_placeholder(widgets.reason, "What was missing or wrong? The agent will remember it");
