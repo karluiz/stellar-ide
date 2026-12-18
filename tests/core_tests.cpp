@@ -29,6 +29,7 @@
 #include "verification.hpp"
 #include "workspace.hpp"
 #include "insignia.hpp"
+#include "commands.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -1884,6 +1885,32 @@ void insignia_tests() {
     std::filesystem::remove_all(home);
 }
 
+// Stellar commands: read from a message, memory written and found, a schedule read from words.
+void command_tests() {
+    const auto call = stellar::parse_command("  /remember   Secrets live in ~/karlSoul  ");
+    expect(call && std::string(call->command->name) == "remember" && call->argument == "Secrets live in ~/karlSoul", "a command and its argument were not read");
+    expect(stellar::parse_command("/Review") && stellar::parse_command("/review")->argument.empty(), "a command alone was not read");
+    expect(!stellar::parse_command("/impeccable polish") && !stellar::parse_command("please /remember this") && !stellar::parse_command("/rememberx"), "a message that is no command was taken for one");
+    const auto record = stellar::remembered_record("Secrets on this PC live in ~/karlSoul (/home/x/karlSoul)", "First part");
+    stellar::KnowledgeGraph::validate(record);
+    expect(record.id == "fact:secrets-on-this-pc-live-in-karlsoul-home-x-karlsoul" && record.source == "you" && record.properties.at("said_in") == "First part", "a remembered fact is not the record it should be");
+    std::vector<stellar::GraphOperation> records{record};
+    auto other = stellar::remembered_record("The API runs on port 8000", "");
+    records.push_back(other);
+    auto found = stellar::records_matching(records, "karlsoul secrets");
+    expect(found.size() == 1 && found[0].id == record.id, "a record was not found by its words");
+    expect(stellar::records_matching(records, "port").size() == 1 && stellar::records_matching(records, "nothing here").empty(), "records were found that do not hold every word");
+    const auto weekdays = stellar::schedule_from_words("every weekday at 9");
+    expect(weekdays && stellar::endurance_cron(*weekdays) == "0 9 * * 1-5", "every weekday at 9 was not read");
+    const auto evening = stellar::schedule_from_words("mondays and fridays at 6:30pm");
+    expect(evening && evening->hour == 18 && evening->minute == 30 && evening->days == std::set<int>{1, 5}, "named days at a time were not read");
+    const auto hourly = stellar::schedule_from_words("every hour");
+    expect(hourly && hourly->kind == stellar::EnduranceTimes::Kind::Hourly, "every hour was not read");
+    const auto rule = stellar::schedule_from_words("*/15 * * * *");
+    expect(rule && rule->kind == stellar::EnduranceTimes::Kind::Rule && rule->rule == "*/15 * * * *", "a cron expression was not kept");
+    expect(!stellar::schedule_from_words("sometime soon") && !stellar::schedule_from_words("mondays"), "words with no time were taken for a schedule");
+}
+
 int main() {
     try {
         workspace_tests();
@@ -1893,6 +1920,7 @@ int main() {
         memory_tests();
         composer_tests();
         insignia_tests();
+        command_tests();
         verification_tests();
         checkpoint_tests();
         hunk_review_tests();

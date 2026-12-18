@@ -1289,7 +1289,18 @@ void App::complete_composer(const char* prefix, Rid editor) {
     }
 
     const bool kimi = harness_ == Harness::KimiCode, claude = harness_ == Harness::ClaudeCode;
-    if ((!kimi && !claude) || editor != id("composer")) return;
+    if (editor != id("composer")) return;
+    // Stellar's own commands come first, with every harness: Stellar does them, not the agent.
+    if (start == 1 && line[0] == '/') {
+        // A command written whole is complete: nothing is offered, so the list closes and Enter does it.
+        if (find_command(query) && line.size() == query.size() + 1) return;
+        for (const auto& command : stellar_commands()) {
+            if (std::string(command.name).rfind(query, 0) != 0) continue;
+            const auto detail = std::string(command.summary) + " · " + command_kind_words(command.kind);
+            Rtext_editor_add_completion_icon(editor, command.name, detail.c_str(), nullptr, icon_texture("stellar-command"));
+        }
+    }
+    if (!kimi && !claude) return;
     const auto colon = start - 1;
     const bool namespaced = colon >= 6 && line[colon] == ':' && line.compare(static_cast<size_t>(colon - 6), 6, "/skill") == 0 &&
         (colon == 6 || std::isspace(static_cast<unsigned char>(line[colon - 7])));
@@ -1322,7 +1333,7 @@ bool App::composer_token_complete() const {
     if (token.rfind("/skill:", 0) == 0) return composer_index_.has_skill(token.substr(7));
     if (token.rfind("/", 0) == 0) {
         const auto name = token.substr(1);
-        return composer_index_.has_skill(name) || is_system_command(name);
+        return composer_index_.has_skill(name) || is_system_command(name) || find_command(name);
     }
     return false;
 }
@@ -6024,6 +6035,18 @@ void App::refresh_send_button(bool tesseract) {
 // A click on a composer's button. Enter never stops a run; only the button showing Stop does.
 void App::submit_composer() {
     const bool tesseract = active_view(id("center.tabs")) == 5;
+    // A Stellar command is done here, even while a run works: it never reaches the agent.
+    if (!tesseract) {
+        const char* typed = Rtext_editor_get_text(id("composer"));
+        const std::string message = typed ? typed : "";
+        if (parse_command(message)) {
+            Rtext_editor_set_text(id("composer"), "");
+            composer_changed();
+            run_stellar_command(message);
+            Rwidget_focus(id("composer"));
+            return;
+        }
+    }
     if (send_button_state(tesseract) != 3) {
         start_run();
         return;
@@ -6648,6 +6671,18 @@ void App::start_run(bool queue) {
     const bool tesseract = active_view(id("center.tabs")) == 5;
     if (tesseract) finish_tesseract_text_edit(true);
     const Rid active_composer = id(tesseract ? "tesseract.composer" : "composer");
+    // A Stellar command is done here, even while a run works: it never reaches the agent.
+    if (!tesseract) {
+        const char* typed = Rtext_editor_get_text(active_composer);
+        const std::string message = typed ? typed : "";
+        if (parse_command(message)) {
+            Rtext_editor_set_text(active_composer, "");
+            composer_changed();
+            run_stellar_command(message);
+            Rwidget_focus(active_composer);
+            return;
+        }
+    }
     auto& pasted = images_for(tesseract);
     // Mention chips show a file's short name; the agent reads every mention in full.
     std::string prompt = composer_index_.expand_mentions(Rtext_editor_get_text(active_composer));
@@ -6748,7 +6783,7 @@ void App::start_run(bool queue) {
     chatter_chars_ = 0;
     run_elapsed_seconds_ = 0.0;
     displayed_elapsed_seconds_ = -1;
-    if (session_id_.empty() || tesseract) {
+    if ((session_id_.empty() || tesseract) && !std::exchange(keep_run_title_, false)) {
         run_title_ = shortened(conversation_title(prompt), 48);
         Rlabel_set_text(id("run.title"), shortened(run_title_, 36).c_str());
         Rwidget_set_tooltip(id("run.title"), run_title_.c_str());

@@ -45,6 +45,7 @@ add_library(stellar_ide_core
     src/core/captain.cpp
     src/core/catalog.cpp
     src/core/insignia.cpp
+    src/core/commands.cpp
     src/core/chatter.cpp
     src/core/checkpoints.cpp
     src/core/claude.cpp
@@ -141,6 +142,7 @@ add_library(stellar_ide_ui
     src/ui/run_orbit.cpp
     src/ui/app_note_rename.cpp
     src/ui/app_insignia.cpp
+    src/ui/app_commands.cpp
     src/ui/captain_mark.cpp
     src/ui/crew_orbit.cpp
     src/ui/watchdog.cpp

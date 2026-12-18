@@ -26,6 +26,7 @@
 #include "run_digest.hpp"
 #include "catalog.hpp"
 #include "insignia.hpp"
+#include "commands.hpp"
 #include "service.hpp"
 #include "session.hpp"
 #include "compare.hpp"
@@ -1018,6 +1019,11 @@ private:
     void pump_insignia();
     void refresh_insignia();
     bool skill_task(const std::string& prompt);
+    // Stellar commands (app_commands.cpp).
+    std::map<Rid, std::function<void()>> command_actions_;
+    void command_card(const std::string& line, const std::string& result, bool ok, std::vector<std::pair<std::string, std::function<void()>>> actions);
+    bool run_stellar_command(const std::string& message);
+    bool keep_run_title_ = false;   // a handoff keeps the chat's name though its session starts again
     void note_insignia_use(const std::string& text);
     void wear_answer_insignia();
     void mark_answer_insignia(Rid body, const std::string& id);
