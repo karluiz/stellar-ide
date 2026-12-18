@@ -21,7 +21,7 @@ struct ComposerPlace {
     const char* agent;
 };
 
-constexpr std::array<ComposerPlace, 7> kComposers{{
+constexpr std::array<ComposerPlace, 9> kComposers{{
     {"composer", "composer.shell", "recall.open", "lead.agent"},
     {"tesseract.composer", "tesseract.composer.shell", "tesseract.recall", "tesseract.agent"},
     {"compare.prompt", "compare.shell", "compare.recall", ""},
@@ -29,6 +29,8 @@ constexpr std::array<ComposerPlace, 7> kComposers{{
     {"mission.title", "mission.shell", "mission.recall", "mission.agent"},
     {"endurance.step.prompt", "endurance.step.shell", "", ""},
     {"remote.prompt", "remote.shell", "remote.recall", ""},
+    {"sprite.prompt", "sprite.shell", "sprite.recall", "sprite.agent"},
+    {"score.prompt", "score.shell", "score.recall", "score.agent"},
 }};
 
 std::string clock_of(std::int64_t seconds) {
@@ -74,6 +76,8 @@ int App::visible_composer() const {
     switch (active_view(id("center.tabs"))) {
         case 5: return 1;
         case 6: return 2;
+        case 8: return 7;   // Sprites
+        case 9: return 8;   // Music
         case 2: return 3;
         case 3: return active_view(id("more.tabs")) == 3 ? 4 : active_view(id("more.tabs")) == kRemoteView ? 6 : 0;
         default: return 0;
@@ -153,6 +157,13 @@ void App::setup_composers() {
     tesseract_setup_label_ = mirror_chip("tesseract.setup", run_setup_summary_);
     tesseract_setup_mark_ = lead_with_mark(tesseract_setup_label_);
     mirror_chip("mission.agent", lead_agent_label_);
+    // The sprite workshop's composer is the Chat's own: the same agent, the same run setup and its harness mark.
+    mirror_chip("sprite.agent", lead_agent_label_);
+    sprite_setup_label_ = mirror_chip("sprite.setup", run_setup_summary_);
+    sprite_setup_mark_ = lead_with_mark(sprite_setup_label_);
+    mirror_chip("score.agent", lead_agent_label_);
+    score_setup_label_ = mirror_chip("score.setup", run_setup_summary_);
+    score_setup_mark_ = lead_with_mark(score_setup_label_);
 
     // Every editor of a composer: no ring or row band of its own (its shell is the outline), Enter
     // sends, Shift+Enter breaks the line, Tab leaves, and @ completes workspace files.
@@ -174,7 +185,7 @@ void App::setup_composers() {
             return R_FALSE;
         }, this);
     }
-    for (size_t i = 1; i < 5; ++i) {
+    for (const size_t i : {size_t{1}, size_t{2}, size_t{3}, size_t{4}, size_t{7}, size_t{8}}) {
         const auto editor = id(kComposers[i].editor);
         Rtext_editor_set_completion_callback(editor, [](Rid editor, const char* prefix, void* user) {
             static_cast<App*>(user)->complete_composer(prefix, editor);
@@ -201,6 +212,8 @@ void App::submit_place(int composer) {
             else start_endurance_run();
             break;
         case 6: remote_send(); break;
+        case 7: sprite_send(); break;
+        case 8: score_send(); break;
         case 4:
             if (written(Rtext_editor_get_text(id("mission.title")))) create_mission();
             else set_status("Describe the task first");

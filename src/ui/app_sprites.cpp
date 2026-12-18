@@ -1,0 +1,705 @@
+// Nebula's sprite workshop: the Sprites place of a game's workspace. A sprite is a text file under
+// assets/sprites/ (core/sprite); here it is shown at the size of its pixels, a person draws on it
+// with the lock's colours, the checks say what the game will trip on, and Stellar packs the sheet
+// and atlas the engine loads whenever the text changes. Its composer is the Chat's own: what is sent
+// goes to the studio as /sprite, with what is open here.
+#include "app.hpp"
+#include "controls.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <string>
+
+namespace stellar {
+namespace fs = std::filesystem;
+namespace {
+
+constexpr int kSpritesView = 8;   // in center.tabs, after the Stage
+constexpr float kTile = 72.0f, kTileGap = 8.0f, kTilesLeft = 18.0f, kTilesTop = 8.0f;   // the frames strip
+constexpr float kSwatch = 26.0f, kSwatchGap = 6.0f;                                     // the colours
+
+void show(Rid widget, bool on) {
+    if ((Rwidget_get_visibility(widget) == R_VISIBLE) != on) Rwidget_set_visibility(widget, on ? R_VISIBLE : R_COLLAPSED);
+}
+
+void set_text(Rid label, const std::string& text) {
+    const char* shown = Rlabel_get_text(label);
+    if (!shown || text != shown) Rlabel_set_text(label, text.c_str());
+}
+
+Rid text(Rid parent, const std::string& words, const char* style, float size, bool wrap = false) {
+    const auto item = Rwidget_add_child(parent, Rlabel_create(words.c_str()));
+    if (style) Rwidget_set_class(item, style);
+    Rlabel_set_text_size(item, size);
+    if (wrap) Rlabel_set_wrap(item, R_TRUE);
+    Rwidget_set_hit_testable(item, R_FALSE);
+    Rslot_set_valign(item, R_VALIGN_CENTER);
+    return item;
+}
+
+void clear(Rid box) { while (Rwidget_get_child_count(box) > 0) Rwidget_destroy(Rwidget_get_child(box, 0)); }
+
+std::string stamp(const fs::path& file) {
+    std::error_code error;
+    const auto time = fs::last_write_time(file, error);
+    return error ? std::string("-") : std::to_string(time.time_since_epoch().count());
+}
+
+struct Colour { float r = 0, g = 0, b = 0, a = 1; };
+Colour role(Rid widget, RColorRole which, float alpha = 1.0f) {
+    Colour out;
+    Rwidget_get_color(widget, which, &out.r, &out.g, &out.b, &out.a);
+    out.a *= alpha;
+    return out;
+}
+
+std::string timing_words(const SpriteState& state, const std::vector<TuningValue>& tuning) {
+    std::string out = state.play == SpritePlay::Once ? "once" : state.play == SpritePlay::Holds ? "holds" : "loops";
+    if (!state.from.empty()) {
+        const double ms = sprite_frame_ms(state, tuning) * static_cast<double>(std::max<size_t>(1, state.frames.size()));
+        out += " · " + state.from + (ms > 0 ? " " + std::to_string(static_cast<int>(std::lround(ms))) + " ms" : " (not in tuning.json)");
+    } else if (state.ms > 0) out += " · " + std::to_string(static_cast<int>(std::lround(state.ms))) + " ms";
+    else if (state.fps > 0) out += " · " + std::to_string(static_cast<int>(std::lround(state.fps))) + " fps";
+    return out + " · " + std::to_string(state.frames.size()) + (state.frames.size() == 1 ? " frame" : " frames");
+}
+
+// One frame, its pixels `scale` wide, from (left, top): a run of one colour is one rectangle.
+void draw_frame(RPainter* painter, const Sprite& sprite, const SpriteFrame& frame, float left, float top, float scale) {
+    for (int y = 0; y < sprite.height && y < static_cast<int>(frame.rows.size()); ++y) {
+        const auto& row = frame.rows[static_cast<size_t>(y)];
+        const int width = std::min(sprite.width, static_cast<int>(row.size()));
+        for (int x = 0; x < width;) {
+            const char letter = row[static_cast<size_t>(x)];
+            int end = x + 1;
+            while (end < width && row[static_cast<size_t>(end)] == letter) ++end;
+            if (letter != '.') {
+                const auto* colour = sprite.colour(letter);
+                // (a letter with no colour shows, loud, rather than hide)
+                if (colour && colour->known) Rdraw_rect(painter, left + x * scale, top + y * scale, (end - x) * scale, scale, 0, colour->r / 255.0f, colour->g / 255.0f, colour->b / 255.0f, 1);
+                else Rdraw_rect(painter, left + x * scale, top + y * scale, (end - x) * scale, scale, 0, 1.0f, 0.0f, 0.8f, 0.6f);
+            }
+            x = end;
+        }
+    }
+}
+
+} // namespace
+
+bool App::sprites_shown() const { return active_view(id("center.tabs")) == kSpritesView; }
+
+App::SpriteRow* App::open_sprite() {
+    for (auto& row : sprites_) if (row.sprite.name == sprites_open_) return &row;
+    return nullptr;
+}
+
+void App::setup_sprites() {
+    Rwidget_set_color_role(id("sprites.rail"), R_COLOR_PANEL, R_COLOR_CONTROL, 0.18f);
+    Rwidget_set_color_role(id("sprites.side"), R_COLOR_PANEL, R_COLOR_CONTROL, 0.18f);
+    Rwidget_set_color_role(id("sprites.tools"), R_COLOR_PANEL, R_COLOR_CONTROL, 0.4f);
+    Rborder_set_outline_role(id("sprites.tools"), 1, R_COLOR_BORDER, 1.0f);
+    Rcustom_set_paint_callback(id("sprites.canvas"), [](Rid widget, RPainter* painter, float width, float height, void* user) {
+        static_cast<App*>(user)->paint_sprite_canvas(widget, painter, width, height);
+    }, this);
+    Rcustom_set_paint_callback(id("sprites.frames"), [](Rid widget, RPainter* painter, float width, float height, void* user) {
+        static_cast<App*>(user)->paint_sprite_frames(widget, painter, width, height);
+    }, this);
+    Rcustom_set_paint_callback(id("sprites.palette"), [](Rid widget, RPainter* painter, float width, float height, void* user) {
+        static_cast<App*>(user)->paint_sprite_palette(widget, painter, width, height);
+    }, this);
+    Rwidget_set_focusable(id("sprites.canvas"), R_TRUE);
+    Rwidget_set_event_callback(id("sprites.canvas"), [](Rid widget, const REvent* event, void* user) -> int {
+        return static_cast<App*>(user)->sprite_canvas_event(widget, event);
+    }, this);
+    // A frame of the strip: a click opens it; the tile after the last one adds a frame like the open one.
+    Rwidget_set_event_callback(id("sprites.frames"), [](Rid widget, const REvent* event, void* user) -> int {
+        auto& app = *static_cast<App*>(user);
+        if (event->type != R_EVENT_MOUSE_DOWN || event->button != R_MOUSE_LEFT) return R_FALSE;
+        auto* row = app.open_sprite();
+        if (!row || row->sprite.states.empty()) return R_TRUE;
+        auto& state = row->sprite.states[static_cast<size_t>(std::clamp(app.sprites_state_, 0, static_cast<int>(row->sprite.states.size()) - 1))];
+        const int at = static_cast<int>(std::floor((event->local_x - kTilesLeft) / (kTile + kTileGap)));
+        if (at < 0 || event->local_x - kTilesLeft - at * (kTile + kTileGap) > kTile) return R_TRUE;
+        if (at < static_cast<int>(state.frames.size())) {
+            app.sprites_frame_ = at;
+            app.sprites_playing_ = false;
+        } else if (at == static_cast<int>(state.frames.size()) && row->sprite.width > 0 && row->sprite.frame_count() < 256) {
+            app.sprites_undo_.push_back(sprite_text(row->sprite));
+            SpriteFrame added;
+            if (state.frames.empty()) added.rows.assign(static_cast<size_t>(row->sprite.height), std::string(static_cast<size_t>(row->sprite.width), '.'));
+            else added = state.frames[static_cast<size_t>(std::clamp(app.sprites_frame_, 0, static_cast<int>(state.frames.size()) - 1))], added.moment.clear();
+            state.frames.push_back(added);
+            app.sprites_frame_ = static_cast<int>(state.frames.size()) - 1;
+            app.save_sprite(*row);
+        }
+        app.sprites_painted_.clear();
+        Rwidget_invalidate(widget);
+        Rwidget_invalidate(app.id("sprites.canvas"));
+        return R_TRUE;
+    }, this);
+    Rwidget_set_event_callback(id("sprites.palette"), [](Rid widget, const REvent* event, void* user) -> int {
+        auto& app = *static_cast<App*>(user);
+        if (event->type != R_EVENT_MOUSE_DOWN || event->button != R_MOUSE_LEFT) return R_FALSE;
+        const auto* row = app.open_sprite();
+        if (!row) return R_TRUE;
+        const int across = std::max(1, app.sprites_across_);   // (as it was last painted)
+        const int column = static_cast<int>(event->local_x / (kSwatch + kSwatchGap)), line = static_cast<int>(event->local_y / (kSwatch + kSwatchGap));
+        const int at = line * across + column;
+        if (column >= across || at < 0 || at >= static_cast<int>(row->sprite.colours.size())) return R_TRUE;
+        app.sprites_letter_ = row->sprite.colours[static_cast<size_t>(at)].letter;
+        if (app.sprites_tool_ != 0) app.sprites_tool_ = 0, app.sprites_painted_.clear();
+        Rwidget_invalidate(widget);
+        return R_TRUE;
+    }, this);
+}
+
+void App::show_sprites() {
+    if (!project_store_.game) return;
+    set_active_view(id("center.tabs"), kSpritesView);
+    refresh_navigation();
+    sprites_checked_ = {};
+    refresh_sprites();
+}
+
+// Reads the folder again: every sprite, its checks, and the sheet of each one whose text is newer.
+void App::load_sprites() {
+    const auto root = workspace_.root();
+    sprites_lock_ = read_style_lock(root);
+    sprites_grounds_ = sprite_grounds(root, sprites_lock_);
+    sprites_tuning_.clear();
+    if (const auto tuning = find_tuning(root)) sprites_tuning_ = read_tuning(*tuning);
+    sprites_.clear();
+    std::vector<std::string> names;
+    for (const auto& file : sprite_files(root)) {
+        SpriteRow row;
+        row.sprite = read_sprite(file);
+        resolve_sprite(row.sprite, sprites_lock_);
+        names.push_back(row.sprite.name);
+        sprites_.push_back(std::move(row));
+    }
+    const auto asked = sprite_states_asked(root, names);
+    for (auto& row : sprites_) {
+        const auto found = asked.find(row.sprite.name);
+        row.checks = check_sprite(row.sprite, sprites_lock_, sprites_grounds_, found == asked.end() ? std::set<std::string>{} : found->second);
+        // The sheet the game loads follows the text. (A file that does not read is left as it was.)
+        if (row.sprite.problems.empty() && row.sprite.frame_count() > 0 && sprite_sheet_stale(row.sprite)) export_sprite(row.sprite, sprites_tuning_);
+    }
+    if (!open_sprite()) {
+        sprites_open_ = sprites_.empty() ? std::string() : sprites_.front().sprite.name;
+        sprites_state_ = sprites_frame_ = 0;
+        sprites_undo_.clear();
+    }
+    if (const auto* row = open_sprite()) {
+        sprites_state_ = std::clamp(sprites_state_, 0, std::max(0, static_cast<int>(row->sprite.states.size()) - 1));
+        const int frames = row->sprite.states.empty() ? 0 : static_cast<int>(row->sprite.states[static_cast<size_t>(sprites_state_)].frames.size());
+        sprites_frame_ = std::clamp(sprites_frame_, 0, std::max(0, frames - 1));
+        if (!row->sprite.colour(sprites_letter_)) sprites_letter_ = row->sprite.colours.empty() ? 0 : row->sprite.colours.front().letter;
+    }
+    sprites_painted_.clear();
+}
+
+void App::save_sprite(SpriteRow& row) {
+    try {
+        write_file(row.sprite.file, sprite_text(row.sprite));
+    } catch (const std::exception& error) {
+        set_status(std::string("The sprite could not be saved: ") + error.what());
+        return;
+    }
+    if (sprites_undo_.size() > 60) sprites_undo_.erase(sprites_undo_.begin());
+    sprites_signature_.clear();   // (read again at once: the checks and the sheet follow)
+    sprites_checked_ = {};
+}
+
+void App::refresh_sprites() {
+    if (!project_store_.game) return;
+    const bool shown = sprites_shown();
+    const auto now = std::chrono::steady_clock::now();
+    // The folder is looked at twice a second while the workshop is open, and every few seconds
+    // otherwise: the crew writes sprites from the chat, and their sheets must be there for the game.
+    if (now - sprites_checked_ >= (shown ? std::chrono::milliseconds(500) : std::chrono::milliseconds(3000)) && !sprites_stroke_) {
+        sprites_checked_ = now;
+        const auto root = workspace_.root();
+        std::string signature = root.string() + "|" + stamp(style_lock_file(root));
+        if (const auto tuning = find_tuning(root)) signature += "|" + stamp(*tuning);
+        for (const auto& file : sprite_files(root)) signature += "|" + file.string() + stamp(file);
+        if (signature != sprites_signature_) {
+            sprites_signature_ = signature;
+            load_sprites();
+        }
+    }
+    if (!shown) return;
+    // A state playing: the frame follows the clock, at the state's own time (an eighth of a second when it says none).
+    if (sprites_playing_) {
+        const auto* row = open_sprite();
+        const SpriteState* state = row && !row->sprite.states.empty() ? &row->sprite.states[static_cast<size_t>(sprites_state_)] : nullptr;
+        if (!state || state->frames.size() < 2) sprites_playing_ = false, sprites_painted_.clear();
+        else {
+            double each = sprite_frame_ms(*state, sprites_tuning_);
+            if (each <= 0) each = 125;
+            if (std::chrono::duration<double, std::milli>(now - sprites_played_).count() >= each) {
+                sprites_played_ = now;
+                const int next = sprites_frame_ + 1;
+                if (next < static_cast<int>(state->frames.size())) sprites_frame_ = next;
+                else if (state->play == SpritePlay::Loops) sprites_frame_ = 0;
+                else sprites_playing_ = false, sprites_painted_.clear();
+                Rwidget_invalidate(id("sprites.frames"));
+            }
+            Rwidget_invalidate(id("sprites.canvas"));
+        }
+    }
+    fill_sprites();
+    const bool busy = lead_process_ && lead_process_->running();
+    const char* typed = Rtext_editor_get_text(id("sprite.prompt"));
+    const bool written = typed && std::string_view(typed).find_first_not_of(" \t\r\n") != std::string_view::npos;
+    paint_send("sprite", written ? (busy ? 2 : 1) : 0, busy ? "Queue for the asset smith (Enter)" : "Send to the asset smith (Enter)", "Stop");
+}
+
+// The lists beside the canvas, rebuilt only when what they say changes.
+void App::fill_sprites() {
+    const auto* open = open_sprite();
+    std::string key = sprites_open_ + "|" + std::to_string(sprites_state_) + "|" + std::to_string(sprites_tool_) + "|" + (sprites_playing_ ? "p" : "") + "|" + std::to_string(theme_index_);
+    for (const auto& row : sprites_) key += "|" + row.sprite.name + std::to_string(sprite_checks_failing(row.checks));
+    if (open) for (const auto& check : open->checks) key += "|" + check.words;
+    if (open) for (const auto& state : open->sprite.states) key += "|" + state.name + timing_words(state, sprites_tuning_);
+    if (key == sprites_painted_) return;
+    sprites_painted_ = key;
+
+    show(id("sprites.empty"), sprites_.empty());
+    show(id("sprites.canvas"), !sprites_.empty());
+    show(id("sprites.frames"), !sprites_.empty());
+    set_text(id("sprites.count"), sprites_.empty() ? std::string() : std::to_string(sprites_.size()));
+    for (const char* name : {"sprites.tools", "sprites.play", "sprites.text"}) Rwidget_set_enabled(id(name), open ? R_TRUE : R_FALSE);
+    controls::set_segment(id("sprites.tool.draw"), sprites_tool_ == 0);
+    controls::set_segment(id("sprites.tool.erase"), sprites_tool_ == 1);
+    controls::set_segment(id("sprites.tool.pick"), sprites_tool_ == 2);
+    Rbutton_set_text(id("sprites.play"), sprites_playing_ ? "Pause" : "Play");
+
+    // The sprites of the game.
+    const auto list = id("sprites.list");
+    clear(list);
+    for (size_t i = 0; i < sprites_.size(); ++i) {
+        const auto& row = sprites_[i];
+        const int failing = sprite_checks_failing(row.checks);
+        const auto button = Rwidget_add_child(list, controls::row_button(36.0f, 8.0f, row.sprite.name == sprites_open_));
+        Rwidget_set_user_handle(button, reinterpret_cast<void*>(i + 1));
+        Rwidget_set_tooltip(button, ("assets/sprites/" + row.sprite.name + ".sprite").c_str());
+        const auto line = Rwidget_add_child(button, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(line, 8);
+        Rwidget_set_hit_testable(line, R_FALSE);
+        const auto name = text(line, row.sprite.title, nullptr, 13);
+        Rslot_set_fill(name, 1.0f);
+        Rlabel_set_ellipsis(name, R_TRUE);
+        const auto count = text(line, failing ? std::to_string(failing) : std::string(), nullptr, 12);
+        if (failing) Rwidget_set_color_role(count, R_COLOR_TEXT, R_COLOR_WARNING, 1.0f);
+        Rbutton_set_clicked_callback(button, [](Rid sender, void* user) {
+            auto& app = *static_cast<App*>(user);
+            const auto at = reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(sender));
+            if (at == 0 || at > app.sprites_.size()) return;
+            app.sprites_open_ = app.sprites_[at - 1].sprite.name;
+            app.sprites_state_ = app.sprites_frame_ = 0;
+            app.sprites_playing_ = false;
+            app.sprites_undo_.clear();
+            const auto& colours = app.sprites_[at - 1].sprite.colours;
+            app.sprites_letter_ = colours.empty() ? 0 : colours.front().letter;
+            app.sprites_painted_.clear();
+        }, this);
+    }
+
+    // The open one: what it is, and whether its sheet is packed.
+    if (!open) {
+        set_text(id("sprites.title"), "No sprite yet");
+        set_text(id("sprites.meta"), "");
+        set_text(id("sprites.sheet"), sprites_lock_.known ? "Held to the style lock" : "No style lock yet: /lock writes one");
+    } else {
+        const auto& sprite = open->sprite;
+        set_text(id("sprites.title"), sprite.title);
+        set_text(id("sprites.meta"), std::to_string(sprite.width) + "×" + std::to_string(sprite.height) + " · " + sprite.name + ".sprite");
+        const int failing = sprite_checks_failing(open->checks);
+        std::string sheet = !sprite.problems.empty() ? "The file does not read: its sheet is left as it was"
+                          : sprite.frame_count() == 0 ? "No frames yet: nothing to pack"
+                          : sprite_sheet_stale(sprite) ? "The sheet could not be written"
+                          : "Packed as " + sprite.name + ".png and " + sprite.name + ".json · the game plays " + sprite.name + "-<state>";
+        if (failing) sheet = std::to_string(failing) + (failing == 1 ? " check fails · " : " checks fail · ") + sheet;
+        set_text(id("sprites.sheet"), sheet);
+    }
+
+    // Its states.
+    const auto states = id("sprites.states");
+    clear(states);
+    set_text(id("sprites.states.count"), open && !open->sprite.states.empty() ? std::to_string(open->sprite.states.size()) : std::string());
+    if (open) for (size_t i = 0; i < open->sprite.states.size(); ++i) {
+        const auto& state = open->sprite.states[i];
+        const auto button = Rwidget_add_child(states, controls::row_button(44.0f, 8.0f, static_cast<int>(i) == sprites_state_));
+        Rwidget_set_user_handle(button, reinterpret_cast<void*>(i + 1));
+        const auto column = Rwidget_add_child(button, Rwidget_create(R_WIDGET_VBOX));
+        Rpanel_set_spacing(column, 1);
+        Rwidget_set_hit_testable(column, R_FALSE);
+        text(column, state.name, nullptr, 13);
+        text(column, timing_words(state, sprites_tuning_), "muted", 11);
+        Rbutton_set_clicked_callback(button, [](Rid sender, void* user) {
+            auto& app = *static_cast<App*>(user);
+            app.sprites_state_ = static_cast<int>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(sender))) - 1;
+            app.sprites_frame_ = 0;
+            app.sprites_played_ = std::chrono::steady_clock::now();
+            app.sprites_painted_.clear();
+        }, this);
+    }
+    if (open && open->sprite.states.empty()) text(states, "No states yet", "muted", 12);
+
+    // Its colours: as many lines of swatches as they take.
+    {
+        const size_t count = open ? open->sprite.colours.size() : 0;
+        const int across = std::max(1, static_cast<int>((264.0f + kSwatchGap) / (kSwatch + kSwatchGap)));
+        const int lines = std::max(1, static_cast<int>((count + static_cast<size_t>(across) - 1) / static_cast<size_t>(across)));
+        Rwidget_set_size(id("sprites.palette"), -1.0f, lines * (kSwatch + kSwatchGap));
+    }
+
+    // Its checks: what fails first. A failing one writes its fix into the prompt.
+    const auto checks = id("sprites.checks");
+    clear(checks);
+    const int failing = open ? sprite_checks_failing(open->checks) : 0;
+    set_text(id("sprites.checks.count"), !open ? std::string() : failing ? std::to_string(failing) + " failing" : "all pass");
+    if (open) for (int pass = 0; pass < 2; ++pass) for (size_t i = 0; i < open->checks.size(); ++i) {
+        const auto& check = open->checks[i];
+        if (check.passes != (pass == 1)) continue;
+        const auto button = Rwidget_add_child(checks, controls::row_button(-1.0f, 8.0f));
+        Rwidget_set_user_handle(button, reinterpret_cast<void*>(i + 1));
+        Rwidget_set_tooltip(button, check.passes ? "It passes" : "Write its fix in the prompt");
+        const auto line = Rwidget_add_child(button, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(line, 10);
+        Rwidget_set_hit_testable(line, R_FALSE);
+        Rslot_set_padding(line, 0, 7, 0, 7);
+        const auto dot = Rwidget_add_child(line, Rwidget_create(R_WIDGET_BORDER));
+        Rwidget_set_size(dot, 8, 8);
+        Rwidget_set_metric(dot, R_METRIC_CORNER_RADIUS, 4.0f);
+        Rwidget_set_color_role(dot, R_COLOR_PANEL, check.passes ? R_COLOR_SUCCESS : R_COLOR_WARNING, 1.0f);
+        Rwidget_set_hit_testable(dot, R_FALSE);
+        Rslot_set_valign(dot, R_VALIGN_TOP);
+        Rslot_set_padding(dot, 0, 5, 0, 0);
+        const auto column = Rwidget_add_child(line, Rwidget_create(R_WIDGET_VBOX));
+        Rpanel_set_spacing(column, 1);
+        Rslot_set_fill(column, 1.0f);
+        text(column, check.title, nullptr, 13);
+        text(column, check.words, "muted", 12, true);
+        Rbutton_set_clicked_callback(button, [](Rid sender, void* user) {
+            auto& app = *static_cast<App*>(user);
+            const auto* row = app.open_sprite();
+            const auto at = reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(sender));
+            if (!row || at == 0 || at > row->checks.size()) return;
+            const auto& check = row->checks[at - 1];
+            if (check.state >= 0) {
+                app.sprites_state_ = check.state;
+                app.sprites_frame_ = std::max(0, check.frame);
+                app.sprites_playing_ = false;
+                app.sprites_painted_.clear();
+            }
+            if (check.passes) return;
+            const auto prompt = app.id("sprite.prompt");
+            Rtext_editor_set_text(prompt, ("/sprite fix " + (check.id == "text" ? std::string("the file so it reads") : check.id)).c_str());
+            Rwidget_focus(prompt);
+        }, this);
+    }
+    for (const char* name : {"sprites.canvas", "sprites.frames", "sprites.palette"}) Rwidget_invalidate(id(name));
+}
+
+// ---- Painting ---------------------------------------------------------------------------------------
+
+void App::paint_sprite_canvas(Rid widget, RPainter* painter, float width, float height) {
+    const auto* row = open_sprite();
+    sprites_canvas_scale_ = 0;
+    if (!row || row->sprite.width < 1 || row->sprite.height < 1) return;
+    const auto& sprite = row->sprite;
+    const float scale = std::max(1.0f, std::floor(std::min((width - 56.0f) / sprite.width, (height - 48.0f) / sprite.height)));
+    const float w = sprite.width * scale, h = sprite.height * scale;
+    const float left = std::floor((width - w) * 0.5f), top = std::floor((height - h) * 0.5f);
+    sprites_canvas_x_ = left, sprites_canvas_y_ = top, sprites_canvas_scale_ = scale;
+    const auto ink = role(widget, R_COLOR_TEXT), edge = role(widget, R_COLOR_BORDER), accent = role(widget, R_COLOR_ACCENT);
+
+    // The paper: the lock's first ground when it names one, else a quiet checker that says "nothing here".
+    if (!sprites_grounds_.empty()) {
+        const auto& ground = sprites_grounds_.front();
+        Rdraw_rect(painter, left, top, w, h, 0, ground.r / 255.0f, ground.g / 255.0f, ground.b / 255.0f, 1);
+    } else {
+        Rdraw_rect(painter, left, top, w, h, 0, ink.r, ink.g, ink.b, 0.05f);
+        if (scale >= 4 && sprite.width * sprite.height <= 4096)
+            for (int y = 0; y < sprite.height; ++y) for (int x = (y & 1); x < sprite.width; x += 2)
+                Rdraw_rect(painter, left + x * scale, top + y * scale, scale, scale, 0, ink.r, ink.g, ink.b, 0.045f);
+    }
+    const SpriteFrame* frame = nullptr;
+    if (!sprite.states.empty()) {
+        const auto& state = sprite.states[static_cast<size_t>(std::clamp(sprites_state_, 0, static_cast<int>(sprite.states.size()) - 1))];
+        if (!state.frames.empty()) frame = &state.frames[static_cast<size_t>(std::clamp(sprites_frame_, 0, static_cast<int>(state.frames.size()) - 1))];
+    }
+    if (frame) draw_frame(painter, sprite, *frame, left, top, scale);
+    // The pixel grid, once a pixel is big enough to want one; the lock's cells a little stronger.
+    if (scale >= 8 && !sprites_playing_) {
+        for (int x = 1; x < sprite.width; ++x) Rdraw_rect(painter, left + x * scale, top, 1, h, 0, ink.r, ink.g, ink.b, sprites_lock_.grid > 0 && x % sprites_lock_.grid == 0 ? 0.16f : 0.06f);
+        for (int y = 1; y < sprite.height; ++y) Rdraw_rect(painter, left, top + y * scale, w, 1, 0, ink.r, ink.g, ink.b, sprites_lock_.grid > 0 && y % sprites_lock_.grid == 0 ? 0.16f : 0.06f);
+    }
+    Rdraw_rect_outline(painter, left - 1, top - 1, w + 2, h + 2, 0, 1, edge.r, edge.g, edge.b, edge.a);
+    // The body the game collides with.
+    if (sprite.has_hitbox && sprite.hit_w > 0 && sprite.hit_h > 0)
+        Rdraw_rect_outline(painter, left + sprite.hit_x * scale, top + sprite.hit_y * scale, sprite.hit_w * scale, sprite.hit_h * scale, 0, 1.5f, accent.r, accent.g, accent.b, 0.85f);
+    if (!frame) {
+        const auto muted = role(widget, R_COLOR_TEXT, 0.6f);
+        Rdraw_text(painter, R_INVALID_ID, 13, left + 10, top + 10, "This state has no frames yet", muted.r, muted.g, muted.b, muted.a);
+    } else if (!frame->moment.empty()) {
+        const auto muted = role(widget, R_COLOR_TEXT, 0.7f);
+        Rdraw_text(painter, R_INVALID_ID, 12, left, top + h + 8, frame->moment.c_str(), muted.r, muted.g, muted.b, muted.a);
+    }
+}
+
+void App::paint_sprite_frames(Rid widget, RPainter* painter, float, float) {
+    const auto* row = open_sprite();
+    if (!row || row->sprite.states.empty() || row->sprite.width < 1) return;
+    const auto& sprite = row->sprite;
+    const auto& state = sprite.states[static_cast<size_t>(std::clamp(sprites_state_, 0, static_cast<int>(sprite.states.size()) - 1))];
+    const auto ink = role(widget, R_COLOR_TEXT), edge = role(widget, R_COLOR_BORDER), accent = role(widget, R_COLOR_ACCENT);
+    const float scale = std::max(1.0f, std::floor(std::min((kTile - 12.0f) / sprite.width, (kTile - 12.0f) / sprite.height)));
+    for (size_t i = 0; i <= state.frames.size(); ++i) {
+        const float left = kTilesLeft + static_cast<float>(i) * (kTile + kTileGap);
+        const bool chosen = static_cast<int>(i) == sprites_frame_ && i < state.frames.size();
+        Rdraw_rect(painter, left, kTilesTop, kTile, kTile, 8, ink.r, ink.g, ink.b, chosen ? 0.09f : 0.04f);
+        if (chosen) Rdraw_rect_outline(painter, left, kTilesTop, kTile, kTile, 8, 1.5f, accent.r, accent.g, accent.b, 1);
+        else Rdraw_rect_outline(painter, left, kTilesTop, kTile, kTile, 8, 1, edge.r, edge.g, edge.b, edge.a * 0.7f);
+        if (i == state.frames.size()) {
+            // (one more: a frame like the open one)
+            const float cx = left + kTile * 0.5f, cy = kTilesTop + kTile * 0.5f;
+            Rdraw_line(painter, cx - 7, cy, cx + 7, cy, 1.6f, ink.r, ink.g, ink.b, 0.6f);
+            Rdraw_line(painter, cx, cy - 7, cx, cy + 7, 1.6f, ink.r, ink.g, ink.b, 0.6f);
+            break;
+        }
+        const float w = sprite.width * scale, h = sprite.height * scale;
+        Rdraw_push_clip_rect(painter, left + 2, kTilesTop + 2, kTile - 4, kTile - 4);
+        draw_frame(painter, sprite, state.frames[i], std::floor(left + (kTile - w) * 0.5f), std::floor(kTilesTop + (kTile - h) * 0.5f), scale);
+        Rdraw_pop_clip_rect(painter);
+        const auto number = std::to_string(i + 1);
+        Rdraw_text(painter, R_INVALID_ID, 10, left + 6, kTilesTop + 4, number.c_str(), ink.r, ink.g, ink.b, 0.55f);
+    }
+}
+
+void App::paint_sprite_palette(Rid widget, RPainter* painter, float width, float) {
+    const auto* row = open_sprite();
+    if (!row) return;
+    const auto edge = role(widget, R_COLOR_BORDER), accent = role(widget, R_COLOR_ACCENT), warning = role(widget, R_COLOR_WARNING);
+    const int across = sprites_across_ = std::max(1, static_cast<int>((width + kSwatchGap) / (kSwatch + kSwatchGap)));
+    std::string said;
+    for (size_t i = 0; i < row->sprite.colours.size(); ++i) {
+        const auto& colour = row->sprite.colours[i];
+        const float left = static_cast<float>(static_cast<int>(i) % across) * (kSwatch + kSwatchGap), top = static_cast<float>(static_cast<int>(i) / across) * (kSwatch + kSwatchGap);
+        if (colour.known) Rdraw_rect(painter, left, top, kSwatch, kSwatch, 6, colour.r / 255.0f, colour.g / 255.0f, colour.b / 255.0f, 1);
+        // Off the lock (or not a colour at all): it wears the warning, as its check says.
+        const bool off = sprites_lock_.known && !colour.locked;
+        if (off || !colour.known) Rdraw_rect_outline(painter, left, top, kSwatch, kSwatch, 6, 1.5f, warning.r, warning.g, warning.b, 1);
+        else Rdraw_rect_outline(painter, left, top, kSwatch, kSwatch, 6, 1, edge.r, edge.g, edge.b, edge.a);
+        if (colour.letter == sprites_letter_) {
+            Rdraw_rect_outline(painter, left - 2, top - 2, kSwatch + 4, kSwatch + 4, 8, 2, accent.r, accent.g, accent.b, 1);
+            said = std::string(1, colour.letter) + " · " + (colour.name.empty() ? colour.hex : colour.name) + (off ? " · not in the lock" : "");
+        }
+    }
+    set_text(id("sprites.colour"), said);
+}
+
+// ---- Drawing on it ----------------------------------------------------------------------------------
+
+int App::sprite_canvas_event(Rid widget, const REvent* event) {
+    auto* row = open_sprite();
+    const auto frame_at = [&]() -> SpriteFrame* {
+        if (!row || row->sprite.states.empty()) return nullptr;
+        auto& state = row->sprite.states[static_cast<size_t>(std::clamp(sprites_state_, 0, static_cast<int>(row->sprite.states.size()) - 1))];
+        return state.frames.empty() ? nullptr : &state.frames[static_cast<size_t>(std::clamp(sprites_frame_, 0, static_cast<int>(state.frames.size()) - 1))];
+    };
+    const auto touch = [&](float local_x, float local_y) {
+        auto* frame = frame_at();
+        if (!frame || sprites_canvas_scale_ <= 0) return;
+        const int x = static_cast<int>(std::floor((local_x - sprites_canvas_x_) / sprites_canvas_scale_));
+        const int y = static_cast<int>(std::floor((local_y - sprites_canvas_y_) / sprites_canvas_scale_));
+        if (x < 0 || y < 0 || x >= row->sprite.width || y >= row->sprite.height || y >= static_cast<int>(frame->rows.size())) return;
+        auto& pixel = frame->rows[static_cast<size_t>(y)][static_cast<size_t>(x)];
+        if (sprites_tool_ == 2) {
+            if (pixel != '.') sprites_letter_ = pixel, Rwidget_invalidate(id("sprites.palette"));
+            return;
+        }
+        const char wanted = sprites_tool_ == 1 ? '.' : sprites_letter_;
+        if (!wanted || pixel == wanted) return;
+        if (!sprites_stroke_changed_) sprites_undo_.push_back(sprite_text(row->sprite)), sprites_stroke_changed_ = true;
+        pixel = wanted;
+        Rwidget_invalidate(widget);
+        Rwidget_invalidate(id("sprites.frames"));
+    };
+    const auto finish = [&] {
+        if (!sprites_stroke_) return;
+        sprites_stroke_ = false;
+        if (sprites_stroke_changed_ && row) save_sprite(*row);
+        sprites_stroke_changed_ = false;
+    };
+    switch (event->type) {
+    case R_EVENT_MOUSE_DOWN:
+        Rwidget_focus(widget);
+        if (event->button != R_MOUSE_LEFT || !row) return R_TRUE;
+        sprites_playing_ = false;
+        sprites_stroke_ = sprites_tool_ != 2;
+        sprites_stroke_changed_ = false;
+        touch(event->local_x, event->local_y);
+        return R_TRUE;
+    case R_EVENT_MOUSE_MOVE:
+        if (sprites_stroke_) touch(event->local_x, event->local_y);
+        return sprites_stroke_ ? R_TRUE : R_FALSE;
+    case R_EVENT_MOUSE_UP:
+    case R_EVENT_MOUSE_LEAVE:
+        finish();
+        return R_FALSE;
+    case R_EVENT_KEY_DOWN: {
+        if (!row) return R_FALSE;
+        const bool control = (event->modifiers & (R_MOD_CTRL | R_MOD_SUPER)) != 0;
+        if (control && event->key == R_KEY_Z) {
+            if (sprites_undo_.empty()) return R_TRUE;
+            try { write_file(row->sprite.file, sprites_undo_.back()); } catch (const std::exception&) {}
+            sprites_undo_.pop_back();
+            sprites_signature_.clear();
+            sprites_checked_ = {};
+            return R_TRUE;
+        }
+        if (control) return R_FALSE;
+        const int frames = row->sprite.states.empty() ? 0 : static_cast<int>(row->sprite.states[static_cast<size_t>(std::clamp(sprites_state_, 0, static_cast<int>(row->sprite.states.size()) - 1))].frames.size());
+        if (event->key == R_KEY_B) sprites_tool_ = 0;
+        else if (event->key == R_KEY_E) sprites_tool_ = 1;
+        else if (event->key == R_KEY_I) sprites_tool_ = 2;
+        else if (event->key == R_KEY_SPACE) sprites_playing_ = !sprites_playing_, sprites_played_ = std::chrono::steady_clock::now();
+        else if (event->key == R_KEY_LEFT && frames > 0) sprites_frame_ = (sprites_frame_ + frames - 1) % frames, sprites_playing_ = false;
+        else if (event->key == R_KEY_RIGHT && frames > 0) sprites_frame_ = (sprites_frame_ + 1) % frames, sprites_playing_ = false;
+        else return R_FALSE;
+        sprites_painted_.clear();
+        return R_TRUE;
+    }
+    default: return R_FALSE;
+    }
+}
+
+// ---- Asking the studio ------------------------------------------------------------------------------
+
+// What /sprite is told about the workshop: the sprite open, where it is, what fails, and the workspace's skill.
+SpriteContext App::sprite_context() {
+    SpriteContext context;
+    std::error_code error;
+    for (const char* place : {".stellar/skills/sprite/SKILL.md", ".agents/skills/sprite/SKILL.md", ".claude/skills/sprite/SKILL.md"})
+        if (context.skill_file.empty() && fs::is_regular_file(workspace_.root() / place, error)) context.skill_file = place;
+    // (only while the workshop is the place on screen: from the chat, /sprite speaks of the game's sprites)
+    const auto* row = sprites_shown() ? open_sprite() : nullptr;
+    if (!row) return context;
+    context.sprite = row->sprite.name;
+    if (!row->sprite.states.empty()) {
+        context.state = row->sprite.states[static_cast<size_t>(std::clamp(sprites_state_, 0, static_cast<int>(row->sprite.states.size()) - 1))].name;
+        context.frame = sprites_frame_;
+    }
+    for (const auto& check : row->checks) if (!check.passes) context.failing += "- " + check.title + ": " + check.words + "\n";
+    return context;
+}
+
+// Enter in the workshop's composer: the words go to the studio as /sprite (another skill or command
+// goes as it is written), through the chat, and the workshop stays on screen while the crew draws.
+void App::sprite_send() {
+    const char* typed = Rtext_editor_get_text(id("sprite.prompt"));
+    std::string said = typed ? typed : "";
+    const auto first = said.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) return;
+    said = said.substr(first);
+    Rtext_editor_set_text(id("sprite.prompt"), "");
+    if (said.front() != '/') said = "/sprite " + said;
+    Rtext_editor_set_text(id("composer"), said.c_str());
+    composer_changed();
+    start_run();   // (reads sprite_context() while the workshop is still the place on screen)
+    show_sprites();
+    set_status("Sent to the asset smith · new sprites show here as they are written, the conversation in Chat");
+}
+
+bool App::sprites_action(const std::string& name) {
+    if (name == "nav.sprites") show_sprites();
+    else if (name == "sprites.send") submit_place(7);
+    else if (name == "sprites.tool.draw" || name == "sprites.tool.erase" || name == "sprites.tool.pick") {
+        sprites_tool_ = name == "sprites.tool.draw" ? 0 : name == "sprites.tool.erase" ? 1 : 2;
+        sprites_painted_.clear();
+    } else if (name == "sprites.play") {
+        sprites_playing_ = !sprites_playing_;
+        sprites_played_ = std::chrono::steady_clock::now();
+        sprites_painted_.clear();
+    } else if (name == "sprites.text") {
+        if (const auto* row = open_sprite()) open_code_file(row->sprite.file, 0);
+    } else if (name == "sprites.skill") {
+        // The skill is the workspace's to change: its copy is written the first time it is opened.
+        const auto file = workspace_.root() / ".stellar" / "skills" / "sprite" / "SKILL.md";
+        std::error_code error;
+        try {
+            if (!fs::is_regular_file(file, error)) {
+                fs::create_directories(file.parent_path());
+                write_file(file, sprite_skill_text());
+                set_status("The sprite skill is this game's now: .stellar/skills/sprite/SKILL.md · write the studio's rules under Our style");
+            }
+            open_code_file(file, 0);
+        } catch (const std::exception& problem) {
+            set_status(std::string("The skill could not be written: ") + problem.what());
+        }
+    } else if (name == "sprites.new") {
+        // Named by the words in the prompt, if there are any.
+        const char* typed = Rtext_editor_get_text(id("sprite.prompt"));
+        std::string title = typed ? typed : "";
+        if (!title.empty() && title.front() == '/') title.clear();
+        if (const auto line = title.find('\n'); line != std::string::npos) title.resize(line);
+        if (title.size() > 40) title.resize(40);
+        if (title.find_first_not_of(" \t") == std::string::npos) title = "New sprite";
+        const auto root = workspace_.root();
+        const auto lock = read_style_lock(root);
+        const int side = lock.grid >= 8 && lock.grid <= 64 ? lock.grid : 16;
+        const auto file = sprites_folder(root) / (sprite_file_name(root, title) + ".sprite");
+        try {
+            fs::create_directories(file.parent_path());
+            write_file(file, new_sprite_text(title, side, side, lock));
+        } catch (const std::exception& problem) {
+            set_status(std::string("The sprite could not be made: ") + problem.what());
+            return true;
+        }
+        sprites_open_ = file.stem().string();
+        sprites_state_ = sprites_frame_ = 0;
+        sprites_undo_.clear();
+        sprites_signature_.clear();
+        sprites_checked_ = {};
+        set_status("assets/sprites/" + file.filename().string() + " · draw on it, or say what it should be");
+    } else if (name == "sprites.import") {
+        RFileDialogDesc desc{};
+        desc.parent = window_;
+        desc.title = "A PNG to bring in as a sprite";
+        const char* chosen = Rfile_dialog_open(&desc);
+        if (!chosen) return true;
+        const fs::path picture = chosen;
+        const auto root = workspace_.root();
+        try {
+            const auto bytes = read_file(picture);
+            int width = 0, height = 0;
+            auto* pixels = Rimage_decode(bytes.data(), bytes.size(), &width, &height);
+            if (!pixels) { set_status("That file is not a picture Stellar reads"); return true; }
+            // A strip of square frames is cut into them; anything else comes in whole.
+            const int cell = height > 0 && width > height && width % height == 0 ? height : 0;
+            auto title = picture.stem().string();
+            std::replace(title.begin(), title.end(), '-', ' ');
+            std::replace(title.begin(), title.end(), '_', ' ');
+            const auto in = import_sprite_pixels(title, pixels, width, height, cell, read_style_lock(root));
+            Rpixels_free(pixels);
+            if (in.text.empty()) { set_status("Too large for a sprite: a frame is at most 256 pixels a side"); return true; }
+            const auto file = sprites_folder(root) / (sprite_file_name(root, title) + ".sprite");
+            fs::create_directories(file.parent_path());
+            write_file(file, in.text);
+            sprites_open_ = file.stem().string();
+            sprites_state_ = sprites_frame_ = 0;
+            sprites_undo_.clear();
+            sprites_signature_.clear();
+            sprites_checked_ = {};
+            set_status("Brought in as " + file.filename().string() + " · " + std::to_string(in.colours_before) + (in.colours_before == 1 ? " colour" : " colours") + " became " + std::to_string(in.colours_after) +
+                       " · " + std::to_string(in.frames) + (in.frames == 1 ? " frame" : " frames") + " · record its source in assets/CREDITS.md");
+        } catch (const std::exception& problem) {
+            set_status(std::string("The picture could not be brought in: ") + problem.what());
+        }
+    } else return false;
+    return true;
+}
+
+} // namespace stellar

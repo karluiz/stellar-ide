@@ -1,5 +1,7 @@
 #pragma once
 
+#include "music.hpp"
+#include "sprite.hpp"
 #include "captain.hpp"
 #include "captain_mark.hpp"
 #include "local_pages.hpp"
@@ -1716,6 +1718,55 @@ private:
     void direct_studio();
     void open_studio_tab(int tab);
     bool stage_action(const std::string& name);
+    // Nebula's sprite workshop (app_sprites.cpp): the game's .sprite files, one open, drawn on and checked.
+    struct SpriteRow { Sprite sprite; std::vector<SpriteCheck> checks; };
+    std::vector<SpriteRow> sprites_;
+    StyleLock sprites_lock_;
+    std::vector<StyleColour> sprites_grounds_;
+    std::vector<TuningValue> sprites_tuning_;
+    std::string sprites_signature_, sprites_open_, sprites_painted_;
+    int sprites_state_ = 0, sprites_frame_ = 0, sprites_tool_ = 0;   // tool: 0 draw, 1 erase, 2 pick
+    char sprites_letter_ = 0;
+    int sprites_across_ = 1;   // swatches in a line of the colours
+    bool sprites_playing_ = false, sprites_stroke_ = false, sprites_stroke_changed_ = false;
+    float sprites_canvas_x_ = 0, sprites_canvas_y_ = 0, sprites_canvas_scale_ = 0;
+    std::chrono::steady_clock::time_point sprites_checked_{}, sprites_played_{};
+    std::vector<std::string> sprites_undo_;
+    Rid sprite_setup_label_ = R_INVALID_ID, sprite_setup_mark_ = R_INVALID_ID;
+    bool sprites_shown() const;
+    SpriteRow* open_sprite();
+    void setup_sprites();
+    void show_sprites();
+    void refresh_sprites();
+    void load_sprites();
+    void fill_sprites();
+    void save_sprite(SpriteRow& row);
+    void paint_sprite_canvas(Rid widget, RPainter* painter, float width, float height);
+    void paint_sprite_frames(Rid widget, RPainter* painter, float width, float height);
+    void paint_sprite_palette(Rid widget, RPainter* painter, float width, float height);
+    int sprite_canvas_event(Rid widget, const REvent* event);
+    SpriteContext sprite_context();
+    void sprite_send();
+    bool sprites_action(const std::string& name);
+    // Nebula's music studio (app_music.cpp): the game's cues, one open, measured and checked.
+    struct CueRow { Cue cue; std::vector<CueCheck> checks; };
+    std::vector<CueRow> cues_;
+    AudioLock cues_lock_;
+    CuesAsked cues_asked_;
+    std::string cues_signature_, cues_open_, cues_painted_;
+    std::chrono::steady_clock::time_point cues_checked_{};
+    Rid score_setup_label_ = R_INVALID_ID, score_setup_mark_ = R_INVALID_ID;
+    bool music_shown() const;
+    CueRow* open_cue();
+    void setup_music();
+    void show_music();
+    void refresh_music();
+    void load_cues();
+    void fill_music();
+    void paint_cue_wave(Rid widget, RPainter* painter, float width, float height);
+    ScoreContext score_context();
+    void score_send();
+    bool music_action(const std::string& name);
     // Nebula's feel dial and ghost runs (app_studio.cpp).
     struct FeelRow { std::string name; Rid slider = R_INVALID_ID, number = R_INVALID_ID; };
     bool feel_open_ = false;

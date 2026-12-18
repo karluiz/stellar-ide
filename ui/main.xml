@@ -131,6 +131,18 @@
                             <Label Text="Studio Bible" Slot.VAlign="Center"/>
                         </HBox>
                     </Button>
+                    <Button Class="instant-hover" Name="nav.sprites" Height="32" Metric.PaddingX="8" OnClicked="nav.sprites" Tooltip="The game's sprites: drawn as text, checked and packed">
+                        <HBox Spacing="10" HitTestable="false" Slot.VAlign="Center">
+                            <Image Source="icons/sprite.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                            <Label Text="Sprites" Slot.VAlign="Center"/>
+                        </HBox>
+                    </Button>
+                    <Button Class="instant-hover" Name="nav.music" Height="32" Metric.PaddingX="8" OnClicked="nav.music" Tooltip="The game's music and sound: measured, held to the audio lock">
+                        <HBox Spacing="10" HitTestable="false" Slot.VAlign="Center">
+                            <Image Source="icons/music.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                            <Label Text="Music" Slot.VAlign="Center"/>
+                        </HBox>
+                    </Button>
                     <Button Class="instant-hover" Name="nav.playtests" Height="32" Metric.PaddingX="8" OnClicked="nav.playtests" Tooltip="Ghost runs: the playtester's tries over the level">
                         <HBox Spacing="10" HitTestable="false" Slot.VAlign="Center">
                             <Image Source="icons/ghost.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
@@ -2314,6 +2326,178 @@
                                         <VBox Spacing="6">
                                             <HBox Spacing="8"><Label Name="stage.phase" Text="Production" TextSize="14" Slot.Fill="1"/><Label Name="stage.phase.count" Class="muted" TextSize="12"/></HBox>
                                             <VBox Name="stage.gate" Spacing="2" Slot.HAlign="Fill"/>
+                                        </VBox>
+                                    </VBox>
+                                </ScrollBox>
+                            </Border>
+                        </HBox>
+                    </VBox>
+                    <!-- Sprites (Nebula, src/ui/app_sprites.cpp): a game's sprites are text under assets/sprites/. The
+                         workshop shows one, lets a person draw on it, runs the checks and packs the sheet; its
+                         composer is the Chat's own (agent, run setup with the harness mark, Recall, Send). -->
+                    <VBox Class="workspace" Slot.Title="Sprites" Name="sprites.view">
+                        <HBox Slot.Fill="1">
+                            <Border Name="sprites.rail" Width="212" Padding="10,14,10,12" BorderWidth="0">
+                                <VBox Spacing="8">
+                                    <HBox Spacing="6" Slot.Padding="8,0,4,0">
+                                        <Label Text="Sprites" TextSize="14" Slot.Fill="1" Slot.VAlign="Center"/>
+                                        <Label Name="sprites.count" Class="muted" TextSize="12" Slot.VAlign="Center"/>
+                                    </HBox>
+                                    <ScrollBox Slot.Fill="1"><VBox Name="sprites.list" Spacing="2" Slot.HAlign="Fill"/></ScrollBox>
+                                    <HBox Spacing="6">
+                                        <Button Name="sprites.new" Text="New" Height="32" OnClicked="sprites.new" Tooltip="An empty sprite in the lock's colours (named by the words in the prompt, if any)" Slot.Fill="1"/>
+                                        <Button Name="sprites.import" Text="Import" Height="32" OnClicked="sprites.import" Tooltip="Bring a PNG in: its colours moved to the lock's" Slot.Fill="1"/>
+                                    </HBox>
+                                </VBox>
+                            </Border>
+                            <VBox Slot.Fill="1">
+                                <HBox Name="sprites.bar" Height="56" Spacing="8" Slot.Padding="18,0,14,0">
+                                    <VBox Spacing="1" Slot.Fill="1" Slot.VAlign="Center">
+                                        <HBox Spacing="10">
+                                            <Label Name="sprites.title" Text="No sprite yet" TextSize="15" Slot.VAlign="Center"/>
+                                            <Label Name="sprites.meta" Class="muted" Font="monospace" TextSize="11" Slot.VAlign="Center"/>
+                                        </HBox>
+                                        <Label Name="sprites.sheet" Class="muted" TextSize="13" Ellipsis="true"/>
+                                    </VBox>
+                                    <Border Name="sprites.tools" Padding="2" BorderWidth="1" CornerRadius="8" Slot.VAlign="Center">
+                                        <HBox Spacing="2">
+                                            <Button Name="sprites.tool.draw" Text="Draw" Height="26" Style="Flat" OnClicked="sprites.tool.draw" Tooltip="Draw with the chosen colour (B)"/>
+                                            <Button Name="sprites.tool.erase" Text="Erase" Height="26" Style="Flat" OnClicked="sprites.tool.erase" Tooltip="Erase pixels (E)"/>
+                                            <Button Name="sprites.tool.pick" Text="Pick" Height="26" Style="Flat" OnClicked="sprites.tool.pick" Tooltip="Take the colour under the pointer (I)"/>
+                                        </HBox>
+                                    </Border>
+                                    <Button Name="sprites.play" Text="Play" Height="32" OnClicked="sprites.play" Tooltip="Play the state at its own time (Space)" Slot.VAlign="Center"/>
+                                    <Button Name="sprites.text" Text="As text" Height="32" OnClicked="sprites.text" Tooltip="Open the .sprite file in the editor" Slot.VAlign="Center"/>
+                                    <Button Name="sprites.skill" Text="Skill" Height="32" OnClicked="sprites.skill" Tooltip="The sprite skill the crew draws with: yours to change" Slot.VAlign="Center"/>
+                                </HBox>
+                                <Separator AccessibleHidden="true"/>
+                                <Overlay Slot.Fill="1">
+                                    <Custom Name="sprites.canvas" AccessibleName="The sprite's pixels" AccessibleDescription="Drag to draw with the chosen colour. B draws, E erases, I picks a colour, Space plays, Left and Right change the frame, Control-Z undoes."/>
+                                    <VBox Name="sprites.empty" Spacing="12" Visibility="Collapsed" Slot.HAlign="Center" Slot.VAlign="Center" Slot.Padding="24,0,24,0">
+                                        <Label Name="sprites.empty.title" Class="title display" Text="No sprites yet" TextSize="26" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="560" Slot.HAlign="Center"/>
+                                        <Label Name="sprites.empty.words" Class="muted" Text="Describe one below and the asset smith draws four to pick from, or start an empty one and draw it yourself. A sprite is a text file under assets/sprites/: Stellar checks it against the style lock and packs the sheet the game loads." TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="520" Slot.HAlign="Center"/>
+                                        <Button Text="New sprite" Style="Primary" OnClicked="sprites.new" Slot.HAlign="Center" Slot.Padding="0,6,0,0"/>
+                                    </VBox>
+                                </Overlay>
+                                <Custom Name="sprites.frames" Height="96" Slot.HAlign="Fill" AccessibleName="The frames of the state"/>
+                                <Separator AccessibleHidden="true"/>
+                                <VBox Slot.Padding="18,12,18,16">
+                                    <Border Name="sprite.shell" Class="composer" Padding="12" BorderWidth="1" MaxWidth="860" Slot.HAlign="Fill">
+                                        <VBox Spacing="4">
+                                            <TextEditor Name="sprite.prompt" Class="composer-input" Height="44" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="Describe a sprite or a change · / skills · @ files" AccessibleName="Sprite prompt"/>
+                                            <HBox Name="sprite.controls" Spacing="2">
+                                                <Button Name="sprite.agent" Text="" Height="32" Style="Flat" Class="header-action" OnClicked="lead.agent.open" Tooltip="Who leads the run (the asset smith draws)" AccessibleName="Agent for sprites" Slot.VAlign="Center"/>
+                                                <Button Name="sprite.setup" Text="" Height="32" Style="Flat" Class="header-action" OnClicked="run.setup.toggle" Tooltip="Run setup · model, effort, harness, and mode (Ctrl+Shift+E)" AccessibleName="Run setup" Slot.VAlign="Center"/>
+                                                <Spacer Slot.Fill="1"/>
+                                                <Overlay Width="32" Height="32" Slot.Padding="0,0,4,0">
+                                                    <Button Name="sprite.recall" Text="" Width="32" Height="32" Style="Flat" OnClicked="recall.open" Tooltip="Recall saved prompts (Ctrl+R)" AccessibleName="Recall saved prompts"/>
+                                                    <Image Source="icons/recall.png" Width="17" Height="17" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                                </Overlay>
+                                                <Overlay Width="32" Height="32">
+                                                    <Button Name="sprite.send" Text="" Width="32" Height="32" Class="send-button" OnClicked="sprites.send" Tooltip="Send to the asset smith (Enter)" AccessibleName="Send to the asset smith"/>
+                                                    <Image Name="sprite.send.icon" Source="icons/send.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                                    <Image Name="sprite.send.stop" Source="icons/stop.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center" Visibility="Collapsed"/>
+                                                </Overlay>
+                                            </HBox>
+                                        </VBox>
+                                    </Border>
+                                </VBox>
+                            </VBox>
+                            <Border Name="sprites.side" Width="300" Padding="18,16,18,16" BorderWidth="0">
+                                <ScrollBox>
+                                    <VBox Spacing="22" Slot.HAlign="Fill">
+                                        <VBox Spacing="6">
+                                            <HBox Spacing="8"><Label Text="States" TextSize="14" Slot.Fill="1"/><Label Name="sprites.states.count" Class="muted" TextSize="12"/></HBox>
+                                            <VBox Name="sprites.states" Spacing="2" Slot.HAlign="Fill"/>
+                                        </VBox>
+                                        <VBox Spacing="6">
+                                            <HBox Spacing="8"><Label Text="Colours" TextSize="14" Slot.Fill="1"/><Label Name="sprites.colour" Class="muted" TextSize="12"/></HBox>
+                                            <Custom Name="sprites.palette" Height="32" Slot.HAlign="Fill" AccessibleName="The sprite's colours"/>
+                                        </VBox>
+                                        <VBox Spacing="6">
+                                            <HBox Spacing="8"><Label Text="Checks" TextSize="14" Slot.Fill="1"/><Label Name="sprites.checks.count" Class="muted" TextSize="12"/></HBox>
+                                            <VBox Name="sprites.checks" Spacing="0" Slot.HAlign="Fill"/>
+                                        </VBox>
+                                    </VBox>
+                                </ScrollBox>
+                            </Border>
+                        </HBox>
+                    </VBox>
+                    <!-- Music (Nebula, src/ui/app_music.cpp): the game's cues are the sound files under assets/audio/.
+                         The studio lists them, draws the open one, measures it against the audio lock and says
+                         where it came from; its composer is the Chat's own. Stellar makes no audio itself. -->
+                    <VBox Class="workspace" Slot.Title="Music" Name="music.view">
+                        <HBox Slot.Fill="1">
+                            <Border Name="music.rail" Width="232" Padding="10,14,10,12" BorderWidth="0">
+                                <VBox Spacing="8">
+                                    <HBox Spacing="6" Slot.Padding="8,0,4,0">
+                                        <Label Text="Cues" TextSize="14" Slot.Fill="1" Slot.VAlign="Center"/>
+                                        <Label Name="music.count" Class="muted" TextSize="12" Slot.VAlign="Center"/>
+                                    </HBox>
+                                    <ScrollBox Slot.Fill="1"><VBox Name="music.list" Spacing="2" Slot.HAlign="Fill"/></ScrollBox>
+                                    <Button Name="music.add" Text="Add files" Height="32" OnClicked="music.add" Tooltip="Copy sound files into assets/audio/ (music, stingers, ambience or sfx, by their names)"/>
+                                </VBox>
+                            </Border>
+                            <VBox Slot.Fill="1">
+                                <HBox Name="music.bar" Height="56" Spacing="8" Slot.Padding="18,0,14,0">
+                                    <VBox Spacing="1" Slot.Fill="1" Slot.VAlign="Center">
+                                        <HBox Spacing="10">
+                                            <Label Name="music.title" Text="No cues yet" TextSize="15" Slot.VAlign="Center"/>
+                                            <Label Name="music.meta" Class="muted" Font="monospace" TextSize="11" Slot.VAlign="Center"/>
+                                        </HBox>
+                                        <Label Name="music.line" Class="muted" TextSize="13" Ellipsis="true"/>
+                                    </VBox>
+                                    <Button Name="music.outside" Text="Open" Height="32" OnClicked="music.outside" Tooltip="Open the file with your own player or editor" Slot.VAlign="Center"/>
+                                    <Button Name="music.lock" Text="Audio lock" Height="32" OnClicked="music.lock" Tooltip="audio-lock.json: the key, tempo, instruments and level every cue is held to" Slot.VAlign="Center"/>
+                                    <Button Name="music.credits" Text="Credits" Height="32" OnClicked="music.credits" Tooltip="assets/CREDITS.md: where every cue came from, its licence and the prompt that made it" Slot.VAlign="Center"/>
+                                    <Button Name="music.skill" Text="Skill" Height="32" OnClicked="music.skill" Tooltip="The score skill the crew works with: yours to change" Slot.VAlign="Center"/>
+                                </HBox>
+                                <Separator AccessibleHidden="true"/>
+                                <Overlay Slot.Fill="1">
+                                    <Custom Name="music.wave" HitTestable="false" AccessibleName="The cue's waveform"/>
+                                    <VBox Name="music.empty" Spacing="12" Visibility="Collapsed" Slot.HAlign="Center" Slot.VAlign="Center" Slot.Padding="24,0,24,0">
+                                        <Label Class="title display" Text="No cues yet" TextSize="26" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="560" Slot.HAlign="Center"/>
+                                        <Label Class="muted" Text="A cue is a sound file under assets/audio/: a loop, a stinger, ambience or an effect. Describe one below and the sound designer makes it (effects in code; music with the tools you have connected), or add files you already have. Stellar measures each WAV against the audio lock and keeps its source and licence in view; it makes no audio itself." TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="540" Slot.HAlign="Center"/>
+                                        <Button Text="Add files" Style="Primary" OnClicked="music.add" Slot.HAlign="Center" Slot.Padding="0,6,0,0"/>
+                                    </VBox>
+                                </Overlay>
+                                <Separator AccessibleHidden="true"/>
+                                <VBox Slot.Padding="18,12,18,16">
+                                    <Border Name="score.shell" Class="composer" Padding="12" BorderWidth="1" MaxWidth="860" Slot.HAlign="Fill">
+                                        <VBox Spacing="4">
+                                            <TextEditor Name="score.prompt" Class="composer-input" Height="44" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="Describe a cue or a change · / skills · @ files" AccessibleName="Score prompt"/>
+                                            <HBox Name="score.controls" Spacing="2">
+                                                <Button Name="score.agent" Text="" Height="32" Style="Flat" Class="header-action" OnClicked="lead.agent.open" Tooltip="Who leads the run (the sound designer does the work)" AccessibleName="Agent for music" Slot.VAlign="Center"/>
+                                                <Button Name="score.setup" Text="" Height="32" Style="Flat" Class="header-action" OnClicked="run.setup.toggle" Tooltip="Run setup · model, effort, harness, and mode (Ctrl+Shift+E)" AccessibleName="Run setup" Slot.VAlign="Center"/>
+                                                <Spacer Slot.Fill="1"/>
+                                                <Overlay Width="32" Height="32" Slot.Padding="0,0,4,0">
+                                                    <Button Name="score.recall" Text="" Width="32" Height="32" Style="Flat" OnClicked="recall.open" Tooltip="Recall saved prompts (Ctrl+R)" AccessibleName="Recall saved prompts"/>
+                                                    <Image Source="icons/recall.png" Width="17" Height="17" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                                </Overlay>
+                                                <Overlay Width="32" Height="32">
+                                                    <Button Name="score.send" Text="" Width="32" Height="32" Class="send-button" OnClicked="music.send" Tooltip="Send to the sound designer (Enter)" AccessibleName="Send to the sound designer"/>
+                                                    <Image Name="score.send.icon" Source="icons/send.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                                    <Image Name="score.send.stop" Source="icons/stop.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center" Visibility="Collapsed"/>
+                                                </Overlay>
+                                            </HBox>
+                                        </VBox>
+                                    </Border>
+                                </VBox>
+                            </VBox>
+                            <Border Name="music.side" Width="300" Padding="18,16,18,16" BorderWidth="0">
+                                <ScrollBox>
+                                    <VBox Spacing="22" Slot.HAlign="Fill">
+                                        <VBox Spacing="6">
+                                            <Label Text="Audio lock" TextSize="14"/>
+                                            <VBox Name="music.lock.lines" Spacing="3" Slot.HAlign="Fill"/>
+                                        </VBox>
+                                        <VBox Spacing="6">
+                                            <HBox Spacing="8"><Label Text="Checks" TextSize="14" Slot.Fill="1"/><Label Name="music.checks.count" Class="muted" TextSize="12"/></HBox>
+                                            <VBox Name="music.checks" Spacing="0" Slot.HAlign="Fill"/>
+                                        </VBox>
+                                        <VBox Name="music.missing.box" Spacing="6" Visibility="Collapsed">
+                                            <Label Text="Played, not there" TextSize="14"/>
+                                            <VBox Name="music.missing" Spacing="3" Slot.HAlign="Fill"/>
                                         </VBox>
                                     </VBox>
                                 </ScrollBox>

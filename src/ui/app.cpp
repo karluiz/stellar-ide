@@ -502,7 +502,7 @@ bool App::create() {
         "project.next.start", "project.next.change", "project.next.aside", "project.show", "project.annotate", "nav.more",
         "browse.open", "browse.back", "browse.forward", "browse.reload", "browse.full", "browse.tablet", "browse.phone", "browse.note", "browse.wide", "browse.close",
         "browse.keep", "browse.ask", "browse.fix", "browse.note.add", "browse.note.cancel", "browse.line.send",
-        "browse.feel", "feel.ask", "ghosts.open", "ghosts.close", "ghosts.again", "studio.tab.ghosts", "studio.tab.look", "studio.tab.balance", "studio.tab.content", "nav.stage", "nav.bible", "nav.playtests", "nav.data", "nav.production", "stage.review", "stage.restart", "stage.outside", "stage.start", "stage.send",
+        "browse.feel", "feel.ask", "ghosts.open", "ghosts.close", "ghosts.again", "studio.tab.ghosts", "studio.tab.look", "studio.tab.balance", "studio.tab.content", "nav.stage", "nav.music", "music.add", "music.outside", "music.lock", "music.credits", "music.skill", "music.send", "nav.sprites", "sprites.new", "sprites.import", "sprites.tool.draw", "sprites.tool.erase", "sprites.tool.pick", "sprites.play", "sprites.text", "sprites.skill", "sprites.send", "nav.bible", "nav.playtests", "nav.data", "nav.production", "stage.review", "stage.restart", "stage.outside", "stage.start", "stage.send",
         "verification.fix", "watch.open", "watch.close", "watch.live", "watch.play", "watch.review", "watch.continue", "watch.back",
         "review.note.cancel", "review.note.add", "review.comments.clear", "review.comments.send",
         "verification.open_diagnostic", "verification.rerun", "verification.watch",
@@ -637,6 +637,8 @@ bool App::create() {
     setup_watch();
     setup_studio();
     setup_stage();
+    setup_sprites();
+    setup_music();
     key_layout_tooltips(Rwindow_get_content(window_));
     for (const char* combo : {"harness", "settings.harness", "remote.harness"}) mark_brand_items(id(combo));
     // A status note that leads somewhere opens it on a click.
@@ -737,6 +739,8 @@ bool App::create() {
     fit_row(id("app.header"), {{id("encore.toggle.label"), id("header.new.label"), id("header.activity.label")}, {id("run.title")}});
     fit_row(id("composer.controls"), {{run_setup_summary_}, {Rwidget_get_parent(id("recall.open"))}});
     fit_row(id("tesseract.controls"), {{tesseract_setup_label_}, {Rwidget_get_parent(id("tesseract.recall"))}});
+    fit_row(id("sprite.controls"), {{sprite_setup_label_}, {Rwidget_get_parent(id("sprite.recall"))}});
+    fit_row(id("score.controls"), {{score_setup_label_}, {Rwidget_get_parent(id("score.recall"))}});
     for (const char* prefix : {"composer", "tesseract", "endurance"}) {
         const std::string name = prefix;
         fit_row(Rwidget_get_parent(id((name + ".strip.state").c_str())), {{id((name + ".strip.action").c_str())}, {id((name + ".strip.time").c_str())}},
@@ -1295,6 +1299,38 @@ void App::complete_composer(const char* prefix, Rid editor) {
     }
 
     const bool kimi = harness_ == Harness::KimiCode, claude = harness_ == Harness::ClaudeCode;
+    // Nebula's own skills, in their place and in the chat of a game: "/sprite " then draw, animate, fix…; "/score " then compose, loop, mix…
+    if (project_store_.game && (editor == id("composer") || editor == id("sprite.prompt")) && line.rfind("/sprite ", 0) == 0 && start == 8) {
+        for (const auto& command : sprite_commands()) {
+            if (std::string(command.name).rfind(query, 0) != 0) continue;
+            if (command.name == query && static_cast<size_t>(column) == line.size()) return;   // written whole
+            const auto detail = (*command.takes ? "[" + std::string(command.takes) + "] · " : std::string()) + command.summary;
+            Rtext_editor_add_completion(editor, command.name, detail.c_str());
+        }
+        return;
+    }
+    if (project_store_.game && (editor == id("composer") || editor == id("score.prompt")) && line.rfind("/score ", 0) == 0 && start == 7) {
+        for (const auto& command : score_commands()) {
+            if (std::string(command.name).rfind(query, 0) != 0) continue;
+            if (command.name == query && static_cast<size_t>(column) == line.size()) return;   // written whole
+            const auto detail = (*command.takes ? "[" + std::string(command.takes) + "] · " : std::string()) + command.summary;
+            Rtext_editor_add_completion(editor, command.name, detail.c_str());
+        }
+        return;
+    }
+    if (editor == id("sprite.prompt") || editor == id("score.prompt")) {
+        // After "/": the place's own skill first, then the workspace's other skills.
+        if (start != 1 || line[0] != '/') return;
+        const bool score = editor == id("score.prompt");
+        const std::string own = score ? "score" : "sprite";
+        if (own.rfind(query, 0) == 0 && line != "/" + own)
+            Rtext_editor_add_completion_icon(editor, own.c_str(), score ? "Music and sound inside the audio lock · Nebula" : "Draw and animate sprites inside the style lock · Nebula", nullptr, icon_texture(score ? "music" : "sprite"));
+        if (kimi || claude) for (const auto& item : composer_index_.skills(query, false, claude)) {
+            if (item.text == own) continue;
+            Rtext_editor_add_completion_icon(editor, item.text.c_str(), item.detail.c_str(), nullptr, skill_icon(item.text));
+        }
+        return;
+    }
     if (editor != id("composer")) return;
     // Stellar's own commands come first, with every harness: Stellar does them, not the agent.
     if (start == 1 && line[0] == '/') {
@@ -3698,7 +3734,7 @@ void App::refresh_harness_marks() {
         Rimage_set_texture(image, mark);
         Rimage_set_tint_text(image, harness == Harness::Copilot ? R_TRUE : R_FALSE);
     };
-    for (const auto image : {run_setup_mark_, tesseract_setup_mark_, id("harness.mark")}) apply(image, harness_);
+    for (const auto image : {run_setup_mark_, tesseract_setup_mark_, sprite_setup_mark_, score_setup_mark_, id("harness.mark")}) apply(image, harness_);
     const auto setting = Rcombo_box_get_selected(id("settings.harness"));
     apply(id("settings.harness.mark"), setting == 1 ? Harness::KimiCode : setting == 2 ? Harness::Copilot : Harness::ClaudeCode);
 }
@@ -6981,7 +7017,10 @@ void App::start_run(bool queue) {
         RunPromptInput input;
         input.mode = run_mode_;
         // A studio command of Nebula is its craft's instructions; the person's words come with them.
-        input.task = studio_call ? studio_command_prompt(*studio_call, studio_argument) + "\n\n(The person typed: " + prompt + ")" : prompt;
+        // (/sprite carries what the workshop has open, and where the workspace keeps the skill)
+        const bool sprite_call = studio_call && std::string(studio_call->name) == "sprite";
+        const bool score_call = studio_call && std::string(studio_call->name) == "score";
+        input.task = studio_call ? (sprite_call ? sprite_command_prompt(studio_argument, sprite_context()) : score_call ? score_command_prompt(studio_argument, score_context()) : studio_command_prompt(*studio_call, studio_argument)) + "\n\n(The person typed: " + prompt + ")" : prompt;
         input.knowledge_tool = tool;
         input.knowledge_context = workspace_.knowledge_for_run(prompt, current_thread_id_, vector_recall_);
         input.prior_conversation = prior_conversation;
@@ -7735,6 +7774,8 @@ void App::pump() {
     advance_pane(watch_grow_);
     advance_pane(ghosts_grow_);
     refresh_stage();
+    refresh_sprites();
+    refresh_music();
     pump_studio();
     update_note_actions();
     pump_insignia();
@@ -11447,6 +11488,8 @@ void App::action(Rid sender, const char* action_name, void* user) {
         if (open) {
             app.run_setup_return_tab_ = app.active_view(app.id("center.tabs"));
             if (app.run_setup_return_tab_ == 5) app.place_composer_panel("run.setup", "tesseract.setup", "tesseract.composer.shell", false);
+            else if (app.run_setup_return_tab_ == 8) app.place_composer_panel("run.setup", "sprite.setup", "sprite.shell", false);
+            else if (app.run_setup_return_tab_ == 9) app.place_composer_panel("run.setup", "score.setup", "score.shell", false);
             else app.place_composer_panel("run.setup", "run.setup.toggle", "composer.shell", false);
         }
         Rwidget_set_visibility(app.id("run.setup"), open ? R_VISIBLE : R_COLLAPSED);
@@ -11575,6 +11618,8 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name.rfind("watch.", 0) == 0 && app.watch_action(name)) return;
     else if (app.studio_action(name)) return;
     else if (app.stage_action(name)) return;
+    else if (app.sprites_action(name)) return;
+    else if (app.music_action(name)) return;
     else if (name == "checkpoint.open") app.open_checkpoint_file();
     else if (name == "checkpoint.restore") app.restore_checkpoint();
     else if (name == "verification.open_diagnostic") app.open_diagnostic();

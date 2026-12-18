@@ -1,4 +1,7 @@
 #include "studio.hpp"
+
+#include "music.hpp"
+#include "sprite.hpp"
 #include "nebula_taxonomy.hpp"
 
 #include <nlohmann/json.hpp>
@@ -92,6 +95,7 @@ const std::vector<StudioRole> kCrew = {
      "You are the asset smith. You make the game's pictures.\n\n"
      "Your craft:\n"
      "- Follow the style lock (style-lock.json, and the Studio Bible) exactly: only its palette's colours, sizes in whole grid cells, its light and outline. Stellar checks every PNG under assets/ against it and shows the person what fails.\n"
+     "- A sprite is text: assets/sprites/<name>.sprite, one letter a pixel in the lock's colours, with its states and frames (the sprite skill says how). Stellar checks it and packs its sheet and atlas; draw sprites so, not as PNG files.\n"
      "- Start with placeholders that read (shapes in the palette's colours) so play never waits for art; replace them one by one.\n"
      "- Pixel art: whole pixels, no blur, scaled by whole numbers; animation cycles with the fewest frames that read (idle 2–4, run 6–8).\n"
      "- Tilesets that join on every side they claim to; sprite sheets with a regular grid and a small JSON naming each frame.\n"
@@ -180,6 +184,8 @@ const std::vector<StudioCommand> kCommands = {
     {"level", "an idea", "A level that teaches one thing", "level-designer"},
     {"balance", "a system", "The numbers of a system, simulated", "systems-designer"},
     {"asset", "what", "Art made to the style lock", "asset-smith"},
+    {"sprite", "draw, animate, fix…", "A sprite as text, checked and packed by Stellar", "asset-smith"},
+    {"score", "compose, loop, mix…", "Music and sound held to the audio lock, measured by Stellar", "sound-designer"},
     {"lock", "", "Write the style lock every picture is held to", "art-director"},
     {"trailer", "", "A trailer and store page, cut from real play", "trailer-editor"},
 };
@@ -259,6 +265,8 @@ std::string studio_command_prompt(const StudioCommand& command, const std::strin
     const std::string name = command.name;
     const std::string role = command.role;
     const std::string arg = argument;
+    if (name == "score") return score_command_prompt(arg, {});     // (the Music studio says what it has open: app_music.cpp)
+    if (name == "sprite") return sprite_command_prompt(arg, {});   // (the workshop says what it has open: app_sprites.cpp)
     std::string ask;
     if (name == "pitch") ask = "Write the game's one-page pitch into notes/studio-bible.md (keep what is there, sharpen it): the hook in a sentence, the verb, the core loop in one line, the feeling, who it is for, the session, and what is out of scope. " + (arg.empty() ? std::string("Start from the Bible as it is.") : "Start from this: " + arg);
     else if (name == "prototype") ask = "Make a first playable of the verb in grey boxes: a player that moves and does the verb, one goal, one way to lose, and a new try one input away. Nothing else. " + (arg.empty() ? std::string() : "Focus: " + arg);

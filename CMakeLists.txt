@@ -66,6 +66,8 @@ add_library(stellar_ide_core
     src/core/place.cpp
     src/core/missions.cpp
     src/core/new_project.cpp
+    src/core/music.cpp
+    src/core/sprite.cpp
     src/core/studio.cpp
     src/core/spaces.cpp
     src/core/local_pages.cpp
@@ -118,6 +120,14 @@ configure_file(src/core/build_info.hpp.in "${CMAKE_CURRENT_BINARY_DIR}/generated
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS src/core/nebula/taxonomy.json)
 file(READ src/core/nebula/taxonomy.json NEBULA_TAXONOMY)
 configure_file(src/core/nebula/taxonomy.hpp.in "${CMAKE_CURRENT_BINARY_DIR}/generated/nebula_taxonomy.hpp" @ONLY)
+# The sprite skill, in the binary (ui/catalog/skills/sprite/SKILL.md): /sprite carries it when a workspace has no copy.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ui/catalog/skills/sprite/SKILL.md)
+file(READ ui/catalog/skills/sprite/SKILL.md SPRITE_SKILL)
+configure_file(src/core/sprite_skill.hpp.in "${CMAKE_CURRENT_BINARY_DIR}/generated/sprite_skill.hpp" @ONLY)
+# And the score skill (ui/catalog/skills/score/SKILL.md), for /score.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ui/catalog/skills/score/SKILL.md)
+file(READ ui/catalog/skills/score/SKILL.md SCORE_SKILL)
+configure_file(src/core/score_skill.hpp.in "${CMAKE_CURRENT_BINARY_DIR}/generated/score_skill.hpp" @ONLY)
 target_include_directories(stellar_ide_core PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(stellar_ide_core PUBLIC yaml-cpp)
 if(UNIX AND NOT APPLE)
@@ -149,6 +159,8 @@ add_library(stellar_ide_ui
     src/ui/app_insignia.cpp
     src/ui/app_studio.cpp
     src/ui/app_game_steps.cpp
+    src/ui/app_music.cpp
+    src/ui/app_sprites.cpp
     src/ui/app_stage.cpp
     src/ui/app_commands.cpp
     src/ui/app_take.cpp
@@ -247,6 +259,12 @@ target_compile_definitions(stellar-ide-core-tests PRIVATE STELLAR_IDE_UI_DIR="${
     add_executable(stellar-ide-turns-tests tests/turns_tests.cpp)
     target_link_libraries(stellar-ide-turns-tests PRIVATE stellar_ide_core)
     add_test(NAME stellar-ide-turns-tests COMMAND stellar-ide-turns-tests)
+    add_executable(stellar-ide-sprite-tests tests/sprite_tests.cpp)
+    target_link_libraries(stellar-ide-sprite-tests PRIVATE stellar_ide_core)
+    add_test(NAME stellar-ide-sprite-tests COMMAND stellar-ide-sprite-tests)
+    add_executable(stellar-ide-music-tests tests/music_tests.cpp)
+    target_link_libraries(stellar-ide-music-tests PRIVATE stellar_ide_core)
+    add_test(NAME stellar-ide-music-tests COMMAND stellar-ide-music-tests)
     add_executable(stellar-ide-remote-tests tests/remote_tests.cpp)
     target_link_libraries(stellar-ide-remote-tests PRIVATE stellar_ide_core)
     add_test(NAME stellar-ide-remote-tests COMMAND stellar-ide-remote-tests)
