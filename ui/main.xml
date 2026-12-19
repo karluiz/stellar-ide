@@ -125,12 +125,6 @@
                             <Label Text="Stage" Slot.VAlign="Center"/>
                         </HBox>
                     </Button>
-                    <Button Class="instant-hover" Name="nav.bible" Height="32" Metric.PaddingX="8" OnClicked="nav.bible" Tooltip="The game in its answers: notes/studio-bible.md">
-                        <HBox Spacing="10" HitTestable="false" Slot.VAlign="Center">
-                            <Image Source="icons/note-add.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
-                            <Label Text="Studio Bible" Slot.VAlign="Center"/>
-                        </HBox>
-                    </Button>
                     <Button Class="instant-hover" Name="nav.sprites" Height="32" Metric.PaddingX="8" OnClicked="nav.sprites" Tooltip="The game's sprites: drawn as text, checked and packed">
                         <HBox Spacing="10" HitTestable="false" Slot.VAlign="Center">
                             <Image Source="icons/sprite.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
@@ -141,24 +135,6 @@
                         <HBox Spacing="10" HitTestable="false" Slot.VAlign="Center">
                             <Image Source="icons/music.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                             <Label Text="Music" Slot.VAlign="Center"/>
-                        </HBox>
-                    </Button>
-                    <Button Class="instant-hover" Name="nav.playtests" Height="32" Metric.PaddingX="8" OnClicked="nav.playtests" Tooltip="Ghost runs: the playtester's tries over the level">
-                        <HBox Spacing="10" HitTestable="false" Slot.VAlign="Center">
-                            <Image Source="icons/ghost.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
-                            <Label Text="Playtests" Slot.VAlign="Center"/>
-                        </HBox>
-                    </Button>
-                    <Button Class="instant-hover" Name="nav.data" Height="32" Metric.PaddingX="8" OnClicked="nav.data" Tooltip="The game's content and every check on it">
-                        <HBox Spacing="10" HitTestable="false" Slot.VAlign="Center">
-                            <Image Source="icons/table.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
-                            <Label Text="Data" Slot.VAlign="Center"/>
-                        </HBox>
-                    </Button>
-                    <Button Class="instant-hover" Name="nav.production" Height="32" Metric.PaddingX="8" OnClicked="nav.production" Tooltip="The phases, their gates and where the game is">
-                        <HBox Spacing="10" HitTestable="false" Slot.VAlign="Center">
-                            <Image Source="icons/nav-workflows.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
-                            <Label Text="Production" Slot.VAlign="Center"/>
                         </HBox>
                     </Button>
                     </VBox>

@@ -502,7 +502,7 @@ bool App::create() {
         "project.next.start", "project.next.change", "project.next.aside", "project.show", "project.annotate", "nav.more",
         "browse.open", "browse.back", "browse.forward", "browse.reload", "browse.full", "browse.tablet", "browse.phone", "browse.note", "browse.wide", "browse.close",
         "browse.keep", "browse.ask", "browse.fix", "browse.note.add", "browse.note.cancel", "browse.line.send",
-        "browse.feel", "feel.ask", "ghosts.open", "ghosts.close", "ghosts.again", "studio.tab.ghosts", "studio.tab.look", "studio.tab.balance", "studio.tab.content", "nav.stage", "nav.music", "music.add", "music.outside", "music.lock", "music.credits", "music.skill", "music.send", "nav.sprites", "sprites.new", "sprites.import", "sprites.tool.draw", "sprites.tool.erase", "sprites.tool.pick", "sprites.play", "sprites.text", "sprites.skill", "sprites.send", "nav.bible", "nav.playtests", "nav.data", "nav.production", "stage.review", "stage.restart", "stage.outside", "stage.start", "stage.send",
+        "browse.feel", "feel.ask", "ghosts.open", "ghosts.close", "ghosts.again", "studio.tab.ghosts", "studio.tab.look", "studio.tab.balance", "studio.tab.content", "nav.stage", "nav.music", "music.add", "music.outside", "music.lock", "music.credits", "music.skill", "music.send", "nav.sprites", "sprites.new", "sprites.import", "sprites.tool.draw", "sprites.tool.erase", "sprites.tool.pick", "sprites.play", "sprites.text", "sprites.skill", "sprites.send", "stage.review", "stage.restart", "stage.outside", "stage.start", "stage.send",
         "verification.fix", "watch.open", "watch.close", "watch.live", "watch.play", "watch.review", "watch.continue", "watch.back",
         "review.note.cancel", "review.note.add", "review.comments.clear", "review.comments.send",
         "verification.open_diagnostic", "verification.rerun", "verification.watch",
@@ -4350,7 +4350,7 @@ void App::refresh_navigation() {
     const auto content = Rwindow_get_content(window_);
     // The destination you are on is a soft tint with full-strength text; the others are quieter
     // (the theme's secondary text, which clears 4.5:1), so the work in the centre leads.
-    static const char* names[] = {"chat", "canvas", "workflows", "compare", "files", "agents", "review", "knowledge", "worktrees", "remote", "settings", "stage", "bible", "sprites", "music", "playtests", "data", "production"};
+    static const char* names[] = {"chat", "canvas", "workflows", "compare", "files", "agents", "review", "knowledge", "worktrees", "remote", "settings", "stage", "sprites", "music"};
     for (const auto* name : names) {
         const auto button = id((std::string("nav.") + name).c_str());
         const bool active = selected == name;

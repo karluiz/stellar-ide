@@ -366,13 +366,8 @@ void App::open_studio_tab(int tab) {
 
 bool App::stage_action(const std::string& name) {
     if (name == "nav.stage") show_stage();
-    else if (name == "nav.bible") open_code_file(workspace_.root() / "notes" / "studio-bible.md", 0);
-    else if (name == "nav.production") {
-        const auto file = workspace_.root() / "notes" / "production.md";
-        std::error_code error;
-        open_code_file(fs::is_regular_file(file, error) ? file : workspace_.root() / "notes" / "plan.md", 0);
-    } else if (name == "nav.playtests") open_studio_tab(0);
-    else if (name == "nav.data") open_studio_tab(3);
+    // (the Studio Bible and the production notes are files, Files has them; playtests, data and the
+    //  rest of the game's health open from the Stage's Health)
     else if (name == "stage.start" || name == "stage.restart") start_game();
     else if (name == "stage.outside") { if (!stage_address_shown_.empty()) Ropen_url(stage_address_shown_.c_str()); }
     else if (name == "stage.review") {
