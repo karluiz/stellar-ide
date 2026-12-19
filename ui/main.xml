@@ -2344,8 +2344,8 @@
                                     </HBox>
                                     <ScrollBox Slot.Fill="1"><VBox Name="sprites.list" Spacing="2" Slot.HAlign="Fill"/></ScrollBox>
                                     <HBox Spacing="6">
-                                        <Button Name="sprites.new" Text="New" Height="32" OnClicked="sprites.new" Tooltip="An empty sprite in the lock's colours (named by the words in the prompt, if any)" Slot.Fill="1"/>
-                                        <Button Name="sprites.import" Text="Import" Height="32" OnClicked="sprites.import" Tooltip="Bring a PNG in: its colours moved to the lock's" Slot.Fill="1"/>
+                                        <Button Name="sprites.new" Height="32" OnClicked="sprites.new" Tooltip="An empty sprite in the lock's colours (named by the words in the prompt, if any)" Slot.Fill="1" AccessibleName="New"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/plus.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="New" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
+                                        <Button Name="sprites.import" Height="32" OnClicked="sprites.import" Tooltip="Bring a PNG in: its colours moved to the lock's" Slot.Fill="1" AccessibleName="Import"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/import.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Import" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
                                     </HBox>
                                 </VBox>
                             </Border>
@@ -2361,14 +2361,14 @@
                                     </VBox>
                                     <Border Name="sprites.tools" Padding="2" BorderWidth="1" CornerRadius="8" Slot.VAlign="Center">
                                         <HBox Spacing="2">
-                                            <Button Name="sprites.tool.draw" Text="Draw" Height="26" Style="Flat" OnClicked="sprites.tool.draw" Tooltip="Draw with the chosen colour (B)"/>
-                                            <Button Name="sprites.tool.erase" Text="Erase" Height="26" Style="Flat" OnClicked="sprites.tool.erase" Tooltip="Erase pixels (E)"/>
-                                            <Button Name="sprites.tool.pick" Text="Pick" Height="26" Style="Flat" OnClicked="sprites.tool.pick" Tooltip="Take the colour under the pointer (I)"/>
+                                            <Button Name="sprites.tool.draw" Height="26" Style="Flat" OnClicked="sprites.tool.draw" Tooltip="Draw with the chosen colour (B)" AccessibleName="Draw"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/pencil.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Draw" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
+                                            <Button Name="sprites.tool.erase" Height="26" Style="Flat" OnClicked="sprites.tool.erase" Tooltip="Erase pixels (E)" AccessibleName="Erase"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/eraser.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Erase" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
+                                            <Button Name="sprites.tool.pick" Height="26" Style="Flat" OnClicked="sprites.tool.pick" Tooltip="Take the colour under the pointer (I)" AccessibleName="Pick"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/pipette.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Pick" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
                                         </HBox>
                                     </Border>
-                                    <Button Name="sprites.play" Text="Play" Height="32" OnClicked="sprites.play" Tooltip="Play the state at its own time (Space)" Slot.VAlign="Center"/>
-                                    <Button Name="sprites.text" Text="As text" Height="32" OnClicked="sprites.text" Tooltip="Open the .sprite file in the editor" Slot.VAlign="Center"/>
-                                    <Button Name="sprites.skill" Text="Skill" Height="32" OnClicked="sprites.skill" Tooltip="The sprite skill the crew draws with: yours to change" Slot.VAlign="Center"/>
+                                    <Button Name="sprites.play" Height="32" OnClicked="sprites.play" Tooltip="Play the state at its own time (Space)" Slot.VAlign="Center" AccessibleName="Play"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Name="sprites.play.icon" Source="icons/play.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Name="sprites.play.label" Text="Play" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
+                                    <Button Name="sprites.text" Height="32" OnClicked="sprites.text" Tooltip="Open the .sprite file in the editor" Slot.VAlign="Center" AccessibleName="As text"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/code.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="As text" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
+                                    <Button Name="sprites.skill" Height="32" OnClicked="sprites.skill" Tooltip="The sprite skill the crew draws with: yours to change" Slot.VAlign="Center" AccessibleName="Skill"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/spark.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Skill" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
                                 </HBox>
                                 <Separator AccessibleHidden="true"/>
                                 <Overlay Slot.Fill="1">
@@ -2436,7 +2436,7 @@
                                         <Label Name="music.count" Class="muted" TextSize="12" Slot.VAlign="Center"/>
                                     </HBox>
                                     <ScrollBox Slot.Fill="1"><VBox Name="music.list" Spacing="2" Slot.HAlign="Fill"/></ScrollBox>
-                                    <Button Name="music.add" Text="Add files" Height="32" OnClicked="music.add" Tooltip="Copy sound files into assets/audio/ (music, stingers, ambience or sfx, by their names)"/>
+                                    <Button Name="music.add" Height="32" OnClicked="music.add" Tooltip="Copy sound files into assets/audio/ (music, stingers, ambience or sfx, by their names)" AccessibleName="Add files"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/import.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Add files" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
                                 </VBox>
                             </Border>
                             <Separator Orientation="Vertical" AccessibleHidden="true"/>
@@ -2449,10 +2449,10 @@
                                         </HBox>
                                         <Label Name="music.line" Class="muted" TextSize="13" Ellipsis="true"/>
                                     </VBox>
-                                    <Button Name="music.outside" Text="Open" Height="32" OnClicked="music.outside" Tooltip="Open the file with your own player or editor" Slot.VAlign="Center"/>
-                                    <Button Name="music.lock" Text="Audio lock" Height="32" OnClicked="music.lock" Tooltip="audio-lock.json: the key, tempo, instruments and level every cue is held to" Slot.VAlign="Center"/>
-                                    <Button Name="music.credits" Text="Credits" Height="32" OnClicked="music.credits" Tooltip="assets/CREDITS.md: where every cue came from, its licence and the prompt that made it" Slot.VAlign="Center"/>
-                                    <Button Name="music.skill" Text="Skill" Height="32" OnClicked="music.skill" Tooltip="The score skill the crew works with: yours to change" Slot.VAlign="Center"/>
+                                    <Button Name="music.outside" Height="32" OnClicked="music.outside" Tooltip="Open the file with your own player or editor" Slot.VAlign="Center" AccessibleName="Open"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/open-out.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Open" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
+                                    <Button Name="music.lock" Height="32" OnClicked="music.lock" Tooltip="audio-lock.json: the key, tempo, instruments and level every cue is held to" Slot.VAlign="Center" AccessibleName="Audio lock"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/lock.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Audio lock" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
+                                    <Button Name="music.credits" Height="32" OnClicked="music.credits" Tooltip="assets/CREDITS.md: where every cue came from, its licence and the prompt that made it" Slot.VAlign="Center" AccessibleName="Credits"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/credits.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Credits" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
+                                    <Button Name="music.skill" Height="32" OnClicked="music.skill" Tooltip="The score skill the crew works with: yours to change" Slot.VAlign="Center" AccessibleName="Skill"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/spark.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Skill" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
                                 </HBox>
                                 <Separator AccessibleHidden="true"/>
                                 <Overlay Slot.Fill="1">

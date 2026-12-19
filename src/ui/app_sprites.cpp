@@ -272,7 +272,9 @@ void App::fill_sprites() {
     controls::set_segment(id("sprites.tool.draw"), sprites_tool_ == 0);
     controls::set_segment(id("sprites.tool.erase"), sprites_tool_ == 1);
     controls::set_segment(id("sprites.tool.pick"), sprites_tool_ == 2);
-    Rbutton_set_text(id("sprites.play"), sprites_playing_ ? "Pause" : "Play");
+    Rlabel_set_text(id("sprites.play.label"), sprites_playing_ ? "Pause" : "Play");
+    Rimage_set_texture(id("sprites.play.icon"), icon_texture(sprites_playing_ ? "pause" : "play"));
+    Rwidget_set_accessible_name(id("sprites.play"), sprites_playing_ ? "Pause" : "Play");
 
     // The sprites of the game.
     const auto list = id("sprites.list");
