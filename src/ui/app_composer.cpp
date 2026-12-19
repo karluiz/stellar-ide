@@ -170,7 +170,8 @@ void App::setup_composers() {
     mirror_chip("stage.agent", lead_agent_label_);
     stage_setup_label_ = mirror_chip("stage.setup", run_setup_summary_);
     stage_setup_mark_ = lead_with_mark(stage_setup_label_);
-    Rtext_editor_set_changed_callback(id("stage.prompt"), [](Rid editor, void* user) {
+    // The Stage's, the sprite workshop's and the music studio's: each grows, shows its chips, and opens its / list as Chat's does.
+    for (const char* place : {"stage.prompt", "sprite.prompt", "score.prompt"}) Rtext_editor_set_changed_callback(id(place), [](Rid editor, void* user) {
         auto& app = *static_cast<App*>(user);
         app.refresh_mention_chips(editor);
         Rwidget_set_size(editor, -1.0f, composer_editor_height(editor, 160.0f));

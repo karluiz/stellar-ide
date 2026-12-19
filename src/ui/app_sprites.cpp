@@ -17,7 +17,7 @@ namespace {
 
 constexpr int kSpritesView = 8;   // in center.tabs, after the Stage
 constexpr float kTile = 72.0f, kTileGap = 8.0f, kTilesLeft = 18.0f, kTilesTop = 8.0f;   // the frames strip
-constexpr float kSwatch = 26.0f, kSwatchGap = 6.0f;                                     // the colours
+constexpr float kSwatch = 26.0f, kSwatchGap = 6.0f, kSwatchInset = 3.0f;   // (the inset: room for the chosen one's ring)                                     // the colours
 
 void show(Rid widget, bool on) {
     if ((Rwidget_get_visibility(widget) == R_VISIBLE) != on) Rwidget_set_visibility(widget, on ? R_VISIBLE : R_COLLAPSED);
@@ -143,7 +143,7 @@ void App::setup_sprites() {
         const auto* row = app.open_sprite();
         if (!row) return R_TRUE;
         const int across = std::max(1, app.sprites_across_);   // (as it was last painted)
-        const int column = static_cast<int>(event->local_x / (kSwatch + kSwatchGap)), line = static_cast<int>(event->local_y / (kSwatch + kSwatchGap));
+        const int column = static_cast<int>((event->local_x - kSwatchInset) / (kSwatch + kSwatchGap)), line = static_cast<int>((event->local_y - kSwatchInset) / (kSwatch + kSwatchGap));
         const int at = line * across + column;
         if (column >= across || at < 0 || at >= static_cast<int>(row->sprite.colours.size())) return R_TRUE;
         app.sprites_letter_ = row->sprite.colours[static_cast<size_t>(at)].letter;
@@ -349,9 +349,9 @@ void App::fill_sprites() {
     // Its colours: as many lines of swatches as they take.
     {
         const size_t count = open ? open->sprite.colours.size() : 0;
-        const int across = std::max(1, static_cast<int>((264.0f + kSwatchGap) / (kSwatch + kSwatchGap)));
+        const int across = std::max(1, static_cast<int>((264.0f - 2.0f * kSwatchInset + kSwatchGap) / (kSwatch + kSwatchGap)));
         const int lines = std::max(1, static_cast<int>((count + static_cast<size_t>(across) - 1) / static_cast<size_t>(across)));
-        Rwidget_set_size(id("sprites.palette"), -1.0f, lines * (kSwatch + kSwatchGap));
+        Rwidget_set_size(id("sprites.palette"), -1.0f, lines * (kSwatch + kSwatchGap) + 2.0f * kSwatchInset);
     }
 
     // Its checks: what fails first. A failing one writes its fix into the prompt.
@@ -482,11 +482,11 @@ void App::paint_sprite_palette(Rid widget, RPainter* painter, float width, float
     const auto* row = open_sprite();
     if (!row) return;
     const auto edge = role(widget, R_COLOR_BORDER), accent = role(widget, R_COLOR_ACCENT), warning = role(widget, R_COLOR_WARNING);
-    const int across = sprites_across_ = std::max(1, static_cast<int>((width + kSwatchGap) / (kSwatch + kSwatchGap)));
+    const int across = sprites_across_ = std::max(1, static_cast<int>((width - 2.0f * kSwatchInset + kSwatchGap) / (kSwatch + kSwatchGap)));
     std::string said;
     for (size_t i = 0; i < row->sprite.colours.size(); ++i) {
         const auto& colour = row->sprite.colours[i];
-        const float left = static_cast<float>(static_cast<int>(i) % across) * (kSwatch + kSwatchGap), top = static_cast<float>(static_cast<int>(i) / across) * (kSwatch + kSwatchGap);
+        const float left = kSwatchInset + static_cast<float>(static_cast<int>(i) % across) * (kSwatch + kSwatchGap), top = kSwatchInset + static_cast<float>(static_cast<int>(i) / across) * (kSwatch + kSwatchGap);
         if (colour.known) Rdraw_rect(painter, left, top, kSwatch, kSwatch, 6, colour.r / 255.0f, colour.g / 255.0f, colour.b / 255.0f, 1);
         // Off the lock (or not a colour at all): it wears the warning, as its check says.
         const bool off = sprites_lock_.known && !colour.locked;
