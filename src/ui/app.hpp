@@ -181,6 +181,7 @@ public:
     void delete_cue();
     void set_studio_action(const char* icon, const char* words);
     bool run_working() const;
+    bool pane_run_working() const;   // a run the studio pane's own button started
     bool ghosts_paused_ = false, ghosts_stopping_ = false;
     double ghosts_paused_at_ = 0;
     // The studio pane's guide: what the tab is, how to read it, what can be done (app_studio.cpp).

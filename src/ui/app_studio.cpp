@@ -89,8 +89,8 @@ void App::pump_studio() {
     }
     if (ghosts_open() && studio_tab_ == 0 && !ghosts_paused_ && !Raccessibility_get_reduce_motion()) Rwidget_invalidate(id("ghosts.view")), Rwindow_request_redraw(window_);
     // While a run works the pane's action stops it; once it ends, it is the tab's own again.
-    if (ghosts_open() && run_working() != ghosts_stopping_) {
-        ghosts_stopping_ = run_working();
+    if (ghosts_open() && pane_run_working() != ghosts_stopping_) {
+        ghosts_stopping_ = pane_run_working();
         if (ghosts_stopping_) set_studio_action("stop", "Stop the run");
         else set_studio_tab(studio_tab_);
     }
@@ -349,8 +349,11 @@ bool App::studio_action(const std::string& name) {
         Rwidget_invalidate(id("ghosts.view"));
     }
     else if (name == "ghosts.again") {
-        // The foot's button does the tab's own next step; while a run works, it stops it.
-        if (run_working()) stop_run();
+        // The foot's button does the tab's own next step; while the run it started works, it stops it
+        // (a run from Chat is Chat's to stop: the pane does not offer it).
+        const bool before = run_working();
+        if (pane_run_working()) stop_run();
+        else if (before) set_status("A run from Chat is working · stop it there, or wait for it to finish");
         else if (studio_tab_ == 0) start_with_prompt("/playtest");
         else if (studio_tab_ == 1 && !look_locked_) start_with_prompt("/lock");
         else if (studio_tab_ == 1) {
@@ -366,6 +369,7 @@ bool App::studio_action(const std::string& name) {
             start_with_prompt(list.empty() ? std::string("Fill data/ with the vertical slice's first zone, its quest line and its items, in the schema of data/README.md, so every check Stellar runs passes.")
                                            : "Fix these problems in the game's data so every check Stellar runs passes; hand each to the crew member named:" + list);
         }
+        if (!before && run_working()) place_run_ = "pane";   // (this run is the pane's: its button may stop it)
     }
     else if (name == "studio.tab.ghosts") set_studio_tab(0);
     else if (name == "studio.tab.look") set_studio_tab(1);
@@ -378,6 +382,7 @@ bool App::studio_action(const std::string& name) {
 // ---- The studio's tabs ---------------------------------------------------------------------------
 
 bool App::run_working() const { return Rwidget_get_visibility(id("run.stop")) == R_VISIBLE; }
+bool App::pane_run_working() const { return run_working() && place_run_ == "pane"; }
 
 // The studio's one action, with its sign: what it does changes with the tab.
 void App::set_studio_action(const char* icon, const char* words) {
