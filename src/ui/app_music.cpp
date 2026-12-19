@@ -140,6 +140,7 @@ void App::fill_music() {
     show(id("music.wave"), !cues_.empty());
     set_text(id("music.count"), cues_.empty() ? std::string() : std::to_string(cues_.size()));
     Rwidget_set_enabled(id("music.outside"), open ? R_TRUE : R_FALSE);
+    Rwidget_set_enabled(id("music.delete"), open ? R_TRUE : R_FALSE);
 
     // The cues, under the word for their kind.
     const auto list = id("music.list");
@@ -352,10 +353,31 @@ void App::score_send() {
     set_status("Sent to the sound designer · new cues show here as they are written, the conversation in Chat");
 }
 
+// The open cue, after a confirmation: its sound file goes to the Trash, from where it can be put
+// back. Its line in the credits stays: where a sound came from is worth keeping.
+void App::delete_cue() {
+    const auto* row = open_cue();
+    if (!row) return;
+    const auto file = row->cue.file;
+    const auto place = row->cue.place, title = row->cue.title.empty() ? row->cue.name : row->cue.title;
+    if (!confirm("Delete " + title + "?", place + " goes to the Trash, where you can put it back. The game stops finding it; its line in the credits stays.", "Delete cue", true)) return;
+    try {
+        trash_file(file);
+    } catch (const std::exception& problem) {
+        set_status(std::string("The cue could not be moved to the Trash: ") + problem.what());
+        return;
+    }
+    set_status(title + " is in the Trash · " + place);
+    cues_open_.clear();
+    cues_signature_.clear();
+    cues_checked_ = {};
+}
+
 bool App::music_action(const std::string& name) {
     const auto root = workspace_.root();
     if (name == "nav.music") show_music();
     else if (name == "music.send") submit_place(8);
+    else if (name == "music.delete") encore_pending_.push_back([this] { delete_cue(); });   // (not inside the click)
     else if (name == "music.outside") {
         if (const auto* row = open_cue()) Ropen_url(("file://" + row->cue.file.string()).c_str());
     } else if (name == "music.lock") {

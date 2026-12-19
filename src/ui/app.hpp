@@ -165,6 +165,7 @@ public:
     Rid skill_mark();
     Rid run_action(Rid parent, const char* icon, const char* words, const char* tooltip, float height);
     void delete_sprite();
+    void delete_cue();
     void set_studio_action(const char* icon, const char* words);
     bool run_working() const;
     bool ghosts_paused_ = false, ghosts_stopping_ = false;

@@ -502,7 +502,7 @@ bool App::create() {
         "project.next.start", "project.next.change", "project.next.aside", "project.show", "project.annotate", "nav.more",
         "browse.open", "browse.back", "browse.forward", "browse.reload", "browse.full", "browse.tablet", "browse.phone", "browse.note", "browse.wide", "browse.close",
         "browse.keep", "browse.ask", "browse.fix", "browse.note.add", "browse.note.cancel", "browse.line.send",
-        "browse.feel", "feel.ask", "ghosts.open", "ghosts.close", "ghosts.again", "ghosts.pause", "studio.guide.toggle", "studio.tab.ghosts", "studio.tab.look", "studio.tab.balance", "studio.tab.content", "nav.stage", "nav.music", "music.add", "music.outside", "music.lock", "music.credits", "music.skill", "music.send", "nav.sprites", "sprites.new", "sprites.import", "sprites.tool.draw", "sprites.tool.erase", "sprites.tool.pick", "sprites.play", "sprites.text", "sprites.skill", "sprites.delete", "sprites.send", "stage.review", "stage.restart", "stage.outside", "stage.start", "stage.send",
+        "browse.feel", "feel.ask", "ghosts.open", "ghosts.close", "ghosts.again", "ghosts.pause", "studio.guide.toggle", "studio.tab.ghosts", "studio.tab.look", "studio.tab.balance", "studio.tab.content", "nav.stage", "nav.music", "music.add", "music.outside", "music.lock", "music.credits", "music.skill", "music.delete", "music.send", "nav.sprites", "sprites.new", "sprites.import", "sprites.tool.draw", "sprites.tool.erase", "sprites.tool.pick", "sprites.play", "sprites.text", "sprites.skill", "sprites.delete", "sprites.send", "stage.review", "stage.restart", "stage.outside", "stage.start", "stage.send",
         "verification.fix", "watch.open", "watch.close", "watch.live", "watch.play", "watch.review", "watch.continue", "watch.back",
         "review.note.cancel", "review.note.add", "review.comments.clear", "review.comments.send",
         "verification.open_diagnostic", "verification.rerun", "verification.watch",
@@ -747,9 +747,9 @@ bool App::create() {
     {
         const auto word = [this](const char* button) { return Rwidget_get_child(Rwidget_get_child(id(button), 0), 1); };
         fit_row(id("sprites.heading.line"), {{id("sprites.meta")},
-            {word("sprites.text"), word("sprites.skill"), word("sprites.play")}, {word("sprites.tool.draw"), word("sprites.tool.erase"), word("sprites.tool.pick")}}, id("sprites.bar"));
+            {word("sprites.text"), word("sprites.skill"), word("sprites.play"), word("sprites.delete")}, {word("sprites.tool.draw"), word("sprites.tool.erase"), word("sprites.tool.pick")}}, id("sprites.bar"));
         fit_row(id("music.heading.line"), {{id("music.meta")},
-            {word("music.credits"), word("music.skill"), word("music.lock"), word("music.outside")}}, id("music.bar"));
+            {word("music.credits"), word("music.skill"), word("music.lock"), word("music.outside"), word("music.delete")}}, id("music.bar"));
     }
     fit_row(id("score.controls"), {{score_setup_label_}, {Rwidget_get_parent(id("score.recall"))}});
     for (const char* prefix : {"composer", "tesseract", "endurance"}) {
