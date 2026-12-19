@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <ctime>
 #include <cstring>
 #include <cstdio>
 #include <fstream>
@@ -357,7 +358,9 @@ std::string tuning_words(const TuningValue& value, double number) {
 
 fs::path ghost_runs_file(const fs::path& root) { return root / "notes" / "playtests" / "runs.jsonl"; }
 
-GhostRuns read_ghost_runs(const fs::path& root) {
+GhostRuns read_ghost_runs(const fs::path& root) { return read_ghost_runs(root, ghost_runs_file(root)); }
+
+GhostRuns read_ghost_runs(const fs::path& root, const fs::path& tries) {
     GhostRuns out;
     const auto folder = root / "notes" / "playtests";
     {
@@ -375,7 +378,7 @@ GhostRuns read_ghost_runs(const fs::path& root) {
             }
         }
     }
-    std::ifstream in(ghost_runs_file(root));
+    std::ifstream in(tries);
     float most_x = 0, most_y = 0;
     for (std::string line; std::getline(in, line) && out.runs.size() < 400;) {
         const auto item = json::parse(line, nullptr, false);
@@ -434,6 +437,102 @@ GhostRuns read_ghost_runs(const fs::path& root) {
         near->count += spot.count;
     }
     out.spots = std::move(merged);
+    return out;
+}
+
+std::vector<Playtest> keep_playtest(const fs::path& root) {
+    const auto history = root / "notes" / "playtests" / "history";
+    std::error_code error;
+    const auto read_all = [](const fs::path& file) { std::ifstream in(file, std::ios::binary); return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>()); };
+    std::vector<fs::path> kept;
+    for (const auto& entry : fs::directory_iterator(history, error)) if (entry.path().extension() == ".jsonl") kept.push_back(entry.path());
+    std::sort(kept.begin(), kept.end());
+    const auto tries = ghost_runs_file(root);
+    if (fs::is_regular_file(tries, error)) {
+        const auto now = read_all(tries);
+        if (!now.empty() && (kept.empty() || read_all(kept.back()) != now)) {
+            // (named by when the playtester wrote it)
+            const auto written = fs::last_write_time(tries, error);
+            const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(written - fs::file_time_type::clock::now()) + std::chrono::system_clock::now().time_since_epoch();
+            const std::time_t at = std::chrono::duration_cast<std::chrono::seconds>(seconds).count();
+            std::tm local{};
+            localtime_r(&at, &local);
+            char name[32];
+            std::strftime(name, sizeof name, "%Y-%m-%d-%H%M%S", &local);
+            fs::create_directories(history, error);
+            auto file = history / (std::string(name) + ".jsonl");
+            for (int n = 2; fs::exists(file, error); ++n) file = history / (std::string(name) + "-" + std::to_string(n) + ".jsonl");
+            std::ofstream(file, std::ios::binary) << now;
+            kept.push_back(file);
+        }
+    }
+    std::vector<Playtest> out;
+    for (size_t i = 0; i < kept.size(); ++i) {
+        Playtest one{kept[i], "", static_cast<int>(i) + 1};
+        const auto stem = kept[i].stem().string();   // 2026-12-19-160934
+        if (stem.size() >= 17) one.when = stem.substr(0, 10) + " " + stem.substr(11, 2) + ":" + stem.substr(13, 2);
+        out.push_back(one);
+    }
+    return out;
+}
+
+PlaytestVerdict playtest_verdict(const GhostRuns& now, const GhostRuns* before, int number, const std::string& when, int compared_number) {
+    PlaytestVerdict out;
+    out.number = number;
+    out.when = when;
+    out.plays = static_cast<int>(now.runs.size());
+    out.reached = now.won;
+    out.compared = before != nullptr;
+    out.compared_number = compared_number;
+    const float near = std::max(now.width, now.height) / 10.0f;
+    const auto where = [&](const DropSpot& spot) {
+        const float x = now.width > 0 ? spot.x / now.width : 0.5f, y = now.height > 0 ? spot.y / now.height : 0.5f;
+        const std::string side = x < 0.34f ? "on the left" : x > 0.66f ? "on the right" : "in the middle";
+        const std::string height = y < 0.34f ? ", near the top" : y > 0.66f ? ", near the bottom" : "";
+        return side + height;
+    };
+    const auto how = [](const std::string& why) {
+        if (why == "time") return std::string("ran out of time");
+        if (why == "fell" || why == "fall" || why == "died") return std::string("fell or lost");
+        if (why == "stuck") return std::string("got stuck");
+        return std::string("stopped");
+    };
+    std::vector<bool> matched(before ? before->spots.size() : 0, false);
+    for (const auto& spot : now.spots) {
+        if (out.problems.size() >= 3) break;
+        PlaytestProblem problem;
+        problem.spot = spot;
+        if (before) for (size_t i = 0; i < before->spots.size(); ++i) {
+            if (matched[i] || std::hypot(before->spots[i].x - spot.x, before->spots[i].y - spot.y) > near) continue;
+            matched[i] = true;
+            problem.before = before->spots[i].count;
+            break;
+        }
+        problem.words = std::to_string(spot.count) + " of " + std::to_string(out.plays) + " plays " + how(spot.why) + " here, " + where(spot);
+        out.problems.push_back(problem);
+    }
+    if (before) for (size_t i = 0; i < before->spots.size() && i < 3; ++i) if (!matched[i]) ++out.gone;
+    const int count = static_cast<int>(out.problems.size());
+    const auto problems = [](int n) { return std::to_string(n) + (n == 1 ? " problem" : " problems"); };
+    if (count == 0) out.headline = out.plays ? "No place where players get stuck" : "No plays yet", out.tone = out.plays ? 1 : 0;
+    else if (!before) out.headline = problems(count) + " found";
+    else {
+        int better = 0, worse = 0, fresh = 0;
+        for (const auto& one : out.problems) {
+            if (one.before < 0) ++fresh;
+            else if (one.spot.count < one.before) ++better;
+            else if (one.spot.count > one.before) ++worse;
+        }
+        if (fresh == 0 && better == 0 && worse == 0 && out.gone == 0) out.headline = "Same " + problems(count) + " as last time";
+        else {
+            out.headline = problems(count);
+            if (out.gone) out.headline += ", " + std::to_string(out.gone) + " fixed since last time";
+            if (better) out.headline += ", " + std::to_string(better) + " better";
+            if (worse) out.headline += ", " + std::to_string(worse) + " worse";
+            if (fresh) out.headline += ", " + std::to_string(fresh) + " new";
+        }
+        out.tone = worse + fresh > better + out.gone ? 2 : better + out.gone > worse + fresh ? 1 : 0;
+    }
     return out;
 }
 

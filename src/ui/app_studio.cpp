@@ -4,6 +4,8 @@
 // - ghost runs: the playtester's tries drawn over a picture of the level, played back together as
 //   ghosts, with the spots where tries end most often.
 #include "app.hpp"
+
+#include <sstream>
 #include "controls.hpp"
 
 #include <algorithm>
@@ -225,7 +227,17 @@ void App::close_ghosts() {
 }
 
 void App::load_ghosts() {
+    // Each playtest the playtester leaves is kept, and this one is read against the one before.
+    std::vector<Playtest> history;
+    try { history = keep_playtest(workspace_.root()); } catch (const std::exception&) {}
     ghosts_ = read_ghost_runs(workspace_.root());
+    {
+        GhostRuns before;
+        const bool compared = history.size() >= 2;
+        if (compared) before = read_ghost_runs(workspace_.root(), history[history.size() - 2].file);
+        playtest_verdict_ = playtest_verdict(ghosts_, compared ? &before : nullptr, history.empty() ? 1 : history.back().number,
+                                             history.empty() ? std::string() : history.back().when, compared ? history[history.size() - 2].number : 0);
+    }
     ghosts_since_ = std::chrono::steady_clock::now();
     if (ghosts_.picture != ghosts_picture_ || (ghosts_.picture.empty() && Rtexture_is_valid(ghosts_texture_))) {
         if (Rtexture_is_valid(ghosts_texture_)) Rtexture_destroy(ghosts_texture_);
@@ -235,23 +247,20 @@ void App::load_ghosts() {
     const auto count = ghosts_.runs.size();
     const bool none = count == 0;
     Rwidget_set_accessible_description(id("ghosts.view"), (std::to_string(count) + " tries").c_str());
-    set_text(id("ghosts.message"), "No ghost runs yet. /playtest has the playtester play the build many times and leave every try here, over the level.");
+    set_text(id("ghosts.message"), "No playtest yet. Playtest has the playtester play the game many times, and shows here where players get stuck and what to fix.");
     show(id("ghosts.message"), none);
     std::string stats;
     if (!none) {
         const auto seconds = static_cast<long long>(std::lround(ghosts_.median_seconds));
-        stats = std::to_string(count) + (count == 1 ? " try" : " tries") + " · " + std::to_string(ghosts_.won) + " won · median " +
+        stats = std::to_string(count) + (count == 1 ? " play · " : " plays · ") + std::to_string(ghosts_.won) + " reached the end · half took under " +
                 (seconds >= 60 ? std::to_string(seconds / 60) + " min " + std::to_string(seconds % 60) + " s" : std::to_string(seconds) + " s");
-        if (!ghosts_.spots.empty()) stats += " · " + std::to_string(ghosts_.spots.size()) + (ghosts_.spots.size() == 1 ? " drop spot" : " drop spots");
     }
     if (studio_tab_ != 0) return Rwidget_invalidate(id("ghosts.view"));   // (the other tabs say their own)
     set_text(id("ghosts.stats"), stats);
-    std::string legend;
-    if (!ghosts_.spots.empty()) {
-        const auto& worst = ghosts_.spots.front();
-        legend = std::to_string(worst.count) + " tries ended at the same spot (" + worst.why + ")";
-    } else if (!none) legend = ghosts_.won == static_cast<int>(count) ? "Every try won" : "No spot where tries end together";
-    if (!none && ghosts_.picture.empty()) legend += legend.empty() ? "No picture of the level" : " · no picture of the level";
+    build_playtest_verdict();
+    // (the foot says what the map shows)
+    std::string legend = none ? std::string() : ghosts_all_ ? "Every play: green reached the end, amber did not" : "Numbered: where players got stuck";
+    if (!none && ghosts_.picture.empty()) legend += " · no picture of the level";
     set_text(id("ghosts.legend"), legend);
     Rwidget_set_accessible_description(id("ghosts.view"), (stats + (legend.empty() ? "" : ". " + legend)).c_str());
     Rwidget_invalidate(id("ghosts.view"));
@@ -292,6 +301,7 @@ void App::paint_ghosts(Rid, RPainter* painter, float width, float height) {
         now = std::fmod(since, longest + kGhostPause);
     }
     for (const auto& run : ghosts_.runs) {
+        if (!ghosts_all_) break;   // (by default only where players got stuck; Show every play draws them all)
         const auto& tint = run.won() ? won : lost;
         // The whole trail, faint; the part already played, stronger.
         for (size_t i = 1; i < run.points.size(); ++i) {
@@ -316,14 +326,21 @@ void App::paint_ghosts(Rid, RPainter* painter, float width, float height) {
             Rdraw_line(painter, x - 4, y + 4, x + 4, y - 4, 1.8f, danger[0], danger[1], danger[2], 0.85f);
         } else Rdraw_circle(painter, x, y, 3.5f, won[0], won[1], won[2], 0.9f);
     }
-    for (const auto& spot : ghosts_.spots) {
+    // The problems of the verdict, numbered as it numbers them: a glow as large as how many got stuck, and a badge.
+    const auto accent_text = colour(R_COLOR_ACCENT_TEXT);
+    for (size_t n = 0; n < playtest_verdict_.problems.size(); ++n) {
+        const auto& spot = playtest_verdict_.problems[n].spot;
         const auto [x, y] = at(spot.x, spot.y);
-        const float radius = 10.0f + 3.0f * std::min(spot.count, 10);
+        const float radius = 12.0f + 3.0f * std::min(spot.count, 10);
         Rdraw_circle(painter, x, y, radius, danger[0], danger[1], danger[2], 0.16f);
-        Rdraw_circle(painter, x, y, radius * 0.55f, danger[0], danger[1], danger[2], 0.18f);
-        const auto words = std::to_string(spot.count);
-        Rdraw_text(painter, Rfont_get_monospace(), 12.0f, x + radius * 0.7f, y - radius - 4.0f, words.c_str(), text[0], text[1], text[2], 0.9f);
+        Rdraw_circle(painter, x, y, radius * 0.55f, danger[0], danger[1], danger[2], 0.22f);
+        Rdraw_circle(painter, x, y, 11.0f, danger[0], danger[1], danger[2], 0.95f);
+        const auto words = std::to_string(n + 1);
+        float w = 0, h = 0;
+        Rfont_measure_text(Rfont_get_default(), 13.0f, words.c_str(), &w, &h);
+        Rdraw_text(painter, Rfont_get_default(), 13.0f, x - w * 0.5f, y - h * 0.5f, words.c_str(), accent_text[0], accent_text[1], accent_text[2], 1.0f);
     }
+    (void)text;
     Rdraw_pop_clip_rect(painter);
 }
 
@@ -336,6 +353,12 @@ bool App::studio_action(const std::string& name) {
         studio_guide_ = !studio_guide_;
         build_studio_guide();
         save_profile();
+    }
+    else if (name == "ghosts.all") {
+        ghosts_all_ = !ghosts_all_;
+        set_text(Rwidget_get_child(Rwidget_get_child(id("ghosts.all"), 0), 1), ghosts_all_ ? "Only where players get stuck" : "Show every play");
+        Rwidget_set_accessible_name(id("ghosts.all"), ghosts_all_ ? "Only where players get stuck" : "Show every play");
+        load_ghosts();
     }
     else if (name == "ghosts.pause") {
         // The replay holds where it is, and goes on from there.
@@ -400,6 +423,8 @@ void App::set_studio_tab(int tab) {
     controls::set_segment(id("studio.tab.content"), studio_tab_ == 3);
     show(id("ghosts.frame"), studio_tab_ == 0);
     show(Rwidget_get_parent(id("ghosts.pause")), studio_tab_ == 0);
+    show(id("ghosts.verdict"), false);   // (the playtest's tab builds it)
+    show(id("ghosts.all"), studio_tab_ == 0);
     build_studio_guide();
     show(id("look.scroll"), false);
     show(id("balance.scroll"), false);
@@ -453,6 +478,86 @@ void clear(Rid box) { while (Rwidget_get_child_count(box) > 0) Rwidget_destroy(R
 
 // The look: the lock (its palette as swatches, its grid, light and outline), then every picture
 // under assets/ with what it fails, the ones that fail first.
+// The playtest's verdict, for someone who has never made a game: which playtest, what it found
+// against the one before, each problem in plain words with how it changed and Fix this, and what a
+// playtest cannot see. The map under it numbers the same problems.
+void App::build_playtest_verdict() {
+    const auto card = id("ghosts.verdict");
+    const auto rows = id("ghosts.verdict.rows");
+    if (!Rwidget_is_valid(card)) return;
+    clear(rows);
+    const auto& verdict = playtest_verdict_;
+    show(card, studio_tab_ == 0 && verdict.plays > 0);
+    if (studio_tab_ != 0 || verdict.plays == 0) return;
+    Rwidget_set_color_role(card, R_COLOR_PANEL, R_COLOR_CONTROL, 0.35f);
+    Rborder_set_outline_role(card, 1, R_COLOR_BORDER, 1.0f);
+    const auto head = studio_box(rows, false, 10.0f);
+    Rslot_set_halign(head, R_HALIGN_FILL);
+    std::string title = "Playtest " + std::to_string(verdict.number);
+    if (!verdict.when.empty()) title += " · " + verdict.when.substr(11);
+    const auto named = studio_label(head, title, nullptr, 15.0f);
+    Rslot_set_fill(named, 1.0f);
+    studio_label(head, verdict.compared ? "against playtest " + std::to_string(verdict.compared_number) : "the first one kept", "muted", 12.0f);
+    const auto said = studio_label(rows, verdict.headline, nullptr, 14.0f, true);
+    static constexpr RColorRole tones[] = {R_COLOR_TEXT, R_COLOR_SUCCESS, R_COLOR_WARNING};
+    Rwidget_set_color_role(said, R_COLOR_TEXT, tones[std::clamp(verdict.tone, 0, 2)], 1.0f);
+    for (size_t n = 0; n < verdict.problems.size(); ++n) {
+        const auto& problem = verdict.problems[n];
+        const auto row = studio_box(rows, false, 10.0f);
+        Rslot_set_halign(row, R_HALIGN_FILL);
+        // its number, as on the map
+        const auto badge = Rwidget_add_child(row, Rwidget_create(R_WIDGET_BORDER));
+        Rwidget_set_size(badge, 22.0f, 22.0f);
+        Rborder_set_corner_radius(badge, 11, 11, 11, 11);
+        Rwidget_set_color_role(badge, R_COLOR_PANEL, R_COLOR_DANGER, 0.9f);
+        Rslot_set_valign(badge, R_VALIGN_CENTER);
+        const auto number = Rwidget_add_child(badge, Rlabel_create(std::to_string(n + 1).c_str()));
+        Rlabel_set_text_size(number, 12);
+        Rwidget_set_color_role(number, R_COLOR_TEXT, R_COLOR_ACCENT_TEXT, 1.0f);
+        Rslot_set_halign(number, R_HALIGN_CENTER);
+        Rslot_set_valign(number, R_VALIGN_CENTER);
+        const auto words = studio_label(row, problem.words, nullptr, 13.0f, true);
+        Rslot_set_fill(words, 1.0f);
+        Rslot_set_valign(words, R_VALIGN_CENTER);
+        // how it changed since the playtest before
+        if (verdict.compared) {
+            std::string change;
+            RColorRole role = R_COLOR_TEXT_DISABLED;
+            if (problem.before < 0) change = "new", role = R_COLOR_WARNING;
+            else if (problem.spot.count < problem.before) change = std::to_string(problem.before) + " → " + std::to_string(problem.spot.count) + " better", role = R_COLOR_SUCCESS;
+            else if (problem.spot.count > problem.before) change = std::to_string(problem.before) + " → " + std::to_string(problem.spot.count) + " worse", role = R_COLOR_WARNING;
+            else change = "same";
+            const auto chip = studio_label(row, change, nullptr, 12.0f);
+            Rwidget_set_color_role(chip, R_COLOR_TEXT, role, 1.0f);
+            Rslot_set_valign(chip, R_VALIGN_CENTER);
+        }
+        const auto fix = run_action(row, "tool", "Fix this", "Hand this problem to the crew, with what the playtest saw", 28.0f);
+        Rwidget_set_user_handle(fix, reinterpret_cast<void*>(n + 1));
+        Rbutton_set_clicked_callback(fix, [](Rid sender, void* user) {
+            auto& app = *static_cast<App*>(user);
+            const auto at = reinterpret_cast<size_t>(Rwidget_get_user_handle(sender));
+            if (at == 0 || at > app.playtest_verdict_.problems.size()) return;
+            const auto problem = app.playtest_verdict_.problems[at - 1];
+            const int number = app.playtest_verdict_.number;
+            app.encore_pending_.push_back([&app, problem, number, at] {
+                if (app.run_working()) return app.set_status("A run is working · wait for it to finish, then fix this");
+                std::ostringstream asked;
+                asked << "/level Players get stuck in the game: " << problem.words << " (problem " << at << " of playtest " << number
+                      << ", near x " << static_cast<int>(problem.spot.x) << ", y " << static_cast<int>(problem.spot.y) << " in notes/playtests/runs.jsonl). "
+                      << "Find why from the level and the rules, make the way clearer there without making the game easier than it should be, and say what you changed. "
+                      << "Then I will playtest again to check.";
+                app.start_with_prompt(asked.str());
+                if (app.run_working()) app.place_run_ = "pane";
+            });
+        }, this);
+    }
+    if (verdict.gone > 0) {
+        const auto gone = studio_label(rows, std::to_string(verdict.gone) + (verdict.gone == 1 ? " problem of last time is gone" : " problems of last time are gone"), nullptr, 13.0f);
+        Rwidget_set_color_role(gone, R_COLOR_TEXT, R_COLOR_SUCCESS, 1.0f);
+    }
+    studio_label(rows, "A playtest plays the game's rules many times; it does not see its graphics or sound.", "muted", 12.0f, true);
+}
+
 // Beside a studio place's work while the crew does it, and a while after it lands: who is at work,
 // and its last steps as plain lines, the one under way in the accent.
 void App::fill_crew_work(Rid box, const char* place) {
@@ -490,9 +595,9 @@ void App::fill_crew_work(Rid box, const char* place) {
 void App::build_studio_guide() {
     struct Line { const char* icon; const char* head; const char* words; };
     static const Line guides[4][3] = {
-        {{"ghost", "What this is", "Each line is one try by the playtester on your level, replayed at the speed it was played. Green tries reached the end; the others did not."},
-         {"watch", "How to read it", "A glowing circle with a number is a drop spot: that many tries ended there. Many endings in one place usually mean a jump too long, an enemy too quick, or a way that is not clear."},
-         {"play", "What you can do", "Pause or watch the replay. Playtest again has the playtester play the latest build; then ask in Chat for the spot to be fixed, as \"make the jump at drop spot 23 easier\"."}},
+        {{"ghost", "What this is", "The playtester plays your game many times, the way new players would. Each number on the map is a place where players got stuck."},
+         {"watch", "How to read it", "The card says what got better or worse since the last playtest. Show every play draws all the plays: green reached the end, amber did not."},
+         {"tool", "What you can do", "Fix this hands a problem to the crew with what the playtest saw; then Playtest again, to see that it got better."}},
         {{"palette", "What this is", "The style lock: the few colours, the pixel grid, the light and the outline every picture shares, so the whole game looks like one game."},
          {"watch", "How to read it", "Each picture under assets/ is checked against it. A colour outside the palette or a size off the grid is named in amber; Passes means it fits."},
          {"tool", "What you can do", "Press a picture to open it (a sprite opens in Sprites, to draw on). Fix what fails sends the failing pictures to the asset smith; with no lock yet, the art director writes one."}},

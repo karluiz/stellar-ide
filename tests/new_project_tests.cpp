@@ -341,6 +341,32 @@ void studio_tests(const fs::path& root) {
            studio_understand("a cozy farming game for my phone").platform.id == "mobile", "an MMO or a farming game on phones was missed");
     expect(studio_understand("a racing game").open.size() >= 3 && studio_understand("").genre == -1, "what is open was not said, or nothing was understood as something");
 
+    // Playtests: each one kept once, and read against the one before in plain words.
+    {
+        const auto root = std::filesystem::temp_directory_path() / "stellar-playtests";
+        std::filesystem::remove_all(root);
+        const auto tries = root / "notes" / "playtests" / "runs.jsonl";
+        const auto write_tries = [&](int stuck) {
+            std::string text = "{\"run\":1,\"strategy\":\"walker\",\"end\":\"won\",\"points\":[[0,0,0],[1,900,100]]}\n";
+            for (int i = 0; i < stuck; ++i) text += "{\"run\":" + std::to_string(i + 2) + ",\"strategy\":\"idle\",\"end\":\"time\",\"points\":[[0,0,0],[300,100,90]]}\n";
+            stellar::write_file(tries, text);
+        };
+        write_tries(6);
+        auto history = stellar::keep_playtest(root);
+        expect(history.size() == 1 && stellar::keep_playtest(root).size() == 1, "a playtest was kept twice, or not at all");
+        auto first = stellar::read_ghost_runs(root);
+        auto verdict = stellar::playtest_verdict(first, nullptr, 1, history.back().when, 0);
+        expect(verdict.problems.size() == 1 && verdict.problems[0].spot.count == 6 && verdict.headline == "1 problem found" &&
+               verdict.problems[0].words.find("6 of 7 plays ran out of time here") == 0, ("a first playtest was not said plainly: " + verdict.headline).c_str());
+        write_tries(2);
+        history = stellar::keep_playtest(root);
+        const auto before = stellar::read_ghost_runs(root, history[0].file);
+        verdict = stellar::playtest_verdict(stellar::read_ghost_runs(root), &before, 2, history.back().when, 1);
+        expect(history.size() == 2 && verdict.compared && verdict.problems.size() == 1 && verdict.problems[0].before == 6 && verdict.tone == 1 &&
+               verdict.headline == "1 problem, 1 better", ("a second playtest was not compared with the first: " + verdict.headline).c_str());
+        std::filesystem::remove_all(root);
+    }
+
     // A game's own skills: written once, attached to the crew member who uses them, an edit kept.
     {
         const auto root = std::filesystem::temp_directory_path() / "stellar-studio-skills";

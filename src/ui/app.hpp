@@ -187,6 +187,10 @@ public:
     // The studio pane's guide: what the tab is, how to read it, what can be done (app_studio.cpp).
     bool studio_guide_ = true;
     void build_studio_guide();
+    // The playtest's verdict and history (app_studio.cpp): problems first, the replay behind them.
+    PlaytestVerdict playtest_verdict_;
+    bool ghosts_all_ = false;                 // every play drawn, not only where players got stuck
+    void build_playtest_verdict();
     std::vector<std::filesystem::path> look_files_;   // the Look tab's pictures, as their rows open them
     bool mention_chip_key(Rid editor, const REvent* event);
     bool mention_chips_busy_ = false;

@@ -98,6 +98,33 @@ struct GhostRuns {
 };
 std::filesystem::path ghost_runs_file(const std::filesystem::path& root);
 GhostRuns read_ghost_runs(const std::filesystem::path& root);
+// The same, from another file of tries (a playtest of the history).
+GhostRuns read_ghost_runs(const std::filesystem::path& root, const std::filesystem::path& tries);
+
+// ---- Playtests, one after another --------------------------------------------------------------
+// The playtester writes runs.jsonl again each time; Stellar keeps each one it sees in
+// notes/playtests/history/<date-time>.jsonl, so a playtest can be compared with the one before.
+struct Playtest { std::filesystem::path file; std::string when; int number = 0; };
+// Keeps runs.jsonl in the history when it is new (not the same as the last one kept); the history, oldest first.
+std::vector<Playtest> keep_playtest(const std::filesystem::path& root);
+// What a playtest says, for someone who has never made a game: its problems (where plays got stuck),
+// most first, each against the playtest before (the same spot, within a tenth of the level).
+struct PlaytestProblem {
+    DropSpot spot;
+    int before = -1;             // how many got stuck there last time; -1: not a problem then
+    std::string words;           // "10 of 46 plays ran out of time here, on the left"
+};
+struct PlaytestVerdict {
+    int number = 0, plays = 0, reached = 0;
+    std::string when;
+    bool compared = false;       // there was a playtest before
+    int compared_number = 0;
+    std::vector<PlaytestProblem> problems;   // three at most
+    int gone = 0;                // problems of last time that are not there any more
+    std::string headline;        // "Same 3 problems as last time", "2 problems, 1 fewer than last time"
+    int tone = 0;                // 0 neutral, 1 better, 2 worse
+};
+PlaytestVerdict playtest_verdict(const GhostRuns& now, const GhostRuns* before, int number, const std::string& when, int compared_number);
 
 // ---- The style lock ----------------------------------------------------------------------------
 // style-lock.json at the top of the game's folder, written by the art director:

@@ -309,9 +309,12 @@ void App::refresh_stage() {
                                                  : content.findings.empty() ? "clean" : std::to_string(content.findings.size()) + " warnings",
                             content.problems() ? R_COLOR_DANGER : content.findings.empty() ? R_COLOR_SUCCESS : R_COLOR_WARNING, 3);
     const auto ghosts = read_ghost_runs(root);
-    line("ghost", "Ghost runs", ghosts.runs.empty() ? "no playtest yet" : ghosts.spots.empty() ? std::to_string(ghosts.runs.size()) + " tries, no drop spot"
-                                : std::to_string(ghosts.spots.size()) + (ghosts.spots.size() == 1 ? " drop spot" : " drop spots"),
-         ghosts.runs.empty() ? R_COLOR_TEXT_DISABLED : ghosts.spots.empty() ? R_COLOR_SUCCESS : R_COLOR_WARNING, 0);
+    // (the playtest's own verdict once the pane has read it: "Same 3 problems as last time")
+    const bool judged = playtest_verdict_.plays > 0 && playtest_verdict_.plays == static_cast<int>(ghosts.runs.size());
+    const int stuck = static_cast<int>(std::min<size_t>(ghosts.spots.size(), 3));
+    line("ghost", "Playtest", ghosts.runs.empty() ? "no playtest yet" : judged ? playtest_verdict_.headline
+                              : stuck == 0 ? "no place where players get stuck" : std::to_string(stuck) + (stuck == 1 ? " problem" : " problems"),
+         ghosts.runs.empty() ? R_COLOR_TEXT_DISABLED : stuck == 0 ? R_COLOR_SUCCESS : judged && playtest_verdict_.tone == 1 ? R_COLOR_SUCCESS : R_COLOR_WARNING, 0);
     const auto lock = read_style_lock(root);
     line("feel", "Look", lock.known ? std::to_string(lock.palette.size()) + "-colour lock" : "no style lock", lock.known ? R_COLOR_SUCCESS : R_COLOR_TEXT_DISABLED, 1);
     const auto sims = read_balance_sims(root);
