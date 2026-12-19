@@ -363,11 +363,58 @@ void activity(Pen& pen, float t, float) {
     pen.dot({12.0f, 11.6f}, 3.2f * (1.0f + 0.12f * t), pen.lit);
 }
 
+// A game's studio (Nebula).
+void gamepad(Pen& pen, float t, float u) {
+    auto pad = pen;                  // the pad tilts as a hand takes it, and its buttons are pressed in turn
+    pad.pivot[0] = {12.0f, 13.0f};
+    pad.angle[0] = -9.0f * t;
+    pad.stroke("M7.5 7.5h9c2.6 0 4.2 2 4.6 5.2l.4 3.1c.2 1.7-1.6 2.7-2.9 1.6L16.2 15H7.8l-2.4 2.4c-1.3 1.1-3.1.1-2.9-1.6l.4-3.1C3.3 9.5 4.9 7.5 7.5 7.5z", pen.ink);
+    pad.stroke("M7.5 10v3M6 11.5h3", pen.ink);
+    pad.dot({15.6f, 10.6f}, 1.05f * (1.0f + 0.35f * t), mix(pen.ink, pen.lit, t));
+    pad.dot({17.4f, 12.6f}, 1.05f * (1.0f + 0.35f * u), mix(pen.ink, pen.lit, u));
+}
+
+void sprite(Pen& pen, float t, float u) {
+    const float hop = std::sin(std::min(1.0f, t) * kPi * 0.5f) * 2.2f - 0.6f * u;   // up, and a little back down: it lands
+    auto body = pen;
+    body.shift = {0.0f, -hop};
+    body.stroke("M9 4h6v3h3v6h-3v3h3v4h-4v-4h-4v4H6v-4h3v-3H6V7h3z", pen.ink);
+    body.dot({10.5f, 10.5f}, 0.95f, pen.lit);
+    body.dot({13.5f, 10.5f}, 0.95f, pen.lit);
+    auto shadow = pen.ink;           // its shadow stays on the ground, smaller while it is up
+    shadow.c[3] *= 0.45f * t;
+    pen.line({12.0f - 4.0f + 1.6f * hop / 2.2f, 22.4f}, {12.0f + 4.0f - 1.6f * hop / 2.2f, 22.4f}, shadow, 1.2f);
+}
+
+void music(Pen& pen, float t, float u) {
+    auto note = pen;                 // the note sways on the beat and sounds
+    note.pivot[0] = {12.0f, 18.0f};
+    note.angle[0] = -8.0f * t;
+    note.stroke("M9 17.5V6l10-2v11.5", pen.ink);
+    note.ring({6.5f, 17.5f}, 2.5f, pen.ink);
+    note.ring({16.5f, 15.5f}, 2.5f, pen.ink);
+    note.dot({6.5f, 17.5f}, 1.4f * t, pen.lit);
+    note.dot({16.5f, 15.5f}, 1.4f * t, pen.lit);
+    for (int i = 0; i < 2; ++i) {     // two waves leave it, one after the other
+        auto wave = pen.lit;
+        wave.c[3] *= std::clamp(u * 2.0f - static_cast<float>(i), 0.0f, 1.0f);
+        if (wave.c[3] <= 0.0f) continue;
+        Line arc_line;
+        const float r = 2.2f + 2.0f * static_cast<float>(i);
+        for (int k = 0; k <= 8; ++k) {
+            const float a = -0.75f + 1.5f * static_cast<float>(k) / 8.0f;
+            arc_line.push_back({20.4f + r * std::cos(a) - 2.0f, 9.0f + r * std::sin(a)});
+        }
+        for (size_t k = 1; k < arc_line.size(); ++k) pen.line(arc_line[k - 1], arc_line[k], wave, 1.4f);
+    }
+}
+
 struct Icon { const char* row; void (*draw)(Pen&, float, float); };
 constexpr Icon kIcons[] = {{"nav.chat", chat}, {"nav.canvas", canvas}, {"nav.workflows", missions}, {"nav.compare", compare}, {"nav.files", files},
     {"nav.agents", agents}, {"nav.review", review}, {"nav.knowledge", knowledge}, {"nav.worktrees", worktrees}, {"nav.remote", remote}, {"nav.settings", settings},
     {"code.annotate", annotate}, {"code.full", full_screen}, {"code.browser", open_out}, {"code.attach", attach},
-    {"header.new", new_chat}, {"header.activity", activity}};
+    {"header.new", new_chat}, {"header.activity", activity},
+    {"header.ghosts", gamepad}, {"nav.stage", gamepad}, {"nav.sprites", sprite}, {"nav.music", music}};
 
 } // namespace
 
@@ -540,6 +587,17 @@ void App::setup_mark() {
     }
     Rcustom_set_paint_callback(id("header.mark"), [](Rid widget, RPainter* painter, float width, float, void* user) {
         static_cast<App*>(user)->paint_mark(widget, painter, width);
+    }, this);
+    // Pointed at, it answers as the other icons do: the flyby, at once (not again while one is under way).
+    Rwidget_set_event_callback(id("header.mark"), [](Rid widget, const REvent* event, void* user) -> int {
+        if (event->type != R_EVENT_MOUSE_ENTER) return R_FALSE;
+        auto& app = *static_cast<App*>(user);
+        const auto now = std::chrono::steady_clock::now();
+        if (app.mark_flyby_at_ != std::chrono::steady_clock::time_point{} &&
+            std::chrono::duration<float>(now - app.mark_flyby_at_).count() < kAnswerAt + kAnswer) return R_FALSE;
+        app.mark_flyby_at_ = now;
+        Rwidget_invalidate(widget);
+        return R_FALSE;
     }, this);
     double every = kFlybyEvery;
     if (const char* asked = std::getenv("STELLAR_IDE_FLYBY_SECONDS")) every = std::max(0.5, std::atof(asked));   // for captures

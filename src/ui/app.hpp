@@ -762,8 +762,7 @@ private:
     };
     WorkspaceDrag workspace_drag_{};
     bool workspace_drag_click_ = false;           // the release that ends a drag is not a click
-    // The strip's first tab ends where the sidebar does: its side and the divider are one line,
-    // however long its name is (fit_first_tab).
+    // The strip's first tab: as wide as its words, like the others (fit_first_tab).
     struct FirstTab {
         Rid pill = R_INVALID_ID, tab = R_INVALID_ID, name = R_INVALID_ID;
         std::string full, brief;      // its name, and the name as a tab of its own width shows it
@@ -2040,7 +2039,7 @@ private:
     void setup_fold_buttons();
     // The sidebar's icons, each with its one move (nav_icons.cpp).
     struct NavIcon { Rid row = R_INVALID_ID; int which = 0; RSpring spring{}; bool filled = false; };
-    std::array<NavIcon, 17> nav_icons_;
+    std::array<NavIcon, 21> nav_icons_;
     RSpring captain_mark_hover_{};   // the header compass, pointed at (app_captain.cpp)
     void setup_nav_icons();
     // Endurance's icon in the header: a ship that docks and lights when it is turned on, and coasts

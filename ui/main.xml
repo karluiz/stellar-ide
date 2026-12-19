@@ -42,7 +42,7 @@
             <!-- The mark: a four-point star on its orbit, in the orbital line of the icons.
                  Every half minute a light crosses the orbit and the star answers (App::setup_mark). -->
             <!-- The mark alone is the brand: the window chrome is the work's, the name is in the window's title, Settings and About. -->
-            <Custom Name="header.mark" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center" Slot.Padding="6,0,18,0"/>
+            <Custom Name="header.mark" Width="16" Height="16" Tooltip="Stellar" AccessibleHidden="true" Slot.VAlign="Center" Slot.Padding="6,0,8,0"/>
             <!-- One tab per open workspace, built by App::refresh_workspace_tabs. -->
             <!-- The active workspace is a folder tab opening into the window below (App::paint_workspace_glue). -->
             <!-- In a HeaderBar a non-Fill alignment gets the bar's full height, clamped: the stage spans it. -->
@@ -94,7 +94,7 @@
             <!-- A game's studio (Nebula): ghost runs, the look, the balance; only in a game's space. -->
             <Button Name="header.ghosts" Style="Flat" Class="header-action" Height="28" Visibility="Collapsed" Slot.VAlign="Center" OnClicked="ghosts.open" Tooltip="The studio: ghost runs, the look and the balance" AccessibleName="Studio" Slot.HAlign="Right">
                 <HBox Spacing="8" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center">
-                    <Image Source="icons/game.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                    <Custom Name="header.ghosts.icon" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                     <Label Text="Studio" HitTestable="false" Slot.VAlign="Center"/>
                 </HBox>
             </Button>
@@ -121,19 +121,19 @@
                     <Label Text="Studio" Class="section" Slot.Padding="8,0,8,4"/>
                     <Button Class="instant-hover" Name="nav.stage" Height="32" Metric.PaddingX="8" OnClicked="nav.stage" Tooltip="The game, its latest build and the crew at work">
                         <HBox Spacing="10" HitTestable="false" Slot.VAlign="Center">
-                            <Image Source="icons/game.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                            <Custom Name="nav.stage.icon" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                             <Label Text="Stage" Slot.VAlign="Center"/>
                         </HBox>
                     </Button>
                     <Button Class="instant-hover" Name="nav.sprites" Height="32" Metric.PaddingX="8" OnClicked="nav.sprites" Tooltip="The game's sprites: drawn as text, checked and packed">
                         <HBox Spacing="10" HitTestable="false" Slot.VAlign="Center">
-                            <Image Source="icons/sprite.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                            <Custom Name="nav.sprites.icon" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                             <Label Text="Sprites" Slot.VAlign="Center"/>
                         </HBox>
                     </Button>
                     <Button Class="instant-hover" Name="nav.music" Height="32" Metric.PaddingX="8" OnClicked="nav.music" Tooltip="The game's music and sound: measured, held to the audio lock">
                         <HBox Spacing="10" HitTestable="false" Slot.VAlign="Center">
-                            <Image Source="icons/music.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                            <Custom Name="nav.music.icon" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                             <Label Text="Music" Slot.VAlign="Center"/>
                         </HBox>
                     </Button>

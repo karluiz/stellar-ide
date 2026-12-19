@@ -2007,27 +2007,17 @@ float App::sidebar_divider() const {
     return sx + sw + std::floor(std::max(0.0f, px - (sx + sw)) * 0.5f) + 0.5f;
 }
 
-// Once a frame. A sidebar too narrow for a readable name, or none, leaves the tab as wide as its words.
+// The first tab is as wide as its words, as every tab is: it no longer reaches out to the sidebar's
+// divider (that made it wider than the work wanted). Once a frame, it only undoes a width left from before.
 void App::fit_first_tab() {
     auto& first = workspace_first_;
-    if (!Rwidget_is_valid(first.pill) || workspace_drag_.moving || !workspace_slides_.empty()) return;
-    float x, y, w, h;
-    Rwidget_get_rect(first.pill, &x, &y, &w, &h);
-    if (w <= 1.0f) return;   // not laid out yet
-    const float divider = sidebar_divider();
-    float words = 0.0f, tall = 0.0f;
-    Rfont_measure_text(Rwidget_get_font(first.name), Rwidget_get_metric(first.name, R_METRIC_FONT_SIZE), first.brief.c_str(), &words, &tall);
-    const float natural = std::ceil(words) + first.around, room = std::round(divider - x);
-    constexpr float kReadable = 110.0f;
-    const float width = divider > 0.0f && (room >= natural || (room >= kReadable && !first.folded)) ? room : 0.0f;
-    if (std::abs(width - first.width) < 0.5f) return;
-    const bool fits = width > 0.0f;
-    first.moved = fits && first.width > 0.0f;
-    first.width = width;
-    Rlabel_set_text(first.name, (fits ? first.full : first.brief).c_str());
-    Rlabel_set_ellipsis(first.name, fits ? R_TRUE : R_FALSE);
-    for (const auto part : {first.name, first.tab}) fits ? Rslot_set_fill(part, 1.0f) : Rslot_set_auto(part);
-    Rwidget_set_size(first.pill, fits ? width : -1.0f, 36.0f);
+    if (!Rwidget_is_valid(first.pill) || first.width == 0.0f) return;
+    first.width = 0.0f;
+    first.moved = false;
+    Rlabel_set_text(first.name, first.brief.c_str());
+    Rlabel_set_ellipsis(first.name, R_FALSE);
+    for (const auto part : {first.name, first.tab}) Rslot_set_auto(part);
+    Rwidget_set_size(first.pill, -1.0f, 36.0f);
     Rwindow_request_redraw(window_);
 }
 
