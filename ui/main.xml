@@ -41,8 +41,8 @@
             </Overlay>
             <!-- The mark: a four-point star on its orbit, in the orbital line of the icons.
                  Every half minute a light crosses the orbit and the star answers (App::setup_mark). -->
-            <Custom Name="header.mark" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center" Slot.Padding="4,0,0,0"/>
-            <Label Text="STELLAR" TextSize="14" Slot.Padding="7,0,16,0" Slot.VAlign="Center"/>
+            <!-- The mark alone is the brand: the window chrome is the work's, the name is in the window's title, Settings and About. -->
+            <Custom Name="header.mark" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center" Slot.Padding="6,0,18,0"/>
             <!-- One tab per open workspace, built by App::refresh_workspace_tabs. -->
             <!-- The active workspace is a folder tab opening into the window below (App::paint_workspace_glue). -->
             <!-- In a HeaderBar a non-Fill alignment gets the bar's full height, clamped: the stage spans it. -->
