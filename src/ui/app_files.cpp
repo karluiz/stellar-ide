@@ -145,6 +145,9 @@ bool folder_colour(const std::string& folder, float colour[3]) {
 
 } // namespace
 
+// The Trash, for the rest of the app: what is deleted there can be put back.
+void trash_file(const std::filesystem::path& path) { move_to_trash(path); }
+
 // A file's type icon, or a known folder's colour; the theme's plain sheet and folder otherwise.
 Rid App::file_type_icon(const std::filesystem::path& path, bool directory) {
     const auto name = path.filename().string();

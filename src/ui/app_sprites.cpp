@@ -291,6 +291,11 @@ void App::fill_sprites() {
         const auto name = text(line, row.sprite.title, nullptr, 13);
         Rslot_set_fill(name, 1.0f);
         Rlabel_set_ellipsis(name, R_TRUE);
+        // Two sprites called alike are told apart by their file's name.
+        if (std::count_if(sprites_.begin(), sprites_.end(), [&](const auto& other) { return other.sprite.title == row.sprite.title; }) > 1) {
+            const auto file = text(line, row.sprite.name, "muted", 11);
+            Rwidget_set_font(file, Rfont_get_monospace());
+        }
         const auto count = text(line, failing ? std::to_string(failing) : std::string(), nullptr, 12);
         if (failing) Rwidget_set_color_role(count, R_COLOR_TEXT, R_COLOR_WARNING, 1.0f);
         Rbutton_set_clicked_callback(button, [](Rid sender, void* user) {
@@ -615,6 +620,37 @@ void App::sprite_send() {
     set_status("Sent to the asset smith · new sprites show here as they are written, the conversation in Chat");
 }
 
+// The open sprite, after a confirmation: its .sprite and what it was packed into (.png and .json)
+// go to the Trash, from where they can be put back; the next sprite opens.
+void App::delete_sprite() {
+    const auto* row = open_sprite();
+    if (!row) return;
+    const auto root = workspace_.root();
+    const auto text = sprites_folder(root) / (row->sprite.name + ".sprite");
+    std::vector<fs::path> files{text};
+    for (const char* packed : {".png", ".json"}) {
+        auto file = text;
+        file.replace_extension(packed);
+        std::error_code error;
+        if (fs::exists(file, error)) files.push_back(file);
+    }
+    std::string named;
+    for (const auto& file : files) named += (named.empty() ? "" : ", ") + file.filename().string();
+    if (!confirm("Delete " + row->sprite.title + "?", named + " go to the Trash, where you can put them back. The game stops finding this sprite.", "Delete sprite", true)) return;
+    try {
+        for (const auto& file : files) trash_file(file);
+    } catch (const std::exception& problem) {
+        set_status(std::string("The sprite could not be moved to the Trash: ") + problem.what());
+        return;
+    }
+    set_status(row->sprite.title + " is in the Trash · " + named);
+    sprites_open_.clear();
+    sprites_state_ = sprites_frame_ = 0;
+    sprites_undo_.clear();
+    sprites_signature_.clear();
+    sprites_checked_ = {};
+}
+
 bool App::sprites_action(const std::string& name) {
     if (name == "nav.sprites") show_sprites();
     else if (name == "sprites.send") submit_place(7);
@@ -641,6 +677,8 @@ bool App::sprites_action(const std::string& name) {
         } catch (const std::exception& problem) {
             set_status(std::string("The skill could not be written: ") + problem.what());
         }
+    } else if (name == "sprites.delete") {
+        encore_pending_.push_back([this] { delete_sprite(); });   // (the confirmation is not opened inside the click)
     } else if (name == "sprites.new") {
         // Named by the words in the prompt, if there are any.
         const char* typed = Rtext_editor_get_text(id("sprite.prompt"));

@@ -62,6 +62,9 @@
 #include <vector>
 
 namespace stellar {
+
+// Moves a file to the desktop Trash, from where it can be put back (app_files.cpp). Throws when it cannot.
+void trash_file(const std::filesystem::path& path);
 // A game of that genre (studio_genres()), drawn in the theme's colours (app_game_steps.cpp).
 void paint_game_scene(RPainter* painter, float width, float height, int genre, Rid content);
 
@@ -161,6 +164,7 @@ public:
     SkillCall skill_call_span(const std::string& line);
     Rid skill_mark();
     Rid run_action(Rid parent, const char* icon, const char* words, const char* tooltip, float height);
+    void delete_sprite();
     void set_studio_action(const char* icon, const char* words);
     bool run_working() const;
     bool ghosts_paused_ = false, ghosts_stopping_ = false;
