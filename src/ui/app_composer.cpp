@@ -11,6 +11,7 @@
 #include <string_view>
 
 namespace stellar {
+float composer_editor_height(Rid editor, float maximum);
 namespace {
 
 // Each composer: its editor, its outlined shell, its Recall button and its agent chip ("" for none).
@@ -21,7 +22,7 @@ struct ComposerPlace {
     const char* agent;
 };
 
-constexpr std::array<ComposerPlace, 9> kComposers{{
+constexpr std::array<ComposerPlace, 10> kComposers{{
     {"composer", "composer.shell", "recall.open", "lead.agent"},
     {"tesseract.composer", "tesseract.composer.shell", "tesseract.recall", "tesseract.agent"},
     {"compare.prompt", "compare.shell", "compare.recall", ""},
@@ -31,6 +32,7 @@ constexpr std::array<ComposerPlace, 9> kComposers{{
     {"remote.prompt", "remote.shell", "remote.recall", ""},
     {"sprite.prompt", "sprite.shell", "sprite.recall", "sprite.agent"},
     {"score.prompt", "score.shell", "score.recall", "score.agent"},
+    {"stage.prompt", "stage.shell", "stage.recall", "stage.agent"},
 }};
 
 std::string clock_of(std::int64_t seconds) {
@@ -164,6 +166,21 @@ void App::setup_composers() {
     mirror_chip("score.agent", lead_agent_label_);
     score_setup_label_ = mirror_chip("score.setup", run_setup_summary_);
     score_setup_mark_ = lead_with_mark(score_setup_label_);
+    // The Stage's line to direct the studio is the Chat's composer too.
+    mirror_chip("stage.agent", lead_agent_label_);
+    stage_setup_label_ = mirror_chip("stage.setup", run_setup_summary_);
+    stage_setup_mark_ = lead_with_mark(stage_setup_label_);
+    Rtext_editor_set_changed_callback(id("stage.prompt"), [](Rid editor, void* user) {
+        auto& app = *static_cast<App*>(user);
+        app.refresh_mention_chips(editor);
+        Rwidget_set_size(editor, -1.0f, composer_editor_height(editor, 160.0f));
+        // As in Chat: after "/" and after a skill's name the list opens by itself, on the next frame.
+        int line = 0, column = 0;
+        Rtext_editor_get_cursor(editor, &line, &column);
+        const char* text = Rtext_editor_get_line(editor, line);
+        if (line == 0 && text && text[0] == '/' && column > 0)
+            app.encore_pending_.push_back([&app, editor] { if (Rwidget_is_focused(editor)) Rtext_editor_show_completions(editor); });
+    }, this);
 
     // Every editor of a composer: no ring or row band of its own (its shell is the outline), Enter
     // sends, Shift+Enter breaks the line, Tab leaves, and @ completes workspace files.
@@ -185,7 +202,7 @@ void App::setup_composers() {
             return R_FALSE;
         }, this);
     }
-    for (const size_t i : {size_t{1}, size_t{2}, size_t{3}, size_t{4}, size_t{7}, size_t{8}}) {
+    for (const size_t i : {size_t{1}, size_t{2}, size_t{3}, size_t{4}, size_t{7}, size_t{8}, size_t{9}}) {
         const auto editor = id(kComposers[i].editor);
         Rtext_editor_set_completion_callback(editor, [](Rid editor, const char* prefix, void* user) {
             static_cast<App*>(user)->complete_composer(prefix, editor);
@@ -214,6 +231,7 @@ void App::submit_place(int composer) {
         case 6: remote_send(); break;
         case 7: sprite_send(); break;
         case 8: score_send(); break;
+        case 9: direct_studio(); break;
         case 4:
             if (written(Rtext_editor_get_text(id("mission.title")))) create_mission();
             else set_status("Describe the task first");

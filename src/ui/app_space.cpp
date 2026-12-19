@@ -702,6 +702,12 @@ void App::follow_looks() {
 // A space without code keeps four places out of the way, behind one line; the one on screen never hides.
 void App::fold_code_places() {
     static const char* places[] = {"nav.canvas", "nav.compare", "nav.review", "nav.worktrees"};
+    // A game's studio has its own way: the places for code stay out (studio_mode_changed), Review stays.
+    if (project_store_.game) {
+        show(id("nav.more"), false);
+        for (const char* name : places) show(id(name), std::string(name) == "nav.review");
+        return;
+    }
     const bool spare = project_store_.known() && !project_store_.builds();
     const auto more = id("nav.more");
     show(more, spare);

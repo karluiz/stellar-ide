@@ -1733,6 +1733,7 @@ private:
     std::chrono::steady_clock::time_point sprites_checked_{}, sprites_played_{};
     std::vector<std::string> sprites_undo_;
     Rid sprite_setup_label_ = R_INVALID_ID, sprite_setup_mark_ = R_INVALID_ID;
+    Rid stage_setup_label_ = R_INVALID_ID, stage_setup_mark_ = R_INVALID_ID;
     bool sprites_shown() const;
     SpriteRow* open_sprite();
     void setup_sprites();

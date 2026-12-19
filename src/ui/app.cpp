@@ -740,6 +740,7 @@ bool App::create() {
     fit_row(id("composer.controls"), {{run_setup_summary_}, {Rwidget_get_parent(id("recall.open"))}});
     fit_row(id("tesseract.controls"), {{tesseract_setup_label_}, {Rwidget_get_parent(id("tesseract.recall"))}});
     fit_row(id("sprite.controls"), {{sprite_setup_label_}, {Rwidget_get_parent(id("sprite.recall"))}});
+    fit_row(id("stage.controls"), {{stage_setup_label_}, {Rwidget_get_parent(id("stage.recall"))}});
     fit_row(id("score.controls"), {{score_setup_label_}, {Rwidget_get_parent(id("score.recall"))}});
     for (const char* prefix : {"composer", "tesseract", "endurance"}) {
         const std::string name = prefix;
@@ -1300,7 +1301,9 @@ void App::complete_composer(const char* prefix, Rid editor) {
 
     const bool kimi = harness_ == Harness::KimiCode, claude = harness_ == Harness::ClaudeCode;
     // Nebula's own skills, in their place and in the chat of a game: "/sprite " then draw, animate, fix…; "/score " then compose, loop, mix…
-    if (project_store_.game && (editor == id("composer") || editor == id("sprite.prompt")) && line.rfind("/sprite ", 0) == 0 && start == 8) {
+    // (the Stage's line to direct the studio offers what Chat's does)
+    const bool chat_like = editor == id("composer") || editor == id("stage.prompt");
+    if (project_store_.game && (chat_like || editor == id("sprite.prompt")) && line.rfind("/sprite ", 0) == 0 && start == 8) {
         for (const auto& command : sprite_commands()) {
             if (std::string(command.name).rfind(query, 0) != 0) continue;
             if (command.name == query && static_cast<size_t>(column) == line.size()) return;   // written whole
@@ -1309,7 +1312,7 @@ void App::complete_composer(const char* prefix, Rid editor) {
         }
         return;
     }
-    if (project_store_.game && (editor == id("composer") || editor == id("score.prompt")) && line.rfind("/score ", 0) == 0 && start == 7) {
+    if (project_store_.game && (chat_like || editor == id("score.prompt")) && line.rfind("/score ", 0) == 0 && start == 7) {
         for (const auto& command : score_commands()) {
             if (std::string(command.name).rfind(query, 0) != 0) continue;
             if (command.name == query && static_cast<size_t>(column) == line.size()) return;   // written whole
@@ -1331,21 +1334,21 @@ void App::complete_composer(const char* prefix, Rid editor) {
         }
         return;
     }
-    if (editor != id("composer")) return;
+    if (!chat_like) return;
     // Stellar's own commands come first, with every harness: Stellar does them, not the agent.
     if (start == 1 && line[0] == '/') {
         // A command written whole is complete: nothing is offered, so the list closes and Enter does it.
         if ((find_command(query) || (project_store_.game && find_studio_command(query))) && line.size() == query.size() + 1) return;
-        for (const auto& command : stellar_commands()) {
-            if (std::string(command.name).rfind(query, 0) != 0) continue;
-            const auto detail = std::string(command.summary) + " · " + command_kind_words(command.kind);
-            Rtext_editor_add_completion_icon(editor, command.name, detail.c_str(), nullptr, icon_texture("stellar-command"));
-        }
-        // A game's space has its studio's commands too (Nebula).
+        // A game's space leads with its studio's commands (Nebula), then Stellar's own.
         if (project_store_.game) for (const auto& command : studio_commands()) {
             if (std::string(command.name).rfind(query, 0) != 0) continue;
             const auto detail = std::string(command.summary) + " · Nebula · " + studio_role(command.role)->title;
             Rtext_editor_add_completion_icon(editor, command.name, detail.c_str(), nullptr, icon_texture("game"));
+        }
+        for (const auto& command : stellar_commands()) {
+            if (std::string(command.name).rfind(query, 0) != 0) continue;
+            const auto detail = std::string(command.summary) + " · " + command_kind_words(command.kind);
+            Rtext_editor_add_completion_icon(editor, command.name, detail.c_str(), nullptr, icon_texture("stellar-command"));
         }
     }
     if (!kimi && !claude) return;
@@ -3426,7 +3429,7 @@ void App::update_composer_focus() {
     Rwidget_set_opacity(id("composer.shell"), glass && !focused ? 0.82f : 1.0f);
     // The editors draw no focus ring of their own (their Focus colour is cleared in create), so
     // the outline of the surface around them takes the theme's Focus colour instead.
-    for (int composer = 0; composer < 6; ++composer) {
+    for (int composer = 0; composer < 10; ++composer) {   // (every one of kComposers, app_composer.cpp)
         const char* editor = composer_editor(composer);
         const char* shell = composer_shell(composer);
         if (Rwidget_is_focused(id(editor))) {
@@ -3734,7 +3737,7 @@ void App::refresh_harness_marks() {
         Rimage_set_texture(image, mark);
         Rimage_set_tint_text(image, harness == Harness::Copilot ? R_TRUE : R_FALSE);
     };
-    for (const auto image : {run_setup_mark_, tesseract_setup_mark_, sprite_setup_mark_, score_setup_mark_, id("harness.mark")}) apply(image, harness_);
+    for (const auto image : {run_setup_mark_, tesseract_setup_mark_, sprite_setup_mark_, score_setup_mark_, stage_setup_mark_, id("harness.mark")}) apply(image, harness_);
     const auto setting = Rcombo_box_get_selected(id("settings.harness"));
     apply(id("settings.harness.mark"), setting == 1 ? Harness::KimiCode : setting == 2 ? Harness::Copilot : Harness::ClaudeCode);
 }
@@ -4328,6 +4331,8 @@ void App::refresh_navigation() {
     const int more = active_view(id("more.tabs"));
     std::string selected = "chat";
     if (center == 7) selected = "stage";
+    else if (center == 8) selected = "sprites";   // kSpritesView (app_sprites.cpp)
+    else if (center == 9) selected = "music";     // kMusicView (app_music.cpp)
     else if (center == 5) selected = "canvas";
     else if (center == 6) selected = "compare";
     else if (center == 2) selected = "workflows";
@@ -4345,7 +4350,7 @@ void App::refresh_navigation() {
     const auto content = Rwindow_get_content(window_);
     // The destination you are on is a soft tint with full-strength text; the others are quieter
     // (the theme's secondary text, which clears 4.5:1), so the work in the centre leads.
-    static const char* names[] = {"chat", "canvas", "workflows", "compare", "files", "agents", "review", "knowledge", "worktrees", "remote", "settings", "stage", "bible", "playtests", "data", "production"};
+    static const char* names[] = {"chat", "canvas", "workflows", "compare", "files", "agents", "review", "knowledge", "worktrees", "remote", "settings", "stage", "bible", "sprites", "music", "playtests", "data", "production"};
     for (const auto* name : names) {
         const auto button = id((std::string("nav.") + name).c_str());
         const bool active = selected == name;
@@ -11490,6 +11495,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
             if (app.run_setup_return_tab_ == 5) app.place_composer_panel("run.setup", "tesseract.setup", "tesseract.composer.shell", false);
             else if (app.run_setup_return_tab_ == 8) app.place_composer_panel("run.setup", "sprite.setup", "sprite.shell", false);
             else if (app.run_setup_return_tab_ == 9) app.place_composer_panel("run.setup", "score.setup", "score.shell", false);
+            else if (app.run_setup_return_tab_ == 7) app.place_composer_panel("run.setup", "stage.setup", "stage.shell", false);
             else app.place_composer_panel("run.setup", "run.setup.toggle", "composer.shell", false);
         }
         Rwidget_set_visibility(app.id("run.setup"), open ? R_VISIBLE : R_COLLAPSED);

@@ -2301,14 +2301,24 @@
                                 <Separator AccessibleHidden="true"/>
                                 <VBox Spacing="10" Slot.Padding="18,12,18,16">
                                     <WrapBox Name="stage.quick" Spacing="6" AccessibleName="Studio commands"/>
-                                    <Border Name="stage.direct.box" Padding="16,4,6,4" BorderWidth="1" CornerRadius="14">
-                                        <HBox Spacing="8">
-                                            <TextInput Name="stage.direct" Class="captain-ask" Height="44" Placeholder="Direct the studio: say what to change, the Captain hands it out" AccessibleName="Direct the studio" Slot.Fill="1" Slot.VAlign="Center"/>
-                                            <Overlay Width="38" Height="38" Slot.VAlign="Center">
-                                                <Button Name="stage.send" Text="" Width="38" Height="38" Class="send-button" Style="Primary" OnClicked="stage.send" Tooltip="Send (Enter)" AccessibleName="Send to the studio"/>
-                                                <Image Source="icons/send.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
-                                            </Overlay>
-                                        </HBox>
+                                    <!-- The Chat's composer, in the studio's place (DESIGN.md, Composers): the same words, chips, Recall and round send. -->
+                                    <Border Name="stage.shell" Class="composer" Padding="12" BorderWidth="1">
+                                        <VBox Spacing="4">
+                                            <TextEditor Name="stage.prompt" Class="composer-input" Height="44" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="Direct the studio: say what to change · / commands and skills · @ files" AccessibleName="Direct the studio"/>
+                                            <HBox Name="stage.controls" Spacing="2">
+                                                <Button Name="stage.agent" Text="" Height="32" Style="Flat" Class="header-action" OnClicked="lead.agent.open" Tooltip="Who leads the studio's run" AccessibleName="Agent for the studio" Slot.VAlign="Center"/>
+                                                <Button Name="stage.setup" Text="" Height="32" Style="Flat" Class="header-action" OnClicked="run.setup.toggle" Tooltip="Run setup · model, effort, harness, and mode (Ctrl+Shift+E)" AccessibleName="Run setup" Slot.VAlign="Center"/>
+                                                <Spacer Slot.Fill="1"/>
+                                                <Overlay Width="32" Height="32" Slot.Padding="0,0,4,0">
+                                                    <Button Name="stage.recall" Text="" Width="32" Height="32" Style="Flat" OnClicked="recall.open" Tooltip="Recall saved prompts (Ctrl+R)" AccessibleName="Recall saved prompts"/>
+                                                    <Image Source="icons/recall.png" Width="17" Height="17" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                                </Overlay>
+                                                <Overlay Width="32" Height="32">
+                                                    <Button Name="stage.send" Text="" Width="32" Height="32" Class="send-button" OnClicked="stage.send" Tooltip="Send to the studio (Enter)" AccessibleName="Send to the studio"/>
+                                                    <Image Source="icons/send.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                                </Overlay>
+                                            </HBox>
+                                        </VBox>
                                     </Border>
                                 </VBox>
                             </VBox>

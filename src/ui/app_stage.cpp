@@ -76,8 +76,6 @@ bool App::stage_shown() const { return active_view(id("center.tabs")) == kStageV
 void App::setup_stage() {
     Rwidget_set_color_role(id("stage.screen"), R_COLOR_PANEL, R_COLOR_WINDOW, 1.0f);
     Rborder_set_outline_role(id("stage.screen"), 1, R_COLOR_BORDER, 1.0f);
-    Rwidget_set_color_role(id("stage.direct.box"), R_COLOR_PANEL, R_COLOR_INPUT, 1.0f);
-    Rborder_set_outline_role(id("stage.direct.box"), 1, R_COLOR_ACCENT, 0.45f);
     Rwidget_set_color_role(id("stage.side"), R_COLOR_PANEL, R_COLOR_CONTROL, 0.18f);
     // While the game is not on stage, a picture of one stands there, so the stage is never a void.
     Rcustom_set_paint_callback(id("stage.empty.art"), [](Rid, RPainter* painter, float width, float height, void* user) {
@@ -94,15 +92,16 @@ void App::setup_stage() {
         Rwidget_set_tooltip(chip, "Write it in the line below");
         Rbutton_set_clicked_callback(chip, [](Rid sender, void* user) {
             auto& app = *static_cast<App*>(user);
-            const auto field = app.id("stage.direct");
+            const auto field = app.id("stage.prompt");
             const auto at = reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(sender));
             static const char* const said[] = {"/playtest", "/juice the landing", "/level a room that teaches the verb", "/lock", "/balance"};
             if (at == 0 || at > std::size(said)) return;
-            Rtext_input_set_text(field, (std::string(said[at - 1]) + " ").c_str());
+            const std::string line = std::string(said[at - 1]) + " ";
+            Rtext_editor_set_text(field, line.c_str());
+            Rtext_editor_set_cursor(field, 0, static_cast<int>(line.size()));
             Rwidget_focus(field);
         }, this);
     }
-    Rtext_input_set_committed_callback(id("stage.direct"), [](Rid, const char*, void* user) { static_cast<App*>(user)->direct_studio(); }, this);
 }
 
 // Into a game's workspace: the studio's way. (Called when the workspace on screen changes.)
@@ -347,9 +346,9 @@ void App::refresh_stage() {
 
 // The line under the game: what is said goes to the studio as a message, and the Stage stays.
 void App::direct_studio() {
-    const std::string said = Rtext_input_get_text(id("stage.direct"));
+    const std::string said = Rtext_editor_get_text(id("stage.prompt"));
     if (said.find_first_not_of(" \t\n") == std::string::npos) return;
-    Rtext_input_set_text(id("stage.direct"), "");
+    Rtext_editor_set_text(id("stage.prompt"), "");
     Rtext_editor_set_text(id("composer"), said.c_str());
     composer_changed();
     start_run();
