@@ -80,7 +80,13 @@ void App::pump_studio() {
         return;
     }
     controls::set_segment(id("browse.feel"), feel_open_);
-    if (ghosts_open() && studio_tab_ == 0 && !Raccessibility_get_reduce_motion()) Rwidget_invalidate(id("ghosts.view")), Rwindow_request_redraw(window_);
+    if (ghosts_open() && studio_tab_ == 0 && !ghosts_paused_ && !Raccessibility_get_reduce_motion()) Rwidget_invalidate(id("ghosts.view")), Rwindow_request_redraw(window_);
+    // While a run works the pane's action stops it; once it ends, it is the tab's own again.
+    if (ghosts_open() && run_working() != ghosts_stopping_) {
+        ghosts_stopping_ = run_working();
+        if (ghosts_stopping_) set_studio_action("stop", "Stop the run");
+        else set_studio_tab(studio_tab_);
+    }
     const auto now = std::chrono::steady_clock::now();
     if (now - studio_checked_ < std::chrono::milliseconds(500)) return;
     studio_checked_ = now;
@@ -275,7 +281,7 @@ void App::paint_ghosts(Rid, RPainter* painter, float width, float height) {
     for (const auto& run : ghosts_.runs) longest = std::max(longest, static_cast<double>(run.points.back()[0]));
     double now = longest;
     if (!Raccessibility_get_reduce_motion() && longest > 0) {
-        const double since = std::chrono::duration<double>(std::chrono::steady_clock::now() - ghosts_since_).count();
+        const double since = ghosts_paused_ ? ghosts_paused_at_ : std::chrono::duration<double>(std::chrono::steady_clock::now() - ghosts_since_).count();
         now = std::fmod(since, longest + kGhostPause);
     }
     for (const auto& run : ghosts_.runs) {
@@ -319,9 +325,26 @@ bool App::studio_action(const std::string& name) {
     else if (name == "feel.ask") start_with_prompt("/juice the verb, and put every number that shapes the feel in tuning.json");
     else if (name == "ghosts.open") ghosts_open() ? close_ghosts() : open_ghosts();
     else if (name == "ghosts.close") close_ghosts();
+    else if (name == "studio.guide.toggle") {
+        studio_guide_ = !studio_guide_;
+        build_studio_guide();
+        save_profile();
+    }
+    else if (name == "ghosts.pause") {
+        // The replay holds where it is, and goes on from there.
+        const auto now = std::chrono::steady_clock::now();
+        if (ghosts_paused_) ghosts_since_ = now - std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(ghosts_paused_at_));
+        else ghosts_paused_at_ = std::chrono::duration<double>(now - ghosts_since_).count();
+        ghosts_paused_ = !ghosts_paused_;
+        Rimage_set_texture(id("ghosts.pause.icon"), icon_texture(ghosts_paused_ ? "play" : "pause"));
+        Rwidget_set_tooltip(id("ghosts.pause"), ghosts_paused_ ? "Play the tries again" : "Hold the replay where it is");
+        Rwidget_set_accessible_name(id("ghosts.pause"), ghosts_paused_ ? "Play the replay" : "Pause the replay");
+        Rwidget_invalidate(id("ghosts.view"));
+    }
     else if (name == "ghosts.again") {
-        // The foot's button does the tab's own next step.
-        if (studio_tab_ == 0) start_with_prompt("/playtest");
+        // The foot's button does the tab's own next step; while a run works, it stops it.
+        if (run_working()) stop_run();
+        else if (studio_tab_ == 0) start_with_prompt("/playtest");
         else if (studio_tab_ == 1 && !look_locked_) start_with_prompt("/lock");
         else if (studio_tab_ == 1) {
             std::string names;
@@ -347,6 +370,16 @@ bool App::studio_action(const std::string& name) {
 
 // ---- The studio's tabs ---------------------------------------------------------------------------
 
+bool App::run_working() const { return Rwidget_get_visibility(id("run.stop")) == R_VISIBLE; }
+
+// The studio's one action, with its sign: what it does changes with the tab.
+void App::set_studio_action(const char* icon, const char* words) {
+    if (ghosts_stopping_ && std::string(icon) != "stop") return;   // (the run's Stop stays until it ends)
+    Rimage_set_texture(id("ghosts.again.icon"), icon_texture(icon));
+    Rlabel_set_text(id("ghosts.again.label"), words);
+    Rwidget_set_accessible_name(id("ghosts.again"), words);
+}
+
 void App::set_studio_tab(int tab) {
     studio_tab_ = std::clamp(tab, 0, 3);
     controls::set_segment(id("studio.tab.ghosts"), studio_tab_ == 0);
@@ -354,13 +387,15 @@ void App::set_studio_tab(int tab) {
     controls::set_segment(id("studio.tab.balance"), studio_tab_ == 2);
     controls::set_segment(id("studio.tab.content"), studio_tab_ == 3);
     show(id("ghosts.frame"), studio_tab_ == 0);
+    show(Rwidget_get_parent(id("ghosts.pause")), studio_tab_ == 0);
+    build_studio_guide();
     show(id("look.scroll"), false);
     show(id("balance.scroll"), false);
     show(id("content.scroll"), false);
     show(id("studio.message"), false);
     if (studio_tab_ == 0) {
         load_ghosts();
-        Rbutton_set_text(id("ghosts.again"), "Playtest again");
+        set_studio_action("play", "Playtest again");
         Rwidget_set_tooltip(id("ghosts.again"), "/playtest: the playtester plays the build and leaves its tries here");
     }
     refresh_studio_tab(true);
@@ -406,17 +441,60 @@ void clear(Rid box) { while (Rwidget_get_child_count(box) > 0) Rwidget_destroy(R
 
 // The look: the lock (its palette as swatches, its grid, light and outline), then every picture
 // under assets/ with what it fails, the ones that fail first.
+// The guide on top of each tab, for someone who has never made a game: what it is, how to read
+// it, and what can be done there, each line with its sign. Folded with the i in the bar.
+void App::build_studio_guide() {
+    struct Line { const char* icon; const char* head; const char* words; };
+    static const Line guides[4][3] = {
+        {{"ghost", "What this is", "Each line is one try by the playtester on your level, replayed at the speed it was played. Green tries reached the end; the others did not."},
+         {"watch", "How to read it", "A glowing circle with a number is a drop spot: that many tries ended there. Many endings in one place usually mean a jump too long, an enemy too quick, or a way that is not clear."},
+         {"play", "What you can do", "Pause or watch the replay. Playtest again has the playtester play the latest build; then ask in Chat for the spot to be fixed, as \"make the jump at drop spot 23 easier\"."}},
+        {{"palette", "What this is", "The style lock: the few colours, the pixel grid, the light and the outline every picture shares, so the whole game looks like one game."},
+         {"watch", "How to read it", "Each picture under assets/ is checked against it. A colour outside the palette or a size off the grid is named in amber; Passes means it fits."},
+         {"tool", "What you can do", "Press a picture to open it (a sprite opens in Sprites, to draw on). Fix what fails sends the failing pictures to the asset smith; with no lock yet, the art director writes one."}},
+        {{"scales", "What this is", "The systems designer's simulations: a system (difficulty, rewards, the economy) played many times by simple strategies, drawn as curves."},
+         {"watch", "How to read it", "Each line is a strategy, as a new player or a skilled one. A shaded band is a stretch to look at: a spike is too hard, a flat stretch is where players get stuck, a runaway is too easy."},
+         {"tool", "What you can do", "Simulate again runs /balance. In Chat, ask for a number in tuning.json to change and simulate again: the curve moves with it."}},
+        {{"table", "What this is", "The game's content as data: zones, quests and items in data/*.json, so a large game stays whole as it grows."},
+         {"watch", "How to read it", "Every check Stellar runs on it: a red dot is a problem (an item nobody can get, a quest nobody can reach), amber a warning. Each names the crew member whose craft it is."},
+         {"tool", "What you can do", "Fix the problems hands each one to its crew member. With no data yet, Start the data has them write the first zone, its quest line and its items."}},
+    };
+    Rimage_set_texture(id("studio.guide.icon"), knowledge_kind_icon(1));
+    Rwidget_set_color_role(id("studio.guide.toggle"), R_COLOR_TEXT, studio_guide_ ? R_COLOR_ACCENT : R_COLOR_TEXT, 1.0f);
+    const auto card = id("studio.guide");
+    show(card, studio_guide_);
+    Rwidget_set_color_role(card, R_COLOR_PANEL, R_COLOR_ACCENT, 0.07f);
+    const auto rows = id("studio.guide.rows");
+    clear(rows);
+    if (!studio_guide_) return;
+    for (const auto& line : guides[std::clamp(studio_tab_, 0, 3)]) {
+        const auto row = studio_box(rows, false, 10.0f);
+        Rslot_set_halign(row, R_HALIGN_FILL);
+        const auto sign = Rwidget_add_child(row, Rwidget_create(R_WIDGET_IMAGE));
+        Rwidget_set_size(sign, 15.0f, 15.0f);
+        Rimage_set_texture(sign, icon_texture(line.icon));
+        Rimage_set_tint_role(sign, R_COLOR_ACCENT, 1.0f);
+        Rslot_set_valign(sign, R_VALIGN_TOP);
+        Rslot_set_padding(sign, 0, 2, 0, 0);
+        const auto words = studio_box(row, true, 2.0f);
+        Rslot_set_fill(words, 1.0f);
+        studio_label(words, line.head, nullptr, 12.0f);
+        studio_label(words, line.words, "muted", 12.0f, true);
+    }
+}
+
 void App::build_look() {
     const auto rows = id("look.rows");
     clear(rows);
     for (const auto texture : look_textures_) if (Rtexture_is_valid(texture)) Rtexture_destroy(texture);
     look_textures_.clear();
+    look_files_.clear();
     look_failing_.clear();
     const auto root = workspace_.root();
     const auto lock = read_style_lock(root);
     look_locked_ = lock.known;
     const auto assets = style_assets(root);
-    Rbutton_set_text(id("ghosts.again"), !lock.known ? "Write the style lock" : "Fix what fails");
+    set_studio_action(!lock.known ? "palette" : "tool", !lock.known ? "Write the style lock" : "Fix what fails");
     Rwidget_set_tooltip(id("ghosts.again"), !lock.known ? "/lock: the art director writes the palette, grid, light and outline" : "/asset: the asset smith fixes the pictures that fail the lock");
     if (!lock.known) {
         set_text(id("studio.message"), "No style lock yet. The art director writes one (a palette, a grid, the light, the outline) to style-lock.json, and every picture under assets/ is checked against it here.");
@@ -485,7 +563,29 @@ void App::build_look() {
     if (!seen.empty()) Rslot_set_padding(studio_label(rows, "Pictures under assets/", "section", 12.0f), 0, 4, 0, 0);
     for (const auto& one : seen) {
         const auto relative = fs::relative(one.file, root).generic_string();
-        const auto row = studio_box(rows, false, 12.0f);
+        // Each picture opens where it is made: a sprite in the workshop, any other in the file viewer.
+        const auto pressed = Rwidget_add_child(rows, controls::row_button(56.0f, 6.0f));
+        Rslot_set_halign(pressed, R_HALIGN_FILL);
+        const bool sprite = one.file.parent_path().filename() == "sprites" && fs::exists(fs::path(one.file).replace_extension(".sprite"));
+        Rwidget_set_tooltip(pressed, sprite ? "Open it in Sprites, where it is drawn" : "Open the picture");
+        Rwidget_set_accessible_name(pressed, (relative + (sprite ? ", open in Sprites" : ", open")).c_str());
+        look_files_.push_back(one.file);
+        Rwidget_set_user_handle(pressed, reinterpret_cast<void*>(look_files_.size()));
+        Rbutton_set_clicked_callback(pressed, [](Rid button, void* user) {
+            auto& app = *static_cast<App*>(user);
+            const auto at = reinterpret_cast<size_t>(Rwidget_get_user_handle(button));
+            if (at == 0 || at > app.look_files_.size()) return;
+            const auto file = app.look_files_[at - 1];
+            app.encore_pending_.push_back([&app, file] {
+                if (file.parent_path().filename() == "sprites" && fs::exists(fs::path(file).replace_extension(".sprite"))) {
+                    app.sprites_open_ = file.stem().string();
+                    app.sprites_state_ = app.sprites_frame_ = 0;
+                    app.show_sprites();
+                } else app.open_code_file(file, 0);
+            });
+        }, this);
+        const auto row = studio_box(pressed, false, 12.0f);
+        Rwidget_set_hit_testable(row, R_FALSE);
         Rslot_set_halign(row, R_HALIGN_FILL);
         const auto frame = Rwidget_add_child(row, Rwidget_create(R_WIDGET_BORDER));
         Rwidget_set_size(frame, 44.0f, 44.0f);
@@ -494,8 +594,11 @@ void App::build_look() {
         Rwidget_set_color_role(frame, R_COLOR_PANEL, R_COLOR_CONTROL, 0.6f);
         const auto picture = Rwidget_add_child(frame, Rwidget_create(R_WIDGET_IMAGE));
         Rwidget_set_accessible_hidden(picture, R_TRUE);
+        Rwidget_set_size(picture, 36.0f, 36.0f);
+        Rwidget_set_hit_testable(picture, R_FALSE);
         const auto texture = Rtexture_create_from_file(one.file.string().c_str());
-        if (Rtexture_is_valid(texture)) Rimage_set_texture(picture, texture), look_textures_.push_back(texture);
+        // (pixel art stays crisp when it is made larger)
+        if (Rtexture_is_valid(texture)) Rtexture_set_filter(texture, R_FILTER_NEAREST), Rimage_set_texture(picture, texture), look_textures_.push_back(texture);
         const auto words = studio_box(row, true, 2.0f);
         Rslot_set_fill(words, 1.0f);
         Rslot_set_valign(words, R_VALIGN_CENTER);
@@ -517,7 +620,7 @@ void App::build_content() {
     clear(rows);
     content_ = validate_content(workspace_.root());
     const int problems = content_.problems(), warnings = static_cast<int>(content_.findings.size()) - problems;
-    Rbutton_set_text(id("ghosts.again"), content_.known && problems == 0 ? "Add content" : content_.known ? "Fix the problems" : "Start the data");
+    set_studio_action(content_.known && problems > 0 ? "tool" : "plus", content_.known && problems == 0 ? "Add content" : content_.known ? "Fix the problems" : "Start the data");
     Rwidget_set_tooltip(id("ghosts.again"), problems ? "Each problem goes to the crew member whose craft it is" : "The quest and systems designers fill data/, in its schema");
     if (!content_.known) {
         set_text(id("studio.message"), "No game data yet. A large game keeps its zones, quests and items in data/ (zones.json, quests.json, items.json), which Stellar checks: what drops from nowhere, what nobody can reach, what points at nothing.");
@@ -577,7 +680,7 @@ void App::build_balance() {
     const auto rows = id("balance.rows");
     clear(rows);
     balance_sims_ = read_balance_sims(workspace_.root());
-    Rbutton_set_text(id("ghosts.again"), "Simulate again");
+    set_studio_action("scales", "Simulate again");
     Rwidget_set_tooltip(id("ghosts.again"), "/balance: the systems designer simulates a system and leaves its curves here");
     const auto count = balance_sims_.size();
     set_text(id("ghosts.stats"), count ? std::to_string(count) + (count == 1 ? " simulation" : " simulations") : "");

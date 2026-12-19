@@ -502,7 +502,7 @@ bool App::create() {
         "project.next.start", "project.next.change", "project.next.aside", "project.show", "project.annotate", "nav.more",
         "browse.open", "browse.back", "browse.forward", "browse.reload", "browse.full", "browse.tablet", "browse.phone", "browse.note", "browse.wide", "browse.close",
         "browse.keep", "browse.ask", "browse.fix", "browse.note.add", "browse.note.cancel", "browse.line.send",
-        "browse.feel", "feel.ask", "ghosts.open", "ghosts.close", "ghosts.again", "studio.tab.ghosts", "studio.tab.look", "studio.tab.balance", "studio.tab.content", "nav.stage", "nav.music", "music.add", "music.outside", "music.lock", "music.credits", "music.skill", "music.send", "nav.sprites", "sprites.new", "sprites.import", "sprites.tool.draw", "sprites.tool.erase", "sprites.tool.pick", "sprites.play", "sprites.text", "sprites.skill", "sprites.send", "stage.review", "stage.restart", "stage.outside", "stage.start", "stage.send",
+        "browse.feel", "feel.ask", "ghosts.open", "ghosts.close", "ghosts.again", "ghosts.pause", "studio.guide.toggle", "studio.tab.ghosts", "studio.tab.look", "studio.tab.balance", "studio.tab.content", "nav.stage", "nav.music", "music.add", "music.outside", "music.lock", "music.credits", "music.skill", "music.send", "nav.sprites", "sprites.new", "sprites.import", "sprites.tool.draw", "sprites.tool.erase", "sprites.tool.pick", "sprites.play", "sprites.text", "sprites.skill", "sprites.send", "stage.review", "stage.restart", "stage.outside", "stage.start", "stage.send",
         "verification.fix", "watch.open", "watch.close", "watch.live", "watch.play", "watch.review", "watch.continue", "watch.back",
         "review.note.cancel", "review.note.add", "review.comments.clear", "review.comments.send",
         "verification.open_diagnostic", "verification.rerun", "verification.watch",
@@ -4069,6 +4069,7 @@ void App::load_profile() {
     right_sidebar_visible_ = profile.right_sidebar;
     vector_recall_ = profile.vector_recall;
     watch_checks_ = profile.watch_checks;
+    studio_guide_ = profile.studio_guide;
     opening_sound_ = profile.opening_sound;
     mission_chatter_ = profile.mission_chatter;
     reduce_motion_ = profile.reduce_motion;
@@ -4154,6 +4155,7 @@ void App::save_profile() {
     profile.interface_font = interface_font_;
     profile.code_font = code_font_;
     profile.watch_checks = watch_checks_;
+    profile.studio_guide = studio_guide_;
     profile.opening_sound = opening_sound_;
     try {
         profile_store_.save();
@@ -4540,7 +4542,35 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
     }
     auto heading = add_message_heading(box, role, lead_agent_);
     Rwidget_set_visibility(heading, user || repeated_role ? R_COLLAPSED : R_VISIBLE);
-    auto body = Rwidget_add_child(box, Rlabel_create(text.c_str()));
+    // A message of yours that starts with a command or a skill shows it as it was in the composer:
+    // a token on the accent, with its sign; the rest of the words follow it.
+    std::string shown = text;
+    if (user) {
+        const auto call = skill_call_span(text.substr(0, text.find('\n')));
+        if (call.to > 0) {
+            const auto token = Rwidget_add_child(box, Rwidget_create(R_WIDGET_BORDER));
+            Rborder_set_padding(token, 8, 3, 10, 3);
+            Rborder_set_corner_radius(token, 10, 10, 10, 10);
+            Rwidget_set_color_role(token, R_COLOR_PANEL, R_COLOR_ACCENT, 0.16f);
+            Rslot_set_halign(token, R_HALIGN_LEFT);
+            Rwidget_set_tooltip(token, ("/" + call.name + (call.argument.empty() ? "" : " " + call.argument)).c_str());
+            const auto row = Rwidget_add_child(token, Rwidget_create(R_WIDGET_HBOX));
+            Rpanel_set_spacing(row, 6.0f);
+            const auto sign = Rwidget_add_child(row, Rwidget_create(R_WIDGET_IMAGE));
+            Rwidget_set_size(sign, 14.0f, 14.0f);
+            Rimage_set_texture(sign, call.icon);
+            Rimage_set_tint_role(sign, R_COLOR_ACCENT, 1.0f);
+            Rslot_set_valign(sign, R_VALIGN_CENTER);
+            const auto name = Rwidget_add_child(row, Rlabel_create((call.name + (call.argument.empty() ? "" : " " + call.argument)).c_str()));
+            Rlabel_set_text_size(name, 14);
+            Rwidget_set_color_role(name, R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
+            Rslot_set_valign(name, R_VALIGN_CENTER);
+            shown = text.substr(call.to);
+            shown.erase(0, shown.find_first_not_of(" \t"));
+        }
+    }
+    auto body = Rwidget_add_child(box, Rlabel_create(shown.c_str()));
+    if (shown.find_first_not_of(" \t\r\n") == std::string::npos) Rwidget_set_visibility(body, R_COLLAPSED);
     Rlabel_set_text_size(body, 14);
     apply_message_style(card, user);
     Rlabel_set_markdown(body, R_TRUE);

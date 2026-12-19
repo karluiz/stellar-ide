@@ -629,18 +629,28 @@
                                 <HBox Spacing="8" Height="32">
                                     <Border Class="segment" Padding="2" BorderWidth="1" CornerRadius="8" Slot.VAlign="Center" AccessibleName="What the studio shows">
                                         <HBox Spacing="0">
-                                            <Button Name="studio.tab.ghosts" Text="Ghost runs" Height="26" Style="Flat" Class="segment" OnClicked="studio.tab.ghosts" Tooltip="The playtester's tries, over the level"/>
-                                            <Button Name="studio.tab.look" Text="Look" Height="26" Style="Flat" Class="segment" OnClicked="studio.tab.look" Tooltip="The style lock, and every picture held to it"/>
-                                            <Button Name="studio.tab.balance" Text="Balance" Height="26" Style="Flat" Class="segment" OnClicked="studio.tab.balance" Tooltip="The systems designer's simulations, as curves"/>
-                                            <Button Name="studio.tab.content" Text="Content" Height="26" Style="Flat" Class="segment" OnClicked="studio.tab.content" Tooltip="The game's data (zones, quests, items) and what is wrong in it"/>
+                                            <Button Name="studio.tab.ghosts" Height="26" Style="Flat" Class="segment" OnClicked="studio.tab.ghosts" Tooltip="The playtester's tries, over the level" AccessibleName="Ghost runs"><HBox Spacing="6" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/ghost.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Ghost runs" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
+                                            <Button Name="studio.tab.look" Height="26" Style="Flat" Class="segment" OnClicked="studio.tab.look" Tooltip="The style lock, and every picture held to it" AccessibleName="Look"><HBox Spacing="6" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/palette.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Look" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
+                                            <Button Name="studio.tab.balance" Height="26" Style="Flat" Class="segment" OnClicked="studio.tab.balance" Tooltip="The systems designer's simulations, as curves" AccessibleName="Balance"><HBox Spacing="6" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/scales.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Balance" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
+                                            <Button Name="studio.tab.content" Height="26" Style="Flat" Class="segment" OnClicked="studio.tab.content" Tooltip="The game's data (zones, quests, items) and what is wrong in it" AccessibleName="Content"><HBox Spacing="6" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/table.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Content" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
                                         </HBox>
                                     </Border>
                                     <Label Name="ghosts.stats" Class="muted" TextSize="13" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                                    <Overlay Width="28" Height="28" Slot.VAlign="Center">
+                                        <Button Name="studio.guide.toggle" Text="" Width="28" Height="28" Style="Flat" OnClicked="studio.guide.toggle" Tooltip="What this tab is, and what you can do in it" AccessibleName="Guide to this tab"/>
+                                        <Image Name="studio.guide.icon" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                    </Overlay>
+                                    <Overlay Width="28" Height="28" Slot.VAlign="Center">
+                                        <Button Name="ghosts.pause" Text="" Width="28" Height="28" Style="Flat" OnClicked="ghosts.pause" Tooltip="Hold the replay where it is" AccessibleName="Pause the replay"/>
+                                        <Image Name="ghosts.pause.icon" Source="icons/pause.png" Width="13" Height="13" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                    </Overlay>
                                     <Overlay Width="28" Height="28" Slot.VAlign="Center">
                                         <Button Name="ghosts.close" Text="" Width="28" Height="28" Style="Flat" OnClicked="ghosts.close" Tooltip="Close" AccessibleName="Close the ghost runs"/>
                                         <Image Source="icons/close.png" Width="12" Height="12" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                     </Overlay>
                                 </HBox>
+                                <!-- The guide: what the tab is, how to read it, what can be done; folded with the i in the bar (App::build_studio_guide). -->
+                                <Border Name="studio.guide" Padding="14,12,14,12" BorderWidth="0" CornerRadius="12" Slot.Padding="2,2,2,0"><VBox Name="studio.guide.rows" Spacing="10"/></Border>
                                 <Overlay Slot.Fill="1">
                                     <Border Name="ghosts.frame" Padding="0" BorderWidth="1" CornerRadius="12" Slot.Padding="2,4,2,4">
                                         <Overlay>
@@ -658,7 +668,7 @@
                                 </Overlay>
                                 <HBox Spacing="14" Height="32">
                                     <Label Name="ghosts.legend" Class="muted" TextSize="12" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
-                                    <Button Name="ghosts.again" Text="Playtest again" OnClicked="ghosts.again" Tooltip="/playtest: the playtester plays the build and leaves its tries here" Slot.VAlign="Center"/>
+                                    <Button Name="ghosts.again" OnClicked="ghosts.again" Tooltip="/playtest: the playtester plays the build and leaves its tries here" AccessibleName="Playtest again" Slot.VAlign="Center"><HBox Spacing="8" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Name="ghosts.again.icon" Source="icons/play.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Name="ghosts.again.label" Text="Playtest again" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
                                 </HBox>
                             </VBox>
                         </Border>

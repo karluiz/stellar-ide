@@ -85,6 +85,7 @@ void WorkspaceProfileStore::load() {
     if (version >= 2) data.right_sidebar = root.value("right_sidebar", data.right_sidebar);
     data.vector_recall = root.value("vector_recall", data.vector_recall);
     data.watch_checks = root.value("watch_checks", data.watch_checks);
+    data.studio_guide = root.value("studio_guide", data.studio_guide);
     data.opening_sound = root.value("opening_sound", data.opening_sound);
     data.mission_chatter = root.value("mission_chatter", data.mission_chatter);
     data.reduce_motion = root.value("reduce_motion", data.reduce_motion);
@@ -127,7 +128,7 @@ void WorkspaceProfileStore::save() const {
         {"kimi_model", data.kimi_model}, {"kimi_effort", data.kimi_effort}, {"copilot_model", data.copilot_model},
         {"files_column", data.files_column}, {"agents_column", data.agents_column},
         {"left_sidebar", data.left_sidebar}, {"right_sidebar", data.right_sidebar},
-        {"vector_recall", data.vector_recall}, {"watch_checks", data.watch_checks},
+        {"vector_recall", data.vector_recall}, {"watch_checks", data.watch_checks}, {"studio_guide", data.studio_guide},
         {"opening_sound", data.opening_sound}, {"mission_chatter", data.mission_chatter}, {"reduce_motion", data.reduce_motion}, {"landing_sound", data.landing_sound}, {"preview_wide", data.preview_wide}, {"review_view", data.review_view}, {"watch_code", data.watch_code}, 
         {"captain_harness", data.captain_harness}, {"captain_model", data.captain_model}, {"captain_effort", data.captain_effort},
         {"captain_chats", data.captain_chats}, {"captain_changes", data.captain_changes}, {"captain_knowledge", data.captain_knowledge}, {"captain_archived", data.captain_archived}, {"captain_workspaces", data.captain_workspaces}, {"captain_on_question", data.captain_on_question}, {"captain_on_failure", data.captain_on_failure}, {"captain_on_collision", data.captain_on_collision}, {"captain_on_return", data.captain_on_return}, {"captain_sound", data.captain_sound},

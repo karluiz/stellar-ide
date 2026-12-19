@@ -23,6 +23,7 @@ struct WorkspaceProfile {
     bool right_sidebar = false;
     bool vector_recall = true;
     bool watch_checks = false;
+    bool studio_guide = true;   // the studio pane's guide card, until it is folded
     bool opening_sound = true;
     bool mission_chatter = true;
     bool reduce_motion = false;  // on top of the system's setting

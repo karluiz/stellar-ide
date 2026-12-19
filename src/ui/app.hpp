@@ -161,6 +161,14 @@ public:
     SkillCall skill_call_span(const std::string& line);
     Rid skill_mark();
     Rid run_action(Rid parent, const char* icon, const char* words, const char* tooltip, float height);
+    void set_studio_action(const char* icon, const char* words);
+    bool run_working() const;
+    bool ghosts_paused_ = false, ghosts_stopping_ = false;
+    double ghosts_paused_at_ = 0;
+    // The studio pane's guide: what the tab is, how to read it, what can be done (app_studio.cpp).
+    bool studio_guide_ = true;
+    void build_studio_guide();
+    std::vector<std::filesystem::path> look_files_;   // the Look tab's pictures, as their rows open them
     bool mention_chip_key(Rid editor, const REvent* event);
     bool mention_chips_busy_ = false;
     // What is being written belongs to its chat, in its workspace (app_files.cpp).
