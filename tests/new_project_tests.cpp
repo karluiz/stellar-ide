@@ -1,5 +1,6 @@
 #include "new_project.hpp"
 #include "spaces.hpp"
+#include "catalog.hpp"
 #include "nebula_taxonomy.hpp"
 #include <nlohmann/json.hpp>
 #include <set>
@@ -339,6 +340,23 @@ void studio_tests(const fs::path& root) {
     expect(studio_understand("Un MMO de fantasía con dragones y gremios").scope == 3 && studio_understand("a cozy farming game for my phone").subgenre.id == "farming-sim" &&
            studio_understand("a cozy farming game for my phone").platform.id == "mobile", "an MMO or a farming game on phones was missed");
     expect(studio_understand("a racing game").open.size() >= 3 && studio_understand("").genre == -1, "what is open was not said, or nothing was understood as something");
+
+    // A game's own skills: written once, attached to the crew member who uses them, an edit kept.
+    {
+        const auto root = std::filesystem::temp_directory_path() / "stellar-studio-skills";
+        std::filesystem::remove_all(root);
+        const auto agents = root / ".stellar" / "agents";
+        stellar::write_file(agents / "asset-smith.md", "---\nname: asset-smith\ndescription: Sprites\n---\n\nDraw.\n");
+        const auto wrote = stellar::install_studio_skills(root, agents);
+        expect(wrote.size() == 2 && std::filesystem::is_regular_file(root / ".stellar" / "skills" / "sprite" / "SKILL.md") &&
+               std::filesystem::is_regular_file(root / ".stellar" / "skills" / "score" / "SKILL.md"), "a game's skills were not written");
+        const auto attached = stellar::attached_skills(stellar::read_file(agents / "asset-smith.md"));
+        expect(attached.size() == 1 && attached[0] == "sprite", "the sprite skill was not attached to the asset smith");
+        stellar::write_file(root / ".stellar" / "skills" / "sprite" / "SKILL.md", "---\nname: sprite\ndescription: Ours\n---\nOur style.\n");
+        expect(stellar::install_studio_skills(root, agents).empty() && stellar::read_file(root / ".stellar" / "skills" / "sprite" / "SKILL.md").find("Our style") != std::string::npos &&
+               stellar::attached_skills(stellar::read_file(agents / "asset-smith.md")).size() == 1, "installing again wrote over an edit or attached twice");
+        std::filesystem::remove_all(root);
+    }
 
     // Scope: a large game brings departments, a production plan and the schema of its content.
     expect(studio_scope_crew(0, {}).size() == 3 && studio_departments(1).empty(), "a small game grew a studio");

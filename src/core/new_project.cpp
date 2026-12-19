@@ -454,6 +454,8 @@ void project_make(const fs::path& root, const std::string& idea, const ProjectPl
             if (here && fs::exists(workspace.agents_root() / (agent.name + ".md"), error)) continue;
             write_file(workspace.agents_root() / (agent.name + ".md"), text);
         }
+        // (a game's own skills, sprite and score, with their crew)
+        if (plan.game) install_studio_skills(root, workspace.agents_root());
         fs::create_directories((root / project_plan_file(plan)).parent_path());
         if (here) write_space_listing(root, root / ".stellar" / "listing.txt");
         write_file(root / project_plan_file(plan), project_plan_text(idea, plan, neighbours, !materials.empty()));

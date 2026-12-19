@@ -191,6 +191,11 @@ struct StudioProfile {
 };
 StudioProfile studio_understand(const std::string& idea);
 
+// A game's own skills, in its workspace: sprite (the asset smith's) and score (the sound designer's),
+// written to .stellar/skills when missing (one that is there, maybe edited, is kept) and attached to
+// their crew member when the game has one. Returns the names it wrote.
+std::vector<std::string> install_studio_skills(const std::filesystem::path& root, const std::filesystem::path& agents_root);
+
 // What the sentence already says: the genres it points at, best first, and why.
 struct StudioRead {
     std::vector<int> genres;   // matched, best first; empty when nothing matched

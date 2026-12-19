@@ -107,6 +107,17 @@ void App::setup_stage() {
 // Into a game's workspace: the studio's way. (Called when the workspace on screen changes.)
 void App::studio_mode_changed() {
     const bool game = project_store_.game;
+    // A game made before its skills were: they are given to it, and to the crew who use them.
+    if (game) {
+        try {
+            const auto wrote = install_studio_skills(workspace_.root(), workspace_.agents_root());
+            if (!wrote.empty()) {
+                composer_index_.refresh();
+                set_status("This game has its own skills now: /sprite and /score, in .stellar/skills");
+            }
+        } catch (const std::exception&) {
+        }
+    }
     show(id("studio.nav"), game);
     // The places that are for code step aside; Files, Review, Knowledge and the crew stay.
     for (const char* name : {"nav.canvas", "nav.workflows", "nav.compare", "nav.worktrees", "nav.remote"}) show(id(name), !game);

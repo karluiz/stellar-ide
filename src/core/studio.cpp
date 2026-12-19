@@ -1,4 +1,6 @@
 #include "studio.hpp"
+#include "catalog.hpp"
+#include "workspace.hpp"
 
 #include "music.hpp"
 #include "sprite.hpp"
@@ -840,6 +842,34 @@ StudioProfile studio_understand(const std::string& idea) {
                                      {"theme", &out.theme}, {"tone", &out.tone}})
         if (!pick->known() && questions.contains(name)) out.open.push_back(questions[name].get<std::string>());
     return out;
+}
+
+std::vector<std::string> install_studio_skills(const std::filesystem::path& root, const std::filesystem::path& agents_root) {
+    struct Own { const char* name; const char* text; const char* crew; };
+    const Own owns[] = {{"sprite", sprite_skill_text(), "asset-smith"}, {"score", score_skill_text(), "sound-designer"}};
+    std::vector<std::string> wrote;
+    std::error_code error;
+    for (const auto& own : owns) {
+        bool there = false;
+        for (const char* place : {".stellar/skills/", ".agents/skills/", ".claude/skills/"})
+            there = there || std::filesystem::is_regular_file(root / place / own.name / "SKILL.md", error);
+        if (!there) {
+            write_file(workspace_skills_root(root) / own.name / "SKILL.md", own.text);
+            wrote.push_back(own.name);
+        }
+        // Attached to its crew member, beside what that one already has.
+        const auto agent = agents_root / (std::string(own.crew) + ".md");
+        if (!std::filesystem::is_regular_file(agent, error)) continue;
+        const auto markdown = read_file(agent);
+        auto names = attached_skills(markdown);
+        if (std::find(names.begin(), names.end(), own.name) != names.end()) continue;
+        names.push_back(own.name);
+        std::vector<WorkspaceSkill> skills;
+        for (const auto& skill : workspace_skills(root))
+            if (std::find(names.begin(), names.end(), skill.name) != names.end()) skills.push_back(skill);
+        write_file(agent, with_attached_skills(markdown, skills));
+    }
+    return wrote;
 }
 
 StudioRead studio_read(const std::string& idea) {
