@@ -572,6 +572,7 @@ bool App::create() {
     if (const char* search = std::getenv("STELLAR_IDE_SKILL_SEARCH")) Rtext_input_set_text(id("catalog.skills.search"), search);
     Rlist_view_set_selection_changed_callback(id("wiki"), list_selection, this);
     Rlist_view_set_selection_changed_callback(id("knowledge.results"), list_selection, this);
+    setup_knowledge_kinds();
     Rlist_view_set_selection_changed_callback(id("mission.list"), list_selection, this);
     Rlist_view_set_selection_changed_callback(id("alerts.list"), list_selection, this);
     Rtree_view_set_selection_changed_callback(id("workspace.files"), file_tree_selected, this);
@@ -10757,18 +10758,28 @@ void App::refresh_knowledge() {
             return lowercase(KnowledgeGraph::to_json(record)).find(query) == std::string::npos;
         }), knowledge_records_.end());
     }
+    // Each kind counted (after the search), then the legend's filter, if one was chosen.
+    std::array<int, 5> kinds{};
+    for (const auto& record : knowledge_records_) ++kinds[static_cast<size_t>(knowledge_kind(record))];
+    if (knowledge_kind_filter_ >= 0 && kinds[static_cast<size_t>(knowledge_kind_filter_)] == 0) knowledge_kind_filter_ = -1;
+    if (knowledge_kind_filter_ >= 0)
+        knowledge_records_.erase(std::remove_if(knowledge_records_.begin(), knowledge_records_.end(), [&](const auto& record) {
+            return knowledge_kind(record) != knowledge_kind_filter_;
+        }), knowledge_records_.end());
+    refresh_knowledge_legend(kinds);
     current_knowledge_ = -1;
     Rwidget_set_enabled(id("knowledge.forget"), R_FALSE);
     Rwidget_set_visibility(id("knowledge.forget"), R_COLLAPSED);
     Rlist_view_clear_items(id("knowledge.results"));
+    knowledge_row_kinds_.clear();
     int reopen = -1;
     for (const auto& record : knowledge_records_) {
-        // List rows clip without an ellipsis: name first, then the type, shortened to fit the
-        // 360px column. Full details appear when the record is selected.
-        const auto type = record.entity_type == "episode" ? "run memory" : record.entity_type;
+        // List rows clip without an ellipsis: the sign of its kind leads (the legend names it), so the
+        // name has the 360px column to itself. Full details appear when the record is selected.
+        knowledge_row_kinds_.push_back(knowledge_kind(record));
         const auto text = record.kind == GraphOpKind::UpsertEntity
-            ? shortened(record.name, 34) + " · " + type
-            : shortened(record.source_id + " → " + record.target_id, 34) + " · " + type;
+            ? shortened(record.name, 46)
+            : shortened(record.source_id + " → " + record.target_id, 46);
         Rlist_view_add_item(id("knowledge.results"), text.c_str());
         if (!open_knowledge_id_.empty() && record.id == open_knowledge_id_) reopen = static_cast<int>(&record - knowledge_records_.data());
     }

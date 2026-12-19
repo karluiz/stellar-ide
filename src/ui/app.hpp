@@ -1733,6 +1733,14 @@ private:
     std::vector<std::string> sprites_undo_;
     Rid sprite_setup_label_ = R_INVALID_ID, sprite_setup_mark_ = R_INVALID_ID;
     Rid stage_setup_label_ = R_INVALID_ID, stage_setup_mark_ = R_INVALID_ID;
+    // Knowledge's list: each row the sign of its kind, and a legend that names, counts and filters
+    // the kinds (app_knowledge_kinds.cpp). Kinds: 0 decisions and rules, 1 facts, 2 files, 3 runs, 4 links.
+    int knowledge_kind_filter_ = -1;
+    std::vector<int> knowledge_row_kinds_;
+    static int knowledge_kind(const GraphOperation& record);
+    Rid knowledge_kind_icon(int kind);
+    void setup_knowledge_kinds();
+    void refresh_knowledge_legend(const std::array<int, 5>& counts);
     bool sprites_shown() const;
     SpriteRow* open_sprite();
     void setup_sprites();

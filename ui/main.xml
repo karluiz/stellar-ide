@@ -1570,6 +1570,8 @@
                                 <HBox Name="knowledge.search.row" Slot.Padding="4,12,4,8" Spacing="8" Visibility="Collapsed">
                                     <TextInput Name="knowledge.search" Placeholder="Search knowledge…" OnCommitted="knowledge.search" Width="360" AccessibleName="Search knowledge"/>
                                 </HBox>
+                                <!-- The legend: the kinds of what is listed, each its sign, name and count; a click shows only that kind (app_knowledge_kinds.cpp). -->
+                                <WrapBox Name="knowledge.legend" Spacing="6" Visibility="Collapsed" Slot.Padding="4,0,4,10" AccessibleName="Kinds of knowledge"/>
                                 <!-- Shown in place of the list and the detail pane while there is nothing to list;
                                      App::refresh_knowledge_empty picks the words and the one action. -->
                                 <Overlay Name="knowledge.empty" Slot.Fill="1" Slot.Padding="24,12,24,16" Visibility="Collapsed">

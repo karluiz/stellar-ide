@@ -320,4 +320,6 @@ Universe build_universe(const std::vector<GraphOperation>& entities, const std::
     return universe;
 }
 
+UniverseKind universe_kind_of(const GraphOperation& record) { return kind_of(record); }
+
 } // namespace stellar

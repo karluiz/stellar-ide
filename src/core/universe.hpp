@@ -15,6 +15,8 @@ namespace stellar {
 // What a record is, told by its shape: ringed for what was decided, solid for what is known, hollow
 // for a file, a comet for a remembered run.
 enum class UniverseKind { Rule, Fact, File, Run };
+// What kind of body a record is: a rule (decision, convention, constraint…), a fact, a file (module, component…) or a run memory.
+UniverseKind universe_kind_of(const GraphOperation& record);
 
 struct UniverseBody {
     GraphOperation record;

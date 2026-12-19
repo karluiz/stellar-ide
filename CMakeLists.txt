@@ -162,6 +162,7 @@ add_library(stellar_ide_ui
     src/ui/app_music.cpp
     src/ui/app_sprites.cpp
     src/ui/app_stage.cpp
+    src/ui/app_knowledge_kinds.cpp
     src/ui/app_commands.cpp
     src/ui/app_take.cpp
     src/ui/captain_mark.cpp
