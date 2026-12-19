@@ -566,8 +566,13 @@ void paint_scene(RPainter* painter, float width, float height, int genre, const 
         break;
     }
     }
-    // a soft vignette: the edges a little darker, the eye to the middle
-    for (int k = 0; k < 6; ++k) Rdraw_rect_outline(painter, 0, 0, width, height, 10.0f, (6 - k) * 2.0f * s, 0, 0, 0, 0.05f);
+    // a soft vignette: the edges a little darker, the eye to the middle. Four blurred shadows stand
+    // just outside the edges and only their fall-off reaches in, so it shades without steps or a frame.
+    const float blur = std::max(10.0f, 22.0f * s), out = blur * 2.0f;
+    Rdraw_shadow(painter, -out, -out, out, height + 2 * out, 0, blur, 0, 0, 0, 0.30f);
+    Rdraw_shadow(painter, width, -out, out, height + 2 * out, 0, blur, 0, 0, 0, 0.30f);
+    Rdraw_shadow(painter, -out, -out, width + 2 * out, out, 0, blur, 0, 0, 0, 0.30f);
+    Rdraw_shadow(painter, -out, height, width + 2 * out, out, 0, blur, 0, 0, 0, 0.30f);
     Rdraw_pop_clip_rect(painter);
 }
 

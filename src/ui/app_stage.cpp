@@ -78,9 +78,19 @@ void App::setup_stage() {
     Rborder_set_outline_role(id("stage.screen"), 1, R_COLOR_BORDER, 1.0f);
     Rwidget_set_color_role(id("stage.side"), R_COLOR_PANEL, R_COLOR_CONTROL, 0.18f);
     // While the game is not on stage, a picture of one stands there, so the stage is never a void.
-    Rcustom_set_paint_callback(id("stage.empty.art"), [](Rid, RPainter* painter, float width, float height, void* user) {
+    Rcustom_set_paint_callback(id("stage.empty.art"), [](Rid widget, RPainter* painter, float width, float height, void* user) {
         auto& app = *static_cast<App*>(user);
         paint_game_scene(painter, width, height, 0, Rwindow_get_content(app.window_));
+        // Rounded as the game's screen is: the corners are covered with the surface the picture stands on
+        // (a stroke whose inner edge is the rounded box), and a hairline of the border colour finishes it.
+        constexpr float kRadius = 12.0f, kCover = 14.0f;
+        float r, g, b, a;
+        Rwidget_get_color(widget, R_COLOR_WINDOW, &r, &g, &b, &a);
+        Rdraw_push_clip_rect(painter, 0, 0, width, height);
+        Rdraw_rect_outline(painter, -kCover, -kCover, width + 2.0f * kCover, height + 2.0f * kCover, kRadius + kCover, kCover, r, g, b, 1.0f);   // (an outline is drawn inward)
+        Rwidget_get_color(widget, R_COLOR_BORDER, &r, &g, &b, &a);
+        Rdraw_rect_outline(painter, 0.5f, 0.5f, width - 1.0f, height - 1.0f, kRadius, 1.0f, r, g, b, a * 0.8f);
+        Rdraw_pop_clip_rect(painter);
     }, this);
     // The studio's own commands, a click away: each writes itself into the line to direct the studio.
     static const char* const lines[] = {"/playtest", "/juice the landing", "/level a room that teaches the verb", "/lock", "/balance"};
