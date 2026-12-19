@@ -4579,7 +4579,8 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
         }
     }
     auto body = Rwidget_add_child(box, Rlabel_create(shown.c_str()));
-    if (shown.find_first_not_of(" \t\r\n") == std::string::npos) Rwidget_set_visibility(body, R_COLLAPSED);
+    // (only a message of yours that is a command alone has no words to show; an answer starts empty and fills in)
+    if (user && shown != text && shown.find_first_not_of(" \t\r\n") == std::string::npos) Rwidget_set_visibility(body, R_COLLAPSED);
     Rlabel_set_text_size(body, 14);
     apply_message_style(card, user);
     Rlabel_set_markdown(body, R_TRUE);
