@@ -5280,10 +5280,7 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
         const auto header = head;
         const auto* checkpoint = checkpoint_store_.find(close.checkpoint_id);
         if (checkpoint && !inert && !checkpoint_store_.steps(checkpoint->id).empty()) {
-            const auto play = Rwidget_add_child(header, controls::button("Play back", controls::Button::Secondary));
-            Rwidget_set_size(play, -1.0f, 30.0f);   // it sits in the card's first line
-            Rwidget_set_tooltip(play, "See how the code was written, step by step");
-            Rslot_set_valign(play, R_VALIGN_CENTER);
+            const auto play = run_action(header, "play", "Play back", "See how the code was written, step by step", 30.0f);   // (in the card's first line)
             Rwidget_set_user_handle(play, reinterpret_cast<void*>(static_cast<std::uintptr_t>(index)));
             Rbutton_set_clicked_callback(play, [](Rid button, void* user) {
                 auto& app = *static_cast<App*>(user);
@@ -5298,11 +5295,8 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
             }, this);
         }
         if (checkpoint && !checkpoint->changes.empty()) {
-            const auto review = Rwidget_add_child(header, controls::button("Review", controls::Button::Secondary));
-            Rwidget_set_size(review, -1.0f, 30.0f);   // it sits in the card's first line
-            Rwidget_set_tooltip(review, latest && !active_mission_id_.empty()
-                ? "Open this worktree's diff, to land or drop it" : "Open this run's checkpoint in Review");
-            Rslot_set_valign(review, R_VALIGN_CENTER);
+            const auto review = run_action(header, "nav-review", "Review", latest && !active_mission_id_.empty()
+                ? "Open this worktree's diff, to land or drop it" : "Open this run's checkpoint in Review", 30.0f);
             Rwidget_set_user_handle(review, reinterpret_cast<void*>(static_cast<std::uintptr_t>(index)));
             Rbutton_set_clicked_callback(review, [](Rid button, void* user) {
                 auto& app = *static_cast<App*>(user);

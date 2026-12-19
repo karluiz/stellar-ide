@@ -59,6 +59,39 @@ Rid text_label(Rid parent, const std::string& text, float size, const char* kind
 
 } // namespace
 
+// A run's action, as the answer's own are: its sign in the accent and its word, flat, the soft
+// fill only under the pointer. `icon` is a file in ui/icons, or "#terminal" (drawn here).
+Rid App::run_action(Rid parent, const char* icon, const char* words, const char* tooltip, float height) {
+    const auto button = Rwidget_add_child(parent, Rwidget_create(R_WIDGET_BUTTON));
+    Rbutton_set_text(button, "");
+    Rwidget_set_class(button, "header-action");
+    Rwidget_set_size(button, -1.0f, height);
+    Rwidget_set_metric(button, R_METRIC_PADDING_X, 9.0f);
+    Rwidget_set_tooltip(button, tooltip);
+    Rwidget_set_accessible_name(button, words);
+    Rslot_set_valign(button, R_VALIGN_CENTER);
+    const auto row = Rwidget_add_child(button, Rwidget_create(R_WIDGET_HBOX));
+    Rwidget_set_hit_testable(row, R_FALSE);
+    Rpanel_set_spacing(row, 7.0f);
+    Rslot_set_valign(row, R_VALIGN_CENTER);
+    Rid texture = R_INVALID_ID;
+    if (std::string(icon) == "#terminal") {
+        if (const auto found = icon_textures_.find(icon); found != icon_textures_.end()) texture = found->second;
+        else {
+            static const char svg[] = R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M7.2 9.6l2.8 2.4-2.8 2.4"/><path d="M12.4 14.6h4.4"/></svg>)";
+            texture = icon_textures_[icon] = Rtexture_create_from_svg(svg, sizeof(svg) - 1, 2.0f);
+        }
+    } else texture = icon_texture(icon);
+    const auto sign = Rwidget_add_child(row, Rwidget_create(R_WIDGET_IMAGE));
+    Rwidget_set_size(sign, 15.0f, 15.0f);
+    Rimage_set_texture(sign, texture);
+    Rimage_set_tint_role(sign, R_COLOR_ACCENT, 1.0f);
+    Rwidget_set_hit_testable(sign, R_FALSE);
+    Rslot_set_valign(sign, R_VALIGN_CENTER);
+    text_label(row, words, 13, nullptr);
+    return button;
+}
+
 void App::setup_review() {
     const auto diff = id("review.diff");
     Rdiff_view_set_line_clicked_callback(diff, [](Rid, RDiffSide side, int line, int in_gutter, void* user) {
@@ -1117,10 +1150,16 @@ void App::add_proof(Rid turn, const ThreadRunClose& close, size_t index, bool la
 
     const auto handle = reinterpret_cast<void*>(static_cast<std::uintptr_t>(index));
     const auto act = [&](const char* words, const char* tooltip, controls::Button kind, void (*clicked)(Rid, void*)) {
-        const auto button = Rwidget_add_child(row, controls::button(words, kind));
-        Rwidget_set_size(button, -1.0f, 28.0f);   // every action of the strip is as tall as the next
-        Rwidget_set_tooltip(button, tooltip);
-        Rslot_set_valign(button, R_VALIGN_CENTER);
+        // (every action of the strip is as tall as the next and wears its sign; the one that must be done, Fix it, stays filled)
+        const std::string said = words;
+        const char* sign = said == "Build and test it" ? "tool" : said == "See output" ? "#terminal" : "check";
+        Rid button = R_INVALID_ID;
+        if (kind == controls::Button::Primary) {
+            button = Rwidget_add_child(row, controls::button(words, kind));
+            Rwidget_set_size(button, -1.0f, 28.0f);
+            Rwidget_set_tooltip(button, tooltip);
+            Rslot_set_valign(button, R_VALIGN_CENTER);
+        } else button = run_action(row, sign, words, tooltip, 28.0f);
         Rwidget_set_user_handle(button, handle);
         Rbutton_set_clicked_callback(button, clicked, this);
         return button;
