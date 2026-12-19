@@ -6225,6 +6225,23 @@ void App::retry_run() {
 
 void App::set_current_action(const std::string& action) {
     current_action_ = action;
+    // (the studio places show the run's last steps)
+    // (and the last file it wrote, for the Done of a studio place)
+    for (const char* kind : {".sprite", ".wav", ".ogg", ".mp3", ".png", ".json"}) {
+        const auto at = action.find(kind);
+        if (at == std::string::npos || action.rfind("Write", 0) != 0 && action.rfind("Edit", 0) != 0) continue;
+        auto from = action.find_last_of(" /", at);
+        from = from == std::string::npos ? 0 : from + 1;
+        place_written_ = action.substr(from, at + std::strlen(kind) - from);
+        break;
+    }
+    // (the agent starting up is not a step of the work)
+    const bool setup = action.rfind("Starting", 0) == 0 || action.rfind("Connected", 0) == 0 || action.rfind("Waiting", 0) == 0 ||
+                       action.rfind("Writing the response", 0) == 0 || action.rfind("Run complete", 0) == 0 || action.rfind("Reviewing knowledge", 0) == 0;
+    if (!action.empty() && !setup && (recent_actions_.empty() || recent_actions_.back() != action)) {
+        recent_actions_.push_back(action);
+        if (recent_actions_.size() > 6) recent_actions_.erase(recent_actions_.begin());
+    }
     displayed_elapsed_seconds_ = -1;
     update_run_timer();
     refresh_activity_panel();
@@ -6968,6 +6985,9 @@ void App::start_run(bool queue) {
     activity_count_ = 0;
     activity_failed_ = 0;
     saw_delta_ = false;
+    recent_actions_.clear();
+    place_run_.clear();          // (a studio place says it is its run, after this)
+    place_written_.clear();
     reset_graph();
     Rnode_graph_set_node_active(id("graph"), lead_node_, R_TRUE);
     set_node_role(id("graph"), lead_node_, Rwindow_get_content(window_), R_COLOR_ACCENT);

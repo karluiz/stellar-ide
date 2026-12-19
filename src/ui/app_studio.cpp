@@ -448,6 +448,38 @@ void clear(Rid box) { while (Rwidget_get_child_count(box) > 0) Rwidget_destroy(R
 
 // The look: the lock (its palette as swatches, its grid, light and outline), then every picture
 // under assets/ with what it fails, the ones that fail first.
+// Beside a studio place's work while the crew does it, and a while after it lands: who is at work,
+// and its last steps as plain lines, the one under way in the accent.
+void App::fill_crew_work(Rid box, const char* place) {
+    if (!Rwidget_is_valid(box)) return;
+    const bool working = lead_process_ && lead_process_->running() && !place_run_.empty();
+    const bool landed = !working && place_run_ == place && place_landed_recently();
+    clear(box);
+    show(box, (working || landed) && !recent_actions_.empty());
+    if (!(working || landed) || recent_actions_.empty()) return;
+    const std::string who = std::string(place) == "score" ? "The sound designer" : std::string(place) == "sprite" ? "The asset smith" : "The crew";
+    const auto head = studio_box(box, false, 8.0f);
+    Rslot_set_halign(head, R_HALIGN_FILL);
+    studio_label(head, working ? who + " at work" : "What the crew did", nullptr, 14.0f);
+    const auto root = workspace_.root().string() + "/";
+    for (size_t i = 0; i < recent_actions_.size(); ++i) {
+        const bool now = working && i + 1 == recent_actions_.size();
+        auto said = recent_actions_[i];
+        for (auto at = said.find(root); root.size() > 1 && at != std::string::npos; at = said.find(root)) said.erase(at, root.size());
+        const auto row = studio_box(box, false, 8.0f);
+        Rslot_set_halign(row, R_HALIGN_FILL);
+        const auto sign = Rwidget_add_child(row, Rwidget_create(R_WIDGET_IMAGE));
+        Rwidget_set_size(sign, 13.0f, 13.0f);
+        Rimage_set_texture(sign, icon_texture(now ? "pencil" : "check"));
+        Rimage_set_tint_role(sign, now ? R_COLOR_ACCENT : R_COLOR_SUCCESS, 1.0f);
+        Rslot_set_valign(sign, R_VALIGN_TOP);
+        Rslot_set_padding(sign, 0, 2, 0, 0);
+        const auto line = studio_label(row, said, now ? nullptr : "muted", 12.0f, true);
+        Rslot_set_fill(line, 1.0f);
+        if (now) Rwidget_set_color_role(line, R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
+    }
+}
+
 // The guide on top of each tab, for someone who has never made a game: what it is, how to read
 // it, and what can be done there, each line with its sign. Folded with the i in the bar.
 void App::build_studio_guide() {

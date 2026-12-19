@@ -129,7 +129,7 @@ void App::refresh_music() {
 
 void App::fill_music() {
     const auto* open = open_cue();
-    std::string key = cues_open_ + "|" + std::to_string(theme_index_) + "|" + cues_lock_.key + std::to_string(cues_lock_.tempo) + std::to_string(cues_lock_.level) + std::to_string(cues_lock_.instruments.size());
+    std::string key = cues_open_ + "|" + std::to_string(theme_index_) + "|" + cues_lock_.key + std::to_string(cues_lock_.tempo) + std::to_string(cues_lock_.level) + std::to_string(cues_lock_.instruments.size()) + "|" + (lead_process_ && lead_process_->running() ? "r" : "") + place_written_ + "|" + std::to_string(recent_actions_.size()) + (place_landed_recently() ? "l" : "");
     for (const auto& row : cues_) key += "|" + row.cue.place + std::to_string(cue_checks_failing(row.checks));
     if (open) for (const auto& check : open->checks) key += "|" + check.words;
     for (const auto& file : cues_asked_.missing) key += "|" + file;
@@ -143,6 +143,7 @@ void App::fill_music() {
     Rwidget_set_enabled(id("music.delete"), open ? R_TRUE : R_FALSE);
 
     // The cues, under the word for their kind.
+    fill_crew_work(id("music.crew"), "score");   // (what the crew is doing here, beside the cue)
     const auto list = id("music.list");
     clear(list);
     int kind = -1;
@@ -164,6 +165,10 @@ void App::fill_music() {
         const auto name = text(line, row.cue.title, nullptr, 13);
         Rslot_set_fill(name, 1.0f);
         Rlabel_set_ellipsis(name, R_TRUE);
+        if (lead_process_ && lead_process_->running() && !place_run_.empty() && row.cue.place.ends_with(place_written_) && !place_written_.empty()) {
+            const auto composing = text(line, "composing", nullptr, 11);
+            Rwidget_set_color_role(composing, R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
+        }
         const auto count = text(line, failing ? std::to_string(failing) : row.cue.measured ? cue_length_words(row.cue.seconds) : std::string(), failing ? nullptr : "muted", failing ? 12 : 11);
         if (failing) Rwidget_set_color_role(count, R_COLOR_TEXT, R_COLOR_WARNING, 1.0f);
         Rbutton_set_clicked_callback(button, [](Rid sender, void* user) {
@@ -349,6 +354,7 @@ void App::score_send() {
     Rtext_editor_set_text(id("composer"), said.c_str());
     composer_changed();
     start_run();   // (reads score_context() while the studio is still the place on screen)
+    place_run_ = "score";
     show_music();
     set_status("Sent to the sound designer · new cues show here as they are written, the conversation in Chat");
 }

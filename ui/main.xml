@@ -2271,6 +2271,7 @@
                                     <!-- The Chat's composer, in the studio's place (DESIGN.md, Composers): the same words, chips, Recall and round send. -->
                                     <Border Name="stage.shell" Class="composer" Padding="12" BorderWidth="1">
                                         <VBox Spacing="4">
+                                            <FlightStrip Place="stage"/>
                                             <TextEditor Name="stage.prompt" Class="composer-input" Height="44" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="Direct the studio: say what to change · / commands and skills · @ files" AccessibleName="Direct the studio"/>
                                             <HBox Name="stage.controls" Spacing="2">
                                                 <Button Name="stage.agent" Text="" Height="32" Style="Flat" Class="header-action" OnClicked="lead.agent.open" Tooltip="Who leads the studio's run" AccessibleName="Agent for the studio" Slot.VAlign="Center"/>
@@ -2376,6 +2377,7 @@
                                 <VBox Slot.Padding="18,12,18,16">
                                     <Border Name="sprite.shell" Class="composer" Padding="12" BorderWidth="1" MaxWidth="860" Slot.HAlign="Fill">
                                         <VBox Spacing="4">
+                                            <FlightStrip Place="sprite"/>
                                             <TextEditor Name="sprite.prompt" Class="composer-input" Height="44" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="Describe a sprite or a change · / skills · @ files" AccessibleName="Sprite prompt"/>
                                             <HBox Name="sprite.controls" Spacing="2">
                                                 <Button Name="sprite.agent" Text="" Height="32" Style="Flat" Class="header-action" OnClicked="lead.agent.open" Tooltip="Who leads the run (the asset smith draws)" AccessibleName="Agent for sprites" Slot.VAlign="Center"/>
@@ -2395,6 +2397,8 @@
                             <Border Name="sprites.side" Width="300" Padding="18,16,18,16" BorderWidth="0">
                                 <ScrollBox>
                                     <VBox Spacing="22" Slot.HAlign="Fill">
+                                        <!-- While the crew works on this place, and a while after: what it did, step by step (App::fill_crew_work). -->
+                                        <VBox Name="sprites.crew" Spacing="8" Visibility="Collapsed" Slot.HAlign="Fill"/>
                                         <VBox Spacing="6">
                                             <HBox Spacing="8"><Label Text="States" TextSize="14" Slot.Fill="1"/><Label Name="sprites.states.count" Class="muted" TextSize="12"/></HBox>
                                             <VBox Name="sprites.states" Spacing="2" Slot.HAlign="Fill"/>
@@ -2456,6 +2460,7 @@
                                 <VBox Slot.Padding="18,12,18,16">
                                     <Border Name="score.shell" Class="composer" Padding="12" BorderWidth="1" MaxWidth="860" Slot.HAlign="Fill">
                                         <VBox Spacing="4">
+                                            <FlightStrip Place="score"/>
                                             <TextEditor Name="score.prompt" Class="composer-input" Height="44" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="Describe a cue or a change · / skills · @ files" AccessibleName="Score prompt"/>
                                             <HBox Name="score.controls" Spacing="2">
                                                 <Button Name="score.agent" Text="" Height="32" Style="Flat" Class="header-action" OnClicked="lead.agent.open" Tooltip="Who leads the run (the sound designer does the work)" AccessibleName="Agent for music" Slot.VAlign="Center"/>
@@ -2475,6 +2480,8 @@
                             <Border Name="music.side" Width="300" Padding="18,16,18,16" BorderWidth="0">
                                 <ScrollBox>
                                     <VBox Spacing="22" Slot.HAlign="Fill">
+                                        <!-- While the crew works on this place, and a while after: what it did, step by step (App::fill_crew_work). -->
+                                        <VBox Name="music.crew" Spacing="8" Visibility="Collapsed" Slot.HAlign="Fill"/>
                                         <VBox Spacing="6">
                                             <Label Text="Audio lock" TextSize="14"/>
                                             <VBox Name="music.lock.lines" Spacing="3" Slot.HAlign="Fill"/>

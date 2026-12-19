@@ -373,6 +373,7 @@ void App::direct_studio() {
     Rtext_editor_set_text(id("composer"), said.c_str());
     composer_changed();
     start_run();
+    place_run_ = "stage";
     show_stage();
     set_status("Sent to the studio · the crew's work shows here, the conversation in Chat");
 }

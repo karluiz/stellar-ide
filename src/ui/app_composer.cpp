@@ -432,6 +432,10 @@ void App::set_composer_strip(const std::string& prefix, bool shown, int tone, co
     }
 }
 
+bool App::place_landed_recently() const {
+    return place_landed_at_ != std::chrono::steady_clock::time_point{} && std::chrono::steady_clock::now() - place_landed_at_ < std::chrono::seconds(45);
+}
+
 // Every frame: chips say their lists' choices, editors grow with their lines, the round buttons and
 // strips follow what runs. Each write happens only on a change.
 void App::refresh_composers() {
@@ -567,6 +571,26 @@ void App::refresh_composers() {
     const bool queued = !queued_prompt_.empty();
     const auto clock = clock_of(static_cast<std::int64_t>(run_elapsed_seconds_));
     const auto next = "Next: “" + one_line_of(queued_prompt_, 90) + "”";
+    // A run a studio place asked for shows there: working, then Done for a while (FlightStrip).
+    {
+        if (place_was_running_ && !lead_running) place_landed_at_ = std::chrono::steady_clock::now(), place_steps_ = activity_count_;
+        place_was_running_ = lead_running;
+        const auto root = workspace_.root().string() + "/";
+        auto action = current_action_;
+        for (auto at = action.find(root); root.size() > 1 && at != std::string::npos; at = action.find(root)) action.erase(at, root.size());
+        static const std::pair<const char*, const char*> places[] = {{"stage", "The crew"}, {"sprite", "The asset smith"}, {"score", "The sound designer"}};
+        for (const auto& [place, who] : places) {
+            const bool working = lead_running && !place_run_.empty();
+            const bool landed = !lead_running && place_run_ == place && place_landed_recently();
+            const bool failed = landed && last_run_failed_;
+            std::string state = working ? (chatter_phrase_.empty() ? std::string(who) + " is at work" : chatter_phrase_) : failed ? "The run stopped" : "Done";
+            std::string said = working ? action : place_written_.empty() ? std::to_string(place_steps_) + (place_steps_ == 1 ? " step" : " steps") + " · the whole run is in Chat"
+                                                                        : "wrote " + place_written_;
+            const auto steps = std::to_string(activity_count_) + (activity_count_ == 1 ? " step · " : " steps · ");
+            set_composer_strip(place, working || landed, failed ? 3 : landed ? 2 : 0, state, said,
+                               working ? (activity_count_ > 0 ? steps + clock : clock) : std::string(), false, working);
+        }
+    }
     {
         const bool mine = !run_tesseract_;
         const bool queue_here = queued && !queued_tesseract_;

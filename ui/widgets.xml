@@ -16,4 +16,24 @@
 			<Image Name="{Place}.send.stop" Source="icons/stop.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center" Visibility="Collapsed"/>
 		</Overlay>
 	</Widget>
+	<!--
+	  The flight strip of a studio place's composer (the Stage, Sprites, Music): while the crew works, its
+	  state, what it does now, the steps and the clock, and Follow in Chat; when it lands, Done and what
+	  came of it. App::set_composer_strip writes it, as it writes Chat's.
+	-->
+	<Widget Name="FlightStrip" Place="sprite">
+		<VBox Spacing="0">
+			<HBox Name="{Place}.strip" Spacing="8" Visibility="Collapsed" Appear="Fade" Slot.Padding="2,0,0,0">
+				<Border Name="{Place}.strip.dot" Width="8" Height="8" Padding="0" BorderWidth="0" CornerRadius="4" AccessibleHidden="true" Slot.VAlign="Center"/>
+				<HBox Spacing="8" Slot.Fill="1" Slot.VAlign="Center">
+					<Label Name="{Place}.strip.state" TextSize="13" Slot.VAlign="Center"/>
+					<Label Name="{Place}.strip.action" Class="muted" TextSize="13" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
+				</HBox>
+				<Button Name="{Place}.strip.follow" Height="26" Style="Flat" Class="header-action" OnClicked="nav.chat" Tooltip="The whole run, step by step, in Chat" AccessibleName="Follow in Chat" Slot.VAlign="Center"><HBox Spacing="6" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/nav-chat.png" Width="13" Height="13" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Follow in Chat" TextSize="12" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
+				<Label Name="{Place}.strip.time" Class="data" Font="monospace" TextSize="12" Slot.VAlign="Center"/>
+				<Button Name="{Place}.strip.cancel" Text="Cancel" Style="Flat" Height="26" OnClicked="queue.cancel" Visibility="Collapsed" Tooltip="Remove the queued follow-up" Slot.VAlign="Center"/>
+			</HBox>
+			<Separator Name="{Place}.strip.line" Visibility="Collapsed" AccessibleHidden="true" Slot.Padding="0,4,0,4"/>
+		</VBox>
+	</Widget>
 </Widgets>

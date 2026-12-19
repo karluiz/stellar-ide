@@ -166,6 +166,18 @@ public:
     Rid run_action(Rid parent, const char* icon, const char* words, const char* tooltip, float height);
     void delete_sprite();
     void undo_sprite();
+    // A run asked for from a studio place (the Stage, Sprites, Music) shows there while it works:
+    // the flight strip in its composer, the file it writes marked in the list, and the steps beside
+    // it; once it lands, Done stays a while (app_composer.cpp, fill_crew_work).
+    std::string place_run_;                                 // "stage", "sprite", "score", or "" (Chat's)
+    std::vector<std::string> recent_actions_;               // the run's last steps, oldest first
+    std::chrono::steady_clock::time_point place_landed_at_{};
+    bool place_was_running_ = false;
+    int place_steps_ = 0;
+    std::string place_written_;                             // the last file the run wrote in this workspace
+    bool place_landed_recently() const;
+    void fill_crew_work(Rid box, const char* who);
+    std::string sprites_followed_;   // the file the workshop last opened because the crew wrote it
     void delete_cue();
     void set_studio_action(const char* icon, const char* words);
     bool run_working() const;

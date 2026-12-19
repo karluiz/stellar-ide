@@ -184,6 +184,12 @@ void App::load_sprites() {
         // The sheet the game loads follows the text. (A file that does not read is left as it was.)
         if (row.sprite.problems.empty() && row.sprite.frame_count() > 0 && sprite_sheet_stale(row.sprite)) export_sprite(row.sprite, sprites_tuning_);
     }
+    // The sprite the crew is writing opens, once: it fills in as it is written.
+    if (lead_process_ && lead_process_->running() && place_written_.size() > 7 && place_written_.ends_with(".sprite") && place_written_ != sprites_followed_) {
+        const auto name = place_written_.substr(0, place_written_.size() - 7);
+        if (std::any_of(sprites_.begin(), sprites_.end(), [&](const auto& row) { return row.sprite.name == name; }))
+            sprites_followed_ = place_written_, sprites_open_ = name, sprites_state_ = sprites_frame_ = 0, sprites_undo_.clear();
+    }
     if (!open_sprite()) {
         sprites_open_ = sprites_.empty() ? std::string() : sprites_.front().sprite.name;
         sprites_state_ = sprites_frame_ = 0;
@@ -257,7 +263,8 @@ void App::refresh_sprites() {
 // The lists beside the canvas, rebuilt only when what they say changes.
 void App::fill_sprites() {
     const auto* open = open_sprite();
-    std::string key = sprites_open_ + "|" + std::to_string(sprites_state_) + "|" + std::to_string(sprites_tool_) + "|" + (sprites_playing_ ? "p" : "") + "|" + std::to_string(theme_index_) + "|" + std::to_string(sprites_undo_.size());
+    std::string key = sprites_open_ + "|" + std::to_string(sprites_state_) + "|" + std::to_string(sprites_tool_) + "|" + (sprites_playing_ ? "p" : "") + "|" + std::to_string(theme_index_) + "|" + std::to_string(sprites_undo_.size()) +
+        "|" + (lead_process_ && lead_process_->running() ? "r" : "") + place_written_ + "|" + std::to_string(recent_actions_.size()) + (place_landed_recently() ? "l" : "");
     for (const auto& row : sprites_) key += "|" + row.sprite.name + std::to_string(sprite_checks_failing(row.checks));
     if (open) for (const auto& check : open->checks) key += "|" + check.words;
     if (open) for (const auto& state : open->sprite.states) key += "|" + state.name + timing_words(state, sprites_tuning_);
@@ -271,6 +278,7 @@ void App::fill_sprites() {
     for (const char* name : {"sprites.tools", "sprites.play", "sprites.text"}) Rwidget_set_enabled(id(name), open ? R_TRUE : R_FALSE);
     show(id("sprites.tools"), open != nullptr);
     Rwidget_set_enabled(id("sprites.undo"), open && !sprites_undo_.empty() ? R_TRUE : R_FALSE);
+    Rwidget_set_enabled(id("sprites.delete"), open ? R_TRUE : R_FALSE);
     controls::set_segment(id("sprites.tool.draw"), sprites_tool_ == 0);
     controls::set_segment(id("sprites.tool.erase"), sprites_tool_ == 1);
     controls::set_segment(id("sprites.tool.pick"), sprites_tool_ == 2);
@@ -278,7 +286,10 @@ void App::fill_sprites() {
     Rimage_set_texture(id("sprites.play.icon"), icon_texture(sprites_playing_ ? "pause" : "play"));
     Rwidget_set_accessible_name(id("sprites.play"), sprites_playing_ ? "Pause" : "Play");
 
-    // The sprites of the game.
+    // What the crew is doing here, beside the sprite.
+    fill_crew_work(id("sprites.crew"), "sprite");
+    // The sprites of the game; the one the crew is writing says so.
+    const bool crew_working = lead_process_ && lead_process_->running() && !place_run_.empty();
     const auto list = id("sprites.list");
     clear(list);
     for (size_t i = 0; i < sprites_.size(); ++i) {
@@ -297,6 +308,10 @@ void App::fill_sprites() {
         if (std::count_if(sprites_.begin(), sprites_.end(), [&](const auto& other) { return other.sprite.title == row.sprite.title; }) > 1) {
             const auto file = text(line, row.sprite.name, "muted", 11);
             Rwidget_set_font(file, Rfont_get_monospace());
+        }
+        if (crew_working && place_written_ == row.sprite.name + ".sprite") {
+            const auto drawing = text(line, "drawing", nullptr, 11);
+            Rwidget_set_color_role(drawing, R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
         }
         const auto count = text(line, failing ? std::to_string(failing) : std::string(), nullptr, 12);
         if (failing) Rwidget_set_color_role(count, R_COLOR_TEXT, R_COLOR_WARNING, 1.0f);
@@ -611,6 +626,7 @@ void App::sprite_send() {
     Rtext_editor_set_text(id("composer"), said.c_str());
     composer_changed();
     start_run();   // (reads sprite_context() while the workshop is still the place on screen)
+    place_run_ = "sprite";
     show_sprites();
     set_status("Sent to the asset smith · new sprites show here as they are written, the conversation in Chat");
 }
