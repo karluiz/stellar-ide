@@ -177,7 +177,7 @@ void App::refresh_remote() {
     Rwidget_set_visibility(id("remote.forget"), paired ? R_VISIBLE : R_COLLAPSED);
     Rbutton_set_text(id("remote.connect"), connected ? "Disconnect" : "Connect");
     Rwidget_set_enabled(id("remote.new"), connected);
-    Rwidget_set_enabled(id("remote.send"), connected && !remote_running_);
+    // (remote.send is painted by pump_remote, as every composer's round button)
     Rwidget_set_visibility(id("remote.stop"), connected && remote_running_ ? R_VISIBLE : R_COLLAPSED);
     Rlabel_set_text(id("remote.summary"), connected
         ? ("Connected to " + remote_server_name_ + " · chats keep running while this computer sleeps").c_str()
@@ -459,14 +459,10 @@ void App::pump_remote() {
     refresh_remote_chip();
     // Send is the accent only with something to send, as on every composer; empty, it is neutral.
     {
-        const auto send = id("remote.send");
         const char* draft = Rtext_editor_get_text(id("remote.prompt"));
-        const bool ready = Rwidget_is_enabled(send) && draft && draft[0] != '\0';
-        if (ready != remote_send_ready_) {
-            remote_send_ready_ = ready;
-            Rbutton_set_style(send, ready ? R_BUTTON_PRIMARY : R_BUTTON_DEFAULT);
-            Rwidget_set_color_role(id("remote.send.icon"), R_COLOR_TEXT, ready ? R_COLOR_ACCENT_TEXT : R_COLOR_TEXT_DISABLED, 1.0f);
-        }
+        const bool ready = remote_client_.connected() && !remote_running_ && draft && draft[0] != '\0';
+        remote_send_ready_ = ready;
+        paint_send("remote", ready ? 1 : 0, "Run this on the server (Enter)", "Stop");
     }
     // This window's runtime: hosted runs' events go to the share's devices; a chat a device started
     // here shows up in the chat list.

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Stellar's own tags. Each <Widget Name="..."> is a tag main.xml uses; its other attributes are its
+  parameters, with their defaults, and {...} inside it is computed from them.
+-->
+<Widgets>
+	<!--
+	  The round button at the end of every composer (DESIGN.md, Composers): {Place}.send, with its sign
+	  and the Stop it turns into while a run works. App::paint_send is its one writer: dimmed with
+	  nothing to send, the accent to send or queue, the danger square to stop.
+	-->
+	<Widget Name="SendButton" Place="run" Action="composer.submit" Tip="Send (Enter)" Label="Send" Icon="send">
+		<Overlay Width="32" Height="32" Slot.VAlign="Center">
+			<Button Name="{Place}.send" Text="" Width="32" Height="32" Class="send-button" OnClicked="{Action}" Tooltip="{Tip}" AccessibleName="{Label}"/>
+			<Image Name="{Place}.send.icon" Source="icons/{Icon}.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+			<Image Name="{Place}.send.stop" Source="icons/stop.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center" Visibility="Collapsed"/>
+		</Overlay>
+	</Widget>
+</Widgets>

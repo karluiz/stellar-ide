@@ -6132,47 +6132,13 @@ void App::refresh_send_button(bool tesseract) {
     auto& shown = send_button_key_[tesseract ? 1 : 0];
     if (key == shown) return;
     shown = key;
+    // The round button is the one every composer has (ui/widgets.xml, SendButton), painted by the one
+    // writer they share; Send's action follows it, for its shortcut.
     const char* name = tesseract ? "tesseract.send" : "run.send";
-    const auto button = id(name);
-    {
-        // The toolkit's ring is the Focus colour, which the themes make the accent: on the accent
-        // fill it cannot be seen. This button's ring takes the text colour of the surface it is on.
-        float text[4];
-        Rwidget_get_color(id(tesseract ? "tesseract.composer.shell" : "composer.shell"), R_COLOR_TEXT, &text[0], &text[1], &text[2], &text[3]);
-        Rwidget_set_color(button, R_COLOR_FOCUS, text[0], text[1], text[2], 1.0f);
-    }
-    const auto send_icon = id(tesseract ? "tesseract.send.icon" : "run.send.icon");
-    const auto stop_icon = id(tesseract ? "tesseract.send.stop" : "run.send.stop");
-    Rwidget_set_visibility(send_icon, state == 3 ? R_COLLAPSED : R_VISIBLE);
-    Rwidget_set_visibility(stop_icon, state == 3 ? R_VISIBLE : R_COLLAPSED);
-    // The icons are images beside the button, not its text, so they take the colour the button's
-    // own text would have: on the accent, Danger for Stop, disabled while there is nothing to send.
-    float tint[4];
-    if (state == 3) {
-        Rbutton_set_style(button, R_BUTTON_DEFAULT);
-        Rwidget_set_enabled(button, R_TRUE);
-        Rwidget_get_color(button, R_COLOR_DANGER, &tint[0], &tint[1], &tint[2], &tint[3]);
-        Rwidget_set_color(stop_icon, R_COLOR_TEXT, tint[0], tint[1], tint[2], tint[3]);
-        Rwidget_set_tooltip(button, "Stop the run");
-        Rwidget_set_accessible_name(button, "Stop the run");
-    } else {
-        set_action_enabled(name, state != 0);
-        Rwidget_get_color(button, state != 0 ? R_COLOR_ACCENT_TEXT : R_COLOR_TEXT_DISABLED, &tint[0], &tint[1], &tint[2], &tint[3]);
-        Rwidget_set_color(send_icon, R_COLOR_TEXT, tint[0], tint[1], tint[2], tint[3]);
-        // With nothing to send the circle is still a control you can find: its edge takes the
-        // secondary text colour (3:1 or more) instead of fading into the composer.
-        float edge[4];
-        Rwidget_get_color(button, state != 0 ? R_COLOR_ACCENT : R_COLOR_TEXT_DISABLED, &edge[0], &edge[1], &edge[2], &edge[3]);
-        Rwidget_set_color(button, R_COLOR_CONTROL_BORDER, edge[0], edge[1], edge[2], edge[3]);
-        Rwidget_set_metric(button, R_METRIC_BORDER_WIDTH, 1.0f);
-        if (tesseract) {
-            Rwidget_set_tooltip(button, busy ? "Queue a UI refinement (Enter)" : "Create with agent (Enter)");
-            Rwidget_set_accessible_name(button, busy ? "Queue a UI refinement" : "Create with agent");
-        } else {
-            Rwidget_set_tooltip(button, busy ? "Queue a follow-up (Enter)" : "Send to lead (Enter)");
-            Rwidget_set_accessible_name(button, busy ? "Queue a follow-up" : "Send to lead");
-        }
-    }
+    paint_send(tesseract ? "tesseract" : "run", state,
+               tesseract ? (busy ? "Queue a UI refinement (Enter)" : "Create with agent (Enter)") : (busy ? "Queue a follow-up (Enter)" : "Send to lead (Enter)"),
+               "Stop the run");
+    if (state != 3) set_action_enabled(name, state != 0);
     // One follow-up waits at a time; it starts after the run (and its knowledge review) succeeds.
     // The Tesseract composer is 380 px wide, so its sentences are shorter.
     const char* placeholder = nullptr;

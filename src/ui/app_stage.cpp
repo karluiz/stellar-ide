@@ -395,7 +395,7 @@ bool App::stage_action(const std::string& name) {
         if (stage_build_checkpoint_.empty()) return true;
         run_close_checkpoint_id_ = stage_build_checkpoint_;
         Raction_fire("checkpoint.review", id("stage.review"));
-    } else if (name == "stage.send") direct_studio();
+    } else if (name == "stage.send") submit_place(9);
     else return false;
     return true;
 }

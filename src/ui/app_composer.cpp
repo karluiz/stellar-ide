@@ -197,7 +197,10 @@ void App::setup_composers() {
             if (event->type == R_EVENT_KEY_DOWN && (event->key == R_KEY_ENTER || event->key == R_KEY_KP_ENTER) &&
                 !(event->modifiers & R_MOD_SHIFT)) {
                 if (Rwindow_has_popup(app.window_)) return R_FALSE;  // Enter accepts an open completion
-                app.submit_place(app.composer_of(editor));
+                // (Enter never stops a run: with nothing written in a studio place it does nothing)
+                const int place = app.composer_of(editor);
+                if (place >= 7 && place <= 9 && !written(Rtext_editor_get_text(editor))) return R_TRUE;
+                app.submit_place(place);
                 return R_TRUE;
             }
             return R_FALSE;
@@ -230,9 +233,17 @@ void App::submit_place(int composer) {
             else start_endurance_run();
             break;
         case 6: remote_send(); break;
-        case 7: sprite_send(); break;
-        case 8: score_send(); break;
-        case 9: direct_studio(); break;
+        case 7:
+        case 8:
+        case 9: {
+            // (the round button showing Stop stops the run; with words it sends them, or queues them)
+            const char* typed = Rtext_editor_get_text(id(kComposers[static_cast<size_t>(composer)].editor));
+            if (!written(typed) && lead_process_ && lead_process_->running()) { stop_run(); break; }
+            if (composer == 7) sprite_send();
+            else if (composer == 8) score_send();
+            else direct_studio();
+            break;
+        }
         case 4:
             if (written(Rtext_editor_get_text(id("mission.title")))) create_mission();
             else set_status("Describe the task first");
@@ -365,6 +376,7 @@ void App::paint_send(const std::string& prefix, int state, const char* send_tip,
         Rwidget_set_enabled(button, R_TRUE);
         Rwidget_get_color(button, R_COLOR_DANGER, &tint[0], &tint[1], &tint[2], &tint[3]);
         Rwidget_set_color(stop_icon, R_COLOR_TEXT, tint[0], tint[1], tint[2], tint[3]);
+        Rwidget_set_metric(button, R_METRIC_BORDER_WIDTH, 0.0f);
         Rwidget_set_tooltip(button, stop_tip);
         Rwidget_set_accessible_name(button, stop_tip);
     } else {
@@ -372,8 +384,16 @@ void App::paint_send(const std::string& prefix, int state, const char* send_tip,
         Rwidget_set_enabled(button, state != 0 ? R_TRUE : R_FALSE);
         Rwidget_get_color(button, state != 0 ? R_COLOR_ACCENT_TEXT : R_COLOR_TEXT_DISABLED, &tint[0], &tint[1], &tint[2], &tint[3]);
         Rwidget_set_color(send_icon, R_COLOR_TEXT, tint[0], tint[1], tint[2], tint[3]);
+        // With nothing to send the circle is still a control you can find: its edge takes the
+        // secondary text colour (3:1 or more) instead of fading into the composer.
+        float edge[4];
+        Rwidget_get_color(button, state != 0 ? R_COLOR_ACCENT : R_COLOR_TEXT_DISABLED, &edge[0], &edge[1], &edge[2], &edge[3]);
+        Rwidget_set_color(button, R_COLOR_CONTROL_BORDER, edge[0], edge[1], edge[2], edge[3]);
+        Rwidget_set_metric(button, R_METRIC_BORDER_WIDTH, 1.0f);
         Rwidget_set_tooltip(button, send_tip);
-        Rwidget_set_accessible_name(button, send_tip);
+        std::string said = send_tip;   // (its name is the tip without the key)
+        if (const auto key = said.find(" ("); key != std::string::npos) said.erase(key);
+        Rwidget_set_accessible_name(button, said.c_str());
     }
 }
 

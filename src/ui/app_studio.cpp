@@ -80,6 +80,13 @@ void App::pump_studio() {
         return;
     }
     controls::set_segment(id("browse.feel"), feel_open_);
+    // The Stage's round button, as every composer's: the accent to send or queue, Stop with a run and nothing written.
+    {
+        const bool busy = lead_process_ && lead_process_->running();
+        const char* typed = Rtext_editor_get_text(id("stage.prompt"));
+        const bool written = typed && std::string_view(typed).find_first_not_of(" \t\r\n") != std::string_view::npos;
+        paint_send("stage", written ? (busy ? 2 : 1) : (busy ? 3 : 0), busy ? "Queue for the studio (Enter)" : "Send to the studio (Enter)", "Stop the run");
+    }
     if (ghosts_open() && studio_tab_ == 0 && !ghosts_paused_ && !Raccessibility_get_reduce_motion()) Rwidget_invalidate(id("ghosts.view")), Rwindow_request_redraw(window_);
     // While a run works the pane's action stops it; once it ends, it is the tab's own again.
     if (ghosts_open() && run_working() != ghosts_stopping_) {

@@ -124,7 +124,7 @@ void App::refresh_music() {
     const bool busy = lead_process_ && lead_process_->running();
     const char* typed = Rtext_editor_get_text(id("score.prompt"));
     const bool written = typed && std::string_view(typed).find_first_not_of(" \t\r\n") != std::string_view::npos;
-    paint_send("score", written ? (busy ? 2 : 1) : 0, busy ? "Queue for the sound designer (Enter)" : "Send to the sound designer (Enter)", "Stop");
+    paint_send("score", written ? (busy ? 2 : 1) : (busy ? 3 : 0), busy ? "Queue for the sound designer (Enter)" : "Send to the sound designer (Enter)", "Stop the run");
 }
 
 void App::fill_music() {

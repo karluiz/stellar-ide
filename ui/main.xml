@@ -1,4 +1,6 @@
 <Window Title="Stellar" Width="1600" Height="960" MinWidth="1100" MinHeight="680" CustomHeader="true">
+    <!-- Stellar's own tags (SendButton): ui/widgets.xml. -->
+    <Include Source="widgets.xml"/>
     <Shortcut Keys="Ctrl+Enter" Action="run.send"/>
     <Shortcut Keys="Ctrl+S" Action="file.save"/>
     <Shortcut Keys="Ctrl+N" Action="thread.new"/>
@@ -432,12 +434,8 @@
                                                             <Button Name="recall.open" Text="" Width="32" Height="32" Style="Flat" OnClicked="recall.open" Tooltip="Recall saved prompts (Ctrl+R)" AccessibleName="Recall saved prompts"/>
                                                             <Image Source="icons/recall.png" Width="17" Height="17" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                                         </Overlay>
-                                                        <Overlay Width="32" Height="32">
-                                                            <!-- Send, or Stop while a run is active and the editor is empty: App::refresh_send_button. -->
-                                                            <Button Name="run.send" Text="" Width="32" Height="32" Class="send-button" OnClicked="composer.submit" Tooltip="Send (Enter)" AccessibleName="Send to the selected agent"/>
-                                                            <Image Name="run.send.icon" Source="icons/send.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
-                                                            <Image Name="run.send.stop" Source="icons/stop.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center" Visibility="Collapsed"/>
-                                                        </Overlay>
+                                                        <!-- Send, or Stop while a run is active and the editor is empty: App::refresh_send_button. -->
+                                                        <SendButton Place="run" Action="composer.submit" Tip="Send (Enter)" Label="Send to the selected agent" Icon="send"/>
                                                     </HBox>
                                                 </VBox>
                                             </Border>
@@ -809,11 +807,7 @@
                                                         <Button Name="endurance.recall" Text="" Width="32" Height="32" Style="Flat" OnClicked="recall.open" Tooltip="Recall saved prompts (Ctrl+R)" AccessibleName="Recall saved prompts"/>
                                                         <Image Source="icons/recall.png" Width="17" Height="17" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                                     </Overlay>
-                                        <Overlay Width="32" Height="32">
-                                                        <Button Name="endurance.send" Text="" Width="32" Height="32" Class="send-button" OnClicked="endurance.run" Tooltip="Launch mission (Enter)" AccessibleName="Launch mission"/>
-                                                        <Image Name="endurance.send.icon" Source="icons/launch.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
-                                                        <Image Name="endurance.send.stop" Source="icons/stop.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center" Visibility="Collapsed"/>
-                                                    </Overlay>
+                                        <SendButton Place="endurance" Action="endurance.run" Tip="Launch mission (Enter)" Label="Launch mission" Icon="launch"/>
                                     </HBox>
                                 </VBox>
                             </Border>
@@ -1521,11 +1515,7 @@
                                                         <Button Name="mission.recall" Text="" Width="32" Height="32" Style="Flat" OnClicked="recall.open" Tooltip="Recall saved prompts (Ctrl+R)" AccessibleName="Recall saved prompts"/>
                                                         <Image Source="icons/recall.png" Width="17" Height="17" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                                     </Overlay>
-                                        <Overlay Width="32" Height="32">
-                                                        <Button Name="mission.send" Text="" Width="32" Height="32" Class="send-button" OnClicked="mission.create" Tooltip="Create the worktree and run (Enter)" AccessibleName="Create and run"/>
-                                                        <Image Name="mission.send.icon" Source="icons/send.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
-                                                        <Image Name="mission.send.stop" Source="icons/stop.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center" Visibility="Collapsed"/>
-                                                    </Overlay>
+                                        <SendButton Place="mission" Action="mission.create" Tip="Create the worktree and run (Enter)" Label="Create and run" Icon="send"/>
                                     </HBox>
                                 </VBox>
                             </Border>
@@ -1751,10 +1741,7 @@
                                                 <Image Source="icons/recall.png" Width="17" Height="17" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                             </Overlay>
                                             <!-- The same round send as every composer (run.send). -->
-                                            <Overlay Width="32" Height="32" Slot.VAlign="Center">
-                                                <Button Name="remote.send" Text="" Width="32" Height="32" Class="send-button" OnClicked="remote.send" Tooltip="Run this on the server (Enter)" AccessibleName="Send to the agent on the server"/>
-                                                <Image Name="remote.send.icon" Source="icons/send.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
-                                            </Overlay>
+                                            <SendButton Place="remote" Action="remote.send" Tip="Run this on the server (Enter)" Label="Send to the agent on the server" Icon="send"/>
                                         </HBox>
                                     </VBox>
                                 </Border>
@@ -2057,11 +2044,7 @@
                                             <Button Name="tesseract.prompt.hide" Text="" Width="32" Height="32" Style="Flat" OnClicked="tesseract.prompt.hide" Tooltip="Hide the prompt panel" AccessibleName="Hide the prompt panel"/>
                                             <Image Source="icons/collapse.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                         </Overlay>
-                                        <Overlay Width="32" Height="32">
-                                            <Button Name="tesseract.send" Text="" Width="32" Height="32" Class="send-button" OnClicked="composer.submit" Tooltip="Create with agent (Enter)" AccessibleName="Create with agent"/>
-                                            <Image Name="tesseract.send.icon" Source="icons/send.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
-                                            <Image Name="tesseract.send.stop" Source="icons/stop.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center" Visibility="Collapsed"/>
-                                        </Overlay>
+                                        <SendButton Place="tesseract" Action="composer.submit" Tip="Create with agent (Enter)" Label="Create with agent" Icon="send"/>
                                     </HBox>
                                 </VBox>
                             </Border>
@@ -2113,11 +2096,7 @@
                                                         <Button Name="compare.recall" Text="" Width="32" Height="32" Style="Flat" OnClicked="recall.open" Tooltip="Recall saved prompts (Ctrl+R)" AccessibleName="Recall saved prompts"/>
                                                         <Image Source="icons/recall.png" Width="17" Height="17" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                                     </Overlay>
-                                        <Overlay Width="32" Height="32">
-                                                        <Button Name="compare.send" Text="" Width="32" Height="32" Class="send-button" OnClicked="compare.start" Tooltip="Compare (Enter)" AccessibleName="Start both agents"/>
-                                                        <Image Name="compare.send.icon" Source="icons/send-both.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
-                                                        <Image Name="compare.send.stop" Source="icons/stop.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center" Visibility="Collapsed"/>
-                                                    </Overlay>
+                                        <SendButton Place="compare" Action="compare.start" Tip="Compare (Enter)" Label="Start both agents" Icon="send-both"/>
                                     </HBox>
                                 </VBox>
                             </Border>
@@ -2301,10 +2280,7 @@
                                                     <Button Name="stage.recall" Text="" Width="32" Height="32" Style="Flat" OnClicked="recall.open" Tooltip="Recall saved prompts (Ctrl+R)" AccessibleName="Recall saved prompts"/>
                                                     <Image Source="icons/recall.png" Width="17" Height="17" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                                 </Overlay>
-                                                <Overlay Width="32" Height="32">
-                                                    <Button Name="stage.send" Text="" Width="32" Height="32" Class="send-button" OnClicked="stage.send" Tooltip="Send to the studio (Enter)" AccessibleName="Send to the studio"/>
-                                                    <Image Source="icons/send.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
-                                                </Overlay>
+                                                <SendButton Place="stage" Action="stage.send" Tip="Send to the studio (Enter)" Label="Send to the studio" Icon="send"/>
                                             </HBox>
                                         </VBox>
                                     </Border>
@@ -2393,11 +2369,7 @@
                                                     <Button Name="sprite.recall" Text="" Width="32" Height="32" Style="Flat" OnClicked="recall.open" Tooltip="Recall saved prompts (Ctrl+R)" AccessibleName="Recall saved prompts"/>
                                                     <Image Source="icons/recall.png" Width="17" Height="17" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                                 </Overlay>
-                                                <Overlay Width="32" Height="32">
-                                                    <Button Name="sprite.send" Text="" Width="32" Height="32" Class="send-button" OnClicked="sprites.send" Tooltip="Send to the asset smith (Enter)" AccessibleName="Send to the asset smith"/>
-                                                    <Image Name="sprite.send.icon" Source="icons/send.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
-                                                    <Image Name="sprite.send.stop" Source="icons/stop.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center" Visibility="Collapsed"/>
-                                                </Overlay>
+                                                <SendButton Place="sprite" Action="sprites.send" Tip="Send to the asset smith (Enter)" Label="Send to the asset smith" Icon="send"/>
                                             </HBox>
                                         </VBox>
                                     </Border>
@@ -2476,11 +2448,7 @@
                                                     <Button Name="score.recall" Text="" Width="32" Height="32" Style="Flat" OnClicked="recall.open" Tooltip="Recall saved prompts (Ctrl+R)" AccessibleName="Recall saved prompts"/>
                                                     <Image Source="icons/recall.png" Width="17" Height="17" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                                 </Overlay>
-                                                <Overlay Width="32" Height="32">
-                                                    <Button Name="score.send" Text="" Width="32" Height="32" Class="send-button" OnClicked="music.send" Tooltip="Send to the sound designer (Enter)" AccessibleName="Send to the sound designer"/>
-                                                    <Image Name="score.send.icon" Source="icons/send.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
-                                                    <Image Name="score.send.stop" Source="icons/stop.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center" Visibility="Collapsed"/>
-                                                </Overlay>
+                                                <SendButton Place="score" Action="music.send" Tip="Send to the sound designer (Enter)" Label="Send to the sound designer" Icon="send"/>
                                             </HBox>
                                         </VBox>
                                     </Border>
