@@ -2335,13 +2335,6 @@
                                         </HBox>
                                         <Label Name="sprites.sheet" Class="muted" TextSize="13" Ellipsis="true"/>
                                     </VBox>
-                                    <Border Name="sprites.tools" Padding="2" BorderWidth="1" CornerRadius="8" Slot.VAlign="Center">
-                                        <HBox Spacing="2">
-                                            <Button Name="sprites.tool.draw" Height="26" Style="Flat" OnClicked="sprites.tool.draw" Tooltip="Draw with the chosen colour (B)" AccessibleName="Draw"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/pencil.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Draw" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
-                                            <Button Name="sprites.tool.erase" Height="26" Style="Flat" OnClicked="sprites.tool.erase" Tooltip="Erase pixels (E)" AccessibleName="Erase"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/eraser.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Erase" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
-                                            <Button Name="sprites.tool.pick" Height="26" Style="Flat" OnClicked="sprites.tool.pick" Tooltip="Take the colour under the pointer (I)" AccessibleName="Pick"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/pipette.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Pick" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
-                                        </HBox>
-                                    </Border>
                                     <Button Name="sprites.play" Height="32" OnClicked="sprites.play" Tooltip="Play the state at its own time (Space)" Slot.VAlign="Center" AccessibleName="Play"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Name="sprites.play.icon" Source="icons/play.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Name="sprites.play.label" Text="Play" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
                                     <Button Name="sprites.text" Height="32" OnClicked="sprites.text" Tooltip="Open the .sprite file in the editor" Slot.VAlign="Center" AccessibleName="As text"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/code.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="As text" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
                                     <Button Name="sprites.skill" Height="32" OnClicked="sprites.skill" Tooltip="The sprite skill the crew draws with: yours to change" Slot.VAlign="Center" AccessibleName="Skill"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/spark.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Skill" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
@@ -2350,6 +2343,28 @@
                                 <Separator AccessibleHidden="true"/>
                                 <Overlay Slot.Fill="1">
                                     <Custom Name="sprites.canvas" AccessibleName="The sprite's pixels" AccessibleDescription="Drag to draw with the chosen colour. B draws, E erases, I picks a colour, Space plays, Left and Right change the frame, Control-Z undoes."/>
+                                    <!-- The tools, a floating palette at the canvas's left (B, E, I; Ctrl+Z): the bar above keeps the sprite's actions. -->
+                                    <Border Name="sprites.tools" Padding="4" BorderWidth="1" CornerRadius="12" Slot.HAlign="Left" Slot.VAlign="Top" Slot.Padding="16,16,0,0">
+                                        <VBox Spacing="2">
+                                            <Overlay Width="34" Height="34">
+                                                <Button Name="sprites.tool.draw" Text="" Width="34" Height="34" Style="Flat" OnClicked="sprites.tool.draw" Tooltip="Draw with the chosen colour (B)" AccessibleName="Draw"/>
+                                                <Image Source="icons/pencil.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                            </Overlay>
+                                            <Overlay Width="34" Height="34">
+                                                <Button Name="sprites.tool.erase" Text="" Width="34" Height="34" Style="Flat" OnClicked="sprites.tool.erase" Tooltip="Erase pixels (E)" AccessibleName="Erase"/>
+                                                <Image Source="icons/eraser.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                            </Overlay>
+                                            <Overlay Width="34" Height="34">
+                                                <Button Name="sprites.tool.pick" Text="" Width="34" Height="34" Style="Flat" OnClicked="sprites.tool.pick" Tooltip="Take the colour under the pointer (I)" AccessibleName="Pick"/>
+                                                <Image Source="icons/pipette.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                            </Overlay>
+                                            <Separator AccessibleHidden="true" Slot.Padding="4,3,4,3"/>
+                                            <Overlay Width="34" Height="34">
+                                                <Button Name="sprites.undo" Text="" Width="34" Height="34" Style="Flat" OnClicked="sprites.undo" Tooltip="Undo the last stroke (Ctrl+Z)" AccessibleName="Undo"/>
+                                                <Image Source="icons/undo.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                            </Overlay>
+                                        </VBox>
+                                    </Border>
                                     <VBox Name="sprites.empty" Spacing="12" Visibility="Collapsed" Slot.HAlign="Center" Slot.VAlign="Center" Slot.Padding="24,0,24,0">
                                         <Label Name="sprites.empty.title" Class="title display" Text="No sprites yet" TextSize="26" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="560" Slot.HAlign="Center"/>
                                         <Label Name="sprites.empty.words" Class="muted" Text="Describe one below and the asset smith draws four to pick from, or start an empty one and draw it yourself. A sprite is a text file under assets/sprites/: Stellar checks it against the style lock and packs the sheet the game loads." TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="520" Slot.HAlign="Center"/>

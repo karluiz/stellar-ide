@@ -96,7 +96,7 @@ App::SpriteRow* App::open_sprite() {
 void App::setup_sprites() {
     Rwidget_set_color_role(id("sprites.rail"), R_COLOR_PANEL, R_COLOR_CONTROL, 0.18f);
     Rwidget_set_color_role(id("sprites.side"), R_COLOR_PANEL, R_COLOR_CONTROL, 0.18f);
-    Rwidget_set_color_role(id("sprites.tools"), R_COLOR_PANEL, R_COLOR_CONTROL, 0.4f);
+    Rwidget_set_color_role(id("sprites.tools"), R_COLOR_PANEL, R_COLOR_POPUP, 0.96f);   // (it floats over the canvas)
     Rborder_set_outline_role(id("sprites.tools"), 1, R_COLOR_BORDER, 1.0f);
     Rcustom_set_paint_callback(id("sprites.canvas"), [](Rid widget, RPainter* painter, float width, float height, void* user) {
         static_cast<App*>(user)->paint_sprite_canvas(widget, painter, width, height);
@@ -257,7 +257,7 @@ void App::refresh_sprites() {
 // The lists beside the canvas, rebuilt only when what they say changes.
 void App::fill_sprites() {
     const auto* open = open_sprite();
-    std::string key = sprites_open_ + "|" + std::to_string(sprites_state_) + "|" + std::to_string(sprites_tool_) + "|" + (sprites_playing_ ? "p" : "") + "|" + std::to_string(theme_index_);
+    std::string key = sprites_open_ + "|" + std::to_string(sprites_state_) + "|" + std::to_string(sprites_tool_) + "|" + (sprites_playing_ ? "p" : "") + "|" + std::to_string(theme_index_) + "|" + std::to_string(sprites_undo_.size());
     for (const auto& row : sprites_) key += "|" + row.sprite.name + std::to_string(sprite_checks_failing(row.checks));
     if (open) for (const auto& check : open->checks) key += "|" + check.words;
     if (open) for (const auto& state : open->sprite.states) key += "|" + state.name + timing_words(state, sprites_tuning_);
@@ -269,6 +269,8 @@ void App::fill_sprites() {
     show(id("sprites.frames"), !sprites_.empty());
     set_text(id("sprites.count"), sprites_.empty() ? std::string() : std::to_string(sprites_.size()));
     for (const char* name : {"sprites.tools", "sprites.play", "sprites.text"}) Rwidget_set_enabled(id(name), open ? R_TRUE : R_FALSE);
+    show(id("sprites.tools"), open != nullptr);
+    Rwidget_set_enabled(id("sprites.undo"), open && !sprites_undo_.empty() ? R_TRUE : R_FALSE);
     controls::set_segment(id("sprites.tool.draw"), sprites_tool_ == 0);
     controls::set_segment(id("sprites.tool.erase"), sprites_tool_ == 1);
     controls::set_segment(id("sprites.tool.pick"), sprites_tool_ == 2);
@@ -559,14 +561,7 @@ int App::sprite_canvas_event(Rid widget, const REvent* event) {
     case R_EVENT_KEY_DOWN: {
         if (!row) return R_FALSE;
         const bool control = (event->modifiers & (R_MOD_CTRL | R_MOD_SUPER)) != 0;
-        if (control && event->key == R_KEY_Z) {
-            if (sprites_undo_.empty()) return R_TRUE;
-            try { write_file(row->sprite.file, sprites_undo_.back()); } catch (const std::exception&) {}
-            sprites_undo_.pop_back();
-            sprites_signature_.clear();
-            sprites_checked_ = {};
-            return R_TRUE;
-        }
+        if (control && event->key == R_KEY_Z) return undo_sprite(), R_TRUE;
         if (control) return R_FALSE;
         const int frames = row->sprite.states.empty() ? 0 : static_cast<int>(row->sprite.states[static_cast<size_t>(std::clamp(sprites_state_, 0, static_cast<int>(row->sprite.states.size()) - 1))].frames.size());
         if (event->key == R_KEY_B) sprites_tool_ = 0;
@@ -651,6 +646,16 @@ void App::delete_sprite() {
     sprites_checked_ = {};
 }
 
+// The stroke before the last one back (Ctrl+Z, or Undo in the palette).
+void App::undo_sprite() {
+    const auto* row = open_sprite();
+    if (!row || sprites_undo_.empty()) return;
+    try { write_file(row->sprite.file, sprites_undo_.back()); } catch (const std::exception&) {}
+    sprites_undo_.pop_back();
+    sprites_signature_.clear();
+    sprites_checked_ = {};
+}
+
 bool App::sprites_action(const std::string& name) {
     if (name == "nav.sprites") show_sprites();
     else if (name == "sprites.send") submit_place(7);
@@ -677,6 +682,8 @@ bool App::sprites_action(const std::string& name) {
         } catch (const std::exception& problem) {
             set_status(std::string("The skill could not be written: ") + problem.what());
         }
+    } else if (name == "sprites.undo") {
+        undo_sprite();
     } else if (name == "sprites.delete") {
         encore_pending_.push_back([this] { delete_sprite(); });   // (the confirmation is not opened inside the click)
     } else if (name == "sprites.new") {
