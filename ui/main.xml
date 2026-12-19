@@ -2352,8 +2352,8 @@
                             <Separator Orientation="Vertical" AccessibleHidden="true"/>
                             <VBox Slot.Fill="1">
                                 <HBox Name="sprites.bar" Height="56" Spacing="8" Slot.Padding="18,0,14,0">
-                                    <VBox Spacing="1" Slot.Fill="1" Slot.VAlign="Center">
-                                        <HBox Spacing="10">
+                                    <VBox Name="sprites.heading" Spacing="1" Clip="true" Slot.Fill="1" Slot.VAlign="Center">
+                                        <HBox Name="sprites.heading.line" Spacing="10">
                                             <Label Name="sprites.title" Text="No sprite yet" TextSize="15" Slot.VAlign="Center"/>
                                             <Label Name="sprites.meta" Class="muted" Font="monospace" TextSize="11" Slot.VAlign="Center"/>
                                         </HBox>
@@ -2442,8 +2442,8 @@
                             <Separator Orientation="Vertical" AccessibleHidden="true"/>
                             <VBox Slot.Fill="1">
                                 <HBox Name="music.bar" Height="56" Spacing="8" Slot.Padding="18,0,14,0">
-                                    <VBox Spacing="1" Slot.Fill="1" Slot.VAlign="Center">
-                                        <HBox Spacing="10">
+                                    <VBox Name="music.heading" Spacing="1" Clip="true" Slot.Fill="1" Slot.VAlign="Center">
+                                        <HBox Name="music.heading.line" Spacing="10">
                                             <Label Name="music.title" Text="No cues yet" TextSize="15" Slot.VAlign="Center"/>
                                             <Label Name="music.meta" Class="muted" Font="monospace" TextSize="11" Slot.VAlign="Center"/>
                                         </HBox>

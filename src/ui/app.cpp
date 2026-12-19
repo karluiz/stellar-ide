@@ -742,6 +742,15 @@ bool App::create() {
     fit_row(id("tesseract.controls"), {{tesseract_setup_label_}, {Rwidget_get_parent(id("tesseract.recall"))}});
     fit_row(id("sprite.controls"), {{sprite_setup_label_}, {Rwidget_get_parent(id("sprite.recall"))}});
     fit_row(id("stage.controls"), {{stage_setup_label_}, {Rwidget_get_parent(id("stage.recall"))}});
+    // The sprite workshop's and the music studio's bars: short of room the file's name goes, then the
+    // buttons' words (their signs and tooltips stay).
+    {
+        const auto word = [this](const char* button) { return Rwidget_get_child(Rwidget_get_child(id(button), 0), 1); };
+        fit_row(id("sprites.heading.line"), {{id("sprites.meta")},
+            {word("sprites.text"), word("sprites.skill"), word("sprites.play")}, {word("sprites.tool.draw"), word("sprites.tool.erase"), word("sprites.tool.pick")}}, id("sprites.bar"));
+        fit_row(id("music.heading.line"), {{id("music.meta")},
+            {word("music.credits"), word("music.skill"), word("music.lock"), word("music.outside")}}, id("music.bar"));
+    }
     fit_row(id("score.controls"), {{score_setup_label_}, {Rwidget_get_parent(id("score.recall"))}});
     for (const char* prefix : {"composer", "tesseract", "endurance"}) {
         const std::string name = prefix;
