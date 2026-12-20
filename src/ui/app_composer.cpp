@@ -635,7 +635,8 @@ void App::refresh_composers() {
         const bool mine = !run_tesseract_;
         const bool queue_here = queued && !queued_tesseract_;
         const bool failed = mine && last_run_failed_ && !lead_running && !wiki_running && !last_prompt_.empty();
-        const bool shown = (mine && (lead_running || wiki_running)) || queue_here || failed;
+        // (a failure is said by its card in the chat; here only while a follow-up waits on it)
+        const bool shown = (mine && (lead_running || wiki_running)) || queue_here;
         // While the lead works the state is the crew's phrase ("Doing orbital mechanics…"): the run is
         // said here once, so the transcript keeps no chatter line of its own.
         const bool flight = lead_running && !failed && !queue_here;

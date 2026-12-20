@@ -75,6 +75,7 @@ struct ConversationThread {
     std::int64_t updated_at = 0;
     bool archived = false;
     bool failed = false; // the last run in this chat ended in an error
+    bool settled = false; // what its last answer asks was set aside by the person
     std::vector<ThreadMessage> messages;
     // Empty when the last run failed or the chat has not finished a run since these fields existed.
     ThreadRunClose last_run_close;

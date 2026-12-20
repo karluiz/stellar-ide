@@ -6,6 +6,7 @@
 #include <array>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <string>
 
@@ -15,6 +16,8 @@ using ThemePreviewPalette = std::map<std::string, std::uint32_t>;
 
 class ThemeGallery {
 public:
+    // The app's own signs, so the preview wears them too.
+    static inline std::function<Rid(const char*)> icons;
     void load_palettes(const std::filesystem::path& theme_directory);
     bool advance(double delta, bool reduce_motion);
     void set_family(int family, bool animate);

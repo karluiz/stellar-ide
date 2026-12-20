@@ -1067,7 +1067,7 @@ void App::refresh_project_next() {
     } else if (project_changing_ && !busy && current_thread_id_ == store.thread && trimmed(Rtext_editor_get_text(id("composer"))).empty()) project_changing_ = false;
     const bool pane = space_pane() || browse_open();
     const bool next = store.known() && store.entered && !store.next.empty() && !project_next_aside_ && !project_changing_;
-    const bool on = next && !busy && !encore_.on && current_thread_id_ == store.thread;
+    const bool on = next && !busy && !encore_.on && question_.text.empty() && current_thread_id_ == store.thread;
     const auto row = id("project.next.row");
     if ((Rwidget_get_visibility(row) == R_VISIBLE) != on) {
         keep_chat_end();

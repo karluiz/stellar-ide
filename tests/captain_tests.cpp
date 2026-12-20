@@ -1,3 +1,5 @@
+#include "handback.hpp"
+#include "threads.hpp"
 #include "captain.hpp"
 #include "checkpoints.hpp"
 #include "profile.hpp"
@@ -37,6 +39,23 @@ ConversationThread chat(const std::string& id, const std::string& title, std::in
 }
 
 void question_tests() {
+    // The turn handed back: the answers that fit the question, and a failure's reason.
+    {
+        const auto fix = agent_question("I read it all. Refunds round per line too. Do you want me to fix them the same way?");
+        expect(fix.yes_no && fix.yes == "Yes, do it" && fix.choices.empty(), "a yes or no question has no answers");
+        const auto which = agent_question("Two ways:\n\n1. **Keep the session**: nobody is signed out\n2. **Sign out once** — safer\n\nWhich do you prefer?");
+        expect(!which.yes_no && which.choices == std::vector<std::string>{"Keep the session", "Sign out once"}, "the choices listed were not read");
+        const auto done = agent_question("Changed:\n- parser.cpp\n- lexer.cpp\n\nShould I run the tests?");
+        expect(done.yes_no && done.choices.empty(), "a list of what was done was offered as answers");
+        expect(agent_question("¿Quieres que lo arregle?").yes == "Sí, hazlo" && !agent_question("What should it be called?").yes_no && agent_question("Done.").text.empty(), "the answers are not in the question's language");
+        std::vector<ThreadMessage> chat{{"YOU", "Fix it", true, {}, {}}, {"ORCHESTRATOR", "Should I go on?", false, {}, {}}};
+        expect(chat_question(chat).yes_no, "a chat that waits does not say so");
+        chat.push_back({"YOU", "Yes", true, {}, {}});
+        expect(chat_question(chat).text.empty(), "an answered chat still waits");
+        expect(run_trouble("Invalid API key · Please run /login", Harness::ClaudeCode).command == "claude auth login" &&
+               run_trouble("You've hit your limit · resets 3pm", Harness::ClaudeCode).way == RunTrouble::Way::OtherAgent &&
+               run_trouble("fake failure", Harness::KimiCode).way == RunTrouble::Way::Retry, "a failure's reason was missed");
+    }
     expect(captain_question("All done.").empty(), "an answer that ends is not a question");
     expect(captain_question("I changed it. Keep the old session, or sign people out once?") == "Keep the old session, or sign people out once?", "the question was not cut out");
     expect(captain_question("Two ways:\n- **Which one do you want?**") == "Which one do you want?", "Markdown around a question stayed");

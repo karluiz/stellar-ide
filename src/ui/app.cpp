@@ -492,6 +492,7 @@ Rid App::window() const { return window_; }
 float composer_editor_height(Rid editor, float maximum = 140.0f);
 
 bool App::create() {
+    ThemeGallery::icons = [this](const char* name) { return icon_texture(name); };
     session_.load();
     // The very first run says once where the words go (refresh_chat_empty); every later one knows.
     first_run_ = session_.first_run();
@@ -506,7 +507,7 @@ bool App::create() {
         "project.next.start", "project.next.change", "project.next.aside", "project.show", "project.annotate", "nav.more",
         "browse.open", "browse.back", "browse.forward", "browse.reload", "browse.full", "browse.tablet", "browse.phone", "browse.note", "browse.wide", "browse.close",
         "browse.keep", "browse.ask", "browse.fix", "browse.note.add", "browse.note.cancel", "browse.line.send",
-        "browse.feel", "feel.ask", "ghosts.open", "ghosts.close", "ghosts.again", "ghosts.pause", "ghosts.all", "studio.guide.toggle", "studio.tab.ghosts", "studio.tab.look", "studio.tab.balance", "studio.tab.content", "nav.stage", "nav.music", "music.add", "music.outside", "music.lock", "music.credits", "music.skill", "music.delete", "music.send", "nav.sprites", "sprites.new", "sprites.import", "sprites.tool.draw", "sprites.tool.erase", "sprites.tool.pick", "sprites.undo", "sprites.play", "sprites.text", "sprites.skill", "sprites.delete", "sprites.send", "stage.review", "stage.point", "studio.call.go", "studio.call.aside", "stage.restart", "stage.outside", "stage.start", "stage.make", "stage.send",
+        "browse.feel", "feel.ask", "ghosts.open", "ghosts.close", "ghosts.again", "ghosts.pause", "ghosts.all", "studio.guide.toggle", "studio.tab.ghosts", "studio.tab.look", "studio.tab.balance", "studio.tab.content", "nav.stage", "nav.music", "music.add", "music.outside", "music.lock", "music.credits", "music.skill", "music.delete", "music.send", "nav.sprites", "sprites.new", "sprites.import", "sprites.tool.draw", "sprites.tool.erase", "sprites.tool.pick", "sprites.undo", "sprites.play", "sprites.text", "sprites.skill", "sprites.delete", "sprites.send", "stage.review", "stage.point", "studio.call.go", "studio.call.aside", "trouble.command", "trouble.copy", "proposal.source", "stage.restart", "stage.outside", "stage.start", "stage.make", "stage.send",
         "verification.fix", "watch.open", "watch.close", "watch.live", "watch.play", "watch.review", "watch.continue", "watch.back",
         "review.note.cancel", "review.note.add", "review.comments.clear", "review.comments.send",
         "verification.open_diagnostic", "verification.rerun", "verification.watch",
@@ -1143,7 +1144,7 @@ void App::set_run_state(const char* state) {
     run_state_ = state;
     set_label_danger(id("run.state"), error_role(state));
     static const std::pair<const char*, const char*> lead_states[] = {
-        {"READY", "Ready"}, {"RUNNING", "Running"}, {"COMPLETE", "Complete"}, {"ERROR", "Error"},
+        {"READY", "Ready"}, {"RUNNING", "Running"}, {"COMPLETE", "Complete"}, {"ERROR", "Failed"},
         {"STOPPED", "Stopped"}, {"KNOWLEDGE REVIEW", "Reviewing knowledge"}, {"KNOWLEDGE ERROR", "Knowledge review failed"},
         {"DEMO · ACTIVE", "Running · demo"}
     };
@@ -1676,6 +1677,11 @@ void App::refresh_chat_empty() {
         line = who + " reads the code and reports findings. Review mode changes no files.";
         break;
     }
+    const bool start = root == SessionStore::normalize(SessionStore::start_place());
+    if (start) {
+        title = "Where do you want to work?";
+        line = "Open a folder and an agent works in it with you. Or say what you want to make, and Stellar sets the space up.";
+    }
     if (!line.empty()) line[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(line[0])));
     Rlabel_set_text(chat_empty_title_, title.c_str());
     Rlabel_set_text(chat_empty_line_, line.c_str());
@@ -1695,7 +1701,14 @@ void App::refresh_chat_empty() {
         "Find error handling that is missing or swallowed, with file and line.",
         "Which parts of the code have no tests?",
     };
-    const auto* examples = run_mode_ == RunMode::Build ? build : run_mode_ == RunMode::Ask ? ask : review;
+    // A game's own next things, in the words of someone who plays it.
+    static const char* game[] = {
+        "Play the game and tell me the one thing that would make it more fun.",
+        "Make the first minute clearer for someone who has never played it.",
+        "Add a surprise I would want to show a friend.",
+    };
+    static const char* places[] = {"Open a folder on this computer", "Make something new", "Clone a repository"};
+    const auto* examples = start ? places : run_mode_ == RunMode::Build ? (project_store_.game ? game : build) : run_mode_ == RunMode::Ask ? ask : review;
     Rwidget_clear_children(chat_empty_examples_);
     for (int index = 0; index < 3; ++index) {
         // As wide as its words and filled at rest: it can be pressed before it is pointed at, and
@@ -1707,8 +1720,8 @@ void App::refresh_chat_empty() {
         Rwidget_set_metric(row, R_METRIC_CORNER_RADIUS, 10.0f);
         Rslot_set_halign(row, R_HALIGN_LEFT);
         Rwidget_set_tooltip_beside(row, R_TRUE);
-        Rwidget_set_tooltip(row, "Put this in the message box without sending");
-        Rwidget_set_accessible_name(row, (std::string("Example task: ") + examples[index]).c_str());
+        Rwidget_set_tooltip(row, start ? "" : "Put this in the message box without sending");
+        Rwidget_set_accessible_name(row, start ? examples[index] : (std::string("Example task: ") + examples[index]).c_str());
         const auto text = Rwidget_add_child(row, Rlabel_create(examples[index]));
         Rlabel_set_wrap(text, R_TRUE);
         Rlabel_set_hug(text, R_TRUE);
@@ -1717,7 +1730,13 @@ void App::refresh_chat_empty() {
         Rslot_set_valign(text, R_VALIGN_CENTER);
         Rwidget_set_user_handle(row, const_cast<char*>(examples[index]));
         Rbutton_set_clicked_callback(row, [](Rid clicked, void* user) {
-            static_cast<App*>(user)->draft_prompt(static_cast<const char*>(Rwidget_get_user_handle(clicked)));
+            auto& app = *static_cast<App*>(user);
+            const auto* words = static_cast<const char*>(Rwidget_get_user_handle(clicked));
+            for (int place = 0; place < 3; ++place) if (words == places[place]) {
+                app.encore_pending_.push_back([&app, place] { place == 0 ? app.open_workspace() : place == 1 ? app.begin_project() : app.begin_clone(); });
+                return;
+            }
+            app.draft_prompt(words);
         }, this);
     }
 }
@@ -2713,6 +2732,7 @@ void App::refresh_threads() {
         else if (landed) suffix = "landed";
         else if (background) suffix = background->failed ? "failed" : "done";
         else if (current ? last_run_failed_ : thread.failed) suffix = "failed";
+        else if (thread_asks(thread)) suffix = "needs you";
         else suffix = relative_age(thread.updated_at);
         // The open chat wears the same tint as the destination above; chats picked with Ctrl+click
         // a stronger one.
@@ -2760,6 +2780,7 @@ void App::refresh_threads() {
         const auto age = Rwidget_add_child(text, Rlabel_create(suffix.c_str()));
         Rlabel_set_text_size(age, 12);
         if (suffix == "failed") set_label_danger(age, true);
+        else if (suffix == "needs you") Rwidget_set_color_role(age, R_COLOR_TEXT, R_COLOR_WARNING, 1.0f);
         else if (suffix == "landed") {
             Rwidget_set_color_role(age, R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
         } else Rwidget_set_class(age, "muted");
@@ -3067,6 +3088,7 @@ void App::save_thread() {
     thread.agent = lead_agent_;
     thread.updated_at = std::time(nullptr);
     thread.failed = last_run_failed_;
+    thread.settled = question_settled_;
     if (const auto* saved = thread_store_.find(current_thread_id_)) {
         thread.archived = saved->archived;
         // Saving on switch, close, or restore is not activity: keep the time of the last real change
@@ -3136,6 +3158,8 @@ void App::open_thread(const std::string& thread_id) {
     lead_agent_ = thread.agent.empty() ? "orchestrator" : thread.agent;
     thread_messages_ = thread.messages;
     thread_run_error_ = thread.last_run_error;
+    question_settled_ = thread.settled;
+    question_mark_.clear();
     stored_run_close_.reset();
     run_close_from_storage_ = false;
     run_close_checkpoint_id_.clear();
@@ -3204,7 +3228,6 @@ void App::open_thread(const std::string& thread_id) {
         set_status("Interrupted run recovered · Retry when ready");
         return;
     }
-    if (restored_failed) Rwidget_set_visibility(id("run.retry"), last_prompt_.empty() ? R_COLLAPSED : R_VISIBLE);
     set_status("Conversation restored · the next prompt resumes this thread");
 }
 
@@ -3836,6 +3859,8 @@ void App::refresh_run_setup_summary() {
         if (Rwidget_is_valid(preview.setup)) Rlabel_set_text(preview.setup, run_setup_summary(preview.harness).c_str());
     Rwidget_set_accessible_name(id("run.setup.toggle"), ("Run setup: " + summary).c_str());
     refresh_harness_marks();
+    static const char* const modes[] = {"Changes files, runs commands and checks its work.", "Reads the project and answers. Changes nothing.", "Reads the project and reports problems. Changes nothing."};
+    Rlabel_set_text(id("run.mode.words"), modes[std::clamp(static_cast<int>(run_mode_), 0, 2)]);
 }
 
 void App::change_model(int index) {
@@ -4686,13 +4711,11 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
             app.copied_until_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(1500);
         }, this);
     }
-    // A failed run offers Retry where the error is read, not only in the header.
-    if (!user && (role == "RUN ERROR" || role == "START ERROR") && !last_prompt_.empty()) {
-        auto retry = Rwidget_add_child(box, controls::button("Retry", controls::Button::Secondary));
-        Rwidget_set_tooltip(retry, "Send the same prompt again");
-        Rwidget_set_action(retry, "run.retry");
-        Rslot_set_halign(retry, R_HALIGN_LEFT);
-        Rslot_set_padding(retry, 0, 4, 0, 0);
+    // A failed run says what happened and what can be done, once and here (app_handback.cpp).
+    if (!user && (role == "RUN ERROR" || role == "START ERROR")) {
+        Rwidget_set_visibility(heading, R_COLLAPSED);
+        Rwidget_set_visibility(body, R_COLLAPSED);
+        add_trouble_card(box, text);
     }
     // Pasted images are shown in the message itself; the [Image #N] tokens in the text refer to them.
     for (size_t index = 0; index < images.size(); ++index) {
@@ -4810,6 +4833,8 @@ void App::apply_message_style(Rid card, bool user) {
 // Retry sits under the error it answers. Once a new run starts that error is history, so its
 // button goes; it is collapsed, not destroyed, because the click that starts the run comes from it.
 void App::hide_error_retry() {
+    for (const auto row : trouble_rows_) if (Rwidget_is_valid(row)) Rwidget_set_visibility(row, R_COLLAPSED);
+    trouble_rows_.clear();
     const auto transcript = id("transcript");
     for (int i = 0; i < Rwidget_get_child_count(transcript); ++i) {
         const auto card = Rwidget_get_child(transcript, i);
@@ -4848,8 +4873,8 @@ void App::add_tool_activity(const ClaudeEvent& event) {
         Rwidget_set_hit_testable(activity_failed_label_, R_FALSE);
         Rwidget_set_visibility(activity_failed_label_, R_COLLAPSED);
         Rwidget_set_accessible_name(activity_expander_, "Work activity");
-        Rwidget_set_accessible_description(activity_expander_, "Collapsed tool activity for this run. Expand to inspect individual steps.");
-        Rwidget_set_tooltip(activity_expander_, "Expand to inspect the tools used in this run");
+        Rwidget_set_accessible_description(activity_expander_, "What this run did, step by step. While it works its last steps show; press for all of them.");
+        Rwidget_set_tooltip(activity_expander_, "Show every step of this run");
         // A thin rail under the chevron ties the steps into one timeline.
         const auto body = Rwidget_add_child(activity_expander_, Rwidget_create(R_WIDGET_HBOX));
         Rpanel_set_spacing(body, 16);
@@ -4862,7 +4887,16 @@ void App::add_tool_activity(const ClaudeEvent& event) {
         activity_rows_ = Rwidget_add_child(body, Rwidget_create(R_WIDGET_VBOX));
         Rslot_set_fill(activity_rows_, 1);
         // Screenshots of the steps need the panel open (STELLAR_IDE_EXPAND_ACTIVITY, see PRODUCT.md).
-        Rexpander_set_expanded(activity_expander_, std::getenv("STELLAR_IDE_EXPAND_ACTIVITY") ? R_TRUE : R_FALSE);
+        // While the run works its last steps stay open (trim_live_steps); they fold when it lands.
+        activity_live_ = !std::getenv("STELLAR_IDE_EXPAND_ACTIVITY");
+        Rexpander_set_expanded(activity_expander_, R_TRUE);
+        Rexpander_set_changed_callback(activity_expander_, [](Rid sender, int expanded, void* user) {
+            auto& app = *static_cast<App*>(user);
+            if (!app.activity_live_ || sender != app.activity_expander_ || expanded) return;
+            // Pressed while they follow the run: all of them, to read; pressed again, none.
+            app.end_live_steps(false);
+            app.encore_pending_.push_back([&app] { if (Rwidget_is_valid(app.activity_expander_)) Rexpander_set_expanded(app.activity_expander_, R_TRUE); });
+        }, this);
         Rpanel_set_spacing(activity_rows_, 2);
         follow_transcript(false);
     }
@@ -4943,6 +4977,7 @@ void App::add_tool_activity(const ClaudeEvent& event) {
     ++activity_kinds_[activity_noun(event)];
     ++activity_count_;
     update_activity_summary(action + (detail.empty() ? "" : " · " + shortened(detail, 56)));
+    trim_live_steps();
 }
 
 // The answer being written turned out to hold nothing: its card goes.
@@ -4989,6 +5024,7 @@ std::string App::activity_duration(const std::string& tool_id) const {
 
 void App::finish_activity(bool error) {
     reveal_streaming_copy();
+    end_live_steps(true);
     if (!Rwidget_is_valid(activity_expander_)) return;
     for (auto& [tool, status] : tool_activity_status_) {
         if (Rwidget_is_valid(status) && std::string(Rlabel_get_text(status)) == "running") {
@@ -5006,7 +5042,7 @@ void App::finish_activity(bool error) {
         breakdown += " · " + std::to_string(kinds[index].second) + " " + noun + (kinds[index].second == 1 ? "" : sibilant ? "es" : "s");
     }
     const auto steps = std::to_string(activity_count_) + (activity_count_ == 1 ? " step" : " steps");
-    const auto title = (error ? "Run failed · " : "Work activity · ") + steps + breakdown;
+    const auto title = steps + breakdown;
     Rexpander_set_title(activity_expander_, title.c_str());
     if (Rwidget_is_valid(activity_failed_label_) && activity_failed_ > 0) {
         // (in Warning: a step went wrong, the run did not; when the run fails its title says so)
@@ -5655,7 +5691,8 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
 // Writes a turn's figures: time, steps, failures and cost, then its token counts.
 void App::apply_turn_figures(const TurnWidgets& widgets, const ThreadRunClose& close) {
     if (!Rwidget_is_valid(widgets.figures)) return;
-    auto figures = (close.stopped ? "Stopped after " : "Finished in ") + run_duration_text(close.elapsed_seconds);
+    const bool asks = !question_.text.empty() && widgets.figures == latest_turn_.figures;
+    auto figures = (close.stopped ? "Stopped after " : asks ? "Needs your answer · " : "Finished in ") + run_duration_text(close.elapsed_seconds);
     if (close.steps > 0) figures += " · " + counted(static_cast<size_t>(close.steps), "step");
     // A step that got an error is not a run that failed: the run went on and finished (a failed run
     // closes with its error instead). So the count is muted, in words that do not say the run failed,
@@ -5665,7 +5702,7 @@ void App::apply_turn_figures(const TurnWidgets& widgets, const ThreadRunClose& c
     Rlabel_set_text(widgets.failed, (std::to_string(close.failed_steps) + (close.failed_steps == 1 ? " error" : " errors") + " on the way").c_str());
     set_label_danger(widgets.failed, false);
     Rwidget_set_class(widgets.failed, "muted");
-    Rwidget_set_tooltip(widgets.failed, (counted(static_cast<size_t>(close.failed_steps), "step") + " got an error and the agent went on: the run itself finished. Work activity shows which.").c_str());
+    Rwidget_set_tooltip(widgets.failed, (counted(static_cast<size_t>(close.failed_steps), "step") + " got an error and the agent went on: the run itself finished. Activity shows which.").c_str());
     Rwidget_set_visibility(widgets.failed, close.failed_steps > 0 ? R_VISIBLE : R_COLLAPSED);
     // Cost and tokens only as the harness reported them; nothing is estimated (see PRODUCT.md).
     // Cents are enough at a glance; the exact cost is in the tooltip.
@@ -6797,7 +6834,7 @@ std::string App::proposal_inspector_summary() const {
     if (proposal_->edits.empty() && proposal_->graph.empty()) return {};
     std::string sentence;
     if (!proposal_->edits.empty() && !proposal_->graph.empty()) {
-        sentence = counted(proposal_->edits.size(), "note") + " and " + counted(proposal_->graph.size(), "graph change") + " are ready to save.";
+        sentence = counted(proposal_->edits.size(), "note") + " and " + counted(proposal_->graph.size(), "thing") + " to remember are ready to save.";
     } else if (!proposal_->edits.empty()) {
         sentence = counted(proposal_->edits.size(), "note") + (proposal_->edits.size() == 1 ? " is ready to save" : " are ready to save");
     } else {
@@ -6816,7 +6853,7 @@ void App::refresh_proposal_bar() {
         // The counts on one line; the curator's account, cut to a few lines, with the rest one click away.
         std::string counts;
         if (!proposal_->edits.empty()) counts = counted(proposal_->edits.size(), "note");
-        if (!proposal_->graph.empty()) counts += (counts.empty() ? "" : " · ") + counted(proposal_->graph.size(), "graph change");
+        if (!proposal_->graph.empty()) counts += (counts.empty() ? "" : " · ") + std::to_string(proposal_->graph.size()) + (proposal_->graph.size() == 1 ? " thing to remember" : " things to remember");
         Rlabel_set_text(id("proposal.counts"), counts.c_str());
         const bool has_summary = !curator_placeholder_summary(proposal_->summary) && !proposal_->summary.empty();
         const auto summary = has_summary ? shortened(proposal_->summary, 180) : std::string();
@@ -6858,8 +6895,10 @@ void App::update_run_usage(const ClaudeEvent* event, bool accumulate) {
 }
 
 void App::notify_run_finished(bool error) {
-    const auto title = error ? "Stellar · Run failed" : "Stellar · Run complete";
+    const auto question = error ? std::string() : chat_question(thread_messages_).text;
+    const auto title = error ? "Stellar · Run failed" : question.empty() ? "Stellar · Run complete" : "Stellar · Needs your answer";
     auto body = run_title_.empty() ? (error ? "The agent run failed" : "The agent run completed") : run_title_;
+    if (!question.empty()) body += "\n" + question;
     body += "\n" + run_usage_summary();
     notify_event(title, body, error, "run", "agent");
     if (!notification_store_.entries().empty()) active_run_notification_id_ = notification_store_.entries().back().id;
@@ -7021,6 +7060,7 @@ void App::start_run(bool queue) {
     last_prompt_ = prompt;
     last_images_ = attached;
     last_run_failed_ = false;
+    question_settled_ = false;
     stored_run_close_.reset();
     thread_run_error_.clear();
     Rwidget_set_visibility(id("run.retry"), R_COLLAPSED);
@@ -7206,7 +7246,6 @@ void App::start_run(bool queue) {
     lead_process_->set_thread(current_thread_id_);  // a paired device follows this chat live
     if (!lead_process_->start(options, error)) {
         Rwidget_set_visibility(id("run.stop"), R_COLLAPSED);
-        Rwidget_set_visibility(id("run.retry"), R_VISIBLE);
         update_queue();
         Rwidget_set_enabled(id("harness"), R_TRUE);
         Rwidget_set_enabled(id("run.mode"), R_TRUE); Rwidget_set_enabled(id("model.select"), R_TRUE); Rwidget_set_enabled(id("effort.select"), R_TRUE);
@@ -7218,7 +7257,6 @@ void App::start_run(bool queue) {
         notify_run_finished(true);
         finish_checkpoint("start-error");
         show_pending("START ERROR", "Could not start " + std::string(harness_name()) + " · " + error);
-        set_status(std::string("Cannot start ") + harness_name() + ": " + error);
     } else {
         try {
             recall_store_.remember(prompt);
@@ -7503,7 +7541,6 @@ void App::handle_lead_event(const ClaudeEvent& event) {
                 Rwidget_set_class(detail, "muted");
                 Rslot_set_padding(detail, 115, 0, 60, 4);  // the detail column: icon 15 + 8 + label 84 + 8; status 52 + 8
             }
-            set_status("A tool failed · expand Work activity for details");
         }
         break;
     case EventKind::RunFinished: {
@@ -7552,7 +7589,7 @@ void App::handle_lead_event(const ClaudeEvent& event) {
         Rnode_graph_set_flow_visible(id("graph"), R_FALSE);
         for (const auto& [tool, node] : subagent_nodes_) Rnode_graph_set_node_active(id("graph"), node, R_FALSE);
         Rwidget_set_visibility(id("run.stop"), R_COLLAPSED);
-        Rwidget_set_visibility(id("run.retry"), event.is_error ? R_VISIBLE : R_COLLAPSED);
+        Rwidget_set_visibility(id("run.retry"), R_COLLAPSED);   // (a failure offers it in its card)
         update_queue();
         set_run_state(event.is_error ? "ERROR" : "COMPLETE");
         for (const auto& [tool, label] : subagent_status_) {
@@ -7571,10 +7608,8 @@ void App::handle_lead_event(const ClaudeEvent& event) {
             turns::failure(thread_messages_, event.text);
             add_message("RUN ERROR", event.text);
             save_thread(); // keeps the failure with the chat
-            // The status bar names the problem: the first line of the error, cut to fit the bar.
-            auto reason = event.text.substr(0, event.text.find_first_of("\r\n"));
-            if (reason.find_first_not_of(" \t") == std::string::npos) reason = event.detail;
-            set_status(std::string(harness_name()) + " run failed · " + shortened(reason, 110));
+            // On Chat the card says it; elsewhere the status bar names the problem.
+            set_status(active_view(id("center.tabs")) == 0 ? std::string() : run_trouble(event.text, harness_).title + " · open Chat to see what to do");
         } else if (run_mode_ == RunMode::Build) {
             set_status("");  // the composer strip says Reviewing knowledge; the bar waits for news with an action
             start_wiki_curator();
@@ -7908,6 +7943,8 @@ void App::pump() {
     refresh_music();
     pump_studio();
     pump_direction();
+    refresh_question();
+    fold_places();
     update_note_actions();
     pump_insignia();
     update_take();
@@ -8393,6 +8430,7 @@ void App::update_reading_column() {
         Rslot_set_padding(id("composer.row"), side, 0.0f, side, 16.0f);
         Rslot_set_padding(id("project.next.row"), side, 0.0f, side, 8.0f);
         Rslot_set_padding(id("studio.call.row"), side, 0.0f, side, 8.0f);
+        Rslot_set_padding(id("chat.ask.row"), side, 0.0f, side, 8.0f);
         Rborder_set_padding(id("composer.shell"), 12.0f, 12.0f, 12.0f, 12.0f);
         // Re-wrapping changes every message height. Keep following the newest entry while a reply
         // streams or a restore is still settling; otherwise leave the reader's position alone.
@@ -8501,8 +8539,8 @@ void App::refresh_checkpoint_history(const std::string& selected) {
             return check.status == VerificationStatus::Failed;
         });
         Rlabel_set_text(id("checkpoint.notice.title"), failed > 0 ? "Verification failed"
-            : latest.changes.empty() ? "Verification ready" : "Code changes ready");
-        auto notice = counted(latest.changes.size(), "file");
+            : latest.changes.empty() ? "Checks to look at" : "Changes to review");
+        auto notice = latest.changes.empty() ? std::string("No file changed") : counted(latest.changes.size(), "file");
         if (!latest.checks.empty()) notice += " · " + counted(latest.checks.size(), "check");
         notice += " · " + latest.title;
         Rlabel_set_text(id("checkpoint.notice"), notice.c_str());
@@ -9451,6 +9489,9 @@ void App::open_workspace_tab(const std::filesystem::path& path) {
     }
     if (!show_workspace(root)) return;
     session_.open(root);
+    // (the start place is done with once there is somewhere to work)
+    if (const auto start = SessionStore::normalize(SessionStore::start_place()); root != start)
+        if (const int at = session_.find(start); at >= 0 && session_.tabs().size() > 1) session_.close(at), session_.open(root);
     save_session();
     workspace_tabs_dirty_ = true;
 }
@@ -11337,76 +11378,17 @@ void App::render_proposal() {
         Rlabel_set_text(id("proposal.title"), "No knowledge waiting for review");
         Rlabel_set_text(id("proposal.files"), "When a task changes files, what it learned lands here as notes and memories, to accept or discard.");
         Rtext_editor_set_text(id("proposal.diff"), "");
-        Rwidget_set_class(id("proposal.preview"), "muted");
-        Rlabel_set_markdown(id("proposal.preview"), R_FALSE);
-        Rlabel_set_text(id("proposal.preview"), "");
+        Rwidget_clear_children(id("proposal.cards"));
         return;
     }
     Rlabel_set_text(id("proposal.current.title"), proposal_->summary.c_str());
-    // Two views of the same proposal. Preview is what will be remembered, written to be read;
-    // Code is exactly what will be written: file diffs and graph operations as JSON.
-    const auto title_case = [](std::string text) {
-        std::replace(text.begin(), text.end(), '_', ' ');
-        if (!text.empty()) text[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(text[0])));
-        return text;
-    };
-    // Long bodies are cut in Preview only; a cut never splits a UTF-8 character.
-    const auto capped = [](std::string text, size_t limit) {
-        if (text.size() <= limit) return text;
-        while (limit > 0 && (static_cast<unsigned char>(text[limit]) & 0xC0) == 0x80) --limit;
-        return text.substr(0, limit) + "…\n\n*Cut here for reading. The Code tab holds the full text.*";
-    };
-    std::string files;
+    // Two views of the same proposal: cards, what will be remembered and why, each of which can be left
+    // out; and as written, the file diffs and graph operations exactly as they will be stored.
     std::string differences;
-    std::string preview;
-    // The line under the title says what accepting will do, in words: identifiers stay in Code.
-    std::map<std::string, int> memory_kinds;
-    const auto memory_kind = [](const GraphOperation& operation) -> std::string {
-        if (operation.kind == GraphOpKind::Relate) return "link";
-        if (operation.entity_type.empty()) return "fact";
-        return operation.entity_type == "episode" ? "run" : operation.entity_type;
-    };
-    for (const auto& edit : proposal_->edits) {
-        if (!files.empty()) files += ", ";
-        files += edit.path;
-        differences += "FILE: " + edit.path + "\n" + Workspace::diff(edit.before, edit.after) + "\n";
-        preview += "## " + edit.path + "\n\n*" +
-            (edit.before.empty() ? "New note" : edit.after.empty() ? "Note removed" : "Note after this change") + "*\n\n" +
-            capped(edit.after, 6000) + "\n\n---\n\n";
-    }
-    for (const auto& operation : proposal_->graph) {
-        ++memory_kinds[memory_kind(operation)];
-        differences += "GRAPH OPERATION:\n" + KnowledgeGraph::to_json(operation, 2) + "\n";
-        const bool relation = operation.kind == GraphOpKind::Relate;
-        preview += "## " + (operation.name.empty() ? operation.id : operation.name) + "\n\n";
-        preview += relation
-            ? "*Relation · " + operation.source_id + " → " + operation.target_id + "*"
-            : "*" + title_case(memory_kind(operation)) + " memory*";
-        preview += " · confidence " + std::to_string(static_cast<int>(operation.confidence * 100 + 0.5)) + "%\n\n";
-        // Short facts first as a list, then the long texts (a transcript, a summary) as prose.
-        std::string prose;
-        for (const auto& [key, value] : operation.properties) {
-            // Identifiers only matter to the graph; they stay in the Code tab.
-            if (value.empty() || key == "session_id" || key == "id") continue;
-            if (value.size() > 120 || value.find('\n') != std::string::npos) {
-                prose += "### " + title_case(key) + "\n\n" + capped(value, 6000) + "\n\n";
-            } else {
-                preview += "- **" + title_case(key) + ":** " + value + "\n";
-            }
-        }
-        preview += "\n" + prose + "---\n\n";
-    }
-    if (!files.empty()) files = counted(proposal_->edits.size(), "note") + " to write · " + files;
-    if (!proposal_->graph.empty()) {
-        std::string kinds;
-        for (const auto& [kind, count] : memory_kinds) kinds += (kinds.empty() ? "" : ", ") + std::to_string(count) + " " + kind;
-        files += (files.empty() ? "" : "  ·  ") + std::string(proposal_->graph.size() == 1 ? "1 memory" : std::to_string(proposal_->graph.size()) + " memories") + " to save · " + kinds;
-    }
-    Rlabel_set_text(id("proposal.current.files"), files.c_str());
+    for (const auto& edit : proposal_->edits) differences += "FILE: " + edit.path + "\n" + Workspace::diff(edit.before, edit.after) + "\n";
+    for (const auto& operation : proposal_->graph) differences += "GRAPH OPERATION:\n" + KnowledgeGraph::to_json(operation, 2) + "\n";
     Rtext_editor_set_text(id("proposal.diff"), differences.c_str());
-    Rwidget_set_class(id("proposal.preview"), "");
-    Rlabel_set_markdown(id("proposal.preview"), R_TRUE);
-    Rlabel_set_text(id("proposal.preview"), preview.c_str());
+    build_proposal_cards();
 }
 
 void App::accept_proposal() {
@@ -11783,6 +11765,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name.rfind("review.", 0) == 0 && app.review_action(name)) return;
     else if (name.rfind("watch.", 0) == 0 && app.watch_action(name)) return;
     else if (app.studio_action(name)) return;
+    else if (app.handback_action(name)) return;
     else if (app.direction_action(name)) return;
     else if (app.stage_action(name)) return;
     else if (app.sprites_action(name)) return;

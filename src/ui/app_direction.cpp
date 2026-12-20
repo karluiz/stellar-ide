@@ -341,7 +341,7 @@ void App::refresh_call_row() {
     int open = 0;
     for (const auto& one : decisions_) if (one.open()) ++open;
     const bool move = next_move_.kind != NextMove::Kind::None && next_move_.kind != NextMove::Kind::Task;
-    const bool on = !call_aside_ && !encore_.on && !run_working() && (open > 0 || move);
+    const bool on = !call_aside_ && !encore_.on && !run_working() && question_.text.empty() && (open > 0 || move);
     const auto row = id("studio.call.row");
     if ((Rwidget_get_visibility(row) == R_VISIBLE) != on) {
         keep_chat_end();

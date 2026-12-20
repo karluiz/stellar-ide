@@ -292,6 +292,12 @@ int main(int argc, char** argv) {
         stellar::SessionStore session(stellar::SessionStore::default_file());
         session.load();
         if (session.active() >= 0) workspace = session.tabs()[static_cast<std::size_t>(session.active())];
+        else if (const auto start = stellar::SessionStore::start_place(); !start.empty()) {
+            // Nothing was open before (a first launch): a place of Stellar's own, where the chat asks for a folder.
+            std::error_code error;
+            std::filesystem::create_directories(start, error);
+            if (!error) workspace = start;
+        }
     }
     if (!workflow_task.empty() && !prompt.empty()) {
         std::cerr << "--workflow-task and --prompt are mutually exclusive\n";

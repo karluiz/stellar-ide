@@ -70,6 +70,7 @@ add_library(stellar_ide_core
     src/core/sprite.cpp
     src/core/studio.cpp
     src/core/direction.cpp
+    src/core/handback.cpp
     src/core/spaces.cpp
     src/core/local_pages.cpp
     src/core/notifications.cpp
@@ -168,6 +169,8 @@ add_library(stellar_ide_ui
     src/ui/app_sprites.cpp
     src/ui/app_stage.cpp
     src/ui/app_direction.cpp
+    src/ui/app_handback.cpp
+    src/ui/app_proposal.cpp
     src/ui/app_knowledge_kinds.cpp
     src/ui/app_commands.cpp
     src/ui/app_take.cpp

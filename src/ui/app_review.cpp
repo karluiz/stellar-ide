@@ -542,7 +542,7 @@ void App::refresh_review_head() {
         else if (verdict.empty() && (!project_store_.known() || project_store_.builds())) unproven = true;
         if (undone) {}
         else if (review_all_ > 0) add(review_left_ == 0 ? "all " + std::to_string(review_all_) + (review_all_ == 1 ? " change" : " changes") + " reviewed"
-                                                        : std::to_string(review_all_ - review_left_) + " of " + std::to_string(review_all_) + " reviewed");
+                                                        : std::to_string(review_left_) + (review_left_ == 1 ? " change" : " changes") + " to decide");
         add(std::to_string(checkpoint->changes.size()) + (checkpoint->changes.size() == 1 ? " file" : " files"));
         if (checkpoint->status == "partially-restored") add("partly undone");
         else if (checkpoint->status == "stopped") add("the run was stopped");
@@ -562,7 +562,7 @@ void App::refresh_review_head() {
     };
     // the page's two tabs say what is left to decide in each
     const auto tabs = id("review.tabs");
-    Rtab_view_set_tab_title(tabs, Rtab_view_get_tab(tabs, 0), (review_left_ > 0 && !undone ? "Code changes · " + std::to_string(review_left_) : std::string("Code changes")).c_str());
+    Rtab_view_set_tab_title(tabs, Rtab_view_get_tab(tabs, 0), (checkpoint && review_left_ > 0 && !undone ? "Code changes · " + std::to_string(checkpoint->changes.size()) + (checkpoint->changes.size() == 1 ? " file" : " files") : std::string("Code changes")).c_str());
     Rtab_view_set_tab_title(tabs, Rtab_view_get_tab(tabs, 1), (knowledge > 0 ? "Proposals · " + std::to_string(knowledge) : std::string("Proposals")).c_str());
     segment("review.part.changes", part == 0, "Changes");
     segment("review.part.checks", part == 1, failed > 0 && !undone ? "Checks · " + std::to_string(failed) + " failed" : "Checks");
@@ -585,7 +585,9 @@ void App::refresh_review_head() {
     Rwidget_set_visibility(keep, review_all_ > 0 && !undone ? R_VISIBLE : R_COLLAPSED);
     Rbutton_set_text(keep, review_left_ > 0 ? "Keep everything" : commit ? "Commit…" : "Everything kept");
     Rwidget_set_tooltip(keep, review_left_ > 0 ? "Mark every change of this task as reviewed (Shift+Y)" : commit ? "Commit this task's files, and nothing else" : "Nothing is left to decide or to commit");
-    Rbutton_set_style(keep, live && !failing ? R_BUTTON_PRIMARY : R_BUTTON_DEFAULT);
+    // Nothing proved it yet: proving it is the first thing to do, keeping it the second.
+    Rbutton_set_style(keep, live && !failing && !unproven ? R_BUTTON_PRIMARY : R_BUTTON_DEFAULT);
+    Rbutton_set_style(id("review.prove"), unproven && review_left_ > 0 ? R_BUTTON_PRIMARY : R_BUTTON_DEFAULT);
     Rwidget_set_enabled(keep, live ? R_TRUE : R_FALSE);
     Rwidget_set_visibility(id("checkpoint.restore"), !checkpoint->changes.empty() && !undone ? R_VISIBLE : R_COLLAPSED);
 }
@@ -914,7 +916,7 @@ void App::refresh_review_bar() {
     const auto bar = id("review.change"), diff = id("review.diff"), stage = id("review.stage");
     const bool shown = Rwidget_get_visibility(bar) == R_VISIBLE;
     const auto hide = [&] { if (shown) Rwidget_set_visibility(bar, R_COLLAPSED); };
-    const auto position = review_change_ < 0 ? std::string() : "Change " + std::to_string(review_change_ + 1) + " of " + std::to_string(review_changes_.size());
+    const auto position = review_change_ < 0 ? std::string() : "Change " + std::to_string(review_change_ + 1) + " of " + std::to_string(review_changes_.size()) + " in this file";
     if (position != Rlabel_get_text(id("review.position"))) Rlabel_set_text(id("review.position"), position.c_str());
     if (active_view(id("center.tabs")) != kReviewTab || active_view(id("review.tabs")) != 0 || active_view(id("checkpoint.content.tabs")) != 0 ||
         review_changes_.empty() || review_undone() || Rwidget_get_visibility(diff) != R_VISIBLE || Rwidget_get_visibility(id("review.note")) == R_VISIBLE) return hide();

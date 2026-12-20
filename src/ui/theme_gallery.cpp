@@ -388,6 +388,10 @@ void paint_workspace(RPainter* painter, int index, const ThemePreviewPalette& pa
     const auto rect = [&](float rx, float ry, float rw, float rh, float radius, Color color) {
         Rdraw_rect(painter, rx, ry, rw, rh, radius, color.r, color.g, color.b, color.a);
     };
+    const auto sign = [&](const char* name, float left, float middle, float size, Color ink) {
+        const auto texture = ThemeGallery::icons ? ThemeGallery::icons(name) : R_INVALID_ID;
+        if (Rtexture_is_valid(texture)) Rdraw_image(painter, texture, left, middle - size * 0.5f, size, size, ink.r, ink.g, ink.b, ink.a);
+    };
     const auto outline = [&](float rx, float ry, float rw, float rh, float radius, Color color) {
         Rdraw_rect_outline(painter, rx, ry, rw, rh, radius, 1.0f, color.r, color.g, color.b, color.a);
     };
@@ -432,23 +436,24 @@ void paint_workspace(RPainter* painter, int index, const ThemePreviewPalette& pa
     line(painter, center_x, content_y, center_x, y + height - status_height, 1.0f, border);
     line(painter, x, y + height - status_height, x + width, y + height - status_height, 1.0f, border);
 
-    // Header: STELLAR, the workspace tab, the chat's title and the run state; New chat and Activity on the right.
+    // Header: the sidebar toggle, the workspace tab, the chat's title and the run state; New chat and Activity on the right.
     const float header_text_y = y + (header_height - small) * 0.42f;
-    label(x + width * 0.024f, header_text_y, small, "STELLAR", text);
-    const float tab_x = x + width * 0.024f + text_width(small, "STELLAR") + width * 0.018f;
-    const float tab_width = text_width(small, "endurance") + width * 0.024f;
+    sign("panels", x + width * 0.020f, y + header_height * 0.5f, small * 1.1f, text);
+    const float tab_x = x + width * 0.020f + small * 1.1f + width * 0.018f;
+    const float tab_width = text_width(small, "my-game") + width * 0.024f;
     const float tab_height = header_height * 0.56f;
     rect(tab_x, y + (header_height - tab_height) * 0.5f, tab_width, tab_height, tab_height * 0.26f, control);
     outline(tab_x, y + (header_height - tab_height) * 0.5f, tab_width, tab_height, tab_height * 0.26f, control_border);
-    label(tab_x + width * 0.012f, header_text_y, small, "endurance", text);
+    label(tab_x + width * 0.012f, header_text_y, small, "my-game", text);
     const float title_x = tab_x + tab_width + width * 0.014f;
     label(title_x, header_text_y, small, "+", text);
     label(title_x + width * 0.030f, header_text_y, small, "Memory universe", muted);
-    label(title_x + width * 0.030f + text_width(small, "Memory universe") + width * 0.016f,
-          header_text_y + (small - tiny) * 0.6f, tiny, "COMPLETE", muted);
-    const float actions_x = x + width * 0.976f - text_width(small, "Activity");
-    label(actions_x, header_text_y, small, "Activity", text);
-    label(actions_x - width * 0.024f - text_width(small, "New chat"), header_text_y, small, "New chat", text);
+    float actions_x = x + width * 0.976f;
+    for (const char* action : {"Activity", "New chat", "Side by side", "Captain"}) {
+        actions_x -= text_width(small, action);
+        label(actions_x, header_text_y, small, action, text);
+        actions_x -= width * 0.024f;
+    }
 
     // Rail: two groups of destinations, the recent chats, and Settings at the foot. Chat is the view on screen.
     const float row_height = content_height * 0.056f;
@@ -456,21 +461,21 @@ void paint_workspace(RPainter* painter, int index, const ThemePreviewPalette& pa
     const float row_x = x + left_width * 0.045f;
     const float row_width = left_width * 0.91f;
     const float icon = small * 0.82f;
-    const auto nav_row = [&](float ry, const char* name, bool active) {
+    const auto nav_row = [&](float ry, const char* glyph, const char* name, bool active) {
         if (active) rect(row_x, ry, row_width, row_height, height * 0.008f, selection);
-        outline(row_x + left_width * 0.065f, ry + (row_height - icon) * 0.5f, icon, icon, icon * 0.24f, muted);
-        label(row_x + left_width * 0.065f + icon + left_width * 0.065f, ry + (row_height - small) * 0.42f, small, name, text);
+        sign(glyph, row_x + left_width * 0.065f, ry + row_height * 0.5f, icon * 1.15f, active ? text : muted);
+        label(row_x + left_width * 0.065f + icon + left_width * 0.065f, ry + (row_height - small) * 0.42f, small, name, active ? text : muted);
     };
     float rail_y = content_y + content_height * 0.030f;
     label(row_x + left_width * 0.065f, rail_y, tiny, "Work", muted);
     rail_y += content_height * 0.040f;
-    static const char* work[] = {"Chat", "Design canvas", "Missions", "Compare runs"};
-    for (int i = 0; i < 4; ++i, rail_y += row_pitch) nav_row(rail_y, work[i], i == 0);
+    static const char* work[][2] = {{"nav-chat", "Chat"}, {"nav-workflows", "Missions"}, {"nav-compare", "Compare runs"}, {"nav-canvas", "Design canvas"}};
+    for (int i = 0; i < 4; ++i, rail_y += row_pitch) nav_row(rail_y, work[i][0], work[i][1], i == 0);
     rail_y += content_height * 0.018f;
     label(row_x + left_width * 0.065f, rail_y, tiny, "Workspace", muted);
     rail_y += content_height * 0.040f;
-    static const char* places[] = {"Files", "Agents", "Review", "Knowledge", "Worktrees"};
-    for (int i = 0; i < 5; ++i, rail_y += row_pitch) nav_row(rail_y, places[i], false);
+    static const char* places[][2] = {{"nav-files", "Files"}, {"nav-review", "Review"}, {"nav-knowledge", "Knowledge"}, {"nav-agents", "Agents"}, {"nav-worktrees", "Worktrees"}};
+    for (int i = 0; i < 5; ++i, rail_y += row_pitch) nav_row(rail_y, places[i][0], places[i][1], false);
     rail_y += content_height * 0.018f;
     label(row_x + left_width * 0.065f, rail_y, tiny, "Recent", muted);
     rail_y += content_height * 0.040f;
@@ -478,7 +483,7 @@ void paint_workspace(RPainter* painter, int index, const ThemePreviewPalette& pa
     rect(row_x, rail_y, row_width, row_height, height * 0.008f, control_hovered);
     label(row_x + left_width * 0.065f, rail_y + (row_height - small) * 0.42f, small, "Memory universe", text);
     label(row_x + left_width * 0.065f, rail_y + row_pitch + (row_height - small) * 0.42f, small, "Refine theme gallery", muted);
-    nav_row(content_y + content_height - row_pitch * 1.08f, "Settings", false);
+    nav_row(content_y + content_height - row_pitch * 1.08f, "nav-settings", "Settings", false);
 
     // Chat: one centred column, as wide as the composer.
     const int planet_family = family_for_theme(index);
@@ -494,14 +499,13 @@ void paint_workspace(RPainter* painter, int index, const ThemePreviewPalette& pa
     label(bubble_x + column_width * 0.030f, bubble_y + (bubble_height - body) * 0.42f, body, "Make the universe feel alive", text);
     const float work_y = content_y + content_height * 0.165f;
     const float work_height = content_height * 0.068f;
-    surface(column_x, work_y, column_width, work_height, height * 0.016f, activity);
     const float chevron_x = column_x + column_width * 0.030f;
     const float chevron_y = work_y + work_height * 0.5f;
     const float chevron = small * 0.30f;
     line(painter, chevron_x, chevron_y - chevron, chevron_x + chevron, chevron_y, 1.0f, text);
     line(painter, chevron_x + chevron, chevron_y, chevron_x, chevron_y + chevron, 1.0f, text);
-    label(column_x + column_width * 0.062f, work_y + (work_height - small) * 0.42f, small, "Work activity · 3 steps", text);
-    label(column_x, content_y + content_height * 0.275f, tiny, "ORCHESTRATOR", accent);
+    label(column_x + column_width * 0.062f, work_y + (work_height - small) * 0.42f, small, "3 steps", text);
+    label(column_x, content_y + content_height * 0.275f, tiny, "Orchestrator", muted);
     label(column_x, content_y + content_height * 0.315f, body, "A living map of reviewed memories,", text);
     label(column_x, content_y + content_height * 0.360f, body, "with every world rendered locally.", text);
 

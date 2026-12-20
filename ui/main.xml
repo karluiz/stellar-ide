@@ -119,9 +119,11 @@
         <Splitter Name="workspace.splitter" Slot.Fill="1" MinPaneSize="300">
             <VBox Name="left.sidebar" Class="surface" Slot.Fill="0.21" MinWidth="240" MaxWidth="340" Appear="SlideRight">
                 <VBox Slot.Padding="8,12,8,4" Spacing="2">
+                    <!-- In a short window every place below stands here as its sign (App::fold_places). -->
+                    <WrapBox Name="nav.row" Spacing="4" Visibility="Collapsed" AccessibleName="Places"/>
                     <!-- A game's own way (Nebula Studio, src/ui/app_stage.cpp): only in a game's workspace. -->
                     <VBox Name="studio.nav" Spacing="2" Visibility="Collapsed" Slot.Padding="0,0,0,10">
-                    <Label Text="Game" Class="section" Slot.Padding="8,0,8,4"/>
+                    <Label Name="nav.game.title" Text="Game" Class="section" Slot.Padding="8,0,8,4"/>
                     <Button Class="instant-hover" Name="nav.stage" Height="32" Metric.PaddingX="8" OnClicked="nav.stage" Tooltip="The game, its latest build and the crew at work">
                         <HBox Spacing="10" HitTestable="false" Slot.VAlign="Center">
                             <Custom Name="nav.stage.icon" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
@@ -166,7 +168,7 @@
                             <Label Text="Design canvas" Slot.VAlign="Center"/>
                         </HBox>
                     </Button>
-                    <Label Text="Workspace" Class="section" Slot.Padding="8,12,8,4"/>
+                    <Label Name="nav.workspace.title" Text="Workspace" Class="section" Slot.Padding="8,12,8,4"/>
                     <Button Class="instant-hover" Name="nav.files" Height="32" Metric.PaddingX="8" OnClicked="nav.files" Tooltip="Browse and open workspace files">
                         <HBox Spacing="8" HitTestable="false" Slot.HAlign="Left" Slot.VAlign="Center">
                             <Custom Name="nav.files.icon" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
@@ -358,6 +360,18 @@
                                     </Overlay>
                                     <!-- Kept empty: its 8px under the transcript is part of the layout Encore places copy. -->
                                     <HBox Name="queue.row" Slot.Padding="16,0,16,8"/>
+                                    <!-- The last answer asks something: the answers that fit it (App::refresh_question). -->
+                                    <HBox Name="chat.ask.row" Slot.Padding="16,0,16,8" Visibility="Collapsed">
+                                        <Border Class="proposal" Padding="14,10,14,12" BorderWidth="1" MaxWidth="860" Slot.Fill="1">
+                                            <VBox Spacing="8">
+                                                <VBox Spacing="2">
+                                                    <Label Text="Needs you" Class="muted" TextSize="12"/>
+                                                    <Label Name="chat.ask.text" TextSize="14" Wrap="true"/>
+                                                </VBox>
+                                                <WrapBox Name="chat.ask.answers" Spacing="8" AccessibleName="Answers"/>
+                                            </VBox>
+                                        </Border>
+                                    </HBox>
                                     <!-- A game's crew needs the person, or the Stage knows the next move (App::refresh_call_row). -->
                                     <HBox Name="studio.call.row" Slot.Padding="16,0,16,8" Visibility="Collapsed">
                                         <Border Class="proposal" Padding="14,9,8,9" BorderWidth="1" MaxWidth="860" Slot.Fill="1">
@@ -1794,7 +1808,7 @@
                         <VBox Class="workspace" Slot.Title="Code changes">
                             <!-- The task under review: its name (a list when there are several), what its checks say, how much
                                  is reviewed, and what to do with all of it. -->
-                            <HBox Name="checkpoint.header" Spacing="8" Slot.Padding="0,4,0,12" Visibility="Collapsed">
+                            <HBox Name="checkpoint.header" Spacing="8" Slot.Padding="0,16,0,14" Visibility="Collapsed">
                                 <VBox Spacing="4" Slot.Fill="1" Slot.VAlign="Center">
                                     <Label Class="title" Name="checkpoint.current.title" TextSize="18" Ellipsis="true"/>
                                     <ComboBox Name="checkpoint.history" OnChanged="checkpoint.history_changed" Tooltip="Task to review" AccessibleName="Task to review" Visibility="Collapsed" MaxWidth="560" Slot.HAlign="Fill"/>
@@ -1807,7 +1821,6 @@
                                                 <Label Name="review.unproven.words" Text="Nothing was built or tested" TextSize="12" Slot.VAlign="Center"/>
                                             </HBox>
                                         </Border>
-                                        <Button Icon="icons/tool.png" Name="review.prove" Text="Build and test it" Style="Flat" Height="24" Metric.PaddingX="8" Metric.PaddingY="0" OnClicked="review.prove" Visibility="Collapsed" Tooltip="Ask the lead to build the project and run its tests" Slot.VAlign="Center"/>
                                         <Label Name="checkpoint.current.summary" Class="muted" TextSize="12" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
                                     </HBox>
                                 </VBox>
@@ -1816,6 +1829,7 @@
                                     <Image Source="icons/nav-chat.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                 </Overlay>
                                 <Button Icon="icons/undo.png" Name="checkpoint.restore" Text="Undo everything" OnClicked="checkpoint.restore" Tooltip="Put every file back as it was before this task" Slot.VAlign="Center" Class="quiet danger"/>
+                                <Button Icon="icons/tool.png" Name="review.prove" Text="Build and test it" OnClicked="review.prove" Visibility="Collapsed" Tooltip="Ask the lead to build the project and run its tests" Slot.VAlign="Center"/>
                                 <Button Icon="icons/check.png" Name="review.keep.all" Text="Keep everything" Style="Primary" OnClicked="review.keep.all" Tooltip="Mark every change of this task as reviewed (Shift+Y)" Slot.VAlign="Center"/>
                                 <Button Icon="icons/tool.png" Name="review.fix" Text="Fix it" Style="Primary" OnClicked="verification.fix" Visibility="Collapsed" Tooltip="Send the failure to the lead, to fix and run again" Slot.VAlign="Center"/>
                             </HBox>
@@ -1954,16 +1968,17 @@
                                     <Spacer Slot.Fill="0.62"/>
                                 </VBox>
                             </Overlay>
-                            <TabView Name="proposal.views" Class="tabs" Slot.Fill="1" Visibility="Collapsed">
-                                <ScrollBox Name="proposal.preview.scroll" Slot.Title="Preview" Slot.Fill="1" Slot.Padding="0,12,0,0" KeyboardScroll="true" Metric.CornerRadius="10" AccessibleName="Proposal preview">
-                                    <Label Name="proposal.preview" Class="muted" Wrap="true" MaxWidth="860" Slot.Padding="4,4,16,16" AccessibleName="Proposed knowledge, formatted"/>
+                            <Switcher Name="proposal.views" Slot.Fill="1" Visibility="Collapsed">
+                                <ScrollBox Name="proposal.preview.scroll" KeyboardScroll="true" Metric.CornerRadius="10" AccessibleName="What will be remembered">
+                                    <VBox Name="proposal.cards" Spacing="10" MaxWidth="860" Slot.HAlign="Left" Slot.Padding="0,0,16,16"/>
                                 </ScrollBox>
-                                <TextEditor Name="proposal.diff" Language="Diff" Font="monospace" Slot.Title="Code" Slot.Fill="1" Slot.Padding="0,12,0,0" ReadOnly="true" LineNumbers="false" Wrap="true" Placeholder="A completed run can produce a knowledge proposal to review here"/>
-                            </TabView>
+                                <TextEditor Name="proposal.diff" Language="Diff" Font="monospace" ReadOnly="true" LineNumbers="false" Wrap="true" AccessibleName="The proposal as it will be written"/>
+                            </Switcher>
                             <HBox Name="proposal.actions" Slot.Padding="0,12,0,16" Spacing="8">
-                                <Label Text="Validated against current files before writing" Class="muted" Slot.Fill="1" Slot.VAlign="Center"/>
-                                <Button Icon="icons/close.png" Class="quiet danger" Text="Discard proposal" OnClicked="proposal.discard" Tooltip="Drop these suggestions; no file changes"/>
-                                <Button Icon="icons/check.png" Name="proposal.accept" Text="Accept and write" Style="Primary" OnClicked="proposal.accept" Tooltip="Write these notes and records"/>
+                                <Button Icon="icons/code.png" Name="proposal.source" Text="As it will be written" Style="Flat" OnClicked="proposal.source" Tooltip="The files and records exactly as they will be stored"/>
+                                <Spacer Slot.Fill="1"/>
+                                <Button Icon="icons/close.png" Class="quiet danger" Text="Discard all" OnClicked="proposal.discard" Tooltip="Drop these suggestions; no file changes"/>
+                                <Button Icon="icons/check.png" Name="proposal.accept" Text="Keep all" Style="Primary" OnClicked="proposal.accept" Tooltip="Write these notes and records"/>
                             </HBox>
                         </VBox>
                         </TabView>
@@ -2867,7 +2882,7 @@
             Slot.HAlign="Left" Slot.VAlign="Bottom" Slot.Padding="12,0,12,92" Visibility="Collapsed" Appear="FlyUp" AccessibleName="Run setup">
         <VBox Spacing="8">
             <HBox Spacing="12">
-                <Label Text="Harness" Class="muted" TextSize="12" MinWidth="58" Slot.VAlign="Center"/>
+                <Label Text="Agent" Class="muted" TextSize="12" MinWidth="58" Slot.VAlign="Center"/>
                 <Overlay Slot.Fill="1">
                     <ComboBox Name="harness" Items="Claude Code|Kimi Code|GitHub Copilot" Selected="0" Metric.PaddingX="30" OnChanged="harness.changed" Tooltip="The coding agent that runs your tasks: Claude Code, Kimi Code or GitHub Copilot. Used for new lead sessions." AccessibleName="Harness"/>
                     <!-- The harness's own mark (ui/icons/third-party), before its name. -->
@@ -2886,6 +2901,8 @@
                 <Label Text="Mode" Class="muted" TextSize="12" MinWidth="58" Slot.VAlign="Center"/>
                 <ComboBox Name="run.mode" Items="Build|Ask|Review" Selected="0" Slot.Fill="1" OnChanged="run.mode.changed" Tooltip="Build changes code; Ask and Review are read-only" AccessibleName="Run mode"/>
             </HBox>
+            <!-- What the chosen mode does (App::refresh_run_setup_summary). -->
+            <Label Name="run.mode.words" Class="muted" TextSize="12" Wrap="true" Slot.Padding="70,0,0,0"/>
         </VBox>
     </Border>
     <!-- The same shape as the command palette: a search field, the rows, one quiet line of status and actions. -->

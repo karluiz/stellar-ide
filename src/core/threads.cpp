@@ -173,6 +173,7 @@ void ThreadStore::load() {
         thread.updated_at = item.value("updated_at", std::int64_t{0});
         thread.archived = item.value("archived", false);
         thread.failed = item.value("failed", false);
+        thread.settled = item.value("settled", false);
         thread.last_run_error = item.value("last_run_error", "");
         if (item.contains("last_run_close") && item["last_run_close"].is_object()) {
             thread.has_last_run_close = true;
@@ -226,6 +227,7 @@ void ThreadStore::save() const {
             item["messages"].push_back(std::move(entry));
         }
         if (thread.has_last_run_close) item["last_run_close"] = run_close_to_json(thread.last_run_close);
+        if (thread.settled) item["settled"] = true;
         if (!thread.last_run_error.empty()) item["last_run_error"] = thread.last_run_error;
         data["threads"].push_back(std::move(item));
     }

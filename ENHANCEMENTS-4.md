@@ -28,7 +28,7 @@ space door ("Say it in a sentence", "Makes nothing until you approve"); text con
 
 ---
 
-## Phase 16: When it is your turn
+## Phase 16: When it is your turn · done
 
 The agent's answer ends "Do you want me to fix them the same way?" and the app answers "✓ Finished in 6s". In the
 chat list the same chat says "now". Nothing says it waits for the person. Nebula had the same fault.
@@ -39,7 +39,7 @@ chat list the same chat says "now". Nothing says it waits for the person. Nebula
   When the agent lists choices, each is a button, up to three.
 - `core/captain.cpp` already finds an ending question for the Captain; move it where Chat can use it too.
 
-## Phase 17: A wait worth watching
+## Phase 17: A wait worth watching · done
 
 While a run works, the page is the prompt, "› 5 steps" closed, and black. The one live line is in the composer.
 
@@ -48,7 +48,7 @@ While a run works, the page is the prompt, "› 5 steps" closed, and black. The 
 - "A tool failed · expand Work activity for details" names something no longer on screen, and an agent recovers
   from most of these. Drop the message: the failed step shows in the list.
 
-## Phase 18: Failure that helps
+## Phase 18: Failure that helps · done
 
 A failed run says so in six places (pill, step line, RUN ERROR, composer strip, chat list, status bar), has two
 Retry buttons, and no next step.
@@ -59,7 +59,7 @@ Retry buttons, and no next step.
 - The pill and the chat list keep their colour; the strip, the status bar and the header's Retry go.
 - "RUN ERROR" becomes a sentence.
 
-## Phase 19: Review that decides
+## Phase 19: Review that decides · done
 
 - **Proposals:** "Status: accepted" on something not accepted yet, "Evidence: run:fake", "confidence 90%", three rows of
   tabs, and the note's title larger than the proposal's. Show each memory as a card: what will be remembered, why,
@@ -72,7 +72,7 @@ Retry buttons, and no next step.
 - Activity's two cards: "Your last run changed nothing · 1 check" and "1 thing to remember" for "Verification ready ·
   0 files" and "1 graph change".
 
-## Phase 20: First launch and the edges
+## Phase 20: First launch and the edges · done
 
 - **A first launch without a folder** opens the current one: the home folder from the launcher, "/" in the test
   ("What should change in /?"), and prepares it as a workspace. `main.cpp` says this must never happen, but only the
@@ -97,3 +97,21 @@ Retry buttons, and no next step.
 | 17 A wait worth watching | Medium | Where most minutes are spent |
 | 19 Review that decides | Medium | Finishes the loop |
 | 20 the rest | Small | Edges |
+
+## Decisions (2026-12-20)
+
+- Build all five phases, in the order above.
+- A question is answered with buttons over the composer; typing an answer always stays possible.
+
+## As built
+
+- **16:** the words are **Needs you** (chat list, over the composer) and **Needs your answer** (the run's line, the
+  notification), which Side by side already used. "No" sends nothing: it sets the question aside, and that is kept with
+  the chat. Answers come in the question's language (English or Spanish). The tab's mark stays as it was.
+- **17:** the last three steps stay open; pressing their count shows them all. A file being changed is its step's link;
+  its +/− still comes when the run lands, as the figures are counted then.
+- **18:** one card, with the causes named in `src/core/handback.cpp`. The header keeps Retry only for a run that was stopped or
+  interrupted, which has no card.
+- **19:** each note and memory is a card with Skip (and Put it back); the raw form is behind **As it will be written**.
+- **20:** the first launch opens a place of Stellar's own (`~/.local/share/stellar/start`) whose empty chat asks "Where do you
+  want to work?"; it goes once a folder is open. Below 620px of sidebar the places become a row of signs.

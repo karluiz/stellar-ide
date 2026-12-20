@@ -7,6 +7,7 @@
 #include "local_pages.hpp"
 #include "new_project.hpp"
 #include "direction.hpp"
+#include "handback.hpp"
 #include "page_notes.hpp"
 #include "chatter.hpp"
 #include "checkpoints.hpp"
@@ -406,7 +407,8 @@ private:
         Rid input = R_INVALID_ID, output = R_INVALID_ID, cache = R_INVALID_ID;
         Rid feedback = R_INVALID_ID, reason = R_INVALID_ID;
     };
-    TurnWidgets latest_turn_;
+    TurnWidgets latest_turn_, asked_turn_;   // asked: the one whose answer waits for the person
+    ThreadRunClose asked_close_;
     bool turn_compact_ = false;   // narrow Encore places: token counts in the tooltip
     void set_turn_compact(bool compact);
     std::map<size_t, TurnWidgets> turn_widgets_;   // by the index of the turn's RUN CLOSE message
@@ -1762,6 +1764,28 @@ private:
     void direct_studio();
     void open_studio_tab(int tab);
     bool stage_action(const std::string& name);
+    // What a run wants remembered, as cards (app_proposal.cpp).
+    void build_proposal_cards();
+    void skip_proposal_item(bool note, size_t index);
+    void show_proposal_source(bool on);
+    // A run hands back to the person (app_handback.cpp): what it asks, why it failed, its last steps while it works.
+    AgentQuestion question_;
+    bool question_settled_ = false, activity_live_ = false;
+    std::string question_mark_, trouble_command_, trouble_details_;
+    std::vector<std::string> question_answers_;
+    std::vector<Rid> trouble_rows_;
+    void refresh_question();
+    bool latest_turn_index_valid() const;
+    void answer_question(const std::string& said);
+    bool thread_asks(const ConversationThread& thread) const;
+    void add_trouble_card(Rid box, const std::string& error);
+    bool handback_action(const std::string& name);
+    void trim_live_steps();
+    void end_live_steps(bool fold);
+    // In a short window the places become one row of signs, and the chats keep their room.
+    struct FoldedPlace { Rid button, parent; int index; };
+    std::vector<FoldedPlace> folded_places_;
+    void fold_places();
     // The person directs (app_direction.cpp): the look chosen by eye, what the crew asks, one next move,
     // the photograph Stellar takes of the running game, and pointing at a place of it.
     LookBoard look_board_;

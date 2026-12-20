@@ -48,6 +48,12 @@ fs::path SessionStore::default_file() {
     return {};
 }
 
+fs::path SessionStore::start_place() {
+    if (const char* data = std::getenv("XDG_DATA_HOME"); data && *data) return fs::path(data) / "stellar" / "start";
+    if (const char* home = std::getenv("HOME"); home && *home) return fs::path(home) / ".local" / "share" / "stellar" / "start";
+    return {};
+}
+
 void SessionStore::load() {
     tabs_.clear();
     recent_.clear();

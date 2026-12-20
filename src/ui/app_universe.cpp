@@ -153,6 +153,7 @@ void App::refresh_universe() {
     knowledge_reads_.load();
     const auto& graph = workspace_.knowledge();
     memory_.set_data(graph.entities(), graph.relations(), chats);
+    Rwidget_set_visibility(id("memory.search.box"), graph.entities().empty() ? R_HIDDEN : R_VISIBLE);   // (nothing to find in nothing)
     memory_.set_name(workspace_.name());
     // Not empty, which means no card: the one of a record just forgotten would stay open.
     universe_card_ = "stale";

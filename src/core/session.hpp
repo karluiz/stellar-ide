@@ -19,6 +19,8 @@ public:
 
     // $XDG_CONFIG_HOME/stellar/session.json, or ~/.config/stellar/session.json.
     static std::filesystem::path default_file();
+    // Where Stellar stands until a folder is chosen: its own, empty, never one of the person's.
+    static std::filesystem::path start_place();
     // Absolute, lexically normal, and without a trailing separator, as Workspace stores its root.
     static std::filesystem::path normalize(const std::filesystem::path& root);
 
