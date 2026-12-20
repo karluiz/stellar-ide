@@ -136,10 +136,10 @@
                             <Label Text="Sprites" Slot.VAlign="Center"/>
                         </HBox>
                     </Button>
-                    <Button Class="instant-hover" Name="nav.music" Height="32" Metric.PaddingX="8" OnClicked="nav.music" Tooltip="The game's music and sound: measured, held to the audio lock">
+                    <Button Class="instant-hover" Name="nav.music" Height="32" Metric.PaddingX="8" OnClicked="nav.music" Tooltip="The game's sound: every cue heard, measured, held to the audio lock and set against the moment that plays it">
                         <HBox Spacing="10" HitTestable="false" Slot.VAlign="Center">
                             <Custom Name="nav.music.icon" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
-                            <Label Text="Music" Slot.VAlign="Center"/>
+                            <Label Text="Sound" Slot.VAlign="Center"/>
                         </HBox>
                     </Button>
                     </VBox>
@@ -2303,6 +2303,18 @@
                                             <HBox Spacing="8"><Label Name="stage.call.title" Text="Your call" TextSize="14" Slot.Fill="1"/><Label Name="stage.call.count" Class="muted" TextSize="12"/></HBox>
                                             <VBox Name="stage.call" Spacing="10" Slot.HAlign="Fill"/>
                                         </VBox>
+                                        <!-- Where the game is on its way to being shown: the milestone it is at, what its gate
+                                             still asks, and the move that closes it (App::fill_milestone). -->
+                                        <VBox Name="stage.milestone.box" Spacing="8" Visibility="Collapsed">
+                                            <HBox Spacing="8"><Label Name="stage.milestone" Text="It plays" TextSize="14" Slot.Fill="1"/><Label Name="stage.milestone.count" Class="muted" TextSize="12"/></HBox>
+                                            <Custom Name="stage.milestone.steps" Height="6" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Fill"/>
+                                            <Label Name="stage.milestone.why" Class="muted" TextSize="12" Wrap="true"/>
+                                            <VBox Name="stage.milestone.items" Spacing="2" Slot.HAlign="Fill"/>
+                                            <HBox Spacing="8">
+                                                <Button Name="stage.milestone.move" Text="Close the gate" Height="30" Style="Primary" OnClicked="stage.milestone.move" Tooltip="Write the move that closes this gate in the line under the game" Slot.VAlign="Center"/>
+                                                <Button Name="stage.decisions" Text="Decisions" Height="30" Style="Flat" OnClicked="stage.decisions" Tooltip="Every Your call answered: what was chosen, and why" Slot.VAlign="Center"/>
+                                            </HBox>
+                                        </VBox>
                                         <VBox Spacing="6">
                                             <HBox Spacing="8"><Label Text="Crew" TextSize="14" Slot.Fill="1"/><Label Name="stage.crew.count" Class="muted" TextSize="12"/></HBox>
                                             <VBox Name="stage.crew" Spacing="0" Slot.HAlign="Fill"/>
@@ -2439,10 +2451,11 @@
                             </Border>
                         </HBox>
                     </VBox>
-                    <!-- Music (Nebula, src/ui/app_music.cpp): the game's cues are the sound files under assets/audio/.
-                         The studio lists them, draws the open one, measures it against the audio lock and says
-                         where it came from; its composer is the Chat's own. Stellar makes no audio itself. -->
-                    <VBox Class="workspace" Slot.Title="Music" Name="music.view">
+                    <!-- Sound (Nebula, src/ui/app_music.cpp): the game's cues are the sound files under assets/audio/;
+                         music is one kind of cue. The studio lists them, draws and plays the open one, measures it
+                         against the audio lock, says where it came from, and sets each against the moment of the game
+                         that plays it (the sound map). Its composer is the Chat's own. Stellar makes no audio itself. -->
+                    <VBox Class="workspace" Slot.Title="Sound" Name="music.view">
                         <HBox Slot.Fill="1">
                             <Border Name="music.rail" Width="232" Padding="10,14,10,12" BorderWidth="0">
                                 <VBox Spacing="8">
@@ -2460,11 +2473,12 @@
                                 <HBox Name="music.bar" Spacing="8" Slot.Fill="1">
                                     <VBox Name="music.heading" Spacing="4" Clip="true" Slot.Fill="1" Slot.VAlign="Center">
                                         <HBox Name="music.heading.line" Spacing="10">
-                                            <Label Name="music.title" Class="title" Text="Music" TextSize="18" Slot.VAlign="Center"/>
+                                            <Label Name="music.title" Class="title" Text="Sound" TextSize="18" Slot.VAlign="Center"/>
                                             <Label Name="music.meta" Class="data" Font="monospace" TextSize="12" Slot.VAlign="Center"/>
                                         </HBox>
                                         <Label Name="music.line" Class="muted" Ellipsis="true"/>
                                     </VBox>
+                                    <Button Name="music.play" Height="32" Style="Primary" Text="Play" OnClicked="music.play" Tooltip="Hear this cue here (Space): a loop plays twice so its seam is heard, a stinger over the loop it interrupts" Slot.VAlign="Center" AccessibleName="Play this cue"/>
                                     <Button Name="music.outside" Height="32" OnClicked="music.outside" Tooltip="Open the file with your own player or editor" Slot.VAlign="Center" AccessibleName="Open"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/open-out.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Open" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
                                     <Button Name="music.lock" Height="32" OnClicked="music.lock" Tooltip="audio-lock.json: the key, tempo, instruments and level every cue is held to" Slot.VAlign="Center" AccessibleName="Audio lock"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/lock.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Audio lock" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
                                     <Button Name="music.credits" Height="32" OnClicked="music.credits" Tooltip="assets/CREDITS.md: where every cue came from, its licence and the prompt that made it" Slot.VAlign="Center" AccessibleName="Credits"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/credits.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Credits" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
@@ -2491,7 +2505,7 @@
                                             <FlightStrip Place="score"/>
                                             <TextEditor Name="score.prompt" Class="composer-input" Height="44" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="Describe a cue or a change · / skills · @ files" AccessibleName="Score prompt"/>
                                             <HBox Name="score.controls" Spacing="2">
-                                                <Button Name="score.agent" Text="" Height="32" Style="Flat" Class="header-action" OnClicked="lead.agent.open" Tooltip="Who leads the run (the sound designer does the work)" AccessibleName="Agent for music" Slot.VAlign="Center"/>
+                                                <Button Name="score.agent" Text="" Height="32" Style="Flat" Class="header-action" OnClicked="lead.agent.open" Tooltip="Who leads the run (the sound designer does the work)" AccessibleName="Agent for sound" Slot.VAlign="Center"/>
                                                 <Button Name="score.setup" Text="" Height="32" Style="Flat" Class="header-action" OnClicked="run.setup.toggle" Tooltip="Run setup · model, effort, harness, and mode (Ctrl+Shift+E)" AccessibleName="Run setup" Slot.VAlign="Center"/>
                                                 <Spacer Slot.Fill="1"/>
                                                 <Overlay Width="32" Height="32" Slot.Padding="0,0,4,0">

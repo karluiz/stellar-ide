@@ -271,6 +271,7 @@ void App::build_feel() {
                 set_text(app.feel_rows_[i].number, tuning_words(value, exact));
                 try {
                     write_tuning(app.feel_file_, value.name, exact);
+                    mark_feel_touched(app.workspace_.root());   // (the "It feels good" gate asks that the dial was turned)
                     app.feel_time_ = written(app.feel_file_);
                     app.set_status(words_of(leaf_of(value.name)) + " · " + tuning_words(value, exact) + " · the game reads it again");
                 } catch (const std::exception& error) {

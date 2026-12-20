@@ -120,6 +120,12 @@ void App::refresh_music() {
             load_cues();
         }
     }
+    // What plays: the button says Stop, the line moves over the picture; when it ends the button says Play again.
+    if (!cue_playing_.empty()) {
+        if (!cue_player_.playing() || cue_playing_ != cues_open_) cue_player_.stop(), cue_playing_.clear();
+        Rwidget_invalidate(id("music.wave"));
+    }
+    Rbutton_set_text(id("music.play"), cue_playing_.empty() ? "Play" : "Stop");
     fill_music();
     const bool busy = lead_process_ && lead_process_->running();
     const char* typed = Rtext_editor_get_text(id("score.prompt"));
@@ -142,7 +148,7 @@ void App::fill_music() {
     Rwidget_set_enabled(id("music.outside"), open ? R_TRUE : R_FALSE);
     Rwidget_set_enabled(id("music.delete"), open ? R_TRUE : R_FALSE);
     // with nothing open there is nothing to open or delete; the empty page offers Add files itself
-    for (const char* name : {"music.outside", "music.delete"}) show(id(name), open != nullptr);
+    for (const char* name : {"music.outside", "music.delete", "music.play"}) show(id(name), open != nullptr);
     show(id("music.add"), !cues_.empty());
     // No cue: no rail (a heading with nothing under it) and no Audio lock panel (the middle offers to set one).
     show(id("music.rail"), !cues_.empty());
@@ -194,7 +200,7 @@ void App::fill_music() {
 
     if (!open) {
         // with nothing open the header names the page and says what it is for; "No cues yet" is said once, in the middle
-        set_text(id("music.title"), "Music");
+        set_text(id("music.title"), "Sound");
         set_text(id("music.meta"), "");
         set_text(id("music.line"), "The game's sounds and the rules they follow");
     } else {
@@ -321,6 +327,13 @@ void App::paint_cue_wave(Rid widget, RPainter* painter, float width, float heigh
         if (cue.lead_ms > 40) { const float gap = static_cast<float>(cue.lead_ms / 1000.0 / cue.seconds) * w; Rdraw_rect(painter, left + 1, top + 1, gap - 1, h - 2, 0, warning[0], warning[1], warning[2], 0.16f); }
     }
     Rdraw_rect(painter, left + 1, middle, w - 2, 1, 0, ink[0], ink[1], ink[2], 0.12f);
+    // Where the cue is while it plays, and which time round a loop is.
+    if (cue_playing_ == cue.place && cue_player_.playing()) {
+        const float at = left + 8 + static_cast<float>(cue_player_.progress()) * (w - 16);
+        Rdraw_rect(painter, at, top + 6, 2, h - 12, 1, accent[0], accent[1], accent[2], 1.0f);
+        if (cue.kind == CueKind::Loop || cue.kind == CueKind::Ambience)
+            Rdraw_text(painter, R_INVALID_ID, 11, left + 14, top + 10, cue_player_.pass() >= 1 ? "Second time round: the seam was at the start" : "First time round", accent[0], accent[1], accent[2], 0.95f);
+    }
     // The wave: one thin bar a slice of the file, as many as fit.
     const int columns = std::max(1, std::min(static_cast<int>(cue.peaks.size()), static_cast<int>((w - 16) / 3.0f)));
     const float pitch = (w - 16) / columns, half = h * 0.5f - 12;
@@ -336,6 +349,29 @@ void App::paint_cue_wave(Rid widget, RPainter* painter, float width, float heigh
         const float* colour = hot ? warning : accent;
         Rdraw_rect(painter, left + 8 + i * pitch, y0, std::max(1.0f, pitch - 1.0f), std::max(1.5f, y1 - y0), 0.75f, colour[0], colour[1], colour[2], 0.9f);
     }
+}
+
+// Space, or Play: the open cue is heard here. A loop plays twice, so the seam between its end and
+// its start is heard and not only measured; a stinger plays over the first loop the game has, as it
+// will in the game; anything else plays once. Pressed again, it stops.
+void App::play_cue() {
+    if (!cue_playing_.empty()) {
+        cue_player_.stop();
+        cue_playing_.clear();
+        return set_status("Stopped");
+    }
+    const auto* row = open_cue();
+    if (!row) return;
+    const auto& cue = row->cue;
+    const bool loop = cue.kind == CueKind::Loop || cue.kind == CueKind::Ambience;
+    if (!cue_player_.play(cue.file, loop ? 2 : 1)) return set_status(cue_player_.problem());
+    cue_playing_ = cue.place;
+    std::string under;
+    if (cue.kind == CueKind::Stinger)
+        for (const auto& other : cues_)
+            if (other.cue.kind == CueKind::Loop && cue_player_.over(other.cue.file, 1, 0.7f)) { under = other.cue.title; break; }
+    if (!under.empty()) cue_player_.end_with_first();
+    set_status(loop ? "Playing " + cue.title + " twice: listen for the seam where it comes round" : under.empty() ? "Playing " + cue.title : "Playing " + cue.title + " over " + under + ", as the game will");
 }
 
 // What /score is told about the studio: the cue open, what was measured, what fails, what is missing.
@@ -395,6 +431,7 @@ void App::delete_cue() {
 bool App::music_action(const std::string& name) {
     const auto root = workspace_.root();
     if (name == "nav.music") show_music();
+    else if (name == "music.play") play_cue();
     else if (name == "music.send") submit_place(8);
     else if (name == "music.delete") encore_pending_.push_back([this] { delete_cue(); });   // (not inside the click)
     else if (name == "music.outside") {

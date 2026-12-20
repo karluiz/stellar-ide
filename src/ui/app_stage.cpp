@@ -302,6 +302,8 @@ void App::refresh_stage() {
     }
     set_text(id("stage.crew.count"), working ? "1 at work" : std::to_string(shown) + " ready");
 
+    fill_milestone();
+
     // The game's health, each line opening its tab of the studio pane.
     const auto health = id("stage.health");
     clear(health);

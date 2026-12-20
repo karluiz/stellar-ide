@@ -281,9 +281,10 @@ void App::build_call() {
                 if (option.recommended) Rwidget_set_color_role(mark, R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
             }
             if (!option.effect.empty()) words(lines, option.effect, "muted", 12.0f, true);
-            press(button, [this, key = one->id, label = option.label] {
+            press(button, [this, key = one->id, label = option.label, question = one->question, why = option.effect.empty() ? one->why : option.effect] {
                 try {
                     answer_decision(workspace_.root(), key, label);
+                    log_decision(question, label, why);
                     direction_checked_ = {};
                     set_status("Decided · " + label);
                 } catch (const std::exception& error) { set_status(error.what()); }

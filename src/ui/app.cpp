@@ -507,7 +507,7 @@ bool App::create() {
         "project.next.start", "project.next.change", "project.next.aside", "project.show", "project.annotate", "nav.more",
         "browse.open", "browse.back", "browse.forward", "browse.reload", "browse.full", "browse.tablet", "browse.phone", "browse.note", "browse.wide", "browse.close",
         "browse.keep", "browse.ask", "browse.fix", "browse.note.add", "browse.note.cancel", "browse.line.send",
-        "browse.feel", "feel.ask", "ghosts.open", "ghosts.close", "ghosts.again", "ghosts.pause", "ghosts.all", "studio.guide.toggle", "studio.tab.ghosts", "studio.tab.look", "studio.tab.balance", "studio.tab.content", "nav.stage", "nav.music", "music.add", "music.outside", "music.lock", "music.credits", "music.skill", "music.delete", "music.send", "nav.sprites", "sprites.new", "sprites.import", "sprites.tool.draw", "sprites.tool.erase", "sprites.tool.pick", "sprites.undo", "sprites.play", "sprites.text", "sprites.skill", "sprites.delete", "sprites.send", "stage.review", "stage.point", "stage.feel", "studio.call.go", "studio.call.aside", "trouble.command", "trouble.copy", "proposal.source", "stage.restart", "stage.outside", "stage.start", "stage.make", "stage.send",
+        "browse.feel", "feel.ask", "ghosts.open", "ghosts.close", "ghosts.again", "ghosts.pause", "ghosts.all", "studio.guide.toggle", "studio.tab.ghosts", "studio.tab.look", "studio.tab.balance", "studio.tab.content", "nav.stage", "nav.music", "music.add", "music.outside", "music.lock", "music.credits", "music.skill", "music.delete", "music.send", "music.play", "stage.milestone.move", "stage.decisions", "nav.sprites", "sprites.new", "sprites.import", "sprites.tool.draw", "sprites.tool.erase", "sprites.tool.pick", "sprites.undo", "sprites.play", "sprites.text", "sprites.skill", "sprites.delete", "sprites.send", "stage.review", "stage.point", "stage.feel", "studio.call.go", "studio.call.aside", "trouble.command", "trouble.copy", "proposal.source", "stage.restart", "stage.outside", "stage.start", "stage.make", "stage.send",
         "verification.fix", "watch.open", "watch.close", "watch.live", "watch.play", "watch.review", "watch.continue", "watch.back",
         "review.note.cancel", "review.note.add", "review.comments.clear", "review.comments.send",
         "verification.open_diagnostic", "verification.rerun", "verification.watch",
@@ -11555,6 +11555,11 @@ int App::window_event(Rid window, const REvent* event, void* user) {
     if (event->type == R_EVENT_MOUSE_DOWN) static_cast<App*>(user)->dismiss_overlay_outside(event->x, event->y);
     if (event->type != R_EVENT_KEY_DOWN) return R_FALSE;
     auto& app = *static_cast<App*>(user);
+    // Space plays the open cue in Sound, as it plays a sprite in Sprites (not while words are being written).
+    if (event->key == R_KEY_SPACE && event->modifiers == 0 && !app.splash_.active() && app.project_store_.game && app.music_shown() && app.composer_of(Rwindow_get_focused_widget(app.window_)) < 0) {
+        app.play_cue();
+        return R_TRUE;
+    }
     if (app.splash_.active()) {
         const bool activate = event->key == R_KEY_ENTER || event->key == R_KEY_KP_ENTER || event->key == R_KEY_SPACE;
         if (activate && Rwidget_is_focused(app.id("splash.sound"))) return R_FALSE;
@@ -11827,6 +11832,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (app.stage_action(name)) return;
     else if (app.sprites_action(name)) return;
     else if (app.music_action(name)) return;
+    else if (app.milestone_action(name)) return;
     else if (name == "checkpoint.open") app.open_checkpoint_file();
     else if (name == "checkpoint.restore") app.restore_checkpoint();
     else if (name == "verification.open_diagnostic") app.open_diagnostic();

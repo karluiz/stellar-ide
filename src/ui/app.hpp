@@ -1,6 +1,12 @@
 #pragma once
 
 #include "music.hpp"
+#include "milestone.hpp"
+#include "ship.hpp"
+#include "soundmap.hpp"
+#include "builds.hpp"
+#include "level.hpp"
+#include "story.hpp"
 #include "sprite.hpp"
 #include "captain.hpp"
 #include "captain_mark.hpp"
@@ -39,6 +45,7 @@
 #include "splash.hpp"
 #include "theme_gallery.hpp"
 #include "cue_audio.hpp"
+#include "cue_player.hpp"
 #include "tesseract.hpp"
 #include "update.hpp"
 #include "empty_signs.hpp"
@@ -1892,6 +1899,10 @@ private:
     void load_cues();
     void fill_music();
     void paint_cue_wave(Rid widget, RPainter* painter, float width, float height);
+    // The open cue, heard in place: a loop twice (its seam), a stinger over the first loop the game has.
+    CuePlayer cue_player_;
+    std::string cue_playing_;     // the place of the cue that plays
+    void play_cue();
     ScoreContext score_context();
     void score_send();
     bool music_action(const std::string& name);
@@ -1902,6 +1913,21 @@ private:
     // Stage itself (beside the game), and go back beside the chat when they are opened from there.
     struct Docked { Rid home = R_INVALID_ID; int index = 0; bool on_stage = false; };
     Docked studio_dock_, feel_dock_;
+    // Milestones (app_milestones.cpp): the facts Stellar holds of the game, read at most every few
+    // seconds, the six milestones they give, and the one the game is at, on the Stage.
+    GameFacts game_facts_;
+    ShipFacts ship_facts_;
+    std::vector<ShipCheck> ship_checks_;
+    SoundMap sound_map_;
+    GameRuntime game_runtime_;    // what the game said while it ran on the Stage (app_builds.cpp)
+    bool game_runtime_known_ = false;
+    std::vector<Milestone> milestones_;
+    std::chrono::steady_clock::time_point facts_checked_{};
+    std::string milestone_painted_;
+    void read_game_facts(bool now = false);
+    void fill_milestone();
+    void log_decision(const std::string& question, const std::string& chose, const std::string& why);
+    bool milestone_action(const std::string& name);
     void dock_on_stage(Docked& dock, Rid widget, bool on_stage);
     void leave_stage_docks();
     void studio_ask(const std::string& prompt);

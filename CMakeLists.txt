@@ -67,6 +67,12 @@ add_library(stellar_ide_core
     src/core/missions.cpp
     src/core/new_project.cpp
     src/core/music.cpp
+    src/core/milestone.cpp
+    src/core/level.cpp
+    src/core/soundmap.cpp
+    src/core/builds.cpp
+    src/core/ship.cpp
+    src/core/story.cpp
     src/core/sprite.cpp
     src/core/studio.cpp
     src/core/direction.cpp
@@ -147,6 +153,8 @@ add_library(stellar_ide_ui
     src/ui/memory.cpp
     src/ui/opening_audio.cpp
     src/ui/cue_audio.cpp
+    src/ui/cue_player.cpp
+    src/ui/app_milestones.cpp
     src/ui/planet_art.cpp
     src/ui/platform.cpp
     src/ui/splash.cpp
@@ -276,6 +284,18 @@ target_compile_definitions(stellar-ide-core-tests PRIVATE STELLAR_IDE_UI_DIR="${
     add_executable(stellar-ide-music-tests tests/music_tests.cpp)
     target_link_libraries(stellar-ide-music-tests PRIVATE stellar_ide_core)
     add_test(NAME stellar-ide-music-tests COMMAND stellar-ide-music-tests)
+    add_executable(stellar-ide-story-tests tests/story_tests.cpp)
+    target_link_libraries(stellar-ide-story-tests PRIVATE stellar_ide_core)
+    add_test(NAME stellar-ide-story-tests COMMAND stellar-ide-story-tests)
+    add_executable(stellar-ide-level-tests tests/level_tests.cpp)
+    target_link_libraries(stellar-ide-level-tests PRIVATE stellar_ide_core)
+    add_test(NAME stellar-ide-level-tests COMMAND stellar-ide-level-tests)
+    add_executable(stellar-ide-builds-tests tests/builds_tests.cpp)
+    target_link_libraries(stellar-ide-builds-tests PRIVATE stellar_ide_core)
+    add_test(NAME stellar-ide-builds-tests COMMAND stellar-ide-builds-tests)
+    add_executable(stellar-ide-ship-tests tests/ship_tests.cpp)
+    target_link_libraries(stellar-ide-ship-tests PRIVATE stellar_ide_core)
+    add_test(NAME stellar-ide-ship-tests COMMAND stellar-ide-ship-tests)
     add_executable(stellar-ide-remote-tests tests/remote_tests.cpp)
     target_link_libraries(stellar-ide-remote-tests PRIVATE stellar_ide_core)
     add_test(NAME stellar-ide-remote-tests COMMAND stellar-ide-remote-tests)
