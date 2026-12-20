@@ -60,6 +60,10 @@ struct Sprite {
     int hit_x = 0, hit_y = 0, hit_w = 0, hit_h = 0;
     std::vector<SpriteState> states;
     std::vector<std::string> problems;  // what the text itself gets wrong, with the line
+    // A tile (`kind tile`, or `kind tile joins left right`): a picture laid beside itself. `joins` holds
+    // the sides it claims to join on, of "lrtb"; all four when the line names none.
+    bool tile = false;
+    std::string joins;
 
     int frame_count() const;
     const SpriteColour* colour(char letter) const;
@@ -72,6 +76,17 @@ std::filesystem::path sprites_folder(const std::filesystem::path& root);
 std::vector<std::filesystem::path> sprite_files(const std::filesystem::path& root);
 
 Sprite parse_sprite(const std::string& text, const std::string& name);
+
+// ---- Drawing, a frame at a time (the workshop's tools; '.' is nothing) -----------------------------
+// Every pixel joined to (x, y) that has its letter becomes `letter`.
+void sprite_fill(SpriteFrame& frame, int width, int height, int x, int y, char letter);
+void sprite_line(SpriteFrame& frame, int width, int height, int x0, int y0, int x1, int y1, char letter);
+// The outline of the rectangle between two corners.
+void sprite_rect(SpriteFrame& frame, int width, int height, int x0, int y0, int x1, int y1, char letter);
+// Left for right.
+void sprite_flip(SpriteFrame& frame, int width);
+// Moved by whole pixels; what leaves one side comes back on the other.
+void sprite_shift(SpriteFrame& frame, int width, int height, int dx, int dy);
 Sprite read_sprite(const std::filesystem::path& file);
 // The file as Stellar writes it: the same words in the same order, so a change is a small diff.
 std::string sprite_text(const Sprite& sprite);

@@ -79,6 +79,7 @@ void App::studio_workspace_changed() {
 // Once a frame; the files are looked at twice a second.
 void App::pump_studio() {
     const bool game = project_store_.game;
+    leave_stage_docks();
     show(id("browse.feel.box"), game);
     show(id("header.ghosts"), game);
     if (!game) {
@@ -126,8 +127,66 @@ void App::pump_studio() {
 
 // ---- The feel dial ------------------------------------------------------------------------------
 
+// A widget of the studio moves between its home beside the chat and the Stage. Its slot is said
+// again each time, since a slot belongs to the place a widget stands in.
+void App::dock_on_stage(Docked& dock, Rid widget, bool on_stage) {
+    if (!Rwidget_is_valid(dock.home)) {
+        dock.home = Rwidget_get_parent(widget);
+        for (int i = 0; i < Rwidget_get_child_count(dock.home); ++i) if (Rwidget_get_child(dock.home, i) == widget) dock.index = i;
+    }
+    if (dock.on_stage == on_stage) return;
+    const bool studio = &dock == &studio_dock_;
+    const auto to = on_stage ? id(studio ? "stage.row" : "stage.play") : dock.home;
+    Rwidget_remove_child(Rwidget_get_parent(widget), widget);
+    Rwidget_insert_child(to, widget, on_stage ? 1 : dock.index);
+    dock.on_stage = on_stage;
+    Rslot_set_valign(widget, R_VALIGN_FILL);
+    if (studio) {
+        // On the Stage the game keeps the larger half; beside the chat the pane does.
+        ghosts_grow_.fill = on_stage ? 0.85f : 1.2f;
+        Rslot_set_fill(widget, ghosts_grow_.fill);
+        Rslot_set_padding(widget, 0, 12, 12, 12);
+    } else {
+        Rslot_set_padding(widget, 0, on_stage ? 20.0f : 0.0f, on_stage ? 22.0f : 0.0f, on_stage ? 20.0f : 0.0f);
+    }
+}
+
+// What stands on the Stage leaves with it: another place, or a workspace that is no game.
+void App::leave_stage_docks() {
+    const bool here = project_store_.game && stage_shown();
+    const auto pane = id("ghosts.pane");
+    const bool docked = studio_dock_.on_stage && Rwidget_get_visibility(pane) == R_VISIBLE;
+    if (docked && !here) {
+        show(pane, false);
+        ghosts_grow_.to = false;
+        ghosts_grow_.value = 0.0f;
+        Rwidget_set_opacity(pane, 1.0f);
+    }
+    // While the studio pane stands on the Stage, the side column steps aside: the pane has the four tabs itself.
+    const bool aside = docked && here;
+    show(id("stage.side"), !aside);
+    show(id("stage.side.line"), !aside);
+    if (feel_open_ && feel_dock_.on_stage && !here) {
+        feel_open_ = false;
+        show(id("feel.panel"), false);
+    }
+}
+
+// A request the studio pane or the feel dial makes: sent from where the person is, and the Stage stays.
+void App::studio_ask(const std::string& prompt) {
+    if (!(project_store_.game && stage_shown())) return start_with_prompt(prompt);
+    Rtext_editor_set_text(id("composer"), prompt.c_str());
+    composer_changed();
+    start_run();
+    place_run_ = "stage";
+    show_stage();
+}
+
 void App::toggle_feel() {
+    const bool here = project_store_.game && stage_shown();
+    if (feel_open_ && feel_dock_.on_stage != here) feel_open_ = false;   // (open in the other place: it comes here)
     feel_open_ = !feel_open_;
+    if (feel_open_) dock_on_stage(feel_dock_, id("feel.panel"), here);
     show(id("feel.panel"), feel_open_);
     feel_file_.clear();
     feel_time_ = {};
@@ -212,6 +271,7 @@ void App::build_feel() {
                 set_text(app.feel_rows_[i].number, tuning_words(value, exact));
                 try {
                     write_tuning(app.feel_file_, value.name, exact);
+                    mark_feel_touched(app.workspace_.root());   // (the "It feels good" gate asks that the dial was turned)
                     app.feel_time_ = written(app.feel_file_);
                     app.set_status(words_of(leaf_of(value.name)) + " · " + tuning_words(value, exact) + " · the game reads it again");
                 } catch (const std::exception& error) {
@@ -236,9 +296,19 @@ void App::build_feel() {
 bool App::ghosts_open() const { return ghosts_grow_.to && Rwidget_get_visibility(id("ghosts.pane")) == R_VISIBLE; }
 
 void App::open_ghosts() {
-    if (ghosts_open()) return;
-    if (watch_open()) close_watch();
-    if (browse_open()) close_browse();
+    const bool here = project_store_.game && stage_shown();
+    if (ghosts_open() && studio_dock_.on_stage == here) return;
+    const auto pane = id("ghosts.pane");
+    if (Rwidget_get_visibility(pane) == R_VISIBLE) {   // (open in the other place: it comes here)
+        show(pane, false);
+        ghosts_grow_.to = false;
+        ghosts_grow_.value = 0.0f;
+    }
+    dock_on_stage(studio_dock_, pane, here);
+    if (!here) {
+        if (watch_open()) close_watch();
+        if (browse_open()) close_browse();
+    }
     ghosts_time_ = written(ghost_runs_file(workspace_.root()));
     load_ghosts();
     set_studio_tab(studio_tab_);
@@ -263,6 +333,12 @@ void App::load_ghosts() {
         if (compared) before = read_ghost_runs(workspace_.root(), history[history.size() - 2].file);
         playtest_verdict_ = playtest_verdict(ghosts_, compared ? &before : nullptr, history.empty() ? 1 : history.back().number,
                                              history.empty() ? std::string() : history.back().when, compared ? history[history.size() - 2].number : 0);
+    }
+    // The person's own plays on the Stage are drawn among the playtester's, as theirs (the verdict
+    // above is the playtester's alone: a person who knows the game plays it better than a new player).
+    {
+        const auto own = read_ghost_runs(workspace_.root(), own_runs_file(workspace_.root()));
+        for (auto run : own.runs) if (run.points.size() >= 2) run.strategy = "you", ghosts_.runs.push_back(std::move(run));
     }
     ghosts_since_ = std::chrono::steady_clock::now();
     if (ghosts_.picture != ghosts_picture_ || (ghosts_.picture.empty() && Rtexture_is_valid(ghosts_texture_))) {
@@ -327,14 +403,15 @@ void App::paint_ghosts(Rid, RPainter* painter, float width, float height) {
         now = std::fmod(since, longest + kGhostPause);
     }
     for (const auto& run : ghosts_.runs) {
-        if (!ghosts_all_) break;   // (by default only where players got stuck; Show every play draws them all)
+        const bool yours = run.strategy == "you";
+        if (!ghosts_all_ && !yours) continue;   // (by default only where players got stuck, and your own plays; Show every play draws them all)
         const auto& tint = run.won() ? won : lost;
         // The whole trail, faint; the part already played, stronger.
         for (size_t i = 1; i < run.points.size(); ++i) {
             const auto [x0, y0] = at(run.points[i - 1][1], run.points[i - 1][2]);
             const auto [x1, y1] = at(run.points[i][1], run.points[i][2]);
             const bool played = run.points[i][0] <= now;
-            Rdraw_line(painter, x0, y0, x1, y1, played ? 1.6f : 1.0f, tint[0], tint[1], tint[2], played ? 0.55f : 0.12f);
+            Rdraw_line(painter, x0, y0, x1, y1, yours ? 2.4f : played ? 1.6f : 1.0f, tint[0], tint[1], tint[2], yours ? 0.9f : played ? 0.55f : 0.12f);
         }
         // The ghost, where it is now; at its end once its try is over.
         size_t i = 0;
@@ -371,8 +448,8 @@ void App::paint_ghosts(Rid, RPainter* painter, float width, float height) {
 }
 
 bool App::studio_action(const std::string& name) {
-    if (name == "browse.feel") toggle_feel();
-    else if (name == "feel.ask") start_with_prompt("/juice the verb, and put every number that shapes the feel in tuning.json");
+    if (name == "browse.feel" || name == "stage.feel") toggle_feel();
+    else if (name == "feel.ask") studio_ask("/juice the verb, and put every number that shapes the feel in tuning.json");
     else if (name == "ghosts.open") ghosts_open() ? close_ghosts() : open_ghosts();
     else if (name == "ghosts.close") close_ghosts();
     else if (name == "studio.guide.toggle") {
@@ -403,19 +480,19 @@ bool App::studio_action(const std::string& name) {
         const bool before = run_working();
         if (pane_run_working()) stop_run();
         else if (before) set_status("A run from Chat is working · stop it there, or wait for it to finish");
-        else if (studio_tab_ == 0) start_with_prompt("/playtest");
-        else if (studio_tab_ == 1 && !look_locked_) start_with_prompt("/lock");
+        else if (studio_tab_ == 0) studio_ask("/playtest");
+        else if (studio_tab_ == 1 && !look_locked_) studio_ask("/lock");
         else if (studio_tab_ == 1) {
             std::string names;
             for (const auto& one : look_failing_) names += (names.empty() ? "" : ", ") + one;
-            start_with_prompt(look_failing_.empty() ? std::string("/asset the next picture the game needs most") : "/asset fix these pictures so they pass the style lock: " + names);
-        } else if (studio_tab_ == 2) start_with_prompt("/balance");
+            studio_ask(look_failing_.empty() ? std::string("/asset the next picture the game needs most") : "/asset fix these pictures so they pass the style lock: " + names);
+        } else if (studio_tab_ == 2) studio_ask("/balance");
         else {
             // Every problem, to the crew member whose craft it is.
             std::string list;
             for (const auto& one : content_.findings) if (one.level >= 2 && list.size() < 6000)
                 list += "\n- data/" + one.table + ".json" + (one.id.empty() ? "" : " " + one.id) + ": " + one.words + " (" + one.role + ")";
-            start_with_prompt(list.empty() ? std::string("Fill data/ with the vertical slice's first zone, its quest line and its items, in the schema of data/README.md, so every check Stellar runs passes.")
+            studio_ask(list.empty() ? std::string("Fill data/ with the vertical slice's first zone, its quest line and its items, in the schema of data/README.md, so every check Stellar runs passes.")
                                            : "Fix these problems in the game's data so every check Stellar runs passes; hand each to the crew member named:" + list);
         }
         if (!before && run_working()) place_run_ = "pane";   // (this run is the pane's: its button may stop it)
@@ -572,7 +649,7 @@ void App::build_playtest_verdict() {
                       << ", near x " << static_cast<int>(problem.spot.x) << ", y " << static_cast<int>(problem.spot.y) << " in notes/playtests/runs.jsonl). "
                       << "Find why from the level and the rules, make the way clearer there without making the game easier than it should be, and say what you changed. "
                       << "Then I will playtest again to check.";
-                app.start_with_prompt(asked.str());
+                app.studio_ask(asked.str());
                 if (app.run_working()) app.place_run_ = "pane";
             });
         }, this);

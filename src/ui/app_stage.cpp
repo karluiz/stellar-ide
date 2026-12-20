@@ -2,6 +2,7 @@
 // Bible, Playtests, Data, Production) and the code-only places step aside; the Stage puts the game in
 // the centre with its latest build, the crew at work and the game's health beside it, and one line
 // to direct the studio. Files, Review, Knowledge, the crew's agents and the chat are Stellar's own.
+#include "local_pages.hpp"
 #include "app.hpp"
 #include "controls.hpp"
 
@@ -121,7 +122,7 @@ void App::studio_mode_changed() {
     // The places that are for code step aside; Files, Review, Knowledge and the crew stay.
     for (const char* name : {"nav.canvas", "nav.workflows", "nav.compare", "nav.worktrees", "nav.remote"}) show(id(name), !game);
     show(id("nav.work.title"), !game);
-    if (const auto label = Rwidget_get_child(Rwidget_get_child(id("nav.agents"), 0), 1); Rwidget_is_valid(label)) set_text(label, "Agents");
+    if (const auto label = Rwidget_get_child(Rwidget_get_child(id("nav.agents"), 0), 1); Rwidget_is_valid(label)) set_text(label, game ? "Crew" : "Agents");
     if (Rwidget_is_valid(stage_web_)) Rwidget_destroy(stage_web_);
     stage_web_ = R_INVALID_ID;
     stage_address_.clear();
@@ -140,7 +141,16 @@ void App::show_stage() {
 }
 
 // The game's own server, started as the project's page is, without opening the browser beside the chat.
+// The address as the page is asked for. Once an earlier build has answered at the game's own address, the
+// browser would show its kept copy of whichever came first: a mark on the address makes it ask again.
+std::string App::stage_url(const std::string& address) const {
+    if (!stage_turn_) return address;
+    return address + (address.find('?') == std::string::npos ? "?" : "&") + "stellar-turn=" + std::to_string(stage_turn_);
+}
+
 void App::start_game() {
+    // (an earlier build that plays alone gives the address back first)
+    if (build_played_ && build_played_alone_) return play_build(0);
     if (project_store_.run.empty()) return set_status("This game says no command that starts it: ask the engine engineer for one");
     Served* served = nullptr;
     for (const auto& one : served_) if (one->project && one->root == workspace_.root()) served = one.get();
@@ -178,17 +188,30 @@ void App::refresh_stage() {
         if (!latest) latest = &checkpoint;
         ++builds;
     }
+    // The page is the game's: its name, the build on stage beside it, and under them what the game is
+    // (the Bible's verb, feeling and session), so a change can be held to it.
+    std::string game_name = project_store_.name.empty() ? root.filename().string() : project_store_.name;
+    for (auto& c : game_name) if (c == '-' || c == '_') c = ' ';
+    if (!game_name.empty()) game_name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(game_name[0])));
+    set_text(id("stage.build"), game_name.empty() ? "Stage" : game_name);
     if (latest) {
-        set_text(id("stage.build"), "Build " + std::to_string(builds));
-        set_text(id("stage.build.meta"), ago(latest->finished_at ? latest->finished_at : latest->created_at) + " · " + std::to_string(latest->changes.size()) +
-                                         (latest->changes.size() == 1 ? " file" : " files"));
-        set_text(id("stage.build.what"), latest->title.empty() ? "A run that changed the game" : "“" + latest->title + "”");
+        set_text(id("stage.build.meta"), "Build " + std::to_string(builds) + " · " + ago(latest->finished_at ? latest->finished_at : latest->created_at) +
+                                         (latest->title.empty() ? std::string() : " · " + (latest->title.size() > 64 ? latest->title.substr(0, 60) + "…" : latest->title)));
     } else {
-        // before build 1 the header names the page and says what it is for
-        set_text(id("stage.build"), "Stage");
-        set_text(id("stage.build.meta"), "");
-        set_text(id("stage.build.what"), "Where the game runs and what is wrong with it");
+        set_text(id("stage.build.meta"), "No build yet");
     }
+    {
+        const auto bible = read_studio_bible(root);
+        std::string pillars;
+        const auto add = [&](const char* name, const std::string& value) {
+            if (!value.empty()) pillars += (pillars.empty() ? "" : "  ·  ") + std::string(name) + ": " + value;
+        };
+        add("Verb", bible.verb);
+        add("Feeling", bible.feeling);
+        add("Session", bible.session);
+        set_text(id("stage.build.what"), pillars.empty() ? "Its verb, feeling and session are not written yet: /pitch writes them into the Studio Bible" : pillars);
+    }
+    show(id("stage.feel"), true);
     // What changed can't act before build 1, so it isn't shown (DESIGN.md: an action that can't act isn't there)
     if ((Rwidget_get_visibility(id("stage.review")) == R_VISIBLE) != (latest != nullptr))
         Rwidget_set_visibility(id("stage.review"), latest ? R_VISIBLE : R_COLLAPSED);
@@ -201,12 +224,45 @@ void App::refresh_stage() {
         running = true;
         address = one->port ? "http://localhost:" + std::to_string(one->port) + "/" : local_address(one->process.output());
     }
+    // An earlier build played again: its own server, in its own folder, at the game's left.
+    std::string old_address;
+    if (build_played_) {
+        Served* old = nullptr;
+        for (const auto& one : served_) if (!one->project && one->folder == build_played_folder_) old = one.get();
+        if (old && old->process.running()) {
+            if (old->port) { if (old->answered || (old->answered = port_answers(old->port))) old_address = "http://localhost:" + std::to_string(old->port) + "/"; }
+            else old_address = local_address(old->process.output());
+        } else if (!build_played_alone_ && running) {
+            // Beside the game it could not get an address of its own: once more, the game stopped meanwhile.
+            const int number = build_played_;
+            encore_pending_.push_back([this, number] { play_build(number, true); builds_painted_.clear(); });
+        } else {
+            auto said = old ? old->process.output() : std::string();
+            if (said.size() > 160) said = said.substr(said.size() - 160);
+            const int number = build_played_;
+            encore_pending_.push_back([this, number, said] { play_build(0); set_status("Build " + std::to_string(number) + " did not stay up" + (said.empty() ? "" : ": " + said)); builds_painted_.clear(); });
+        }
+    }
     find_stage_game(running);
-    if (!running && stage_found_) address = "http://localhost:" + std::to_string(stage_found_) + "/";
+    if (!running && !(build_played_ && build_played_alone_) && stage_found_) address = "http://localhost:" + std::to_string(stage_found_) + "/";
     const bool web = Rweb_is_available();
     const bool playing = !address.empty() && web;
-    show(id("stage.empty"), !playing);
+    const bool old_playing = !old_address.empty() && web;
+    show(id("stage.empty"), !playing && !old_playing);
     show(id("stage.screen"), playing);
+    show(id("stage.screen.old"), old_playing);
+    if (old_playing && old_address != build_address_) {
+        build_address_ = old_address;
+        if (!Rwidget_is_valid(build_web_)) {
+            build_web_ = Rwidget_add_child(id("stage.screen.old"), Rweb_view_create());
+            Rslot_set_halign(build_web_, R_HALIGN_FILL);
+            Rslot_set_valign(build_web_, R_VALIGN_FILL);
+            Rwidget_set_accessible_name(build_web_, "The earlier build");
+            Rweb_view_set_corner_radius(build_web_, 12.0f);
+            setup_stage_web();
+        }
+        Rweb_view_load_url(build_web_, stage_url(old_address).c_str());
+    }
     Rwidget_set_enabled(id("stage.outside"), !address.empty() ? R_TRUE : R_FALSE);
     show(id("stage.restart"), running);
     show(id("stage.outside"), running || stage_found_);
@@ -228,14 +284,17 @@ void App::refresh_stage() {
             Rwidget_set_accessible_name(stage_web_, "The game");
             Rweb_view_set_input_callback(stage_web_, [](Rid, const REvent* event, void* user) -> int { return static_cast<App*>(user)->stage_pointed(event) ? R_TRUE : R_FALSE; }, this);
             Rweb_view_set_corner_radius(stage_web_, 12.0f);
+            setup_stage_web();
         }
-        Rweb_view_load_url(stage_web_, address.c_str());
+        game_runtime_ = {}, game_runtime_known_ = false, stage_loaded_ = std::chrono::steady_clock::now();
+        Rweb_view_load_url(stage_web_, stage_url(address).c_str());
         scene_at_ = {};
         scene_taken_ = false;
         stage_played_ = latest ? latest->id : std::string();
     } else if (latest && latest->id != stage_played_ && !run_working()) {
         // A newer build: the page on screen is the one before it.
         stage_played_ = latest->id;
+        game_runtime_ = {}, game_runtime_known_ = false, stage_loaded_ = std::chrono::steady_clock::now();
         Rweb_view_reload(stage_web_);
         scene_at_ = {};
         scene_taken_ = false;
@@ -251,7 +310,8 @@ void App::refresh_stage() {
     for (const auto& agent : agents_) if (agent.name == lead) order.insert(order.begin(), &agent); else order.push_back(&agent);
     int shown = 0, tint = 0;
     for (const auto* agent : order) {
-        if (agent->name == "wiki-curator" || shown >= 9) continue;
+        // The crew is the studio's: Stellar's own helpers for code are not listed among it.
+        if (agent->name == "wiki-curator" || agent->name == "code-reviewer" || shown >= 9) continue;
         const bool busy = working && agent->name == lead;
         const auto line = row_box(crew, 10.0f);
         Rslot_set_padding(line, 0, 7, 0, 7);
@@ -273,19 +333,23 @@ void App::refresh_stage() {
         Rpanel_set_spacing(words, 1);
         Rslot_set_fill(words, 1.0f);
         const auto role = studio_role(agent->name);
-        std::string named = role ? role->title : agent->name;
+        const bool director = !role && agent->orchestrator;   // (in a game the lead is the studio's creative director)
+        std::string named = role ? role->title : director ? "Creative director" : agent->name;
         if (!named.empty()) named[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(named[0])));
         for (auto& c : named) if (c == '-') c = ' ';
         text(words, named, nullptr, 13.0f);
         std::string now_doing = doing ? doing : "";
         while (!now_doing.empty() && (now_doing.front() == ' ' || now_doing.rfind("·", 0) == 0)) now_doing.erase(0, now_doing.front() == ' ' ? 1 : std::string("·").size());
-        const auto what = text(words, busy ? (!now_doing.empty() ? now_doing : std::string("At work")) : role ? std::string(role->craft) : agent->description, "muted", 12.0f);
+        const auto what = text(words, busy ? (!now_doing.empty() ? now_doing : std::string("At work")) : role ? std::string(role->craft) : director ? std::string("Leads the crew · holds the game to its Bible") : agent->description, "muted", 12.0f);
         Rlabel_set_ellipsis(what, R_TRUE);
         const auto state = text(line, busy ? "now" : "ready", busy ? nullptr : "muted", 11.0f);
         if (busy) Rwidget_set_color_role(state, R_COLOR_TEXT, R_COLOR_SUCCESS, 1.0f);
         ++shown, ++tint;
     }
     set_text(id("stage.crew.count"), working ? "1 at work" : std::to_string(shown) + " ready");
+
+    fill_milestone();
+    fill_builds();
 
     // The game's health, each line opening its tab of the studio pane.
     const auto health = id("stage.health");
@@ -431,10 +495,13 @@ void App::direct_studio() {
     set_status("Sent to the studio · the crew's work shows here, the conversation in Chat");
 }
 
-// A health line, or Playtests and Data in the sidebar: the studio pane at that tab, beside the chat.
+// A health line: the studio pane at that tab, on the Stage when it is asked from there (the Stage
+// stays), beside the chat otherwise.
 void App::open_studio_tab(int tab) {
-    set_active_view(id("center.tabs"), 0);
-    refresh_navigation();
+    if (!stage_shown()) {
+        set_active_view(id("center.tabs"), 0);
+        refresh_navigation();
+    }
     open_ghosts();
     set_studio_tab(tab);
 }

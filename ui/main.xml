@@ -136,10 +136,28 @@
                             <Label Text="Sprites" Slot.VAlign="Center"/>
                         </HBox>
                     </Button>
-                    <Button Class="instant-hover" Name="nav.music" Height="32" Metric.PaddingX="8" OnClicked="nav.music" Tooltip="The game's music and sound: measured, held to the audio lock">
+                    <Button Class="instant-hover" Name="nav.music" Height="32" Metric.PaddingX="8" OnClicked="nav.music" Tooltip="The game's sound: every cue heard, measured, held to the audio lock and set against the moment that plays it">
                         <HBox Spacing="10" HitTestable="false" Slot.VAlign="Center">
                             <Custom Name="nav.music.icon" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
-                            <Label Text="Music" Slot.VAlign="Center"/>
+                            <Label Text="Sound" Slot.VAlign="Center"/>
+                        </HBox>
+                    </Button>
+                    <Button Class="instant-hover" Name="nav.levels" Height="32" Metric.PaddingX="8" OnClicked="nav.levels" Tooltip="The game's levels: text the crew writes, drawn with the game's tiles, checked with its jump">
+                        <HBox Spacing="10" HitTestable="false" Slot.VAlign="Center">
+                            <Image Source="icons/worlds.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                            <Label Text="Levels" Slot.VAlign="Center"/>
+                        </HBox>
+                    </Button>
+                    <Button Class="instant-hover" Name="nav.story" Height="32" Metric.PaddingX="8" OnClicked="nav.story" Tooltip="The game's words: scenes as a script and a branch map, held to the characters' sheets">
+                        <HBox Spacing="10" HitTestable="false" Slot.VAlign="Center">
+                            <Image Source="icons/read.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                            <Label Text="Story" Slot.VAlign="Center"/>
+                        </HBox>
+                    </Button>
+                    <Button Class="instant-hover" Name="nav.ship" Height="32" Metric.PaddingX="8" OnClicked="nav.ship" Tooltip="Ready to show, the package and the store page">
+                        <HBox Spacing="10" HitTestable="false" Slot.VAlign="Center">
+                            <Image Source="icons/launch.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                            <Label Text="Ship" Slot.VAlign="Center"/>
                         </HBox>
                     </Button>
                     </VBox>
@@ -2233,7 +2251,8 @@
                     <!-- Stage (Nebula Studio, src/ui/app_stage.cpp): the game in the centre with its build, the crew
                          at work and the game's health beside it, and one line to direct the studio. -->
                     <VBox Class="workspace" Slot.Title="Stage" Name="stage.view">
-                        <HBox Slot.Fill="1">
+                        <!-- The studio pane (Playtest, Look, Balance, Content) opens in this row, after the game, and the side column steps aside (App::dock_studio). -->
+                        <HBox Name="stage.row" Slot.Fill="1">
                             <VBox Slot.Fill="1">
                                 <!-- The studio's pages open like every page (DESIGN.md, Page headers): the thing's name at 18,
                                      its figures in mono beside it, one muted line, the actions on the right. -->
@@ -2246,6 +2265,7 @@
                                         </HBox>
                                         <Label Name="stage.build.what" Class="muted" Ellipsis="true"/>
                                     </VBox>
+                                    <Button Icon="icons/feel.png" Name="stage.feel" Text="Feel" Height="32" OnClicked="stage.feel" Visibility="Collapsed" Tooltip="The feel dial: the game's numbers as sliders, beside the game" Slot.VAlign="Center"/>
                                     <Button Icon="icons/annotate.png" Name="stage.point" Text="Point at it" Height="32" OnClicked="stage.point" Visibility="Collapsed" Tooltip="Press a place of the game and say what is wrong there" Slot.VAlign="Center"/>
                                     <Button Icon="icons/nav-review.png" Name="stage.review" Text="What changed" Height="32" OnClicked="stage.review" Tooltip="This build's changes, in Review" Slot.VAlign="Center"/>
                                     <Button Icon="icons/retry.png" Name="stage.restart" Text="Restart" Height="32" OnClicked="stage.restart" Tooltip="Start the game again with its own command" Slot.VAlign="Center"/>
@@ -2253,8 +2273,14 @@
                                 </HBox>
                                 </PageHeader>
                                 <Separator AccessibleHidden="true"/>
+                                <!-- The feel dial stands in this row, after the game, when it is opened from the Stage (App::toggle_feel). -->
+                                <HBox Name="stage.play" Slot.Fill="1">
                                 <Overlay Name="stage.frame" Slot.Fill="1">
-                                    <Border Name="stage.screen" Padding="0" BorderWidth="1" CornerRadius="12" Slot.Padding="22,20,22,20" AccessibleName="The game"/>
+                                    <!-- The game; an earlier build played again stands at its left (App::play_build). -->
+                                    <HBox Name="stage.screens">
+                                        <Border Name="stage.screen.old" Padding="0" BorderWidth="1" CornerRadius="12" Slot.Fill="1" Slot.Padding="22,20,0,20" Visibility="Collapsed" AccessibleName="The earlier build"/>
+                                        <Border Name="stage.screen" Padding="0" BorderWidth="1" CornerRadius="12" Slot.Fill="1" Slot.Padding="22,20,22,20" AccessibleName="The game"/>
+                                    </HBox>
                                     <VBox Name="stage.empty" Spacing="12" Visibility="Collapsed" Slot.HAlign="Center" Slot.VAlign="Center" Slot.Padding="24,0,24,0">
                                         <Custom Name="stage.empty.art" Width="420" Height="200" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center"/>
                                         <Label Name="stage.empty.title" Class="title display" TextSize="26" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="560" Slot.HAlign="Center"/>
@@ -2266,7 +2292,40 @@
                                     <ScrollBox Name="stage.looks" Visibility="Collapsed">
                                         <VBox Name="stage.looks.page" Spacing="14" Slot.HAlign="Fill" Slot.Padding="22,18,22,18"/>
                                     </ScrollBox>
+                                    <!-- An earlier build, looked at again: its photograph, alone or beside another (App::fill_builds). -->
+                                    <Border Name="stage.builds.over" Class="surface" Padding="18,14,18,14" BorderWidth="0" Visibility="Collapsed">
+                                        <VBox Spacing="10">
+                                            <HBox Spacing="8">
+                                                <VBox Spacing="2" Slot.Fill="1" Slot.VAlign="Center">
+                                                    <Label Name="stage.builds.title" Text="" TextSize="16"/>
+                                                    <Label Name="stage.builds.line" Class="muted" TextSize="12" Ellipsis="true"/>
+                                                </VBox>
+                                                <TextInput Name="stage.builds.note" Width="260" Placeholder="What was this build like?" AccessibleName="A note on this build" Slot.VAlign="Center"/>
+                                                <Button Name="stage.builds.play" Text="Play this build" Height="32" Style="Primary" OnClicked="stage.builds.play" Tooltip="The game as it was at this build, laid out beside your game and played here. Your game is not changed" Slot.VAlign="Center"/>
+                                                <Button Name="stage.builds.beside" Text="Beside the latest" Height="32" OnClicked="stage.builds.beside" Tooltip="This build and the latest, side by side" Slot.VAlign="Center"/>
+                                                <Button Name="stage.builds.review" Text="Go back to it" Height="32" OnClicked="stage.builds.review" Tooltip="Open this build in Review, where the game can be put back as it was" Slot.VAlign="Center"/>
+                                                <Button Name="stage.builds.close" Text="Close" Height="32" Style="Flat" OnClicked="stage.builds.close" Slot.VAlign="Center"/>
+                                            </HBox>
+                                            <Custom Name="stage.builds.picture" Slot.Fill="1" HitTestable="false" AccessibleName="The build's photograph"/>
+                                        </VBox>
+                                    </Border>
                                 </Overlay>
+                                </HBox>
+                                <!-- The day's work under the game: how to play it, what it said while it ran, and every build
+                                     with its photograph (App::fill_builds, src/ui/app_builds.cpp). -->
+                                <VBox Name="stage.day" Spacing="8" Slot.Padding="22,0,22,2" Visibility="Collapsed">
+                                    <!-- An earlier build is the one playing: said, with the way back (App::play_build). -->
+                                    <HBox Name="stage.old" Spacing="10" Visibility="Collapsed">
+                                        <Label Name="stage.old.words" TextSize="13" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                                        <Button Name="stage.builds.latest" Text="Back to the latest" Height="28" Style="Primary" OnClicked="stage.builds.latest" Tooltip="Stop this build and play the game as it is now" Slot.VAlign="Center"/>
+                                    </HBox>
+                                    <HBox Spacing="10">
+                                        <Label Name="stage.controls" Class="muted" TextSize="12" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                                        <Label Name="stage.runtime" Class="data" Font="monospace" TextSize="12" Slot.VAlign="Center"/>
+                                        <Button Name="stage.crash" Text="Fix the error" Height="26" OnClicked="stage.crash" Visibility="Collapsed" Tooltip="Write what the game said, and where, in the line below" Slot.VAlign="Center"/>
+                                    </HBox>
+                                    <HBox Name="stage.builds" Spacing="8" Clip="true" AccessibleName="The builds, newest first"/>
+                                </VBox>
                                 <Separator AccessibleHidden="true"/>
                                 <VBox Spacing="10" Slot.Padding="18,12,18,16">
                                     <WrapBox Name="stage.quick" Spacing="6" AccessibleName="Studio commands"/>
@@ -2289,7 +2348,7 @@
                                     </Border>
                                 </VBox>
                             </VBox>
-                            <Separator Orientation="Vertical" AccessibleHidden="true"/>
+                            <Separator Name="stage.side.line" Orientation="Vertical" AccessibleHidden="true"/>
                             <Border Name="stage.side" Width="320" Padding="18,16,18,16" BorderWidth="0">
                                 <ScrollBox>
                                     <VBox Spacing="22" Slot.HAlign="Fill">
@@ -2298,8 +2357,20 @@
                                             <HBox Spacing="8"><Label Name="stage.call.title" Text="Your call" TextSize="14" Slot.Fill="1"/><Label Name="stage.call.count" Class="muted" TextSize="12"/></HBox>
                                             <VBox Name="stage.call" Spacing="10" Slot.HAlign="Fill"/>
                                         </VBox>
+                                        <!-- Where the game is on its way to being shown: the milestone it is at, what its gate
+                                             still asks, and the move that closes it (App::fill_milestone). -->
+                                        <VBox Name="stage.milestone.box" Spacing="8" Visibility="Collapsed">
+                                            <HBox Spacing="8"><Label Name="stage.milestone" Text="It plays" TextSize="14" Slot.Fill="1"/><Label Name="stage.milestone.count" Class="muted" TextSize="12"/></HBox>
+                                            <Custom Name="stage.milestone.steps" Height="6" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Fill"/>
+                                            <Label Name="stage.milestone.why" Class="muted" TextSize="12" Wrap="true"/>
+                                            <VBox Name="stage.milestone.items" Spacing="2" Slot.HAlign="Fill"/>
+                                            <HBox Spacing="8">
+                                                <Button Name="stage.milestone.move" Text="Close the gate" Height="30" Style="Primary" OnClicked="stage.milestone.move" Tooltip="Write the move that closes this gate in the line under the game" Slot.VAlign="Center"/>
+                                                <Button Name="stage.decisions" Text="Decisions" Height="30" Style="Flat" OnClicked="stage.decisions" Tooltip="Every Your call answered: what was chosen, and why" Slot.VAlign="Center"/>
+                                            </HBox>
+                                        </VBox>
                                         <VBox Spacing="6">
-                                            <HBox Spacing="8"><Label Text="Agents at work" TextSize="14" Slot.Fill="1"/><Label Name="stage.crew.count" Class="muted" TextSize="12"/></HBox>
+                                            <HBox Spacing="8"><Label Text="Crew" TextSize="14" Slot.Fill="1"/><Label Name="stage.crew.count" Class="muted" TextSize="12"/></HBox>
                                             <VBox Name="stage.crew" Spacing="0" Slot.HAlign="Fill"/>
                                         </VBox>
                                         <VBox Spacing="6">
@@ -2354,9 +2425,11 @@
                                 </PageHeader>
                                 <Separator AccessibleHidden="true"/>
                                 <Overlay Slot.Fill="1">
-                                    <Custom Name="sprites.canvas" AccessibleName="The sprite's pixels" AccessibleDescription="Drag to draw with the chosen colour. B draws, E erases, I picks a colour, Space plays, Left and Right change the frame, Control-Z undoes."/>
+                                    <Custom Name="sprites.canvas" AccessibleName="The sprite's pixels" AccessibleDescription="Drag to draw with the chosen colour. B draws, E erases, I picks a colour, G fills, L draws a line, R a rectangle, M moves the frame, X mirrors, H flips, O shows the frames before and after, Space plays, Left and Right change the frame, Shift and an arrow moves the frame a pixel, Control-Z undoes."/>
                                     <!-- The tools, a floating palette at the canvas's left (B, E, I; Ctrl+Z): the bar above keeps the sprite's actions. -->
                                     <Border Name="sprites.tools" Padding="4" BorderWidth="1" CornerRadius="12" Slot.HAlign="Left" Slot.VAlign="Top" Slot.Padding="16,16,0,0">
+                                        <VBox Spacing="2">
+                                        <HBox Spacing="2">
                                         <VBox Spacing="2">
                                             <Overlay Width="34" Height="34">
                                                 <Button Name="sprites.tool.draw" Text="" Width="34" Height="34" Style="Flat" OnClicked="sprites.tool.draw" Tooltip="Draw with the chosen colour (B)" AccessibleName="Draw"/>
@@ -2370,15 +2443,32 @@
                                                 <Button Name="sprites.tool.pick" Text="" Width="34" Height="34" Style="Flat" OnClicked="sprites.tool.pick" Tooltip="Take the colour under the pointer (I)" AccessibleName="Pick"/>
                                                 <Image Source="icons/pipette.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                             </Overlay>
-                                            <Separator AccessibleHidden="true" Slot.Padding="4,3,4,3"/>
+                                            <Button Name="sprites.tool.fill" Text="G" Width="34" Height="34" Style="Flat" OnClicked="sprites.tool.fill" Tooltip="Fill what is joined to the pixel pressed (G)" AccessibleName="Fill"/>
+                                        </VBox>
+                                        <VBox Spacing="2">
+                                            <Button Name="sprites.tool.line" Text="L" Width="34" Height="34" Style="Flat" OnClicked="sprites.tool.line" Tooltip="Draw a straight line: press, drag, let go (L)" AccessibleName="Line"/>
+                                            <Button Name="sprites.tool.rect" Text="R" Width="34" Height="34" Style="Flat" OnClicked="sprites.tool.rect" Tooltip="Draw a rectangle's outline: press, drag, let go (R)" AccessibleName="Rectangle"/>
+                                            <Button Name="sprites.tool.select" Text="S" Width="34" Height="34" Style="Flat" OnClicked="sprites.tool.select" Tooltip="Select a part: drag a rectangle, then drag inside it to move those pixels; Delete empties it, Escape lets it go (S)" AccessibleName="Select and move"/>
+                                            <Button Name="sprites.tool.move" Text="M" Width="34" Height="34" Style="Flat" OnClicked="sprites.tool.move" Tooltip="Move the whole frame: drag it; what leaves one side comes back on the other (M, or Shift and an arrow for one pixel)" AccessibleName="Move"/>
+                                        </VBox>
+                                        <VBox Spacing="2">
+                                            <Button Name="sprites.mirror" Text="X" Width="34" Height="34" Style="Flat" OnClicked="sprites.mirror" Tooltip="Mirror: draw both halves at once (X)" AccessibleName="Mirror"/>
+                                            <Button Name="sprites.flip" Text="H" Width="34" Height="34" Style="Flat" OnClicked="sprites.flip" Tooltip="Flip this frame left for right (H)" AccessibleName="Flip"/>
+                                            <Button Name="sprites.onion" Text="O" Width="34" Height="34" Style="Flat" OnClicked="sprites.onion" Tooltip="Onion skin: the frame before and the frame after, faint, under this one (O)" AccessibleName="Onion skin"/>
+                                            <Button Name="sprites.beside" Text="2" Width="34" Height="34" Style="Flat" OnClicked="sprites.beside" Tooltip="Stand another sprite beside this one in the life-size view, to judge size and weight" AccessibleName="Beside another sprite"/>
+                                        </VBox>
+                                        </HBox>
+                                        <HBox Spacing="2">
                                             <Overlay Width="34" Height="34">
                                                 <Button Name="sprites.undo" Text="" Width="34" Height="34" Style="Flat" OnClicked="sprites.undo" Tooltip="Undo the last stroke (Ctrl+Z)" AccessibleName="Undo"/>
                                                 <Image Source="icons/undo.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                             </Overlay>
+                                            <Label Text="Undo" Class="muted" TextSize="11" HitTestable="false" Slot.VAlign="Center"/>
+                                        </HBox>
                                         </VBox>
                                     </Border>
                                     <!-- The keys, in one line under the canvas, as Review's diff has its own (shown with the tools). -->
-                                    <Label Name="sprites.keys" Text="B draw · E erase · I pick a colour · Ctrl+Z undo · Space play · ← → frames" Class="muted" TextSize="12" HitTestable="false" Visibility="Collapsed" Slot.HAlign="Left" Slot.VAlign="Bottom" Slot.Padding="18,0,0,10"/>
+                                    <Label Name="sprites.keys" Text="Each tool by its letter · Ctrl+Z undo · Space play · ← → frames · Shift and an arrow moves the frame" Class="muted" TextSize="12" HitTestable="false" Visibility="Collapsed" Slot.HAlign="Left" Slot.VAlign="Bottom" Slot.Padding="18,0,0,10"/>
                                     <VBox Name="sprites.empty" Spacing="12" Visibility="Collapsed" Slot.HAlign="Center" Slot.VAlign="Center" Slot.Padding="24,0,24,0">
                                         <Label Name="sprites.empty.title" Class="title display" Text="No sprites yet" TextSize="26" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="560" Slot.HAlign="Center"/>
                                         <Label Name="sprites.empty.words" Class="muted" Text="Describe one below and the asset smith draws four to pick from, or start an empty one and draw it yourself. Stellar checks each against the style lock and packs the sheet the game loads." TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="520" Slot.HAlign="Center"/>
@@ -2434,10 +2524,11 @@
                             </Border>
                         </HBox>
                     </VBox>
-                    <!-- Music (Nebula, src/ui/app_music.cpp): the game's cues are the sound files under assets/audio/.
-                         The studio lists them, draws the open one, measures it against the audio lock and says
-                         where it came from; its composer is the Chat's own. Stellar makes no audio itself. -->
-                    <VBox Class="workspace" Slot.Title="Music" Name="music.view">
+                    <!-- Sound (Nebula, src/ui/app_music.cpp): the game's cues are the sound files under assets/audio/;
+                         music is one kind of cue. The studio lists them, draws and plays the open one, measures it
+                         against the audio lock, says where it came from, and sets each against the moment of the game
+                         that plays it (the sound map). Its composer is the Chat's own. Stellar makes no audio itself. -->
+                    <VBox Class="workspace" Slot.Title="Sound" Name="music.view">
                         <HBox Slot.Fill="1">
                             <Border Name="music.rail" Width="232" Padding="10,14,10,12" BorderWidth="0">
                                 <VBox Spacing="8">
@@ -2455,11 +2546,12 @@
                                 <HBox Name="music.bar" Spacing="8" Slot.Fill="1">
                                     <VBox Name="music.heading" Spacing="4" Clip="true" Slot.Fill="1" Slot.VAlign="Center">
                                         <HBox Name="music.heading.line" Spacing="10">
-                                            <Label Name="music.title" Class="title" Text="Music" TextSize="18" Slot.VAlign="Center"/>
+                                            <Label Name="music.title" Class="title" Text="Sound" TextSize="18" Slot.VAlign="Center"/>
                                             <Label Name="music.meta" Class="data" Font="monospace" TextSize="12" Slot.VAlign="Center"/>
                                         </HBox>
                                         <Label Name="music.line" Class="muted" Ellipsis="true"/>
                                     </VBox>
+                                    <Button Name="music.play" Height="32" Style="Primary" Text="Play" OnClicked="music.play" Tooltip="Hear this cue here (Space): a loop plays twice so its seam is heard, a stinger over the loop it interrupts" Slot.VAlign="Center" AccessibleName="Play this cue"/>
                                     <Button Name="music.outside" Height="32" OnClicked="music.outside" Tooltip="Open the file with your own player or editor" Slot.VAlign="Center" AccessibleName="Open"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/open-out.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Open" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
                                     <Button Name="music.lock" Height="32" OnClicked="music.lock" Tooltip="audio-lock.json: the key, tempo, instruments and level every cue is held to" Slot.VAlign="Center" AccessibleName="Audio lock"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/lock.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Audio lock" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
                                     <Button Name="music.credits" Height="32" OnClicked="music.credits" Tooltip="assets/CREDITS.md: where every cue came from, its licence and the prompt that made it" Slot.VAlign="Center" AccessibleName="Credits"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/credits.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Credits" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
@@ -2486,7 +2578,7 @@
                                             <FlightStrip Place="score"/>
                                             <TextEditor Name="score.prompt" Class="composer-input" Height="44" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="Describe a cue or a change · / skills · @ files" AccessibleName="Score prompt"/>
                                             <HBox Name="score.controls" Spacing="2">
-                                                <Button Name="score.agent" Text="" Height="32" Style="Flat" Class="header-action" OnClicked="lead.agent.open" Tooltip="Who leads the run (the sound designer does the work)" AccessibleName="Agent for music" Slot.VAlign="Center"/>
+                                                <Button Name="score.agent" Text="" Height="32" Style="Flat" Class="header-action" OnClicked="lead.agent.open" Tooltip="Who leads the run (the sound designer does the work)" AccessibleName="Agent for sound" Slot.VAlign="Center"/>
                                                 <Button Name="score.setup" Text="" Height="32" Style="Flat" Class="header-action" OnClicked="run.setup.toggle" Tooltip="Run setup · model, effort, harness, and mode (Ctrl+Shift+E)" AccessibleName="Run setup" Slot.VAlign="Center"/>
                                                 <Spacer Slot.Fill="1"/>
                                                 <Overlay Width="32" Height="32" Slot.Padding="0,0,4,0">
@@ -2513,10 +2605,81 @@
                                             <HBox Spacing="8"><Label Text="Checks" TextSize="14" Slot.Fill="1"/><Label Name="music.checks.count" Class="muted" TextSize="12"/></HBox>
                                             <VBox Name="music.checks" Spacing="0" Slot.HAlign="Fill"/>
                                         </VBox>
+                                        <!-- The sound map: each moment of the game and the cue it plays; one with none reads "silent". -->
+                                        <VBox Name="music.map.box" Spacing="6" Visibility="Collapsed">
+                                            <HBox Spacing="8"><Label Text="Sound map" TextSize="14" Slot.Fill="1"/><Label Name="music.map.count" Class="muted" TextSize="12"/></HBox>
+                                            <VBox Name="music.map" Spacing="0" Slot.HAlign="Fill"/>
+                                            <Button Name="music.map.fill" Text="Give the silent moments a sound" Height="30" OnClicked="music.map.fill" Tooltip="Write the request for the sound designer in the prompt" Visibility="Collapsed"/>
+                                        </VBox>
+                                        <!-- The mix: the cues that play together, each with its level, so the music does not bury the jump. -->
+                                        <VBox Name="music.mix.box" Spacing="6" Visibility="Collapsed">
+                                            <HBox Spacing="8"><Label Text="Mix" TextSize="14" Slot.Fill="1"/><Button Name="music.mix.play" Text="Hear together" Height="26" Style="Flat" OnClicked="music.mix.play" Tooltip="Play the music with the effects over it, each at its level"/></HBox>
+                                            <VBox Name="music.mix" Spacing="3" Slot.HAlign="Fill"/>
+                                        </VBox>
                                         <VBox Name="music.missing.box" Spacing="6" Visibility="Collapsed">
                                             <Label Text="Played, not there" TextSize="14"/>
                                             <VBox Name="music.missing" Spacing="3" Slot.HAlign="Fill"/>
                                         </VBox>
+                                    </VBox>
+                                </ScrollBox>
+                            </Border>
+                        </HBox>
+                    </VBox>
+                    <!-- The later rooms of the studio (Nebula: Levels, Story, Ship; src/ui/app_rooms.cpp and its
+                         three files) share this one view, so every room has the shape of Sprites and Sound: the
+                         list, the thing, its checks beside it, and a line for the crew member whose craft it is. -->
+                    <VBox Class="workspace" Slot.Title="Room" Name="place.view">
+                        <HBox Slot.Fill="1">
+                            <Border Name="place.rail" Width="232" Padding="10,14,10,12" BorderWidth="0">
+                                <VBox Spacing="8">
+                                    <HBox Spacing="6" Slot.Padding="8,0,4,0">
+                                        <Label Name="place.rail.title" Text="Levels" TextSize="14" Slot.Fill="1" Slot.VAlign="Center"/>
+                                        <Label Name="place.count" Class="muted" TextSize="12" Slot.VAlign="Center"/>
+                                    </HBox>
+                                    <ScrollBox Slot.Fill="1"><VBox Name="place.list" Spacing="2" Slot.HAlign="Fill"/></ScrollBox>
+                                    <VBox Name="place.rail.foot" Spacing="6" Slot.HAlign="Fill"/>
+                                </VBox>
+                            </Border>
+                            <Separator Name="place.rail.line" Orientation="Vertical" AccessibleHidden="true"/>
+                            <VBox Slot.Fill="1">
+                                <PageHeader Bare="true">
+                                <HBox Spacing="8" Slot.Fill="1">
+                                    <VBox Spacing="4" Clip="true" Slot.Fill="1" Slot.VAlign="Center">
+                                        <HBox Spacing="10">
+                                            <Label Name="place.title" Class="title" Text="Levels" TextSize="18" Slot.VAlign="Center"/>
+                                            <Label Name="place.meta" Class="data" Font="monospace" TextSize="12" Slot.VAlign="Center"/>
+                                        </HBox>
+                                        <Label Name="place.line" Class="muted" Ellipsis="true"/>
+                                    </VBox>
+                                    <HBox Name="place.bar" Spacing="8" Slot.VAlign="Center"/>
+                                </HBox>
+                                </PageHeader>
+                                <Separator AccessibleHidden="true"/>
+                                <Overlay Slot.Fill="1">
+                                    <Custom Name="place.canvas" AccessibleName="The picture of what is open"/>
+                                    <ScrollBox Name="place.scroll" Visibility="Collapsed"><VBox Name="place.page" Spacing="14" Slot.HAlign="Fill" Slot.Padding="28,22,28,22"/></ScrollBox>
+                                    <VBox Name="place.empty" Spacing="12" Visibility="Collapsed" Slot.HAlign="Center" Slot.VAlign="Center" Slot.Padding="24,0,24,0">
+                                        <Label Name="place.empty.title" Class="title display" Text="" TextSize="26" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="560" Slot.HAlign="Center"/>
+                                        <Label Name="place.empty.words" Class="muted" Text="" TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="540" Slot.HAlign="Center"/>
+                                        <HBox Name="place.empty.bar" Spacing="8" Slot.HAlign="Center" Slot.Padding="0,6,0,0"/>
+                                    </VBox>
+                                </Overlay>
+                                <Separator AccessibleHidden="true"/>
+                                <VBox Slot.Padding="18,12,18,16">
+                                    <Border Name="place.shell" Class="composer" Padding="12" BorderWidth="1" MaxWidth="860" Slot.HAlign="Fill">
+                                        <HBox Spacing="8">
+                                            <TextEditor Name="place.prompt" Class="composer-input" Height="44" Wrap="true" Completion="true" AutoPairs="false" Placeholder="Say what to make or change here · / commands · @ files" AccessibleName="What to ask the crew" Slot.Fill="1"/>
+                                            <Button Name="place.send" Text="Send" Height="32" Style="Primary" OnClicked="place.send" Tooltip="Send to the crew (Ctrl+Enter)" Slot.VAlign="Bottom"/>
+                                        </HBox>
+                                    </Border>
+                                </VBox>
+                            </VBox>
+                            <Separator Name="place.side.line" Orientation="Vertical" AccessibleHidden="true"/>
+                            <Border Name="place.side" Width="320" Padding="18,16,18,16" BorderWidth="0">
+                                <ScrollBox>
+                                    <VBox Spacing="22" Slot.HAlign="Fill">
+                                        <VBox Name="place.crew" Spacing="8" Visibility="Collapsed" Slot.HAlign="Fill"/>
+                                        <VBox Name="place.side.box" Spacing="22" Slot.HAlign="Fill"/>
                                     </VBox>
                                 </ScrollBox>
                             </Border>

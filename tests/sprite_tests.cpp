@@ -213,8 +213,41 @@ void skill_tests() {
 
 } // namespace
 
+void tool_tests() {
+    SpriteFrame frame;
+    frame.rows = {"....", "....", "....", "...."};
+    sprite_rect(frame, 4, 4, 0, 0, 3, 3, 'k');
+    expect(frame.rows[0] == "kkkk" && frame.rows[1] == "k..k" && frame.rows[3] == "kkkk", "a rectangle is its outline");
+    sprite_fill(frame, 4, 4, 1, 1, 'g');
+    expect(frame.rows[1] == "kggk" && frame.rows[2] == "kggk" && frame.rows[0] == "kkkk", "a fill stops at another colour");
+    sprite_fill(frame, 4, 4, 9, 9, 'g');   // (outside: nothing happens)
+    frame.rows = {"....", "....", "....", "...."};
+    sprite_line(frame, 4, 4, 0, 0, 3, 3, 'k');
+    expect(frame.rows[0] == "k..." && frame.rows[1] == ".k.." && frame.rows[3] == "...k", "a line goes corner to corner");
+    sprite_flip(frame, 4);
+    expect(frame.rows[0] == "...k" && frame.rows[3] == "k...", "flipped left for right");
+    sprite_shift(frame, 4, 4, 1, 0);
+    expect(frame.rows[0] == "k..." && frame.rows[3] == ".k..", "shifted by a pixel, round the edge");
+
+    auto tile = parse_sprite("# Ground\nkind tile joins left right\nsize 4 2\ncolour k #101010 night\n\nstate idle holds\nframe still\nkkkk\nk...\n", "ground");
+    expect(tile.tile && tile.joins == "lr" && tile.problems.empty(), "a tile says its kind and the sides it joins on");
+    expect(sprite_text(tile).find("kind tile joins left right") != std::string::npos, "and the text keeps it");
+    auto checks = check_sprite(tile, {}, {}, {});
+    bool found = false, passes = true;
+    for (const auto& check : checks) if (check.id == "joins") found = true, passes = check.passes;
+    expect(found && !passes, "a tile whose left edge has a pixel its right edge lacks does not join");
+    tile.states[0].frames[0].rows[1] = "k..k";
+    for (const auto& check : check_sprite(tile, {}, {}, {})) if (check.id == "joins") passes = check.passes;
+    expect(passes, "and joins once both edges meet");
+    auto whole = parse_sprite("# Wall\nkind tile\nsize 2 2\ncolour k #101010 night\n\nstate idle holds\nframe still\nkk\n..\n", "wall");
+    expect(whole.joins == "lrtb", "with no side named, all four");
+    for (const auto& check : check_sprite(whole, {}, {}, {})) if (check.id == "joins") passes = check.passes;
+    expect(!passes, "top and bottom are held too");
+}
+
 int main() {
     try {
+        tool_tests();
         format_tests();
         check_tests();
         sheet_tests();

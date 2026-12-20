@@ -62,6 +62,9 @@ struct Decision {
 std::filesystem::path decisions_file(const std::filesystem::path& root);
 std::vector<Decision> read_decisions(const std::filesystem::path& root);
 void answer_decision(const std::filesystem::path& root, const std::string& id, const std::string& label);
+// A question Stellar itself asks (a friend's note, a way to play the genre makes matter): added to the
+// file as an open call, unless one with its id is there already. False when it was there.
+bool offer_decision(const std::filesystem::path& root, const Decision& one);
 // What the crew is told of the answers it has not heard; "" when there are none. Answers that keep the game
 // as it is need no run: `changes` says whether any asks for one.
 std::string decisions_prompt(const std::vector<Decision>& decisions, bool& changes);

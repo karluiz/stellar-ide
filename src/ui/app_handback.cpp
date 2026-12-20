@@ -360,10 +360,15 @@ void App::fold_places() {
     if (height < 2.0f) return;
     const bool folded = !folded_places_.empty();
     // (the studio's places are only a game's: out of their own group they say so themselves)
-    if (folded) for (const char* name : {"nav.stage", "nav.sprites", "nav.music"}) show(id(name), project_store_.game);
+    if (folded) {
+        for (const char* name : {"nav.stage", "nav.sprites", "nav.music", "nav.levels", "nav.ship"}) show(id(name), project_store_.game);
+        show(id("nav.story"), project_store_.game && story_words_);
+    }
     // (a margin between the two, so a window dragged by its edge does not flicker)
-    if (folded ? height < 660.0f : height >= 620.0f) return;
-    static const char* const places[] = {"nav.stage", "nav.sprites", "nav.music", "nav.chat", "nav.workflows", "nav.compare", "nav.canvas", "nav.files",
+    // (a game's sidebar holds three places more, so it folds sooner)
+    const float more = project_store_.game ? 110.0f : 0.0f;
+    if (folded ? height < 660.0f + more : height >= 620.0f + more) return;
+    static const char* const places[] = {"nav.stage", "nav.sprites", "nav.music", "nav.levels", "nav.story", "nav.ship", "nav.chat", "nav.workflows", "nav.compare", "nav.canvas", "nav.files",
                                          "nav.review", "nav.knowledge", "nav.agents", "nav.worktrees", "nav.more", "nav.remote"};
     const auto dress = [](Rid button, bool sign) {
         const auto label = Rwidget_get_child(Rwidget_get_child(button, 0), 1);
@@ -386,7 +391,8 @@ void App::fold_places() {
         // Back where each was: the lowest place first, so every index holds.
         for (const auto& one : folded_places_) Rwidget_insert_child(one.parent, one.button, one.index), Rslot_set_halign(one.button, R_HALIGN_FILL), dress(one.button, false);
         folded_places_.clear();
-        for (const char* name : {"nav.stage", "nav.sprites", "nav.music"}) show(id(name), true);
+        for (const char* name : {"nav.stage", "nav.sprites", "nav.music", "nav.levels", "nav.ship"}) show(id(name), true);
+        show(id("nav.story"), story_words_);
     }
     const bool now = !folded;
     show(row, now);

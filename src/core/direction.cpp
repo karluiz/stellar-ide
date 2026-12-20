@@ -241,6 +241,32 @@ void answer_decision(const fs::path& root, const std::string& id, const std::str
     throw std::runtime_error("That question is not there any more");
 }
 
+bool offer_decision(const fs::path& root, const Decision& one) {
+    auto data = read_json<ordered>(decisions_file(root));
+    if (!decision_list(data)) data = ordered::array();
+    auto* list = decision_list(data);
+    const auto id = decision_id(one.id, one.question);
+    for (const auto& item : *list) if (decision_id(words(item, "id", 160), words(item, "question", 160)) == id) return false;
+    ordered item;
+    item["id"] = id;
+    item["question"] = one.question;
+    if (!one.why.empty()) item["why"] = one.why;
+    item["options"] = ordered::array();
+    for (const auto& option : one.options) {
+        ordered choice;
+        choice["label"] = option.label;
+        if (!option.effect.empty()) choice["effect"] = option.effect;
+        if (option.recommended) choice["recommended"] = true;
+        if (option.current) choice["current"] = true;
+        item["options"].push_back(std::move(choice));
+    }
+    list->push_back(std::move(item));
+    std::error_code error;
+    fs::create_directories(decisions_file(root).parent_path(), error);
+    write_json(decisions_file(root), data);
+    return true;
+}
+
 std::string decisions_prompt(const std::vector<Decision>& decisions, bool& changes) {
     changes = false;
     std::string out;

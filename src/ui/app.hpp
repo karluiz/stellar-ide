@@ -1,6 +1,12 @@
 #pragma once
 
 #include "music.hpp"
+#include "milestone.hpp"
+#include "ship.hpp"
+#include "soundmap.hpp"
+#include "builds.hpp"
+#include "level.hpp"
+#include "story.hpp"
 #include "sprite.hpp"
 #include "captain.hpp"
 #include "captain_mark.hpp"
@@ -39,6 +45,7 @@
 #include "splash.hpp"
 #include "theme_gallery.hpp"
 #include "cue_audio.hpp"
+#include "cue_player.hpp"
 #include "tesseract.hpp"
 #include "update.hpp"
 #include "empty_signs.hpp"
@@ -1857,6 +1864,17 @@ private:
     int sprites_across_ = 1;   // swatches in a line of the colours
     bool sprites_playing_ = false, sprites_stroke_ = false, sprites_stroke_changed_ = false;
     float sprites_canvas_x_ = 0, sprites_canvas_y_ = 0, sprites_canvas_scale_ = 0;
+    // The tools past the pencil: a line, a rectangle and a move are drawn from where the press began,
+    // over the frame as it was; mirror draws both halves; onion skin shows the frames around this one;
+    // another sprite can stand beside this one in the life-size view.
+    bool sprites_mirror_ = false, sprites_onion_ = false;
+    int sprites_from_x_ = -1, sprites_from_y_ = -1;
+    std::vector<std::string> sprites_before_;
+    // Select (tool 7): a rectangle of the frame, x0 y0 x1 y1, -1 when none; dragged from inside it moves
+    // its pixels, Delete empties it, Escape lets it go.
+    int sprites_sel_[4] = {-1, -1, -1, -1}, sprites_sel_from_[4] = {-1, -1, -1, -1};
+    bool sprites_sel_moving_ = false;
+    std::string sprites_beside_;
     std::chrono::steady_clock::time_point sprites_checked_{}, sprites_played_{};
     std::vector<std::string> sprites_undo_;
     Rid sprite_setup_label_ = R_INVALID_ID, sprite_setup_mark_ = R_INVALID_ID;
@@ -1900,12 +1918,134 @@ private:
     void load_cues();
     void fill_music();
     void paint_cue_wave(Rid widget, RPainter* painter, float width, float height);
+    // The open cue, heard in place: a loop twice (its seam), a stinger over the first loop the game has.
+    CuePlayer cue_player_;
+    std::string cue_playing_;     // the place of the cue that plays
+    void play_cue();
+    std::vector<MixGroup> cues_mix_;
+    void play_mix();
     ScoreContext score_context();
     void score_send();
     bool music_action(const std::string& name);
     // Nebula's feel dial and ghost runs (app_studio.cpp).
     struct FeelRow { std::string name; Rid slider = R_INVALID_ID, number = R_INVALID_ID; };
     bool feel_open_ = false;
+    // The studio is one place: opened from the Stage, the studio pane and the feel dial stand in the
+    // Stage itself (beside the game), and go back beside the chat when they are opened from there.
+    struct Docked { Rid home = R_INVALID_ID; int index = 0; bool on_stage = false; };
+    Docked studio_dock_, feel_dock_;
+    // Milestones (app_milestones.cpp): the facts Stellar holds of the game, read at most every few
+    // seconds, the six milestones they give, and the one the game is at, on the Stage.
+    GameFacts game_facts_;
+    ShipFacts ship_facts_;
+    std::vector<ShipCheck> ship_checks_;
+    SoundMap sound_map_;
+    GameRuntime game_runtime_;    // what the game said while it ran on the Stage (app_builds.cpp)
+    bool game_runtime_known_ = false;
+    std::vector<Milestone> milestones_;
+    std::chrono::steady_clock::time_point facts_checked_{};
+    std::string milestone_painted_;
+    void read_game_facts(bool now = false);
+    void fill_milestone();
+    void log_decision(const std::string& question, const std::string& chose, const std::string& why);
+    bool milestone_action(const std::string& name);
+
+    // Builds and the day's work (app_builds.cpp): every build with its photograph under the game, how to
+    // play it, what it said while it ran, the person's own plays and the notes they drop while playing.
+    std::vector<BuildEntry> builds_;
+    std::string builds_recorded_, builds_painted_;
+    // An earlier build played again: laid out in a folder of its own (lay_out_build) and started there with
+    // the game's own command, the game as it is now stopped meanwhile. 0: the latest plays.
+    int build_played_ = 0;
+    std::string build_played_checkpoint_;
+    std::filesystem::path build_played_folder_;
+    bool build_played_alone_ = false;             // the game as it is was stopped for it (both wanted one address)
+    std::string build_address_;                   // what its page shows
+    Rid build_web_ = R_INVALID_ID;
+    bool build_web_ready_ = false;
+    int stage_turn_ = 0;                          // counts the times one address changed hands (a build alone, the game back)
+    std::string stage_url(const std::string& address) const;
+    void play_build(int number, bool alone = false);
+    int build_shown_ = 0, build_beside_ = 0;      // the builds looked at again; 0 when none
+    std::map<std::string, Rid> build_textures_;
+    std::string controls_line_;
+    std::chrono::steady_clock::time_point controls_checked_{}, stage_loaded_{};
+    void fill_builds();
+    void keep_build_photo(const std::uint8_t* rgba, int width, int height);
+    void hear_game(const std::string& said, bool earlier = false);
+    void drop_moment_note();
+    void paint_builds(Rid widget, RPainter* painter, float width, float height);
+    bool builds_action(const std::string& name);
+    void setup_stage_web();
+
+    // ---- The later rooms: Levels, Story, Ship (app_rooms.cpp, app_levels.cpp, app_story.cpp, app_ship.cpp).
+    // They share one view (place.view), so each has the shape of Sprites and Sound.
+    enum class Room { Levels, Story, Ship };
+    Room room_ = Room::Levels;
+    std::string room_painted_;
+    std::chrono::steady_clock::time_point room_checked_{};
+    std::vector<std::function<void()>> room_presses_;
+    bool room_shown() const;
+    bool room_shown(Room room) const { return room_shown() && room_ == room; }
+    void setup_rooms();
+    void show_room(Room room);
+    void refresh_room();
+    void room_send();
+    bool room_action(const std::string& name);
+    Rid room_button(Rid parent, const std::string& text, std::function<void()> press, const std::string& tip = {}, int kind = 0);   // 0 plain, 1 primary, 2 flat
+    Rid room_row(Rid parent, const std::string& name, const std::string& value, bool chosen, bool warn, std::function<void()> press, const std::string& tip = {});
+    Rid room_words(Rid parent, const std::string& text, const char* style = nullptr, float size = 13.0f, bool wrap = false);
+    Rid room_section(const std::string& title, const std::string& count = {});
+    void room_check(Rid box, bool passes, const std::string& title, const std::string& words, std::function<void()> press, bool unknown = false);
+    void room_empty(const std::string& title, const std::string& words);
+    void paint_room(Rid widget, RPainter* painter, float width, float height);
+    int room_event(Rid widget, const REvent* event);
+
+    // Levels: the game's levels as text, drawn with its own tiles, checked with the jump tuning.json gives.
+    std::vector<Level> levels_;
+    std::string level_open_;                 // a level's name, or "#zones" for the map of how the zones join
+    std::vector<LevelCheck> level_checks_;
+    std::vector<LevelMark> level_marks_;
+    LevelPhysics level_physics_;
+    std::string levels_signature_;
+    char level_brush_ = 0;                   // the letter the pointer paints; 0 until one is chosen, '.' erases
+    int level_spot_x_ = -1, level_spot_y_ = -1;   // the cell a check or a mark points at
+    float level_x_ = 0, level_y_ = 0, level_cell_ = 0;
+    bool level_stroke_ = false, level_changed_ = false;
+    std::map<std::string, Rid> level_textures_;
+    Level* open_level();
+    void load_levels();
+    void fill_levels();
+    void paint_level(Rid widget, RPainter* painter, float width, float height);
+    void paint_zones(Rid widget, RPainter* painter, float width, float height);
+    int level_event(Rid widget, const REvent* event);
+    void save_level(Level& level);
+    LevelContext level_context();
+
+    // Story: the game's words, as a script and as a branch map.
+    Story story_;
+    StoryGraph story_graph_;
+    std::vector<StoryCheck> story_checks_;
+    StoryStrings story_strings_;
+    std::string story_open_, story_signature_;   // a scene's id, "#map" for the branch map, "#cast" for the characters
+    bool story_words_ = false;                   // the game has words (the place is offered)
+    struct StoryHit { float x, y, w, h; std::string scene; };
+    std::vector<StoryHit> story_hits_;
+    void load_story();
+    void fill_story();
+    void paint_story_map(Rid widget, RPainter* painter, float width, float height);
+    StoryContext story_context();
+
+    // Ship: Ready to show, the package made here, the store page, a friend's notes.
+    PackageResult ship_package_;
+    StorePage ship_page_;
+    std::vector<FriendNote> ship_notes_;
+    InterfaceScan interface_scan_;
+    std::string ship_open_ = "ready";            // "ready", "package", "page", "notes"
+    void fill_ship();
+    void dock_on_stage(Docked& dock, Rid widget, bool on_stage);
+    void leave_stage_docks();
+    void studio_ask(const std::string& prompt);
     std::filesystem::path feel_file_;
     std::filesystem::file_time_type feel_time_{};
     std::vector<TuningValue> feel_values_;

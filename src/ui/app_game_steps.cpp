@@ -878,7 +878,7 @@ void App::show_understanding(const std::string& words) {
     if (!profile.open.empty()) {
         std::string open;
         for (size_t k = 0; k < profile.open.size() && k < 3; ++k) open += (open.empty() ? "" : " · ") + profile.open[k];
-        label(box_, "Still open: " + open + " The steps ask, or say it in the sentence.", "muted", 12.0f, true);
+        label(box_, "Still open: " + open + " The next step asks, or say it in the sentence.", "muted", 12.0f, true);
     }
 }
 
@@ -913,9 +913,21 @@ void App::begin_game_steps() {
         studio.understood = profile.summary();
         // How it should feel, and for whom, set the dials' start.
         const auto& tone = profile.tone.id;
-        studio.feeling = tone == "cozy" || tone == "romantic" ? 0.2f : tone == "comedic" ? 0.35f : tone == "tense" || tone == "dark" || tone == "competitive" ? 0.75f : tone == "epic" || tone == "dramatic" ? 0.6f : 0.4f;
-        studio.difficulty = profile.audience.id == "kids" ? 0.15f : tone == "tense" || profile.subgenre.id == "soulslike" || profile.subgenre.id == "precision-platformer" ? 0.8f : 0.45f;
+        studio.feeling = tone == "cozy" ? 0.1f : tone == "romantic" ? 0.2f : tone == "comedic" ? 0.35f : tone == "tense" || tone == "dark" || tone == "competitive" ? 0.75f : tone == "epic" || tone == "dramatic" ? 0.6f : 0.4f;
+        studio.difficulty = profile.audience.id == "kids" || tone == "cozy" ? 0.15f : tone == "tense" || profile.subgenre.id == "soulslike" || profile.subgenre.id == "precision-platformer" ? 0.8f : 0.45f;
         if (profile.perspective.id == "side" && plain_has(made.idea, "pixel")) studio.look = 0;
+        // What the sentence said of who plays, where and from which side comes chosen; the rest is asked in Scope.
+        {
+            const auto& questions = studio_open_questions();
+            const std::string* said[] = {&profile.players.id, &profile.platform.id, &profile.perspective.id};
+            int* into[] = {&studio.players, &studio.platform, &studio.view};
+            for (size_t q = 0; q < questions.size(); ++q) {
+                *into[q] = -1;
+                for (size_t k = 0; k < questions[q].answers.size(); ++k) if (*said[q] == questions[q].answers[k].first) *into[q] = static_cast<int>(k);
+            }
+            if (profile.players.id == "mmo") studio.players = 2;
+            if (profile.perspective.id == "third") studio.view = 3;
+        }
         const auto& genres = studio_genres();
         studio.genre = made.read.genre >= 0 ? made.read.genre : 7;
         studio.verb = made.read.verb >= 0 ? made.read.verb : genres[static_cast<size_t>(studio.genre)].verbs.front();
@@ -1056,6 +1068,39 @@ void App::render_game_scope(Rid body) {
         const auto adds = label(inner, scope.adds, nullptr, 12.0f, true);
         Rwidget_set_color_role(adds, R_COLOR_TEXT, kTints[i % 4], 1.0f);
         captain_rows_.push_back({tile, pick, false});
+    }
+    // What the sentence left open is asked here, each in a row of a few answers; none is required.
+    {
+        const auto& questions = studio_open_questions();
+        int* into[] = {&made.studio.players, &made.studio.platform, &made.studio.view};
+        const auto asks = card(body, 14.0f);
+        Rslot_set_halign(asks, R_HALIGN_FILL);
+        const auto rows = box(asks, true, 10.0f);
+        for (size_t q = 0; q < questions.size(); ++q) {
+            const auto row = box(rows, false, 8.0f);
+            const auto ask = label(row, questions[q].ask, nullptr, 14.0f);
+            Rwidget_set_min_size(ask, 230.0f, -1.0f);
+            const auto answers = Rwidget_add_child(row, Rwidget_create(R_WIDGET_WRAP_BOX));
+            Rpanel_set_spacing(answers, 6.0f);
+            Rslot_set_fill(answers, 1.0f);
+            Rwidget_set_accessible_name(answers, questions[q].ask);
+            for (size_t k = 0; k < questions[q].answers.size(); ++k) {
+                const bool chosen = *into[q] == static_cast<int>(k);
+                const auto pick = [this, q, k] {
+                    auto& studio = new_project_.studio;
+                    int* value[] = {&studio.players, &studio.platform, &studio.view};
+                    *value[q] = *value[q] == static_cast<int>(k) ? -1 : static_cast<int>(k);
+                    render_captain();
+                };
+                const auto chip = captain_button(questions[q].answers[k].second, chosen ? controls::Button::Secondary : controls::Button::Quiet, pick);
+                Rwidget_add_child(answers, chip);
+                Rwidget_set_size(chip, -1.0f, 30.0f);
+                Rwidget_set_metric(chip, R_METRIC_CORNER_RADIUS, 15.0f);
+                if (chosen) Rwidget_set_class(chip, "row-chosen");
+                Rwidget_set_accessible_role(chip, R_ROLE_RADIO_BUTTON);
+                Rwidget_set_accessible_checked(chip, chosen ? 1 : 0);
+            }
+        }
     }
     if (made.studio.scope >= kStudioScopeRpg) {
         const auto note = card(body, 14.0f);
@@ -1314,14 +1359,29 @@ void App::render_game_crew(Rid body) {
     }
     const auto head = box(body, false, 14.0f);
     Rlabel_set_font(label(head, "Your crew", "title display", 26.0f), display_font());
-    label(head, "Three always come. Add up to two for this game.", "muted", 14.0f);
+    label(head, "Five come to every game. Add up to two more for this one.", "muted", 14.0f);
     const auto section = [&](const std::string& words) { Rslot_set_padding(label(body, words, "section", 12.0f), 0, 4, 0, 0); };
+    // Every game has its artists as well as the three who always come (install_studio_artists).
+    const auto always = [](const std::string& name) {
+        const auto& core = studio_core_crew();
+        return std::find(core.begin(), core.end(), name) != core.end() || name == "art-director" || name == "asset-smith";
+    };
+    // The roles this idea asks for: the one its genre is led by, and what its words say (a story, a world of systems, sound).
+    std::vector<std::string> fits;
+    {
+        const auto& genres = studio_genres();
+        const auto& genre = genres[static_cast<size_t>(std::clamp(new_project_.studio.genre, 0, static_cast<int>(genres.size()) - 1))];
+        fits.push_back(genre.lead_role);
+        if (genre.kind == 1) fits.push_back("narrative-designer");
+        if (genre.kind == 2) fits.push_back("systems-designer");
+        if (genre.kind == 0) fits.push_back("level-designer");
+    }
     const auto member = [&](Rid grid, const StudioRole& role, int tint, int state) {   // 1 always, 2 added, 0 on call
         const std::string name = role.name;
-        const auto toggle = [this, name] {
+        const auto toggle = [this, name, always] {
             auto& crew = new_project_.studio.crew;
             if (const auto found = std::find(crew.begin(), crew.end(), name); found != crew.end()) crew.erase(found);
-            else if (crew.size() < 2) crew.push_back(name);
+            else if (std::count_if(crew.begin(), crew.end(), [&](const std::string& one) { return !always(one); }) < 2) crew.push_back(name);
             else return set_status("Two are added already: take one out first");
             render_captain();
         };
@@ -1362,15 +1422,18 @@ void App::render_game_crew(Rid body) {
         Rslot_set_valign(words, R_VALIGN_CENTER);
         Rlabel_set_ellipsis(label(words, role.title, nullptr, 14.0f), R_TRUE);
         Rlabel_set_ellipsis(label(words, role.craft, "muted", 12.0f), R_TRUE);
-        const auto tag = label(row, state == 1 ? "Always" : state == 2 ? "Added" : "Add", state ? nullptr : "muted", 12.0f);
-        if (state) Rwidget_set_color_role(tag, R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
+        const bool fit = state == 0 && std::find(fits.begin(), fits.end(), name) != fits.end();
+        const auto tag = label(row, state == 1 ? "Always" : state == 2 ? "Added" : fit ? "For your idea · Add" : "Add", state || fit ? nullptr : "muted", 12.0f);
+        if (state || fit) Rwidget_set_color_role(tag, R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
     };
-    section("In the crew · " + std::to_string(3 + added.size()) + " of 5");
+    std::erase_if(added, [&](const std::string& name) { return always(name); });
+    section("In the crew · " + std::to_string(5 + added.size()) + " of 7");
     const auto in = Rwidget_add_child(body, Rwidget_create(R_WIDGET_UNIFORM_GRID));
     Runiform_grid_set_columns(in, 3);
     Rpanel_set_spacing(in, 10.0f);
     int tint = 0;
     for (const auto& name : studio_core_crew()) member(in, *studio_role(name), tint++, 1);
+    for (const char* name : {"art-director", "asset-smith"}) if (const auto* role = studio_role(name)) member(in, *role, tint++, 1);
     for (const auto& name : added) if (const auto* role = studio_role(name)) member(in, *role, tint++, 2);
     section("On call");
     const auto call = Rwidget_add_child(body, Rwidget_create(R_WIDGET_UNIFORM_GRID));
@@ -1379,7 +1442,7 @@ void App::render_game_crew(Rid body) {
     for (const auto& role : studio_crew()) {
         const std::string name = role.name;
         const auto& core = studio_core_crew();
-        if (std::find(core.begin(), core.end(), name) != core.end() || std::find(added.begin(), added.end(), name) != added.end()) continue;
+        if (std::find(core.begin(), core.end(), name) != core.end() || always(name) || std::find(added.begin(), added.end(), name) != added.end()) continue;
         // (a small game's call list leaves out the roles a studio of departments needs)
         if (name == "producer" || name == "tools-engineer" || name == "network-engineer" || name == "backend-engineer" || name == "live-ops") continue;
         member(call, role, tint++, 0);
@@ -1401,10 +1464,8 @@ void App::render_game_feel(Rid body) {
         if (Rwidget_is_valid(game_curve_)) Rwidget_invalidate(game_curve_);
         if (Rwidget_is_valid(game_numbers_)) {
             std::string words;
-            for (const auto& value : studio_feel_values(new_project_.studio)) {
-                if (value.name == "jump_buffer_ms" || value.name == "enemy_speed" || value.name == "auto_advance_ms" || value.name == "starting_resources") continue;
-                words += (words.empty() ? "" : "   ") + value.name + " " + tuning_words(value, value.value);
-            }
+            // Said as the play they make, for someone who has never tuned a game; the names stay in tuning.json.
+            words = studio_feel_sentence(new_project_.studio);
             Rlabel_set_text(game_numbers_, words.c_str());
         }
     };
@@ -1510,8 +1571,7 @@ void App::render_game_feel(Rid body) {
     Rcustom_set_paint_callback(game_curve_, [](Rid, RPainter* painter, float width, float height, void* user) {
         paint_curve(painter, width, height, static_cast<App*>(user)->new_project_.studio);
     }, this);
-    game_numbers_ = label(right, "", "data", 12.0f, true);
-    Rlabel_set_font(game_numbers_, Rfont_get_monospace());
+    game_numbers_ = label(right, "", nullptr, 14.0f, true);
     refresh();
     label(right, "These become the first numbers of the feel dial, in tuning.json, and the palette the first style lock. You turn them later while you play.", "muted", 13.0f, true);
 }

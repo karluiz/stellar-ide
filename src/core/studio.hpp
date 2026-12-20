@@ -42,6 +42,8 @@ std::string studio_agent_text(const StudioRole& role, const std::string& game, c
 // What the Captain is told when the space is a game (added to the draft's prompt).
 std::string studio_draft_rules();
 // notes/studio-bible.md: the game in its answers, what was decided, and how the crew works.
+// The Bible's six answers, read back from notes/studio-bible.md (an answer still to decide is empty).
+StudioBible read_studio_bible(const std::filesystem::path& root);
 std::string studio_bible_text(const std::string& idea, const std::string& headline, const std::string& stack, const StudioBible& bible);
 // What every run in a game's space is told: the lead is the studio's creative director.
 std::string studio_guide();
@@ -245,7 +247,18 @@ struct StudioChoices {
     std::vector<std::string> crew;         // added to the three who always come, at most two
     float feeling = 0.4f, difficulty = 0.45f;   // 0 calm / gentle .. 1 tense / demanding
     int session = 1, look = 1, palette = 0;
+    // What the sentence left open, asked in the Scope step: -1 until it is said (studio_open_questions()).
+    int players = -1, platform = -1, view = -1;
 };
+// The three questions a sentence most often leaves open, each with its few answers; `id` is the
+// taxonomy's own (StudioProfile::players and so on), so what was understood comes chosen.
+struct StudioQuestion { const char* key; const char* ask; std::vector<std::pair<const char*, const char*>> answers; };
+const std::vector<StudioQuestion>& studio_open_questions();
+// The feel's first numbers as the play they make ("A day lasts about ten minutes. …"), for someone
+// who has never tuned a game; the numbers themselves stay in tuning.json.
+std::string studio_feel_sentence(const StudioChoices& choices);
+// Three names for a game, from the words of its idea.
+std::vector<std::string> studio_name_ideas(const std::string& idea);
 // "Calm", "Calm, a little tense", "Tense"; "Gentle" … "Demanding".
 std::string studio_feeling_words(float feeling);
 std::string studio_difficulty_words(float difficulty);
