@@ -995,9 +995,9 @@ void App::refresh_review_bar() {
     const float width = bw > 1.0f ? bw : 200.0f, height = bh > 1.0f ? bh : 34.0f;
     const float left = std::round(x - sx + w - width - 8.0f);
     // Beside the first lines of the change where no code is under it; else over the line above them.
-    const auto covered = [&](float from) {
+    const auto covered = [&](float from, int around) {
         float hidden = 0.0f, ry = 0.0f, rh = 0.0f;
-        for (int at = std::max(0, row - 3); at < rows && at < row + 8; ++at) {
+        for (int at = std::max(0, around - 3); at < rows && at < around + 8; ++at) {
             if (!Rdiff_view_get_row_rect(diff, at, nullptr, &ry, nullptr, &rh) || ry - sy + rh <= from + 2.0f || ry - sy >= from + height - 2.0f) continue;
             for (const auto side : {R_DIFF_LEFT, R_DIFF_RIGHT}) {
                 float tx = 0.0f, tw = 0.0f;
@@ -1009,13 +1009,23 @@ void App::refresh_review_bar() {
         return hidden;
     };
     const float lowest = std::max(4.0f, sh - height - 4.0f), beside = std::clamp(y - sy + h * 0.5f - height * 0.5f, 4.0f, lowest);
-    float top = beside, least = covered(beside);
+    float top = beside, least = covered(beside, row);
     int end = row;
     while (review_row_change(end + 1) == review_bar_change_) ++end;
     for (const float place : {y - sy - height, y - sy + h * static_cast<float>(end - row + 1), y - sy + h * 1.5f - height * 0.5f, y - sy + h * 2.5f - height * 0.5f}) {
         if (least <= 0.0f) break;
         if (place < 4.0f || place > lowest) continue;
-        if (const float hidden = covered(place); hidden < least) { least = hidden; top = place; }
+        if (const float hidden = covered(place, row); hidden < least) { least = hidden; top = place; }
+    }
+    // Every place near its first line is over words (long lines, wrapped to the edge): the nearest row of
+    // the change on screen that leaves the bar's corner free takes it, a blank line or a short one.
+    for (int at = row + 1; least > 0.0f && at <= end && at < row + 60; ++at) {
+        float ry = 0.0f, rh = 0.0f;
+        if (!Rdiff_view_get_row_rect(diff, at, nullptr, &ry, nullptr, &rh)) continue;
+        const float place = ry - sy + rh * 0.5f - height * 0.5f;
+        if (place < 4.0f) continue;
+        if (place > lowest) break;
+        if (const float hidden = covered(place, at); hidden < least) { least = hidden; top = place; }
     }
     top = std::round(top);
     if (!shown || std::abs(left - (bx - sx)) > 0.5f || std::abs(top - (by - sy)) > 0.5f) Rslot_set_padding(bar, left, top, 0.0f, 0.0f);
