@@ -9635,6 +9635,8 @@ void App::refresh_missions() {
     if (!has_repository) mission = nullptr;
     Rwidget_set_visibility(id("mission.empty"), mission || !has_repository || !mission_rows_.empty() ? R_COLLAPSED : R_VISIBLE);
     Rwidget_set_visibility(id("mission.selection"), mission || !has_repository || mission_rows_.empty() ? R_COLLAPSED : R_VISIBLE);
+    // With a list and nothing chosen, nothing else fills the page: the spacer keeps the composer at the foot.
+    Rwidget_set_visibility(id("mission.fill"), mission || !has_repository || mission_rows_.empty() ? R_COLLAPSED : R_VISIBLE);
     Rwidget_set_visibility(id("mission.list"), mission_rows_.empty() || !has_repository ? R_COLLAPSED : R_VISIBLE);
     // A task can be selected without Review (creating one, returning from one), so its diff is read
     // here once nothing is running, and again after every run since the run may have changed it.

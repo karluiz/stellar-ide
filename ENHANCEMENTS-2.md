@@ -32,7 +32,7 @@ have art that belongs to the product and one clear action.
 
 ---
 
-## Phase 6: One place for the composer
+## Phase 6: One place for the composer · done
 
 The composer is one component (`SendButton`, the agent and harness pickers, the run controls), but it lives in
 three places:
@@ -54,6 +54,8 @@ like the chat composer, so they read as "the chat moved".
   is unchanged.
 - **Design canvas:** keeps its floating composer, since the canvas needs the whole page. Give it the same 120px
   shell and the same flight strip as the others (it already has the strip).
+- **Compare runs** (found while building): its brief card also sat under the header; it now sits at the foot, under
+  the two sides it will fill.
 - DESIGN.md, Composer: write the rule down. The composer sits at the foot of any page whose job is a run; a field
   that edits something saved is a field, not a composer.
 

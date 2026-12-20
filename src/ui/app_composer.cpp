@@ -200,6 +200,7 @@ void App::setup_composers() {
                 // (Enter never stops a run: with nothing written in a studio place it does nothing)
                 const int place = app.composer_of(editor);
                 if (place >= 7 && place <= 9 && !written(Rtext_editor_get_text(editor))) return R_TRUE;
+                if (place == 3 && app.endurance_.busy()) return R_TRUE;   // the brief's Enter launches; Stop is the header's
                 app.submit_place(place);
                 return R_TRUE;
             }
@@ -551,7 +552,21 @@ void App::refresh_composers() {
     // carries the flight's state, its latest log line and the mission clock.
     const auto* run = endurance_.active_run();
     const bool flying = endurance_.busy();
-    paint_send("endurance", flying ? 3 : (current_endurance_workflow() ? 1 : 0), "Launch mission (Enter)", "Stop the mission");
+    // (Launch is the header's button, not a round one: the brief is a field of the mission.)
+    {
+        const auto launch = id("endurance.launch");
+        const std::string key = std::string(flying ? "stop" : current_endurance_workflow() ? "go" : "none") + std::to_string(theme_index_);
+        auto& shown = send_paint_["endurance.launch"];
+        if (Rwidget_is_valid(launch) && shown != key) {
+            shown = key;
+            Rbutton_set_text(launch, flying ? "Stop" : "Launch");
+            Rbutton_set_icon(launch, icon_texture(flying ? "stop" : "launch"), 0.0f);
+            Rbutton_set_style(launch, flying ? R_BUTTON_DEFAULT : R_BUTTON_PRIMARY);
+            Rwidget_set_class(launch, flying ? "danger" : "");
+            Rwidget_set_enabled(launch, flying || current_endurance_workflow() ? R_TRUE : R_FALSE);
+            Rwidget_set_tooltip(launch, flying ? "Stop the mission" : "Launch mission (Enter in the brief)");
+        }
+    }
     if (run && flying) {
         const bool docked = run->status == "waiting";
         const std::string state = (docked ? "Docked · approval needed · " : "In flight · ") + run->workflow_name;

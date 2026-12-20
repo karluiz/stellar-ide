@@ -772,38 +772,41 @@
                                     </VBox>
                                     <Label Name="endurance.clock.time" Text="T+00:00" Class="data" TextSize="14" Visibility="Collapsed" Slot.VAlign="Center" Slot.Padding="0,0,8,0" Tooltip="Mission clock: time since this run launched"/>
                                     <Button Icon="icons/recall.png" Name="endurance.recurrence.toggle" Text="Schedule" OnClicked="endurance.recurrence.toggle" Slot.VAlign="Center" Tooltip="When this mission runs by itself"/>
+                                    <Button Icon="icons/launch.png" Name="endurance.launch" Text="Launch" Style="Primary" OnClicked="endurance.run" Slot.VAlign="Center" Tooltip="Launch mission (Ctrl+Enter in the brief)"/>
                                     <Button Name="endurance.more" Text="···" OnClicked="endurance.more" Tooltip="New mission, Duplicate, Validate" AccessibleName="More for this mission" Slot.VAlign="Center" Class="quiet"/>
                                 </HBox>
                             </VBox>
                         </Border>
-                        <!-- The launch composer: the task for this flight, the mission and Launch, built like the chat composer. -->
-                        <HBox Slot.Padding="16,0,16,12">
-                            <Border Name="endurance.composer.shell" Class="composer" Padding="12" BorderWidth="1" Slot.Fill="1">
+                        <!-- The brief: what this launch works on. It is a field of the mission, not a message, so it has no
+                             round button; Launch sits in the header (DESIGN.md, Composer). The flight strip rides on top of it. -->
+                        <VBox Spacing="6" Slot.Padding="16,0,16,12">
+                            <HBox Spacing="8">
+                                <Label Text="Brief" Class="section" Slot.VAlign="Center"/>
+                                <Label Text="What this launch works on · @ files" Class="muted" TextSize="12" Slot.VAlign="Center"/>
+                                <Spacer Slot.Fill="1"/>
+                                <ComboBox Name="endurance.workflow" Visibility="Collapsed" OnChanged="endurance.workflow" AccessibleName="Mission"/>
+                                <Button Name="endurance.workflow.chip" Text="" Height="28" Style="Flat" Class="header-action" Tooltip="The missions of this workspace, kept in its .stellar folder" AccessibleName="Mission" Slot.VAlign="Center"/>
+                                <Overlay Width="28" Height="28">
+                                    <Button Name="endurance.recall" Text="" Width="28" Height="28" Style="Flat" OnClicked="recall.open" Tooltip="Recall saved prompts (Ctrl+R)" AccessibleName="Recall saved prompts"/>
+                                    <Image Source="icons/recall.png" Width="15" Height="15" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                </Overlay>
+                            </HBox>
+                            <Border Name="endurance.composer.shell" Padding="12,6,12,6" BorderWidth="1" CornerRadius="8">
                                 <VBox Spacing="4">
                                     <HBox Name="endurance.strip" Spacing="8" Visibility="Collapsed" Appear="Fade" Slot.Padding="2,0,0,0">
-                                                    <Border Name="endurance.strip.dot" Width="8" Height="8" Padding="0" BorderWidth="0" CornerRadius="4" AccessibleHidden="true" Slot.VAlign="Center"/>
-                                                    <HBox Spacing="8" Slot.Fill="1" Slot.VAlign="Center">
-                                                        <Label Name="endurance.strip.state" TextSize="13" Slot.VAlign="Center"/>
-                                                        <Label Name="endurance.strip.action" Class="muted" TextSize="13" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
-                                                    </HBox>
-                                                    <Label Name="endurance.strip.time" Class="data" Font="monospace" TextSize="12" Slot.VAlign="Center"/>
-                                                    <Button Icon="icons/close.png" Name="endurance.strip.cancel" Text="Cancel" Style="Flat" Height="26" OnClicked="queue.cancel" Visibility="Collapsed" Tooltip="Remove the queued launch" Slot.VAlign="Center"/>
-                                                </HBox>
-                                                <Separator Name="endurance.strip.line" Visibility="Collapsed" AccessibleHidden="true" Slot.Padding="0,4,0,4"/>
-                                    <TextEditor Name="endurance.input" Class="composer-input" Height="44" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="Task for this launch · @ files" AccessibleName="Task for this launch"/>
-                                    <HBox Spacing="2">
-                                        <ComboBox Name="endurance.workflow" Visibility="Collapsed" OnChanged="endurance.workflow" AccessibleName="Mission"/>
-                                        <Button Name="endurance.workflow.chip" Text="" Height="32" Style="Flat" Class="header-action" Tooltip="The missions of this workspace, kept in its .stellar folder" AccessibleName="Mission" Slot.VAlign="Center"/>
-                                        <Spacer Slot.Fill="1"/>
-                                        <Overlay Width="32" Height="32" Slot.Padding="0,0,4,0">
-                                                        <Button Name="endurance.recall" Text="" Width="32" Height="32" Style="Flat" OnClicked="recall.open" Tooltip="Recall saved prompts (Ctrl+R)" AccessibleName="Recall saved prompts"/>
-                                                        <Image Source="icons/recall.png" Width="17" Height="17" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
-                                                    </Overlay>
-                                        <SendButton Place="endurance" Action="endurance.run" Tip="Launch mission (Enter)" Label="Launch mission" Icon="launch"/>
+                                        <Border Name="endurance.strip.dot" Width="8" Height="8" Padding="0" BorderWidth="0" CornerRadius="4" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                        <HBox Spacing="8" Slot.Fill="1" Slot.VAlign="Center">
+                                            <Label Name="endurance.strip.state" TextSize="13" Slot.VAlign="Center"/>
+                                            <Label Name="endurance.strip.action" Class="muted" TextSize="13" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                                        </HBox>
+                                        <Label Name="endurance.strip.time" Class="data" Font="monospace" TextSize="12" Slot.VAlign="Center"/>
+                                        <Button Icon="icons/close.png" Name="endurance.strip.cancel" Text="Cancel" Style="Flat" Height="26" OnClicked="queue.cancel" Visibility="Collapsed" Tooltip="Remove the queued launch" Slot.VAlign="Center"/>
                                     </HBox>
+                                    <Separator Name="endurance.strip.line" Visibility="Collapsed" AccessibleHidden="true" Slot.Padding="0,4,0,4"/>
+                                    <TextEditor Name="endurance.input" Class="composer-input" Height="44" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="The task for this launch" AccessibleName="Brief for this launch"/>
                                 </VBox>
                             </Border>
-                        </HBox>
+                        </VBox>
                         <!-- When the mission launches itself (App::show_endurance_schedule): said in a sentence, drawn as the
                              week ahead, whose days are the buttons. Every choice is kept at once. -->
                         <Border Name="endurance.schedule" Class="composer" Padding="20,16,12,18" BorderWidth="1" Slot.Padding="16,0,16,12" Visibility="Collapsed" Appear="Fade" AccessibleName="When this mission launches itself">
@@ -1473,24 +1476,6 @@
                                 <Spacer Slot.Fill="0.62"/>
                             </VBox>
                         </Overlay>
-                        <HBox Name="mission.form" Slot.Padding="16,0,16,12">
-                            <Border Name="mission.shell" Class="composer" Padding="12" BorderWidth="1" MaxWidth="860" Slot.Fill="1">
-                                <VBox Spacing="4">
-                                    <TextEditor Name="mission.title" Class="composer-input" Height="44" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="Describe a task · end with “on develop” to start from that branch · @ files" AccessibleName="Task for a new worktree"/>
-                                    <HBox Spacing="2">
-                                        <ComboBox Name="mission.repo" Visibility="Collapsed" AccessibleName="Task repository"/>
-                                        <Button Name="mission.agent" Text="" Height="32" Style="Flat" Class="header-action" OnClicked="lead.agent.open" Tooltip="Who works in the worktree" AccessibleName="Agent for the task" Slot.VAlign="Center"/>
-                                        <Button Name="mission.repo.chip" Text="" Height="32" Style="Flat" Class="header-action" Tooltip="Repository for the isolated worktree" AccessibleName="Task repository" Slot.VAlign="Center"/>
-                                        <Spacer Slot.Fill="1"/>
-                                        <Overlay Width="32" Height="32" Slot.Padding="0,0,4,0">
-                                                        <Button Name="mission.recall" Text="" Width="32" Height="32" Style="Flat" OnClicked="recall.open" Tooltip="Recall saved prompts (Ctrl+R)" AccessibleName="Recall saved prompts"/>
-                                                        <Image Source="icons/recall.png" Width="17" Height="17" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
-                                                    </Overlay>
-                                        <SendButton Place="mission" Action="mission.create" Tip="Create the worktree and run (Enter)" Label="Create and run" Icon="send"/>
-                                    </HBox>
-                                </VBox>
-                            </Border>
-                        </HBox>
                         <Overlay Name="mission.empty" Slot.Fill="1" Slot.Padding="24,0,24,16" Visibility="Collapsed">
                             <Custom Name="field.mission" Class="starfield" HitTestable="false" AccessibleHidden="true"/>
                             <VBox Spacing="4">
@@ -1517,6 +1502,26 @@
                             <Button Icon="icons/check.png" Name="mission.apply" Text="Apply to workspace" Style="Primary" OnClicked="mission.apply" Tooltip="Bring every change of this task to the workspace"/>
                         </HBox>
                         <TextEditor Name="mission.diff" Language="Diff" Font="monospace" Slot.Fill="1" Slot.Padding="16,0,16,16" ReadOnly="true" LineNumbers="false" Wrap="false" Placeholder="Select a task to inspect its complete diff" Visibility="Collapsed"/>
+                        <Spacer Name="mission.fill" Slot.Fill="1" Visibility="Collapsed"/>
+                        <!-- The composer sits at the foot, as in Chat: the worktrees fill the space above it. -->
+                        <HBox Name="mission.form" Slot.Padding="16,0,16,16">
+                            <Border Name="mission.shell" Class="composer" Padding="12" BorderWidth="1" MaxWidth="860" Slot.Fill="1">
+                                <VBox Spacing="4">
+                                    <TextEditor Name="mission.title" Class="composer-input" Height="44" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="Describe a task · end with “on develop” to start from that branch · @ files" AccessibleName="Task for a new worktree"/>
+                                    <HBox Spacing="2">
+                                        <ComboBox Name="mission.repo" Visibility="Collapsed" AccessibleName="Task repository"/>
+                                        <Button Name="mission.agent" Text="" Height="32" Style="Flat" Class="header-action" OnClicked="lead.agent.open" Tooltip="Who works in the worktree" AccessibleName="Agent for the task" Slot.VAlign="Center"/>
+                                        <Button Name="mission.repo.chip" Text="" Height="32" Style="Flat" Class="header-action" Tooltip="Repository for the isolated worktree" AccessibleName="Task repository" Slot.VAlign="Center"/>
+                                        <Spacer Slot.Fill="1"/>
+                                        <Overlay Width="32" Height="32" Slot.Padding="0,0,4,0">
+                                                        <Button Name="mission.recall" Text="" Width="32" Height="32" Style="Flat" OnClicked="recall.open" Tooltip="Recall saved prompts (Ctrl+R)" AccessibleName="Recall saved prompts"/>
+                                                        <Image Source="icons/recall.png" Width="17" Height="17" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                                    </Overlay>
+                                        <SendButton Place="mission" Action="mission.create" Tip="Create the worktree and run (Enter)" Label="Create and run" Icon="send"/>
+                                    </HBox>
+                                </VBox>
+                            </Border>
+                        </HBox>
                     </VBox>
                     <VBox Class="workspace" Slot.Title="Knowledge">
                         <PageHeader Bare="true">
@@ -2028,33 +2033,6 @@
                                 <Spacer Slot.Fill="0.62"/>
                             </VBox>
                         </Overlay>
-                        <!-- One brief card, built like the chat composer: the task, A vs B, where, and Compare. -->
-                        <HBox Name="compare.form" Slot.Padding="16,4,16,16">
-                            <VBox Spacing="8" MaxWidth="860" Slot.Fill="1">
-                            <Border Name="compare.shell" Class="composer" Padding="12" BorderWidth="1">
-                                <VBox Spacing="4">
-                                    <TextEditor Name="compare.prompt" Class="composer-input" Height="44" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="Describe the task both agents should solve · @ files" AccessibleName="Task to compare"/>
-                                    <HBox Spacing="2">
-                                        <!-- The chips stand for these lists, which stay as the data the chips pick from. -->
-                                        <ComboBox Name="compare.a.config" Visibility="Collapsed" AccessibleName="Side A configuration"/>
-                                        <ComboBox Name="compare.b.config" Visibility="Collapsed" AccessibleName="Side B configuration"/>
-                                        <ComboBox Name="compare.repo" Visibility="Collapsed" AccessibleName="Comparison repository"/>
-                                        <Button Name="compare.a.chip" Text="" Height="32" Style="Flat" Class="header-action" Tooltip="Harness and model for side A" AccessibleName="Side A" Slot.VAlign="Center"/>
-                                        <Button Name="compare.b.chip" Text="" Height="32" Style="Flat" Class="header-action" Tooltip="Harness and model for side B" AccessibleName="Side B" Slot.VAlign="Center"/>
-                                        <Button Name="compare.repo.chip" Text="" Height="32" Style="Flat" Class="header-action" Tooltip="Repository both worktrees start from" AccessibleName="Repository" Slot.VAlign="Center"/>
-                                        <Spacer Slot.Fill="1"/>
-                                        <Overlay Width="32" Height="32" Slot.Padding="0,0,4,0">
-                                                        <Button Name="compare.recall" Text="" Width="32" Height="32" Style="Flat" OnClicked="recall.open" Tooltip="Recall saved prompts (Ctrl+R)" AccessibleName="Recall saved prompts"/>
-                                                        <Image Source="icons/recall.png" Width="17" Height="17" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
-                                                    </Overlay>
-                                        <SendButton Place="compare" Action="compare.start" Tip="Compare (Enter)" Label="Start both agents" Icon="send-both"/>
-                                    </HBox>
-                                </VBox>
-                            </Border>
-                            <!-- What happens to the results, said once under the brief rather than inside its row of choices. -->
-                            <Label Name="compare.footer" Text="" Class="muted" TextSize="12" Wrap="true" Slot.Padding="4,0,4,0"/>
-                            </VBox>
-                        </HBox>
                         <!-- Before a run: the two sides it will fill, side by side, as the run will show them. -->
                         <VBox Name="compare.intro" Slot.Padding="16,0,16,16" Spacing="16" Slot.Fill="1">
                         <HBox Spacing="16" Slot.Fill="1">
@@ -2090,6 +2068,33 @@
                             <VBox Name="compare.history.rows" Spacing="2"/>
                         </VBox>
                         </VBox>
+                        <!-- One brief card, built like the chat composer and at the foot like it: the task, A vs B, where, and Compare. -->
+                        <HBox Name="compare.form" Slot.Padding="16,0,16,16">
+                            <VBox Spacing="8" MaxWidth="860" Slot.Fill="1">
+                            <Border Name="compare.shell" Class="composer" Padding="12" BorderWidth="1">
+                                <VBox Spacing="4">
+                                    <TextEditor Name="compare.prompt" Class="composer-input" Height="44" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="Describe the task both agents should solve · @ files" AccessibleName="Task to compare"/>
+                                    <HBox Spacing="2">
+                                        <!-- The chips stand for these lists, which stay as the data the chips pick from. -->
+                                        <ComboBox Name="compare.a.config" Visibility="Collapsed" AccessibleName="Side A configuration"/>
+                                        <ComboBox Name="compare.b.config" Visibility="Collapsed" AccessibleName="Side B configuration"/>
+                                        <ComboBox Name="compare.repo" Visibility="Collapsed" AccessibleName="Comparison repository"/>
+                                        <Button Name="compare.a.chip" Text="" Height="32" Style="Flat" Class="header-action" Tooltip="Harness and model for side A" AccessibleName="Side A" Slot.VAlign="Center"/>
+                                        <Button Name="compare.b.chip" Text="" Height="32" Style="Flat" Class="header-action" Tooltip="Harness and model for side B" AccessibleName="Side B" Slot.VAlign="Center"/>
+                                        <Button Name="compare.repo.chip" Text="" Height="32" Style="Flat" Class="header-action" Tooltip="Repository both worktrees start from" AccessibleName="Repository" Slot.VAlign="Center"/>
+                                        <Spacer Slot.Fill="1"/>
+                                        <Overlay Width="32" Height="32" Slot.Padding="0,0,4,0">
+                                                        <Button Name="compare.recall" Text="" Width="32" Height="32" Style="Flat" OnClicked="recall.open" Tooltip="Recall saved prompts (Ctrl+R)" AccessibleName="Recall saved prompts"/>
+                                                        <Image Source="icons/recall.png" Width="17" Height="17" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                                    </Overlay>
+                                        <SendButton Place="compare" Action="compare.start" Tip="Compare (Enter)" Label="Start both agents" Icon="send-both"/>
+                                    </HBox>
+                                </VBox>
+                            </Border>
+                            <!-- What happens to the results, said once under the brief rather than inside its row of choices. -->
+                            <Label Name="compare.footer" Text="" Class="muted" TextSize="12" Wrap="true" Slot.Padding="4,0,4,0"/>
+                            </VBox>
+                        </HBox>
                         <!-- While a comparison is open: its task pinned above the lanes. -->
                         <Border Name="compare.task" Class="activity" Padding="16,12,12,12" BorderWidth="1" CornerRadius="14" Visibility="Collapsed" Slot.Padding="16,4,16,12">
                             <HBox Spacing="12">
