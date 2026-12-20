@@ -976,8 +976,8 @@
                                         <Button Icon="icons/skill.png" Text="Attach skills" OnClicked="agent.skills.open" Tooltip="Choose skills for this agent" Slot.VAlign="Center"/>
                                         <!-- How the definition is shown, not what the page shows: an icon toggle in the corner above it (DESIGN.md, Tabs). -->
                                         <Border Name="agent.mode" Padding="2" BorderWidth="1" CornerRadius="8" Slot.VAlign="Center" Slot.Padding="4,0,0,0"><HBox Spacing="2">
-                                            <Button Name="agent.mode.card" Icon="icons/nav-agents.png" Text="" Width="32" Height="26" Style="Flat" OnClicked="agent.mode.card" Tooltip="Card: the agent as its crew sees it" AccessibleName="Card" Class="segment"/>
-                                            <Button Name="agent.mode.source" Icon="icons/code.png" Text="" Width="32" Height="26" Style="Flat" OnClicked="agent.mode.source" Tooltip="Source: the definition's Markdown, to edit" AccessibleName="Source" Class="segment"/>
+                                            <Button Name="agent.mode.card" Icon="icons/nav-agents.png" Text="Card" Height="26" Metric.PaddingX="10" Style="Flat" OnClicked="agent.mode.card" Tooltip="Card: the agent as its crew sees it" AccessibleName="Card" Class="segment"/>
+                                            <Button Name="agent.mode.source" Icon="icons/code.png" Text="Markdown" Height="26" Metric.PaddingX="10" Style="Flat" OnClicked="agent.mode.source" Tooltip="The definition's Markdown, to edit" AccessibleName="Markdown" Class="segment"/>
                                         </HBox></Border>
                                     </HBox>
                                     <HBox Slot.Fill="1" Spacing="16" Slot.Padding="0,8,0,16">
@@ -1059,10 +1059,13 @@
                     </VBox>
                     <VBox Class="workspace" Slot.Title="Settings">
                         <ScrollBox Slot.Fill="1">
-                            <VBox Slot.Padding="16,12,16,16" Spacing="24" MinWidth="680" MaxWidth="760" Slot.HAlign="Center">
+                            <VBox Name="settings.body" Slot.Padding="16,12,16,16" Spacing="24" MinWidth="680" MaxWidth="760" Slot.HAlign="Center">
                                 <PageHeader Place="settings" Title="Settings" Subtitle="Appearance, agent, and workspace preferences." Slot.Padding="0,0,0,0">
-                                    <Button Icon="icons/close.png" Name="settings.close" Text="Back" Style="Flat" OnClicked="settings.close" Tooltip="Back to where you were (Ctrl+,)" AccessibleName="Back to where you were" Slot.VAlign="Center"/>
+                                    <Button Icon="icons/chevron-left.png" Name="settings.close" Text="Back" Style="Flat" OnClicked="settings.close" Tooltip="Back to where you were (Ctrl+,)" AccessibleName="Back to where you were" Slot.VAlign="Center"/>
                                 </PageHeader>
+                                <!-- Find a setting: rows whose words match stay, the rest step aside (App::filter_settings). -->
+                                <TextInput Name="settings.search" Height="34" Metric.PaddingX="10" Placeholder="Find a setting · theme, font, harness, skills…" OnChanged="settings.search" AccessibleName="Find a setting"/>
+                                <Label Name="settings.search.none" Text="No setting matches those words." Class="muted" Visibility="Collapsed" Slot.HAlign="Center"/>
 
                                 <Border Class="section-header" Padding="16" BorderWidth="0" CornerRadius="14">
                                     <VBox Spacing="16">
@@ -1562,7 +1565,7 @@
                                         <Button Icon="icons/nav-review.png" Name="knowledge.empty.review" Text="Review proposal" Style="Primary" OnClicked="proposal.open" Tooltip="Review the proposed knowledge changes (Ctrl+Shift+R)" Visibility="Collapsed" Slot.HAlign="Center" Slot.Padding="0,8,0,0"/>
                                         <!-- A secondary way in for someone new: three short lines on how a record gets here (App::refresh_knowledge_empty). -->
                                         <Button Icon="icons/read.png" Name="knowledge.empty.how" Text="How knowledge works" Style="Flat" OnClicked="knowledge.how" Visibility="Collapsed" Slot.HAlign="Center" Slot.Padding="0,8,0,0" Tooltip="How a record gets here"/>
-                                        <Label Name="knowledge.empty.steps" Class="muted" TextSize="13" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="460" Visibility="Collapsed" Slot.HAlign="Center" Slot.Padding="0,4,0,0" Text="A run that changes code ends with what it learned: a proposal.&#10;You read it in Review, Knowledge, and accept what holds.&#10;What you accept lives here, and later runs recall it."/>
+                                        <Label Name="knowledge.empty.steps" Class="muted" TextSize="13" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="460" Visibility="Collapsed" Slot.HAlign="Center" Slot.Padding="0,4,0,0" Text="A run that changes code ends with what it learned: a proposal.&#10;You read it in Review, Proposals, and accept what holds.&#10;What you accept lives here, and later runs recall it."/>
                                         <Button Icon="icons/close.png" Name="knowledge.empty.clear" Text="Clear search" OnClicked="knowledge.search.clear" Visibility="Collapsed" Slot.HAlign="Center" Slot.Padding="0,8,0,0" Tooltip="Show every record again"/>
                                         <Spacer Slot.Fill="0.62"/>
                                     </VBox>
@@ -1768,7 +1771,7 @@
                     </Switcher>
                     <VBox Class="workspace" Slot.Title="Review">
                         <!-- One line: the page, and which of its two reviews. The numbers are what is left to decide (App::refresh_review_head). -->
-                        <PageHeader Place="review" Title="Review"/>
+                        <PageHeader Place="review" Title="Review" Subtitle="What runs changed, to keep or undo, and what they want to add to knowledge."/>
                         <TabView Name="review.tabs" Class="tabs" OnChanged="review.page.changed" Slot.Padding="16,0,16,0" Slot.Fill="1">
                         <VBox Class="workspace" Slot.Title="Code changes">
                             <!-- The task under review: its name (a list when there are several), what its checks say, how much
@@ -1915,7 +1918,7 @@
                                 </Switcher>
                             </HBox>
                         </VBox>
-                        <VBox Class="workspace" Slot.Title="Knowledge">
+                        <VBox Class="workspace" Slot.Title="Proposals">
                             <Border Name="proposal.header" Class="tool-header" Padding="0" BorderWidth="0" CornerRadius="10" Slot.Padding="0,12,0,12" Visibility="Collapsed">
                                 <VBox Spacing="4">
                                     <Label Class="title" Name="proposal.current.title" TextSize="18" Wrap="true"/>

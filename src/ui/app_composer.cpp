@@ -444,6 +444,25 @@ bool App::place_landed_recently() const {
 // strips follow what runs. Each write happens only on a change.
 void App::refresh_composers() {
     settle_workspace_tabs();
+    // One column for every composer under centred work (DESIGN.md, Composers): as in Chat, 860 wide in the
+    // middle, the margins growing with the room. Each row's side padding follows its parent's width.
+    {
+        const auto column = [&](Rid row, float side, float top, float bottom) {
+            if (!Rwidget_is_valid(row) || Rwidget_get_visibility(row) != R_VISIBLE) return;
+            float x = 0.0f, y = 0.0f, width = 0.0f, height = 0.0f;
+            Rwidget_get_rect(Rwidget_get_parent(row), &x, &y, &width, &height);
+            if (width <= 0.0f) return;
+            const float margin = std::max(side, (width - 860.0f) / 2.0f);
+            auto& last = composer_margins_[row];
+            if (last == margin) return;
+            last = margin;
+            Rslot_set_padding(row, margin, top, margin, bottom);
+        };
+        column(id("mission.form"), 16.0f, 0.0f, 16.0f);
+        column(Rwidget_get_parent(id("sprite.shell")), 18.0f, 12.0f, 16.0f);
+        column(Rwidget_get_parent(id("score.shell")), 18.0f, 12.0f, 16.0f);
+        column(Rwidget_get_parent(id("stage.shell")), 18.0f, 12.0f, 16.0f);
+    }
     place_header_patch();
     for (auto& chip : composer_chips_) {
         const char* text = nullptr;

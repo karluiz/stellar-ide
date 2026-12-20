@@ -325,6 +325,9 @@ private:
     ThemeGallery theme_gallery_;
     TesseractCanvas tesseract_;
     SplashScreen splash_;
+    void filter_settings();
+    std::set<Rid> settings_hidden_rows_;
+    std::map<Rid, float> composer_margins_;   // the side margin last given to each centred composer row   // rows the Settings search set aside, to bring back
     bool first_run_ = false;   // no workspace ever opened: the empty chat says where words go
     OpeningAudio opening_audio_;
     bool opening_sound_ = true;

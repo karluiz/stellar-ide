@@ -515,7 +515,7 @@ bool App::create() {
         "files.fold", "palette.commands", "palette.files", "palette.search", "palette.changed", "palette.open", "palette.close",
         "captain.open", "captain.hail.yes", "captain.hail.no", "captain.hail.dismiss", "captain.set",
         "recall.open", "recall.close", "recall.changed", "recall.use", "recall.pin", "recall.erase",
-        "knowledge.search", "knowledge.search.clear", "knowledge.open", "knowledge.open_tab", "navigation.search", "code.save", "code.mode.edit", "code.mode.preview", "code.width.centered", "code.width.wide", "agent.mode.card", "agent.mode.source", "sidebar.left", "sidebar.right",
+        "knowledge.search", "knowledge.search.clear", "settings.search", "knowledge.open", "knowledge.open_tab", "navigation.search", "code.save", "code.mode.edit", "code.mode.preview", "code.width.centered", "code.width.wide", "agent.mode.card", "agent.mode.source", "sidebar.left", "sidebar.right",
         "files.column.toggle", "agents.column.toggle", "tesseract.prompt.hide", "tesseract.prompt.show", "nav.chat", "nav.canvas", "nav.workflows", "nav.compare", "nav.files", "nav.agents", "nav.review", "review.start_build", "nav.knowledge", "nav.worktrees", "nav.settings", "activity.open", "alerts.view", "context.close",
         "compare.start", "compare.stop", "compare.discard", "compare.history", "compare.a.keep", "compare.b.keep", "compare.a.review", "compare.b.review", "compare.git.init",
         "mission.create", "mission.review", "mission.apply", "mission.apply_hunk", "mission.discard", "mission.return", "mission.enter", "mission.land", "mission.sync", "mission.review.active", "mission.open", "mission.git.init",
@@ -818,6 +818,9 @@ bool App::create() {
     }, this);
     // The search glyph sits over the field's start (main.xml); the text begins after it.
     Rtext_input_set_leading_inset(id("navigation.search"), 22.0f);
+    Rtext_input_set_changed_callback(id("settings.search"), [](Rid, const char*, void* user) {
+        static_cast<App*>(user)->filter_settings();
+    }, this);
     Rtext_input_set_changed_callback(id("navigation.search"), [](Rid, const char*, void* user) {
         static_cast<App*>(user)->refresh_lists();
     }, this);
@@ -10089,7 +10092,17 @@ void App::refresh_mission_chrome() {
 void App::show_code_editor(bool open) {
     Rwidget_set_visibility(id("code.editor"), open ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("code.save"), open ? R_VISIBLE : R_COLLAPSED);
-    Rwidget_set_visibility(id("code.path"), open ? R_VISIBLE : R_COLLAPSED);
+    // With no file open the header is the page's own, as on every page: Files at 26 in the display face and a
+    // muted line saying what it is for. An open file takes it over: its name at 18, its path in mono.
+    {
+        const auto title = id("code.title"), line = id("code.path");
+        Rlabel_set_text_size(title, open ? 18 : 26);
+        Rlabel_set_font(title, open ? R_INVALID_ID : display_font());
+        Rlabel_set_font(line, open ? Rfont_get_monospace() : R_INVALID_ID);
+        Rwidget_set_class(line, open ? "data" : "muted");
+        if (!open) Rlabel_set_text(line, "The workspace's files, to read and edit beside the chat");
+        Rwidget_set_visibility(line, R_VISIBLE);
+    }
     Rwidget_set_visibility(id("code.empty"), open ? R_COLLAPSED : R_VISIBLE);
     // Which of editor, preview and picture shows, and the Edit | Preview switch (app_files.cpp).
     if (!open) code_kind_ = CodeKind::Text;
@@ -10228,6 +10241,7 @@ void App::open_agent(int index) {
     const auto& agent = agents_[index];
     Rlabel_set_text(id("agent.title"), agent.name.c_str());
     Rlabel_set_text(id("agent.path"), std::filesystem::relative(agent.path, workspace_.root()).c_str());
+    Rwidget_set_class(id("agent.path"), "muted");   // where the agent lives, not what it is: mono, but quiet
     Rtext_editor_set_text(id("agent.editor"), agent.content.c_str());
     const auto row = std::find(agent_rows_.begin(), agent_rows_.end(), index);
     Rlist_view_set_selected(id("agents"), row == agent_rows_.end() ? -1 : static_cast<int>(row - agent_rows_.begin()));
@@ -11884,6 +11898,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "alerts.view") app.show_context(3);
     else if (name == "context.close") app.set_sidebar_visibility(false, false);
     else if (name == "navigation.search") app.refresh_lists();
+    else if (name == "settings.search") app.filter_settings();
     else if (name == "knowledge.search") app.refresh_knowledge();
     else if (name == "knowledge.search.clear") {
         Rtext_input_set_text(app.id("knowledge.search"), "");
@@ -12521,3 +12536,74 @@ void App::frame(double delta, void* user) {
 }
 
 } // namespace stellar
+
+namespace stellar {
+
+// Settings is one long page: the search keeps the rows whose words (label, line, control) hold every word
+// typed, case aside, and the cards that keep a row or whose title matches; the rest step aside.
+void App::filter_settings() {
+    const char* typed = Rtext_input_get_text(id("settings.search"));
+    std::vector<std::string> words;
+    {
+        std::string word;
+        for (const char* c = typed ? typed : ""; ; ++c) {
+            if (*c == 0 || *c == ' ') {
+                if (!word.empty()) words.push_back(word);
+                word.clear();
+                if (*c == 0) break;
+            } else word += static_cast<char>(std::tolower(static_cast<unsigned char>(*c)));
+        }
+    }
+    const auto words_of = [](Rid root) {
+        std::string text;
+        std::vector<Rid> stack{root};
+        while (!stack.empty()) {
+            const auto widget = stack.back();
+            stack.pop_back();
+            if (Rwidget_get_type(widget) == R_WIDGET_LABEL)
+                if (const char* label = Rlabel_get_text(widget)) text += std::string(label) + " ";
+            if (const char* name = Rwidget_get_accessible_name(widget)) text += std::string(name) + " ";
+            for (int i = 0; i < Rwidget_get_child_count(widget); ++i) stack.push_back(Rwidget_get_child(widget, i));
+        }
+        for (auto& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return text;
+    };
+    const auto holds = [&](const std::string& text) {
+        for (const auto& word : words) if (text.find(word) == std::string::npos) return false;
+        return true;
+    };
+    const auto body = id("settings.body");
+    bool any = false;
+    for (int i = 0; i < Rwidget_get_child_count(body); ++i) {
+        const auto card = Rwidget_get_child(body, i);
+        if (i == 0) continue;   // the page's header (a Border too) stays
+        if (Rwidget_get_type(card) == R_WIDGET_EXPANDER) {   // Keyboard & shortcuts: its title and every key it lists
+            const bool shown = words.empty() || holds(words_of(card));
+            Rwidget_set_visibility(card, shown ? R_VISIBLE : R_COLLAPSED);
+            any = any || shown;
+            continue;
+        }
+        if (Rwidget_get_type(card) != R_WIDGET_BORDER || Rwidget_get_child_count(card) == 0) continue;   // the header, the search
+        const auto column = Rwidget_get_child(card, 0);
+        const int rows = Rwidget_get_child_count(column);
+        if (rows == 0) continue;
+        const bool titled = holds(words_of(Rwidget_get_child(column, 0)));
+        bool kept = false;
+        for (int r = 1; r < rows; ++r) {
+            const auto row = Rwidget_get_child(column, r);
+            const bool keep = words.empty() || titled || holds(words_of(row));
+            // (a row the page itself hides, such as a panel that waits for a choice, stays as the page left it)
+            if (!keep) settings_hidden_rows_.insert(row), Rwidget_set_visibility(row, R_COLLAPSED);
+            else if (settings_hidden_rows_.erase(row)) Rwidget_set_visibility(row, R_VISIBLE);
+            kept = kept || (keep && Rwidget_get_visibility(row) == R_VISIBLE);
+        }
+        const bool shown = words.empty() || titled || kept;
+        Rwidget_set_visibility(card, shown ? R_VISIBLE : R_COLLAPSED);
+        any = any || shown;
+    }
+    Rwidget_set_visibility(id("settings.search.none"), any ? R_COLLAPSED : R_VISIBLE);
+    // What is left starts at the top, under the header and the field.
+    Rscroll_box_set_offset(Rwidget_get_parent(body), 0.0f, 0.0f);
+}
+
+}  // namespace stellar

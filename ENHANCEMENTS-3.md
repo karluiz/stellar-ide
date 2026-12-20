@@ -63,23 +63,18 @@ was; the container's slow renderer held it on screen. It isn't a control, and it
 - **Run line:** "1 error on the way" is set a size smaller than the rest of the line. "Activity 5 · 1 !" should read
   "Activity · 5 steps · 1 failed". Use one separator style; the mono figures stay mono.
 
-## Phase 12: The last page headers
+## Phase 12: The last page headers · done
 
-`PageHeader` is the rule, but four destinations still head their page their own way:
-
-| Page | Today | Change |
+| Page | Before | Now |
 | --- | --- | --- |
-| Files | 18px title next to a fold button, no line | `PageHeader`: Files, a line ("The workspace's files; Ctrl+Shift+O finds one by name"), fold in the actions |
-| Review | 28px title, no line | Add the line: "What runs changed, to keep or undo" |
-| Settings | Its own narrow column, and Back marked with × | `PageHeader` with Back (arrow-left) on the right; keep the cards. Add a search field that filters rows by label and description |
-| Agents | The file path, in teal mono, as the line; two unlabeled toggles | Line: the role ("Quality · read-only"); the path goes quiet under the title or into a tooltip; label the toggles "Form" and "Markdown" |
+| Files | 18px title next to a fold button, no line | With no file open: Files at 26 in the display face and "The workspace's files, to read and edit beside the chat". An open file takes the header over (its name at 18, its path in mono), as before |
+| Review | 28px title, no line | The line: "What runs changed, to keep or undo, and what they want to add to knowledge." |
+| Settings | Back marked with ×; one long scroll | Back with an arrow. **Find a setting** under the header keeps the rows whose label, line or control holds every word typed, the cards that keep one, and Keyboard & shortcuts if it matches; "No setting matches those words." otherwise |
+| Agents | The file path in the figures' colour; two unlabeled toggles | The path stays mono but muted; the toggles say **Card** and **Markdown** |
 
-- **Composer width:** Chat's composer is capped at the reading width (about 990px) and centred. Worktrees,
-  Compare runs, Sprites and Music stretch it to the full 1450px under a centred empty state. Rule: the composer
-  matches the column above it. Centred content gets the capped composer; Compare runs keeps full width because its
-  two sides span it.
-- **Review's Knowledge tab** has the same name as the Knowledge destination. Call it **Proposals** ("what runs want
-  to add to knowledge"), so that "Knowledge" always means the place.
+- **Composer width:** Worktrees, Stage (with its command chips), Sprites and Music now keep the composer in Chat's
+  860 column, centred, the margins growing with the room. Compare runs keeps full width.
+- **Review's Knowledge tab** is now **Proposals**, and the Knowledge page's own empty state says so.
 
 ## Phase 13: A header that holds still
 

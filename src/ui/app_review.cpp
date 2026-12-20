@@ -563,7 +563,7 @@ void App::refresh_review_head() {
     // the page's two tabs say what is left to decide in each
     const auto tabs = id("review.tabs");
     Rtab_view_set_tab_title(tabs, Rtab_view_get_tab(tabs, 0), (review_left_ > 0 && !undone ? "Code changes · " + std::to_string(review_left_) : std::string("Code changes")).c_str());
-    Rtab_view_set_tab_title(tabs, Rtab_view_get_tab(tabs, 1), (knowledge > 0 ? "Knowledge · " + std::to_string(knowledge) : std::string("Knowledge")).c_str());
+    Rtab_view_set_tab_title(tabs, Rtab_view_get_tab(tabs, 1), (knowledge > 0 ? "Proposals · " + std::to_string(knowledge) : std::string("Proposals")).c_str());
     segment("review.part.changes", part == 0, "Changes");
     segment("review.part.checks", part == 1, failed > 0 && !undone ? "Checks · " + std::to_string(failed) + " failed" : "Checks");
     if (!checkpoint) return;
