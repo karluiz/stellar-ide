@@ -7668,7 +7668,7 @@ void App::start_wiki_curator() {
     if (transcript_text_.empty()) {
         Rwidget_set_enabled(id("harness"), R_TRUE);
         Rwidget_set_enabled(id("run.mode"), R_TRUE); Rwidget_set_enabled(id("model.select"), R_TRUE); Rwidget_set_enabled(id("effort.select"), R_TRUE);
-        set_status("Run complete · no transcript for knowledge review");
+        set_status("");   // (nothing to do about it: the status line speaks only with an action)
         return;
     }
     set_current_action("Reviewing knowledge");
@@ -7824,7 +7824,7 @@ void App::handle_wiki_event(const ClaudeEvent& event) {
         }
         if (edits.empty() && graph.empty()) {
             refresh_proposal_bar();
-            set_status("Run complete · wiki curator found no durable changes");
+            set_status("");   // (nothing to propose, so nothing to say)
             return;
         }
         proposal_ = workspace_.validate_proposal(data.value("summary", "Suggested wiki updates"), edits, graph);

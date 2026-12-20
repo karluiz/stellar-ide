@@ -130,6 +130,12 @@
                             <Label Text="Stage" Slot.VAlign="Center"/>
                         </HBox>
                     </Button>
+                    <Button Class="instant-hover" Name="nav.levels" Height="32" Metric.PaddingX="8" OnClicked="nav.levels" Tooltip="The game's levels: text the crew writes, drawn with the game's tiles, checked with its jump">
+                        <HBox Spacing="10" HitTestable="false" Slot.VAlign="Center">
+                            <Image Source="icons/worlds.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                            <Label Text="Levels" Slot.VAlign="Center"/>
+                        </HBox>
+                    </Button>
                     <Button Class="instant-hover" Name="nav.sprites" Height="32" Metric.PaddingX="8" OnClicked="nav.sprites" Tooltip="The game's sprites: drawn as text, checked and packed">
                         <HBox Spacing="10" HitTestable="false" Slot.VAlign="Center">
                             <Custom Name="nav.sprites.icon" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
@@ -140,12 +146,6 @@
                         <HBox Spacing="10" HitTestable="false" Slot.VAlign="Center">
                             <Custom Name="nav.music.icon" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                             <Label Text="Sound" Slot.VAlign="Center"/>
-                        </HBox>
-                    </Button>
-                    <Button Class="instant-hover" Name="nav.levels" Height="32" Metric.PaddingX="8" OnClicked="nav.levels" Tooltip="The game's levels: text the crew writes, drawn with the game's tiles, checked with its jump">
-                        <HBox Spacing="10" HitTestable="false" Slot.VAlign="Center">
-                            <Image Source="icons/worlds.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
-                            <Label Text="Levels" Slot.VAlign="Center"/>
                         </HBox>
                     </Button>
                     <Button Class="instant-hover" Name="nav.story" Height="32" Metric.PaddingX="8" OnClicked="nav.story" Tooltip="The game's words: scenes as a script and a branch map, held to the characters' sheets">
@@ -279,7 +279,7 @@
                         <Border Name="threads.selection" Class="activity" Padding="12" CornerRadius="14" Slot.Padding="8,4,8,8" Visibility="Collapsed" Appear="Fade">
                             <HBox Spacing="8">
                                 <Label Name="threads.selection.count" Class="muted" TextSize="12" Slot.Fill="1" Slot.VAlign="Center"/>
-                                <Button Text="Stack" OnClicked="encore.selection.stack" Tooltip="Stack the selected chats in the focused place" Slot.VAlign="Center"/>
+                                <Button Icon="icons/row.png" Text="Stack" OnClicked="encore.selection.stack" Tooltip="Stack the selected chats in the focused place" Slot.VAlign="Center"/>
                                 <Button Icon="icons/encore.png" Text="Open side by side" Style="Primary" OnClicked="encore.selection.open" Tooltip="Give each selected chat a place of its own" Slot.VAlign="Center"/>
                             </HBox>
                         </Border>
@@ -1411,7 +1411,7 @@
                                     <VBox Spacing="12">
                                         <Label Text="Custom shortcuts" Class="section"/>
                                         <Label Name="shortcut.rebind.hint" Text="Select an action, then Rebind. Ctrl, Alt, or Super is required." Class="muted" TextSize="12" Wrap="true"/>
-                                        <ComboBox Name="shortcut.action" Width="330" Slot.HAlign="Left" Items="Send to lead|Save active editor|New chat|Create agent|Create wiki note|Review knowledge|Review code|Accept proposal|Wiki preview|Command palette|Open workspace file|Search workspace content|Focus composer|Recall saved prompts|Open run setup|Open Knowledge|Open Memory Universe|Open theme gallery|Show or fold Files|Show or fold Panels|Open Settings|Open another workspace|Close workspace tab|Next workspace tab|Previous workspace tab|Show or leave Endurance|Rename the Endurance group|Open Remote|Focus Endurance place 1|Focus Endurance place 2|Focus Endurance place 3|Focus Endurance place 4|Ask the Captain" Selected="0" OnChanged="shortcut.changed" AccessibleName="Shortcut action"/>
+                                        <ComboBox Name="shortcut.action" Width="330" Slot.HAlign="Left" Items="Send to lead|Save active editor|New chat|Create agent|Create wiki note|Review knowledge|Review code|Accept proposal|Wiki preview|Command palette|Open workspace file|Search workspace content|Focus composer|Recall saved prompts|Open run setup|Open Knowledge|Open Memory Universe|Open theme gallery|Show or fold Files|Show or fold Panels|Open Settings|Open another workspace|Close workspace tab|Next workspace tab|Previous workspace tab|Show or leave Side by side|Rename the Side by side group|Open Remote|Focus Side by side place 1|Focus Side by side place 2|Focus Side by side place 3|Focus Side by side place 4|Ask the Captain" Selected="0" OnChanged="shortcut.changed" AccessibleName="Shortcut action"/>
                                         <HBox Width="330" Slot.HAlign="Left" Spacing="8">
                                             <!-- The shortcut as keycaps (controls::keycaps); the label says what is happening while one is pressed. -->
                                             <HBox Name="shortcut.current.keys" Slot.Fill="1" Slot.VAlign="Center"/>
@@ -1470,7 +1470,7 @@
                                 <VBox Slot.Fill="1" Spacing="2">
                                     <Label Class="title display" Text="Memory Universe" TextSize="26"/>
                                     <HBox Spacing="4">
-                                        <Button Name="memory.all" Text="All parts" Style="Flat" Height="26" Metric.PaddingX="6" Metric.PaddingY="0" OnClicked="memory.fit" Tooltip="Back to the whole universe (0)" Visibility="Collapsed" Slot.Padding="-6,0,0,0" Slot.VAlign="Center"/>
+                                        <Button Icon="icons/center.png" Name="memory.all" Text="All parts" Style="Flat" Height="26" Metric.PaddingX="6" Metric.PaddingY="0" OnClicked="memory.fit" Tooltip="Back to the whole universe (0)" Visibility="Collapsed" Slot.Padding="-6,0,0,0" Slot.VAlign="Center"/>
                                         <Label Name="memory.stats" Class="muted" Slot.VAlign="Center"/>
                                     </HBox>
                                 </VBox>
@@ -2274,7 +2274,7 @@
                                     <VBox Spacing="4" Slot.Fill="1" Slot.VAlign="Center">
                                         <HBox Spacing="10">
                                             <Label Name="stage.build" Class="title" Text="Stage" TextSize="18" Slot.VAlign="Center"/>
-                                            <Label Name="stage.build.meta" Class="data" Font="monospace" TextSize="12" Slot.VAlign="Center"/>
+                                            <Label Name="stage.build.meta" Class="data" Font="monospace" TextSize="12" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
                                         </HBox>
                                         <Label Name="stage.build.what" Class="muted" Ellipsis="true"/>
                                     </VBox>
@@ -2314,10 +2314,10 @@
                                                     <Label Name="stage.builds.line" Class="muted" TextSize="12" Ellipsis="true"/>
                                                 </VBox>
                                                 <TextInput Name="stage.builds.note" Width="260" Placeholder="What was this build like?" AccessibleName="A note on this build" Slot.VAlign="Center"/>
-                                                <Button Name="stage.builds.play" Text="Play this build" Height="32" Style="Primary" OnClicked="stage.builds.play" Tooltip="The game as it was at this build, laid out beside your game and played here. Your game is not changed" Slot.VAlign="Center"/>
-                                                <Button Name="stage.builds.beside" Text="Beside the latest" Height="32" OnClicked="stage.builds.beside" Tooltip="This build and the latest, side by side" Slot.VAlign="Center"/>
-                                                <Button Name="stage.builds.review" Text="Go back to it" Height="32" OnClicked="stage.builds.review" Tooltip="Open this build in Review, where the game can be put back as it was" Slot.VAlign="Center"/>
-                                                <Button Name="stage.builds.close" Text="Close" Height="32" Style="Flat" OnClicked="stage.builds.close" Slot.VAlign="Center"/>
+                                                <Button Icon="icons/play.png" Name="stage.builds.play" Text="Play this build" Height="32" Style="Primary" OnClicked="stage.builds.play" Tooltip="The game as it was at this build, laid out beside your game and played here. Your game is not changed" Slot.VAlign="Center"/>
+                                                <Button Icon="icons/panels.png" Name="stage.builds.beside" Text="Beside the latest" Height="32" OnClicked="stage.builds.beside" Tooltip="This build and the latest, side by side" Slot.VAlign="Center"/>
+                                                <Button Icon="icons/undo.png" Name="stage.builds.review" Text="Go back to it" Height="32" OnClicked="stage.builds.review" Tooltip="Open this build in Review, where the game can be put back as it was" Slot.VAlign="Center"/>
+                                                <Button Icon="icons/close.png" Name="stage.builds.close" Text="Close" Height="32" Style="Flat" OnClicked="stage.builds.close" Slot.VAlign="Center"/>
                                             </HBox>
                                             <Custom Name="stage.builds.picture" Slot.Fill="1" HitTestable="false" AccessibleName="The build's photograph"/>
                                         </VBox>
@@ -2330,12 +2330,22 @@
                                     <!-- An earlier build is the one playing: said, with the way back (App::play_build). -->
                                     <HBox Name="stage.old" Spacing="10" Visibility="Collapsed">
                                         <Label Name="stage.old.words" TextSize="13" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
-                                        <Button Name="stage.builds.latest" Text="Back to the latest" Height="28" Style="Primary" OnClicked="stage.builds.latest" Tooltip="Stop this build and play the game as it is now" Slot.VAlign="Center"/>
+                                        <Button Icon="icons/play.png" Name="stage.builds.latest" Text="Back to the latest" Height="28" Style="Primary" OnClicked="stage.builds.latest" Tooltip="Stop this build and play the game as it is now" Slot.VAlign="Center"/>
                                     </HBox>
+                                    <!-- The game stopped with an error: a card with what it said and where, as a failed run has (App::fill_builds). -->
+                                    <Border Name="stage.crash.card" Padding="12,10,12,10" BorderWidth="1" CornerRadius="10" Visibility="Collapsed" Appear="Fade">
+                                        <HBox Spacing="10">
+                                            <Image Name="stage.crash.sign" Source="icons/alert.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                            <VBox Spacing="2" Slot.Fill="1" Slot.VAlign="Center">
+                                                <Label Name="stage.crash.words" TextSize="13" Ellipsis="true"/>
+                                                <Label Name="stage.crash.where" Class="data" Font="monospace" TextSize="12" Ellipsis="true"/>
+                                            </VBox>
+                                            <Button Icon="icons/tool.png" Name="stage.crash" Text="Fix the error" Height="28" Style="Primary" OnClicked="stage.crash" Tooltip="Write what the game said, and where, in the line below" Slot.VAlign="Center"/>
+                                        </HBox>
+                                    </Border>
                                     <HBox Spacing="10">
-                                        <Label Name="stage.controls" Class="muted" TextSize="12" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                                        <Label Name="stage.howto" Class="muted" TextSize="12" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
                                         <Label Name="stage.runtime" Class="data" Font="monospace" TextSize="12" Slot.VAlign="Center"/>
-                                        <Button Name="stage.crash" Text="Fix the error" Height="26" OnClicked="stage.crash" Visibility="Collapsed" Tooltip="Write what the game said, and where, in the line below" Slot.VAlign="Center"/>
                                     </HBox>
                                     <HBox Name="stage.builds" Spacing="8" Clip="true" AccessibleName="The builds, newest first"/>
                                 </VBox>
@@ -2378,8 +2388,8 @@
                                             <Label Name="stage.milestone.why" Class="muted" TextSize="12" Wrap="true"/>
                                             <VBox Name="stage.milestone.items" Spacing="2" Slot.HAlign="Fill"/>
                                             <HBox Spacing="8">
-                                                <Button Name="stage.milestone.move" Text="Close the gate" Height="30" Style="Primary" OnClicked="stage.milestone.move" Tooltip="Write the move that closes this gate in the line under the game" Slot.VAlign="Center"/>
-                                                <Button Name="stage.decisions" Text="Decisions" Height="30" Style="Flat" OnClicked="stage.decisions" Tooltip="Every Your call answered: what was chosen, and why" Slot.VAlign="Center"/>
+                                                <Button Icon="icons/check.png" Name="stage.milestone.move" Text="Close the gate" Height="30" Style="Primary" OnClicked="stage.milestone.move" Tooltip="Write the move that closes this gate in the line under the game" Slot.VAlign="Center"/>
+                                                <Button Icon="icons/scales.png" Name="stage.decisions" Text="Decisions" Height="30" Style="Flat" OnClicked="stage.decisions" Tooltip="Every Your call answered: what was chosen, and why" Slot.VAlign="Center"/>
                                             </HBox>
                                         </VBox>
                                         <VBox Spacing="6">
@@ -2564,7 +2574,7 @@
                                         </HBox>
                                         <Label Name="music.line" Class="muted" Ellipsis="true"/>
                                     </VBox>
-                                    <Button Name="music.play" Height="32" Style="Primary" Text="Play" OnClicked="music.play" Tooltip="Hear this cue here (Space): a loop plays twice so its seam is heard, a stinger over the loop it interrupts" Slot.VAlign="Center" AccessibleName="Play this cue"/>
+                                    <Button Icon="icons/play.png" Name="music.play" Height="32" Style="Primary" Text="Play" OnClicked="music.play" Tooltip="Hear this cue here (Space): a loop plays twice so its seam is heard, a stinger over the loop it interrupts" Slot.VAlign="Center" AccessibleName="Play this cue"/>
                                     <Button Name="music.outside" Height="32" OnClicked="music.outside" Tooltip="Open the file with your own player or editor" Slot.VAlign="Center" AccessibleName="Open"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/open-out.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Open" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
                                     <Button Name="music.lock" Height="32" OnClicked="music.lock" Tooltip="audio-lock.json: the key, tempo, instruments and level every cue is held to" Slot.VAlign="Center" AccessibleName="Audio lock"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/lock.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Audio lock" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
                                     <Button Name="music.credits" Height="32" OnClicked="music.credits" Tooltip="assets/CREDITS.md: where every cue came from, its licence and the prompt that made it" Slot.VAlign="Center" AccessibleName="Credits"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/credits.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Credits" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
@@ -2622,11 +2632,11 @@
                                         <VBox Name="music.map.box" Spacing="6" Visibility="Collapsed">
                                             <HBox Spacing="8"><Label Text="Sound map" TextSize="14" Slot.Fill="1"/><Label Name="music.map.count" Class="muted" TextSize="12"/></HBox>
                                             <VBox Name="music.map" Spacing="0" Slot.HAlign="Fill"/>
-                                            <Button Name="music.map.fill" Text="Give the silent moments a sound" Height="30" OnClicked="music.map.fill" Tooltip="Write the request for the sound designer in the prompt" Visibility="Collapsed"/>
+                                            <Button Icon="icons/sound.png" Name="music.map.fill" Text="Give the silent moments a sound" Height="30" OnClicked="music.map.fill" Tooltip="Write the request for the sound designer in the prompt" Visibility="Collapsed"/>
                                         </VBox>
                                         <!-- The mix: the cues that play together, each with its level, so the music does not bury the jump. -->
                                         <VBox Name="music.mix.box" Spacing="6" Visibility="Collapsed">
-                                            <HBox Spacing="8"><Label Text="Mix" TextSize="14" Slot.Fill="1"/><Button Name="music.mix.play" Text="Hear together" Height="26" Style="Flat" OnClicked="music.mix.play" Tooltip="Play the music with the effects over it, each at its level"/></HBox>
+                                            <HBox Spacing="8"><Label Text="Mix" TextSize="14" Slot.Fill="1"/><Button Icon="icons/play.png" Name="music.mix.play" Text="Hear together" Height="26" Style="Flat" OnClicked="music.mix.play" Tooltip="Play the music with the effects over it, each at its level"/></HBox>
                                             <VBox Name="music.mix" Spacing="3" Slot.HAlign="Fill"/>
                                         </VBox>
                                         <VBox Name="music.missing.box" Spacing="6" Visibility="Collapsed">
@@ -2682,7 +2692,7 @@
                                     <Border Name="place.shell" Class="composer" Padding="12" BorderWidth="1" MaxWidth="860" Slot.HAlign="Fill">
                                         <HBox Spacing="8">
                                             <TextEditor Name="place.prompt" Class="composer-input" Height="44" Wrap="true" Completion="true" AutoPairs="false" Placeholder="Say what to make or change here · / commands · @ files" AccessibleName="What to ask the crew" Slot.Fill="1"/>
-                                            <Button Name="place.send" Text="Send" Height="32" Style="Primary" OnClicked="place.send" Tooltip="Send to the crew (Ctrl+Enter)" Slot.VAlign="Bottom"/>
+                                            <Button Icon="icons/send.png" Name="place.send" Text="Send" Height="32" Style="Primary" OnClicked="place.send" Tooltip="Send to the crew (Ctrl+Enter)" Slot.VAlign="Bottom"/>
                                         </HBox>
                                     </Border>
                                 </VBox>

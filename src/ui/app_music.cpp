@@ -3,7 +3,7 @@
 // waveform with the bars of the lock's tempo over it, and the checks say what the game will meet:
 // a recorded source, the format, clipping, the level, a loop's bars, tail and seam. Its composer is
 // the Chat's own: what is sent goes to the studio as /score, with what is open here. Stellar makes
-// no audio and plays none: Open hands the file to the person's own player.
+// no audio; it plays a cue in place (Space or Play), and Open hands the file to the person's own player.
 #include "app.hpp"
 #include "controls.hpp"
 
@@ -135,6 +135,7 @@ void App::refresh_music() {
         Rwidget_invalidate(id("music.wave"));
     }
     Rbutton_set_text(id("music.play"), cue_playing_.empty() ? "Play" : "Stop");
+    Rbutton_set_icon(id("music.play"), icon_texture(cue_playing_.empty() ? "play" : "stop"), 0.0f);
     fill_music();
     const bool busy = lead_process_ && lead_process_->running();
     const char* typed = Rtext_editor_get_text(id("score.prompt"));

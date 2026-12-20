@@ -274,6 +274,20 @@ files nobody is shown.
 - A level is Stellar's own text (`levels/<name>.level`, as `.sprite`), with import from Tiled as Sprites imports a PNG.
 - Ship (N10) stops at the Ready to show list and a package made on this computer. Stellar publishes nowhere.
 
+## Checked item by item (2026-12-20)
+
+Every item of this plan and of the four before it was looked for in the code, not taken from the phase headers. Nothing was missing; these were half built and are built now:
+
+- The sidebar's Game section is in the plan's order: Stage, Levels, Sprites, Sound, Story, Ship.
+- A crash on the Stage is a card with its cause and Fix the error, not a line with a tooltip.
+- Fix this on a playtest's problem opens the level at that problem's mark with the level designer's composer.
+- The line that says how to play was never shown: its label shared a name with the composer's row. It has its own name now.
+- The newer buttons (the builds, the gate, Sound, the rooms' Pack, Text, Delete and the rest) carry an icon like every other.
+- Side by side is the word in the shortcut list too, and an old group still called Endurance takes it.
+- The status line no longer says "Run complete" when there is nothing to do about it.
+
+Left as built, on purpose: the Stage's second line says the game's verb, feeling and session instead of what the Stage is for; the code reviewer is not listed among the crew; the Missions brief is a field that is always open, without an Edit pencil.
+
 ## Still open (built as this plan assumed: tabs on the Stage)
 
 - Whether Playtest, Look, Balance and Content become places in the sidebar or stay tabs that open inside the Stage.

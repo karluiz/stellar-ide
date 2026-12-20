@@ -368,7 +368,7 @@ void App::fold_places() {
     // (a game's sidebar holds three places more, so it folds sooner)
     const float more = project_store_.game ? 110.0f : 0.0f;
     if (folded ? height < 660.0f + more : height >= 620.0f + more) return;
-    static const char* const places[] = {"nav.stage", "nav.sprites", "nav.music", "nav.levels", "nav.story", "nav.ship", "nav.chat", "nav.workflows", "nav.compare", "nav.canvas", "nav.files",
+    static const char* const places[] = {"nav.stage", "nav.levels", "nav.sprites", "nav.music", "nav.story", "nav.ship", "nav.chat", "nav.workflows", "nav.compare", "nav.canvas", "nav.files",
                                          "nav.review", "nav.knowledge", "nav.agents", "nav.worktrees", "nav.more", "nav.remote"};
     const auto dress = [](Rid button, bool sign) {
         const auto label = Rwidget_get_child(Rwidget_get_child(button, 0), 1);

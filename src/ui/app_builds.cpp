@@ -230,14 +230,24 @@ void App::fill_builds() {
     builds_painted_ = key;
 
     Rwidget_set_visibility(id("stage.day"), R_VISIBLE);
-    Rlabel_set_text(id("stage.controls"), controls_line_.c_str());
-    Rwidget_set_tooltip(id("stage.controls"), controls_line_.c_str());
+    Rlabel_set_text(id("stage.howto"), controls_line_.c_str());
+    Rwidget_set_tooltip(id("stage.howto"), controls_line_.c_str());
     const auto said = game_runtime_known_ ? runtime_line(game_runtime_) : std::string();   // (nothing is said of a game that has not run here)
     Rlabel_set_text(id("stage.runtime"), said.c_str());
     Rwidget_set_color_role(id("stage.runtime"), R_COLOR_TEXT, game_runtime_.errors.empty() ? R_COLOR_TEXT_DISABLED : R_COLOR_WARNING, 1.0f);
-    Rwidget_set_visibility(id("stage.crash"), game_runtime_.errors.empty() ? R_COLLAPSED : R_VISIBLE);
+    // An error the game stopped on is a card: what it said, where, and the one thing to do about it.
+    Rwidget_set_visibility(id("stage.crash.card"), game_runtime_.errors.empty() ? R_COLLAPSED : R_VISIBLE);
     if (!game_runtime_.errors.empty()) {
         const auto& first = game_runtime_.errors.front();
+        const auto more = game_runtime_.errors.size() - 1;
+        Rwidget_set_color_role(id("stage.crash.card"), R_COLOR_PANEL, R_COLOR_DANGER, 0.10f);
+        Rwidget_set_color_role(id("stage.crash.card"), R_COLOR_BORDER, R_COLOR_DANGER, 0.45f);
+        Rimage_set_tint_role(id("stage.crash.sign"), R_COLOR_DANGER, 1.0f);
+        Rlabel_set_text(id("stage.crash.words"), ("The game stopped: " + first.message).c_str());
+        Rwidget_set_tooltip(id("stage.crash.words"), first.message.c_str());
+        const auto where = (first.source.empty() ? std::string("The game did not say where") : first.source + ":" + std::to_string(first.line)) +
+            (more > 0 ? " · and " + std::to_string(more) + (more == 1 ? " more error" : " more errors") : "");
+        Rlabel_set_text(id("stage.crash.where"), where.c_str());
         Rwidget_set_tooltip(id("stage.runtime"), (first.message + (first.source.empty() ? "" : "\n" + first.source + ":" + std::to_string(first.line))).c_str());
     }
 

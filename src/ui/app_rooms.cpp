@@ -110,6 +110,12 @@ Rid App::room_button(Rid parent, const std::string& text, std::function<void()> 
     Rwidget_set_size(button, -1.0f, 32.0f);
     Rslot_set_valign(button, R_VALIGN_CENTER);
     if (!tip.empty()) Rwidget_set_tooltip(button, tip.c_str());
+    // Every button with words carries its sign (DESIGN.md, Buttons): the rooms' verbs have these.
+    static const std::pair<const char*, const char*> signs[] = {
+        {"Text", "code"}, {"Pack", "archive"}, {"New level", "plus"}, {"New scene", "plus"}, {"Bring in from Tiled", "import"},
+        {"Write the words", "write"}, {"Take the three latest builds' photographs", "space-picture"}, {"Show the folder", "files"},
+        {"Read it", "read"}, {"Make the trailer", "play"}, {"Make it my call", "scales"}, {"Delete", "trash"}};
+    for (const auto& [words, sign] : signs) if (text == words) Rbutton_set_icon(button, icon_texture(sign), 0.0f);
     room_presses_.push_back(std::move(press));
     Rwidget_set_user_handle(button, reinterpret_cast<void*>(room_presses_.size()));
     Rbutton_set_clicked_callback(button, [](Rid sender, void* user) {

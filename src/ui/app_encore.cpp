@@ -116,9 +116,12 @@ void App::load_encore() {
     } catch (const std::exception&) {
         encore_ = EncoreStore(workspace_.root());
     }
-    // Groups still carrying the default name from when the mode was called Encore take the new one.
+    // Groups still carrying a default name from when the mode was called Encore, then Endurance, take the
+    // one a person reads now.
     for (auto& group : encore_.groups) {
-        if (group.name == "Encore" || group.name.rfind("Encore ", 0) == 0) group.name = "Endurance" + group.name.substr(6);
+        for (const std::string old : {"Encore", "Endurance"}) {
+            if (group.name == old || group.name.rfind(old + " ", 0) == 0) group.name = "Side by side" + group.name.substr(old.size());
+        }
     }
     // Places whose chats were deleted or archived since are dropped.
     for (auto& group : encore_.groups) {

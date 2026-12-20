@@ -643,6 +643,21 @@ void App::build_playtest_verdict() {
             const auto problem = app.playtest_verdict_.problems[at - 1];
             const int number = app.playtest_verdict_.number;
             app.encore_pending_.push_back([&app, problem, number, at] {
+                // With levels in the game, the level opens at that spot, the level designer's composer under it
+                // with the problem written and nothing sent yet: the person sees where before they ask.
+                app.load_levels();
+                if (auto* level = app.open_level(); level && level->cell > 0) {
+                    const int cx = static_cast<int>(problem.spot.x) / level->cell, cy = static_cast<int>(problem.spot.y) / level->cell;
+                    app.level_spot_x_ = cx;
+                    app.level_spot_y_ = cy;
+                    // (the marks on the level are numbered as the problems are, most plays first)
+                    if (at - 1 < app.level_marks_.size()) app.level_spot_x_ = app.level_marks_[at - 1].x, app.level_spot_y_ = app.level_marks_[at - 1].y;
+                    app.show_room(Room::Levels);
+                    Rtext_editor_set_text(app.id("place.prompt"), ("/level fix problem " + std::to_string(at) + " of playtest " + std::to_string(number) + ": " + problem.words +
+                        ". Make the way clearer here without making the game easier than it should be.").c_str());
+                    Rwidget_focus(app.id("place.prompt"));
+                    return;
+                }
                 if (app.run_working()) return app.set_status("A run is working · wait for it to finish, then fix this");
                 std::ostringstream asked;
                 asked << "/level Players get stuck in the game: " << problem.words << " (problem " << at << " of playtest " << number
