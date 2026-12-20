@@ -1622,6 +1622,8 @@
                                 </Overlay>
                                 <HBox Name="knowledge.body" Slot.Fill="1" Slot.Padding="0,0,0,16" Spacing="16">
                                     <ListView Name="knowledge.results" Class="nav-list" Width="360" OnActivated="knowledge.open" Metric.BorderWidth="0" Metric.CornerRadius="10" AccessibleName="Accepted knowledge records"/>
+                                    <!-- The line between the list and the record open, as Sprites and Sound have theirs. -->
+                                    <Separator Orientation="Vertical" AccessibleHidden="true"/>
                                     <VBox Slot.Fill="1" Spacing="8">
                                         <ScrollBox Name="knowledge.detail.scroll" Slot.Fill="1" KeyboardScroll="true" Metric.CornerRadius="10" AccessibleName="Knowledge record">
                                             <Label Name="knowledge.detail" Text="Choose a record to read it." Markdown="true" Wrap="true" MaxWidth="860" Slot.Padding="0,0,16,16"/>
@@ -1660,6 +1662,7 @@
                                             <TextInput Name="wiki.rename.field" Height="32" Visibility="Collapsed" Tooltip="Enter keeps the name · Esc the old one" AccessibleName="Name of the note" Slot.HAlign="Left" Slot.VAlign="Top"/>
                                         </Overlay>
                                     </VBox>
+                                    <Separator Orientation="Vertical" AccessibleHidden="true"/>
                                     <VBox Slot.Fill="1" Spacing="8">
                                         <Border Class="section-header wiki-chrome" Padding="16,12" BorderWidth="1" CornerRadius="10">
                                             <HBox Spacing="16">
