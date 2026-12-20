@@ -290,7 +290,7 @@ Every item of this plan and of the four before it was looked for in the code, no
 - The code reviewer is listed among the crew once the game asks for one: its Studio Bible names it.
 - The Missions brief has its Edit pencil beside the label; it puts the caret at the end of the brief.
 
-## Still open (built as this plan assumed: tabs on the Stage)
+## Settled as built: tabs on the Stage
 
 - Whether Playtest, Look, Balance and Content become places in the sidebar or stay tabs that open inside the Stage.
   This plan assumes tabs inside the Stage, so the sidebar stays at six.

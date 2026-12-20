@@ -145,6 +145,9 @@ and a job.
 - **Missions vs Worktrees vs Compare runs** all start agent work in isolation. Are they three places, or one place
   ("Runs") with three ways to start?
 
+**Both settled (2026-12-20).** The header says **Side by side** (round 3, Phase 13), and Endurance stays the feature's
+name in the docs. The three places stay three and sit together in the sidebar: see the end of ENHANCEMENTS-3.md.
+
 ## Order and size
 
 | Phase | Effort | Why this order |

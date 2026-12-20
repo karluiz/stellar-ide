@@ -781,12 +781,12 @@ bool App::create() {
     }, this);
     // The left navigation reads as a list: Up and Down move between destinations as Tab does, and
     // Enter or Space opens the focused one (the button's own behaviour).
-    for (const char* name : {"nav.chat", "nav.workflows", "nav.compare", "nav.canvas", "nav.files", "nav.review", "nav.knowledge", "nav.agents", "nav.worktrees", "nav.remote"}) {
+    for (const char* name : {"nav.chat", "nav.workflows", "nav.compare", "nav.worktrees", "nav.canvas", "nav.files", "nav.review", "nav.knowledge", "nav.agents", "nav.remote"}) {
         Rwidget_set_event_callback(id(name), [](Rid button, const REvent* event, void* user) -> int {
             if (event->type != R_EVENT_KEY_DOWN || (event->key != R_KEY_DOWN && event->key != R_KEY_UP)) return R_FALSE;
             if (event->modifiers & (R_MOD_CTRL | R_MOD_ALT | R_MOD_SUPER | R_MOD_SHIFT)) return R_FALSE;
             auto& app = *static_cast<App*>(user);
-            static const char* order[] = {"nav.chat", "nav.workflows", "nav.compare", "nav.canvas", "nav.files", "nav.review", "nav.knowledge", "nav.agents", "nav.worktrees", "nav.remote"};
+            static const char* order[] = {"nav.chat", "nav.workflows", "nav.compare", "nav.worktrees", "nav.canvas", "nav.files", "nav.review", "nav.knowledge", "nav.agents", "nav.remote"};
             const int count = static_cast<int>(std::size(order));
             int at = 0;
             while (at < count && app.id(order[at]) != button) ++at;

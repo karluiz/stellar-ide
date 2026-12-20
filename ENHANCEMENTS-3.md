@@ -149,3 +149,9 @@ it has an accessible name and a preview on hover.
 
 - Is a runs-in-one-place page (Missions, Worktrees and Compare runs together) still wanted? It's been open since
   round 2, and Phase 12's composer rule works either way.
+
+  **Settled by default (2026-12-20), not by the owner:** the three stay three pages, since each has its own list, its
+  own composer and its own review, and one page would need a second level of tabs. What the question was really about
+  is built instead: the three ways to start work apart from the workspace now sit together in the sidebar's Work
+  section, in the order Missions, Compare runs, Worktrees (Worktrees was in Workspace, four rows away). Say so and
+  the one page gets built; this is one commit to undo.
