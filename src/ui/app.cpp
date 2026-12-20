@@ -636,6 +636,7 @@ bool App::create() {
     setup_mark();
     setup_columns();
     setup_captain();
+    setup_image_viewer();
     setup_project();
     setup_notes();
     setup_browse();
@@ -1773,7 +1774,8 @@ void App::refresh_image_attachment(bool tesseract) {
         Rimage_set_texture(preview, texture);
         const auto kilobytes = std::max<std::uintmax_t>(1, (image.bytes + 1023) / 1024);
         const auto details = std::to_string(image.width) + " × " + std::to_string(image.height) + " · " + std::to_string(kilobytes) + " KB";
-        Rwidget_set_tooltip(preview, details.c_str());
+        Rwidget_set_tooltip(preview, (details + " · click to see it large").c_str());
+        make_viewable(preview, image.path.string(), token + " · " + details);
         const auto name = Rwidget_add_child(item, Rlabel_create(("Image #" + std::to_string(image.number)).c_str()));
         Rlabel_set_text_size(name, 12);
         Rwidget_set_class(name, "muted");
@@ -4751,7 +4753,8 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
         Rimage_set_texture(picture, texture);
         Rslot_set_halign(picture, R_HALIGN_LEFT);
         Rwidget_set_accessible_name(picture, token.c_str());
-        Rwidget_set_tooltip(picture, (token + " · " + std::filesystem::path(images[index]).filename().string()).c_str());
+        Rwidget_set_tooltip(picture, (token + " · " + std::filesystem::path(images[index]).filename().string() + " · click to see it large").c_str());
+        make_viewable(picture, images[index], token + " · " + std::to_string(width) + " × " + std::to_string(height));
         if (images.size() > 1) {
             const auto caption = Rwidget_add_child(box, Rlabel_create(token.c_str()));
             Rlabel_set_text_size(caption, 12);
@@ -11564,6 +11567,7 @@ int App::window_event(Rid window, const REvent* event, void* user) {
     if (event->key == R_KEY_TAB && !(event->modifiers & (R_MOD_CTRL | R_MOD_ALT | R_MOD_SUPER))) {
         app.overlay_tab_ = (event->modifiers & R_MOD_SHIFT) ? -1 : 1;
     }
+    if (event->key == R_KEY_ESCAPE && app.close_image_viewer()) return R_TRUE;
     if (event->key == R_KEY_ESCAPE && app.dismiss_code_selection_bar()) return R_TRUE;
     if (event->key == R_KEY_ESCAPE && Rwidget_get_visibility(app.id("update.card")) == R_VISIBLE) return app.update_action("update.later") ? R_TRUE : R_FALSE;
     if (event->key == R_KEY_ESCAPE && Rwidget_get_visibility(app.id("run.setup")) == R_VISIBLE) {

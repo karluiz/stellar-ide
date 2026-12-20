@@ -3001,6 +3001,12 @@
             </HBox>
         </VBox>
     </Border>
+    <!-- A pasted or sent picture, large (App::view_image): a click on its thumbnail opens it, a click anywhere or Esc closes it. -->
+    <Custom Name="image.viewer.scrim" AccessibleName="Picture, enlarged" AccessibleDescription="Click or press Escape to close" Visibility="Collapsed" Appear="Fade"/>
+    <VBox Name="image.viewer" Spacing="10" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center" Visibility="Collapsed" Appear="Fade">
+        <Image Name="image.viewer.picture" HitTestable="false" Slot.HAlign="Center"/>
+        <Label Name="image.viewer.caption" Text="" TextSize="12" HitTestable="false" Slot.HAlign="Center"/>
+    </VBox>
     <Overlay Name="splash.container" Slot.Fill="1">
         <Custom Name="splash.screen" Slot.Fill="1" AccessibleName="Stellar opening"
                 AccessibleDescription="The complete Do not go gentle into that good night poem by Dylan Thomas with an original instrumental score. Activate Skip, click anywhere, or press Enter, Space, or Escape to enter Stellar."/>

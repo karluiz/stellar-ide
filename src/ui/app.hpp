@@ -1159,6 +1159,14 @@ private:
     void remove_image(bool tesseract, int number);
     void clear_images();
     void refresh_image_attachment(bool tesseract);
+    // The picture viewer (app_composer.cpp): a thumbnail in a composer or a picture in a message,
+    // clicked, shows as large as the window allows.
+    void setup_image_viewer();
+    void make_viewable(Rid picture, const std::string& path, const std::string& caption);
+    void view_image(size_t index);
+    bool close_image_viewer();   // false when it is not open
+    std::vector<std::pair<std::string, std::string>> viewable_images_;   // path, caption
+    Rid image_viewer_texture_ = R_INVALID_ID;
     std::vector<ImageAttachment>& images_for(bool tesseract);
     void clear_context();
     void remove_context_file(const std::string& relative);

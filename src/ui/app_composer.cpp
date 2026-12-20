@@ -690,4 +690,77 @@ void App::refresh_composers() {
     }
 }
 
+// ---- The picture viewer ----------------------------------------------------------------------
+// A thumbnail is too small to check what was pasted. A click on one (in a composer's strip or in a
+// sent message) shows the picture over the window, as large as fits and never above its own size.
+
+void App::setup_image_viewer() {
+    Rcustom_set_paint_callback(id("image.viewer.scrim"), [](Rid widget, RPainter* painter, float width, float height, void*) {
+        float c[4];
+        Rwidget_get_color(widget, R_COLOR_WINDOW, &c[0], &c[1], &c[2], &c[3]);
+        const bool light = c[0] + c[1] + c[2] > 1.5f;
+        Rdraw_rect(painter, 0, 0, width, height, 0, light ? c[0] * 0.30f : 0.0f, light ? c[1] * 0.30f : 0.0f, light ? c[2] * 0.32f : 0.0f, light ? 0.72f : 0.82f);
+    }, this);
+    Rwidget_set_event_callback(id("image.viewer.scrim"), [](Rid, const REvent* event, void* user) -> int {
+        if (event->type == R_EVENT_MOUSE_DOWN) static_cast<App*>(user)->close_image_viewer();
+        return event->type == R_EVENT_MOUSE_DOWN || event->type == R_EVENT_MOUSE_WHEEL ? R_TRUE : R_FALSE;
+    }, this);
+}
+
+void App::make_viewable(Rid picture, const std::string& path, const std::string& caption) {
+    const auto entry = std::pair<std::string, std::string>{path, caption};
+    auto found = std::find(viewable_images_.begin(), viewable_images_.end(), entry);
+    if (found == viewable_images_.end()) found = viewable_images_.insert(viewable_images_.end(), entry);
+    // The index, plus one so that the first picture is not a null handle.
+    Rwidget_set_user_handle(picture, reinterpret_cast<void*>(static_cast<std::uintptr_t>(found - viewable_images_.begin() + 1)));
+    Rwidget_set_hit_testable(picture, R_TRUE);
+    Rwidget_set_event_callback(picture, [](Rid clicked, const REvent* event, void* user) -> int {
+        if (event->type != R_EVENT_MOUSE_DOWN || event->button != R_MOUSE_LEFT) return R_FALSE;
+        const auto index = reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(clicked));
+        if (index == 0) return R_FALSE;
+        // Opened after this event: the click must not also reach the scrim it brings up.
+        auto& app = *static_cast<App*>(user);
+        app.encore_pending_.push_back([&app, index] { app.view_image(index - 1); });
+        return R_TRUE;
+    }, this);
+}
+
+void App::view_image(size_t index) {
+    if (index >= viewable_images_.size()) return;
+    const auto& [path, caption] = viewable_images_[index];
+    const auto texture = Rtexture_create_from_file(path.c_str());
+    int width = 0, height = 0;
+    if (Rtexture_is_valid(texture)) Rtexture_get_size(texture, &width, &height);
+    if (width <= 0 || height <= 0) {
+        if (Rtexture_is_valid(texture)) Rtexture_destroy(texture);
+        set_status("The image file is no longer available");
+        return;
+    }
+    close_image_viewer();
+    image_viewer_texture_ = texture;
+    float x = 0, y = 0, window_width = 1600, window_height = 960;
+    Rwidget_get_rect(Rwindow_get_content(window_), &x, &y, &window_width, &window_height);
+    const float room_width = std::max(200.0f, window_width - 96.0f), room_height = std::max(160.0f, window_height - 140.0f);
+    const float scale = std::min({1.0f, room_width / static_cast<float>(width), room_height / static_cast<float>(height)});
+    const auto picture = id("image.viewer.picture");
+    Rwidget_set_size(picture, std::max(24.0f, width * scale), std::max(24.0f, height * scale));
+    Rimage_set_stretch(picture, R_STRETCH_FIT);
+    Rimage_set_corner_radius(picture, 10.0f);
+    Rimage_set_texture(picture, texture);
+    Rwidget_set_accessible_name(picture, caption.c_str());
+    Rlabel_set_text(id("image.viewer.caption"), (caption + " · Esc or a click closes").c_str());
+    Rwidget_set_visibility(id("image.viewer.scrim"), R_VISIBLE);
+    Rwidget_set_visibility(id("image.viewer"), R_VISIBLE);
+}
+
+bool App::close_image_viewer() {
+    if (Rwidget_get_visibility(id("image.viewer.scrim")) != R_VISIBLE) return false;
+    Rwidget_set_visibility(id("image.viewer.scrim"), R_COLLAPSED);
+    Rwidget_set_visibility(id("image.viewer"), R_COLLAPSED);
+    Rimage_set_texture(id("image.viewer.picture"), R_INVALID_ID);
+    if (Rtexture_is_valid(image_viewer_texture_)) Rtexture_destroy(image_viewer_texture_);
+    image_viewer_texture_ = R_INVALID_ID;
+    return true;
+}
+
 } // namespace stellar
