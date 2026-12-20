@@ -144,10 +144,18 @@ void App::fill_music() {
     // with nothing open there is nothing to open or delete; the empty page offers Add files itself
     for (const char* name : {"music.outside", "music.delete"}) show(id(name), open != nullptr);
     show(id("music.add"), !cues_.empty());
+    // No cue: no rail (a heading with nothing under it) and no Audio lock panel (the middle offers to set one).
+    show(id("music.rail"), !cues_.empty());
+    show(id("music.rail.line"), !cues_.empty());
+    show(Rwidget_get_parent(id("music.lock.lines")), !cues_.empty());
+    show(id("music.empty.lock"), !cues_lock_.known);
+    show(id("music.lock"), !cues_.empty() || cues_lock_.known);   // (else the middle's Set the audio lock is the one)
     show(Rwidget_get_parent(id("music.checks")), open != nullptr);   // (no cue, no checks to show)
 
     // The cues, under the word for their kind.
     fill_crew_work(id("music.crew"), "score");   // (what the crew is doing here, beside the cue)
+    show(id("music.side"), !cues_.empty() || !cues_asked_.missing.empty() || Rwidget_get_visibility(id("music.crew")) == R_VISIBLE);
+    show(id("music.side.line"), Rwidget_get_visibility(id("music.side")) == R_VISIBLE);
     const auto list = id("music.list");
     clear(list);
     int kind = -1;
@@ -185,9 +193,10 @@ void App::fill_music() {
     }
 
     if (!open) {
-        set_text(id("music.title"), "No cues yet");
+        // with nothing open the header names the page and says what it is for; "No cues yet" is said once, in the middle
+        set_text(id("music.title"), "Music");
         set_text(id("music.meta"), "");
-        set_text(id("music.line"), cues_lock_.known ? "Held to the audio lock" : "No audio lock yet");
+        set_text(id("music.line"), "The game's sounds and the rules they follow");
     } else {
         const auto& cue = open->cue;
         set_text(id("music.title"), cue.title);

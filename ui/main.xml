@@ -2199,18 +2199,22 @@
                     <VBox Class="workspace" Slot.Title="Stage" Name="stage.view">
                         <HBox Slot.Fill="1">
                             <VBox Slot.Fill="1">
-                                <HBox Name="stage.bar" Height="56" Spacing="10" Slot.Padding="18,0,14,0">
-                                    <VBox Spacing="1" Slot.Fill="1" Slot.VAlign="Center">
+                                <!-- The studio's pages open like every page (DESIGN.md, Page headers): the thing's name at 18,
+                                     its figures in mono beside it, one muted line, the actions on the right. -->
+                                <PageHeader Bare="true">
+                                <HBox Name="stage.bar" Spacing="10" Slot.Fill="1">
+                                    <VBox Spacing="4" Slot.Fill="1" Slot.VAlign="Center">
                                         <HBox Spacing="10">
-                                            <Label Name="stage.build" Text="No build yet" TextSize="15" Slot.VAlign="Center"/>
-                                            <Label Name="stage.build.meta" Class="muted" Font="monospace" TextSize="11" Slot.VAlign="Center"/>
+                                            <Label Name="stage.build" Class="title" Text="Stage" TextSize="18" Slot.VAlign="Center"/>
+                                            <Label Name="stage.build.meta" Class="data" Font="monospace" TextSize="12" Slot.VAlign="Center"/>
                                         </HBox>
-                                        <Label Name="stage.build.what" Class="muted" TextSize="13" Ellipsis="true"/>
+                                        <Label Name="stage.build.what" Class="muted" Ellipsis="true"/>
                                     </VBox>
                                     <Button Icon="icons/nav-review.png" Name="stage.review" Text="What changed" Height="32" OnClicked="stage.review" Tooltip="This build's changes, in Review" Slot.VAlign="Center"/>
                                     <Button Icon="icons/retry.png" Name="stage.restart" Text="Restart" Height="32" OnClicked="stage.restart" Tooltip="Start the game again with its own command" Slot.VAlign="Center"/>
                                     <Button Icon="icons/open-out.png" Name="stage.outside" Text="In your browser" Height="32" OnClicked="stage.outside" Tooltip="Open the game in your own browser" Slot.VAlign="Center"/>
                                 </HBox>
+                                </PageHeader>
                                 <Separator AccessibleHidden="true"/>
                                 <Overlay Name="stage.frame" Slot.Fill="1">
                                     <Border Name="stage.screen" Padding="0" BorderWidth="1" CornerRadius="12" Slot.Padding="22,20,22,20" AccessibleName="The game"/>
@@ -2283,21 +2287,23 @@
                                     </HBox>
                                 </VBox>
                             </Border>
-                            <Separator Orientation="Vertical" AccessibleHidden="true"/>
+                            <Separator Name="sprites.rail.line" Orientation="Vertical" AccessibleHidden="true"/>
                             <VBox Slot.Fill="1">
-                                <HBox Name="sprites.bar" Height="56" Spacing="8" Slot.Padding="18,0,14,0">
-                                    <VBox Name="sprites.heading" Spacing="1" Clip="true" Slot.Fill="1" Slot.VAlign="Center">
+                                <PageHeader Bare="true">
+                                <HBox Name="sprites.bar" Spacing="8" Slot.Fill="1">
+                                    <VBox Name="sprites.heading" Spacing="4" Clip="true" Slot.Fill="1" Slot.VAlign="Center">
                                         <HBox Name="sprites.heading.line" Spacing="10">
-                                            <Label Name="sprites.title" Text="No sprite yet" TextSize="15" Slot.VAlign="Center"/>
-                                            <Label Name="sprites.meta" Class="muted" Font="monospace" TextSize="11" Slot.VAlign="Center"/>
+                                            <Label Name="sprites.title" Class="title" Text="Sprites" TextSize="18" Slot.VAlign="Center"/>
+                                            <Label Name="sprites.meta" Class="data" Font="monospace" TextSize="12" Slot.VAlign="Center"/>
                                         </HBox>
-                                        <Label Name="sprites.sheet" Class="muted" TextSize="13" Ellipsis="true"/>
+                                        <Label Name="sprites.sheet" Class="muted" Ellipsis="true"/>
                                     </VBox>
                                     <Button Name="sprites.play" Height="32" OnClicked="sprites.play" Tooltip="Play the state at its own time (Space)" Slot.VAlign="Center" AccessibleName="Play"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Name="sprites.play.icon" Source="icons/play.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Name="sprites.play.label" Text="Play" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
                                     <Button Name="sprites.text" Height="32" OnClicked="sprites.text" Tooltip="Open the .sprite file in the editor" Slot.VAlign="Center" AccessibleName="As text"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/code.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="As text" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
                                     <Button Name="sprites.skill" Height="32" OnClicked="sprites.skill" Tooltip="The sprite skill the crew draws with: yours to change" Slot.VAlign="Center" AccessibleName="Skill"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/spark.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Skill" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
                                     <Button Name="sprites.delete" Height="32" Class="danger" OnClicked="sprites.delete" Tooltip="Move this sprite and its packed picture to the Trash" Slot.VAlign="Center" AccessibleName="Delete"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/trash.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Delete" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
                                 </HBox>
+                                </PageHeader>
                                 <Separator AccessibleHidden="true"/>
                                 <Overlay Slot.Fill="1">
                                     <Custom Name="sprites.canvas" AccessibleName="The sprite's pixels" AccessibleDescription="Drag to draw with the chosen colour. B draws, E erases, I picks a colour, Space plays, Left and Right change the frame, Control-Z undoes."/>
@@ -2357,7 +2363,7 @@
                                     </Border>
                                 </VBox>
                             </VBox>
-                            <Separator Orientation="Vertical" AccessibleHidden="true"/>
+                            <Separator Name="sprites.side.line" Orientation="Vertical" AccessibleHidden="true"/>
                             <Border Name="sprites.side" Width="300" Padding="18,16,18,16" BorderWidth="0">
                                 <ScrollBox>
                                     <VBox Spacing="22" Slot.HAlign="Fill">
@@ -2395,15 +2401,16 @@
                                     <Button Name="music.add" Height="32" OnClicked="music.add" Tooltip="Copy sound files into assets/audio/ (music, stingers, ambience or sfx, by their names)" AccessibleName="Add files"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/import.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Add files" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
                                 </VBox>
                             </Border>
-                            <Separator Orientation="Vertical" AccessibleHidden="true"/>
+                            <Separator Name="music.rail.line" Orientation="Vertical" AccessibleHidden="true"/>
                             <VBox Slot.Fill="1">
-                                <HBox Name="music.bar" Height="56" Spacing="8" Slot.Padding="18,0,14,0">
-                                    <VBox Name="music.heading" Spacing="1" Clip="true" Slot.Fill="1" Slot.VAlign="Center">
+                                <PageHeader Bare="true">
+                                <HBox Name="music.bar" Spacing="8" Slot.Fill="1">
+                                    <VBox Name="music.heading" Spacing="4" Clip="true" Slot.Fill="1" Slot.VAlign="Center">
                                         <HBox Name="music.heading.line" Spacing="10">
-                                            <Label Name="music.title" Text="No cues yet" TextSize="15" Slot.VAlign="Center"/>
-                                            <Label Name="music.meta" Class="muted" Font="monospace" TextSize="11" Slot.VAlign="Center"/>
+                                            <Label Name="music.title" Class="title" Text="Music" TextSize="18" Slot.VAlign="Center"/>
+                                            <Label Name="music.meta" Class="data" Font="monospace" TextSize="12" Slot.VAlign="Center"/>
                                         </HBox>
-                                        <Label Name="music.line" Class="muted" TextSize="13" Ellipsis="true"/>
+                                        <Label Name="music.line" Class="muted" Ellipsis="true"/>
                                     </VBox>
                                     <Button Name="music.outside" Height="32" OnClicked="music.outside" Tooltip="Open the file with your own player or editor" Slot.VAlign="Center" AccessibleName="Open"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/open-out.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Open" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
                                     <Button Name="music.lock" Height="32" OnClicked="music.lock" Tooltip="audio-lock.json: the key, tempo, instruments and level every cue is held to" Slot.VAlign="Center" AccessibleName="Audio lock"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/lock.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Audio lock" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
@@ -2411,13 +2418,17 @@
                                     <Button Name="music.skill" Height="32" OnClicked="music.skill" Tooltip="The score skill the crew works with: yours to change" Slot.VAlign="Center" AccessibleName="Skill"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/spark.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Skill" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
                                     <Button Name="music.delete" Height="32" Class="danger" OnClicked="music.delete" Tooltip="Move this cue to the Trash" Slot.VAlign="Center" AccessibleName="Delete"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/trash.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Delete" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
                                 </HBox>
+                                </PageHeader>
                                 <Separator AccessibleHidden="true"/>
                                 <Overlay Slot.Fill="1">
                                     <Custom Name="music.wave" HitTestable="false" AccessibleName="The cue's waveform"/>
                                     <VBox Name="music.empty" Spacing="12" Visibility="Collapsed" Slot.HAlign="Center" Slot.VAlign="Center" Slot.Padding="24,0,24,0">
                                         <Label Class="title display" Text="No cues yet" TextSize="26" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="560" Slot.HAlign="Center"/>
                                         <Label Class="muted" Text="A cue is a sound file in assets/audio/: a loop, a stinger, ambience or an effect. Describe one below for the sound designer, or add files you already have." TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="540" Slot.HAlign="Center"/>
-                                        <Button Icon="icons/import.png" Text="Add files" Style="Primary" OnClicked="music.add" Slot.HAlign="Center" Slot.Padding="0,6,0,0"/>
+                                        <HBox Spacing="8" Slot.HAlign="Center" Slot.Padding="0,6,0,0">
+                                            <Button Icon="icons/import.png" Text="Add files" Style="Primary" OnClicked="music.add" Slot.VAlign="Center"/>
+                                            <Button Icon="icons/setup.png" Name="music.empty.lock" Text="Set the audio lock" OnClicked="music.lock" Tooltip="The key, tempo, instruments and level every cue will be held to: the sound designer writes it" Slot.VAlign="Center"/>
+                                        </HBox>
                                     </VBox>
                                 </Overlay>
                                 <Separator AccessibleHidden="true"/>
@@ -2440,7 +2451,7 @@
                                     </Border>
                                 </VBox>
                             </VBox>
-                            <Separator Orientation="Vertical" AccessibleHidden="true"/>
+                            <Separator Name="music.side.line" Orientation="Vertical" AccessibleHidden="true"/>
                             <Border Name="music.side" Width="300" Padding="18,16,18,16" BorderWidth="0">
                                 <ScrollBox>
                                     <VBox Spacing="22" Slot.HAlign="Fill">

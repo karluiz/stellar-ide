@@ -201,11 +201,14 @@ void App::refresh_stage() {
                                          (latest->changes.size() == 1 ? " file" : " files"));
         set_text(id("stage.build.what"), latest->title.empty() ? "A run that changed the game" : "“" + latest->title + "”");
     } else {
-        set_text(id("stage.build"), "No build yet");
+        // before build 1 the header names the page and says what it is for
+        set_text(id("stage.build"), "Stage");
         set_text(id("stage.build.meta"), "");
-        set_text(id("stage.build.what"), "The first run that changes the game makes build 1");
+        set_text(id("stage.build.what"), "Where the game runs and what is wrong with it");
     }
-    Rwidget_set_enabled(id("stage.review"), latest ? R_TRUE : R_FALSE);
+    // What changed can't act before build 1, so it isn't shown (DESIGN.md: an action that can't act isn't there)
+    if ((Rwidget_get_visibility(id("stage.review")) == R_VISIBLE) != (latest != nullptr))
+        Rwidget_set_visibility(id("stage.review"), latest ? R_VISIBLE : R_COLLAPSED);
     if (latest) stage_build_checkpoint_ = latest->id;
 
     // The game itself: its server's address, then a page beside nothing but the studio.
@@ -287,12 +290,15 @@ void App::refresh_stage() {
     // The game's health, each line opening its tab of the studio pane.
     const auto health = id("stage.health");
     clear(health);
-    const auto line = [&](const char* icon, const char* name, const std::string& state, RColorRole tone, int tab) {
+    const auto line = [&](const char* icon, const char* name, const std::string& state, RColorRole tone, int tab, const std::string& tip) {
         const auto button = Rwidget_add_child(health, controls::button("", controls::Button::Flat));
         Rslot_set_halign(button, R_HALIGN_FILL);
         Rwidget_set_size(button, -1.0f, 36.0f);
         Rwidget_set_metric(button, R_METRIC_PADDING_X, 6.0f);
         Rwidget_set_accessible_name(button, (std::string(name) + ": " + state).c_str());
+        // the row's words are the studio's ("4-colour lock"); its tooltip says them plainly
+        Rwidget_set_tooltip(button, tip.c_str());
+        Rwidget_set_accessible_description(button, tip.c_str());
         Rwidget_set_user_handle(button, reinterpret_cast<void*>(static_cast<std::uintptr_t>(tab + 1)));
         Rbutton_set_clicked_callback(button, [](Rid sender, void* user) {
             auto& app = *static_cast<App*>(user);
@@ -323,21 +329,28 @@ void App::refresh_stage() {
     const auto content = validate_content(root);
     if (content.known) line("table", "Content", content.problems() ? std::to_string(content.problems()) + (content.problems() == 1 ? " problem" : " problems")
                                                  : content.findings.empty() ? "clean" : std::to_string(content.findings.size()) + " warnings",
-                            content.problems() ? R_COLOR_DANGER : content.findings.empty() ? R_COLOR_SUCCESS : R_COLOR_WARNING, 3);
+                            content.problems() ? R_COLOR_DANGER : content.findings.empty() ? R_COLOR_SUCCESS : R_COLOR_WARNING, 3,
+                            "The game's data (zones, quests, items) checked against each other");
     const auto ghosts = read_ghost_runs(root);
     // (the playtest's own verdict once the pane has read it: "Same 3 problems as last time")
     const bool judged = playtest_verdict_.plays > 0 && playtest_verdict_.plays == static_cast<int>(ghosts.runs.size());
     const int stuck = static_cast<int>(std::min<size_t>(ghosts.spots.size(), 3));
     line("ghost", "Playtest", ghosts.runs.empty() ? "no playtest yet" : judged ? playtest_verdict_.headline
                               : stuck == 0 ? "no place where players get stuck" : std::to_string(stuck) + (stuck == 1 ? " problem" : " problems"),
-         ghosts.runs.empty() ? R_COLOR_TEXT_DISABLED : stuck == 0 ? R_COLOR_SUCCESS : judged && playtest_verdict_.tone == 1 ? R_COLOR_SUCCESS : R_COLOR_WARNING, 0);
+         ghosts.runs.empty() ? R_COLOR_TEXT_DISABLED : stuck == 0 ? R_COLOR_SUCCESS : judged && playtest_verdict_.tone == 1 ? R_COLOR_SUCCESS : R_COLOR_WARNING, 0,
+         ghosts.runs.empty() ? "Nobody has played the game yet: a playtest shows where players get stuck"
+                             : "Where players got stuck when the playtester played the game");
     const auto lock = read_style_lock(root);
-    line("feel", "Look", lock.known ? std::to_string(lock.palette.size()) + "-colour lock" : "no style lock", lock.known ? R_COLOR_SUCCESS : R_COLOR_TEXT_DISABLED, 1);
+    line("feel", "Look", lock.known ? std::to_string(lock.palette.size()) + "-colour lock" : "no style lock", lock.known ? R_COLOR_SUCCESS : R_COLOR_TEXT_DISABLED, 1,
+         lock.known ? "The colours every sprite must use: " + std::to_string(lock.palette.size()) + " so far"
+                    : "No colours are set yet, so each sprite may use any");
     const auto sims = read_balance_sims(root);
     int stretches = 0;
     for (const auto& sim : sims) stretches += static_cast<int>(sim.marks.size());
     line("activity", "Balance", sims.empty() ? "not simulated" : stretches ? std::to_string(stretches) + (stretches == 1 ? " stretch to look at" : " stretches to look at") : "on the curve",
-         sims.empty() ? R_COLOR_TEXT_DISABLED : stretches ? R_COLOR_WARNING : R_COLOR_SUCCESS, 2);
+         sims.empty() ? R_COLOR_TEXT_DISABLED : stretches ? R_COLOR_WARNING : R_COLOR_SUCCESS, 2,
+         sims.empty() ? "Nobody has simulated how hard the game gets yet"
+                      : "Stretches where the simulated game gets too hard or too easy");
 
     // Where the game is: the phase and its gate (a large game), or the tasks ahead (a small one).
     const auto gate = id("stage.gate");

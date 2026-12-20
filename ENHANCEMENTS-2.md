@@ -64,7 +64,7 @@ the top of a page looks like one.
 
 ---
 
-## Phase 7: The game studio joins the page system
+## Phase 7: The game studio joins the page system · done
 
 Stage, Sprites and Music each have a 56px bar with a 15px title, while every other page opens with `PageHeader`
 (a 26px title). Their empty states also break round 1's rule of one statement and one action:

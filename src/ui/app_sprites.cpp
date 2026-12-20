@@ -281,6 +281,9 @@ void App::fill_sprites() {
     // with nothing open there is nothing to play, read or delete; the empty page offers New and Import itself
     for (const char* name : {"sprites.play", "sprites.text", "sprites.delete"}) show(id(name), open != nullptr);
     show(id("sprites.add"), !sprites_.empty());
+    // no sprite, no list: the rail would be a heading with nothing under it
+    show(id("sprites.rail"), !sprites_.empty());
+    show(id("sprites.rail.line"), !sprites_.empty());
     Rwidget_set_enabled(id("sprites.undo"), open && !sprites_undo_.empty() ? R_TRUE : R_FALSE);
     Rwidget_set_enabled(id("sprites.delete"), open ? R_TRUE : R_FALSE);
     controls::set_segment(id("sprites.tool.draw"), sprites_tool_ == 0);
@@ -294,6 +297,7 @@ void App::fill_sprites() {
     fill_crew_work(id("sprites.crew"), "sprite");
     // the column beside: the open sprite's states, colours and checks, or the crew at work; else nothing
     show(id("sprites.side"), open != nullptr || Rwidget_get_visibility(id("sprites.crew")) == R_VISIBLE);
+    show(id("sprites.side.line"), Rwidget_get_visibility(id("sprites.side")) == R_VISIBLE);
     // The sprites of the game; the one the crew is writing says so.
     const bool crew_working = lead_process_ && lead_process_->running() && !place_run_.empty();
     const auto list = id("sprites.list");
@@ -337,9 +341,10 @@ void App::fill_sprites() {
 
     // The open one: what it is, and whether its sheet is packed.
     if (!open) {
-        set_text(id("sprites.title"), "No sprite yet");
+        // with nothing open the header names the page and says what it is for (the middle says what to do)
+        set_text(id("sprites.title"), "Sprites");
         set_text(id("sprites.meta"), "");
-        set_text(id("sprites.sheet"), sprites_lock_.known ? "Held to the style lock" : "No style lock yet: /lock writes one");
+        set_text(id("sprites.sheet"), "The game's pictures, drawn as text");
     } else {
         const auto& sprite = open->sprite;
         set_text(id("sprites.title"), sprite.title);
