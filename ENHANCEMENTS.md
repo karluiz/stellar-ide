@@ -102,7 +102,8 @@ is no plan; Sprites shows New sprite and Import a PNG once, in the middle, with 
 side column only once a sprite is open (or the asset smith is at work); Music shows Add files once, a two-line
 body, a short "No audio lock yet", and no Open / Delete / Checks without a cue; Worktrees and Compare say why
 Git in one sentence. **Kept as is:** the empty Chat's planet sits flush with the heading on purpose (DESIGN.md,
-Composer), and Knowledge's empty page already offers Review proposal when one waits.
+Composer). Knowledge's empty page already offered Review proposal when one waits; it now also has a flat **How
+knowledge works** that opens three short lines on how a record gets there.
 
 The art is good. But several empty states explain a lot and then offer no next step, or offer the same step
 twice.
@@ -151,7 +152,16 @@ decoration with its tooltip, not a control.
 
 ---
 
-## Phase 5: Polish and power-user paths
+## Phase 5: Polish and power-user paths · done
+
+Built: the Agents card's Instructions block is the control itself (a faint ground and a pencil on hover, no tooltip
+under it); Sprites shows its keys in one line under the canvas while a sprite is open; Remote's `stellar-ide serve
+--tailscale` and Sprites' `assets/sprites/` take the code face on a line of their own (centred, copy on click).
+**Checked, already right:** the palette opens from the `palette.commands` action (Ctrl+Shift+P; `command.palette`
+is the overlay's name, which is why the scripted run did nothing); Review's inline bar already picks a place with no
+code under it (beside, above or below the change); Missions and the diff already carry their key lines. **Light
+theme measured** (Miller's Planet Light): your bubble's text 11.3:1 on its ground, the off switch's knob 6.6:1 on
+its card, both above 4.5:1 and 3:1.
 
 - **Command palette**: the `command.palette` action didn't open in the scripted run. Check that the palette is
   reachable from an action as well as Ctrl+K, so menus and tests can open it.
@@ -180,3 +190,6 @@ decoration with its tooltip, not a control.
 
 Each item ships the usual way: build, container screenshots in both Earth Dark and a Light theme, commit on main.
 The progress board on the canvas gets one card per phase.
+
+**Status (2026-12-19):** all five phases are built: `9b72b77` (names), `a9f2159` + `40b959f` (components), `5178646`
+(empty states), `9e5ce33` (status), and the Phase 5 commit after it.

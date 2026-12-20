@@ -84,7 +84,7 @@ Definition parse(const std::string& text) {
 // A part of the card that opens Source at its line when clicked.
 void jump_to(Rid widget, int line, App* app) {
     Rwidget_set_user_handle(widget, reinterpret_cast<void*>(static_cast<intptr_t>(line + 1)));
-    Rwidget_set_tooltip(widget, "Click to edit in Source");
+    Rwidget_set_tooltip(widget, "Edit in Source");
     Rwidget_set_tooltip_beside(widget, R_TRUE);
     Rwidget_set_event_callback(widget, [](Rid target, const REvent* event, void* user) -> int {
         if (event->type != R_EVENT_MOUSE_DOWN) return R_FALSE;
@@ -329,14 +329,46 @@ void App::refresh_agent_card(bool force) {
         }
     }
 
-    // Instructions, as they read.
+    // Instructions, as they read. The block itself opens Source at them: under the pointer it gets a
+    // faint ground and a pencil in its corner, so it says it can be edited without a line of its own.
     section("Instructions");
-    const auto body = Rwidget_add_child(root, Rlabel_create(definition.body.empty() ? "No instructions yet" : definition.body.c_str()));
+    const auto frame = Rwidget_add_child(root, Rwidget_create(R_WIDGET_OVERLAY));
+    Rslot_set_padding(frame, -10, 0, -10, 0);
+    const auto box = Rwidget_add_child(frame, Rwidget_create(R_WIDGET_BORDER));
+    Rborder_set_padding(box, 10, 8, 34, 8);
+    Rborder_set_corner_radius(box, 8, 8, 8, 8);
+    Rwidget_set_color_role(box, R_COLOR_PANEL, R_COLOR_CONTROL_HOVERED, 0.0f);
+    const auto body = Rwidget_add_child(box, Rlabel_create(definition.body.empty() ? "No instructions yet" : definition.body.c_str()));
     Rlabel_set_markdown(body, definition.body.empty() ? R_FALSE : R_TRUE);
     Rlabel_set_wrap(body, R_TRUE);
     Rlabel_set_text_size(body, 14);
+    Rwidget_set_hit_testable(body, R_FALSE);
     if (definition.body.empty()) Rwidget_set_class(body, "muted");
-    jump_to(body, definition.body_line, this);
+    const auto pencil = Rwidget_add_child(frame, Rwidget_create(R_WIDGET_IMAGE));
+    Rwidget_set_size(pencil, 14.0f, 14.0f);
+    Rimage_set_texture(pencil, icon_texture("pencil"));
+    Rimage_set_tint_text(pencil, R_TRUE);
+    Rwidget_set_opacity(pencil, 0.0f);
+    Rwidget_set_hit_testable(pencil, R_FALSE);
+    Rwidget_set_accessible_hidden(pencil, R_TRUE);
+    Rslot_set_halign(pencil, R_HALIGN_RIGHT);
+    Rslot_set_valign(pencil, R_VALIGN_TOP);
+    Rslot_set_padding(pencil, 0, 10, 12, 0);
+    jump_to(box, definition.body_line, this);
+    Rwidget_set_tooltip(box, "");   // (the pencil says it; a tooltip under a long block sat apart from its words)
+    Rwidget_set_accessible_name(box, "Instructions · edit in Source");
+    Rwidget_set_event_callback(box, [](Rid target, const REvent* event, void* user) -> int {
+        const auto pencil = Rwidget_get_child(Rwidget_get_parent(target), 1);
+        if (event->type == R_EVENT_MOUSE_ENTER || event->type == R_EVENT_MOUSE_LEAVE) {
+            const bool over = event->type == R_EVENT_MOUSE_ENTER;
+            Rwidget_set_color_role(target, R_COLOR_PANEL, R_COLOR_CONTROL_HOVERED, over ? 1.0f : 0.0f);
+            Rwidget_set_opacity(pencil, over ? 0.8f : 0.0f);
+            return R_FALSE;
+        }
+        if (event->type != R_EVENT_MOUSE_DOWN) return R_FALSE;
+        static_cast<App*>(user)->edit_agent_at(static_cast<int>(reinterpret_cast<intptr_t>(Rwidget_get_user_handle(target))) - 1);
+        return R_TRUE;
+    }, this);
 }
 
 } // namespace stellar

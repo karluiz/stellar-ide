@@ -1550,6 +1550,9 @@
                                         <Label Class="title display" Name="knowledge.empty.title" Text="No knowledge yet" TextSize="22" Wrap="true" Hug="true" TextAlign="Center" Slot.HAlign="Center"/>
                                         <Label Name="knowledge.empty.body" Class="muted" TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
                                         <Button Icon="icons/nav-review.png" Name="knowledge.empty.review" Text="Review proposal" Style="Primary" OnClicked="proposal.open" Tooltip="Review the proposed knowledge changes (Ctrl+Shift+R)" Visibility="Collapsed" Slot.HAlign="Center" Slot.Padding="0,8,0,0"/>
+                                        <!-- A secondary way in for someone new: three short lines on how a record gets here (App::refresh_knowledge_empty). -->
+                                        <Button Icon="icons/read.png" Name="knowledge.empty.how" Text="How knowledge works" Style="Flat" OnClicked="knowledge.how" Visibility="Collapsed" Slot.HAlign="Center" Slot.Padding="0,8,0,0" Tooltip="How a record gets here"/>
+                                        <Label Name="knowledge.empty.steps" Class="muted" TextSize="13" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="460" Visibility="Collapsed" Slot.HAlign="Center" Slot.Padding="0,4,0,0" Text="A run that changes code ends with what it learned: a proposal.&#10;You read it in Review, Knowledge, and accept what holds.&#10;What you accept lives here, and later runs recall it."/>
                                         <Button Icon="icons/close.png" Name="knowledge.empty.clear" Text="Clear search" OnClicked="knowledge.search.clear" Visibility="Collapsed" Slot.HAlign="Center" Slot.Padding="0,8,0,0" Tooltip="Show every record again"/>
                                         <Spacer Slot.Fill="0.62"/>
                                     </VBox>
@@ -1640,7 +1643,9 @@
                                 <Spacer Slot.Fill="0.38"/>
                                 <Custom Name="sign.remote" Class="empty-sign" Width="500" Height="264" Appear="Fade" AppearDelay="0.05" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.Padding="0,0,0,14"/>
                                 <Label Class="title display" Text="No paired servers yet" TextSize="22" Wrap="true" Hug="true" TextAlign="Center" Slot.HAlign="Center"/>
-                                <Label Text="On the other computer, open Settings and choose Share over Tailscale, or run stellar-ide serve --tailscale there. Then paste its stellar:// link here." Class="muted" TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
+                                <Label Text="On the other computer, open Settings and choose Share over Tailscale, or run this there:" Class="muted" TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
+                                <Label Markdown="true" Text="`stellar-ide serve --tailscale`" TextSize="14" Hug="true" Slot.HAlign="Center"/>
+                                <Label Text="Then paste its stellar:// link here." Class="muted" TextSize="14" Hug="true" Slot.HAlign="Center"/>
                                 <HBox Spacing="8" Width="440" Slot.HAlign="Center" Slot.Padding="0,12,0,0">
                                     <TextInput Name="remote.pair.link" Placeholder="stellar://…" AccessibleName="Pairing link" Slot.Fill="1"/>
                                     <Button Icon="icons/nav-remote.png" Text="Pair" Style="Primary" OnClicked="remote.pair" Tooltip="Add the server this link names"/>
@@ -2313,9 +2318,13 @@
                                             </Overlay>
                                         </VBox>
                                     </Border>
+                                    <!-- The keys, in one line under the canvas, as Review's diff has its own (shown with the tools). -->
+                                    <Label Name="sprites.keys" Text="B draw · E erase · I pick a colour · Ctrl+Z undo · Space play · ← → frames" Class="muted" TextSize="12" HitTestable="false" Visibility="Collapsed" Slot.HAlign="Left" Slot.VAlign="Bottom" Slot.Padding="18,0,0,10"/>
                                     <VBox Name="sprites.empty" Spacing="12" Visibility="Collapsed" Slot.HAlign="Center" Slot.VAlign="Center" Slot.Padding="24,0,24,0">
                                         <Label Name="sprites.empty.title" Class="title display" Text="No sprites yet" TextSize="26" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="560" Slot.HAlign="Center"/>
-                                        <Label Name="sprites.empty.words" Class="muted" Text="Describe one below and the asset smith draws four to pick from, or start an empty one and draw it yourself. A sprite is a text file under assets/sprites/: Stellar checks it against the style lock and packs the sheet the game loads." TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="520" Slot.HAlign="Center"/>
+                                        <Label Name="sprites.empty.words" Class="muted" Text="Describe one below and the asset smith draws four to pick from, or start an empty one and draw it yourself. Stellar checks each against the style lock and packs the sheet the game loads." TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="520" Slot.HAlign="Center"/>
+                                        <!-- Where they live, on a line of its own so the path keeps the code face and stays centred. -->
+                                        <Label Markdown="true" Class="muted" Text="Each sprite is a text file under `assets/sprites/`" TextSize="13" Hug="true" Slot.HAlign="Center"/>
                                         <HBox Spacing="8" Slot.HAlign="Center" Slot.Padding="0,6,0,0">
                                             <Button Icon="icons/plus.png" Text="New sprite" Style="Primary" OnClicked="sprites.new" Tooltip="An empty sprite in the lock's colours, to draw yourself"/>
                                             <Button Icon="icons/import.png" Text="Import a PNG" OnClicked="sprites.import" Tooltip="Bring a PNG in: its colours moved to the lock's"/>

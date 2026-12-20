@@ -515,7 +515,7 @@ bool App::create() {
         "files.column.toggle", "agents.column.toggle", "tesseract.prompt.hide", "tesseract.prompt.show", "nav.chat", "nav.canvas", "nav.workflows", "nav.compare", "nav.files", "nav.agents", "nav.review", "review.start_build", "nav.knowledge", "nav.worktrees", "nav.settings", "activity.open", "alerts.view", "context.close",
         "compare.start", "compare.stop", "compare.discard", "compare.history", "compare.a.keep", "compare.b.keep", "compare.a.review", "compare.b.review", "compare.git.init",
         "mission.create", "mission.review", "mission.apply", "mission.apply_hunk", "mission.discard", "mission.return", "mission.enter", "mission.land", "mission.sync", "mission.review.active", "mission.open", "mission.git.init",
-        "settings.toggle", "settings.close", "settings.harness.changed", "settings.vector", "settings.chatter", "settings.motion", "settings.cues", "settings.font", "activity.live", "compare.new", "compare.a.show.answer", "compare.a.show.diff", "compare.b.show.answer", "compare.b.show.diff", "status.go", "appearance.flip", "appearance.toggle",
+        "settings.toggle", "settings.close", "settings.harness.changed", "settings.vector", "settings.chatter", "settings.motion", "settings.cues", "settings.font", "activity.live", "compare.new", "compare.a.show.answer", "compare.a.show.diff", "compare.b.show.answer", "compare.b.show.diff", "status.go", "knowledge.how", "appearance.flip", "appearance.toggle",
         "settings.interface.decrease", "settings.interface.reset", "settings.interface.increase",
         "settings.editor.decrease", "settings.editor.reset", "settings.editor.increase",
         "alerts.open", "alerts.clear", "status.undo",
@@ -10879,6 +10879,8 @@ void App::refresh_knowledge_empty() {
     }
     Rwidget_set_visibility(id("knowledge.empty.review"), waiting ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("knowledge.empty.clear"), filtered ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("knowledge.empty.how"), !filtered ? R_VISIBLE : R_COLLAPSED);
+    if (filtered) Rwidget_set_visibility(id("knowledge.empty.steps"), R_COLLAPSED);
 }
 
 // Knowledge is a centre destination like Agents: it takes the inspector's room for the list and
@@ -11957,6 +11959,11 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "theme.gargantua.glass") app.select_theme(18);
     else if (name == "appearance.toggle") app.toggle_appearance();
     else if (name == "appearance.flip") app.flip_appearance();
+    else if (name == "knowledge.how") {
+        const bool open = Rwidget_get_visibility(app.id("knowledge.empty.steps")) != R_VISIBLE;
+        Rwidget_set_visibility(app.id("knowledge.empty.steps"), open ? R_VISIBLE : R_COLLAPSED);
+        Rbutton_set_text(app.id("knowledge.empty.how"), open ? "Hide how it works" : "How knowledge works");
+    }
     else if (name == "status.go" && !app.status_action_.empty()) {
         const auto action_name = app.status_action_;
         app.set_status("");
