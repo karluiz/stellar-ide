@@ -2297,6 +2297,7 @@
                                                     <Label Name="stage.builds.line" Class="muted" TextSize="12" Ellipsis="true"/>
                                                 </VBox>
                                                 <TextInput Name="stage.builds.note" Width="260" Placeholder="What was this build like?" AccessibleName="A note on this build" Slot.VAlign="Center"/>
+                                                <Button Name="stage.builds.play" Text="Play this build" Height="32" Style="Primary" OnClicked="stage.builds.play" Tooltip="The game as it was at this build, laid out beside your game and played here. Your game is not changed" Slot.VAlign="Center"/>
                                                 <Button Name="stage.builds.beside" Text="Beside the latest" Height="32" OnClicked="stage.builds.beside" Tooltip="This build and the latest, side by side" Slot.VAlign="Center"/>
                                                 <Button Name="stage.builds.review" Text="Go back to it" Height="32" OnClicked="stage.builds.review" Tooltip="Open this build in Review, where the game can be put back as it was" Slot.VAlign="Center"/>
                                                 <Button Name="stage.builds.close" Text="Close" Height="32" Style="Flat" OnClicked="stage.builds.close" Slot.VAlign="Center"/>
@@ -2309,6 +2310,11 @@
                                 <!-- The day's work under the game: how to play it, what it said while it ran, and every build
                                      with its photograph (App::fill_builds, src/ui/app_builds.cpp). -->
                                 <VBox Name="stage.day" Spacing="8" Slot.Padding="22,0,22,2" Visibility="Collapsed">
+                                    <!-- An earlier build is the one playing: said, with the way back (App::play_build). -->
+                                    <HBox Name="stage.old" Spacing="10" Visibility="Collapsed">
+                                        <Label Name="stage.old.words" TextSize="13" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                                        <Button Name="stage.builds.latest" Text="Back to the latest" Height="28" Style="Primary" OnClicked="stage.builds.latest" Tooltip="Stop this build and play the game as it is now" Slot.VAlign="Center"/>
+                                    </HBox>
                                     <HBox Spacing="10">
                                         <Label Name="stage.controls" Class="muted" TextSize="12" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
                                         <Label Name="stage.runtime" Class="data" Font="monospace" TextSize="12" Slot.VAlign="Center"/>
@@ -2418,6 +2424,7 @@
                                     <Custom Name="sprites.canvas" AccessibleName="The sprite's pixels" AccessibleDescription="Drag to draw with the chosen colour. B draws, E erases, I picks a colour, G fills, L draws a line, R a rectangle, M moves the frame, X mirrors, H flips, O shows the frames before and after, Space plays, Left and Right change the frame, Shift and an arrow moves the frame a pixel, Control-Z undoes."/>
                                     <!-- The tools, a floating palette at the canvas's left (B, E, I; Ctrl+Z): the bar above keeps the sprite's actions. -->
                                     <Border Name="sprites.tools" Padding="4" BorderWidth="1" CornerRadius="12" Slot.HAlign="Left" Slot.VAlign="Top" Slot.Padding="16,16,0,0">
+                                        <VBox Spacing="2">
                                         <HBox Spacing="2">
                                         <VBox Spacing="2">
                                             <Overlay Width="34" Height="34">
@@ -2437,11 +2444,8 @@
                                         <VBox Spacing="2">
                                             <Button Name="sprites.tool.line" Text="L" Width="34" Height="34" Style="Flat" OnClicked="sprites.tool.line" Tooltip="Draw a straight line: press, drag, let go (L)" AccessibleName="Line"/>
                                             <Button Name="sprites.tool.rect" Text="R" Width="34" Height="34" Style="Flat" OnClicked="sprites.tool.rect" Tooltip="Draw a rectangle's outline: press, drag, let go (R)" AccessibleName="Rectangle"/>
+                                            <Button Name="sprites.tool.select" Text="S" Width="34" Height="34" Style="Flat" OnClicked="sprites.tool.select" Tooltip="Select a part: drag a rectangle, then drag inside it to move those pixels; Delete empties it, Escape lets it go (S)" AccessibleName="Select and move"/>
                                             <Button Name="sprites.tool.move" Text="M" Width="34" Height="34" Style="Flat" OnClicked="sprites.tool.move" Tooltip="Move the whole frame: drag it; what leaves one side comes back on the other (M, or Shift and an arrow for one pixel)" AccessibleName="Move"/>
-                                            <Overlay Width="34" Height="34">
-                                                <Button Name="sprites.undo" Text="" Width="34" Height="34" Style="Flat" OnClicked="sprites.undo" Tooltip="Undo the last stroke (Ctrl+Z)" AccessibleName="Undo"/>
-                                                <Image Source="icons/undo.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
-                                            </Overlay>
                                         </VBox>
                                         <VBox Spacing="2">
                                             <Button Name="sprites.mirror" Text="X" Width="34" Height="34" Style="Flat" OnClicked="sprites.mirror" Tooltip="Mirror: draw both halves at once (X)" AccessibleName="Mirror"/>
@@ -2450,6 +2454,14 @@
                                             <Button Name="sprites.beside" Text="2" Width="34" Height="34" Style="Flat" OnClicked="sprites.beside" Tooltip="Stand another sprite beside this one in the life-size view, to judge size and weight" AccessibleName="Beside another sprite"/>
                                         </VBox>
                                         </HBox>
+                                        <HBox Spacing="2">
+                                            <Overlay Width="34" Height="34">
+                                                <Button Name="sprites.undo" Text="" Width="34" Height="34" Style="Flat" OnClicked="sprites.undo" Tooltip="Undo the last stroke (Ctrl+Z)" AccessibleName="Undo"/>
+                                                <Image Source="icons/undo.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                            </Overlay>
+                                            <Label Text="Undo" Class="muted" TextSize="11" HitTestable="false" Slot.VAlign="Center"/>
+                                        </HBox>
+                                        </VBox>
                                     </Border>
                                     <!-- The keys, in one line under the canvas, as Review's diff has its own (shown with the tools). -->
                                     <Label Name="sprites.keys" Text="Each tool by its letter · Ctrl+Z undo · Space play · ← → frames · Shift and an arrow moves the frame" Class="muted" TextSize="12" HitTestable="false" Visibility="Collapsed" Slot.HAlign="Left" Slot.VAlign="Bottom" Slot.Padding="18,0,0,10"/>

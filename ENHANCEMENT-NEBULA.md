@@ -40,12 +40,16 @@ container has no speakers), and the Stage with a real game running in it (the fi
 
 What is built smaller than the plan says:
 
-- An earlier build is seen, not played: its photograph alone or beside the latest, and a way back through Review.
-- The HUD safe area check of N11 is not built. The font, the text size and the colour-blind palette are.
-- Your own plays are kept only when the game prints `stellar:run {json}`. The crew is asked for it together with
-  `controls.json` (the Stage's "how to play" move); a game made before this has neither until that move is made.
-- Stellar plays WAV cues. Other formats still open in the person's own player.
-- Sprites has Move for the whole frame, not a selection of part of it.
+- Two builds stand side by side as photographs. One earlier build at a time is played (Play this build lays the game
+  out as it was, in a folder of its own, and starts it with the game's command; the game as it is now stops meanwhile,
+  since both would ask for the same address).
+- The HUD safe area is judged from the code: words drawn at a place said in numbers, against the size the game says.
+  A place the code works out (a variable, a sum) is not read.
+- Your own plays are always kept (from the first key to fifteen seconds without one), with the hero's path when the
+  game keeps its hero where games usually do. How a play ended (won, fell) is known only when the game says it
+  (`stellar:run {json}`, asked of the crew together with `controls.json`); otherwise the play is kept as left.
+- A cue that is not a WAV (OGG, MP3, FLAC) plays when this computer has ffmpeg; without it, it opens in the person's
+  own player as before.
 - Playtest, Look, Balance and Content stay tabs docked on the Stage; Levels, Story and Ship are places in the sidebar.
 
 ---
@@ -111,7 +115,7 @@ command the centre is a drawing and a button. Nothing says the game's name (the 
 
 ### Phase N4: Sprites, past three tools
 
-**As built:** Fill (G), Line (L), Rectangle (R), Move (M), Mirror (X), Flip (H), Shift and an arrow, Onion skin (O); the life-size view over the lock's grounds with another sprite beside it; `kind tile` with the three by three view and the Joins itself check. Move takes the whole frame, not a selection.
+**As built:** Fill (G), Line (L), Rectangle (R), Select and move (S), Move the whole frame (M), Mirror (X), Flip (H), Shift and an arrow, Onion skin (O); the life-size view over the lock's grounds with another sprite beside it; `kind tile` with the three by three view and the Joins itself check. Select (S) marks a rectangle; dragged from inside it carries those pixels, Delete empties it, Escape lets it go.
 
 Draw, Erase and Pick are enough to fix a pixel, not to make a sprite.
 
@@ -125,7 +129,7 @@ Draw, Erase and Pick are enough to fix a pixel, not to make a sprite.
 
 ### Phase N5: Sound you can hear
 
-**As built:** Space or Play plays the cue in place (a loop twice, a stinger over the first loop), a playhead on the wave; the sound map with its silent moments and the mix heard together. The place is called Sound. WAV only.
+**As built:** Space or Play plays the cue in place (a loop twice, a stinger over the first loop), a playhead on the wave; the sound map with its silent moments and the mix heard together. The place is called Sound. WAV directly; OGG, MP3 and FLAC through ffmpeg.
 
 The place is called Music and holds every sound. Stellar "makes no audio and plays none": a cue is judged from its
 waveform and its checks, and Open hands it to another program. A studio where sound cannot be heard is not one yet.
@@ -165,7 +169,7 @@ level, and there is nowhere to open that level.
 
 ### Phase N7: Builds, and the day's work
 
-**As built:** Numbered, photographed builds in a strip under the game; a build alone or beside the latest; controls and what the game said while it ran; F8 notes; your own plays when the game reports them. An earlier build is not played.
+**As built:** Numbered, photographed builds in a strip under the game; a build alone or beside the latest; controls and what the game said while it ran; F8 notes; your own plays when the game reports them. Play this build plays an earlier build as it was, without changing the game; Back to the latest returns.
 
 The Stage shows the latest build. A studio looks at the day's work together and remembers what the game was.
 
@@ -226,7 +230,7 @@ files nobody is shown.
 
 ### Phase N11: The game's own interface, and who can play it
 
-**As built:** In Ship: one font, text large enough, the palette as a colour-blind player sees it, and three ways to play as Your calls. The HUD safe area is not checked.
+**As built:** In Ship: one font, text large enough, the palette as a colour-blind player sees it, the HUD inside the safe area (3.5% of the shorter side in from every edge), and three ways to play as Your calls.
 
 - Menus, the HUD and the font are pictures and words no check reads. Look gains them: text large enough at the size the
   game is shown, the HUD inside the safe area, one font family.

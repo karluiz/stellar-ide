@@ -31,7 +31,33 @@ constexpr const char* kHears = R"js((function () {
   addEventListener('unhandledrejection', function (event) { tell('error', (event.reason && event.reason.message) || event.reason, '', 0); });
   var error = console.error, log = console.log;
   console.error = function () { try { tell('error', Array.prototype.map.call(arguments, function (one) { return one instanceof Error ? one.message : typeof one === 'string' ? one : JSON.stringify(one); }).join(' '), '', 0); } catch (e) {} return error.apply(this, arguments); };
-  console.log = function () { try { if (typeof arguments[0] === 'string' && arguments[0].indexOf('stellar:') === 0) tell('log', Array.prototype.join.call(arguments, ' '), '', 0); } catch (e) {} return log.apply(this, arguments); };
+  console.log = function () { try { if (typeof arguments[0] === 'string' && arguments[0].indexOf('stellar:') === 0) { if (arguments[0].indexOf('stellar:run') === 0) own = true, began = 0; tell('log', Array.prototype.join.call(arguments, ' '), '', 0); } } catch (e) {} return log.apply(this, arguments); };
+  // A play the game does not report itself is still kept: from the first key to fifteen seconds without
+  // one (or the page's end), with the hero's path when the game keeps it where games usually do
+  // (window.player, game.player, state.hero…). How it ended is not known, so it is kept as left.
+  var own = false, began = 0, last = 0, points = [];
+  function hero() {
+    var homes = [window, window.game, window.state, window.world, window.scene], names = ['player', 'hero', 'ship', 'avatar'];
+    for (var h = 0; h < homes.length; h++) for (var n = 0; n < names.length; n++) {
+      try { var one = homes[h] && homes[h][names[n]]; if (one && typeof one.x === 'number' && typeof one.y === 'number') return one; } catch (e) {}
+    }
+    return null;
+  }
+  function close() {
+    if (!began || own) { began = 0; return; }
+    var seconds = (last - began) / 1000;
+    began = 0;
+    if (seconds >= 3) tell('log', 'stellar:run ' + JSON.stringify({ seconds: Math.round(seconds * 100) / 100, end: 'quit', points: points }), '', 0);
+    points = [];
+  }
+  addEventListener('keydown', function (event) { if (own || event.key === 'F8') return; var now = performance.now(); if (!began) began = now, points = []; last = now; }, true);
+  setInterval(function () {
+    if (!began) return;
+    var now = performance.now(), one = hero();
+    if (now - last > 15000) return close();
+    if (one && points.length < 4000 && isFinite(one.x) && isFinite(one.y)) points.push([Math.round((now - began) / 10) / 100, Math.round(one.x), Math.round(one.y)]);
+  }, 250);
+  addEventListener('pagehide', close);
 })())js";
 
 std::string ago_words(std::int64_t when) {
@@ -76,7 +102,7 @@ void App::hear_game(const std::string& said) {
                 for (const auto& point : run["points"])
                     if (point.is_array() && point.size() >= 3 && point[0].is_number() && point[1].is_number() && point[2].is_number())
                         own.points.push_back({point[0].get<float>(), point[1].get<float>(), point[2].get<float>()});
-            own.build = builds_.empty() ? 0 : builds_.back().number;
+            own.build = build_played_ ? build_played_ : builds_.empty() ? 0 : builds_.back().number;
             if (append_own_run(workspace_.root(), own).empty()) set_status("Your play is kept among the playtester's, as yours: " + own.end + " after " + std::to_string(static_cast<int>(own.seconds)) + " s");
             return;
         }
@@ -228,6 +254,13 @@ void App::fill_builds() {
         Rlabel_set_ellipsis(under, R_TRUE);
     }
 
+    Rwidget_set_visibility(id("stage.old"), build_played_ ? R_VISIBLE : R_COLLAPSED);
+    if (build_played_) {
+        std::string line;
+        for (const auto& build : builds_) if (build.number == build_played_) line = build.title;
+        Rlabel_set_text(id("stage.old.words"), ("Playing build " + std::to_string(build_played_) + " as it was" + (line.empty() ? "" : " · " + line) + " · your game is not changed").c_str());
+    }
+
     // A build looked at again: its photograph over the game, alone or beside another.
     const BuildEntry* one = nullptr;
     const BuildEntry* other = nullptr;
@@ -238,6 +271,8 @@ void App::fill_builds() {
     Rlabel_set_text(id("stage.builds.title"), (other ? "Build " + std::to_string(one->number) + " beside build " + std::to_string(other->number) : "Build " + std::to_string(one->number) + " · " + ago_words(one->when)).c_str());
     Rlabel_set_text(id("stage.builds.line"), (one->title.empty() ? std::to_string(one->files) + " files changed" : one->title).c_str());
     Rtext_input_set_text(id("stage.builds.note"), one->note.c_str());
+    // (the latest is the game on the Stage already; an earlier one plays only when the game has a command)
+    Rwidget_set_visibility(id("stage.builds.play"), !builds_.empty() && builds_.back().number != one->number && !project_store_.run.empty() && build_played_ != one->number ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("stage.builds.beside"), !builds_.empty() && builds_.back().number != one->number ? R_VISIBLE : R_COLLAPSED);
     Rbutton_set_text(id("stage.builds.beside"), other ? "Alone" : "Beside the latest");
     Rcustom_set_paint_callback(id("stage.builds.picture"), [](Rid widget, RPainter* painter, float width, float height, void* user) {
@@ -291,8 +326,47 @@ void App::paint_builds(Rid widget, RPainter* painter, float width, float height)
     } else draw(build_shown_, 0, width);
 }
 
+// Plays an earlier build (0: back to the latest). The game as it was is laid out in a folder of its own
+// and started there with the game's own command; the game as it is now is stopped meanwhile, since both
+// would ask for the same address.
+void App::play_build(int number) {
+    const auto root = workspace_.root();
+    // Whatever earlier build is up stops first.
+    for (auto it = served_.begin(); it != served_.end();) {
+        if (!(*it)->project && !build_played_folder_.empty() && (*it)->folder == build_played_folder_) (*it)->process.stop(), it = served_.erase(it);
+        else ++it;
+    }
+    if (!build_played_folder_.empty()) { std::error_code error; fs::remove_all(build_played_folder_, error); }
+    build_played_ = 0, build_played_checkpoint_.clear(), build_played_folder_.clear();
+    stage_address_.clear(), stage_checked_ = {};
+    const BuildEntry* build = nullptr;
+    for (const auto& entry : builds_) if (entry.number == number) build = &entry;
+    if (!build || (!builds_.empty() && builds_.back().number == number)) return start_game();
+    if (project_store_.run.empty()) return set_status("This game says no command that starts it, so no build of it can be played here");
+    const auto folder = fs::temp_directory_path() / "stellar-builds" / (std::to_string(std::hash<std::string>{}(root.string())) + "-" + std::to_string(number));
+    if (const auto problem = lay_out_build(root, checkpoint_store_, build->checkpoint, folder); !problem.empty()) return set_status(problem);
+    for (const auto& one : served_) if (one->project && one->root == root && one->process.running()) one->process.stop();
+    served_.push_back(std::make_unique<Served>());
+    auto* served = served_.back().get();
+    served->root = root, served->folder = folder;
+    served->command = project_store_.run;
+    served->since = std::chrono::steady_clock::now();
+    if (!served->process.start(folder, served->command, served->error)) {
+        const auto error = served->error;
+        served_.pop_back();
+        return set_status("Build " + std::to_string(number) + " could not be started · " + error);
+    }
+    build_played_ = number, build_played_checkpoint_ = build->checkpoint, build_played_folder_ = folder;
+    set_status("Playing build " + std::to_string(number) + " as it was · " + project_store_.run);
+}
+
 bool App::builds_action(const std::string& name) {
     if (name == "stage.builds.close") build_shown_ = build_beside_ = 0;
+    else if (name == "stage.builds.play") {
+        const int number = build_shown_;
+        build_shown_ = build_beside_ = 0;
+        encore_pending_.push_back([this, number] { play_build(number); builds_painted_.clear(); });
+    } else if (name == "stage.builds.latest") encore_pending_.push_back([this] { play_build(0); builds_painted_.clear(); });
     else if (name == "stage.builds.beside") build_beside_ = build_beside_ || builds_.empty() ? 0 : builds_.back().number;
     else if (name == "stage.builds.review") {
         for (const auto& build : builds_) if (build.number == build_shown_) {

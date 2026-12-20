@@ -141,6 +141,8 @@ void App::show_stage() {
 
 // The game's own server, started as the project's page is, without opening the browser beside the chat.
 void App::start_game() {
+    // (while an earlier build plays, starting again starts that build)
+    if (build_played_) return play_build(build_played_);
     if (project_store_.run.empty()) return set_status("This game says no command that starts it: ask the engine engineer for one");
     Served* served = nullptr;
     for (const auto& one : served_) if (one->project && one->root == workspace_.root()) served = one.get();
@@ -214,8 +216,22 @@ void App::refresh_stage() {
         running = true;
         address = one->port ? "http://localhost:" + std::to_string(one->port) + "/" : local_address(one->process.output());
     }
+    // An earlier build played again: its own server, in its own folder, in place of the game's.
+    if (build_played_) {
+        running = false, address.clear();
+        Served* old = nullptr;
+        for (const auto& one : served_) if (!one->project && one->folder == build_played_folder_) old = one.get();
+        if (old && old->process.running()) running = true, address = old->port ? "http://localhost:" + std::to_string(old->port) + "/" : local_address(old->process.output());
+        else {
+            auto said = old ? old->process.output() : std::string();
+            if (said.size() > 160) said = said.substr(said.size() - 160);
+            set_status("Build " + std::to_string(build_played_) + " did not stay up" + (said.empty() ? "" : ": " + said));
+            build_played_ = 0, build_played_checkpoint_.clear();
+            builds_painted_.clear();
+        }
+    }
     find_stage_game(running);
-    if (!running && stage_found_) address = "http://localhost:" + std::to_string(stage_found_) + "/";
+    if (!running && !build_played_ && stage_found_) address = "http://localhost:" + std::to_string(stage_found_) + "/";
     const bool web = Rweb_is_available();
     const bool playing = !address.empty() && web;
     show(id("stage.empty"), !playing);
@@ -247,8 +263,8 @@ void App::refresh_stage() {
         Rweb_view_load_url(stage_web_, address.c_str());
         scene_at_ = {};
         scene_taken_ = false;
-        stage_played_ = latest ? latest->id : std::string();
-    } else if (latest && latest->id != stage_played_ && !run_working()) {
+        stage_played_ = build_played_ ? build_played_checkpoint_ : latest ? latest->id : std::string();
+    } else if (!build_played_ && latest && latest->id != stage_played_ && !run_working()) {
         // A newer build: the page on screen is the one before it.
         stage_played_ = latest->id;
         game_runtime_ = {}, game_runtime_known_ = false, stage_loaded_ = std::chrono::steady_clock::now();

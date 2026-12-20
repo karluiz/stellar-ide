@@ -1862,6 +1862,10 @@ private:
     bool sprites_mirror_ = false, sprites_onion_ = false;
     int sprites_from_x_ = -1, sprites_from_y_ = -1;
     std::vector<std::string> sprites_before_;
+    // Select (tool 7): a rectangle of the frame, x0 y0 x1 y1, -1 when none; dragged from inside it moves
+    // its pixels, Delete empties it, Escape lets it go.
+    int sprites_sel_[4] = {-1, -1, -1, -1}, sprites_sel_from_[4] = {-1, -1, -1, -1};
+    bool sprites_sel_moving_ = false;
     std::string sprites_beside_;
     std::chrono::steady_clock::time_point sprites_checked_{}, sprites_played_{};
     std::vector<std::string> sprites_undo_;
@@ -1942,6 +1946,12 @@ private:
     // play it, what it said while it ran, the person's own plays and the notes they drop while playing.
     std::vector<BuildEntry> builds_;
     std::string builds_recorded_, builds_painted_;
+    // An earlier build played again: laid out in a folder of its own (lay_out_build) and started there with
+    // the game's own command, the game as it is now stopped meanwhile. 0: the latest plays.
+    int build_played_ = 0;
+    std::string build_played_checkpoint_;
+    std::filesystem::path build_played_folder_;
+    void play_build(int number);
     int build_shown_ = 0, build_beside_ = 0;      // the builds looked at again; 0 when none
     std::map<std::string, Rid> build_textures_;
     std::string controls_line_;

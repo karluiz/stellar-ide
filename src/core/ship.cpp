@@ -613,13 +613,95 @@ CreditScan asset_credits(const fs::path& root) {
     return out;
 }
 
+// The game's own size: the first place its code says a width and a height together.
+void read_view(const TextFile& file, InterfaceScan& out) {
+    if (out.view_w > 0) return;
+    const auto& t = file.low;
+    const auto number_after = [&](size_t at, int& value) {
+        while (at < t.size() && (t[at] == ' ' || t[at] == '"' || t[at] == '\'' || t[at] == ':' || t[at] == '=')) ++at;
+        if (at >= t.size() || !std::isdigit(static_cast<unsigned char>(t[at]))) return false;
+        value = std::atoi(t.c_str() + at);
+        return value >= 64 && value <= 8192;
+    };
+    for (auto p = t.find("width"); p != std::string::npos; p = t.find("width", p + 5)) {
+        if (p > 0 && (std::isalnum(static_cast<unsigned char>(t[p - 1])) && t.compare(p > 5 ? p - 5 : 0, 5, "game_") != 0 && t.compare(p > 5 ? p - 5 : 0, 5, "view_") != 0)) continue;
+        int w = 0, h = 0;
+        if (!number_after(p + 5, w)) continue;
+        // (its height is said within the next few words)
+        const auto q = t.find("height", p);
+        if (q == std::string::npos || q - p > 60 || !number_after(q + 6, h)) continue;
+        out.view_w = w, out.view_h = h;
+        out.view_place = file.place + ":" + std::to_string(line_of(t, p));
+        return;
+    }
+    // createCanvas(320, 180), as p5 says it.
+    if (const auto p = t.find("createcanvas("); p != std::string::npos) {
+        int w = 0, h = 0;
+        const auto comma = t.find(',', p);
+        if (number_after(p + 13, w) && comma != std::string::npos && comma - p < 24 && number_after(comma + 1, h))
+            out.view_w = w, out.view_h = h, out.view_place = file.place + ":" + std::to_string(line_of(t, p));
+    }
+}
+
+// Words drawn at a place said in numbers: fillText(words, x, y) of a canvas, add.text(x, y, words) of
+// Phaser, print(words, x, y) of LÖVE and PICO-8. A place worked out (a variable, a sum) is not read.
+void read_hud(const TextFile& file, std::vector<HudText>& found) {
+    struct Call { const char* name; int x; };   // which argument is x; y follows it
+    static const Call calls[] = {{"filltext(", 1}, {"stroketext(", 1}, {".add.text(", 0}, {".add.bitmaptext(", 0}, {"drawtext(", 1}, {"graphics.print(", 1}};
+    const auto& t = file.low;
+    for (const auto& call : calls) {
+        const auto length = std::char_traits<char>::length(call.name);
+        for (auto p = t.find(call.name); p != std::string::npos && found.size() < 400; p = t.find(call.name, p + length)) {
+            // The arguments, split at the commas that are theirs.
+            std::vector<std::string> args(1);
+            int depth = 0;
+            char quote = 0;
+            for (size_t i = p + length; i < t.size() && i < p + length + 400; ++i) {
+                const char c = t[i];
+                if (quote) { if (c == quote && t[i - 1] != '\\') quote = 0; args.back() += c; continue; }
+                if (c == '"' || c == '\'' || c == '`') { quote = c; args.back() += c; continue; }
+                if (c == '(' || c == '[' || c == '{') ++depth;
+                if (c == ')' || c == ']' || c == '}') { if (depth-- == 0) break; }
+                if (c == ',' && depth == 0) { args.emplace_back(); continue; }
+                args.back() += c;
+            }
+            if (static_cast<int>(args.size()) < call.x + 2) continue;
+            const auto number = [](std::string text, double& value) {
+                text = trim(text);
+                if (text.empty()) return false;
+                char* end = nullptr;
+                value = std::strtod(text.c_str(), &end);
+                return end != text.c_str() && *end == 0;
+            };
+            HudText one;
+            if (!number(args[static_cast<size_t>(call.x)], one.x) || !number(args[static_cast<size_t>(call.x) + 1], one.y)) continue;
+            one.place = file.place + ":" + std::to_string(line_of(t, p));
+            found.push_back(std::move(one));
+        }
+    }
+}
+
 InterfaceScan scan_interface(const fs::path& root) {
     InterfaceScan out;
+    std::vector<HudText> hud;
     const std::vector<Wanted> wanted = {{"keys", &out.keys}, {"textsize", &out.text_size}, {"nopressure", &out.no_pressure}};
     for (const auto& file : game_text(root, true)) {
         ++out.files;
         find_words(file, wanted);
         read_fonts(file, out);
+        read_view(file, out);
+        if (file.place.size() < 4 || file.place.compare(file.place.size() - 4, 4, ".css") != 0) read_hud(file, hud);
+    }
+    // The safe area: 3.5% of the shorter side in from every edge. With no size said, only the near edges can be judged.
+    out.hud_texts = static_cast<int>(hud.size());
+    out.safe_px = out.view_w > 0 ? std::max(4.0, std::round(0.035 * std::min(out.view_w, out.view_h))) : 4.0;
+    for (auto& one : hud) {
+        if (one.x < 0 || one.y < 0 || (out.view_w > 0 && (one.x > out.view_w || one.y > out.view_h))) one.edge = "outside the picture";
+        else if (one.x < out.safe_px) one.edge = "the left edge";
+        else if (one.y < out.safe_px) one.edge = "the top edge";
+        else if (out.view_w > 0 && one.x > out.view_w - out.safe_px) one.edge = "the right edge";
+        else if (out.view_h > 0 && one.y > out.view_h - out.safe_px) one.edge = "the bottom edge";
+        if (!one.edge.empty() && out.hud_close.size() < 12) out.hud_close.push_back(one);
     }
     out.many_families = out.families.size() > 1;
     out.small_text = out.smallest_px > 0 && out.smallest_px < 12.0;

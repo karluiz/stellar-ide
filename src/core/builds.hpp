@@ -42,6 +42,12 @@ std::filesystem::path build_photo_path(const std::filesystem::path& root, const 
 // The share of a picture that is its most common colour, 0..1 (colours within a few shades count as one).
 double flat_share(const std::uint8_t* rgba, int width, int height);
 
+// The game as it was at a build, laid out in `into` (emptied first) so it can be played again: a copy of the
+// workspace (its notes of builds, its checkpoints and its git folder left out; node_modules joined by a
+// link, not copied) with every task after that build undone, newest first. "" on success, else why not.
+class CheckpointStore;
+std::string lay_out_build(const std::filesystem::path& root, const CheckpointStore& store, const std::string& checkpoint, const std::filesystem::path& into);
+
 // ---- The controls --------------------------------------------------------------------------------------
 // controls.json at the game's root (or data/controls.json), kept by the engine engineer:
 // {"controls": [{"action": "Jump", "keys": ["Space", "W"], "pad": ["A"]}]}

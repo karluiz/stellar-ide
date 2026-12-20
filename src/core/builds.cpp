@@ -1,5 +1,6 @@
 #include "builds.hpp"
 
+#include "checkpoints.hpp"
 #include "soundmap.hpp"
 #include "sprite.hpp"
 #include "workspace.hpp"
@@ -488,6 +489,62 @@ std::string controls_line(const std::vector<GameControl>& controls) {
         out += (count++ ? " \xC2\xB7 " : "") + keys + (action.empty() ? "" : " " + action);
     }
     return out;
+}
+
+std::string lay_out_build(const fs::path& root, const CheckpointStore& store, const std::string& checkpoint, const fs::path& into) {
+    const auto& all = store.checkpoints();   // newest first
+    size_t at = all.size();
+    for (size_t i = 0; i < all.size(); ++i) if (all[i].id == checkpoint) at = i;
+    if (at == all.size()) return "Stellar no longer keeps what that build changed, so it cannot be laid out again";
+    std::error_code error;
+    if (into.empty() || fs::equivalent(into, root, error)) return "A build is laid out beside the game, never over it";
+    fs::remove_all(into, error);
+    fs::create_directories(into, error);
+    if (error) return "The folder for the build could not be made: " + error.message();
+    // The game as it is now.
+    size_t files = 0;
+    std::uintmax_t bytes = 0;
+    const auto copy = [&](const auto& self, const fs::path& from, const fs::path& to, int depth) -> std::string {
+        std::error_code ec;
+        for (fs::directory_iterator it(from, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec)) {
+            const auto name = it->path().filename().string();
+            if (depth == 0 && (name == ".git" || name == ".stellar")) continue;
+            if (depth == 1 && name == "builds" && from.filename() == "notes") continue;
+            std::error_code one;
+            if (name == "node_modules" || name == ".venv" || name == "venv") {
+                // (what the game was installed with is heavy and is not the game: the build borrows it)
+                fs::create_directory_symlink(it->path(), to / name, one);
+                continue;
+            }
+            if (it->is_symlink(one)) { fs::copy_symlink(it->path(), to / name, one); continue; }
+            if (it->is_directory(one)) {
+                if (depth > 24) continue;
+                fs::create_directory(to / name, one);
+                if (const auto problem = self(self, it->path(), to / name, depth + 1); !problem.empty()) return problem;
+            } else if (it->is_regular_file(one)) {
+                bytes += it->file_size(one);
+                if (++files > 40000 || bytes > (std::uintmax_t{2} << 30)) return "The game is too large to lay out twice (more than 40,000 files or 2 GB)";
+                fs::copy_file(it->path(), to / name, fs::copy_options::overwrite_existing, one);
+                if (one) return name + " could not be copied: " + one.message();
+            }
+        }
+        return {};
+    };
+    if (const auto problem = copy(copy, root, into, 0); !problem.empty()) { fs::remove_all(into, error); return problem; }
+    // Then every later task undone, the newest first: what it added goes, what it changed or removed is as it was.
+    for (size_t i = 0; i < at; ++i) for (const auto& change : all[i].changes) {
+        const auto relative = fs::path(change.path).lexically_normal();
+        if (relative.empty() || relative.is_absolute() || *relative.begin() == "..") continue;
+        const auto file = into / relative;
+        try {
+            if (change.kind == CheckpointChangeKind::Added) fs::remove(file, error);
+            else write_file(file, store.texts(all[i].id, change.path).before);
+        } catch (const std::exception& problem) {
+            fs::remove_all(into, error);
+            return change.path + " could not be put back as it was: " + problem.what();
+        }
+    }
+    return {};
 }
 
 std::string controls_prompt() {

@@ -77,6 +77,9 @@ CreditScan asset_credits(const std::filesystem::path& root);
 
 // ---- The game's interface, and who can play it ----------------------------------------------------
 struct FontFamily { std::string name; std::string place; };   // lowered; where it was first named
+// Words the game draws at a place its code names in numbers (a score, a life count): where, and which
+// edge of the picture they come too near to.
+struct HudText { std::string place; double x = 0, y = 0; std::string edge; };
 struct InterfaceScan {
     std::vector<FontFamily> families;
     bool many_families = false;     // more than one
@@ -86,6 +89,12 @@ struct InterfaceScan {
     ShipFound keys;                 // keys can be changed
     ShipFound text_size;            // text can be made larger
     ShipFound no_pressure;          // a mode without time pressure
+    // The HUD and the safe area: a screen can cut the rim of the picture, so words stay a little inside it.
+    int view_w = 0, view_h = 0;     // the game's own size in px, when its code says it (0: not said)
+    std::string view_place;
+    double safe_px = 0;             // how far inside words stay: 3.5% of the shorter side, 4 px at least
+    int hud_texts = 0;              // words drawn at a place said in numbers
+    std::vector<HudText> hud_close; // those nearer an edge than that, or past it (at most 12)
     int files = 0;
 };
 // The same files as scan_game, and its .css.

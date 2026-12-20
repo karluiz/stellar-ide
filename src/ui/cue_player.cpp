@@ -1,3 +1,12 @@
+#ifndef _WIN32
+#include <spawn.h>
+#include <sys/wait.h>
+#include <unistd.h>
+extern char** environ;
+#endif
+#include <cctype>
+#include <functional>
+#include <string>
 #include "cue_player.hpp"
 
 #include <algorithm>
@@ -33,12 +42,46 @@ bool CuePlayer::open() {
     return true;
 }
 
-bool CuePlayer::read(const std::filesystem::path& file, Voice& voice) {
+// A cue that is not a WAV (an OGG, an MP3, a FLAC) is first read by a decoder this computer has, ffmpeg,
+// into a WAV of Stellar's own in the temporary folder, kept until the cue changes. Empty when there is none.
+static std::filesystem::path decoded(const std::filesystem::path& file) {
+#ifdef _WIN32
+    (void)file;
+    return {};
+#else
+    namespace fs = std::filesystem;
+    std::error_code error;
+    const auto size = fs::file_size(file, error);
+    const auto time = fs::last_write_time(file, error);
+    if (error) return {};
+    const auto name = std::to_string(std::hash<std::string>{}(file.string() + "|" + std::to_string(size) + "|" + std::to_string(time.time_since_epoch().count())));
+    const auto out = fs::temp_directory_path(error) / "stellar-cues" / (name + ".wav");
+    if (fs::is_regular_file(out, error) && fs::file_size(out, error) > 44) return out;
+    fs::create_directories(out.parent_path(), error);
+    const auto from = file.string(), to = out.string();
+    // (ten minutes at most: a cue, not an album)
+    const char* const arguments[] = {"ffmpeg", "-v", "error", "-nostdin", "-y", "-i", from.c_str(), "-t", "600", "-vn", "-ac", "2", "-ar", "48000", "-c:a", "pcm_s16le", to.c_str(), nullptr};
+    pid_t child = 0;
+    if (posix_spawnp(&child, "ffmpeg", nullptr, nullptr, const_cast<char* const*>(arguments), environ) != 0) return {};
+    int status = 0;
+    if (waitpid(child, &status, 0) < 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0 || !fs::is_regular_file(out, error)) { fs::remove(out, error); return {}; }
+    return out;
+#endif
+}
+
+bool CuePlayer::read(const std::filesystem::path& asked, Voice& voice) {
     SDL_AudioSpec spec{};
     Uint8* data = nullptr;
     Uint32 length = 0;
+    auto file = asked;
+    std::string kind = asked.extension().string();
+    for (auto& c : kind) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    if (kind != ".wav") {
+        file = decoded(asked);
+        if (file.empty()) { problem_ = "This is not a WAV, and no ffmpeg was found to read it with: Open hands it to your own player"; return false; }
+    }
     if (!SDL_LoadWAV(file.string().c_str(), &spec, &data, &length)) {
-        problem_ = file.extension() == ".wav" ? "This WAV could not be read" : "Stellar plays WAV files here: Open hands this one to your own player";
+        problem_ = kind == ".wav" ? "This WAV could not be read" : "This file could not be read as sound";
         return false;
     }
     SDL_AudioCVT convert;

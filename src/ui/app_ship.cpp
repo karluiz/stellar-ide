@@ -21,7 +21,7 @@ void App::fill_ship() {
     const auto confusions = palette_confusions(lock.palette);
     const int failing = ship_checks_failing(ship_checks_), unknown = ship_checks_unknown(ship_checks_);
     std::string key = "P|" + ship_open_ + "|" + std::to_string(theme_index_) + "|" + ship_package_.zip.string() + ship_package_.error + "|" + ship_page_.name + ship_page_.line + ship_page_.words + ship_page_.trailer
-                      + "|" + std::to_string(ship_notes_.size()) + "|" + std::to_string(interface_scan_.families.size()) + std::to_string(interface_scan_.smallest_px) + "|" + std::to_string(confusions.size());
+                      + "|" + std::to_string(ship_notes_.size()) + "|" + std::to_string(interface_scan_.families.size()) + std::to_string(interface_scan_.smallest_px) + "|" + std::to_string(interface_scan_.hud_texts) + "." + std::to_string(interface_scan_.hud_close.size()) + "|" + std::to_string(confusions.size());
     for (const auto& check : ship_checks_) key += "|" + check.id + (check.passes ? "1" : check.unknown ? "?" : "0") + check.words;
     for (const auto& picture : ship_page_.pictures) key += "|" + picture;
     if (key == room_painted_) return;
@@ -94,6 +94,21 @@ void App::fill_ship() {
         const std::string smallest = interface_scan_.smallest_px > 0 ? std::to_string(static_cast<int>(std::lround(interface_scan_.smallest_px))) + " px in " + interface_scan_.smallest_place : std::string();
         room_check(access, !interface_scan_.small_text, "Text large enough", smallest.empty() ? "The code names no text size yet" : interface_scan_.small_text ? "The smallest text is " + smallest + ": under 12 px it is not read" : "The smallest text is " + smallest
                    + (scale > 1 ? ", shown " + std::to_string(scale) + " times larger" : ""), [ask, smallest] { ask("The game's smallest text is " + smallest + ". Make no text smaller than 12 px at the size the game is shown."); });
+        {
+            const auto& scan = interface_scan_;
+            const std::string view = scan.view_w > 0 ? std::to_string(scan.view_w) + " × " + std::to_string(scan.view_h) : std::string();
+            const int safe = static_cast<int>(std::lround(scan.safe_px));
+            std::string close;
+            for (size_t i = 0; i < scan.hud_close.size() && i < 3; ++i) close += (close.empty() ? "" : "; ") + scan.hud_close[i].place + (scan.hud_close[i].edge == "outside the picture" ? " is " : " is at ") + scan.hud_close[i].edge;
+            if (scan.hud_close.size() > 3) close += "; and " + std::to_string(scan.hud_close.size() - 3) + " more";
+            std::string all;
+            for (const auto& one : scan.hud_close) all += (all.empty() ? "" : "; ") + one.place + " (" + std::to_string(static_cast<int>(one.x)) + ", " + std::to_string(static_cast<int>(one.y)) + ": " + one.edge + ")";
+            room_check(access, scan.hud_close.empty(), "The HUD inside the safe area",
+                       scan.hud_texts == 0 ? "The code draws no words at a place said in numbers, so there is nothing to measure"
+                       : scan.hud_close.empty() ? std::to_string(scan.hud_texts) + (scan.hud_texts == 1 ? " word stands " : " words stand ") + std::to_string(safe) + " px or more inside the picture" + (view.empty() ? " (its size is not said, so only the left and top are judged)" : " of " + view)
+                       : close + ": a screen can cut what is nearer than " + std::to_string(safe) + " px to the rim",
+                       [ask, all, safe, view] { ask("The game's HUD has words too near the rim of the picture" + (view.empty() ? std::string() : " (" + view + ")") + ": " + all + ". Keep every word of the HUD at least " + std::to_string(safe) + " px inside every edge, counting the width of the words themselves, and keep the HUD's places in one spot of the code."); });
+        }
         room_check(access, confusions.empty(), "Colours a colour-blind player can tell apart", !lock.known ? "No palette yet (style-lock.json)" : confusions.empty() ? "No two colours of the palette fall together" :
                    std::to_string(confusions.size()) + (confusions.size() == 1 ? " pair falls" : " pairs fall") + " together: see them beside this list", [ask, confusions] {
                        std::string pairs;

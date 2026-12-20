@@ -1,6 +1,7 @@
 // The sound map and the builds (core/soundmap, core/builds): the moments of a game and the cue each plays,
 // the mix, the build strip, the controls, the person's own plays and notes, and what the game says while it runs.
 #include "builds.hpp"
+#include "checkpoints.hpp"
 #include "music.hpp"
 #include "soundmap.hpp"
 #include "studio.hpp"
@@ -321,9 +322,41 @@ void runtime_tests() {
 
 } // namespace
 
+void lay_out_tests() {
+    const auto root = fs::temp_directory_path() / ("stellar-builds-tests-" + std::to_string(::getpid())) / "layout";
+    fs::remove_all(root);
+    write_file(root / "src" / "game.js", "const JUMP = 300;\n");
+    write_file(root / "index.html", "<script src=src/game.js></script>\n");
+    write_file(root / "node_modules" / "lib" / "index.js", "heavy\n");
+    CheckpointStore store(root);
+    const auto first = store.begin("Build one");
+    write_file(root / "src" / "game.js", "const JUMP = 420;\n");
+    store.finish(first, "complete");
+    ::sleep(1);   // (tasks are told apart by the second they began)
+    const auto second = store.begin("Build two");
+    write_file(root / "src" / "game.js", "const JUMP = 500;\n");
+    write_file(root / "src" / "enemy.js", "enemy\n");
+    fs::remove(root / "index.html");
+    store.finish(second, "complete");
+    expect(store.checkpoints().size() == 2, "two tasks are kept");
+    expect(store.checkpoints().front().id == second, "the newest first");
+
+    const auto into = root.parent_path() / "layout-old";
+    expect(lay_out_build(root, store, first, into).empty(), "the first build is laid out");
+    expect(read_file(into / "src" / "game.js") == "const JUMP = 420;\n", "a file is as the build left it");
+    expect(!fs::exists(into / "src" / "enemy.js"), "what a later task added is not there");
+    expect(fs::exists(into / "index.html"), "what a later task removed is back");
+    expect(fs::is_symlink(into / "node_modules") && fs::exists(into / "node_modules" / "lib" / "index.js"), "node_modules is borrowed, not copied");
+    expect(!fs::exists(into / ".stellar"), "the checkpoints are not copied");
+    expect(read_file(root / "src" / "game.js") == "const JUMP = 500;\n", "and the game itself is untouched");
+    expect(lay_out_build(root, store, second, into).empty() && read_file(into / "src" / "game.js") == "const JUMP = 500;\n", "the latest is the game as it is");
+    expect(!lay_out_build(root, store, "nothing", into).empty(), "a build Stellar keeps nothing of is refused");
+    expect(!lay_out_build(root, store, first, root).empty(), "and never over the game");
+}
+
 int main() {
     const std::pair<const char*, void (*)()> tests[] = {
-        {"sound map", sound_map_tests}, {"builds", build_tests}, {"controls", control_tests}, {"plays", play_tests}, {"runtime", runtime_tests}};
+        {"lay out", lay_out_tests}, {"sound map", sound_map_tests}, {"builds", build_tests}, {"controls", control_tests}, {"plays", play_tests}, {"runtime", runtime_tests}};
     int failed = 0;
     for (const auto& [name, test] : tests) {
         try {

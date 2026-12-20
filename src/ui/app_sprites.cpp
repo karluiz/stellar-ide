@@ -293,6 +293,7 @@ void App::fill_sprites() {
     controls::set_segment(id("sprites.tool.line"), sprites_tool_ == 4);
     controls::set_segment(id("sprites.tool.rect"), sprites_tool_ == 5);
     controls::set_segment(id("sprites.tool.move"), sprites_tool_ == 6);
+    controls::set_segment(id("sprites.tool.select"), sprites_tool_ == 7);
     controls::set_segment(id("sprites.mirror"), sprites_mirror_);
     controls::set_segment(id("sprites.onion"), sprites_onion_);
     controls::set_segment(id("sprites.beside"), !sprites_beside_.empty());
@@ -483,6 +484,13 @@ void App::paint_sprite_canvas(Rid widget, RPainter* painter, float width, float 
         }
     }
     if (frame) draw_frame(painter, sprite, *frame, left, top, scale);
+    // The selection: what Select marked, and carries when dragged from inside.
+    if (sprites_tool_ == 7 && sprites_sel_[0] >= 0 && !sprites_playing_ && sprites_sel_[2] < sprite.width && sprites_sel_[3] < sprite.height) {
+        const float sx = left + sprites_sel_[0] * scale, sy = top + sprites_sel_[1] * scale, sw = (sprites_sel_[2] - sprites_sel_[0] + 1) * scale, sh = (sprites_sel_[3] - sprites_sel_[1] + 1) * scale;
+        Rdraw_rect(painter, sx, sy, sw, sh, 0, accent.r, accent.g, accent.b, 0.12f);
+        Rdraw_rect_outline(painter, sx - 1, sy - 1, sw + 2, sh + 2, 0, 1, 0, 0, 0, 0.7f);
+        Rdraw_rect_outline(painter, sx, sy, sw, sh, 0, 1.5f, accent.r, accent.g, accent.b, 1);
+    }
     // Mirror: the line both halves are drawn about.
     if (sprites_mirror_ && !sprites_playing_) Rdraw_rect(painter, left + w * 0.5f - 0.5f, top, 1.5f, h, 0, accent.r, accent.g, accent.b, 0.7f);
     // The pixel grid, once a pixel is big enough to want one; the lock's cells a little stronger.
@@ -605,6 +613,39 @@ int App::sprite_canvas_event(Rid widget, const REvent* event) {
             return;
         }
         const int w = row->sprite.width, h = row->sprite.height, other = w - 1 - x;
+        if (sprites_tool_ == 7) {
+            // Select: a press outside the selection marks a new one; a press inside it carries its pixels.
+            auto& sel = sprites_sel_;
+            if (sel[2] >= w || sel[3] >= h) sel[0] = -1;   // (left from a larger sprite)
+            if (sprites_from_x_ < 0) {
+                sprites_from_x_ = x, sprites_from_y_ = y;
+                sprites_sel_moving_ = sel[0] >= 0 && x >= sel[0] && x <= sel[2] && y >= sel[1] && y <= sel[3];
+                if (sprites_sel_moving_) {
+                    sprites_undo_.push_back(sprite_text(row->sprite)), sprites_stroke_changed_ = true, sprites_before_ = frame->rows;
+                    std::copy(sel, sel + 4, sprites_sel_from_);
+                }
+            }
+            if (!sprites_sel_moving_) {
+                sel[0] = std::min(sprites_from_x_, x), sel[1] = std::min(sprites_from_y_, y), sel[2] = std::max(sprites_from_x_, x), sel[3] = std::max(sprites_from_y_, y);
+            } else {
+                const auto& from = sprites_sel_from_;
+                const int dx = std::clamp(x - sprites_from_x_, -from[0], w - 1 - from[2]), dy = std::clamp(y - sprites_from_y_, -from[1], h - 1 - from[3]);
+                frame->rows = sprites_before_;
+                for (auto& line : frame->rows) line.resize(static_cast<size_t>(w), '.');
+                frame->rows.resize(static_cast<size_t>(h), std::string(static_cast<size_t>(w), '.'));
+                auto lifted = sprites_before_;
+                lifted.resize(static_cast<size_t>(h), std::string(static_cast<size_t>(w), '.'));
+                for (auto& line : lifted) line.resize(static_cast<size_t>(w), '.');
+                for (int sy = from[1]; sy <= from[3]; ++sy) for (int sx = from[0]; sx <= from[2]; ++sx) frame->rows[static_cast<size_t>(sy)][static_cast<size_t>(sx)] = '.';
+                // (what is carried covers what it lands on; its own empty pixels cover nothing)
+                for (int sy = from[1]; sy <= from[3]; ++sy) for (int sx = from[0]; sx <= from[2]; ++sx)
+                    if (const char c = lifted[static_cast<size_t>(sy)][static_cast<size_t>(sx)]; c != '.') frame->rows[static_cast<size_t>(sy + dy)][static_cast<size_t>(sx + dx)] = c;
+                sel[0] = from[0] + dx, sel[1] = from[1] + dy, sel[2] = from[2] + dx, sel[3] = from[3] + dy;
+                Rwidget_invalidate(id("sprites.frames"));
+            }
+            Rwidget_invalidate(widget);
+            return;
+        }
         if (sprites_tool_ >= 3) {
             // Fill, line, rectangle and move work from where the press began, over the frame as it was then.
             if (!sprites_letter_ && sprites_tool_ != 6) return;
@@ -647,6 +688,7 @@ int App::sprite_canvas_event(Rid widget, const REvent* event) {
         sprites_playing_ = false;
         sprites_stroke_ = sprites_tool_ != 2;
         sprites_stroke_changed_ = false;
+        sprites_from_x_ = sprites_from_y_ = -1;
         touch(event->local_x, event->local_y);
         return R_TRUE;
     case R_EVENT_MOUSE_MOVE:
@@ -662,6 +704,18 @@ int App::sprite_canvas_event(Rid widget, const REvent* event) {
         if (control && event->key == R_KEY_Z) return undo_sprite(), R_TRUE;
         if (control) return R_FALSE;
         const int frames = row->sprite.states.empty() ? 0 : static_cast<int>(row->sprite.states[static_cast<size_t>(std::clamp(sprites_state_, 0, static_cast<int>(row->sprite.states.size()) - 1))].frames.size());
+        // A selection: Escape lets it go, Delete empties it.
+        if (sprites_sel_[0] >= 0 && event->key == R_KEY_ESCAPE) { sprites_sel_[0] = -1; Rwidget_invalidate(widget); return R_TRUE; }
+        if (sprites_sel_[0] >= 0 && (event->key == R_KEY_DELETE || event->key == R_KEY_BACKSPACE)) {
+            if (auto* frame = frame_at()) {
+                sprites_undo_.push_back(sprite_text(row->sprite));
+                for (int y = sprites_sel_[1]; y <= sprites_sel_[3] && y < static_cast<int>(frame->rows.size()); ++y)
+                    for (int x = sprites_sel_[0]; x <= sprites_sel_[2] && x < static_cast<int>(frame->rows[static_cast<size_t>(y)].size()); ++x) frame->rows[static_cast<size_t>(y)][static_cast<size_t>(x)] = '.';
+                save_sprite(*row);
+            }
+            sprites_painted_.clear();
+            return R_TRUE;
+        }
         // Shift and an arrow: the frame moves one pixel.
         if ((event->modifiers & R_MOD_SHIFT) && (event->key == R_KEY_LEFT || event->key == R_KEY_RIGHT || event->key == R_KEY_UP || event->key == R_KEY_DOWN)) {
             if (auto* frame = frame_at()) {
@@ -679,6 +733,7 @@ int App::sprite_canvas_event(Rid widget, const REvent* event) {
         else if (event->key == R_KEY_L) sprites_tool_ = 4;
         else if (event->key == R_KEY_R) sprites_tool_ = 5;
         else if (event->key == R_KEY_M) sprites_tool_ = 6;
+        else if (event->key == R_KEY_S) sprites_tool_ = 7;
         else if (event->key == R_KEY_X) sprites_mirror_ = !sprites_mirror_;
         else if (event->key == R_KEY_O) sprites_onion_ = !sprites_onion_;
         else if (event->key == R_KEY_H) sprites_action("sprites.flip");
@@ -775,8 +830,8 @@ void App::undo_sprite() {
 bool App::sprites_action(const std::string& name) {
     if (name == "nav.sprites") show_sprites();
     else if (name == "sprites.send") submit_place(7);
-    else if (name == "sprites.tool.fill" || name == "sprites.tool.line" || name == "sprites.tool.rect" || name == "sprites.tool.move") {
-        sprites_tool_ = name == "sprites.tool.fill" ? 3 : name == "sprites.tool.line" ? 4 : name == "sprites.tool.rect" ? 5 : 6;
+    else if (name == "sprites.tool.fill" || name == "sprites.tool.line" || name == "sprites.tool.rect" || name == "sprites.tool.move" || name == "sprites.tool.select") {
+        sprites_tool_ = name == "sprites.tool.fill" ? 3 : name == "sprites.tool.line" ? 4 : name == "sprites.tool.rect" ? 5 : name == "sprites.tool.move" ? 6 : 7;
         sprites_painted_.clear();
     } else if (name == "sprites.mirror") sprites_mirror_ = !sprites_mirror_, sprites_painted_.clear();
     else if (name == "sprites.onion") sprites_onion_ = !sprites_onion_, sprites_painted_.clear();

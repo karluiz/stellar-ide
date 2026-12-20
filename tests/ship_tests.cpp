@@ -249,6 +249,24 @@ void scan_tests() {
     face = scan_interface(root);
     expect(face.keys.found && face.text_size.found && face.no_pressure.found, "keys, text size and a mode without pressure are found");
     expect(face.keys.place() == "src/options.js:1", "with their place");
+
+    // The HUD and the safe area.
+    const int words_before = face.hud_texts;
+    const auto close_before = face.hud_close.size();
+    write(root / "src" / "hud.js", "const config = { type: AUTO, width: 320, height: 180 };\n"
+                                   "ctx.fillText('Score ' + score, 2, 12);\n"
+                                   "ctx.fillText(`Lives ${lives}, max (3)`, 160, 16);\n"
+                                   "this.add.text(300, 178, 'v1');\n"
+                                   "ctx.fillText(name, hero.x, hero.y - 8);\n"
+                                   "ctx.fillText('gone', -20, 40);\n");
+    face = scan_interface(root);
+    expect(face.view_w == 320 && face.view_h == 180 && face.view_place == "src/hud.js:1", "the game's size is read: " + std::to_string(face.view_w) + "x" + std::to_string(face.view_h) + " at " + face.view_place);
+    expect(face.safe_px == 6, "the safe area is 3.5% of the shorter side: " + std::to_string(face.safe_px));
+    expect(face.hud_texts - words_before == 4, "four words stand at a place said in numbers, the one that follows the hero is not read: " + std::to_string(face.hud_texts - words_before));
+    std::string close;
+    for (const auto& one : face.hud_close) close += one.place + " " + one.edge + "|";
+    expect(face.hud_close.size() - close_before == 3, "three more are too near an edge: " + close);
+    expect(close.find("src/hud.js:2 the left edge|") != std::string::npos && close.find("src/hud.js:4 the bottom edge|") != std::string::npos && close.find("src/hud.js:6 outside the picture|") != std::string::npos, "each with its edge: " + close);
 }
 
 void weight_and_credit_tests() {
