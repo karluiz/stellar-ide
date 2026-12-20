@@ -65,7 +65,7 @@ std::string timing_words(const SpriteState& state, const std::vector<TuningValue
 }
 
 // One frame, its pixels `scale` wide, from (left, top): a run of one colour is one rectangle.
-void draw_frame(RPainter* painter, const Sprite& sprite, const SpriteFrame& frame, float left, float top, float scale) {
+void draw_frame(RPainter* painter, const Sprite& sprite, const SpriteFrame& frame, float left, float top, float scale, float alpha = 1.0f) {
     for (int y = 0; y < sprite.height && y < static_cast<int>(frame.rows.size()); ++y) {
         const auto& row = frame.rows[static_cast<size_t>(y)];
         const int width = std::min(sprite.width, static_cast<int>(row.size()));
@@ -76,8 +76,8 @@ void draw_frame(RPainter* painter, const Sprite& sprite, const SpriteFrame& fram
             if (letter != '.') {
                 const auto* colour = sprite.colour(letter);
                 // (a letter with no colour shows, loud, rather than hide)
-                if (colour && colour->known) Rdraw_rect(painter, left + x * scale, top + y * scale, (end - x) * scale, scale, 0, colour->r / 255.0f, colour->g / 255.0f, colour->b / 255.0f, 1);
-                else Rdraw_rect(painter, left + x * scale, top + y * scale, (end - x) * scale, scale, 0, 1.0f, 0.0f, 0.8f, 0.6f);
+                if (colour && colour->known) Rdraw_rect(painter, left + x * scale, top + y * scale, (end - x) * scale, scale, 0, colour->r / 255.0f, colour->g / 255.0f, colour->b / 255.0f, alpha);
+                else Rdraw_rect(painter, left + x * scale, top + y * scale, (end - x) * scale, scale, 0, 1.0f, 0.0f, 0.8f, 0.6f * alpha);
             }
             x = end;
         }
@@ -263,7 +263,7 @@ void App::refresh_sprites() {
 // The lists beside the canvas, rebuilt only when what they say changes.
 void App::fill_sprites() {
     const auto* open = open_sprite();
-    std::string key = sprites_open_ + "|" + std::to_string(sprites_state_) + "|" + std::to_string(sprites_tool_) + "|" + (sprites_playing_ ? "p" : "") + "|" + std::to_string(theme_index_) + "|" + std::to_string(sprites_undo_.size()) +
+    std::string key = sprites_open_ + "|" + std::to_string(sprites_state_) + "|" + std::to_string(sprites_tool_) + (sprites_mirror_ ? "m" : "") + (sprites_onion_ ? "o" : "") + sprites_beside_ + "|" + (sprites_playing_ ? "p" : "") + "|" + std::to_string(theme_index_) + "|" + std::to_string(sprites_undo_.size()) +
         "|" + (lead_process_ && lead_process_->running() ? "r" : "") + place_written_ + "|" + std::to_string(recent_actions_.size()) + (place_landed_recently() ? "l" : "");
     for (const auto& row : sprites_) key += "|" + row.sprite.name + std::to_string(sprite_checks_failing(row.checks));
     if (open) for (const auto& check : open->checks) key += "|" + check.words;
@@ -289,6 +289,13 @@ void App::fill_sprites() {
     controls::set_segment(id("sprites.tool.draw"), sprites_tool_ == 0);
     controls::set_segment(id("sprites.tool.erase"), sprites_tool_ == 1);
     controls::set_segment(id("sprites.tool.pick"), sprites_tool_ == 2);
+    controls::set_segment(id("sprites.tool.fill"), sprites_tool_ == 3);
+    controls::set_segment(id("sprites.tool.line"), sprites_tool_ == 4);
+    controls::set_segment(id("sprites.tool.rect"), sprites_tool_ == 5);
+    controls::set_segment(id("sprites.tool.move"), sprites_tool_ == 6);
+    controls::set_segment(id("sprites.mirror"), sprites_mirror_);
+    controls::set_segment(id("sprites.onion"), sprites_onion_);
+    controls::set_segment(id("sprites.beside"), !sprites_beside_.empty());
     Rlabel_set_text(id("sprites.play.label"), sprites_playing_ ? "Pause" : "Play");
     Rimage_set_texture(id("sprites.play.icon"), icon_texture(sprites_playing_ ? "pause" : "play"));
     Rwidget_set_accessible_name(id("sprites.play"), sprites_playing_ ? "Pause" : "Play");
@@ -465,7 +472,18 @@ void App::paint_sprite_canvas(Rid widget, RPainter* painter, float width, float 
         const auto& state = sprite.states[static_cast<size_t>(std::clamp(sprites_state_, 0, static_cast<int>(sprite.states.size()) - 1))];
         if (!state.frames.empty()) frame = &state.frames[static_cast<size_t>(std::clamp(sprites_frame_, 0, static_cast<int>(state.frames.size()) - 1))];
     }
+    // Onion skin: the frame before (cooler) and the frame after, faint, under this one.
+    if (frame && sprites_onion_ && !sprites_playing_ && !sprite.states.empty()) {
+        const auto& state = sprite.states[static_cast<size_t>(std::clamp(sprites_state_, 0, static_cast<int>(sprite.states.size()) - 1))];
+        const int count = static_cast<int>(state.frames.size()), at = std::clamp(sprites_frame_, 0, std::max(0, count - 1));
+        if (count > 1) {
+            draw_frame(painter, sprite, state.frames[static_cast<size_t>((at + count - 1) % count)], left, top, scale, 0.28f);
+            if (count > 2) draw_frame(painter, sprite, state.frames[static_cast<size_t>((at + 1) % count)], left, top, scale, 0.16f);
+        }
+    }
     if (frame) draw_frame(painter, sprite, *frame, left, top, scale);
+    // Mirror: the line both halves are drawn about.
+    if (sprites_mirror_ && !sprites_playing_) Rdraw_rect(painter, left + w * 0.5f - 0.5f, top, 1.5f, h, 0, accent.r, accent.g, accent.b, 0.7f);
     // The pixel grid, once a pixel is big enough to want one; the lock's cells a little stronger.
     if (scale >= 8 && !sprites_playing_) {
         for (int x = 1; x < sprite.width; ++x) Rdraw_rect(painter, left + x * scale, top, 1, h, 0, ink.r, ink.g, ink.b, sprites_lock_.grid > 0 && x % sprites_lock_.grid == 0 ? 0.16f : 0.06f);
@@ -475,6 +493,34 @@ void App::paint_sprite_canvas(Rid widget, RPainter* painter, float width, float 
     // The body the game collides with.
     if (sprite.has_hitbox && sprite.hit_w > 0 && sprite.hit_h > 0)
         Rdraw_rect_outline(painter, left + sprite.hit_x * scale, top + sprite.hit_y * scale, sprite.hit_w * scale, sprite.hit_h * scale, 0, 1.5f, accent.r, accent.g, accent.b, 0.85f);
+    // Life size: the sprite as large as the game shows it, over each ground the lock names (a tile laid
+    // three by three, to see its seams), and another sprite beside it when one is chosen.
+    if (frame) {
+        const float life = static_cast<float>(std::max(1, sprites_lock_.scale));
+        const Sprite* beside = nullptr;
+        for (const auto& other : sprites_) if (!sprites_beside_.empty() && other.sprite.name == sprites_beside_ && !other.sprite.states.empty() && !other.sprite.states.front().frames.empty()) beside = &other.sprite;
+        const int repeat = sprite.tile ? 3 : 1;
+        const float sw = sprite.width * life * repeat, sh = sprite.height * life * repeat;
+        const float bw = beside ? beside->width * life + 8.0f : 0.0f, bh = beside ? beside->height * life : 0.0f;
+        const float box_w = std::max(64.0f, sw + bw + 20.0f), box_h = std::max(sh, bh) + 20.0f;
+        const size_t grounds = std::max<size_t>(1, std::min<size_t>(sprites_grounds_.size(), 4));
+        // (beside the canvas when there is room at its right; else in its lower right corner, over the paper)
+        float x = width - 8.0f - box_w, y = height - 34.0f - box_h;
+        {
+            for (size_t g = 0; g < grounds && x > 60.0f; ++g, x -= box_w + 8.0f) {
+                if (sprites_grounds_.empty()) Rdraw_rect(painter, x, y, box_w, box_h, 8, ink.r, ink.g, ink.b, 0.08f);
+                else Rdraw_rect(painter, x, y, box_w, box_h, 8, sprites_grounds_[g].r / 255.0f, sprites_grounds_[g].g / 255.0f, sprites_grounds_[g].b / 255.0f, 1);
+                Rdraw_rect_outline(painter, x, y, box_w, box_h, 8, 1, edge.r, edge.g, edge.b, edge.a);
+                const float floor_y = y + box_h - 10.0f;
+                for (int ry = 0; ry < repeat; ++ry) for (int rx = 0; rx < repeat; ++rx)
+                    draw_frame(painter, sprite, *frame, x + 10.0f + rx * sprite.width * life, floor_y - sh + ry * sprite.height * life, life);
+                if (beside) draw_frame(painter, *beside, beside->states.front().frames.front(), x + 10.0f + sw + 8.0f, floor_y - bh, life);
+                if (!sprites_grounds_.empty() && !sprites_grounds_[g].name.empty()) Rdraw_text(painter, R_INVALID_ID, 10, x + 2, y + box_h + 4, sprites_grounds_[g].name.c_str(), ink.r, ink.g, ink.b, 0.55f);
+            }
+            const std::string said = sprite.tile ? "Laid three by three, at the size the game shows it" : beside ? "Life size, beside " + beside->title : "Life size, over each ground";
+            Rdraw_text(painter, R_INVALID_ID, 10, std::max(8.0f, std::min(x + box_w + 8.0f, width - 8.0f - static_cast<float>(said.size()) * 5.6f)), y - 16.0f, said.c_str(), ink.r, ink.g, ink.b, 0.55f);
+        }
+    }
     if (!frame) {
         const auto muted = role(widget, R_COLOR_TEXT, 0.6f);
         Rdraw_text(painter, R_INVALID_ID, 13, left + 10, top + 10, "This state has no frames yet", muted.r, muted.g, muted.b, muted.a);
@@ -555,10 +601,33 @@ int App::sprite_canvas_event(Rid widget, const REvent* event) {
             if (pixel != '.') sprites_letter_ = pixel, Rwidget_invalidate(id("sprites.palette"));
             return;
         }
+        const int w = row->sprite.width, h = row->sprite.height, other = w - 1 - x;
+        if (sprites_tool_ >= 3) {
+            // Fill, line, rectangle and move work from where the press began, over the frame as it was then.
+            if (!sprites_letter_ && sprites_tool_ != 6) return;
+            if (!sprites_stroke_changed_) sprites_undo_.push_back(sprite_text(row->sprite)), sprites_stroke_changed_ = true, sprites_before_ = frame->rows, sprites_from_x_ = x, sprites_from_y_ = y;
+            frame->rows = sprites_before_;
+            const int fx = sprites_from_x_, fy = sprites_from_y_;
+            if (sprites_tool_ == 3) {
+                sprite_fill(*frame, w, h, fx, fy, sprites_letter_);
+                if (sprites_mirror_) sprite_fill(*frame, w, h, w - 1 - fx, fy, sprites_letter_);
+            } else if (sprites_tool_ == 4) {
+                sprite_line(*frame, w, h, fx, fy, x, y, sprites_letter_);
+                if (sprites_mirror_) sprite_line(*frame, w, h, w - 1 - fx, fy, other, y, sprites_letter_);
+            } else if (sprites_tool_ == 5) {
+                sprite_rect(*frame, w, h, fx, fy, x, y, sprites_letter_);
+                if (sprites_mirror_) sprite_rect(*frame, w, h, w - 1 - fx, fy, other, y, sprites_letter_);
+            } else sprite_shift(*frame, w, h, x - fx, y - fy);
+            Rwidget_invalidate(widget);
+            Rwidget_invalidate(id("sprites.frames"));
+            return;
+        }
         const char wanted = sprites_tool_ == 1 ? '.' : sprites_letter_;
-        if (!wanted || pixel == wanted) return;
+        auto* twin = sprites_mirror_ && other != x && other >= 0 && other < static_cast<int>(frame->rows[static_cast<size_t>(y)].size()) ? &frame->rows[static_cast<size_t>(y)][static_cast<size_t>(other)] : nullptr;
+        if (!wanted || (pixel == wanted && (!twin || *twin == wanted))) return;
         if (!sprites_stroke_changed_) sprites_undo_.push_back(sprite_text(row->sprite)), sprites_stroke_changed_ = true;
         pixel = wanted;
+        if (twin) *twin = wanted;
         Rwidget_invalidate(widget);
         Rwidget_invalidate(id("sprites.frames"));
     };
@@ -590,9 +659,26 @@ int App::sprite_canvas_event(Rid widget, const REvent* event) {
         if (control && event->key == R_KEY_Z) return undo_sprite(), R_TRUE;
         if (control) return R_FALSE;
         const int frames = row->sprite.states.empty() ? 0 : static_cast<int>(row->sprite.states[static_cast<size_t>(std::clamp(sprites_state_, 0, static_cast<int>(row->sprite.states.size()) - 1))].frames.size());
+        // Shift and an arrow: the frame moves one pixel.
+        if ((event->modifiers & R_MOD_SHIFT) && (event->key == R_KEY_LEFT || event->key == R_KEY_RIGHT || event->key == R_KEY_UP || event->key == R_KEY_DOWN)) {
+            if (auto* frame = frame_at()) {
+                sprites_undo_.push_back(sprite_text(row->sprite));
+                sprite_shift(*frame, row->sprite.width, row->sprite.height, event->key == R_KEY_LEFT ? -1 : event->key == R_KEY_RIGHT ? 1 : 0, event->key == R_KEY_UP ? -1 : event->key == R_KEY_DOWN ? 1 : 0);
+                save_sprite(*row);
+            }
+            sprites_painted_.clear();
+            return R_TRUE;
+        }
         if (event->key == R_KEY_B) sprites_tool_ = 0;
         else if (event->key == R_KEY_E) sprites_tool_ = 1;
         else if (event->key == R_KEY_I) sprites_tool_ = 2;
+        else if (event->key == R_KEY_G) sprites_tool_ = 3;
+        else if (event->key == R_KEY_L) sprites_tool_ = 4;
+        else if (event->key == R_KEY_R) sprites_tool_ = 5;
+        else if (event->key == R_KEY_M) sprites_tool_ = 6;
+        else if (event->key == R_KEY_X) sprites_mirror_ = !sprites_mirror_;
+        else if (event->key == R_KEY_O) sprites_onion_ = !sprites_onion_;
+        else if (event->key == R_KEY_H) sprites_action("sprites.flip");
         else if (event->key == R_KEY_SPACE) sprites_playing_ = !sprites_playing_, sprites_played_ = std::chrono::steady_clock::now();
         else if (event->key == R_KEY_LEFT && frames > 0) sprites_frame_ = (sprites_frame_ + frames - 1) % frames, sprites_playing_ = false;
         else if (event->key == R_KEY_RIGHT && frames > 0) sprites_frame_ = (sprites_frame_ + 1) % frames, sprites_playing_ = false;
@@ -686,7 +772,30 @@ void App::undo_sprite() {
 bool App::sprites_action(const std::string& name) {
     if (name == "nav.sprites") show_sprites();
     else if (name == "sprites.send") submit_place(7);
-    else if (name == "sprites.tool.draw" || name == "sprites.tool.erase" || name == "sprites.tool.pick") {
+    else if (name == "sprites.tool.fill" || name == "sprites.tool.line" || name == "sprites.tool.rect" || name == "sprites.tool.move") {
+        sprites_tool_ = name == "sprites.tool.fill" ? 3 : name == "sprites.tool.line" ? 4 : name == "sprites.tool.rect" ? 5 : 6;
+        sprites_painted_.clear();
+    } else if (name == "sprites.mirror") sprites_mirror_ = !sprites_mirror_, sprites_painted_.clear();
+    else if (name == "sprites.onion") sprites_onion_ = !sprites_onion_, sprites_painted_.clear();
+    else if (name == "sprites.flip") {
+        if (auto* row = open_sprite(); row && !row->sprite.states.empty()) {
+            auto& state = row->sprite.states[static_cast<size_t>(std::clamp(sprites_state_, 0, static_cast<int>(row->sprite.states.size()) - 1))];
+            if (!state.frames.empty()) {
+                sprites_undo_.push_back(sprite_text(row->sprite));
+                sprite_flip(state.frames[static_cast<size_t>(std::clamp(sprites_frame_, 0, static_cast<int>(state.frames.size()) - 1))], row->sprite.width);
+                save_sprite(*row);
+            }
+        }
+        sprites_painted_.clear();
+    } else if (name == "sprites.beside") {
+        // Each press takes the next of the game's other sprites; after the last, none.
+        std::vector<std::string> others;
+        for (const auto& other : sprites_) if (other.sprite.name != sprites_open_ && !other.sprite.states.empty()) others.push_back(other.sprite.name);
+        const auto at = std::find(others.begin(), others.end(), sprites_beside_);
+        sprites_beside_ = others.empty() ? std::string() : at == others.end() ? others.front() : at + 1 == others.end() ? std::string() : *(at + 1);
+        set_status(sprites_beside_.empty() ? (others.empty() ? "There is no other sprite to stand beside this one yet" : "Alone again") : "Beside " + sprites_beside_ + ", at life size, on the same floor");
+        sprites_painted_.clear();
+    } else if (name == "sprites.tool.draw" || name == "sprites.tool.erase" || name == "sprites.tool.pick") {
         sprites_tool_ = name == "sprites.tool.draw" ? 0 : name == "sprites.tool.erase" ? 1 : 2;
         sprites_painted_.clear();
     } else if (name == "sprites.play") {

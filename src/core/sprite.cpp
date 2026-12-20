@@ -256,6 +256,18 @@ Sprite parse_sprite(const std::string& text, const std::string& name) {
             }
             for (size_t i = from; i < words.size(); ++i) colour.name += (colour.name.empty() ? "" : " ") + words[i];
             sprite.colours.push_back(colour);
+        } else if (key == "kind") {
+            if (words.size() < 2 || lower(words[1]) != "tile") { problem("kind takes tile: kind tile, or kind tile joins left right"); continue; }
+            sprite.tile = true;
+            sprite.joins.clear();
+            for (size_t i = 2; i < words.size(); ++i) {
+                const auto word = lower(words[i]);
+                if (word == "joins") continue;
+                const char side = word == "left" ? 'l' : word == "right" ? 'r' : word == "top" ? 't' : word == "bottom" ? 'b' : 0;
+                if (!side) problem(words[i] + " is not a side: left, right, top or bottom");
+                else if (sprite.joins.find(side) == std::string::npos) sprite.joins += side;
+            }
+            if (sprite.joins.empty()) sprite.joins = "lrtb";
         } else if (key == "hitbox") {
             int values[4] = {};
             bool good = words.size() == 5;
@@ -320,6 +332,14 @@ std::string sprite_text(const Sprite& sprite) {
         out += std::string("colour ") + colour.letter;
         if (!colour.hex.empty()) out += " " + colour.hex;
         if (!colour.name.empty()) out += " " + colour.name;
+        out += "\n";
+    }
+    if (sprite.tile) {
+        out += "kind tile";
+        if (sprite.joins != "lrtb" && !sprite.joins.empty()) {
+            out += " joins";
+            for (const char side : sprite.joins) out += side == 'l' ? " left" : side == 'r' ? " right" : side == 't' ? " top" : " bottom";
+        }
         out += "\n";
     }
     if (sprite.has_hitbox) out += "hitbox " + std::to_string(sprite.hit_x) + " " + std::to_string(sprite.hit_y) + " " + std::to_string(sprite.hit_w) + " " + std::to_string(sprite.hit_h) + "\n";
@@ -485,8 +505,85 @@ std::map<std::string, std::set<std::string>> sprite_states_asked(const fs::path&
     return out;
 }
 
+// ---- Drawing ---------------------------------------------------------------------------------------
+
+namespace {
+char* pixel_at(SpriteFrame& frame, int width, int height, int x, int y) {
+    if (x < 0 || y < 0 || x >= width || y >= height || y >= static_cast<int>(frame.rows.size()) || x >= static_cast<int>(frame.rows[static_cast<size_t>(y)].size())) return nullptr;
+    return &frame.rows[static_cast<size_t>(y)][static_cast<size_t>(x)];
+}
+} // namespace
+
+void sprite_fill(SpriteFrame& frame, int width, int height, int x, int y, char letter) {
+    const auto* first = pixel_at(frame, width, height, x, y);
+    if (!first || *first == letter) return;
+    const char from = *first;
+    std::vector<std::pair<int, int>> open{{x, y}};
+    while (!open.empty()) {
+        const auto [px, py] = open.back();
+        open.pop_back();
+        auto* pixel = pixel_at(frame, width, height, px, py);
+        if (!pixel || *pixel != from) continue;
+        *pixel = letter;
+        open.push_back({px + 1, py}), open.push_back({px - 1, py}), open.push_back({px, py + 1}), open.push_back({px, py - 1});
+    }
+}
+
+void sprite_line(SpriteFrame& frame, int width, int height, int x0, int y0, int x1, int y1, char letter) {
+    const int dx = std::abs(x1 - x0), dy = -std::abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    int error = dx + dy;
+    for (int guard = 0; guard < 4096; ++guard) {
+        if (auto* pixel = pixel_at(frame, width, height, x0, y0)) *pixel = letter;
+        if (x0 == x1 && y0 == y1) break;
+        const int twice = 2 * error;
+        if (twice >= dy) error += dy, x0 += sx;
+        if (twice <= dx) error += dx, y0 += sy;
+    }
+}
+
+void sprite_rect(SpriteFrame& frame, int width, int height, int x0, int y0, int x1, int y1, char letter) {
+    sprite_line(frame, width, height, x0, y0, x1, y0, letter);
+    sprite_line(frame, width, height, x0, y1, x1, y1, letter);
+    sprite_line(frame, width, height, x0, y0, x0, y1, letter);
+    sprite_line(frame, width, height, x1, y0, x1, y1, letter);
+}
+
+void sprite_flip(SpriteFrame& frame, int width) {
+    for (auto& row : frame.rows) {
+        row.resize(static_cast<size_t>(std::max(0, width)), '.');
+        std::reverse(row.begin(), row.end());
+    }
+}
+
+void sprite_shift(SpriteFrame& frame, int width, int height, int dx, int dy) {
+    if (width < 1 || height < 1) return;
+    std::vector<std::string> rows(static_cast<size_t>(height), std::string(static_cast<size_t>(width), '.'));
+    for (int y = 0; y < height && y < static_cast<int>(frame.rows.size()); ++y)
+        for (int x = 0; x < width && x < static_cast<int>(frame.rows[static_cast<size_t>(y)].size()); ++x)
+            rows[static_cast<size_t>(((y + dy) % height + height) % height)][static_cast<size_t>(((x + dx) % width + width) % width)] = frame.rows[static_cast<size_t>(y)][static_cast<size_t>(x)];
+    frame.rows = std::move(rows);
+}
+
 std::vector<SpriteCheck> check_sprite(const Sprite& sprite, const StyleLock& lock, const std::vector<StyleColour>& grounds, const std::set<std::string>& asked) {
     std::vector<SpriteCheck> out;
+    // A tile joins itself on the sides it claims: where its edge has a pixel, the edge it meets has one too.
+    if (sprite.tile) {
+        std::string broken;
+        int state_at = -1, frame_at = -1;
+        for (size_t s = 0; s < sprite.states.size() && broken.empty(); ++s) for (size_t f = 0; f < sprite.states[s].frames.size() && broken.empty(); ++f) {
+            const auto& rows = sprite.states[s].frames[f].rows;
+            const auto at = [&](int x, int y) { return y >= 0 && y < static_cast<int>(rows.size()) && x >= 0 && x < static_cast<int>(rows[static_cast<size_t>(y)].size()) ? rows[static_cast<size_t>(y)][static_cast<size_t>(x)] : '.'; };
+            const bool across = sprite.joins.find('l') != std::string::npos || sprite.joins.find('r') != std::string::npos;
+            const bool down = sprite.joins.find('t') != std::string::npos || sprite.joins.find('b') != std::string::npos;
+            int gaps_across = 0, gaps_down = 0;
+            if (across) for (int y = 0; y < sprite.height; ++y) gaps_across += (at(0, y) == '.') != (at(sprite.width - 1, y) == '.');
+            if (down) for (int x = 0; x < sprite.width; ++x) gaps_down += (at(x, 0) == '.') != (at(x, sprite.height - 1) == '.');
+            if (gaps_across) broken = "Left and right do not meet in " + std::to_string(gaps_across) + (gaps_across == 1 ? " row" : " rows") + ": laid side by side it shows a seam";
+            else if (gaps_down) broken = "Top and bottom do not meet in " + std::to_string(gaps_down) + (gaps_down == 1 ? " column" : " columns") + ": stacked it shows a seam";
+            if (!broken.empty()) state_at = static_cast<int>(s), frame_at = static_cast<int>(f);
+        }
+        out.push_back({"joins", broken.empty(), "Joins itself", broken.empty() ? "Its edges meet on the sides it claims" : broken, state_at, frame_at});
+    }
     if (!sprite.problems.empty()) {
         out.push_back({"text", false, "The file", sprite.problems.front() + (sprite.problems.size() > 1 ? " (and " + std::to_string(sprite.problems.size() - 1) + " more)" : ""), -1, -1});
     }

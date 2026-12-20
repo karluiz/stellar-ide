@@ -1856,6 +1856,13 @@ private:
     int sprites_across_ = 1;   // swatches in a line of the colours
     bool sprites_playing_ = false, sprites_stroke_ = false, sprites_stroke_changed_ = false;
     float sprites_canvas_x_ = 0, sprites_canvas_y_ = 0, sprites_canvas_scale_ = 0;
+    // The tools past the pencil: a line, a rectangle and a move are drawn from where the press began,
+    // over the frame as it was; mirror draws both halves; onion skin shows the frames around this one;
+    // another sprite can stand beside this one in the life-size view.
+    bool sprites_mirror_ = false, sprites_onion_ = false;
+    int sprites_from_x_ = -1, sprites_from_y_ = -1;
+    std::vector<std::string> sprites_before_;
+    std::string sprites_beside_;
     std::chrono::steady_clock::time_point sprites_checked_{}, sprites_played_{};
     std::vector<std::string> sprites_undo_;
     Rid sprite_setup_label_ = R_INVALID_ID, sprite_setup_mark_ = R_INVALID_ID;
