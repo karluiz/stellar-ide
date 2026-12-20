@@ -107,10 +107,9 @@
                 </HBox>
             </Button>
             <Overlay Width="32" Height="28" Slot.HAlign="Right">
-                <Button Name="appearance.toggle" Text="" Width="32" Height="28" Style="Flat" Class="header-action" OnClicked="appearance.toggle" Tooltip="Switch to light theme" AccessibleName="Switch to light theme"/>
+                <Button Name="appearance.toggle" Text="" Width="32" Height="28" Style="Flat" Class="header-action" OnClicked="appearance.flip" Tooltip="Switch to the light theme · Glass is in Settings" AccessibleName="Switch to light theme"/>
                 <Image Name="appearance.sun" Source="icons/sun.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                 <Image Name="appearance.moon" Source="icons/moon.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center" Visibility="Collapsed"/>
-                <Image Name="appearance.glass" Source="icons/glass.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center" Visibility="Collapsed"/>
             </Overlay>
         </HeaderBar>
         </Overlay>
@@ -1765,6 +1764,14 @@
                                     <ComboBox Name="checkpoint.history" OnChanged="checkpoint.history_changed" Tooltip="Task to review" AccessibleName="Task to review" Visibility="Collapsed" MaxWidth="560" Slot.HAlign="Fill"/>
                                     <HBox Spacing="8">
                                         <Label Name="review.verdict" TextSize="13" Slot.VAlign="Center"/>
+                                        <!-- Code nobody built or tested: the most important fact of the page, so a warning chip, not a muted word (App::refresh_review_head). -->
+                                        <Border Name="review.unproven" Padding="8,2,8,2" BorderWidth="0" CornerRadius="6" Visibility="Collapsed" Slot.VAlign="Center">
+                                            <HBox Spacing="6">
+                                                <Image Name="review.unproven.sign" Source="icons/alert.png" Width="13" Height="13" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                                <Label Name="review.unproven.words" Text="Nothing was built or tested" TextSize="12" Slot.VAlign="Center"/>
+                                            </HBox>
+                                        </Border>
+                                        <Button Icon="icons/tool.png" Name="review.prove" Text="Build and test it" Style="Flat" Height="24" Metric.PaddingX="8" Metric.PaddingY="0" OnClicked="review.prove" Visibility="Collapsed" Tooltip="Ask the lead to build the project and run its tests" Slot.VAlign="Center"/>
                                         <Label Name="checkpoint.current.summary" Class="muted" TextSize="12" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
                                     </HBox>
                                 </VBox>
@@ -2653,7 +2660,11 @@
         <Separator AccessibleHidden="true"/>
         <Border Class="statusbar" Padding="16,4,8,4" BorderWidth="0" CornerRadius="0">
             <HBox>
-                <Label Name="status" Text="Opening workspace…" Class="muted" TextSize="12" Slot.Fill="1" Slot.VAlign="Center"/>
+                <HBox Spacing="4" Slot.Fill="1" Slot.VAlign="Center">
+                    <Label Name="status" Text="Opening workspace…" Class="muted" TextSize="12" Slot.VAlign="Center"/>
+                    <!-- Where a note leads ("Open it", "See what is new"): App::set_status fills it in the accent. -->
+                    <Button Name="status.go" Icon="icons/chevron-right.png" IconSize="11" Text="" Style="Flat" Height="22" Metric.PaddingX="6" Metric.PaddingY="0" OnClicked="status.go" Visibility="Collapsed" Slot.VAlign="Center"/>
+                </HBox>
                 <!-- What was just thrown away, for a few seconds (App::offer_undo). -->
                 <Button Icon="icons/undo.png" Name="status.undo" Text="Undo" Tooltip="Bring back what was just removed" OnClicked="status.undo" Height="26" Slot.HAlign="Right" Slot.VAlign="Center" Visibility="Collapsed" Appear="Fade"/>
                 <!-- Each zoom shows here while it is not the default; a click resets it. -->

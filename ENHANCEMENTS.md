@@ -121,7 +121,15 @@ content.
 
 ---
 
-## Phase 4: Status you can trust (feedback and colour)
+## Phase 4: Status you can trust (feedback and colour) · done
+
+Built: the Stage's health rows show the verdict as a shape (✓ / ! / ✕, a new `alert` icon) before its words and end
+in a chevron; the thumbs close the action row on every answer; "Nothing was built or tested" is a warning (sign and
+colour) on the run's line and a warning chip in Review's header with **Build and test it** beside it; the hovered
+rail tick lights up and says it scrolls; a status note that leads somewhere ends in a small **Open it** button; the
+header's theme button switches Dark ↔ Light only (Glass stays in Settings). **Found already in place:** the rail's
+preview card (who, "n of N", first lines), and the Captain compass's tooltip and accessible name; the brand mark is
+decoration with its tooltip, not a control.
 
 1. **Health rows (Stage)** say "2 problems" in red, "2 stretches to look at" in amber and "4-colour lock" in green
    using colour alone. Add a status icon (✕ / ! / ✓ shape) before each value and make the whole row a button

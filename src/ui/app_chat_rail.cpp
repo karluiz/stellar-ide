@@ -85,6 +85,7 @@ void App::refresh_chat_rail() {
         Rwidget_set_metric(tick, R_METRIC_CORNER_RADIUS, 2.0f);
         Rwidget_set_accessible_name(tick, ((entry.user ? std::string("Your message, ") : std::string("Answer, ")) +
             std::to_string(i + 1) + " of " + std::to_string(rail_entries_.size())).c_str());
+        Rwidget_set_accessible_description(tick, "Scrolls the chat to this message");
         const auto line = Rwidget_add_child(tick, Rwidget_create(R_WIDGET_SEPARATOR));
         Rwidget_set_size(line, entry.user ? 18.0f : 11.0f, 1.5f);
         // Drawn in the text colour, not the Separator colour, which all but vanishes on light grounds.
@@ -104,8 +105,17 @@ void App::refresh_chat_rail() {
         Rwidget_set_event_callback(tick, [](Rid button, const REvent* event, void* user) -> int {
             auto& app = *static_cast<App*>(user);
             const auto at = static_cast<int>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button)));
-            if (event->type == R_EVENT_MOUSE_ENTER || event->type == R_EVENT_FOCUS_GAINED) app.show_rail_preview(at);
-            else if ((event->type == R_EVENT_MOUSE_LEAVE || event->type == R_EVENT_FOCUS_LOST) && app.rail_hovered_ == at) app.show_rail_preview(-1);
+            const bool enter = event->type == R_EVENT_MOUSE_ENTER || event->type == R_EVENT_FOCUS_GAINED;
+            const bool leave = event->type == R_EVENT_MOUSE_LEAVE || event->type == R_EVENT_FOCUS_LOST;
+            // The tick under the pointer stands out (full strength, longer) so the rail reads as a way to move.
+            if ((enter || leave) && at < static_cast<int>(app.rail_entries_.size()) && Rwidget_get_child_count(button) > 0) {
+                const bool user_tick = app.rail_entries_[static_cast<size_t>(at)].user;
+                const auto line = Rwidget_get_child(button, 0);
+                Rwidget_set_color_role(line, R_COLOR_SEPARATOR, enter ? R_COLOR_ACCENT : R_COLOR_TEXT, enter ? 1.0f : user_tick ? 0.7f : 0.35f);
+                Rwidget_set_size(line, enter ? 24.0f : user_tick ? 18.0f : 11.0f, enter ? 2.0f : 1.5f);
+            }
+            if (enter) app.show_rail_preview(at);
+            else if (leave && app.rail_hovered_ == at) app.show_rail_preview(-1);
             return R_FALSE;
         }, this);
         rail_ticks_.push_back(tick);

@@ -528,6 +528,7 @@ void App::refresh_review_head() {
     const bool commit = decided && !review_uncommitted_.empty();
 
     std::string verdict, summary;
+    bool unproven = false;
     if (checkpoint) {
         if (failing) {
             verdict = !proof.build_ok ? build_words(proof) : !proof.tests_ok ? test_words(proof) : std::string("A check failed");
@@ -538,7 +539,7 @@ void App::refresh_review_head() {
         }
         const auto add = [&](const std::string& words) { if (!words.empty()) summary += (summary.empty() ? "" : " · ") + words; };
         if (undone) add("Undone: the files are as they were before it");
-        else if (verdict.empty() && (!project_store_.known() || project_store_.builds())) add("Nothing was built or tested");
+        else if (verdict.empty() && (!project_store_.known() || project_store_.builds())) unproven = true;
         if (undone) {}
         else if (review_all_ > 0) add(review_left_ == 0 ? "all " + std::to_string(review_all_) + (review_all_ == 1 ? " change" : " changes") + " reviewed"
                                                         : std::to_string(review_all_ - review_left_) + " of " + std::to_string(review_all_) + " reviewed");
@@ -550,7 +551,7 @@ void App::refresh_review_head() {
         add(time_ago(checkpoint->finished_at > 0 ? checkpoint->finished_at : checkpoint->created_at));
     }
     const auto state = std::to_string(page) + std::to_string(part) + "|" + std::to_string(knowledge) + "|" + std::to_string(review_left_) + "/" + std::to_string(review_all_) + "|" +
-        std::to_string(failed) + (failing ? "f" : "") + (undone ? "u" : "") + (commit ? "c" : "") + (verification_rerun_running_ ? "r" : "") + "|" + verdict + "|" + summary + "|" + selected_checkpoint_id_ +
+        std::to_string(failed) + (failing ? "f" : "") + (undone ? "u" : "") + (commit ? "c" : "") + (verification_rerun_running_ ? "r" : "") + (unproven ? "n" : "") + "|" + verdict + "|" + summary + "|" + selected_checkpoint_id_ +
         "|" + std::to_string(profile_store_.data.theme);
     if (state == review_head_) return;
     review_head_ = state;
@@ -569,6 +570,12 @@ void App::refresh_review_head() {
     Rlabel_set_text(id("review.verdict"), verdict.c_str());
     colour_label(id("review.verdict"), failing ? R_COLOR_DANGER : R_COLOR_SUCCESS);
     Rwidget_set_visibility(id("review.verdict"), verdict.empty() ? R_COLLAPSED : R_VISIBLE);
+    // (a warning chip: the sign and the words in the warning colour, on a faint ground of it)
+    Rwidget_set_color_role(id("review.unproven"), R_COLOR_PANEL, R_COLOR_WARNING, 0.12f);
+    Rimage_set_tint_role(id("review.unproven.sign"), R_COLOR_WARNING, 1.0f);
+    colour_label(id("review.unproven.words"), R_COLOR_WARNING);
+    Rwidget_set_visibility(id("review.unproven"), unproven ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("review.prove"), unproven ? R_VISIBLE : R_COLLAPSED);
     Rlabel_set_text(id("checkpoint.current.summary"), summary.c_str());
     Rwidget_set_tooltip(id("checkpoint.current.summary"), summary.c_str());
     Rwidget_set_visibility(id("review.chat.box"), review_thread(selected_checkpoint_id_).empty() ? R_COLLAPSED : R_VISIBLE);
@@ -1039,6 +1046,14 @@ bool App::review_action(const std::string& name) {
     else if (name == "review.keep") keep_review_change();
     else if (name == "review.keep.all") review_left_ > 0 ? keep_everything() : commit_review();
     else if (name == "review.chat") open_review_chat();
+    else if (name == "review.prove") {
+        // The same ask as the chat's Build and test it, in the chat that did the task.
+        if (run_mode_ != RunMode::Build) return set_status("Switch the run setup to Build first"), true;
+        if (lead_process_->running()) return set_status("Wait for the active run to finish, then build and test it"), true;
+        if (!review_thread(selected_checkpoint_id_).empty()) open_review_chat();
+        else set_active_view(id("center.tabs"), 0);
+        send_words("Build the project and run its tests to check your changes. If something fails, fix it and run it again.");
+    }
     else if (name == "review.page.changed") close_review_note(false);
     else if (name == "review.page.code" || name == "review.page.knowledge") {
         close_review_note(false);
@@ -1143,7 +1158,17 @@ void App::add_proof(Rid turn, const ThreadRunClose& close, size_t index, bool la
     std::erase_if(proof_signs_, [](const auto& sign) { return !Rwidget_is_valid(sign.first); });
     const auto build = verdict(build_words(proof), proof.build_ok);
     verdict(test_words(proof), proof.tests_ok);
-    if (unproven) text_label(row, "Nothing was built or tested", 13, "muted");
+    if (unproven) {
+        // Not a passing remark: the warning sign and colour, so it reads before the detail does.
+        const auto sign = Rwidget_add_child(row, Rwidget_create(R_WIDGET_IMAGE));
+        Rwidget_set_size(sign, 14.0f, 14.0f);
+        Rimage_set_texture(sign, icon_texture("alert"));
+        Rimage_set_tint_role(sign, R_COLOR_WARNING, 1.0f);
+        Rwidget_set_hit_testable(sign, R_FALSE);
+        Rwidget_set_accessible_hidden(sign, R_TRUE);
+        Rslot_set_valign(sign, R_VALIGN_CENTER);
+        colour_label(text_label(row, "Nothing was built or tested", 13, nullptr), R_COLOR_WARNING);
+    }
     // The detail takes the room that is left, and gives it up first.
     const auto detail = text_label(row, proof_detail(proof), 12, "muted");
     Rlabel_set_ellipsis(detail, R_TRUE);

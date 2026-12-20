@@ -1200,6 +1200,7 @@ private:
     std::string current_model() const;
     std::string current_effort() const;
     void toggle_appearance();
+    void flip_appearance();
     void dismiss_splash();
     void toggle_splash_sound();
     void update_splash_sound_control();

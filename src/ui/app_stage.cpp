@@ -302,14 +302,23 @@ void App::refresh_stage() {
         const auto inner = row_box(button, 10.0f);
         Rwidget_set_hit_testable(inner, R_FALSE);
         Rslot_set_valign(inner, R_VALIGN_CENTER);
-        const auto sign = Rwidget_add_child(inner, Rwidget_create(R_WIDGET_IMAGE));
-        Rwidget_set_size(sign, 15.0f, 15.0f);
-        Rimage_set_texture(sign, icon_texture(icon));
-        Rimage_set_tint_role(sign, tone, 1.0f);
-        Rslot_set_valign(sign, R_VALIGN_CENTER);
+        const auto image = [&](const char* name, float size, RColorRole role) {
+            const auto sign = Rwidget_add_child(inner, Rwidget_create(R_WIDGET_IMAGE));
+            Rwidget_set_size(sign, size, size);
+            Rimage_set_texture(sign, icon_texture(name));
+            Rimage_set_tint_role(sign, role, 1.0f);
+            Rwidget_set_hit_testable(sign, R_FALSE);
+            Rslot_set_valign(sign, R_VALIGN_CENTER);
+        };
+        // The place's own icon stays in the text colour; the verdict carries a shape as well as a
+        // colour (check, alert, close), so it reads without colour; the chevron says it opens a tab.
+        image(icon, 15.0f, R_COLOR_TEXT);
         Rslot_set_fill(text(inner, name, nullptr, 13.0f), 1.0f);
+        const char* verdict = tone == R_COLOR_SUCCESS ? "check" : tone == R_COLOR_WARNING ? "alert" : tone == R_COLOR_DANGER ? "close" : nullptr;
+        if (verdict) image(verdict, 13.0f, tone);
         const auto said = text(inner, state, nullptr, 12.0f);
         Rwidget_set_color_role(said, R_COLOR_TEXT, tone, 1.0f);
+        image("chevron-right", 12.0f, R_COLOR_TEXT_PLACEHOLDER);
     };
     const auto content = validate_content(root);
     if (content.known) line("table", "Content", content.problems() ? std::to_string(content.problems()) + (content.problems() == 1 ? " problem" : " problems")

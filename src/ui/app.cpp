@@ -496,7 +496,7 @@ bool App::create() {
     static const char* actions[] = {
         "run.send", "composer.submit", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.gather", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.new.outside", "code.origin.chat", "code.origin.change", "code.attach", "code.browser", "code.full", "code.fold.menu", "code.selection.mention", "code.selection.explain", "code.selection.fix", "code.selection.find", "code.selection.copy", "selection.copy", "selection.quote", "selection.new", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
         "wiki.new", "wiki.open", "wiki.save", "proposal.open", "proposal.accept",
-        "proposal.discard", "checkpoint.review", "checkpoint.history_changed", "checkpoint.open", "checkpoint.restore", "review.mode.split", "review.mode.unified", "review.previous", "review.next", "review.comment", "review.undo", "review.keep", "review.keep.all", "review.redo", "review.chat", "review.page.code", "review.page.knowledge", "review.page.changed", "review.part.changes", "review.part.checks",
+        "proposal.discard", "checkpoint.review", "checkpoint.history_changed", "checkpoint.open", "checkpoint.restore", "review.mode.split", "review.mode.unified", "review.previous", "review.next", "review.comment", "review.undo", "review.keep", "review.keep.all", "review.redo", "review.chat", "review.prove", "review.page.code", "review.page.knowledge", "review.page.changed", "review.part.changes", "review.part.checks",
         "code.annotate", "notes.add", "notes.now", "notes.cancel", "notes.retype",
         "project.new", "project.clone", "project.enter", "project.chat", "project.run", "project.close", "project.full", "project.browser", "project.make",
         "project.next.start", "project.next.change", "project.next.aside", "project.show", "project.annotate", "nav.more",
@@ -515,7 +515,7 @@ bool App::create() {
         "files.column.toggle", "agents.column.toggle", "tesseract.prompt.hide", "tesseract.prompt.show", "nav.chat", "nav.canvas", "nav.workflows", "nav.compare", "nav.files", "nav.agents", "nav.review", "review.start_build", "nav.knowledge", "nav.worktrees", "nav.settings", "activity.open", "alerts.view", "context.close",
         "compare.start", "compare.stop", "compare.discard", "compare.history", "compare.a.keep", "compare.b.keep", "compare.a.review", "compare.b.review", "compare.git.init",
         "mission.create", "mission.review", "mission.apply", "mission.apply_hunk", "mission.discard", "mission.return", "mission.enter", "mission.land", "mission.sync", "mission.review.active", "mission.open", "mission.git.init",
-        "settings.toggle", "settings.close", "settings.harness.changed", "settings.vector", "settings.chatter", "settings.motion", "settings.cues", "settings.font", "activity.live", "compare.new", "compare.a.show.answer", "compare.a.show.diff", "compare.b.show.answer", "compare.b.show.diff", "appearance.toggle",
+        "settings.toggle", "settings.close", "settings.harness.changed", "settings.vector", "settings.chatter", "settings.motion", "settings.cues", "settings.font", "activity.live", "compare.new", "compare.a.show.answer", "compare.a.show.diff", "compare.b.show.answer", "compare.b.show.diff", "status.go", "appearance.flip", "appearance.toggle",
         "settings.interface.decrease", "settings.interface.reset", "settings.interface.increase",
         "settings.editor.decrease", "settings.editor.reset", "settings.editor.increase",
         "alerts.open", "alerts.clear", "status.undo",
@@ -1012,17 +1012,25 @@ void App::set_status(const std::string& text, const char* action) {
         line += c;
     }
     const auto status = id("status");
-    Rlabel_set_text(status, line.c_str());
     status_action_ = action ? action : "";
-    // A note that leads somewhere reads as a link in the accent; the others stay muted.
-    if (status_action_.empty()) {
-        Rwidget_clear_color(status, R_COLOR_TEXT);
-        Rwidget_set_class(status, "muted");
-        Rwidget_set_tooltip(status, "");
-    } else {
-        Rwidget_set_color_role(status, R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
-        Rwidget_set_tooltip(status, "Click to open");
+    // A note that leads somewhere ends in what to do ("… · open it"): those last words become a small
+    // button in the accent beside the note, so the way on looks like a control and the note stays muted.
+    std::string go;
+    if (!status_action_.empty()) {
+        const auto cut = line.rfind(" · ");
+        if (cut != std::string::npos) go = line.substr(cut + std::string(" · ").size()), line.erase(cut);
+        if (go.empty()) go = "Open";
+        go[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(go[0])));
     }
+    Rlabel_set_text(status, line.c_str());
+    Rwidget_clear_color(status, R_COLOR_TEXT);
+    Rwidget_set_class(status, "muted");
+    Rwidget_set_tooltip(status, status_action_.empty() ? "" : go.c_str());
+    const auto button = id("status.go");
+    Rbutton_set_text(button, go.c_str());
+    Rwidget_set_accessible_name(button, go.c_str());
+    Rwidget_set_color_role(button, R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
+    Rwidget_set_visibility(button, go.empty() ? R_COLLAPSED : R_VISIBLE);
     // Failures stay put; anything else is a passing note.
     auto lowered = line;
     std::transform(lowered.begin(), lowered.end(), lowered.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
@@ -1041,6 +1049,7 @@ void App::expire_status() {
     if (Rtimer_is_valid(status_timer_)) Rtimer_destroy(status_timer_);
     status_timer_ = R_INVALID_ID;
     Rlabel_set_text(id("status"), "");
+    Rwidget_set_visibility(id("status.go"), R_COLLAPSED);
 }
 
 void App::announce_watchdog_reports(bool restarted) {
@@ -3511,19 +3520,20 @@ void App::select_theme(int index) {
     controls::set_segment(id("theme.gallery.glass"), finish == 2);
     Rwidget_set_accessible_name(id("theme.carousel"), (family_labels[family] + std::string(" preview, ") + std::to_string(family + 1) + " of 6").c_str());
     Rwidget_invalidate(id("theme.carousel"));
-    // The button shows where it goes next: a sun on Dark, glass on Light, a moon on Glass.
+    // Settings' button cycles Dark, Light and Glass and shows where it goes next. The header's is a
+    // plain switch between dark and light (Glass is chosen in Settings): a sun on Dark, a moon otherwise.
     static const char* next_names[] = {"light", "glass", "dark"};
     const auto next = next_names[finish % 3];
     Rwidget_set_visibility(id("appearance.sun"), finish == 0 ? R_VISIBLE : R_COLLAPSED);
-    Rwidget_set_visibility(id("appearance.glass"), finish == 1 ? R_VISIBLE : R_COLLAPSED);
-    Rwidget_set_visibility(id("appearance.moon"), finish == 2 ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("appearance.moon"), finish != 0 ? R_VISIBLE : R_COLLAPSED);
     const auto words = std::string("Switch to ") + next;
     Rlabel_set_text(id("settings.appearance.label"), words.c_str());
     Rwidget_set_accessible_name(id("settings.appearance.toggle"), words.c_str());
     static const char* next_icons[] = {"sun", "glass", "moon"};
     if (const auto texture = icon_texture(next_icons[finish % 3]); Rtexture_is_valid(texture)) Rimage_set_texture(id("settings.appearance.icon"), texture);
-    Rwidget_set_tooltip(id("appearance.toggle"), (std::string("Switch to the ") + next + " theme · Dark, Light, Glass").c_str());
-    Rwidget_set_accessible_name(id("appearance.toggle"), (std::string("Switch to the ") + next + " theme").c_str());
+    const char* flip = finish == 0 ? "Switch to the light theme" : "Switch to the dark theme";
+    Rwidget_set_tooltip(id("appearance.toggle"), (std::string(flip) + " · Glass is in Settings").c_str());
+    Rwidget_set_accessible_name(id("appearance.toggle"), flip);
     const auto content = Rwindow_get_content(window_);
     const auto transcript = id("transcript");
     for (int i = 0; i < Rwidget_get_child_count(transcript); ++i) {
@@ -3587,6 +3597,11 @@ void App::select_theme(int index) {
 // Glass, then Dark again. The family (Earth, Miller…) stays.
 void App::toggle_appearance() {
     select_theme(theme_index(theme_family(theme_index_), (theme_finish(theme_index_) + 1) % 3));
+}
+
+// The header's switch: Dark to Light, and Light or Glass back to Dark, in the same world.
+void App::flip_appearance() {
+    select_theme(theme_index(theme_family(theme_index_), theme_finish(theme_index_) == 0 ? 1 : 0));
 }
 
 void App::open_theme_gallery() {
@@ -5532,6 +5547,14 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
                 if (Rwidget_is_valid(chip)) group.buttons.push_back(chip);
             hover_actions_.push_back(std::move(group));
         }
+    }
+    // Rating closes the line on every answer, the latest and the old ones alike: the thumbs move to
+    // its right end, after what can be done with the answer (those fade in on hover; these stay).
+    if (Rwidget_is_valid(widgets.up) && Rwidget_is_valid(widgets.down)) {
+        Rwidget_insert_child(row, widgets.up, Rwidget_get_child_count(row));
+        Rwidget_insert_child(row, widgets.down, Rwidget_get_child_count(row));
+        Rslot_set_padding(widgets.up, 8, 0, 0, 0);
+        Rslot_set_padding(widgets.down, 0, 0, 0, 0);
     }
 
     // Not helpful asks why, in a line under the footer; the reason goes to the knowledge proposal.
@@ -11933,6 +11956,12 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "theme.gargantua.light") app.select_theme(11);
     else if (name == "theme.gargantua.glass") app.select_theme(18);
     else if (name == "appearance.toggle") app.toggle_appearance();
+    else if (name == "appearance.flip") app.flip_appearance();
+    else if (name == "status.go" && !app.status_action_.empty()) {
+        const auto action_name = app.status_action_;
+        app.set_status("");
+        App::action(sender, action_name.c_str(), &app);
+    }
     else if (name == "settings.toggle") app.toggle_settings();
     else if (name == "settings.close") app.close_settings();
     else if (name == "settings.harness.changed") app.change_harness(Rcombo_box_get_selected(sender));
