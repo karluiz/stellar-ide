@@ -1930,6 +1930,72 @@ private:
     void fill_milestone();
     void log_decision(const std::string& question, const std::string& chose, const std::string& why);
     bool milestone_action(const std::string& name);
+
+    // ---- The later rooms: Levels, Story, Ship (app_rooms.cpp, app_levels.cpp, app_story.cpp, app_ship.cpp).
+    // They share one view (place.view), so each has the shape of Sprites and Sound.
+    enum class Room { Levels, Story, Ship };
+    Room room_ = Room::Levels;
+    std::string room_painted_;
+    std::chrono::steady_clock::time_point room_checked_{};
+    std::vector<std::function<void()>> room_presses_;
+    bool room_shown() const;
+    bool room_shown(Room room) const { return room_shown() && room_ == room; }
+    void setup_rooms();
+    void show_room(Room room);
+    void refresh_room();
+    void room_send();
+    bool room_action(const std::string& name);
+    Rid room_button(Rid parent, const std::string& text, std::function<void()> press, const std::string& tip = {}, int kind = 0);   // 0 plain, 1 primary, 2 flat
+    Rid room_row(Rid parent, const std::string& name, const std::string& value, bool chosen, bool warn, std::function<void()> press, const std::string& tip = {});
+    Rid room_words(Rid parent, const std::string& text, const char* style = nullptr, float size = 13.0f, bool wrap = false);
+    Rid room_section(const std::string& title, const std::string& count = {});
+    void room_check(Rid box, bool passes, const std::string& title, const std::string& words, std::function<void()> press, bool unknown = false);
+    void room_empty(const std::string& title, const std::string& words);
+    void paint_room(Rid widget, RPainter* painter, float width, float height);
+    int room_event(Rid widget, const REvent* event);
+
+    // Levels: the game's levels as text, drawn with its own tiles, checked with the jump tuning.json gives.
+    std::vector<Level> levels_;
+    std::string level_open_;                 // a level's name, or "#zones" for the map of how the zones join
+    std::vector<LevelCheck> level_checks_;
+    std::vector<LevelMark> level_marks_;
+    LevelPhysics level_physics_;
+    std::string levels_signature_;
+    char level_brush_ = 0;                   // the letter the pointer paints; 0 until one is chosen, '.' erases
+    int level_spot_x_ = -1, level_spot_y_ = -1;   // the cell a check or a mark points at
+    float level_x_ = 0, level_y_ = 0, level_cell_ = 0;
+    bool level_stroke_ = false, level_changed_ = false;
+    std::map<std::string, Rid> level_textures_;
+    Level* open_level();
+    void load_levels();
+    void fill_levels();
+    void paint_level(Rid widget, RPainter* painter, float width, float height);
+    void paint_zones(Rid widget, RPainter* painter, float width, float height);
+    int level_event(Rid widget, const REvent* event);
+    void save_level(Level& level);
+    LevelContext level_context();
+
+    // Story: the game's words, as a script and as a branch map.
+    Story story_;
+    StoryGraph story_graph_;
+    std::vector<StoryCheck> story_checks_;
+    StoryStrings story_strings_;
+    std::string story_open_, story_signature_;   // a scene's id, "#map" for the branch map, "#cast" for the characters
+    bool story_words_ = false;                   // the game has words (the place is offered)
+    struct StoryHit { float x, y, w, h; std::string scene; };
+    std::vector<StoryHit> story_hits_;
+    void load_story();
+    void fill_story();
+    void paint_story_map(Rid widget, RPainter* painter, float width, float height);
+    StoryContext story_context();
+
+    // Ship: Ready to show, the package made here, the store page, a friend's notes.
+    PackageResult ship_package_;
+    StorePage ship_page_;
+    std::vector<FriendNote> ship_notes_;
+    InterfaceScan interface_scan_;
+    std::string ship_open_ = "ready";            // "ready", "package", "page", "notes"
+    void fill_ship();
     void dock_on_stage(Docked& dock, Rid widget, bool on_stage);
     void leave_stage_docks();
     void studio_ask(const std::string& prompt);

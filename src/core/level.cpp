@@ -449,6 +449,7 @@ LevelPhysics level_physics(const std::vector<TuningValue>& tuning, int cell) {
     LevelPhysics out;
     const double size = cell > 0 ? cell : 16;
     double jump = 0, jump_height = 0, gravity = 0, speed = 0;
+    bool multiplier_only = false;
     int speed_rank = 99;
     static const char* const speeds[] = {"run_speed", "move_speed", "walk_speed", "player_speed", "max_speed", "speed"};
     for (const auto& value : tuning) {
@@ -456,7 +457,9 @@ LevelPhysics level_physics(const std::vector<TuningValue>& tuning, int cell) {
         const double v = std::fabs(value.value);
         if (v <= 0) continue;
         if (has(leaf, "gravity")) {
-            if (gravity == 0) gravity = v;
+            // (a small number is a multiplier, as the feel dial's gravity_fall is: not an acceleration)
+            if (gravity == 0 && v > 20 && !has(leaf, "fall") && !has(leaf, "scale") && !has(leaf, "mult")) gravity = v;
+            else if (v <= 20) multiplier_only = true;
         } else if (has(leaf, "jump")) {
             if (has(leaf, "height")) { if (jump_height == 0) jump_height = v; }
             else if (leaf == "jump" || has(leaf, "velocity") || has(leaf, "speed") || has(leaf, "force") || has(leaf, "impulse") || has(leaf, "power") || has(leaf, "strength")) { if (jump == 0) jump = v; }
@@ -464,6 +467,8 @@ LevelPhysics level_physics(const std::vector<TuningValue>& tuning, int cell) {
             for (int rank = 0; rank < 6 && rank < speed_rank; ++rank) if (leaf == speeds[rank]) speed = v, speed_rank = rank;
         }
     }
+    // A jump speed with no gravity in pixels: the fall most web engines give a small game (1200 px/s²).
+    if (gravity == 0 && jump > 0 && (multiplier_only || jump_height == 0)) gravity = 1200;
     if (!tuning.empty() && gravity == 0 && jump == 0 && jump_height == 0) {
         out.topdown = true;
         return out;

@@ -155,6 +155,10 @@ add_library(stellar_ide_ui
     src/ui/cue_audio.cpp
     src/ui/cue_player.cpp
     src/ui/app_milestones.cpp
+    src/ui/app_rooms.cpp
+    src/ui/app_levels.cpp
+    src/ui/app_story.cpp
+    src/ui/app_ship.cpp
     src/ui/planet_art.cpp
     src/ui/platform.cpp
     src/ui/splash.cpp

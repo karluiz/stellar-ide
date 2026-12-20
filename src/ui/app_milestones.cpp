@@ -149,6 +149,7 @@ bool App::milestone_action(const std::string& name) {
     if (name == "stage.milestone.move") {
         const auto* at = current_milestone(milestones_);
         if (!at || at->move.empty()) return true;
+        if (at->id == "show") return show_room(Room::Ship), true;
         Rtext_editor_set_text(id("stage.prompt"), at->move.c_str());
         Rwidget_focus(id("stage.prompt"));
         set_status("The move that closes the gate is written under the game · Enter sends it to the crew");

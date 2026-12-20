@@ -507,7 +507,7 @@ bool App::create() {
         "project.next.start", "project.next.change", "project.next.aside", "project.show", "project.annotate", "nav.more",
         "browse.open", "browse.back", "browse.forward", "browse.reload", "browse.full", "browse.tablet", "browse.phone", "browse.note", "browse.wide", "browse.close",
         "browse.keep", "browse.ask", "browse.fix", "browse.note.add", "browse.note.cancel", "browse.line.send",
-        "browse.feel", "feel.ask", "ghosts.open", "ghosts.close", "ghosts.again", "ghosts.pause", "ghosts.all", "studio.guide.toggle", "studio.tab.ghosts", "studio.tab.look", "studio.tab.balance", "studio.tab.content", "nav.stage", "nav.music", "music.add", "music.outside", "music.lock", "music.credits", "music.skill", "music.delete", "music.send", "music.play", "music.map.fill", "music.mix.play", "stage.milestone.move", "stage.decisions", "nav.sprites", "sprites.new", "sprites.import", "sprites.tool.draw", "sprites.tool.erase", "sprites.tool.pick", "sprites.undo", "sprites.play", "sprites.text", "sprites.skill", "sprites.delete", "sprites.send", "stage.review", "stage.point", "stage.feel", "studio.call.go", "studio.call.aside", "trouble.command", "trouble.copy", "proposal.source", "stage.restart", "stage.outside", "stage.start", "stage.make", "stage.send",
+        "browse.feel", "feel.ask", "ghosts.open", "ghosts.close", "ghosts.again", "ghosts.pause", "ghosts.all", "studio.guide.toggle", "studio.tab.ghosts", "studio.tab.look", "studio.tab.balance", "studio.tab.content", "nav.stage", "nav.music", "music.add", "music.outside", "music.lock", "music.credits", "music.skill", "music.delete", "music.send", "music.play", "music.map.fill", "music.mix.play", "stage.milestone.move", "stage.decisions", "nav.levels", "nav.story", "nav.ship", "place.send", "nav.sprites", "sprites.new", "sprites.import", "sprites.tool.draw", "sprites.tool.erase", "sprites.tool.pick", "sprites.undo", "sprites.play", "sprites.text", "sprites.skill", "sprites.delete", "sprites.send", "stage.review", "stage.point", "stage.feel", "studio.call.go", "studio.call.aside", "trouble.command", "trouble.copy", "proposal.source", "stage.restart", "stage.outside", "stage.start", "stage.make", "stage.send",
         "verification.fix", "watch.open", "watch.close", "watch.live", "watch.play", "watch.review", "watch.continue", "watch.back",
         "review.note.cancel", "review.note.add", "review.comments.clear", "review.comments.send",
         "verification.open_diagnostic", "verification.rerun", "verification.watch",
@@ -645,6 +645,7 @@ bool App::create() {
     setup_stage();
     setup_sprites();
     setup_music();
+    setup_rooms();
     key_layout_tooltips(Rwindow_get_content(window_));
     for (const char* combo : {"harness", "settings.harness", "remote.harness"}) mark_brand_items(id(combo));
     // A status note that leads somewhere opens it on a click.
@@ -4442,6 +4443,7 @@ void App::refresh_navigation() {
     if (center == 7) selected = "stage";
     else if (center == 8) selected = "sprites";   // kSpritesView (app_sprites.cpp)
     else if (center == 9) selected = "music";     // kMusicView (app_music.cpp)
+    else if (center == 10) selected = room_ == Room::Levels ? "levels" : room_ == Room::Story ? "story" : "ship";   // kRoomView (app_rooms.cpp)
     else if (center == 5) selected = "canvas";
     else if (center == 6) selected = "compare";
     else if (center == 2) selected = "workflows";
@@ -4459,7 +4461,7 @@ void App::refresh_navigation() {
     const auto content = Rwindow_get_content(window_);
     // The destination you are on is a soft tint with full-strength text; the others are quieter
     // (the theme's secondary text, which clears 4.5:1), so the work in the centre leads.
-    static const char* names[] = {"chat", "canvas", "workflows", "compare", "files", "agents", "review", "knowledge", "worktrees", "remote", "settings", "stage", "sprites", "music"};
+    static const char* names[] = {"chat", "canvas", "workflows", "compare", "files", "agents", "review", "knowledge", "worktrees", "remote", "settings", "stage", "sprites", "music", "levels", "story", "ship"};
     for (const auto* name : names) {
         const auto button = id((std::string("nav.") + name).c_str());
         const bool active = selected == name;
@@ -7212,7 +7214,11 @@ void App::start_run(bool queue) {
         // (/sprite carries what the workshop has open, and where the workspace keeps the skill)
         const bool sprite_call = studio_call && std::string(studio_call->name) == "sprite";
         const bool score_call = studio_call && std::string(studio_call->name) == "score";
-        input.task = studio_call ? (sprite_call ? sprite_command_prompt(studio_argument, sprite_context()) : score_call ? score_command_prompt(studio_argument, score_context()) : studio_command_prompt(*studio_call, studio_argument)) + "\n\n(The person typed: " + prompt + ")" : prompt;
+        // (/level and /story write Stellar's own text, with what their room has open)
+        const bool level_call = studio_call && std::string(studio_call->name) == "level";
+        const bool story_call = studio_call && std::string(studio_call->name) == "story";
+        input.task = studio_call ? (sprite_call ? sprite_command_prompt(studio_argument, sprite_context()) : score_call ? score_command_prompt(studio_argument, score_context())
+                                    : level_call ? level_command_prompt(studio_argument, level_context()) : story_call ? story_command_prompt(studio_argument, story_context()) : studio_command_prompt(*studio_call, studio_argument)) + "\n\n(The person typed: " + prompt + ")" : prompt;
         input.knowledge_tool = tool;
         input.knowledge_context = workspace_.knowledge_for_run(prompt, current_thread_id_, vector_recall_);
         input.prior_conversation = prior_conversation;
@@ -7968,6 +7974,7 @@ void App::pump() {
     refresh_stage();
     refresh_sprites();
     refresh_music();
+    refresh_room();
     pump_studio();
     pump_direction();
     refresh_question();
@@ -11833,6 +11840,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (app.sprites_action(name)) return;
     else if (app.music_action(name)) return;
     else if (app.milestone_action(name)) return;
+    else if (app.room_action(name)) return;
     else if (name == "checkpoint.open") app.open_checkpoint_file();
     else if (name == "checkpoint.restore") app.restore_checkpoint();
     else if (name == "verification.open_diagnostic") app.open_diagnostic();

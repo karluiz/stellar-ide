@@ -142,6 +142,24 @@
                             <Label Text="Sound" Slot.VAlign="Center"/>
                         </HBox>
                     </Button>
+                    <Button Class="instant-hover" Name="nav.levels" Height="32" Metric.PaddingX="8" OnClicked="nav.levels" Tooltip="The game's levels: text the crew writes, drawn with the game's tiles, checked with its jump">
+                        <HBox Spacing="10" HitTestable="false" Slot.VAlign="Center">
+                            <Image Source="icons/worlds.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                            <Label Text="Levels" Slot.VAlign="Center"/>
+                        </HBox>
+                    </Button>
+                    <Button Class="instant-hover" Name="nav.story" Height="32" Metric.PaddingX="8" OnClicked="nav.story" Tooltip="The game's words: scenes as a script and a branch map, held to the characters' sheets">
+                        <HBox Spacing="10" HitTestable="false" Slot.VAlign="Center">
+                            <Image Source="icons/read.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                            <Label Text="Story" Slot.VAlign="Center"/>
+                        </HBox>
+                    </Button>
+                    <Button Class="instant-hover" Name="nav.ship" Height="32" Metric.PaddingX="8" OnClicked="nav.ship" Tooltip="Ready to show, the package and the store page">
+                        <HBox Spacing="10" HitTestable="false" Slot.VAlign="Center">
+                            <Image Source="icons/launch.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                            <Label Text="Ship" Slot.VAlign="Center"/>
+                        </HBox>
+                    </Button>
                     </VBox>
                     <Label Name="nav.work.title" Text="Work" Class="section" Slot.Padding="8,0,8,4"/>
                     <Button Class="instant-hover" Name="nav.chat" Height="32" Metric.PaddingX="8" OnClicked="nav.chat" Tooltip="Chat with your lead agent">
@@ -2547,6 +2565,66 @@
                                             <Label Text="Played, not there" TextSize="14"/>
                                             <VBox Name="music.missing" Spacing="3" Slot.HAlign="Fill"/>
                                         </VBox>
+                                    </VBox>
+                                </ScrollBox>
+                            </Border>
+                        </HBox>
+                    </VBox>
+                    <!-- The later rooms of the studio (Nebula: Levels, Story, Ship; src/ui/app_rooms.cpp and its
+                         three files) share this one view, so every room has the shape of Sprites and Sound: the
+                         list, the thing, its checks beside it, and a line for the crew member whose craft it is. -->
+                    <VBox Class="workspace" Slot.Title="Room" Name="place.view">
+                        <HBox Slot.Fill="1">
+                            <Border Name="place.rail" Width="232" Padding="10,14,10,12" BorderWidth="0">
+                                <VBox Spacing="8">
+                                    <HBox Spacing="6" Slot.Padding="8,0,4,0">
+                                        <Label Name="place.rail.title" Text="Levels" TextSize="14" Slot.Fill="1" Slot.VAlign="Center"/>
+                                        <Label Name="place.count" Class="muted" TextSize="12" Slot.VAlign="Center"/>
+                                    </HBox>
+                                    <ScrollBox Slot.Fill="1"><VBox Name="place.list" Spacing="2" Slot.HAlign="Fill"/></ScrollBox>
+                                    <VBox Name="place.rail.foot" Spacing="6" Slot.HAlign="Fill"/>
+                                </VBox>
+                            </Border>
+                            <Separator Name="place.rail.line" Orientation="Vertical" AccessibleHidden="true"/>
+                            <VBox Slot.Fill="1">
+                                <PageHeader Bare="true">
+                                <HBox Spacing="8" Slot.Fill="1">
+                                    <VBox Spacing="4" Clip="true" Slot.Fill="1" Slot.VAlign="Center">
+                                        <HBox Spacing="10">
+                                            <Label Name="place.title" Class="title" Text="Levels" TextSize="18" Slot.VAlign="Center"/>
+                                            <Label Name="place.meta" Class="data" Font="monospace" TextSize="12" Slot.VAlign="Center"/>
+                                        </HBox>
+                                        <Label Name="place.line" Class="muted" Ellipsis="true"/>
+                                    </VBox>
+                                    <HBox Name="place.bar" Spacing="8" Slot.VAlign="Center"/>
+                                </HBox>
+                                </PageHeader>
+                                <Separator AccessibleHidden="true"/>
+                                <Overlay Slot.Fill="1">
+                                    <Custom Name="place.canvas" AccessibleName="The picture of what is open"/>
+                                    <ScrollBox Name="place.scroll" Visibility="Collapsed"><VBox Name="place.page" Spacing="14" Slot.HAlign="Fill" Slot.Padding="28,22,28,22"/></ScrollBox>
+                                    <VBox Name="place.empty" Spacing="12" Visibility="Collapsed" Slot.HAlign="Center" Slot.VAlign="Center" Slot.Padding="24,0,24,0">
+                                        <Label Name="place.empty.title" Class="title display" Text="" TextSize="26" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="560" Slot.HAlign="Center"/>
+                                        <Label Name="place.empty.words" Class="muted" Text="" TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="540" Slot.HAlign="Center"/>
+                                        <HBox Name="place.empty.bar" Spacing="8" Slot.HAlign="Center" Slot.Padding="0,6,0,0"/>
+                                    </VBox>
+                                </Overlay>
+                                <Separator AccessibleHidden="true"/>
+                                <VBox Slot.Padding="18,12,18,16">
+                                    <Border Name="place.shell" Class="composer" Padding="12" BorderWidth="1" MaxWidth="860" Slot.HAlign="Fill">
+                                        <HBox Spacing="8">
+                                            <TextEditor Name="place.prompt" Class="composer-input" Height="44" Wrap="true" Completion="true" AutoPairs="false" Placeholder="Say what to make or change here · / commands · @ files" AccessibleName="What to ask the crew" Slot.Fill="1"/>
+                                            <Button Name="place.send" Text="Send" Height="32" Style="Primary" OnClicked="place.send" Tooltip="Send to the crew (Ctrl+Enter)" Slot.VAlign="Bottom"/>
+                                        </HBox>
+                                    </Border>
+                                </VBox>
+                            </VBox>
+                            <Separator Name="place.side.line" Orientation="Vertical" AccessibleHidden="true"/>
+                            <Border Name="place.side" Width="320" Padding="18,16,18,16" BorderWidth="0">
+                                <ScrollBox>
+                                    <VBox Spacing="22" Slot.HAlign="Fill">
+                                        <VBox Name="place.crew" Spacing="8" Visibility="Collapsed" Slot.HAlign="Fill"/>
+                                        <VBox Name="place.side.box" Spacing="22" Slot.HAlign="Fill"/>
                                     </VBox>
                                 </ScrollBox>
                             </Border>

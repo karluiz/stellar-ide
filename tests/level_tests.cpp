@@ -250,7 +250,11 @@ void physics_tests() {
     expect(physics.jump_cells_up == 6 && physics.jump_cells_across == 4 && physics.from_tuning, "no speed: the height is known, the reach assumed");
     tuning.pop_back();
     physics = level_physics(tuning, 16);
-    expect(!physics.topdown && physics.jump_cells_up == 3 && physics.jump_cells_across == 4 && !physics.from_tuning, "a jump without gravity says nothing yet");
+    expect(!physics.topdown && physics.jump_cells_up == 6 && physics.jump_cells_across == 4 && physics.from_tuning, "a jump speed without gravity falls as most web engines make it fall");
+    tuning.push_back({});
+    tuning[1].name = "gravity_fall", tuning[1].value = 1.5;
+    expect(level_physics(tuning, 16).jump_cells_up == 6, "a gravity of 1.5 is a multiplier, not an acceleration");
+    tuning.pop_back();
     tuning[0].name = "jump_height", tuning[0].value = 40;
     expect(level_physics(tuning, 16).jump_cells_up == 2, "a jump's height, said outright");
 
