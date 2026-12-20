@@ -506,9 +506,11 @@ void App::refresh_review_head() {
         Rwidget_set_visibility(id("review.side"), alone ? R_COLLAPSED : R_VISIBLE);
         review_rows_.clear();   // (the diff has another width: its lines wrap elsewhere)
     }
-    // (the page's sentence is for a page with nothing open yet)
-    if (const auto subtitle = id("review.subtitle"); (Rwidget_get_visibility(subtitle) == R_VISIBLE) != (page != 0 || !checkpoint))
-        Rwidget_set_visibility(subtitle, page != 0 || !checkpoint ? R_VISIBLE : R_COLLAPSED);
+    // (the page's sentence is for a page with nothing open yet: with a task or a proposal to read it would
+    // only push them down, and the tabs would jump between the two)
+    const bool bare = !checkpoint && !(proposal_ && proposal_->edits.size() + proposal_->graph.size() > 0);
+    if (const auto subtitle = id("review.subtitle"); (Rwidget_get_visibility(subtitle) == R_VISIBLE) != bare)
+        Rwidget_set_visibility(subtitle, bare ? R_VISIBLE : R_COLLAPSED);
     float room = 0.0f;
     Rwidget_get_rect(id("checkpoint.body"), nullptr, nullptr, &room, nullptr);
     const float side = room > 8.0f && room < 860.0f ? 232.0f : 300.0f;
