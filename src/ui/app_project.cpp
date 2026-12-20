@@ -487,6 +487,26 @@ void App::render_project_plan(Rid body) {
         made.place = label(content, "", "muted", 13.0f);
         Rlabel_set_ellipsis(made.place, R_TRUE);
         show_project_place();
+        // A game is called something: three names from the words of its idea, a press takes one.
+        if (made.kind == "game") {
+            if (const auto ideas = studio_name_ideas(made.idea); !ideas.empty()) {
+                const auto offers = Rwidget_add_child(content, Rwidget_create(R_WIDGET_WRAP_BOX));
+                Rpanel_set_spacing(offers, 6.0f);
+                Rwidget_set_accessible_name(offers, "Names for the game");
+                const auto lead = label(offers, "Or call it", "muted", 13.0f);
+                Rslot_set_valign(lead, R_VALIGN_CENTER);
+                for (const auto& idea : ideas) {
+                    const auto chip = captain_button(idea.c_str(), controls::Button::Quiet, [this, name, idea] {
+                        new_project_.draft.name = project_folder_name(idea);
+                        Rtext_input_set_text(name, new_project_.draft.name.c_str());
+                        show_project_place();
+                    }, "Take this name: the folder is named after it");
+                    Rwidget_add_child(offers, chip);
+                    Rwidget_set_size(chip, -1.0f, 28.0f);
+                    Rwidget_set_metric(chip, R_METRIC_CORNER_RADIUS, 14.0f);
+                }
+            }
+        }
         Rtext_input_set_changed_callback(name, [](Rid input, const char*, void* user) {
             auto& app = *static_cast<App*>(user);
             app.new_project_.draft.name = Rtext_input_get_text(input);
@@ -612,6 +632,8 @@ void App::render_project_edges() {
     else if (captain_view_ == CaptainView::Game) {
         const int step = made.game_step;
         Rwidget_add_child(act, captain_button("Back", controls::Button::Flat, [this, step] { game_step_to(step - 1); }));
+        // Someone who wants to play first and decide after: the plan can be drawn from any step, with what is chosen so far.
+        if (step < 5) Rwidget_add_child(act, captain_button("Draw the plan now", controls::Button::Flat, [this] { game_step_to(6); }, "Skip the steps that are left: what the sentence said stands for them"));
         Rwidget_add_child(act, captain_button(step >= 5 ? "Draw the plan" : "Continue", controls::Button::Primary, [this, step] { game_step_to(step + 1); }));
     }
     else if (captain_view_ == CaptainView::Drawing) Rwidget_add_child(act, captain_button("Stop", controls::Button::Danger, [this] { stop_project_draft(); }));

@@ -1106,6 +1106,84 @@ std::vector<TuningValue> studio_feel_values(const StudioChoices& choices) {
     };
 }
 
+const std::vector<StudioQuestion>& studio_open_questions() {
+    static const std::vector<StudioQuestion> questions = {
+        {"players", "Alone, or with others?", {{"solo", "Alone"}, {"local-coop", "Together on one screen"}, {"online-coop", "Together online"}, {"pvp", "Against others"}}},
+        {"platform", "Where will people play it?", {{"web", "In the browser"}, {"pc", "On a computer"}, {"mobile", "On a phone"}, {"console", "On a console"}}},
+        {"view", "How do we see the world?", {{"side", "From the side"}, {"top", "From above"}, {"isometric", "At an angle"}, {"first", "Through the player's eyes"}, {"board", "As a board or cards"}, {"portraits", "As portraits and words"}}},
+    };
+    return questions;
+}
+
+std::string studio_feel_sentence(const StudioChoices& choices) {
+    const auto values = studio_feel_values(choices);
+    const auto of = [&](const char* name) { for (const auto& value : values) if (value.name == name) return value.value; return 0.0; };
+    const auto& genres = studio_genres();
+    const int kind = genres[static_cast<size_t>(std::clamp(choices.genre, 0, static_cast<int>(genres.size()) - 1))].kind;
+    const auto whole = [](double number) { return std::to_string(static_cast<int>(std::lround(number))); };
+    std::ostringstream out;
+    if (kind == 1) {
+        out << "Words arrive at " << whole(of("text_speed")) << " letters a second. ";
+        if (of("choice_timer_ms") <= 0) out << "A choice waits as long as it takes. ";
+        else out << "A choice waits " << whole(of("choice_timer_ms") / 1000.0) << " seconds, then the moment passes. ";
+        out << "Something nobody asked for happens about " << whole(of("events_per_hour")) << " times an hour.";
+    } else if (kind == 2) {
+        const double minutes = of("day_length_s") / 60.0;
+        out << "A day lasts about " << (minutes >= 2 ? whole(minutes) + " minutes" : whole(of("day_length_s")) + " seconds") << ". ";
+        const double often = of("event_frequency");
+        out << "The world " << (often < 0.25 ? "rarely interrupts" : often < 0.45 ? "interrupts now and then" : "interrupts often") << ". ";
+        const double rate = of("resource_rate");
+        out << "What you gather comes in " << (rate >= 1.2 ? "quickly" : rate >= 0.95 ? "steadily" : "slowly") << ", and ";
+        const double pressure = of("pressure");
+        out << (pressure < 0.35 ? "little pushes back." : pressure < 0.6 ? "rivals, hunger or time push back steadily." : "rivals, hunger or time push back hard.");
+    } else {
+        const double jump = of("jump_velocity"), fall = of("gravity_fall");
+        out << "A jump is " << (jump < 500 ? "low and floaty" : jump < 560 ? "of middle height" : "high and snappy") << ", and falls "
+            << (fall < 1.3 ? "about as fast as it rises" : fall < 1.55 ? "a little heavier than it rises" : "much heavier than it rises") << ". ";
+        const double coyote = of("coyote_ms");
+        out << (coyote >= 100 ? "A late jump off a ledge still counts. " : coyote >= 50 ? "A jump a moment late off a ledge still counts. " : "A jump must leave the ledge on time. ");
+        const double shake = of("screen_shake");
+        out << "The screen " << (shake < 0.15 ? "hardly shakes" : shake < 0.3 ? "shakes a little" : "shakes") << " on impact.";
+    }
+    return out.str();
+}
+
+std::vector<std::string> studio_name_ideas(const std::string& idea) {
+    static const std::set<std::string> skip = {"a", "an", "the", "game", "games", "where", "you", "your", "with", "and", "that", "about", "at", "in", "of", "to", "for", "their", "is",
+        "are", "make", "play", "player", "players", "who", "which", "on", "from", "into", "by", "it", "its", "one", "can", "must", "have", "has", "juego", "donde", "un", "una", "de", "que", "con",
+        "el", "la", "los", "las", "en", "y", "para", "tu", "tus", "se", "del", "al", "como", "like", "but", "or", "as", "want", "quiero", "hacer", "sobre"};
+    std::vector<std::string> words;
+    std::string word;
+    const auto flush = [&] {
+        if (word.size() >= 3 && !skip.count(word) && std::find(words.begin(), words.end(), word) == words.end()) words.push_back(word);
+        word.clear();
+    };
+    for (const unsigned char c : idea) {
+        if (std::isalpha(c) || c >= 0x80) word += static_cast<char>(std::tolower(c));
+        else flush();
+    }
+    flush();
+    const auto cap = [](std::string text) { if (!text.empty()) text[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(text[0]))); return text; };
+    // "farming" reads better as "farm" in a name.
+    const auto stem = [](std::string text) { if (text.size() > 5 && text.compare(text.size() - 3, 3, "ing") == 0) text.erase(text.size() - 3); return text; };
+    std::vector<std::string> names;
+    const auto add = [&](const std::string& name) { if (!name.empty() && std::find(names.begin(), names.end(), name) == names.end() && names.size() < 3) names.push_back(name); };
+    if (words.size() >= 2) {
+        const auto& first = words.front();
+        const auto& last = words.back();
+        const auto& middle = words[words.size() / 2];
+        add(cap(first) + " " + cap(last));
+        add(cap(last) + stem(middle == last ? first : middle));
+        add("The " + cap(stem(middle == first ? last : middle)) + (words.size() >= 3 ? " of " + cap(last) : " Game"));
+        add(cap(stem(last)) + " " + cap(stem(first)));
+    } else if (words.size() == 1) {
+        add(cap(words.front()));
+        add("Little " + cap(words.front()));
+        add("The " + cap(stem(words.front())) + " Game");
+    }
+    return names;
+}
+
 std::string studio_choices_prompt(const StudioChoices& choices) {
     const auto& genres = studio_genres();
     const auto& genre = genres[static_cast<size_t>(std::clamp(choices.genre, 0, static_cast<int>(genres.size()) - 1))];
@@ -1120,7 +1198,14 @@ std::string studio_choices_prompt(const StudioChoices& choices) {
         << "- Core verb: " << studio_verb_words(choices) << " (the bible's verb, in the person's language)\n"
         << "- Feeling: " << studio_feeling_words(choices.feeling) << "; difficulty: " << studio_difficulty_words(choices.difficulty) << "\n"
         << "- Session: " << kStudioSessions[std::clamp(choices.session, 0, 3)] << "\n"
-        << "- Look: " << kStudioLooks[std::clamp(choices.look, 0, 3)] << ", palette " << palette.name << "\n"
+        << "- Look: " << kStudioLooks[std::clamp(choices.look, 0, 3)] << ", palette " << palette.name << "\n";
+    {
+        const auto& questions = studio_open_questions();
+        const int said[] = {choices.players, choices.platform, choices.view};
+        for (size_t i = 0; i < questions.size(); ++i)
+            if (said[i] >= 0 && said[i] < static_cast<int>(questions[i].answers.size())) out << "- " << questions[i].ask << " " << questions[i].answers[static_cast<size_t>(said[i])].second << "\n";
+    }
+    out
         << "- Crew besides game-designer, feel-engineer and playtester: ";
     const auto crew = studio_scope_crew(scope, choices.crew);
     if (crew.size() <= 3) out << "none added";
