@@ -34,23 +34,32 @@ the place it was asked from.
 ## Status: built (2026-12-20)
 
 All eleven phases are built on the branch `worktree-nebula-enhancements`, each with an "As built" line under it below.
-Checked by the build, by 22 test programs (levels, story, ship and milestones, builds and the sound map, and the sprite
-tools have their own), and by captures of each place in the test container. What was not checked: sound by ear (the
-container has no speakers), and the Stage with a real game running in it (the fixture has no start command).
 
-What is built smaller than the plan says:
+How it was checked:
 
-- Two builds stand side by side as photographs. One earlier build at a time is played (Play this build lays the game
-  out as it was, in a folder of its own, and starts it with the game's command; the game as it is now stops meanwhile,
-  since both would ask for the same address).
-- The HUD safe area is judged from the code: words drawn at a place said in numbers, against the size the game says.
-  A place the code works out (a variable, a sum) is not read.
-- Your own plays are always kept (from the first key to fifteen seconds without one), with the hero's path when the
-  game keeps its hero where games usually do. How a play ended (won, fell) is known only when the game says it
-  (`stellar:run {json}`, asked of the crew together with `controls.json`); otherwise the play is kept as left.
-- A cue that is not a WAV (OGG, MP3, FLAC) plays when this computer has ffmpeg; without it, it opens in the person's
-  own player as before.
-- Playtest, Look, Balance and Content stay tabs docked on the Stage; Levels, Story and Ship are places in the sidebar.
+- The build, and 22 test programs (levels, story, ship and milestones, builds and the sound map, and the sprite tools
+  have their own).
+- Captures of each place in the test container.
+- The Stage with a real game in it, in a container that has Chromium: the game's page drawn, its frame rate, weight
+  and errors read; build 1 played beside the game as it is, each with its own page; a game whose server takes one
+  address only, where the earlier build plays alone and Back to the latest brings the game back; a play made with keys
+  and kept as yours though the game reported nothing.
+- Sound by measure, since the container has no speakers: the app's output written to a file and read. A WAV loop
+  sounded 8.00 s at 220 Hz (twice through its 4 s), an OGG loop 4.00 s at 440 Hz at its own level, and the mix played
+  three cues together (220, 660 and 990 Hz).
+- Select and move in Sprites done with the pointer; the HUD check seen flagging a real game's score line.
+
+What stays as it is, and why:
+
+- An earlier build plays beside the game when its server can take another address (a port the command names is
+  replaced, and PORT is set). When it cannot, it plays alone and the game as it is waits.
+- The HUD check reads places said in numbers and places worked out from the code's own numbers (`MARGIN`,
+  `width - 8`). A place that follows something moving (`hero.x`) is not a HUD's and is left.
+- How one of your own plays ended (won, fell) is known when the game says it (`stellar:run {json}`, asked of the crew
+  together with `controls.json`); otherwise the play is kept as left.
+- A cue that is not a WAV plays through this computer's ffmpeg; without one it opens in the person's own player.
+- Playtest, Look, Balance and Content are tabs docked on the Stage, as this plan assumed; Levels, Story and Ship are
+  places in the sidebar.
 
 ---
 
@@ -169,7 +178,7 @@ level, and there is nowhere to open that level.
 
 ### Phase N7: Builds, and the day's work
 
-**As built:** Numbered, photographed builds in a strip under the game; a build alone or beside the latest; controls and what the game said while it ran; F8 notes; your own plays when the game reports them. Play this build plays an earlier build as it was, without changing the game; Back to the latest returns.
+**As built:** Numbered, photographed builds in a strip under the game; a build alone or beside the latest; controls and what the game said while it ran; F8 notes; your own plays when the game reports them. An earlier build plays again as it was, beside the game as it is (alone when its server takes one address only), without changing the game; Back to the latest returns. A play the game does not report is kept too.
 
 The Stage shows the latest build. A studio looks at the day's work together and remembers what the game was.
 
@@ -230,7 +239,7 @@ files nobody is shown.
 
 ### Phase N11: The game's own interface, and who can play it
 
-**As built:** In Ship: one font, text large enough, the palette as a colour-blind player sees it, the HUD inside the safe area (3.5% of the shorter side in from every edge), and three ways to play as Your calls.
+**As built:** In Ship: one font, text large enough, the palette as a colour-blind player sees it, the HUD inside the safe area (3.5% of the shorter side in from every edge; places in numbers or worked out from the code's own), and three ways to play as Your calls.
 
 - Menus, the HUD and the font are pictures and words no check reads. Look gains them: text large enough at the size the
   game is shown, the HUD inside the safe area, one font family.
@@ -265,7 +274,7 @@ files nobody is shown.
 - A level is Stellar's own text (`levels/<name>.level`, as `.sprite`), with import from Tiled as Sprites imports a PNG.
 - Ship (N10) stops at the Ready to show list and a package made on this computer. Stellar publishes nowhere.
 
-## Still open (built as tabs on the Stage; say if they should be places)
+## Still open (built as this plan assumed: tabs on the Stage)
 
 - Whether Playtest, Look, Balance and Content become places in the sidebar or stay tabs that open inside the Stage.
   This plan assumes tabs inside the Stage, so the sidebar stays at six.

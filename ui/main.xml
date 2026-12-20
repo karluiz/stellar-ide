@@ -2276,7 +2276,11 @@
                                 <!-- The feel dial stands in this row, after the game, when it is opened from the Stage (App::toggle_feel). -->
                                 <HBox Name="stage.play" Slot.Fill="1">
                                 <Overlay Name="stage.frame" Slot.Fill="1">
-                                    <Border Name="stage.screen" Padding="0" BorderWidth="1" CornerRadius="12" Slot.Padding="22,20,22,20" AccessibleName="The game"/>
+                                    <!-- The game; an earlier build played again stands at its left (App::play_build). -->
+                                    <HBox Name="stage.screens">
+                                        <Border Name="stage.screen.old" Padding="0" BorderWidth="1" CornerRadius="12" Slot.Fill="1" Slot.Padding="22,20,0,20" Visibility="Collapsed" AccessibleName="The earlier build"/>
+                                        <Border Name="stage.screen" Padding="0" BorderWidth="1" CornerRadius="12" Slot.Fill="1" Slot.Padding="22,20,22,20" AccessibleName="The game"/>
+                                    </HBox>
                                     <VBox Name="stage.empty" Spacing="12" Visibility="Collapsed" Slot.HAlign="Center" Slot.VAlign="Center" Slot.Padding="24,0,24,0">
                                         <Custom Name="stage.empty.art" Width="420" Height="200" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center"/>
                                         <Label Name="stage.empty.title" Class="title display" TextSize="26" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="560" Slot.HAlign="Center"/>

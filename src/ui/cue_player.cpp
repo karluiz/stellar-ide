@@ -54,13 +54,13 @@ static std::filesystem::path decoded(const std::filesystem::path& file) {
     const auto size = fs::file_size(file, error);
     const auto time = fs::last_write_time(file, error);
     if (error) return {};
-    const auto name = std::to_string(std::hash<std::string>{}(file.string() + "|" + std::to_string(size) + "|" + std::to_string(time.time_since_epoch().count())));
+    const auto name = std::to_string(std::hash<std::string>{}(file.string() + "|2|" + std::to_string(size) + "|" + std::to_string(time.time_since_epoch().count())));
     const auto out = fs::temp_directory_path(error) / "stellar-cues" / (name + ".wav");
     if (fs::is_regular_file(out, error) && fs::file_size(out, error) > 44) return out;
     fs::create_directories(out.parent_path(), error);
     const auto from = file.string(), to = out.string();
     // (ten minutes at most: a cue, not an album)
-    const char* const arguments[] = {"ffmpeg", "-v", "error", "-nostdin", "-y", "-i", from.c_str(), "-t", "600", "-vn", "-ac", "2", "-ar", "48000", "-c:a", "pcm_s16le", to.c_str(), nullptr};
+    const char* const arguments[] = {"ffmpeg", "-v", "error", "-nostdin", "-y", "-i", from.c_str(), "-t", "600", "-vn", "-c:a", "pcm_s16le", to.c_str(), nullptr};
     pid_t child = 0;
     if (posix_spawnp(&child, "ffmpeg", nullptr, nullptr, const_cast<char* const*>(arguments), environ) != 0) return {};
     int status = 0;

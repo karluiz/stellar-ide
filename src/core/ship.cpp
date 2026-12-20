@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <ctime>
 #include <fstream>
+#include <map>
 #include <set>
 #include <sstream>
 #include <string_view>
@@ -643,9 +644,106 @@ void read_view(const TextFile& file, InterfaceScan& out) {
     }
 }
 
-// Words drawn at a place said in numbers: fillText(words, x, y) of a canvas, add.text(x, y, words) of
-// Phaser, print(words, x, y) of LÖVE and PICO-8. A place worked out (a variable, a sum) is not read.
-void read_hud(const TextFile& file, std::vector<HudText>& found) {
+// The numbers the code names once ("const MARGIN = 4", "hud_x = 12"), by their lowered names. A name given
+// two different numbers is not kept: which one a place means cannot be told.
+void read_numbers(const TextFile& file, std::map<std::string, double>& numbers, std::set<std::string>& twice) {
+    const auto& t = file.low;
+    const auto word = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '$' || c == '.'; };
+    for (auto p = t.find('='); p != std::string::npos; p = t.find('=', p + 1)) {
+        if (p == 0 || p + 1 >= t.size() || t[p + 1] == '=' || t[p + 1] == '>' || std::string("=!<>+-*/%&|^").find(t[p - 1]) != std::string::npos) continue;
+        size_t end = p;
+        while (end > 0 && t[end - 1] == ' ') --end;
+        size_t begin = end;
+        while (begin > 0 && word(t[begin - 1])) --begin;
+        if (begin == end || std::isdigit(static_cast<unsigned char>(t[begin]))) continue;
+        size_t q = p + 1;
+        while (q < t.size() && t[q] == ' ') ++q;
+        char* after = nullptr;
+        const double value = std::strtod(t.c_str() + q, &after);
+        if (after == t.c_str() + q) continue;
+        size_t stop = static_cast<size_t>(after - t.c_str());
+        while (stop < t.size() && t[stop] == ' ') ++stop;
+        if (stop < t.size() && std::string(";,\n\r})").find(t[stop]) == std::string::npos) continue;
+        const auto name = t.substr(begin, end - begin);
+        if (twice.count(name)) continue;
+        const auto known = numbers.find(name);
+        if (known == numbers.end()) numbers[name] = value;
+        else if (known->second != value) numbers.erase(known), twice.insert(name);
+    }
+}
+
+// A place as the code says it, worked out: numbers, the names read_numbers knows, the game's width and
+// height by the names code gives them, and + - * / with brackets. False when any part is not known.
+struct PlaceSum {
+    const std::string& text;
+    const std::map<std::string, double>& numbers;
+    int view_w = 0, view_h = 0;
+    size_t at = 0;
+    bool named = false;   // a name was used, not only numbers
+
+    void spaces() { while (at < text.size() && (text[at] == ' ' || text[at] == '\t' || text[at] == '\n')) ++at; }
+    bool factor(double& value) {
+        spaces();
+        if (at >= text.size()) return false;
+        if (text[at] == '-') { ++at; if (!factor(value)) return false; value = -value; return true; }
+        if (text[at] == '(') {
+            ++at;
+            if (!sum(value)) return false;
+            spaces();
+            if (at >= text.size() || text[at] != ')') return false;
+            ++at;
+            return true;
+        }
+        if (std::isdigit(static_cast<unsigned char>(text[at])) || text[at] == '.') {
+            char* after = nullptr;
+            value = std::strtod(text.c_str() + at, &after);
+            if (after == text.c_str() + at) return false;
+            at = static_cast<size_t>(after - text.c_str());
+            return true;
+        }
+        size_t end = at;
+        while (end < text.size() && (std::isalnum(static_cast<unsigned char>(text[end])) || text[end] == '_' || text[end] == '$' || text[end] == '.')) ++end;
+        if (end == at) return false;
+        const auto name = text.substr(at, end - at);
+        at = end;
+        spaces();
+        if (at < text.size() && (text[at] == '(' || text[at] == '[')) return false;   // (a call, a list: not a number here)
+        named = true;
+        if (const auto known = numbers.find(name); known != numbers.end()) { value = known->second; return true; }
+        const auto ends = [&](const char* tail) { const auto n = std::char_traits<char>::length(tail); return name.size() >= n && name.compare(name.size() - n, n, tail) == 0; };
+        if (view_w > 0 && (name == "width" || ends(".width") || ends("_width") || ends("_w"))) { value = view_w; return true; }
+        if (view_h > 0 && (name == "height" || ends(".height") || ends("_height") || ends("_h"))) { value = view_h; return true; }
+        return false;
+    }
+    bool product(double& value) {
+        if (!factor(value)) return false;
+        for (;;) {
+            spaces();
+            if (at >= text.size() || (text[at] != '*' && text[at] != '/')) return true;
+            const char sign = text[at++];
+            double other = 0;
+            if (!factor(other)) return false;
+            if (sign == '/' && other == 0) return false;
+            value = sign == '*' ? value * other : value / other;
+        }
+    }
+    bool sum(double& value) {
+        if (!product(value)) return false;
+        for (;;) {
+            spaces();
+            if (at >= text.size() || (text[at] != '+' && text[at] != '-')) return true;
+            const char sign = text[at++];
+            double other = 0;
+            if (!product(other)) return false;
+            value = sign == '+' ? value + other : value - other;
+        }
+    }
+};
+
+// Words drawn at a place the code says: fillText(words, x, y) of a canvas, add.text(x, y, words) of
+// Phaser, print(words, x, y) of LÖVE. A place said in numbers is read, and one worked out from the code's
+// own numbers (MARGIN, width - 8); a place that follows something moving (hero.x) is not a HUD's and is left.
+void read_hud(const TextFile& file, const std::map<std::string, double>& numbers, int view_w, int view_h, std::vector<HudText>& found) {
     struct Call { const char* name; int x; };   // which argument is x; y follows it
     static const Call calls[] = {{"filltext(", 1}, {"stroketext(", 1}, {".add.text(", 0}, {".add.bitmaptext(", 0}, {"drawtext(", 1}, {"graphics.print(", 1}};
     const auto& t = file.low;
@@ -666,15 +764,16 @@ void read_hud(const TextFile& file, std::vector<HudText>& found) {
                 args.back() += c;
             }
             if (static_cast<int>(args.size()) < call.x + 2) continue;
-            const auto number = [](std::string text, double& value) {
-                text = trim(text);
-                if (text.empty()) return false;
-                char* end = nullptr;
-                value = std::strtod(text.c_str(), &end);
-                return end != text.c_str() && *end == 0;
-            };
             HudText one;
-            if (!number(args[static_cast<size_t>(call.x)], one.x) || !number(args[static_cast<size_t>(call.x) + 1], one.y)) continue;
+            const auto place = [&](const std::string& said, double& value) {
+                PlaceSum sum{said, numbers, view_w, view_h};
+                if (!sum.sum(value)) return false;
+                sum.spaces();
+                if (sum.at != said.size()) return false;
+                one.worked_out = one.worked_out || sum.named;
+                return true;
+            };
+            if (!place(args[static_cast<size_t>(call.x)], one.x) || !place(args[static_cast<size_t>(call.x) + 1], one.y)) continue;
             one.place = file.place + ":" + std::to_string(line_of(t, p));
             found.push_back(std::move(one));
         }
@@ -685,13 +784,19 @@ InterfaceScan scan_interface(const fs::path& root) {
     InterfaceScan out;
     std::vector<HudText> hud;
     const std::vector<Wanted> wanted = {{"keys", &out.keys}, {"textsize", &out.text_size}, {"nopressure", &out.no_pressure}};
-    for (const auto& file : game_text(root, true)) {
+    const auto files = game_text(root, true);
+    std::map<std::string, double> numbers;
+    std::set<std::string> twice;
+    const auto css = [](const TextFile& file) { return file.place.size() >= 4 && file.place.compare(file.place.size() - 4, 4, ".css") == 0; };
+    for (const auto& file : files) {
         ++out.files;
         find_words(file, wanted);
         read_fonts(file, out);
         read_view(file, out);
-        if (file.place.size() < 4 || file.place.compare(file.place.size() - 4, 4, ".css") != 0) read_hud(file, hud);
+        if (!css(file)) read_numbers(file, numbers, twice);
     }
+    // (the places, once the game's size and the code's own numbers are known)
+    for (const auto& file : files) if (!css(file)) read_hud(file, numbers, out.view_w, out.view_h, hud);
     // The safe area: 3.5% of the shorter side in from every edge. With no size said, only the near edges can be judged.
     out.hud_texts = static_cast<int>(hud.size());
     out.safe_px = out.view_w > 0 ? std::max(4.0, std::round(0.035 * std::min(out.view_w, out.view_h))) : 4.0;

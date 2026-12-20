@@ -2,6 +2,7 @@
 // Bible, Playtests, Data, Production) and the code-only places step aside; the Stage puts the game in
 // the centre with its latest build, the crew at work and the game's health beside it, and one line
 // to direct the studio. Files, Review, Knowledge, the crew's agents and the chat are Stellar's own.
+#include "local_pages.hpp"
 #include "app.hpp"
 #include "controls.hpp"
 
@@ -140,9 +141,16 @@ void App::show_stage() {
 }
 
 // The game's own server, started as the project's page is, without opening the browser beside the chat.
+// The address as the page is asked for. Once an earlier build has answered at the game's own address, the
+// browser would show its kept copy of whichever came first: a mark on the address makes it ask again.
+std::string App::stage_url(const std::string& address) const {
+    if (!stage_turn_) return address;
+    return address + (address.find('?') == std::string::npos ? "?" : "&") + "stellar-turn=" + std::to_string(stage_turn_);
+}
+
 void App::start_game() {
-    // (while an earlier build plays, starting again starts that build)
-    if (build_played_) return play_build(build_played_);
+    // (an earlier build that plays alone gives the address back first)
+    if (build_played_ && build_played_alone_) return play_build(0);
     if (project_store_.run.empty()) return set_status("This game says no command that starts it: ask the engine engineer for one");
     Served* served = nullptr;
     for (const auto& one : served_) if (one->project && one->root == workspace_.root()) served = one.get();
@@ -216,26 +224,45 @@ void App::refresh_stage() {
         running = true;
         address = one->port ? "http://localhost:" + std::to_string(one->port) + "/" : local_address(one->process.output());
     }
-    // An earlier build played again: its own server, in its own folder, in place of the game's.
+    // An earlier build played again: its own server, in its own folder, at the game's left.
+    std::string old_address;
     if (build_played_) {
-        running = false, address.clear();
         Served* old = nullptr;
         for (const auto& one : served_) if (!one->project && one->folder == build_played_folder_) old = one.get();
-        if (old && old->process.running()) running = true, address = old->port ? "http://localhost:" + std::to_string(old->port) + "/" : local_address(old->process.output());
-        else {
+        if (old && old->process.running()) {
+            if (old->port) { if (old->answered || (old->answered = port_answers(old->port))) old_address = "http://localhost:" + std::to_string(old->port) + "/"; }
+            else old_address = local_address(old->process.output());
+        } else if (!build_played_alone_ && running) {
+            // Beside the game it could not get an address of its own: once more, the game stopped meanwhile.
+            const int number = build_played_;
+            encore_pending_.push_back([this, number] { play_build(number, true); builds_painted_.clear(); });
+        } else {
             auto said = old ? old->process.output() : std::string();
             if (said.size() > 160) said = said.substr(said.size() - 160);
-            set_status("Build " + std::to_string(build_played_) + " did not stay up" + (said.empty() ? "" : ": " + said));
-            build_played_ = 0, build_played_checkpoint_.clear();
-            builds_painted_.clear();
+            const int number = build_played_;
+            encore_pending_.push_back([this, number, said] { play_build(0); set_status("Build " + std::to_string(number) + " did not stay up" + (said.empty() ? "" : ": " + said)); builds_painted_.clear(); });
         }
     }
     find_stage_game(running);
-    if (!running && !build_played_ && stage_found_) address = "http://localhost:" + std::to_string(stage_found_) + "/";
+    if (!running && !(build_played_ && build_played_alone_) && stage_found_) address = "http://localhost:" + std::to_string(stage_found_) + "/";
     const bool web = Rweb_is_available();
     const bool playing = !address.empty() && web;
-    show(id("stage.empty"), !playing);
+    const bool old_playing = !old_address.empty() && web;
+    show(id("stage.empty"), !playing && !old_playing);
     show(id("stage.screen"), playing);
+    show(id("stage.screen.old"), old_playing);
+    if (old_playing && old_address != build_address_) {
+        build_address_ = old_address;
+        if (!Rwidget_is_valid(build_web_)) {
+            build_web_ = Rwidget_add_child(id("stage.screen.old"), Rweb_view_create());
+            Rslot_set_halign(build_web_, R_HALIGN_FILL);
+            Rslot_set_valign(build_web_, R_VALIGN_FILL);
+            Rwidget_set_accessible_name(build_web_, "The earlier build");
+            Rweb_view_set_corner_radius(build_web_, 12.0f);
+            setup_stage_web();
+        }
+        Rweb_view_load_url(build_web_, stage_url(old_address).c_str());
+    }
     Rwidget_set_enabled(id("stage.outside"), !address.empty() ? R_TRUE : R_FALSE);
     show(id("stage.restart"), running);
     show(id("stage.outside"), running || stage_found_);
@@ -260,11 +287,11 @@ void App::refresh_stage() {
             setup_stage_web();
         }
         game_runtime_ = {}, game_runtime_known_ = false, stage_loaded_ = std::chrono::steady_clock::now();
-        Rweb_view_load_url(stage_web_, address.c_str());
+        Rweb_view_load_url(stage_web_, stage_url(address).c_str());
         scene_at_ = {};
         scene_taken_ = false;
-        stage_played_ = build_played_ ? build_played_checkpoint_ : latest ? latest->id : std::string();
-    } else if (!build_played_ && latest && latest->id != stage_played_ && !run_working()) {
+        stage_played_ = latest ? latest->id : std::string();
+    } else if (latest && latest->id != stage_played_ && !run_working()) {
         // A newer build: the page on screen is the one before it.
         stage_played_ = latest->id;
         game_runtime_ = {}, game_runtime_known_ = false, stage_loaded_ = std::chrono::steady_clock::now();

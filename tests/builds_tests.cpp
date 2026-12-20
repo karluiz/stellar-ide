@@ -352,6 +352,12 @@ void lay_out_tests() {
     expect(lay_out_build(root, store, second, into).empty() && read_file(into / "src" / "game.js") == "const JUMP = 500;\n", "the latest is the game as it is");
     expect(!lay_out_build(root, store, "nothing", into).empty(), "a build Stellar keeps nothing of is refused");
     expect(!lay_out_build(root, store, first, root).empty(), "and never over the game");
+
+    bool named = false;
+    expect(command_at_port("python3 -m http.server 8731", 9100, named) == "export PORT=9100\npython3 -m http.server 9100" && named, "a port the command names is replaced");
+    expect(command_at_port("vite --port=5173 --host", 9100, named) == "export PORT=9100\nvite --port=9100 --host" && named, "after an equals sign too");
+    expect(command_at_port("npm run dev", 9100, named) == "export PORT=9100\nnpm run dev" && !named, "a command that names none is only told PORT");
+    expect(command_at_port("node server.js --seed 20261220", 9100, named).find("20261220") != std::string::npos && !named, "a long number is not a port");
 }
 
 int main() {

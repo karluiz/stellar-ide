@@ -547,6 +547,29 @@ std::string lay_out_build(const fs::path& root, const CheckpointStore& store, co
     return {};
 }
 
+std::string command_at_port(const std::string& command, int port, bool& named) {
+    named = false;
+    std::string out = command;
+    for (size_t i = 0; i < out.size();) {
+        if (!std::isdigit(static_cast<unsigned char>(out[i]))) { ++i; continue; }
+        size_t end = i;
+        while (end < out.size() && std::isdigit(static_cast<unsigned char>(out[end]))) ++end;
+        // (a number of its own: after a space, an equals sign or a colon, before the end or a space)
+        const bool begins = i == 0 || out[i - 1] == ' ' || out[i - 1] == '=' || out[i - 1] == ':';
+        const bool ends = end == out.size() || out[end] == ' ' || out[end] == '\n' || out[end] == '/' || out[end] == '"' || out[end] == '\'';
+        if (begins && ends && end - i >= 4 && end - i <= 5) {
+            const int value = std::atoi(out.substr(i, end - i).c_str());
+            if (value >= 1024 && value <= 65535) {
+                out.replace(i, end - i, std::to_string(port));
+                named = true;
+                break;
+            }
+        }
+        i = end;
+    }
+    return "export PORT=" + std::to_string(port) + "\n" + out;
+}
+
 std::string controls_prompt() {
     return "Use the engine-engineer subagent. Write controls.json at the game's root, so the Stage can tell a person how to play: "
            "{\"controls\": [{\"action\": \"Jump\", \"keys\": [\"Space\", \"W\"], \"pad\": [\"A\"]}]}. "

@@ -104,7 +104,7 @@ void App::fill_ship() {
             std::string all;
             for (const auto& one : scan.hud_close) all += (all.empty() ? "" : "; ") + one.place + " (" + std::to_string(static_cast<int>(one.x)) + ", " + std::to_string(static_cast<int>(one.y)) + ": " + one.edge + ")";
             room_check(access, scan.hud_close.empty(), "The HUD inside the safe area",
-                       scan.hud_texts == 0 ? "The code draws no words at a place said in numbers, so there is nothing to measure"
+                       scan.hud_texts == 0 ? "The code draws no words at a place it says in numbers, so there is nothing to measure"
                        : scan.hud_close.empty() ? std::to_string(scan.hud_texts) + (scan.hud_texts == 1 ? " word stands " : " words stand ") + std::to_string(safe) + " px or more inside the picture" + (view.empty() ? " (its size is not said, so only the left and top are judged)" : " of " + view)
                        : close + ": a screen can cut what is nearer than " + std::to_string(safe) + " px to the rim",
                        [ask, all, safe, view] { ask("The game's HUD has words too near the rim of the picture" + (view.empty() ? std::string() : " (" + view + ")") + ": " + all + ". Keep every word of the HUD at least " + std::to_string(safe) + " px inside every edge, counting the width of the words themselves, and keep the HUD's places in one spot of the code."); });

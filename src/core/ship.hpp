@@ -79,7 +79,7 @@ CreditScan asset_credits(const std::filesystem::path& root);
 struct FontFamily { std::string name; std::string place; };   // lowered; where it was first named
 // Words the game draws at a place its code names in numbers (a score, a life count): where, and which
 // edge of the picture they come too near to.
-struct HudText { std::string place; double x = 0, y = 0; std::string edge; };
+struct HudText { std::string place; double x = 0, y = 0; std::string edge; bool worked_out = false; };   // worked_out: from the code's own numbers (MARGIN, width - 8)
 struct InterfaceScan {
     std::vector<FontFamily> families;
     bool many_families = false;     // more than one

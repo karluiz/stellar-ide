@@ -1951,14 +1951,20 @@ private:
     int build_played_ = 0;
     std::string build_played_checkpoint_;
     std::filesystem::path build_played_folder_;
-    void play_build(int number);
+    bool build_played_alone_ = false;             // the game as it is was stopped for it (both wanted one address)
+    std::string build_address_;                   // what its page shows
+    Rid build_web_ = R_INVALID_ID;
+    bool build_web_ready_ = false;
+    int stage_turn_ = 0;                          // counts the times one address changed hands (a build alone, the game back)
+    std::string stage_url(const std::string& address) const;
+    void play_build(int number, bool alone = false);
     int build_shown_ = 0, build_beside_ = 0;      // the builds looked at again; 0 when none
     std::map<std::string, Rid> build_textures_;
     std::string controls_line_;
     std::chrono::steady_clock::time_point controls_checked_{}, stage_loaded_{};
     void fill_builds();
     void keep_build_photo(const std::uint8_t* rgba, int width, int height);
-    void hear_game(const std::string& said);
+    void hear_game(const std::string& said, bool earlier = false);
     void drop_moment_note();
     void paint_builds(Rid widget, RPainter* painter, float width, float height);
     bool builds_action(const std::string& name);

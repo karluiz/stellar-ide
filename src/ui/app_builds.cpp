@@ -4,6 +4,12 @@
 // looked at again, alone or beside another, noted ("more fun"), and gone back to through Review.
 // While the person plays, F8 drops a note at that moment with its photograph, and a run the game
 // reports is kept among the playtester's as theirs.
+#ifndef _WIN32
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
 #include "app.hpp"
 #include "controls.hpp"
 
@@ -68,9 +74,39 @@ std::string ago_words(std::int64_t when) {
     if (past < 86400) return std::to_string(past / 3600) + " h ago";
     return std::to_string(past / 86400) + " d ago";
 }
+
+#ifndef _WIN32
+// A port nobody listens at, asked of the system.
+int free_local_port() {
+    const int fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) return 0;
+    sockaddr_in at{};
+    at.sin_family = AF_INET;
+    at.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    socklen_t size = sizeof(at);
+    const bool good = bind(fd, reinterpret_cast<sockaddr*>(&at), sizeof(at)) == 0 && getsockname(fd, reinterpret_cast<sockaddr*>(&at), &size) == 0;
+    const int port = good ? ntohs(at.sin_port) : 0;
+    close(fd);
+    return port;
+}
+#else
+int free_local_port() { return 0; }
+#endif
 } // namespace
 
 void App::setup_stage_web() {
+    // The earlier build's page, when it is the one being made: it says only its plays.
+    if (Rwidget_is_valid(build_web_) && !build_web_ready_) {
+        build_web_ready_ = true;
+        Rweb_view_add_start_script(build_web_, kHears);
+        Rweb_view_set_message_callback(build_web_, [](Rid, const char* said, void* user) {
+            auto& app = *static_cast<App*>(user);
+            const std::string words = said ? said : "";
+            if (words.size() > 262144 || words.rfind("stellar-game:", 0) != 0) return;
+            app.encore_pending_.push_back([&app, rest = words.substr(13)] { app.hear_game(rest, true); });
+        }, this);
+        return;
+    }
     Rweb_view_add_start_script(stage_web_, kHears);
     Rweb_view_add_start_script(stage_web_, runtime_probe_js().c_str());
     Rweb_view_set_message_callback(stage_web_, [](Rid, const char* said, void* user) {
@@ -87,11 +123,12 @@ void App::setup_stage_web() {
     }, this);
 }
 
-void App::hear_game(const std::string& said) {
+void App::hear_game(const std::string& said, bool earlier) {
     try {
         const auto data = nlohmann::json::parse(said);
         const auto message = data.value("message", std::string());
-        game_runtime_known_ = true;
+        if (earlier && message.rfind("stellar:run", 0) != 0) return;   // (its errors are not the game's of today)
+        if (!earlier) game_runtime_known_ = true;
         // A play the game reports itself: {"seconds": 41, "end": "won" | "fell" | "quit", "points": [[t, x, y], …]}
         if (message.rfind("stellar:run", 0) == 0) {
             const auto run = nlohmann::json::parse(message.substr(11));
@@ -102,7 +139,7 @@ void App::hear_game(const std::string& said) {
                 for (const auto& point : run["points"])
                     if (point.is_array() && point.size() >= 3 && point[0].is_number() && point[1].is_number() && point[2].is_number())
                         own.points.push_back({point[0].get<float>(), point[1].get<float>(), point[2].get<float>()});
-            own.build = build_played_ ? build_played_ : builds_.empty() ? 0 : builds_.back().number;
+            own.build = earlier ? build_played_ : builds_.empty() ? 0 : builds_.back().number;
             if (append_own_run(workspace_.root(), own).empty()) set_status("Your play is kept among the playtester's, as yours: " + own.end + " after " + std::to_string(static_cast<int>(own.seconds)) + " s");
             return;
         }
@@ -258,7 +295,8 @@ void App::fill_builds() {
     if (build_played_) {
         std::string line;
         for (const auto& build : builds_) if (build.number == build_played_) line = build.title;
-        Rlabel_set_text(id("stage.old.words"), ("Playing build " + std::to_string(build_played_) + " as it was" + (line.empty() ? "" : " · " + line) + " · your game is not changed").c_str());
+        Rlabel_set_text(id("stage.old.words"), ((build_played_alone_ ? "Playing build " + std::to_string(build_played_) + " as it was, alone: both asked for the same address, so the game as it is waits"
+                                                                    : "Left, build " + std::to_string(build_played_) + " as it was" + (line.empty() ? "" : " (" + line + ")") + " · right, the game as it is now") + " · your game is not changed").c_str());
     }
 
     // A build looked at again: its photograph over the game, alone or beside another.
@@ -273,6 +311,7 @@ void App::fill_builds() {
     Rtext_input_set_text(id("stage.builds.note"), one->note.c_str());
     // (the latest is the game on the Stage already; an earlier one plays only when the game has a command)
     Rwidget_set_visibility(id("stage.builds.play"), !builds_.empty() && builds_.back().number != one->number && !project_store_.run.empty() && build_played_ != one->number ? R_VISIBLE : R_COLLAPSED);
+    Rbutton_set_text(id("stage.builds.play"), "Play it beside the game");
     Rwidget_set_visibility(id("stage.builds.beside"), !builds_.empty() && builds_.back().number != one->number ? R_VISIBLE : R_COLLAPSED);
     Rbutton_set_text(id("stage.builds.beside"), other ? "Alone" : "Beside the latest");
     Rcustom_set_paint_callback(id("stage.builds.picture"), [](Rid widget, RPainter* painter, float width, float height, void* user) {
@@ -326,10 +365,10 @@ void App::paint_builds(Rid widget, RPainter* painter, float width, float height)
     } else draw(build_shown_, 0, width);
 }
 
-// Plays an earlier build (0: back to the latest). The game as it was is laid out in a folder of its own
-// and started there with the game's own command; the game as it is now is stopped meanwhile, since both
-// would ask for the same address.
-void App::play_build(int number) {
+// Plays an earlier build (0: none). The game as it was is laid out in a folder of its own and started
+// there with the game's own command, asked to answer at another address so it plays beside the game as
+// it is. `alone`: that did not work (both asked for one address), so the game as it is stops meanwhile.
+void App::play_build(int number, bool alone) {
     const auto root = workspace_.root();
     // Whatever earlier build is up stops first.
     for (auto it = served_.begin(); it != served_.end();) {
@@ -337,27 +376,40 @@ void App::play_build(int number) {
         else ++it;
     }
     if (!build_played_folder_.empty()) { std::error_code error; fs::remove_all(build_played_folder_, error); }
-    build_played_ = 0, build_played_checkpoint_.clear(), build_played_folder_.clear();
-    stage_address_.clear(), stage_checked_ = {};
+    const bool was_alone = build_played_ && build_played_alone_;
+    build_played_ = 0, build_played_alone_ = false, build_played_checkpoint_.clear(), build_played_folder_.clear(), build_address_.clear();
+    stage_checked_ = {};
     const BuildEntry* build = nullptr;
     for (const auto& entry : builds_) if (entry.number == number) build = &entry;
-    if (!build || (!builds_.empty() && builds_.back().number == number)) return start_game();
+    if (!build || (!builds_.empty() && builds_.back().number == number)) {
+        if (was_alone) ++stage_turn_, stage_address_.clear(), start_game();   // (it had the game's address)
+        return;
+    }
     if (project_store_.run.empty()) return set_status("This game says no command that starts it, so no build of it can be played here");
     const auto folder = fs::temp_directory_path() / "stellar-builds" / (std::to_string(std::hash<std::string>{}(root.string())) + "-" + std::to_string(number));
     if (const auto problem = lay_out_build(root, checkpoint_store_, build->checkpoint, folder); !problem.empty()) return set_status(problem);
-    for (const auto& one : served_) if (one->project && one->root == root && one->process.running()) one->process.stop();
     served_.push_back(std::make_unique<Served>());
     auto* served = served_.back().get();
     served->root = root, served->folder = folder;
     served->command = project_store_.run;
+    const int port = alone ? 0 : free_local_port();
+    if (alone) {
+        for (const auto& one : served_) if (one->project && one->root == root && one->process.running()) one->process.stop();
+        stage_address_.clear();
+        ++stage_turn_;
+    } else if (port) {
+        bool named = false;
+        served->command = command_at_port(project_store_.run, port, named);
+        if (named) served->port = port;
+    }
     served->since = std::chrono::steady_clock::now();
     if (!served->process.start(folder, served->command, served->error)) {
         const auto error = served->error;
         served_.pop_back();
         return set_status("Build " + std::to_string(number) + " could not be started · " + error);
     }
-    build_played_ = number, build_played_checkpoint_ = build->checkpoint, build_played_folder_ = folder;
-    set_status("Playing build " + std::to_string(number) + " as it was · " + project_store_.run);
+    build_played_ = number, build_played_alone_ = alone, build_played_checkpoint_ = build->checkpoint, build_played_folder_ = folder;
+    set_status("Playing build " + std::to_string(number) + " as it was" + (alone ? "" : ", beside the game as it is"));
 }
 
 bool App::builds_action(const std::string& name) {

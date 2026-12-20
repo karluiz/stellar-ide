@@ -48,6 +48,11 @@ double flat_share(const std::uint8_t* rgba, int width, int height);
 class CheckpointStore;
 std::string lay_out_build(const std::filesystem::path& root, const CheckpointStore& store, const std::string& checkpoint, const std::filesystem::path& into);
 
+// The game's command, asked to answer at another address, so an earlier build can play beside the game as
+// it is: a port the command names itself is replaced ("http.server 8731", "--port 5173"), and PORT is set
+// for the servers that read it. `named` says whether the command named one (the address is then known).
+std::string command_at_port(const std::string& command, int port, bool& named);
+
 // ---- The controls --------------------------------------------------------------------------------------
 // controls.json at the game's root (or data/controls.json), kept by the engine engineer:
 // {"controls": [{"action": "Jump", "keys": ["Space", "W"], "pad": ["A"]}]}

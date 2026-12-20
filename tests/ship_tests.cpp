@@ -267,6 +267,22 @@ void scan_tests() {
     for (const auto& one : face.hud_close) close += one.place + " " + one.edge + "|";
     expect(face.hud_close.size() - close_before == 3, "three more are too near an edge: " + close);
     expect(close.find("src/hud.js:2 the left edge|") != std::string::npos && close.find("src/hud.js:4 the bottom edge|") != std::string::npos && close.find("src/hud.js:6 outside the picture|") != std::string::npos, "each with its edge: " + close);
+
+    // A place worked out from the code's own numbers is read too.
+    const int words_then = face.hud_texts;
+    const auto close_then = face.hud_close.size();
+    write(root / "src" / "hud2.js", "const MARGIN = 2;\nconst LINE = 20;\nlet shake = 1;\nshake = 3;\n"
+                                    "ctx.fillText('lives', MARGIN, LINE);\n"
+                                    "ctx.fillText('time', canvas.width - 3, LINE * 2);\n"
+                                    "ctx.fillText('mid', GAME_WIDTH / 2, (height - 20));\n"
+                                    "ctx.fillText('wobble', 40 + shake, 40);\n"
+                                    "ctx.fillText('name', label(hero), 40);\n");
+    face = scan_interface(root);
+    expect(face.hud_texts - words_then == 3, "three more places are worked out; one that moves and one that is asked of a function are not: " + std::to_string(face.hud_texts - words_then));
+    close.clear();
+    for (const auto& one : face.hud_close) close += one.place + " " + one.edge + (one.worked_out ? " (worked out)" : "") + "|";
+    expect(face.hud_close.size() - close_then == 2, "two of them are too near an edge: " + close);
+    expect(close.find("src/hud2.js:5 the left edge (worked out)|") != std::string::npos && close.find("src/hud2.js:6 the right edge (worked out)|") != std::string::npos, "by the margin and by the width: " + close);
 }
 
 void weight_and_credit_tests() {
