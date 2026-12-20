@@ -802,7 +802,7 @@ void App::make_project() {
     Rcombo_box_set_selected(id("run.mode"), static_cast<int>(run_mode_));
     const bool started = send_words(project_first_prompt(idea, plan)) && lead_process_->running();
     if (started) {
-        run_title_ = plan.ends == "page" ? "First page" : plan.ends == "moves" ? "What would move" : plan.ends == "looks" ? "The first look" : "First part";
+        run_title_ = plan.game ? "First playable" : plan.ends == "page" ? "First page" : plan.ends == "moves" ? "What would move" : plan.ends == "looks" ? "The first look" : "First part";
         Rlabel_set_text(id("run.title"), run_title_.c_str());
         save_thread();
     }
@@ -1017,7 +1017,7 @@ void App::refresh_project_page() {
         Rwidget_set_action(made, action);
         return made;
     };
-    if (done == 5) project_button_ = button(store.ends == "page" ? "See the first page" : store.ends == "file" ? "Look at it" : store.ends == "moves" ? "See what would move" : store.ends == "looks" ? "See what it found" : "Go in", controls::Button::Primary, "project.enter");
+    if (done == 5) project_button_ = button(store.game ? "Play it on the Stage" : store.ends == "page" ? "See the first page" : store.ends == "file" ? "Look at it" : store.ends == "moves" ? "See what would move" : store.ends == "looks" ? "See what it found" : "Go in", controls::Button::Primary, "project.enter");
     else project_button_ = button(failed ? "Open its chat" : "Follow it in its chat", failed ? controls::Button::Primary : controls::Button::Secondary, "project.chat");
     if (had_focus || done == 5) Rwidget_focus(project_button_);
     Rwidget_invalidate(id("project.sky"));
@@ -1029,7 +1029,11 @@ void App::enter_project(bool page) {
     show_project_page();
     set_active_view(id("center.tabs"), 0);
     refresh_navigation();
-    if (page && project_store_.ends == "page" && !project_store_.run.empty()) run_project();
+    // A game is played on the Stage: its first screen, the crew's questions and the next move are there,
+    // not in a pane beside a chat full of the crew's report.
+    if (page && project_store_.game) {
+        encore_pending_.push_back([this] { show_stage(); if (!project_store_.run.empty()) start_game(); });
+    } else if (page && project_store_.ends == "page" && !project_store_.run.empty()) run_project();
     space_shown_ = true;
     space_signature_.clear();
     Rwidget_focus(id("composer"));

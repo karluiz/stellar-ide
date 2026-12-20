@@ -4582,6 +4582,9 @@ void App::update_interface_density() {
 
 std::string App::role_heading(const std::string& role, const std::string& agent) const {
     if (role != "ORCHESTRATOR") return role;
+    // In a game the lead is the studio's creative director, and speaks as that (as the composer names it).
+    if (project_store_.game && !studio_role(agent))
+        for (const auto& one : agents_) if (one.name == agent && one.orchestrator) return "Creative director";
     // The lead speaks under its own name in normal case ("Orchestrator", "Elentari"), beside its sign.
     auto name = agent.empty() ? std::string("orchestrator") : agent;
     name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
@@ -4654,7 +4657,8 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
     Rwidget_set_visibility(heading, user || repeated_role ? R_COLLAPSED : R_VISIBLE);
     // A message of yours that starts with a command or a skill shows it as it was in the composer:
     // a token on the accent, with its sign; the rest of the words follow it.
-    std::string shown = text;
+    // (one of Stellar's own asks shows the idea and its tasks, not the instructions to the crew)
+    std::string shown = user ? project_prompt_shown(text) : text;
     if (user) {
         const auto call = skill_call_span(text.substr(0, text.find('\n')));
         if (call.to > 0) {

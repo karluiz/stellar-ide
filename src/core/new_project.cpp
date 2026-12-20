@@ -572,6 +572,27 @@ std::string project_first_prompt(const std::string& idea, const ProjectPlan& pla
     return out + " Do not commit, push or publish anything.\n\nBegin your last message with one short sentence that says what can be seen now.";
 }
 
+std::string project_prompt_shown(const std::string& prompt) {
+    const auto begins = [&](const char* words) { return prompt.rfind(words, 0) == 0; };
+    for (const char* next : {"Do the next task of notes/plan.md: ", "Do the next task of the plan: "})
+        if (begins(next)) return "Next task: " + prompt.substr(std::strlen(next), prompt.find('\n') == std::string::npos ? std::string::npos : prompt.find('\n') - std::strlen(next));
+    for (const char* first : {"Begin this project: ", "Begin this space: "}) {
+        if (!begins(first)) continue;
+        const auto rest = prompt.find("\n\nThe plan is in ");
+        if (rest == std::string::npos) return prompt;
+        std::string out = prompt.substr(std::strlen(first), rest - std::strlen(first));
+        const std::string mark = "in order: ";
+        if (const auto from = prompt.find(mark, rest); from != std::string::npos) {
+            // (the list ends at the full stop that closes its sentence: a title may hold one inside a word)
+            auto to = from + mark.size();
+            while (to < prompt.size() && !(prompt[to] == '.' && (to + 1 == prompt.size() || prompt[to + 1] == ' ' || prompt[to + 1] == '\n'))) ++to;
+            out += "\n\nFirst: " + prompt.substr(from + mark.size(), to - from - mark.size()) + ".";
+        }
+        return out;
+    }
+    return prompt;
+}
+
 std::string project_next_prompt(const ProjectTask& task, const std::string& kind, const std::string& show) {
     if (kind != "build") return "Do the next task of the plan: " + task.title + "\n\n" + task.task + (task.note.empty() ? "" : "\n\nDone when: " + task.note) + (show.empty() ? "" : "\n\n" + show + " is shown beside this chat: keep it one page with everything inside it.") +
         "\n\nBegin your last message with one short sentence that says what can be seen now.";

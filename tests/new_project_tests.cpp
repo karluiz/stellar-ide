@@ -92,6 +92,10 @@ void make_tests(const fs::path& root) {
     const auto prompt = project_first_prompt("Log my habits", settled);
     for (const char* part : {"notes/plan.md", "Set up, then The week", "npm run dev", "for later"}) expect(prompt.find(part) != std::string::npos, "the first run is not told everything");
     expect(project_next_prompt(settled.tasks[2]).find("Save") != std::string::npos, "the next run is not told its task");
+    // The chat shows the idea and the tasks of Stellar's own asks, not the instructions to the crew.
+    expect(project_prompt_shown(prompt) == "Log my habits\n\nFirst: Set up, then The week.", "the first ask is not shown short");
+    expect(project_prompt_shown(project_next_prompt(settled.tasks[2])) == "Next task: " + settled.tasks[2].title, "the next ask is not shown short");
+    expect(project_prompt_shown("Begin this project: by hand") == "Begin this project: by hand" && project_prompt_shown("fix the bug") == "fix the bug", "a person's own words were changed");
     ProjectStore store(made);
     store.name = "habits";
     store.next = {settled.tasks[2]};

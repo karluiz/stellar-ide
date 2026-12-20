@@ -130,6 +130,9 @@ void project_make(const std::filesystem::path& root, const std::string& idea, co
 std::string project_plan_text(const std::string& idea, const ProjectPlan& settled, const std::vector<ProjectNeighbour>& neighbours, bool material);
 // What the first run is told (the first two tasks), and a later one (its own).
 std::string project_first_prompt(const std::string& idea, const ProjectPlan& settled);
+// What the chat shows for one of Stellar's own asks (the two above): the person's idea and the tasks,
+// without the instructions to the crew. Any other prompt comes back as it is.
+std::string project_prompt_shown(const std::string& prompt);
 std::string project_next_prompt(const ProjectTask& task, const std::string& kind = "build", const std::string& show = {});
 
 // A project on its way, in its own .stellar/project.json.

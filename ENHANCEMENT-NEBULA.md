@@ -294,6 +294,10 @@ Every item of this plan and of the four before it was looked for in the code, no
 
 A new game's first run showed grey squares and unnamed grey bars on a black page, because Stellar's own rules asked the crew for "the verb on screen in grey boxes". They ask for a first sketch now (`studio_first_sketch`, src/core/studio.cpp): four or five colours from the Bible's look and feeling, each thing a simple shape of what it is, a ground and a sky that fill the window, every bar named, the game's name and its controls on screen, winning and losing said in words, one small motion. The rule is in the plan's first task, in /prototype, in a game's first prompt and in what every game run is told, so a game begun before this is brought to the sketch with its next change to what is seen. The look the person chooses from three pictures still replaces it. Checked by test that the words reach all four places; what a real crew draws from them has not been seen yet.
 
+## The first minutes after setup (2026-12-20)
+
+Three more things a person met right after a game's setup, fixed with the first screen above. The chat showed Stellar's whole ask to the crew as the person's own message; it shows the idea and the two tasks now (`project_prompt_shown`), and "Next task: …" for a later one. The lead spoke as "Orchestrator" while the composer called it Creative director; it speaks as Creative director in a game. The button of a finished first run opened the chat with the game in a pane beside it; for a game it says "Play it on the Stage", opens the Stage and starts the game, and the chat is titled "First playable". The first two were seen in a capture; the Stage entry is not captured (the container has no way through the setup's last page yet).
+
 ## Settled as built: tabs on the Stage
 
 - Whether Playtest, Look, Balance and Content become places in the sidebar or stay tabs that open inside the Stage.
