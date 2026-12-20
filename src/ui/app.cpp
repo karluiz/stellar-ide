@@ -8822,7 +8822,11 @@ void App::open_workspace() {
     desc.title = "Open a workspace root";
     // Start beside the current workspace, where other projects usually live, and hide dot-folders
     // (.git, .stellar, .agents) that are never a workspace root.
-    const auto start = workspace_.root().has_parent_path() ? workspace_.root().parent_path().string() : workspace_.root().string();
+    // Before a folder was ever chosen, or with this one gone, they are looked for from where projects are.
+    const bool first = workspace_.root() == SessionStore::normalize(SessionStore::start_place());
+    auto beside = first ? project_home(session_.tabs()) : workspace_.root().has_parent_path() ? workspace_.root().parent_path() : workspace_.root();
+    if (std::error_code error; !std::filesystem::is_directory(beside, error)) beside = project_home({});
+    const auto start = beside.string();
     desc.directory = start.c_str();
     desc.flags = 0;
     const char* selected = Rfile_dialog_select_folder(&desc);
@@ -9169,6 +9173,11 @@ void App::save_session() {
 // working stops its run; the user confirms that first.
 bool App::show_workspace(const std::filesystem::path& root) {
     if (workspace_.root() == root) return true;
+    // (a folder that is not there is not opened: what Stellar keeps would make an empty one in its place)
+    if (std::error_code missing; !std::filesystem::is_directory(root, missing)) {
+        Rmessage_box(window_, "That folder is not there", (root.string() + "\nIt was moved, renamed or is on a disk that is not connected.").c_str(), R_MESSAGE_OK);
+        return false;
+    }
     // Everything that can refuse the switch is settled before a run is moved to the background.
     if (compare_.busy()) {
         set_status("A comparison is running · stop it or wait before switching workspace");
