@@ -79,7 +79,7 @@ bool SplashScreen::advance(double delta, bool reduce_motion) {
         if (reduce_motion_) time_ = 8.0;
         return true;
     }
-    if (reduce_motion_ || time_ >= 6.6) return false;
+    if (reduce_motion_ || time_ >= kDone) return false;
     time_ += std::max(0.0, delta);
     opacity_ = 1.0f;
     return true;
@@ -188,6 +188,15 @@ void SplashScreen::paint(Rid, RPainter* painter, float width, float height) cons
                1.0f, 0.90f, 0.64f, 0.32f, author_alpha * 0.65f);
     Rdraw_text(painter, Rfont_get_monospace(), 10.0f, poem_x, author_y + 17.0f, "DYLAN THOMAS · 1951",
                0.67f, 0.65f, 0.59f, author_alpha);
+
+    // How far the opening has come: a thin line along the bottom edge, gone once the poem is whole,
+    // so waiting is a choice (Skip · Esc is beside it).
+    if (!reduce_motion_ && time < static_cast<float>(kDone)) {
+        const float done = std::clamp(time / static_cast<float>(kReveal), 0.0f, 1.0f);
+        const float fade = 1.0f - std::clamp((time - static_cast<float>(kReveal)) / static_cast<float>(kDone - kReveal), 0.0f, 1.0f);
+        Rdraw_rect(painter, 0.0f, height - 2.0f, width, 2.0f, 0.0f, 1.0f, 1.0f, 1.0f, 0.06f * fade);
+        Rdraw_rect(painter, 0.0f, height - 2.0f, width * done, 2.0f, 0.0f, 1.0f, 0.90f, 0.64f, 0.55f * fade);
+    }
 }
 
 } // namespace stellar

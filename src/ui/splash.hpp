@@ -13,7 +13,10 @@ public:
     bool advance(double delta, bool reduce_motion);
     void dismiss();
     bool active() const { return active_; }
-    bool animating() const { return active_ && !reduce_motion_ && time_ < 6.6; }
+    // (6.6 s of poem, then the progress line fades for 0.6 s; after that the poem waits for a key)
+    bool animating() const { return active_ && !reduce_motion_ && time_ < kDone; }
+    static constexpr double kReveal = 6.6;
+    static constexpr double kDone = 7.2;
     float opacity() const { return opacity_; }
     bool event(const REvent* event);
     void paint(Rid widget, RPainter* painter, float width, float height) const;

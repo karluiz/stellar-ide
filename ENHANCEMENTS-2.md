@@ -101,7 +101,7 @@ and a job.
 
 ---
 
-## Phase 9: The first minute
+## Phase 9: The first minute · done
 
 - **Opening:** the poem and the black hole are the brand's best moment, but **Skip** is 12px muted text in the
   bottom-right corner, and nothing says how long it lasts. Make Skip a flat button with its key ("Skip · Esc"),

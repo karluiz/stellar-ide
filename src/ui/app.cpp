@@ -492,6 +492,9 @@ float composer_editor_height(Rid editor, float maximum = 140.0f);
 
 bool App::create() {
     session_.load();
+    // The very first run says once where the words go (refresh_chat_empty); every later one knows.
+    first_run_ = session_.first_run();
+    session_.privacy_seen = true;
     load_profile();
     static const char* actions[] = {
         "run.send", "composer.submit", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.gather", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.new.outside", "code.origin.chat", "code.origin.change", "code.attach", "code.browser", "code.full", "code.fold.menu", "code.selection.mention", "code.selection.explain", "code.selection.fix", "code.selection.find", "code.selection.copy", "selection.copy", "selection.quote", "selection.new", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
@@ -1618,7 +1621,16 @@ void App::show_chat_empty() {
     chat_empty_line_ = Rwidget_add_child(chat_empty_, Rlabel_create(""));
     Rwidget_set_class(chat_empty_line_, "muted");
     Rlabel_set_wrap(chat_empty_line_, R_TRUE);
-    Rslot_set_padding(chat_empty_line_, 0, 0, 0, 16);
+    Rslot_set_padding(chat_empty_line_, 0, 0, 0, first_run_ ? 6 : 16);
+    if (first_run_) {
+        // The first question a careful developer asks, answered before it is asked (first run only).
+        const auto privacy = Rwidget_add_child(chat_empty_, Rlabel_create(
+            "Stellar sends your words to a coding agent on this computer. Nothing leaves it unless that agent does."));
+        Rwidget_set_class(privacy, "muted");
+        Rlabel_set_text_size(privacy, 12.0f);
+        Rlabel_set_wrap(privacy, R_TRUE);
+        Rslot_set_padding(privacy, 0, 0, 0, 16);
+    }
     chat_empty_examples_ = Rwidget_add_child(chat_empty_, Rwidget_create(R_WIDGET_VBOX));
     Rpanel_set_spacing(chat_empty_examples_, 8);
     refresh_chat_empty();

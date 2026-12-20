@@ -54,6 +54,7 @@ void SessionStore::load() {
     active_ = -1;
     interface_zoom.reset();
     editor_zoom.reset();
+    privacy_seen = false;
     if (file_.empty() || !fs::exists(file_)) return;
     try {
         const auto root = json::parse(read_file(file_));
@@ -67,6 +68,7 @@ void SessionStore::load() {
         }
         if (active_ < 0 && !tabs_.empty()) active_ = 0;
         recent_ = read_paths(root, "recent", max_recent);
+        privacy_seen = root.value("privacy_seen", false);
         if (root.contains("interface_zoom") && root["interface_zoom"].is_number()) interface_zoom = std::clamp(root["interface_zoom"].get<float>(), 0.5f, 2.0f);
         if (root.contains("editor_zoom") && root["editor_zoom"].is_number()) editor_zoom = std::clamp(root["editor_zoom"].get<float>(), 0.5f, 2.5f);
     } catch (const std::exception&) {
@@ -88,6 +90,7 @@ void SessionStore::save() const {
     };
     if (interface_zoom) root["interface_zoom"] = *interface_zoom;
     if (editor_zoom) root["editor_zoom"] = *editor_zoom;
+    if (privacy_seen) root["privacy_seen"] = true;
     write_file(file_, root.dump(2) + "\n");
 }
 

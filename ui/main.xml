@@ -177,13 +177,13 @@
                             <Label Text="Agents" Slot.VAlign="Center"/>
                         </HBox>
                     </Button>
-                    <Button Class="instant-hover" Name="nav.review" Height="32" Metric.PaddingX="8" OnClicked="nav.review" Tooltip="Review code and knowledge changes">
+                    <Button Class="instant-hover" Name="nav.review" Height="32" Metric.PaddingX="8" OnClicked="nav.review" Tooltip="Review code and knowledge changes (Ctrl+Shift+R)">
                         <HBox Spacing="8" HitTestable="false" Slot.HAlign="Left" Slot.VAlign="Center">
                             <Custom Name="nav.review.icon" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                             <Label Text="Review" Slot.VAlign="Center"/>
                         </HBox>
                     </Button>
-                    <Button Class="instant-hover" Name="nav.knowledge" Height="32" Metric.PaddingX="8" OnClicked="nav.knowledge" Tooltip="Open accepted knowledge records and workspace notes">
+                    <Button Class="instant-hover" Name="nav.knowledge" Height="32" Metric.PaddingX="8" OnClicked="nav.knowledge" Tooltip="Open accepted knowledge records and workspace notes (Ctrl+K)">
                         <HBox Spacing="8" HitTestable="false" Slot.HAlign="Left" Slot.VAlign="Center">
                             <Custom Name="nav.knowledge.icon" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                             <Label Text="Knowledge" Slot.VAlign="Center"/>
@@ -264,13 +264,18 @@
                     </VBox>
                 </Switcher>
                 <Spacer Name="navigation.bottom.spacer" Slot.Fill="1"/>
-                <HBox Slot.Padding="8,8,8,8">
-                    <Button Class="instant-hover" Name="nav.settings" Height="32" Metric.PaddingX="8" OnClicked="nav.settings" Slot.Fill="1" Tooltip="Appearance, agent, and workspace preferences">
+                <HBox Slot.Padding="8,8,8,8" Spacing="4">
+                    <Button Class="instant-hover" Name="nav.settings" Height="32" Metric.PaddingX="8" OnClicked="nav.settings" Slot.Fill="1" Tooltip="Appearance, agent, and workspace preferences (Ctrl+,)">
                         <HBox Spacing="8" HitTestable="false" Slot.HAlign="Left" Slot.VAlign="Center">
                             <Custom Name="nav.settings.icon" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                             <Label Text="Settings" Slot.VAlign="Center"/>
                         </HBox>
                     </Button>
+                    <!-- The command palette's way in that can be seen: every action of Stellar, by name. -->
+                    <Overlay Width="32" Height="32" Slot.VAlign="Center">
+                        <Button Class="instant-hover" Name="nav.commands" Text="" Width="32" Height="32" Style="Flat" OnClicked="palette.commands" Tooltip="Commands: every action, by name (Ctrl+Shift+P)" AccessibleName="Commands"/>
+                        <Image Source="icons/search.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                    </Overlay>
                 </HBox>
             </VBox>
 
@@ -2963,9 +2968,10 @@
             </Overlay>
             <Label Name="splash.sound.title" Text="Do Not Go Gentle · Original score" Class="muted" TextSize="12" Slot.VAlign="Center"/>
         </HBox>
-        <Button Name="splash.skip" Text="Skip" Style="Flat" OnClicked="splash.skip" Width="92" Height="36"
-                Slot.HAlign="Right" Slot.VAlign="Bottom" Slot.Padding="0,0,52,42"
-                Tooltip="Skip the opening and enter Stellar" AccessibleName="Skip opening"/>
+        <!-- A button you can see, with its key: the opening is a moment, not a wait. -->
+        <Button Name="splash.skip" Icon="icons/chevron-right.png" Text="Skip · Esc" OnClicked="splash.skip" Height="36"
+                Slot.HAlign="Right" Slot.VAlign="Bottom" Slot.Padding="0,0,48,36"
+                Tooltip="Skip the opening and enter Stellar (Esc, Enter or a click anywhere)" AccessibleName="Skip opening"/>
     </Overlay>
     </Overlay>
 </Window>

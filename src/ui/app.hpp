@@ -325,6 +325,7 @@ private:
     ThemeGallery theme_gallery_;
     TesseractCanvas tesseract_;
     SplashScreen splash_;
+    bool first_run_ = false;   // no workspace ever opened: the empty chat says where words go
     OpeningAudio opening_audio_;
     bool opening_sound_ = true;
     bool demo_;

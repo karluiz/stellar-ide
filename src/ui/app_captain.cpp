@@ -604,6 +604,8 @@ void App::render_captain_foot() {
     if (!working) key("Enter", captain_view_ == CaptainView::Find ? "open" : "open it");
     if (captain_view_ == CaptainView::Answer && captain_turn_ < captain_turns_.size() && !captain_turns_[captain_turn_].reply.plan.orders.empty()) key("Ctrl+Enter", "launch the orders");
     else if (captain_view_ == CaptainView::Answer && captain_turn_ < captain_turns_.size() && captain_turns_[captain_turn_].reply.creations.size() == 1 && captain_turns_[captain_turn_].reply.creations[0].state == "proposed") key("Ctrl+Enter", "make it");
+    // (the palette's way in, said where people already read keys: the Captain finds things, the palette does them)
+    if (captain_view_ != CaptainView::Answer) key("Ctrl+Shift+P", "commands");
     const auto space = Rwidget_add_child(foot, Rwidget_create(R_WIDGET_SPACER));
     Rslot_set_fill(space, 1.0f);
     std::string note = "Changes nothing until you approve";

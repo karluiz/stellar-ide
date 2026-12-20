@@ -30,6 +30,10 @@ public:
     // the first session is saved, when the first workspace's own profile supplies it.
     std::optional<float> interface_zoom;
     std::optional<float> editor_zoom;
+    // Once the first run's line about where words go has been shown (App::refresh_chat_empty).
+    bool privacy_seen = false;
+    // The very first run: no workspace was ever opened and the line has not been shown.
+    bool first_run() const { return !privacy_seen && tabs_.empty() && recent_.empty(); }
 
     const std::vector<std::filesystem::path>& tabs() const { return tabs_; }
     int active() const { return active_; }
