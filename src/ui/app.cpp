@@ -777,12 +777,12 @@ bool App::create() {
     }, this);
     // The left navigation reads as a list: Up and Down move between destinations as Tab does, and
     // Enter or Space opens the focused one (the button's own behaviour).
-    for (const char* name : {"nav.chat", "nav.canvas", "nav.workflows", "nav.compare", "nav.files", "nav.agents", "nav.review", "nav.knowledge", "nav.worktrees", "nav.remote"}) {
+    for (const char* name : {"nav.chat", "nav.workflows", "nav.compare", "nav.canvas", "nav.files", "nav.review", "nav.knowledge", "nav.agents", "nav.worktrees", "nav.remote"}) {
         Rwidget_set_event_callback(id(name), [](Rid button, const REvent* event, void* user) -> int {
             if (event->type != R_EVENT_KEY_DOWN || (event->key != R_KEY_DOWN && event->key != R_KEY_UP)) return R_FALSE;
             if (event->modifiers & (R_MOD_CTRL | R_MOD_ALT | R_MOD_SUPER | R_MOD_SHIFT)) return R_FALSE;
             auto& app = *static_cast<App*>(user);
-            static const char* order[] = {"nav.chat", "nav.canvas", "nav.workflows", "nav.compare", "nav.files", "nav.agents", "nav.review", "nav.knowledge", "nav.worktrees", "nav.remote"};
+            static const char* order[] = {"nav.chat", "nav.workflows", "nav.compare", "nav.canvas", "nav.files", "nav.review", "nav.knowledge", "nav.agents", "nav.worktrees", "nav.remote"};
             const int count = static_cast<int>(std::size(order));
             int at = 0;
             while (at < count && app.id(order[at]) != button) ++at;
@@ -5558,8 +5558,21 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
         const auto note_word = word(add_turn_icon_button(row, "note-add", "Save as a wiki note", index, [](Rid button, void* user) {
             static_cast<App*>(user)->save_turn_as_note(static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button))));
         }), "Save note");
-        // Short of room the words go first, then the figures as before.
-        fit_row(row, {{copy_word, fork_word, quote_word, note_word}});
+        // Short of room (an Endurance pane) the words go first, then the four signs, and one More
+        // stands in for them; the figures and the thumbs stay.
+        std::vector<Rid> signs;
+        for (const auto label : {copy_word, fork_word, quote_word, note_word})
+            signs.push_back(Rwidget_get_parent(Rwidget_get_parent(label)));
+        const auto more = add_turn_icon_button(row, "more", "More: Copy, Fork, Quote, Save note", index, [](Rid button, void* user) {
+            static_cast<App*>(user)->open_answer_menu(button, static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button))));
+        });
+        Rwidget_set_accessible_name(more, "More for this answer");
+        Rwidget_set_visibility(more, R_COLLAPSED);
+        // (on one slim line the figures share the row: its levels go on as the figures' own row does,
+        // with the token counts, then the cost, then the time and steps)
+        if (row == head) fit_row(row, {{copy_word, fork_word, quote_word, note_word}, signs, {widgets.input, widgets.output, widgets.cache}, {widgets.cost}, {widgets.figures}},
+                                 R_INVALID_ID, more, 2);
+        else fit_row(row, {{copy_word, fork_word, quote_word, note_word}, signs}, R_INVALID_ID, more);
         // The answer's actions show while the pointer is over the answer or its footer (or a key reaches them).
         if (!inert) {
             HoverActions group;
@@ -6125,6 +6138,38 @@ void App::refresh_hover_actions() {
         group.shown = shown;
         for (const auto button : group.buttons) Rwidget_set_opacity(button, shown ? 1.0f : 0.0f);
     }
+}
+
+// An answer's More (an Endurance pane too narrow for its line): the four things its signs do.
+void App::open_answer_menu(Rid button, size_t index) {
+    if (Rwidget_is_valid(answer_menu_)) Rwidget_destroy(answer_menu_);
+    answer_menu_ = Rwidget_create(R_WIDGET_MENU);
+    Rwidget_set_metric(answer_menu_, R_METRIC_ROW_HEIGHT, 28.0f);
+    static constexpr const char* kItems[][2] = {{"Copy", "copy"}, {"Fork a new chat from here", "fork"}, {"Quote in the composer", "quote"}, {"Save as a wiki note", "note-add"}};
+    for (int which = 0; which < 4; ++which) {
+        const auto entry = Rmenu_add_item(answer_menu_, kItems[which][0]);
+        Rmenu_item_set_icon(entry, icon_texture(kItems[which][1]), 0.0f, 0.0f, 1.0f, 1.0f, R_TRUE);
+        Rwidget_set_user_handle(entry, reinterpret_cast<void*>(static_cast<std::uintptr_t>(index * 4 + static_cast<size_t>(which))));
+        Rmenu_item_set_clicked_callback(entry, [](Rid chosen, void* user) {
+            auto& app = *static_cast<App*>(user);
+            const auto packed = reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(chosen));
+            const size_t at = packed / 4;
+            const int what = static_cast<int>(packed % 4);
+            app.encore_pending_.push_back([&app, at, what] {
+                if (what == 0) {
+                    const auto text = app.turn_answer(at);
+                    if (text.empty()) return;
+                    Rclipboard_set_text(text.c_str());
+                    app.set_status("Answer copied to the clipboard");
+                } else if (what == 1) app.fork_thread_at(at);
+                else if (what == 2) app.quote_turn(at);
+                else app.save_turn_as_note(at);
+            });
+        }, this);
+    }
+    float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+    Rwidget_get_rect(button, &x, &y, &w, &h);
+    Rmenu_open(answer_menu_, window_, x, y + h + 4.0f);
 }
 
 void App::save_turn_as_note(size_t index) {

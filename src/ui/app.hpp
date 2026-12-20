@@ -695,7 +695,10 @@ private:
         std::string text;
         int role = 0;      // an RColorRole
         bool running = false;
+        bool read = false; // landed and seen: no news dot on its tab
     };
+    // A landed chat's state, with the verdict of its last run before the word (✓ checked, ! not built, ✕ failed).
+    EncoreState landed_state(const std::vector<ThreadMessage>& messages) const;
     struct EncorePreview {
         Rid frame = R_INVALID_ID, state = R_INVALID_ID, ask = R_INVALID_ID, answer = R_INVALID_ID, figures = R_INVALID_ID, scroll = R_INVALID_ID;
         size_t messages = 0;
@@ -1438,9 +1441,12 @@ private:
         int level = 0;
         float width_at_step = 0.0f;
         std::vector<Rid> hidden;
+        Rid stand_in = R_INVALID_ID;   // shown in their place once the first stand_in_at levels are hidden (a More button)
+        int stand_in_at = 0;
     };
     std::vector<FitRow> fit_rows_;
-    void fit_row(Rid row, std::vector<std::vector<Rid>> levels, Rid frame = R_INVALID_ID);
+    // stand_in_at: how many levels must be hidden before stand_in shows; -1 for all of them.
+    void fit_row(Rid row, std::vector<std::vector<Rid>> levels, Rid frame = R_INVALID_ID, Rid stand_in = R_INVALID_ID, int stand_in_at = -1);
     bool row_overflows(Rid row) const;
     bool header_overflows() const;
     void refresh_fit_rows();
@@ -2113,6 +2119,8 @@ private:
     void setup_mark();
     void paint_mark(Rid widget, RPainter* painter, float size);
     Rid mission_menu_ = R_INVALID_ID;
+    Rid answer_menu_ = R_INVALID_ID;   // an answer's More: what its line had no room for
+    void open_answer_menu(Rid button, size_t index);
     void open_mission_menu();
     void keep_everything();
     void refresh_keep_all();

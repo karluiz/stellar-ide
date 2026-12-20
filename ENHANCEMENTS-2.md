@@ -26,6 +26,9 @@ empty-state rules, and the `/` menu still cuts its own explanations off.
 | Error recovery | 3 | Fix it, Build and test it, plain failure words |
 | Help and documentation | 2 | How knowledge works is the only "how does this work"; the studio has none for a first-time game maker |
 
+**Status:** all five phases are built: Phase 6 `34de685`, Phase 7 `17646ca`, Phase 8 `ba9c3f8` (with Raven
+`fe105f5e`), Phase 9 `42fe625`, and Phase 10 in the commit that marks it done. The two questions at the end stay open.
+
 **Strengths to keep:** the Captain palette ("All quiet. Nothing needs you." with keys and "Changes nothing
 until you approve") is the best-written surface in the app; the run debrief now reads in one pass; empty states
 have art that belongs to the product and one clear action.
@@ -117,7 +120,7 @@ and a job.
 
 ---
 
-## Phase 10: Dense views
+## Phase 10: Dense views · done
 
 - **Endurance panes:** each pane repeats the full answer footer (figures, Copy, Fork, Quote, Save note, thumbs)
   at a third of the width, so the footers wrap and crowd the panes. Below 520px a pane shows the figures and the
@@ -128,6 +131,9 @@ and a job.
   at a glance. Order each group by use: Chat, Missions, Compare runs, Design canvas; then Files, Review, Knowledge,
   Agents, Worktrees, Remote. Remote and Worktrees could fold under the Workspace heading when unused (the
   disclosure remembers).
+  *Built:* the order. The fold was left out: a space without code already folds Design canvas, Compare runs,
+  Review and Worktrees behind "4 more, for code", and a second fold for code workspaces would hide places
+  people use there.
 
 ---
 

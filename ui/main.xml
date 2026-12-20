@@ -146,12 +146,6 @@
                             <Label Text="Chat" Slot.VAlign="Center"/>
                         </HBox>
                     </Button>
-                    <Button Class="instant-hover" Name="nav.canvas" Height="32" Metric.PaddingX="8" OnClicked="nav.canvas" Tooltip="Create and edit interfaces in Tesseract">
-                        <HBox Spacing="8" HitTestable="false" Slot.HAlign="Left" Slot.VAlign="Center">
-                            <Custom Name="nav.canvas.icon" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
-                            <Label Text="Design canvas" Slot.VAlign="Center"/>
-                        </HBox>
-                    </Button>
                     <Button Class="instant-hover" Name="nav.workflows" Height="32" Metric.PaddingX="8" OnClicked="nav.workflows" Tooltip="Plan and launch multi-agent missions">
                         <HBox Spacing="8" HitTestable="false" Slot.HAlign="Left" Slot.VAlign="Center">
                             <Custom Name="nav.workflows.icon" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
@@ -164,17 +158,17 @@
                             <Label Text="Compare runs" Slot.VAlign="Center"/>
                         </HBox>
                     </Button>
+                    <Button Class="instant-hover" Name="nav.canvas" Height="32" Metric.PaddingX="8" OnClicked="nav.canvas" Tooltip="Create and edit interfaces in Tesseract">
+                        <HBox Spacing="8" HitTestable="false" Slot.HAlign="Left" Slot.VAlign="Center">
+                            <Custom Name="nav.canvas.icon" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                            <Label Text="Design canvas" Slot.VAlign="Center"/>
+                        </HBox>
+                    </Button>
                     <Label Text="Workspace" Class="section" Slot.Padding="8,12,8,4"/>
                     <Button Class="instant-hover" Name="nav.files" Height="32" Metric.PaddingX="8" OnClicked="nav.files" Tooltip="Browse and open workspace files">
                         <HBox Spacing="8" HitTestable="false" Slot.HAlign="Left" Slot.VAlign="Center">
                             <Custom Name="nav.files.icon" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                             <Label Text="Files" Slot.VAlign="Center"/>
-                        </HBox>
-                    </Button>
-                    <Button Class="instant-hover" Name="nav.agents" Height="32" Metric.PaddingX="8" OnClicked="nav.agents" Tooltip="Edit shared agent definitions">
-                        <HBox Spacing="8" HitTestable="false" Slot.HAlign="Left" Slot.VAlign="Center">
-                            <Custom Name="nav.agents.icon" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
-                            <Label Text="Agents" Slot.VAlign="Center"/>
                         </HBox>
                     </Button>
                     <Button Class="instant-hover" Name="nav.review" Height="32" Metric.PaddingX="8" OnClicked="nav.review" Tooltip="Review code and knowledge changes (Ctrl+Shift+R)">
@@ -187,6 +181,12 @@
                         <HBox Spacing="8" HitTestable="false" Slot.HAlign="Left" Slot.VAlign="Center">
                             <Custom Name="nav.knowledge.icon" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                             <Label Text="Knowledge" Slot.VAlign="Center"/>
+                        </HBox>
+                    </Button>
+                    <Button Class="instant-hover" Name="nav.agents" Height="32" Metric.PaddingX="8" OnClicked="nav.agents" Tooltip="Edit shared agent definitions">
+                        <HBox Spacing="8" HitTestable="false" Slot.HAlign="Left" Slot.VAlign="Center">
+                            <Custom Name="nav.agents.icon" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                            <Label Text="Agents" Slot.VAlign="Center"/>
                         </HBox>
                     </Button>
                     <Button Class="instant-hover" Name="nav.worktrees" Height="32" Metric.PaddingX="8" OnClicked="nav.worktrees" Tooltip="Run and review isolated Git tasks">

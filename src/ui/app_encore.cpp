@@ -600,7 +600,7 @@ App::EncoreState App::encore_state(const std::string& thread) const {
             if (asks_question(it->text)) return {"● Needs you", R_COLOR_WARNING, false};
             break;
         }
-        return thread_messages_.empty() ? EncoreState{"New", R_COLOR_TEXT_PLACEHOLDER, false} : EncoreState{"● Landed", R_COLOR_SUCCESS, false};
+        return thread_messages_.empty() ? EncoreState{"New", R_COLOR_TEXT_PLACEHOLDER, false} : landed_state(thread_messages_);
     }
     const auto run = std::find_if(encore_runs_.begin(), encore_runs_.end(), [&](const auto& item) {
         return item->root == workspace_.root() && item->thread_id == thread;
@@ -625,7 +625,23 @@ App::EncoreState App::encore_state(const std::string& thread) const {
         if (asks_question(it->text)) return {"● Needs you", R_COLOR_WARNING, false};
         break;
     }
-    return {"● Landed", R_COLOR_SUCCESS, false};
+    return landed_state(saved->messages);
+}
+
+// "Landed" says a run finished, not what came of it: its last run's checks put a sign before the
+// word, as the Stage's health rows do. A run that changed nothing keeps the plain dot.
+App::EncoreState App::landed_state(const std::vector<ThreadMessage>& messages) const {
+    const ThreadRunClose* close = nullptr;
+    for (auto it = messages.rbegin(); it != messages.rend() && !close; ++it) if (it->has_close) close = &it->close;
+    const auto* checkpoint = close && !close->checkpoint_id.empty() ? checkpoint_store_.find(close->checkpoint_id) : nullptr;
+    const bool changed = (close && (close->changed_files > 0 || !close->files.empty())) || (checkpoint && !checkpoint->changes.empty());
+    if (checkpoint && checkpoint->status != "restored") {
+        const auto proof = prove(checkpoint->checks);
+        if (proof.failing >= 0) return {"✕ Landed · a check failed", R_COLOR_DANGER, false, true};
+        if (proof.any()) return {"✓ Landed · checked", R_COLOR_SUCCESS, false, true};
+    }
+    if (changed && (!project_store_.known() || project_store_.builds())) return {"! Landed · not built", R_COLOR_WARNING, false, true};
+    return {"● Landed", R_COLOR_SUCCESS, false, true};
 }
 
 std::string App::encore_title(const std::string& thread) const {
@@ -760,7 +776,7 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
         Rslot_set_valign(face, R_VALIGN_CENTER);
         if (!shown) {
             const auto news = encore_state(thread);
-            if (news.role != R_COLOR_TEXT_PLACEHOLDER && news.text != "● Landed") {
+            if (news.role != R_COLOR_TEXT_PLACEHOLDER && !news.read) {
                 const auto dot = Rwidget_add_child(face, Rwidget_create(R_WIDGET_BORDER));
                 Rwidget_set_size(dot, 6.0f, 6.0f);
                 Rborder_set_corner_radius(dot, 3, 3, 3, 3);

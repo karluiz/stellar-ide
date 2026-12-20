@@ -29,12 +29,15 @@ bool shown(Rid widget) {
 
 // `frame` is what tells that the window grew (the row itself by default): a row inside another
 // grows when what it sets aside is beside it, and must not take that for more room.
-void App::fit_row(Rid row, std::vector<std::vector<Rid>> levels, Rid frame) {
+void App::fit_row(Rid row, std::vector<std::vector<Rid>> levels, Rid frame, Rid stand_in, int stand_in_at) {
     if (!Rwidget_is_valid(row)) return;
+    if (stand_in_at < 0) stand_in_at = static_cast<int>(levels.size());
     for (auto& fitted : fit_rows_) {
         if (fitted.row == row) {
             fitted.levels = std::move(levels);
             fitted.frame = Rwidget_is_valid(frame) ? frame : row;
+            fitted.stand_in = stand_in;
+            fitted.stand_in_at = stand_in_at;
             return;
         }
     }
@@ -42,6 +45,8 @@ void App::fit_row(Rid row, std::vector<std::vector<Rid>> levels, Rid frame) {
     fitted.row = row;
     fitted.frame = Rwidget_is_valid(frame) ? frame : row;
     fitted.levels = std::move(levels);
+    fitted.stand_in = stand_in;
+    fitted.stand_in_at = stand_in_at;
     fit_rows_.push_back(std::move(fitted));
 }
 
@@ -95,10 +100,14 @@ void App::refresh_fit_rows() {
             }
             ++fitted.level;
             fitted.width_at_step = box.w;
+            // with every level gone, one button stands in for them (an answer's More)
+            if (fitted.level == fitted.stand_in_at && Rwidget_is_valid(fitted.stand_in))
+                Rwidget_set_visibility(fitted.stand_in, R_VISIBLE);
         } else if (!over && fitted.level > 0 && box.w > fitted.width_at_step + 24.0f) {
             for (const auto widget : fitted.hidden)
                 if (Rwidget_is_valid(widget)) Rwidget_set_visibility(widget, R_VISIBLE);
             fitted.hidden.clear();
+            if (Rwidget_is_valid(fitted.stand_in)) Rwidget_set_visibility(fitted.stand_in, R_COLLAPSED);
             fitted.level = 0;
             fitted.width_at_step = 0.0f;
         }
