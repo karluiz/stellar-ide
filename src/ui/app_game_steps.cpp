@@ -63,8 +63,17 @@ Colour hex(const char* text) {
 // The colours a picture is drawn in: the theme's, or a game's palette.
 struct Ink { Colour sky, far, ground, top, hero, visor, light, accent, line; };
 
+float lightness(const Colour& c) { return 0.2126f * c[0] + 0.7152f * c[1] + 0.0722f * c[2]; }
+
 Ink theme_ink(RColorRole accent) {
     const auto window = role(R_COLOR_WINDOW), text = role(R_COLOR_TEXT), tint = role(accent);
+    if (lightness(window) > 0.5f) {
+        // A light theme's own picture: a pale sky in the accent, hills that deepen towards the ground, a hero
+        // in a deep tint of the accent with a pale visor, and a sun that stays warm instead of going brown.
+        const auto deep = mix(tint, text, 0.35f);
+        return {mix(window, tint, 0.12f), mix(window, tint, 0.26f), mix(window, tint, 0.46f), tint, deep, window,
+                mix(role(R_COLOR_WARNING), Colour{1.0f, 0.82f, 0.36f, 1.0f}, 0.55f), tint, mix(window, text, 0.32f)};
+    }
     return {mix(window, tint, 0.08f), mix(window, tint, 0.18f), mix(window, tint, 0.38f), tint, text, role(R_COLOR_ACCENT), role(R_COLOR_WARNING), tint, mix(window, text, 0.25f)};
 }
 
@@ -144,7 +153,8 @@ void paint_scene(RPainter* painter, float width, float height, int genre, const 
     const auto Y = [&](float y) { return y * sy; };
     const auto rect = [&](float x, float y, float w, float h, float r, const Colour& c, float a = 1.0f) { Rdraw_rect(painter, X(x), Y(y), w * sx, h * sy, r * s, c[0], c[1], c[2], a); };
     const auto line = [&](float x0, float y0, float x1, float y1, float t, const Colour& c, float a = 1.0f) { Rdraw_line(painter, X(x0), Y(y0), X(x1), Y(y1), t * s, c[0], c[1], c[2], a); };
-    const auto deep = mix(ink.sky, Colour{0, 0, 0, 1}, 0.45f);
+    // (the sky darkens towards its top on a dark theme; on a light one it deepens into the accent instead of going grey)
+    const auto deep = lightness(ink.sky) > 0.5f ? mix(ink.sky, ink.far, 0.7f) : mix(ink.sky, Colour{0, 0, 0, 1}, 0.45f);
     switch (genre) {
     case 0: {   // a platformer: a dusk sky, three layers of hills drifting, platforms, a hero who runs and jumps
         sky(painter, width, height, deep, mix(ink.sky, ink.far, 0.6f));

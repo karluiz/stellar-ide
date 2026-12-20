@@ -394,8 +394,9 @@ void TesseractCanvas::paint_empty(Rid widget, RPainter* painter) {
                mix_color(base, text, 0.45f, std::clamp(vertex.depth * 0.62f, 0.35f, 1.0f)));
     }
 
-    centered_text(painter, center_x, center_y + 155.0f * scale, "Tesseract", 30.0f, text);
-    centered_text(painter, center_x, center_y + 197.0f * scale, "Describe an interface. Watch it take shape.", 14.0f, muted);
+    // (the page is "Design canvas": its empty state says what to do, not the engine's name)
+    centered_text(painter, center_x, center_y + 155.0f * scale, "Describe an interface", 30.0f, text);
+    centered_text(painter, center_x, center_y + 197.0f * scale, "It takes shape here, frame by frame.", 14.0f, muted);
     centered_text(painter, center_x, center_y + 223.0f * scale, "Edit directly, or select a frame and ask the agent to refine it.", 12.0f, muted);
 }
 

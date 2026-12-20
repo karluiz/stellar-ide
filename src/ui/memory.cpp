@@ -843,7 +843,7 @@ void MemoryUniverse::paint(Rid widget, RPainter* painter, float width, float hei
 
     if (universe_.bodies.empty()) {
         centered_text(painter, core.x, core.y + 92.0f, "Nothing is remembered yet", 18.0f, text);
-        centered_text(painter, core.x, core.y + 122.0f, "Complete a Build run and accept what it learned, or ask the Captain to remember something.", 13.0f, muted);
+        centered_text(painter, core.x, core.y + 122.0f, "Let a task change files and accept what it learned, or ask the Captain to remember something.", 13.0f, muted);
     }
     Rdraw_pop_clip_rect(painter);
 }

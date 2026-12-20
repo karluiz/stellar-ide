@@ -8528,8 +8528,8 @@ void App::open_checkpoint(const std::string& checkpoint_id) {
     Rwidget_clear_children(id("verification.results"));
     check_rows_.clear();
     if (!checkpoint) {
-        Rlabel_set_text(id("checkpoint.title"), "No Build results to review");
-        Rlabel_set_text(id("checkpoint.summary"), "Complete a Build run. Its file changes and check results will appear here, where you can keep, undo or comment on each change.");
+        Rlabel_set_text(id("checkpoint.title"), "No changes to review yet");
+        Rlabel_set_text(id("checkpoint.summary"), "When a task changes files, its changes and checks land here, to keep, undo or comment on one by one.");
         open_verification(-1);
         show_review_part(0);
         open_review({});
@@ -11125,6 +11125,14 @@ void App::refresh_tesseract_chrome() {
     const auto frames_shown = tesseract_.roots().size();
     const auto summary = frames_shown == 0 ? std::string("No frames yet") : counted(frames_shown, "frame");
     if (summary != Rlabel_get_text(id("tesseract.summary"))) Rlabel_set_text(id("tesseract.summary"), summary.c_str());
+    // Zoom, Fit and Export act on frames: with none they wait, disabled, instead of doing nothing.
+    {
+        const bool any = frames_shown > 0;
+        for (const char* name : {"tesseract.zoom.out", "tesseract.zoom", "tesseract.zoom.in", "tesseract.fit", "tesseract.export"}) {
+            const auto control = id(name);
+            if ((Rwidget_is_enabled(control) != 0) != any) Rwidget_set_enabled(control, any ? R_TRUE : R_FALSE);
+        }
+    }
     const auto* selected = tesseract_.find(tesseract_.selected_id());
     const bool queued = queued_tesseract_ && !queued_prompt_.empty();
     const bool busy = lead_process_->running() || wiki_process_->running();
@@ -11325,7 +11333,7 @@ void App::render_proposal() {
     Rwidget_set_visibility(id("proposal.views"), proposal_ ? R_VISIBLE : R_COLLAPSED);
     if (!proposal_) {
         Rlabel_set_text(id("proposal.title"), "No knowledge waiting for review");
-        Rlabel_set_text(id("proposal.files"), "Complete a Build run. Suggested notes and run memories will appear here for you to accept or discard.");
+        Rlabel_set_text(id("proposal.files"), "When a task changes files, what it learned lands here as notes and memories, to accept or discard.");
         Rtext_editor_set_text(id("proposal.diff"), "");
         Rwidget_set_class(id("proposal.preview"), "muted");
         Rlabel_set_markdown(id("proposal.preview"), R_FALSE);

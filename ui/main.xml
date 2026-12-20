@@ -1808,9 +1808,9 @@
                                 <VBox Spacing="4">
                                     <Spacer Slot.Fill="0.38"/>
                                     <Custom Name="sign.review" Class="empty-sign" Width="500" Height="264" Appear="Fade" AppearDelay="0.05" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.Padding="0,0,0,14"/>
-                                    <Label Class="title display" Name="checkpoint.title" Text="No Build results to review" TextSize="22" Wrap="true" Hug="true" TextAlign="Center" Slot.HAlign="Center"/>
-                                    <Label Name="checkpoint.summary" Text="Complete a Build run. Its file changes and check results will appear here, where you can keep, undo or comment on each change." Class="muted" TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
-                                    <Button Icon="icons/plus.png" Name="checkpoint.empty.start" Text="New Build task" OnClicked="review.start_build" Visibility="Collapsed" Slot.HAlign="Center" Slot.Padding="0,8,0,0" Tooltip="Start a task that can change files"/>
+                                    <Label Class="title display" Name="checkpoint.title" Text="No changes to review yet" TextSize="22" Wrap="true" Hug="true" TextAlign="Center" Slot.HAlign="Center"/>
+                                    <Label Name="checkpoint.summary" Text="When a task changes files, its changes and checks land here, to keep, undo or comment on one by one." Class="muted" TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
+                                    <Button Icon="icons/plus.png" Name="checkpoint.empty.start" Text="Start a task" OnClicked="review.start_build" Visibility="Collapsed" Slot.HAlign="Center" Slot.Padding="0,8,0,0" Tooltip="Start a task that can change files"/>
                                     <Spacer Slot.Fill="0.62"/>
                                 </VBox>
                             </Overlay>
@@ -1933,8 +1933,8 @@
                                     <Spacer Slot.Fill="0.38"/>
                                     <Custom Name="sign.proposal" Class="empty-sign" Width="500" Height="264" Appear="Fade" AppearDelay="0.05" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.Padding="0,0,0,14"/>
                                     <Label Class="title display" Name="proposal.title" Text="No knowledge waiting for review" TextSize="22" Wrap="true" Hug="true" TextAlign="Center" Slot.HAlign="Center"/>
-                                    <Label Name="proposal.files" Text="Complete a Build run. Suggested notes and run memories will appear here for you to accept or discard." Class="muted" TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
-                                    <Button Icon="icons/plus.png" Name="proposal.empty.start" Text="New Build task" OnClicked="review.start_build" Slot.HAlign="Center" Slot.Padding="0,8,0,0" Tooltip="Start a task that can change files"/>
+                                    <Label Name="proposal.files" Text="When a task changes files, what it learned lands here as notes and memories, to accept or discard." Class="muted" TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
+                                    <Button Icon="icons/plus.png" Name="proposal.empty.start" Text="Start a task" OnClicked="review.start_build" Slot.HAlign="Center" Slot.Padding="0,8,0,0" Tooltip="Start a task that can change files"/>
                                     <Spacer Slot.Fill="0.62"/>
                                 </VBox>
                             </Overlay>
@@ -2045,34 +2045,29 @@
                         </Overlay>
                         <!-- Before a run: the two sides it will fill, side by side, as the run will show them. -->
                         <VBox Name="compare.intro" Slot.Padding="16,0,16,16" Spacing="16" Slot.Fill="1">
-                        <HBox Spacing="16" Slot.Fill="1">
-                            <Border Class="activity" Padding="16" BorderWidth="1" CornerRadius="14" Slot.Fill="1">
-                                <VBox Spacing="12">
-                                    <HBox Spacing="8">
-                                        <Border Name="compare.intro.a.badge" Width="26" Height="26" Padding="0" BorderWidth="0" CornerRadius="8" Slot.VAlign="Center">
-                                            <Label Name="compare.intro.a.letter" Text="A" TextSize="14" Slot.HAlign="Center" Slot.VAlign="Center"/>
-                                        </Border>
-                                        <Label Text="Side A" Class="title" TextSize="14" Slot.VAlign="Center"/>
-                                    </HBox>
-                                    <Spacer Slot.Fill="1"/>
-                                    <Label Text="Its answer and its diff land here, from its own worktree." Class="muted" TextSize="14" Wrap="true" Hug="true" TextAlign="Center" Slot.HAlign="Center"/>
-                                    <Spacer Slot.Fill="1"/>
-                                </VBox>
-                            </Border>
-                            <Border Class="activity" Padding="16" BorderWidth="1" CornerRadius="14" Slot.Fill="1">
-                                <VBox Spacing="12">
-                                    <HBox Spacing="8">
-                                        <Border Name="compare.intro.b.badge" Width="26" Height="26" Padding="0" BorderWidth="0" CornerRadius="8" Slot.VAlign="Center">
-                                            <Label Name="compare.intro.b.letter" Text="B" TextSize="14" Slot.HAlign="Center" Slot.VAlign="Center"/>
-                                        </Border>
-                                        <Label Text="Side B" Class="title" TextSize="14" Slot.VAlign="Center"/>
-                                    </HBox>
-                                    <Spacer Slot.Fill="1"/>
-                                    <Label Text="The same task, in a second worktree from the same commit. Keep the better side." Class="muted" TextSize="14" Wrap="true" Hug="true" TextAlign="Center" Slot.HAlign="Center"/>
-                                    <Spacer Slot.Fill="1"/>
-                                </VBox>
-                            </Border>
-                        </HBox>
+                        <!-- Before a run: one empty state across the page, saying what each side will be; the two sides
+                             are drawn only once a run starts (App::refresh_compare). -->
+                        <VBox Spacing="10" Slot.Fill="1">
+                            <Spacer Slot.Fill="1"/>
+                            <Label Class="title display" Text="No comparison yet" TextSize="22" Wrap="true" Hug="true" TextAlign="Center" Slot.HAlign="Center"/>
+                            <Label Text="One task goes to two agents. Each works in its own worktree from the same commit." Class="muted" TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="520" Slot.HAlign="Center"/>
+                            <HBox Spacing="28" Slot.HAlign="Center" Slot.Padding="0,10,0,0">
+                                <HBox Spacing="10">
+                                    <Border Name="compare.intro.a.badge" Width="26" Height="26" Padding="0" BorderWidth="0" CornerRadius="8" Slot.VAlign="Center">
+                                        <Label Name="compare.intro.a.letter" Text="A" TextSize="14" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                    </Border>
+                                    <Label Text="Side A · its answer and its diff" Slot.VAlign="Center"/>
+                                </HBox>
+                                <HBox Spacing="10">
+                                    <Border Name="compare.intro.b.badge" Width="26" Height="26" Padding="0" BorderWidth="0" CornerRadius="8" Slot.VAlign="Center">
+                                        <Label Name="compare.intro.b.letter" Text="B" TextSize="14" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                    </Border>
+                                    <Label Text="Side B · the same task, beside it" Slot.VAlign="Center"/>
+                                </HBox>
+                            </HBox>
+                            <Label Text="Keep the better side." Class="muted" TextSize="13" Wrap="true" Hug="true" TextAlign="Center" Slot.HAlign="Center" Slot.Padding="0,6,0,0"/>
+                            <Spacer Slot.Fill="1"/>
+                        </VBox>
                         <VBox Name="compare.history.block" Spacing="2" Visibility="Collapsed" Slot.Padding="0,10,0,0">
                             <Label Text="Earlier comparisons" Class="section" TextSize="12" Slot.Padding="4,0,0,6"/>
                             <VBox Name="compare.history.rows" Spacing="2"/>
@@ -2268,6 +2263,8 @@
                                         </VBox>
                                         <VBox Spacing="6">
                                             <Label Text="Health" TextSize="14"/>
+                                            <!-- While the game has no way to start here, Health says where its verdicts come from (App::refresh_stage). -->
+                                            <Label Name="stage.health.source" Text="From the game's files and earlier playtests: it has not run here yet." Class="muted" TextSize="12" Wrap="true" Visibility="Collapsed"/>
                                             <VBox Name="stage.health" Spacing="0" Slot.HAlign="Fill"/>
                                         </VBox>
                                         <VBox Spacing="6">

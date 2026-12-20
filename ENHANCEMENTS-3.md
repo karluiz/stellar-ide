@@ -10,6 +10,9 @@ A third critique of the whole app on 2026-12-20, after round 2 (`ENHANCEMENTS-2.
 
 Method: design review only. The web detector reads HTML, so it doesn't apply to a native Raven app.
 
+**Status:** all five phases are built: Phase 11 `4bf0b9e`, Phase 14 `a124970` (with Raven `6f19f3ca`), Phase 12
+`d749346`, Phase 13 `0d09e4a`, and Phase 15 in the commit that marks it done.
+
 Score: **29 / 40 (Good)**, up from 28. Round 2 settled where things sit: one composer place, the studio on the page
 system, a `/` menu that reads in full, and a first minute that explains itself. What's left is smaller and
 spread out:
@@ -107,22 +110,22 @@ it has an accessible name and a preview on hover.
   tooltip that repeated the row word for word ("Ask mode · Read-only answers…") is set only when the row cuts
   its line short.
 
-## Phase 15: The studio tells the truth, in both themes
+## Phase 15: The studio tells the truth, in both themes · done
 
-- **Health before there's a game.** Stage says "No way to start the game yet", while Health beside it says
-  "Content ✕ 2 problems" and "Playtest ⚠ 2 problems". Until the game has started once, Health rows say "Not
-  checked yet" in the muted tone, and the counts appear after the first playtest.
-- **The light Stage picture** is muddy: grey banding, a dark figure on grey, and orange that reads as brown. Draw
-  the empty-state art in a light variant, as Review's clock and Knowledge's stars already are.
-- **Agents at work** shows initials in circles ("O", "CR"); the sidebar and Agents page use each agent's icon. Use
-  the icon everywhere.
-- **Design canvas:** the empty state's big word is "Tesseract" under a page titled "Design canvas"
-  (`tesseract.cpp:397`). Make it say the page's name, or nothing. Zoom, Fit and Export are enabled with no frames:
-  disable them until there's a frame. The composer's extra chevron needs a word or a tooltip.
-- **Compare runs:** two tall empty cards with one sentence each fill the page before a run. Show one empty state
-  across both (A and B, what keeping a side does), and draw the cards only once a run starts.
-- **Review:** "No Build results to review" and "New Build task": Build in capitals is the mode's internal name.
-  Say "No changes to review yet" and "Start a task".
+- **Health before there's a game:** its verdicts are real (content is read from the game's files, and playtests
+  may come from before this setup), so they stay. While the game has no way to start here, a muted line under
+  Health says where they come from: "From the game's files and earlier playtests: it has not run here yet."
+- **The light Stage picture:** on a light theme the scene is drawn in its own colours: a pale sky in the accent
+  that deepens instead of going grey, a hero in a deep tint of the accent with a pale visor, and a sun that stays
+  warm.
+- **Agents at work** shows each agent's own sign in its ring, as the Agents page does, instead of initials.
+- **Design canvas:** its empty state says "Describe an interface · It takes shape here, frame by frame." instead of
+  the engine's name; Zoom, Fit and Export are disabled until there's a frame. The composer's chevron already had
+  its tooltip ("Hide the prompt panel"), so it stays.
+- **Compare runs:** before a run, one empty state across the page ("No comparison yet", what A and B will hold,
+  "Keep the better side.") instead of two tall cards with a sentence each.
+- **Review:** "No changes to review yet", "When a task changes files…", and **Start a task**; the Proposals tab
+  and Memory Universe say it the same way.
 
 ---
 

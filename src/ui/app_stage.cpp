@@ -57,17 +57,6 @@ std::string ago(std::int64_t at) {
     return std::to_string(seconds / 86400) + " d ago";
 }
 
-std::string initials(const std::string& name) {
-    std::string out;
-    bool start = true;
-    for (const char c : name) {
-        if (c == ' ' || c == '-' || c == '_') { start = true; continue; }
-        if (start && out.size() < 2) out += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-        start = false;
-    }
-    return out.empty() ? "?" : out;
-}
-
 constexpr RColorRole kTints[] = {R_COLOR_ACCENT, R_COLOR_SUCCESS, R_COLOR_WARNING, R_COLOR_DANGER};
 } // namespace
 
@@ -266,9 +255,14 @@ void App::refresh_stage() {
         Rslot_set_valign(ring, R_VALIGN_CENTER);
         Rwidget_set_color_role(ring, R_COLOR_PANEL, R_COLOR_WINDOW, 1.0f);
         Rborder_set_outline_role(ring, 1, kTints[tint % 4], busy ? 1.0f : 0.55f);
-        const auto letters = text(ring, initials(agent->name), nullptr, 11.0f);
-        Rslot_set_halign(letters, R_HALIGN_CENTER);
-        Rwidget_set_color_role(letters, R_COLOR_TEXT, kTints[tint % 4], 1.0f);
+        // The agent's own sign, as on the Agents page and in Chat, not its initials.
+        const auto sign = Rwidget_add_child(ring, Rwidget_create(R_WIDGET_IMAGE));
+        Rwidget_set_size(sign, 15.0f, 15.0f);
+        Rslot_set_halign(sign, R_HALIGN_CENTER);
+        Rslot_set_valign(sign, R_VALIGN_CENTER);
+        Rwidget_set_accessible_hidden(sign, R_TRUE);
+        if (const auto texture = agent_sign(*agent); Rtexture_is_valid(texture)) Rimage_set_texture(sign, texture);
+        Rimage_set_tint_role(sign, kTints[tint % 4], 1.0f);
         const auto words = Rwidget_add_child(line, Rwidget_create(R_WIDGET_VBOX));
         Rpanel_set_spacing(words, 1);
         Rslot_set_fill(words, 1.0f);
@@ -290,6 +284,9 @@ void App::refresh_stage() {
     // The game's health, each line opening its tab of the studio pane.
     const auto health = id("stage.health");
     clear(health);
+    // Content is read from the files and a playtest may be older than this setup: next to "No way to start
+    // the game yet" the verdicts say where they come from, so they do not read as a game that ran and broke.
+    Rwidget_set_visibility(id("stage.health.source"), project_store_.run.empty() ? R_VISIBLE : R_COLLAPSED);
     const auto line = [&](const char* icon, const char* name, const std::string& state, RColorRole tone, int tab, const std::string& tip) {
         const auto button = Rwidget_add_child(health, controls::button("", controls::Button::Flat));
         Rslot_set_halign(button, R_HALIGN_FILL);
