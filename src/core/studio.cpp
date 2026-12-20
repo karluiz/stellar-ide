@@ -233,6 +233,29 @@ std::string studio_draft_rules() {
            "- When the sentence asks for a copy of an existing game (its name, characters, art or levels), draft a game of the person's own that keeps what they love in it (the verb, the feeling, the structure), and say so in stack_why.\n\n";
 }
 
+StudioBible read_studio_bible(const std::filesystem::path& root) {
+    StudioBible bible;
+    std::ifstream in(root / "notes" / "studio-bible.md");
+    for (std::string line; std::getline(in, line);) {
+        if (line.rfind("- **", 0) != 0) continue;
+        const auto end = line.find(":**");
+        if (end == std::string::npos) continue;
+        const auto name = line.substr(4, end - 4);
+        auto value = line.substr(end + 3);
+        while (!value.empty() && value.front() == ' ') value.erase(0, 1);
+        while (!value.empty() && (value.back() == ' ' || value.back() == '\r')) value.pop_back();
+        if (value.rfind("(to decide", 0) == 0) value.clear();
+        if (name == "Verb") bible.verb = value;
+        else if (name == "Feeling") bible.feeling = value;
+        else if (name == "Loss") bible.loss = value;
+        else if (name == "Reward") bible.reward = value;
+        else if (name == "Session") bible.session = value;
+        else if (name == "Look") bible.look = value;
+        else if (name == "Game designer") break;   // (the crew's list uses the same shape)
+    }
+    return bible;
+}
+
 std::string studio_bible_text(const std::string& idea, const std::string& headline, const std::string& stack, const StudioBible& bible) {
     std::ostringstream out;
     const auto row = [&](const char* name, const std::string& value, const char* hint) {

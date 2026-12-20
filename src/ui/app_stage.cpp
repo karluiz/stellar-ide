@@ -121,7 +121,7 @@ void App::studio_mode_changed() {
     // The places that are for code step aside; Files, Review, Knowledge and the crew stay.
     for (const char* name : {"nav.canvas", "nav.workflows", "nav.compare", "nav.worktrees", "nav.remote"}) show(id(name), !game);
     show(id("nav.work.title"), !game);
-    if (const auto label = Rwidget_get_child(Rwidget_get_child(id("nav.agents"), 0), 1); Rwidget_is_valid(label)) set_text(label, "Agents");
+    if (const auto label = Rwidget_get_child(Rwidget_get_child(id("nav.agents"), 0), 1); Rwidget_is_valid(label)) set_text(label, game ? "Crew" : "Agents");
     if (Rwidget_is_valid(stage_web_)) Rwidget_destroy(stage_web_);
     stage_web_ = R_INVALID_ID;
     stage_address_.clear();
@@ -178,17 +178,30 @@ void App::refresh_stage() {
         if (!latest) latest = &checkpoint;
         ++builds;
     }
+    // The page is the game's: its name, the build on stage beside it, and under them what the game is
+    // (the Bible's verb, feeling and session), so a change can be held to it.
+    std::string game_name = project_store_.name.empty() ? root.filename().string() : project_store_.name;
+    for (auto& c : game_name) if (c == '-' || c == '_') c = ' ';
+    if (!game_name.empty()) game_name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(game_name[0])));
+    set_text(id("stage.build"), game_name.empty() ? "Stage" : game_name);
     if (latest) {
-        set_text(id("stage.build"), "Build " + std::to_string(builds));
-        set_text(id("stage.build.meta"), ago(latest->finished_at ? latest->finished_at : latest->created_at) + " · " + std::to_string(latest->changes.size()) +
-                                         (latest->changes.size() == 1 ? " file" : " files"));
-        set_text(id("stage.build.what"), latest->title.empty() ? "A run that changed the game" : "“" + latest->title + "”");
+        set_text(id("stage.build.meta"), "Build " + std::to_string(builds) + " · " + ago(latest->finished_at ? latest->finished_at : latest->created_at) +
+                                         (latest->title.empty() ? std::string() : " · " + (latest->title.size() > 64 ? latest->title.substr(0, 60) + "…" : latest->title)));
     } else {
-        // before build 1 the header names the page and says what it is for
-        set_text(id("stage.build"), "Stage");
-        set_text(id("stage.build.meta"), "");
-        set_text(id("stage.build.what"), "Where the game runs and what is wrong with it");
+        set_text(id("stage.build.meta"), "No build yet");
     }
+    {
+        const auto bible = read_studio_bible(root);
+        std::string pillars;
+        const auto add = [&](const char* name, const std::string& value) {
+            if (!value.empty()) pillars += (pillars.empty() ? "" : "  ·  ") + std::string(name) + ": " + value;
+        };
+        add("Verb", bible.verb);
+        add("Feeling", bible.feeling);
+        add("Session", bible.session);
+        set_text(id("stage.build.what"), pillars.empty() ? "Its verb, feeling and session are not written yet: /pitch writes them into the Studio Bible" : pillars);
+    }
+    show(id("stage.feel"), true);
     // What changed can't act before build 1, so it isn't shown (DESIGN.md: an action that can't act isn't there)
     if ((Rwidget_get_visibility(id("stage.review")) == R_VISIBLE) != (latest != nullptr))
         Rwidget_set_visibility(id("stage.review"), latest ? R_VISIBLE : R_COLLAPSED);
@@ -251,7 +264,8 @@ void App::refresh_stage() {
     for (const auto& agent : agents_) if (agent.name == lead) order.insert(order.begin(), &agent); else order.push_back(&agent);
     int shown = 0, tint = 0;
     for (const auto* agent : order) {
-        if (agent->name == "wiki-curator" || shown >= 9) continue;
+        // The crew is the studio's: Stellar's own helpers for code are not listed among it.
+        if (agent->name == "wiki-curator" || agent->name == "code-reviewer" || shown >= 9) continue;
         const bool busy = working && agent->name == lead;
         const auto line = row_box(crew, 10.0f);
         Rslot_set_padding(line, 0, 7, 0, 7);
@@ -273,13 +287,14 @@ void App::refresh_stage() {
         Rpanel_set_spacing(words, 1);
         Rslot_set_fill(words, 1.0f);
         const auto role = studio_role(agent->name);
-        std::string named = role ? role->title : agent->name;
+        const bool director = !role && agent->orchestrator;   // (in a game the lead is the studio's creative director)
+        std::string named = role ? role->title : director ? "Creative director" : agent->name;
         if (!named.empty()) named[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(named[0])));
         for (auto& c : named) if (c == '-') c = ' ';
         text(words, named, nullptr, 13.0f);
         std::string now_doing = doing ? doing : "";
         while (!now_doing.empty() && (now_doing.front() == ' ' || now_doing.rfind("·", 0) == 0)) now_doing.erase(0, now_doing.front() == ' ' ? 1 : std::string("·").size());
-        const auto what = text(words, busy ? (!now_doing.empty() ? now_doing : std::string("At work")) : role ? std::string(role->craft) : agent->description, "muted", 12.0f);
+        const auto what = text(words, busy ? (!now_doing.empty() ? now_doing : std::string("At work")) : role ? std::string(role->craft) : director ? std::string("Leads the crew · holds the game to its Bible") : agent->description, "muted", 12.0f);
         Rlabel_set_ellipsis(what, R_TRUE);
         const auto state = text(line, busy ? "now" : "ready", busy ? nullptr : "muted", 11.0f);
         if (busy) Rwidget_set_color_role(state, R_COLOR_TEXT, R_COLOR_SUCCESS, 1.0f);
@@ -431,10 +446,13 @@ void App::direct_studio() {
     set_status("Sent to the studio · the crew's work shows here, the conversation in Chat");
 }
 
-// A health line, or Playtests and Data in the sidebar: the studio pane at that tab, beside the chat.
+// A health line: the studio pane at that tab, on the Stage when it is asked from there (the Stage
+// stays), beside the chat otherwise.
 void App::open_studio_tab(int tab) {
-    set_active_view(id("center.tabs"), 0);
-    refresh_navigation();
+    if (!stage_shown()) {
+        set_active_view(id("center.tabs"), 0);
+        refresh_navigation();
+    }
     open_ghosts();
     set_studio_tab(tab);
 }

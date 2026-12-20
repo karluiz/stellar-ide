@@ -114,6 +114,8 @@ void App::pump_direction() {
     // The pictures open over the game when they arrive, and again when they are asked for.
     const bool looks = stage_shown() && !look_board_.options.empty() && (looks_open_ || (look_board_.waits() && !looks_later_));
     show(id("stage.looks"), looks);
+    if (looks) show(id("stage.call.box"), false);
+    else if (stage_shown() && Rwidget_get_visibility(id("stage.call.box")) != R_VISIBLE) call_signature_ += " ", build_call();   // (their turn now)
     if (looks) {
         show(id("stage.screen"), false);
         show(id("stage.empty"), false);
@@ -239,7 +241,9 @@ void App::build_call() {
     const bool move = next_move_.kind != NextMove::Kind::None && !looking && !working && open.empty() && !(answered && changes);
     std::string signature = (working ? "w" : "-") + std::to_string(answered) + (changes ? "c" : "") + (move ? next_move_.title + next_move_.why : std::string());
     for (const auto* one : open) signature += "|" + one->id + one->question;
-    show(id("stage.call.box"), move || !open.empty() || (answered && changes));
+    // One decision at a time: while the look is being chosen, the crew's questions wait their turn.
+    const bool choosing = Rwidget_get_visibility(id("stage.looks")) == R_VISIBLE;
+    show(id("stage.call.box"), !choosing && (move || !open.empty() || (answered && changes)));
     if (signature == call_signature_) return;
     call_signature_ = signature;
     clear(rows);

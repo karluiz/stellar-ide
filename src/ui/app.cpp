@@ -507,7 +507,7 @@ bool App::create() {
         "project.next.start", "project.next.change", "project.next.aside", "project.show", "project.annotate", "nav.more",
         "browse.open", "browse.back", "browse.forward", "browse.reload", "browse.full", "browse.tablet", "browse.phone", "browse.note", "browse.wide", "browse.close",
         "browse.keep", "browse.ask", "browse.fix", "browse.note.add", "browse.note.cancel", "browse.line.send",
-        "browse.feel", "feel.ask", "ghosts.open", "ghosts.close", "ghosts.again", "ghosts.pause", "ghosts.all", "studio.guide.toggle", "studio.tab.ghosts", "studio.tab.look", "studio.tab.balance", "studio.tab.content", "nav.stage", "nav.music", "music.add", "music.outside", "music.lock", "music.credits", "music.skill", "music.delete", "music.send", "nav.sprites", "sprites.new", "sprites.import", "sprites.tool.draw", "sprites.tool.erase", "sprites.tool.pick", "sprites.undo", "sprites.play", "sprites.text", "sprites.skill", "sprites.delete", "sprites.send", "stage.review", "stage.point", "studio.call.go", "studio.call.aside", "trouble.command", "trouble.copy", "proposal.source", "stage.restart", "stage.outside", "stage.start", "stage.make", "stage.send",
+        "browse.feel", "feel.ask", "ghosts.open", "ghosts.close", "ghosts.again", "ghosts.pause", "ghosts.all", "studio.guide.toggle", "studio.tab.ghosts", "studio.tab.look", "studio.tab.balance", "studio.tab.content", "nav.stage", "nav.music", "music.add", "music.outside", "music.lock", "music.credits", "music.skill", "music.delete", "music.send", "nav.sprites", "sprites.new", "sprites.import", "sprites.tool.draw", "sprites.tool.erase", "sprites.tool.pick", "sprites.undo", "sprites.play", "sprites.text", "sprites.skill", "sprites.delete", "sprites.send", "stage.review", "stage.point", "stage.feel", "studio.call.go", "studio.call.aside", "trouble.command", "trouble.copy", "proposal.source", "stage.restart", "stage.outside", "stage.start", "stage.make", "stage.send",
         "verification.fix", "watch.open", "watch.close", "watch.live", "watch.play", "watch.review", "watch.continue", "watch.back",
         "review.note.cancel", "review.note.add", "review.comments.clear", "review.comments.send",
         "verification.open_diagnostic", "verification.rerun", "verification.watch",
@@ -1682,6 +1682,14 @@ void App::refresh_chat_empty() {
         title = "Where do you want to work?";
         line = "Open a folder and an agent works in it with you. Or say what you want to make, and Stellar sets the space up.";
     }
+    // A game's chat is with its studio: the question is the crew's next thing, not a change to a folder.
+    if (!start && project_store_.game && run_mode_ == RunMode::Build) {
+        std::string game_name = project_store_.name.empty() ? workspace : project_store_.name;
+        for (auto& c : game_name) if (c == '-' || c == '_') c = ' ';
+        if (!game_name.empty()) game_name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(game_name[0])));
+        title = "What should the crew do next on " + game_name + "?";
+        line = "The creative director reads the Studio Bible, hands each part to the crew member whose craft it is, and the game plays on the Stage.";
+    }
     if (!line.empty()) line[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(line[0])));
     Rlabel_set_text(chat_empty_title_, title.c_str());
     Rlabel_set_text(chat_empty_line_, line.c_str());
@@ -2387,7 +2395,9 @@ void App::refresh_lead_agent() {
     const auto* lead = lead_agent();
     lead_agent_ = lead ? lead->name : std::string();
     const auto picker = id("lead.agent");
-    Rlabel_set_text(lead_agent_label_, lead ? lead->name.c_str() : "No agent");
+    // In a game the lead is the studio's creative director, and is called that.
+    const bool director = lead && lead->orchestrator && project_store_.game && !studio_role(lead->name);
+    Rlabel_set_text(lead_agent_label_, director ? "Creative director" : lead ? lead->name.c_str() : "No agent");
     const bool team = lead && lead->orchestrator;
     Rwidget_set_tooltip(picker, !lead ? "No agent definitions in this workspace"
         : team ? ("Chatting with " + lead->name + " · an orchestrator, it can delegate to the other agents · click to change").c_str()

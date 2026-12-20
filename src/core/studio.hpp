@@ -42,6 +42,8 @@ std::string studio_agent_text(const StudioRole& role, const std::string& game, c
 // What the Captain is told when the space is a game (added to the draft's prompt).
 std::string studio_draft_rules();
 // notes/studio-bible.md: the game in its answers, what was decided, and how the crew works.
+// The Bible's six answers, read back from notes/studio-bible.md (an answer still to decide is empty).
+StudioBible read_studio_bible(const std::filesystem::path& root);
 std::string studio_bible_text(const std::string& idea, const std::string& headline, const std::string& stack, const StudioBible& bible);
 // What every run in a game's space is told: the lead is the studio's creative director.
 std::string studio_guide();

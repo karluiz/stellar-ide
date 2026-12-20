@@ -2233,7 +2233,8 @@
                     <!-- Stage (Nebula Studio, src/ui/app_stage.cpp): the game in the centre with its build, the crew
                          at work and the game's health beside it, and one line to direct the studio. -->
                     <VBox Class="workspace" Slot.Title="Stage" Name="stage.view">
-                        <HBox Slot.Fill="1">
+                        <!-- The studio pane (Playtest, Look, Balance, Content) opens in this row, after the game, and the side column steps aside (App::dock_studio). -->
+                        <HBox Name="stage.row" Slot.Fill="1">
                             <VBox Slot.Fill="1">
                                 <!-- The studio's pages open like every page (DESIGN.md, Page headers): the thing's name at 18,
                                      its figures in mono beside it, one muted line, the actions on the right. -->
@@ -2246,6 +2247,7 @@
                                         </HBox>
                                         <Label Name="stage.build.what" Class="muted" Ellipsis="true"/>
                                     </VBox>
+                                    <Button Icon="icons/feel.png" Name="stage.feel" Text="Feel" Height="32" OnClicked="stage.feel" Visibility="Collapsed" Tooltip="The feel dial: the game's numbers as sliders, beside the game" Slot.VAlign="Center"/>
                                     <Button Icon="icons/annotate.png" Name="stage.point" Text="Point at it" Height="32" OnClicked="stage.point" Visibility="Collapsed" Tooltip="Press a place of the game and say what is wrong there" Slot.VAlign="Center"/>
                                     <Button Icon="icons/nav-review.png" Name="stage.review" Text="What changed" Height="32" OnClicked="stage.review" Tooltip="This build's changes, in Review" Slot.VAlign="Center"/>
                                     <Button Icon="icons/retry.png" Name="stage.restart" Text="Restart" Height="32" OnClicked="stage.restart" Tooltip="Start the game again with its own command" Slot.VAlign="Center"/>
@@ -2253,6 +2255,8 @@
                                 </HBox>
                                 </PageHeader>
                                 <Separator AccessibleHidden="true"/>
+                                <!-- The feel dial stands in this row, after the game, when it is opened from the Stage (App::toggle_feel). -->
+                                <HBox Name="stage.play" Slot.Fill="1">
                                 <Overlay Name="stage.frame" Slot.Fill="1">
                                     <Border Name="stage.screen" Padding="0" BorderWidth="1" CornerRadius="12" Slot.Padding="22,20,22,20" AccessibleName="The game"/>
                                     <VBox Name="stage.empty" Spacing="12" Visibility="Collapsed" Slot.HAlign="Center" Slot.VAlign="Center" Slot.Padding="24,0,24,0">
@@ -2267,6 +2271,7 @@
                                         <VBox Name="stage.looks.page" Spacing="14" Slot.HAlign="Fill" Slot.Padding="22,18,22,18"/>
                                     </ScrollBox>
                                 </Overlay>
+                                </HBox>
                                 <Separator AccessibleHidden="true"/>
                                 <VBox Spacing="10" Slot.Padding="18,12,18,16">
                                     <WrapBox Name="stage.quick" Spacing="6" AccessibleName="Studio commands"/>
@@ -2289,7 +2294,7 @@
                                     </Border>
                                 </VBox>
                             </VBox>
-                            <Separator Orientation="Vertical" AccessibleHidden="true"/>
+                            <Separator Name="stage.side.line" Orientation="Vertical" AccessibleHidden="true"/>
                             <Border Name="stage.side" Width="320" Padding="18,16,18,16" BorderWidth="0">
                                 <ScrollBox>
                                     <VBox Spacing="22" Slot.HAlign="Fill">
@@ -2299,7 +2304,7 @@
                                             <VBox Name="stage.call" Spacing="10" Slot.HAlign="Fill"/>
                                         </VBox>
                                         <VBox Spacing="6">
-                                            <HBox Spacing="8"><Label Text="Agents at work" TextSize="14" Slot.Fill="1"/><Label Name="stage.crew.count" Class="muted" TextSize="12"/></HBox>
+                                            <HBox Spacing="8"><Label Text="Crew" TextSize="14" Slot.Fill="1"/><Label Name="stage.crew.count" Class="muted" TextSize="12"/></HBox>
                                             <VBox Name="stage.crew" Spacing="0" Slot.HAlign="Fill"/>
                                         </VBox>
                                         <VBox Spacing="6">

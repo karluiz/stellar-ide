@@ -1898,6 +1898,13 @@ private:
     // Nebula's feel dial and ghost runs (app_studio.cpp).
     struct FeelRow { std::string name; Rid slider = R_INVALID_ID, number = R_INVALID_ID; };
     bool feel_open_ = false;
+    // The studio is one place: opened from the Stage, the studio pane and the feel dial stand in the
+    // Stage itself (beside the game), and go back beside the chat when they are opened from there.
+    struct Docked { Rid home = R_INVALID_ID; int index = 0; bool on_stage = false; };
+    Docked studio_dock_, feel_dock_;
+    void dock_on_stage(Docked& dock, Rid widget, bool on_stage);
+    void leave_stage_docks();
+    void studio_ask(const std::string& prompt);
     std::filesystem::path feel_file_;
     std::filesystem::file_time_type feel_time_{};
     std::vector<TuningValue> feel_values_;
