@@ -8831,7 +8831,13 @@ void App::open_workspace() {
     desc.flags = 0;
     const char* selected = Rfile_dialog_select_folder(&desc);
     if (!selected) return;
+    const auto left = workspace_.root();
+    const auto node = known_folder_node_;
+    std::string gone;
+    const bool moved = folder_gone(gone);
+    const auto words = moved && last_run_failed_ ? last_prompt_ : std::string();
     open_workspace_tab(selected);
+    if (moved && workspace_.root() != left) settle_moved_folder(left, node, words);
 }
 
 namespace {

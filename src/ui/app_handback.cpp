@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <ctime>
 #include <sstream>
 #include <string>
 
@@ -326,6 +327,29 @@ bool App::folder_gone(std::string& error) const {
     if (node != 0 && !replaced) return false;
     error = "The folder is not there: " + root.string();
     return true;
+}
+
+// The folder just opened is the one that was moved (the disk knows it by the same number): its old place is
+// done with. The tab goes, and so does the folder Stellar's own saves made there, which holds nothing else; what could
+// not be sent waits in the composer. Any other folder changes nothing of the old place.
+void App::settle_moved_folder(const std::filesystem::path& left, std::uint64_t node, const std::string& words) {
+    if (node == 0 || folder_node(workspace_.root()) != node) return;
+    if (const int at = session_.find(left); at >= 0) {
+        session_.close(at);
+        session_.open(workspace_.root());
+        save_session();
+        workspace_tabs_dirty_ = true;
+    }
+    std::error_code error;
+    if (std::filesystem::is_directory(left, error) && folder_node(left) != node && !holds_files(left)) {
+        // (kept beside the start place, not deleted: should anything of the person's be in it, it is there)
+        const auto aside = SessionStore::start_place().parent_path() / "left-behind" / (left.filename().string() + "-" + std::to_string(std::time(nullptr)));
+        std::filesystem::create_directories(aside.parent_path(), error);
+        std::filesystem::rename(left, aside, error);
+    }
+    // What could not be sent waits in the composer, as any draft of a chat does (take its place: composer_drafts_).
+    if (!words.empty()) composer_drafts_.try_emplace(workspace_.root().string() + "\n" + current_thread_id_, words);
+    encore_pending_.push_back([this, root = workspace_.root()] { set_status("Found again · " + root.string()); });
 }
 
 // ---- A short window --------------------------------------------------------------------------------

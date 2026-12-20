@@ -1804,6 +1804,7 @@ private:
     bool known_folder_held_ = false;   // there was something of the person's in it
     void know_folder();
     bool folder_gone(std::string& error) const;
+    void settle_moved_folder(const std::filesystem::path& left, std::uint64_t node, const std::string& words);
     // The person directs (app_direction.cpp): the look chosen by eye, what the crew asks, one next move,
     // the photograph Stellar takes of the running game, and pointing at a place of it.
     LookBoard look_board_;

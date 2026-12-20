@@ -114,7 +114,9 @@ Retry buttons, and no next step.
   The run's card takes their place when it lands; a failed run keeps them.
 - **18:** one card, with the causes named in `src/core/handback.cpp`: not signed in, a limit, the connection, a program or
   a model that is missing, a full chat, a folder that is gone (Open the folder; also when
-  Stellar's own saves left an empty one in its place), a busy service. The header keeps Retry
+  Stellar's own saves left an empty one in its place. Opened where it is now, its old tab goes, that empty folder is
+  put aside in `~/.local/share/stellar/left-behind`, and the message that could not be sent waits in the composer), a busy
+  service. The header keeps Retry
   only for a run recovered after Stellar closed in the middle of it, which has no card.
 - **19:** each note and memory is a card with Keep and Skip (and Put it back); a link is kept with the things it joins. The
   raw form is behind **As it will be written**.
