@@ -241,7 +241,9 @@ void App::refresh_stage() {
             Rwidget_set_accessible_name(stage_web_, "The game");
             Rweb_view_set_input_callback(stage_web_, [](Rid, const REvent* event, void* user) -> int { return static_cast<App*>(user)->stage_pointed(event) ? R_TRUE : R_FALSE; }, this);
             Rweb_view_set_corner_radius(stage_web_, 12.0f);
+            setup_stage_web();
         }
+        game_runtime_ = {}, game_runtime_known_ = false, stage_loaded_ = std::chrono::steady_clock::now();
         Rweb_view_load_url(stage_web_, address.c_str());
         scene_at_ = {};
         scene_taken_ = false;
@@ -249,6 +251,7 @@ void App::refresh_stage() {
     } else if (latest && latest->id != stage_played_ && !run_working()) {
         // A newer build: the page on screen is the one before it.
         stage_played_ = latest->id;
+        game_runtime_ = {}, game_runtime_known_ = false, stage_loaded_ = std::chrono::steady_clock::now();
         Rweb_view_reload(stage_web_);
         scene_at_ = {};
         scene_taken_ = false;
@@ -303,6 +306,7 @@ void App::refresh_stage() {
     set_text(id("stage.crew.count"), working ? "1 at work" : std::to_string(shown) + " ready");
 
     fill_milestone();
+    fill_builds();
 
     // The game's health, each line opening its tab of the studio pane.
     const auto health = id("stage.health");

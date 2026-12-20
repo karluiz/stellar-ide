@@ -507,7 +507,7 @@ bool App::create() {
         "project.next.start", "project.next.change", "project.next.aside", "project.show", "project.annotate", "nav.more",
         "browse.open", "browse.back", "browse.forward", "browse.reload", "browse.full", "browse.tablet", "browse.phone", "browse.note", "browse.wide", "browse.close",
         "browse.keep", "browse.ask", "browse.fix", "browse.note.add", "browse.note.cancel", "browse.line.send",
-        "browse.feel", "feel.ask", "ghosts.open", "ghosts.close", "ghosts.again", "ghosts.pause", "ghosts.all", "studio.guide.toggle", "studio.tab.ghosts", "studio.tab.look", "studio.tab.balance", "studio.tab.content", "nav.stage", "nav.music", "music.add", "music.outside", "music.lock", "music.credits", "music.skill", "music.delete", "music.send", "music.play", "music.map.fill", "music.mix.play", "stage.milestone.move", "stage.decisions", "nav.levels", "nav.story", "nav.ship", "place.send", "nav.sprites", "sprites.new", "sprites.import", "sprites.tool.draw", "sprites.tool.erase", "sprites.tool.pick", "sprites.undo", "sprites.play", "sprites.text", "sprites.skill", "sprites.delete", "sprites.send", "stage.review", "stage.point", "stage.feel", "studio.call.go", "studio.call.aside", "trouble.command", "trouble.copy", "proposal.source", "stage.restart", "stage.outside", "stage.start", "stage.make", "stage.send",
+        "browse.feel", "feel.ask", "ghosts.open", "ghosts.close", "ghosts.again", "ghosts.pause", "ghosts.all", "studio.guide.toggle", "studio.tab.ghosts", "studio.tab.look", "studio.tab.balance", "studio.tab.content", "nav.stage", "nav.music", "music.add", "music.outside", "music.lock", "music.credits", "music.skill", "music.delete", "music.send", "music.play", "music.map.fill", "music.mix.play", "stage.milestone.move", "stage.decisions", "nav.levels", "nav.story", "nav.ship", "place.send", "stage.builds.beside", "stage.builds.review", "stage.builds.close", "stage.crash", "nav.sprites", "sprites.new", "sprites.import", "sprites.tool.draw", "sprites.tool.erase", "sprites.tool.pick", "sprites.undo", "sprites.play", "sprites.text", "sprites.skill", "sprites.delete", "sprites.send", "stage.review", "stage.point", "stage.feel", "studio.call.go", "studio.call.aside", "trouble.command", "trouble.copy", "proposal.source", "stage.restart", "stage.outside", "stage.start", "stage.make", "stage.send",
         "verification.fix", "watch.open", "watch.close", "watch.live", "watch.play", "watch.review", "watch.continue", "watch.back",
         "review.note.cancel", "review.note.add", "review.comments.clear", "review.comments.send",
         "verification.open_diagnostic", "verification.rerun", "verification.watch",
@@ -11841,6 +11841,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (app.music_action(name)) return;
     else if (app.milestone_action(name)) return;
     else if (app.room_action(name)) return;
+    else if (app.builds_action(name)) return;
     else if (name == "checkpoint.open") app.open_checkpoint_file();
     else if (name == "checkpoint.restore") app.restore_checkpoint();
     else if (name == "verification.open_diagnostic") app.open_diagnostic();

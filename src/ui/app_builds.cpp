@@ -1,0 +1,314 @@
+// Builds, and the day's work (Nebula). Under the game on the Stage: how to play it (the keys, from
+// the game's controls.json or read out of its code), what it said while it ran (errors, frame rate,
+// how heavy it is to load), and every build with the photograph Stellar takes of it. A build can be
+// looked at again, alone or beside another, noted ("more fun"), and gone back to through Review.
+// While the person plays, F8 drops a note at that moment with its photograph, and a run the game
+// reports is kept among the playtester's as theirs.
+#include "app.hpp"
+#include "controls.hpp"
+
+#include <nlohmann/json.hpp>
+#include <raven_web.h>
+
+#include <ctime>
+
+namespace stellar {
+
+namespace fs = std::filesystem;
+
+namespace {
+// What the game says, sent to Stellar: its errors, and the lines it prints for the studio
+// ("stellar:fps …", "stellar:load …", "stellar:run {…}").
+constexpr const char* kHears = R"js((function () {
+  if (window.__stellarGame) return;
+  window.__stellarGame = true;
+  var sent = 0;
+  function tell(level, message, source, line) {
+    if (sent++ > 200 || !window.raven) return;
+    try { window.raven.postMessage('stellar-game:' + JSON.stringify({ level: level, message: String(message || '').slice(0, 60000), source: String(source || ''), line: line || 0 })); } catch (error) {}
+  }
+  addEventListener('error', function (event) { if (!event.target || event.target === window) tell('error', event.message, event.filename, event.lineno); });
+  addEventListener('unhandledrejection', function (event) { tell('error', (event.reason && event.reason.message) || event.reason, '', 0); });
+  var error = console.error, log = console.log;
+  console.error = function () { try { tell('error', Array.prototype.map.call(arguments, function (one) { return one instanceof Error ? one.message : typeof one === 'string' ? one : JSON.stringify(one); }).join(' '), '', 0); } catch (e) {} return error.apply(this, arguments); };
+  console.log = function () { try { if (typeof arguments[0] === 'string' && arguments[0].indexOf('stellar:') === 0) tell('log', Array.prototype.join.call(arguments, ' '), '', 0); } catch (e) {} return log.apply(this, arguments); };
+})())js";
+
+std::string ago_words(std::int64_t when) {
+    const auto now = static_cast<std::int64_t>(std::time(nullptr));
+    const auto past = std::max<std::int64_t>(0, now - when);
+    if (past < 90) return "just now";
+    if (past < 3600) return std::to_string(past / 60) + " min ago";
+    if (past < 86400) return std::to_string(past / 3600) + " h ago";
+    return std::to_string(past / 86400) + " d ago";
+}
+} // namespace
+
+void App::setup_stage_web() {
+    Rweb_view_add_start_script(stage_web_, kHears);
+    Rweb_view_add_start_script(stage_web_, runtime_probe_js().c_str());
+    Rweb_view_set_message_callback(stage_web_, [](Rid, const char* said, void* user) {
+        auto& app = *static_cast<App*>(user);
+        const std::string words = said ? said : "";
+        if (words.size() > 262144 || words.rfind("stellar-game:", 0) != 0) return;
+        app.encore_pending_.push_back([&app, rest = words.substr(13)] { app.hear_game(rest); });
+    }, this);
+    // F8 while playing drops a note at that moment (pointing at a place keeps its own presses).
+    Rweb_view_set_input_callback(stage_web_, [](Rid, const REvent* event, void* user) -> int {
+        auto& app = *static_cast<App*>(user);
+        if (event->type == R_EVENT_KEY_DOWN && event->key == R_KEY_F8) { app.encore_pending_.push_back([&app] { app.drop_moment_note(); }); return R_TRUE; }
+        return app.stage_pointed(event) ? R_TRUE : R_FALSE;
+    }, this);
+}
+
+void App::hear_game(const std::string& said) {
+    try {
+        const auto data = nlohmann::json::parse(said);
+        const auto message = data.value("message", std::string());
+        game_runtime_known_ = true;
+        // A play the game reports itself: {"seconds": 41, "end": "won" | "fell" | "quit", "points": [[t, x, y], …]}
+        if (message.rfind("stellar:run", 0) == 0) {
+            const auto run = nlohmann::json::parse(message.substr(11));
+            OwnRun own;
+            own.seconds = run.value("seconds", 0.0);
+            own.end = run.value("end", std::string("quit"));
+            if (run.contains("points") && run["points"].is_array())
+                for (const auto& point : run["points"])
+                    if (point.is_array() && point.size() >= 3 && point[0].is_number() && point[1].is_number() && point[2].is_number())
+                        own.points.push_back({point[0].get<float>(), point[1].get<float>(), point[2].get<float>()});
+            own.build = builds_.empty() ? 0 : builds_.back().number;
+            if (append_own_run(workspace_.root(), own).empty()) set_status("Your play is kept among the playtester's, as yours: " + own.end + " after " + std::to_string(static_cast<int>(own.seconds)) + " s");
+            return;
+        }
+        add_console_line(game_runtime_, data.value("level", std::string()), message, data.value("source", std::string()), data.value("line", 0));
+        builds_painted_.clear();
+        facts_checked_ = {};
+    } catch (const std::exception&) {}
+}
+
+// The build on stage gets its photograph once, the first time it is seen whole.
+void App::keep_build_photo(const std::uint8_t* rgba, int width, int height) {
+    if (stage_played_.empty() || !rgba) return;
+    for (const auto& build : builds_) {
+        if (build.checkpoint != stage_played_) continue;
+        if (!build.photo.empty()) return;
+        if (set_build_photo(workspace_.root(), stage_played_, rgba, width, height).empty()) builds_recorded_.clear(), builds_painted_.clear();
+        return;
+    }
+}
+
+// F8 while the game plays: the moment is photographed and kept with how far into the play it was,
+// and the line under the game waits for the person's words about it.
+void App::drop_moment_note() {
+    if (!Rwidget_is_valid(stage_web_)) return;
+    const auto root = workspace_.root();
+    float x = 0, y = 0, width = 0, height = 0;
+    Rwidget_get_rect(stage_web_, &x, &y, &width, &height);
+    int wide = 0, high = 0;
+    MomentNote note;
+    note.when = static_cast<std::int64_t>(std::time(nullptr));
+    note.build = builds_.empty() ? 0 : builds_.back().number;
+    note.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - stage_loaded_).count();
+    if (auto* pixels = Rweb_view_copy_picture(stage_web_, 0.0f, 0.0f, width, height, &wide, &high)) {
+        try {
+            const auto name = "moment-" + std::to_string(note.when) + ".png";
+            fs::create_directories(root / "notes" / "playtests");
+            write_file(root / "notes" / "playtests" / name, encode_png(pixels, wide, high));
+            note.photo = name;
+        } catch (const std::exception&) {}
+        Rpixels_free(pixels);
+    }
+    note.words = "(say what you saw)";
+    if (const auto problem = add_moment_note(root, note); !problem.empty()) return set_status(problem);
+    Rtext_editor_set_text(id("stage.prompt"), moment_note_prompt(note).c_str());
+    Rwidget_focus(id("stage.prompt"));
+    set_status("A note at " + std::to_string(static_cast<int>(note.seconds)) + " s into the play, with its photograph · say what you saw and send it to the crew");
+}
+
+void App::fill_builds() {
+    if (!project_store_.game) return;
+    const auto root = workspace_.root();
+    // Every run that changed the game is a build: numbered once, oldest first.
+    std::string recorded;
+    const auto& checkpoints = checkpoint_store_.checkpoints();
+    for (const auto& checkpoint : checkpoints) if (!checkpoint.changes.empty()) recorded += checkpoint.id + "|";
+    if (recorded != builds_recorded_) {
+        builds_recorded_ = recorded;
+        const auto known = read_builds(root);
+        for (auto it = checkpoints.rbegin(); it != checkpoints.rend(); ++it) {
+            if (it->changes.empty()) continue;
+            bool there = false;
+            for (const auto& build : known) there = there || build.checkpoint == it->id;
+            if (there) continue;
+            BuildEntry entry;
+            entry.checkpoint = it->id;
+            entry.when = it->finished_at ? it->finished_at : it->created_at;
+            entry.title = it->title;
+            entry.files = static_cast<int>(it->changes.size());
+            record_build(root, entry);
+        }
+        builds_ = read_builds(root);
+        builds_painted_.clear();
+    }
+    // How to play: the game's own controls.json, else what its code reads.
+    const auto now = std::chrono::steady_clock::now();
+    if (now - controls_checked_ > std::chrono::seconds(5)) {
+        controls_checked_ = now;
+        const auto said = read_controls(root);
+        const auto guessed = said.found ? std::vector<GameControl>() : guess_controls(root);
+        const auto line = controls_line(said.found ? said.controls : guessed);
+        const std::string words = line.empty() ? "How to play is not written down yet: ask the engine engineer for a controls.json"
+                                               : "How to play: " + line + (said.found ? "" : " (read from the code)") + " · F8 drops a note while you play";
+        if (words != controls_line_) controls_line_ = words, builds_painted_.clear();
+    }
+    std::string key = std::to_string(build_shown_) + "|" + std::to_string(build_beside_) + "|" + controls_line_ + "|" + runtime_line(game_runtime_) + (game_runtime_known_ ? "k" : "-") + "|" + std::to_string(game_runtime_.errors.size()) + "|" + std::to_string(theme_index_);
+    for (const auto& build : builds_) key += "|" + std::to_string(build.number) + build.photo + build.note;
+    if (key == builds_painted_) return;
+    builds_painted_ = key;
+
+    Rwidget_set_visibility(id("stage.day"), R_VISIBLE);
+    Rlabel_set_text(id("stage.controls"), controls_line_.c_str());
+    Rwidget_set_tooltip(id("stage.controls"), controls_line_.c_str());
+    const auto said = game_runtime_known_ ? runtime_line(game_runtime_) : std::string();   // (nothing is said of a game that has not run here)
+    Rlabel_set_text(id("stage.runtime"), said.c_str());
+    Rwidget_set_color_role(id("stage.runtime"), R_COLOR_TEXT, game_runtime_.errors.empty() ? R_COLOR_TEXT_DISABLED : R_COLOR_WARNING, 1.0f);
+    Rwidget_set_visibility(id("stage.crash"), game_runtime_.errors.empty() ? R_COLLAPSED : R_VISIBLE);
+    if (!game_runtime_.errors.empty()) {
+        const auto& first = game_runtime_.errors.front();
+        Rwidget_set_tooltip(id("stage.runtime"), (first.message + (first.source.empty() ? "" : "\n" + first.source + ":" + std::to_string(first.line))).c_str());
+    }
+
+    // The strip: the newest builds first, each its photograph, its number and when.
+    const auto strip = id("stage.builds");
+    Rwidget_clear_children(strip);
+    Rwidget_set_visibility(strip, builds_.empty() ? R_COLLAPSED : R_VISIBLE);
+    int shown = 0;
+    for (auto it = builds_.rbegin(); it != builds_.rend() && shown < 12; ++it, ++shown) {
+        const auto& build = *it;
+        const auto button = Rwidget_add_child(strip, controls::button("", build.number == build_shown_ || build.number == build_beside_ ? controls::Button::Secondary : controls::Button::Quiet));
+        Rwidget_set_size(button, 118.0f, 84.0f);
+        Rwidget_set_metric(button, R_METRIC_PADDING_X, 4.0f);
+        Rwidget_set_metric(button, R_METRIC_PADDING_Y, 4.0f);
+        Rwidget_set_metric(button, R_METRIC_CORNER_RADIUS, 10.0f);
+        const std::string name = "Build " + std::to_string(build.number) + ", " + ago_words(build.when) + (build.title.empty() ? "" : ": " + build.title) + (build.note.empty() ? "" : ". Your note: " + build.note);
+        Rwidget_set_accessible_name(button, name.c_str());
+        Rwidget_set_tooltip(button, name.c_str());
+        Rwidget_set_user_handle(button, reinterpret_cast<void*>(static_cast<std::uintptr_t>(build.number)));
+        Rbutton_set_clicked_callback(button, [](Rid sender, void* user) {
+            auto& app = *static_cast<App*>(user);
+            const int number = static_cast<int>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(sender)));
+            app.encore_pending_.push_back([&app, number] {
+                app.build_shown_ = app.build_shown_ == number ? 0 : number;
+                app.build_beside_ = 0;
+                app.builds_painted_.clear();
+                app.stage_checked_ = {};
+            });
+        }, this);
+        const auto inner = Rwidget_add_child(button, Rwidget_create(R_WIDGET_VBOX));
+        Rpanel_set_spacing(inner, 3);
+        Rwidget_set_hit_testable(inner, R_FALSE);
+        const auto photo = build_photo_path(root, build);
+        std::error_code error;
+        if (!photo.empty() && fs::is_regular_file(photo, error)) {
+            auto& texture = build_textures_[photo.string()];
+            if (!Rtexture_is_valid(texture)) texture = Rtexture_create_from_file(photo.string().c_str());
+            const auto image = Rwidget_add_child(inner, Rwidget_create(R_WIDGET_IMAGE));
+            Rimage_set_texture(image, texture);
+            Rwidget_set_size(image, 108.0f, 56.0f);
+            Rwidget_set_accessible_hidden(image, R_TRUE);
+        } else {
+            const auto none = Rwidget_add_child(inner, Rwidget_create(R_WIDGET_BORDER));
+            Rwidget_set_size(none, 108.0f, 56.0f);
+            Rborder_set_corner_radius(none, 6, 6, 6, 6);
+            Rborder_set_outline_role(none, 1, R_COLOR_BORDER, 1.0f);
+            const auto words = room_words(none, "not seen yet", "muted", 10.0f);
+            Rslot_set_halign(words, R_HALIGN_CENTER), Rslot_set_valign(words, R_VALIGN_CENTER);
+        }
+        const auto under = room_words(inner, "Build " + std::to_string(build.number) + " · " + (build.note.empty() ? ago_words(build.when) : build.note), build.note.empty() ? "muted" : nullptr, 11.0f);
+        Rlabel_set_ellipsis(under, R_TRUE);
+    }
+
+    // A build looked at again: its photograph over the game, alone or beside another.
+    const BuildEntry* one = nullptr;
+    const BuildEntry* other = nullptr;
+    for (const auto& build : builds_) { if (build.number == build_shown_) one = &build; if (build.number == build_beside_) other = &build; }
+    const auto over = id("stage.builds.over");
+    Rwidget_set_visibility(over, one ? R_VISIBLE : R_COLLAPSED);
+    if (!one) { build_shown_ = build_beside_ = 0; return; }
+    Rlabel_set_text(id("stage.builds.title"), (other ? "Build " + std::to_string(one->number) + " beside build " + std::to_string(other->number) : "Build " + std::to_string(one->number) + " · " + ago_words(one->when)).c_str());
+    Rlabel_set_text(id("stage.builds.line"), (one->title.empty() ? std::to_string(one->files) + " files changed" : one->title).c_str());
+    Rtext_input_set_text(id("stage.builds.note"), one->note.c_str());
+    Rwidget_set_visibility(id("stage.builds.beside"), !builds_.empty() && builds_.back().number != one->number ? R_VISIBLE : R_COLLAPSED);
+    Rbutton_set_text(id("stage.builds.beside"), other ? "Alone" : "Beside the latest");
+    Rcustom_set_paint_callback(id("stage.builds.picture"), [](Rid widget, RPainter* painter, float width, float height, void* user) {
+        static_cast<App*>(user)->paint_builds(widget, painter, width, height);
+    }, this);
+    Rtext_input_set_committed_callback(id("stage.builds.note"), [](Rid input, const char* text, void* user) {
+        auto& app = *static_cast<App*>(user);
+        (void)input;
+        const std::string words = text ? text : "";
+        const int number = app.build_shown_;
+        app.encore_pending_.push_back([&app, number, words] {
+            const auto problem = set_build_note(app.workspace_.root(), number, words);
+            app.set_status(problem.empty() ? "Noted on build " + std::to_string(number) : problem);
+            app.builds_ = read_builds(app.workspace_.root());
+            app.builds_painted_.clear();
+        });
+    }, this);
+    Rwidget_invalidate(id("stage.builds.picture"));
+}
+
+void App::paint_builds(Rid widget, RPainter* painter, float width, float height) {
+    float ink[4];
+    Rwidget_get_color(widget, R_COLOR_TEXT, &ink[0], &ink[1], &ink[2], &ink[3]);
+    const auto root = workspace_.root();
+    const auto draw = [&](int number, float x, float w) {
+        const BuildEntry* build = nullptr;
+        for (const auto& entry : builds_) if (entry.number == number) build = &entry;
+        if (!build) return;
+        const auto photo = build_photo_path(root, *build);
+        std::error_code error;
+        const std::string caption = "Build " + std::to_string(build->number) + (build->note.empty() ? "" : " · " + build->note);
+        Rdraw_text(painter, R_INVALID_ID, 12, x, 0, caption.c_str(), ink[0], ink[1], ink[2], 0.8f);
+        if (photo.empty() || !fs::is_regular_file(photo, error)) {
+            Rdraw_rect_outline(painter, x, 24, w, height - 24, 12, 1, ink[0], ink[1], ink[2], 0.2f);
+            Rdraw_text(painter, R_INVALID_ID, 13, x + 18, 44, "This build was never seen on the Stage, so it has no photograph.", ink[0], ink[1], ink[2], 0.6f);
+            return;
+        }
+        auto& texture = build_textures_[photo.string()];
+        if (!Rtexture_is_valid(texture)) texture = Rtexture_create_from_file(photo.string().c_str());
+        int wide = 0, high = 0;
+        Rtexture_get_size(texture, &wide, &high);
+        if (wide <= 0 || high <= 0) return;
+        const float scale = std::min(w / static_cast<float>(wide), (height - 24) / static_cast<float>(high));
+        const float pw = static_cast<float>(wide) * scale, ph = static_cast<float>(high) * scale;
+        Rdraw_image_rounded(painter, texture, x + (w - pw) * 0.5f, 24 + (height - 24 - ph) * 0.5f, pw, ph, 10, 1, 1, 1, 1);
+    };
+    if (build_beside_) {
+        const float half = (width - 16) * 0.5f;
+        draw(build_shown_, 0, half);
+        draw(build_beside_, half + 16, half);
+    } else draw(build_shown_, 0, width);
+}
+
+bool App::builds_action(const std::string& name) {
+    if (name == "stage.builds.close") build_shown_ = build_beside_ = 0;
+    else if (name == "stage.builds.beside") build_beside_ = build_beside_ || builds_.empty() ? 0 : builds_.back().number;
+    else if (name == "stage.builds.review") {
+        for (const auto& build : builds_) if (build.number == build_shown_) {
+            run_close_checkpoint_id_ = build.checkpoint;
+            build_shown_ = build_beside_ = 0;
+            Raction_fire("checkpoint.review", id("stage.review"));
+        }
+    } else if (name == "stage.crash") {
+        const auto prompt = crash_prompt(game_runtime_);
+        if (prompt.empty()) return true;
+        Rtext_editor_set_text(id("stage.prompt"), prompt.c_str());
+        Rwidget_focus(id("stage.prompt"));
+    } else return false;
+    builds_painted_.clear();
+    stage_checked_ = {};
+    return true;
+}
+
+} // namespace stellar

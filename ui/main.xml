@@ -2288,8 +2288,34 @@
                                     <ScrollBox Name="stage.looks" Visibility="Collapsed">
                                         <VBox Name="stage.looks.page" Spacing="14" Slot.HAlign="Fill" Slot.Padding="22,18,22,18"/>
                                     </ScrollBox>
+                                    <!-- An earlier build, looked at again: its photograph, alone or beside another (App::fill_builds). -->
+                                    <Border Name="stage.builds.over" Class="surface" Padding="18,14,18,14" BorderWidth="0" Visibility="Collapsed">
+                                        <VBox Spacing="10">
+                                            <HBox Spacing="8">
+                                                <VBox Spacing="2" Slot.Fill="1" Slot.VAlign="Center">
+                                                    <Label Name="stage.builds.title" Text="" TextSize="16"/>
+                                                    <Label Name="stage.builds.line" Class="muted" TextSize="12" Ellipsis="true"/>
+                                                </VBox>
+                                                <TextInput Name="stage.builds.note" Width="260" Placeholder="What was this build like?" AccessibleName="A note on this build" Slot.VAlign="Center"/>
+                                                <Button Name="stage.builds.beside" Text="Beside the latest" Height="32" OnClicked="stage.builds.beside" Tooltip="This build and the latest, side by side" Slot.VAlign="Center"/>
+                                                <Button Name="stage.builds.review" Text="Go back to it" Height="32" OnClicked="stage.builds.review" Tooltip="Open this build in Review, where the game can be put back as it was" Slot.VAlign="Center"/>
+                                                <Button Name="stage.builds.close" Text="Close" Height="32" Style="Flat" OnClicked="stage.builds.close" Slot.VAlign="Center"/>
+                                            </HBox>
+                                            <Custom Name="stage.builds.picture" Slot.Fill="1" HitTestable="false" AccessibleName="The build's photograph"/>
+                                        </VBox>
+                                    </Border>
                                 </Overlay>
                                 </HBox>
+                                <!-- The day's work under the game: how to play it, what it said while it ran, and every build
+                                     with its photograph (App::fill_builds, src/ui/app_builds.cpp). -->
+                                <VBox Name="stage.day" Spacing="8" Slot.Padding="22,0,22,2" Visibility="Collapsed">
+                                    <HBox Spacing="10">
+                                        <Label Name="stage.controls" Class="muted" TextSize="12" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                                        <Label Name="stage.runtime" Class="data" Font="monospace" TextSize="12" Slot.VAlign="Center"/>
+                                        <Button Name="stage.crash" Text="Fix the error" Height="26" OnClicked="stage.crash" Visibility="Collapsed" Tooltip="Write what the game said, and where, in the line below" Slot.VAlign="Center"/>
+                                    </HBox>
+                                    <HBox Name="stage.builds" Spacing="8" Clip="true" AccessibleName="The builds, newest first"/>
+                                </VBox>
                                 <Separator AccessibleHidden="true"/>
                                 <VBox Spacing="10" Slot.Padding="18,12,18,16">
                                     <WrapBox Name="stage.quick" Spacing="6" AccessibleName="Studio commands"/>

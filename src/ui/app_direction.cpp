@@ -167,6 +167,7 @@ void App::photograph_stage() {
     auto* pixels = Rweb_view_copy_picture(stage_web_, 0.0f, 0.0f, width, height, &wide, &high);
     if (!pixels) return;
     const auto scene = measure_scene(pixels, wide, high);
+    if (!scene.blank) keep_build_photo(pixels, wide, high);   // (the build on stage gets its photograph, once)
     Rpixels_free(pixels);
     if (!scene.blank) scene_ = scene, scene_taken_ = true;
 }

@@ -1931,6 +1931,22 @@ private:
     void log_decision(const std::string& question, const std::string& chose, const std::string& why);
     bool milestone_action(const std::string& name);
 
+    // Builds and the day's work (app_builds.cpp): every build with its photograph under the game, how to
+    // play it, what it said while it ran, the person's own plays and the notes they drop while playing.
+    std::vector<BuildEntry> builds_;
+    std::string builds_recorded_, builds_painted_;
+    int build_shown_ = 0, build_beside_ = 0;      // the builds looked at again; 0 when none
+    std::map<std::string, Rid> build_textures_;
+    std::string controls_line_;
+    std::chrono::steady_clock::time_point controls_checked_{}, stage_loaded_{};
+    void fill_builds();
+    void keep_build_photo(const std::uint8_t* rgba, int width, int height);
+    void hear_game(const std::string& said);
+    void drop_moment_note();
+    void paint_builds(Rid widget, RPainter* painter, float width, float height);
+    bool builds_action(const std::string& name);
+    void setup_stage_web();
+
     // ---- The later rooms: Levels, Story, Ship (app_rooms.cpp, app_levels.cpp, app_story.cpp, app_ship.cpp).
     // They share one view (place.view), so each has the shape of Sprites and Sound.
     enum class Room { Levels, Story, Ship };

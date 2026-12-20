@@ -334,6 +334,12 @@ void App::load_ghosts() {
         playtest_verdict_ = playtest_verdict(ghosts_, compared ? &before : nullptr, history.empty() ? 1 : history.back().number,
                                              history.empty() ? std::string() : history.back().when, compared ? history[history.size() - 2].number : 0);
     }
+    // The person's own plays on the Stage are drawn among the playtester's, as theirs (the verdict
+    // above is the playtester's alone: a person who knows the game plays it better than a new player).
+    {
+        const auto own = read_ghost_runs(workspace_.root(), own_runs_file(workspace_.root()));
+        for (auto run : own.runs) if (run.points.size() >= 2) run.strategy = "you", ghosts_.runs.push_back(std::move(run));
+    }
     ghosts_since_ = std::chrono::steady_clock::now();
     if (ghosts_.picture != ghosts_picture_ || (ghosts_.picture.empty() && Rtexture_is_valid(ghosts_texture_))) {
         if (Rtexture_is_valid(ghosts_texture_)) Rtexture_destroy(ghosts_texture_);
@@ -397,14 +403,15 @@ void App::paint_ghosts(Rid, RPainter* painter, float width, float height) {
         now = std::fmod(since, longest + kGhostPause);
     }
     for (const auto& run : ghosts_.runs) {
-        if (!ghosts_all_) break;   // (by default only where players got stuck; Show every play draws them all)
+        const bool yours = run.strategy == "you";
+        if (!ghosts_all_ && !yours) continue;   // (by default only where players got stuck, and your own plays; Show every play draws them all)
         const auto& tint = run.won() ? won : lost;
         // The whole trail, faint; the part already played, stronger.
         for (size_t i = 1; i < run.points.size(); ++i) {
             const auto [x0, y0] = at(run.points[i - 1][1], run.points[i - 1][2]);
             const auto [x1, y1] = at(run.points[i][1], run.points[i][2]);
             const bool played = run.points[i][0] <= now;
-            Rdraw_line(painter, x0, y0, x1, y1, played ? 1.6f : 1.0f, tint[0], tint[1], tint[2], played ? 0.55f : 0.12f);
+            Rdraw_line(painter, x0, y0, x1, y1, yours ? 2.4f : played ? 1.6f : 1.0f, tint[0], tint[1], tint[2], yours ? 0.9f : played ? 0.55f : 0.12f);
         }
         // The ghost, where it is now; at its end once its try is over.
         size_t i = 0;
