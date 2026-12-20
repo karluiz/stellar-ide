@@ -61,6 +61,19 @@ void App::build_proposal_cards() {
         Rslot_set_fill(names, 1);
         words(names, kind, "muted", 12);
         words(names, title, "title", 15);
+        // (beside each other, so a card is decided where it is read; the foot decides what is left at once)
+        if (notes + memories > 1) {
+            const auto keep = Rwidget_add_child(head, controls::button("Keep", controls::Button::Secondary));
+            Rslot_set_valign(keep, R_VALIGN_TOP);
+            Rwidget_set_tooltip(keep, "Remember this one now; the others still wait");
+            Rwidget_set_accessible_name(keep, ("Keep " + title).c_str());
+            Rwidget_set_user_handle(keep, reinterpret_cast<void*>(index * 2 + (note ? 1 : 0)));
+            Rbutton_set_clicked_callback(keep, [](Rid sender, void* user) {
+                auto& app = *static_cast<App*>(user);
+                const auto at = reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(sender));
+                app.encore_pending_.push_back([&app, at] { app.keep_proposal_item(at % 2 == 1, at / 2); });
+            }, this);
+        }
         const auto skip = Rwidget_add_child(head, controls::button("Skip", controls::Button::Flat));
         Rslot_set_valign(skip, R_VALIGN_TOP);
         Rwidget_set_tooltip(skip, "Leave this one out; the others stay");
@@ -132,6 +145,40 @@ void App::skip_proposal_item(bool note, size_t index) {
         refresh_proposal_bar();
         render_proposal();
     });
+}
+
+// One of them is written now; the rest wait as they were.
+void App::keep_proposal_item(bool note, size_t index) {
+    if (!proposal_ || index >= (note ? proposal_->edits.size() : proposal_->graph.size()) || !flush_autosave()) return;
+    if (proposal_->edits.size() + proposal_->graph.size() == 1) return accept_proposal();
+    WikiProposal kept{proposal_->summary, {}, {}, proposal_->graph_revision}, left{proposal_->summary, {}, {}, {}};
+    const auto name = note ? proposal_->edits[index].path : proposal_->graph[index].name.empty() ? proposal_->graph[index].id : proposal_->graph[index].name;
+    for (size_t i = 0; i < proposal_->edits.size(); ++i) (note && i == index ? kept : left).edits.push_back(proposal_->edits[i]);
+    for (size_t i = 0; i < proposal_->graph.size(); ++i) {
+        const auto& one = proposal_->graph[i];
+        // (a link goes with the two things it joins, when they are waiting here too)
+        const auto* link = !note && proposal_->graph[index].kind == GraphOpKind::Relate ? &proposal_->graph[index] : nullptr;
+        const bool joined = link && one.kind != GraphOpKind::Relate && (one.id == link->source_id || one.id == link->target_id);
+        ((!note && i == index) || joined ? kept : left).graph.push_back(one);
+    }
+    try {
+        workspace_.apply_proposal(kept);
+        workspace_.knowledge().clear_staged();
+        for (const auto& one : left.graph) workspace_.knowledge().stage(one);
+        std::vector<std::pair<std::string, std::string>> edits;
+        for (const auto& edit : left.edits) edits.emplace_back(edit.path, edit.after);
+        if (edits.empty() && left.graph.empty()) proposal_.reset();
+        else proposal_ = workspace_.validate_proposal(left.summary, edits, left.graph);
+    } catch (const std::exception& error) {
+        return set_status(std::string("It could not be kept · ") + error.what());
+    }
+    notes_ = workspace_.wiki_notes();
+    refresh_lists();
+    refresh_knowledge();
+    refresh_proposal_bar();
+    update_run_close_actions();
+    render_proposal();
+    set_status("Kept · " + name + (proposal_ ? " · the others still wait for you" : ""));
 }
 
 void App::show_proposal_source(bool on) {

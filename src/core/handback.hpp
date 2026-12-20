@@ -21,7 +21,7 @@ AgentQuestion agent_question(const std::string& answer);
 AgentQuestion chat_question(const std::vector<ThreadMessage>& messages);
 
 struct RunTrouble {
-    enum class Way { Retry, SignIn, OtherAgent, NewChat, Settings } way = Way::Retry;
+    enum class Way { Retry, SignIn, OtherAgent, NewChat, Folder } way = Way::Retry;
     std::string title;                       // "Claude Code is not signed in"
     std::string help;                        // what to do, one or two sentences
     std::string command;                     // a command to copy, when the way is one

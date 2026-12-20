@@ -535,6 +535,10 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
     }
 
     const bool codex = options.harness == Harness::Codex;
+    if (std::error_code missing; !std::filesystem::is_directory(options.working_directory, missing)) {
+        error = "The folder is not there: " + options.working_directory.string();
+        return false;
+    }
     std::string agent_definitions, instructions;
     if (codex && !options.wiki_schema) {
         try {

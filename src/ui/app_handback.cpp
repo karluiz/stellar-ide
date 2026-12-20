@@ -5,7 +5,11 @@
 #include "controls.hpp"
 #include "handback.hpp"
 
+#include "run_digest.hpp"
+
 #include <algorithm>
+#include <chrono>
+#include <sstream>
 #include <string>
 
 namespace stellar {
@@ -144,6 +148,7 @@ void App::add_trouble_card(Rid box, const std::string& error) {
     switch (trouble.way) {
     case RunTrouble::Way::SignIn: act("Copy the command", "trouble.command", true, trouble.command.c_str()); trouble_command_ = trouble.command; break;
     case RunTrouble::Way::OtherAgent: act("Choose another agent or model", "run.setup.toggle", true, "Opens the run setup"); break;
+    case RunTrouble::Way::Folder: act("Open the folder", "workspace.open", true, "Choose where it is now"); break;
     case RunTrouble::Way::NewChat: act("Start a new chat", "thread.new", true, "This one stays in the list"); break;
     default: break;
     }
@@ -176,8 +181,116 @@ void App::trim_live_steps() {
 void App::end_live_steps(bool fold) {
     if (!activity_live_) return;
     activity_live_ = false;
+    if (Rwidget_is_valid(live_clock_)) Rwidget_destroy(live_clock_);
+    live_clock_ = R_INVALID_ID;
     if (Rwidget_is_valid(activity_rows_)) for (int i = 0; i < Rwidget_get_child_count(activity_rows_); ++i) show(Rwidget_get_child(activity_rows_, i), true);
     if (fold && Rwidget_is_valid(activity_expander_)) Rexpander_set_expanded(activity_expander_, R_FALSE);
+}
+
+// Once a frame: the step under way says how long it has been at it, from its third second.
+void App::tick_live_steps() {
+    if (!activity_live_ || !lead_process_->running()) return;
+    const auto now = std::chrono::steady_clock::now();
+    Rid status = R_INVALID_ID;
+    auto since = std::chrono::steady_clock::time_point{};
+    for (const auto& [tool, label] : tool_activity_status_) {
+        const auto started = tool_started_.find(tool);
+        if (!Rwidget_is_valid(label) || started == tool_started_.end() || std::string_view(Rlabel_get_text(label)) != "running" || started->second < since) continue;
+        status = label, since = started->second;
+    }
+    const auto row = Rwidget_is_valid(status) ? Rwidget_get_parent(status) : R_INVALID_ID;
+    const auto seconds = Rwidget_is_valid(status) ? std::chrono::duration_cast<std::chrono::seconds>(now - since).count() : 0;
+    if (Rwidget_is_valid(live_clock_) && (seconds < 2 || Rwidget_get_parent(live_clock_) != row)) Rwidget_destroy(live_clock_), live_clock_ = R_INVALID_ID;
+    if (seconds < 2) return;
+    if (!Rwidget_is_valid(live_clock_)) {
+        live_clock_ = Rlabel_create("");
+        Rwidget_insert_child(row, live_clock_, Rwidget_get_child_count(row) - 1);
+        Rwidget_set_class(live_clock_, "muted");
+        Rlabel_set_font(live_clock_, Rfont_get_monospace());
+        Rlabel_set_text_size(live_clock_, 11);
+        Rslot_set_valign(live_clock_, R_VALIGN_CENTER);
+    }
+    const auto words = seconds < 60 ? std::to_string(seconds) + "s" : std::to_string(seconds / 60) + "m " + (seconds % 60 < 10 ? "0" : "") + std::to_string(seconds % 60) + "s";
+    if (words != Rlabel_get_text(live_clock_)) Rlabel_set_text(live_clock_, words.c_str());
+}
+
+// What the run has changed so far, a line for each file with its lines added and removed, as soon as a step
+// leaves it (the recorder knows: record_run_step). The run's own card takes their place when it lands.
+void App::refresh_live_files() {
+    constexpr size_t kShown = 5;
+    if (live_checkpoint_ != active_checkpoint_id_) live_checkpoint_ = active_checkpoint_id_, live_changes_.clear(), live_steps_read_ = 0, live_files_ = R_INVALID_ID;
+    const auto& steps = checkpoint_store_.steps(active_checkpoint_id_);
+    for (; live_steps_read_ < steps.size(); ++live_steps_read_) for (const auto& change : steps[live_steps_read_].changes) {
+        int added = 0, removed = 0;
+        try {
+            const auto before = checkpoint_store_.text_at(active_checkpoint_id_, 0, change.path), after = checkpoint_store_.text_at(active_checkpoint_id_, live_steps_read_ + 1, change.path);
+            std::istringstream lines(Workspace::unified_diff(before.value_or(""), after.value_or(""), 0));
+            for (std::string line; std::getline(lines, line);) {
+                if (line.rfind("@@", 0) == 0 || line.empty()) continue;
+                if (line[0] == '+') ++added;
+                else if (line[0] == '-') ++removed;
+            }
+        } catch (const std::exception&) {
+        }
+        const auto known = std::find_if(live_changes_.begin(), live_changes_.end(), [&](const auto& one) { return one.first == change.path; });
+        if (known == live_changes_.end()) live_changes_.emplace_back(change.path, std::pair{added, removed});
+        else known->second = {added, removed};
+    }
+    if (live_changes_.empty() || !Rwidget_is_valid(activity_expander_)) return;
+    if (!Rwidget_is_valid(live_files_)) {
+        const auto transcript = id("transcript"), frame = Rwidget_get_parent(activity_expander_);
+        int at = 0;
+        while (at < Rwidget_get_child_count(transcript) && Rwidget_get_child(transcript, at) != frame) ++at;
+        live_files_ = Rwidget_create(R_WIDGET_VBOX);
+        Rwidget_insert_child(transcript, live_files_, std::min(at + 1, Rwidget_get_child_count(transcript)));
+        Rwidget_set_user_handle(live_files_, reinterpret_cast<void*>(2));
+        Rslot_set_padding(live_files_, 8, 0, 4, 0);
+        Rwidget_set_accessible_name(live_files_, "Changed so far");
+    }
+    Rwidget_clear_children(live_files_);
+    const auto label = [](Rid parent, const std::string& words, float size, int role) {
+        const auto item = Rwidget_add_child(parent, Rlabel_create(words.c_str()));
+        Rlabel_set_text_size(item, size);
+        Rwidget_set_color_role(item, R_COLOR_TEXT, static_cast<RColorRole>(role), 1.0f);
+        Rslot_set_valign(item, R_VALIGN_CENTER);
+        return item;
+    };
+    for (size_t i = 0; i < live_changes_.size() && i < kShown; ++i) {
+        const auto& [path, lines] = live_changes_[i];
+        const auto button = Rwidget_add_child(live_files_, controls::row_button(28.0f, 8.0f));
+        Rslot_set_halign(button, R_HALIGN_FILL);
+        Rwidget_set_tooltip(button, "Open it as it is now");
+        Rwidget_set_accessible_name(button, (path + ", " + std::to_string(lines.first) + " added, " + std::to_string(lines.second) + " removed").c_str());
+        const auto row = Rwidget_add_child(button, Rwidget_create(R_WIDGET_HBOX));
+        Rwidget_set_hit_testable(row, R_FALSE);
+        Rslot_set_halign(row, R_HALIGN_FILL);
+        Rslot_set_valign(row, R_VALIGN_CENTER);
+        Rpanel_set_spacing(row, 10);
+        const auto sign = Rwidget_add_child(row, Rwidget_create(R_WIDGET_IMAGE));
+        Rwidget_set_size(sign, 14, 14);
+        Rimage_set_texture(sign, icon_texture("pencil"));
+        Rimage_set_tint_role(sign, R_COLOR_ACCENT, 1.0f);
+        Rslot_set_valign(sign, R_VALIGN_CENTER);
+        Rslot_set_fill(label(row, path, 13, R_COLOR_TEXT), 1);
+        if (lines.first || !lines.second) Rlabel_set_font(label(row, "+" + std::to_string(lines.first), 11, R_COLOR_SUCCESS), Rfont_get_monospace());
+        if (lines.second) Rlabel_set_font(label(row, "−" + std::to_string(lines.second), 11, R_COLOR_DANGER), Rfont_get_monospace());
+        Rwidget_set_user_handle(button, reinterpret_cast<void*>(i));
+        Rbutton_set_clicked_callback(button, [](Rid pressed, void* user) {
+            auto& app = *static_cast<App*>(user);
+            const auto at = reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(pressed));
+            if (at < app.live_changes_.size()) app.encore_pending_.push_back([&app, file = app.workspace_.root() / app.live_changes_[at].first] { app.open_code_file(file); });
+        }, this);
+    }
+    if (live_changes_.size() > kShown) Rslot_set_padding(label(live_files_, "and " + std::to_string(live_changes_.size() - kShown) + " more", 12, R_COLOR_TEXT_PLACEHOLDER), 32, 2, 0, 0);
+    follow_transcript(false);
+}
+
+// A run of a workspace that is not on screen ended by asking something: its tab says so.
+bool App::run_asks(const DetachedRun& run) const {
+    if (!run.finished || run.failed) return false;
+    const auto said = digest_run(run.events);
+    if (!said.messages.empty()) return !captain_question(said.messages.back().text).empty();
+    return !chat_question(run.messages).text.empty();   // (only its knowledge review was left: the answer is in the chat)
 }
 
 // ---- A short window --------------------------------------------------------------------------------

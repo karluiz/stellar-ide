@@ -108,7 +108,11 @@ RunTrouble run_trouble(const std::string& error, Harness harness) {
         out.way = RunTrouble::Way::NewChat;
         out.title = "This chat has grown too long";
         out.help = "The agent cannot read all of it any more. Go on in a new chat and say what matters from this one.";
-    } else if (any({"command not found", "no such file or directory: '" , "executable", "is not installed", "not found on path", "enoent"})) {
+    } else if (any({"folder is not there", "status 126"})) {
+        out.way = RunTrouble::Way::Folder;
+        out.title = "The project's folder is not there";
+        out.help = "It was moved, renamed or is on a disk that is not connected. Open it where it is now, or bring it back and try again.";
+    } else if (any({"command not found", "no such file or directory: '" , "executable", "is not installed", "is not on path", "not found on path", "status 127", "enoent"})) {
         out.way = RunTrouble::Way::OtherAgent;
         out.title = name + " could not be started";
         out.help = "It may not be installed, or not where Stellar looks for programs. Choose another agent, or install it and try again.";

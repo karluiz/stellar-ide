@@ -7308,6 +7308,8 @@ void App::stop_run() {
     }
     update_graph_summary();
     refresh_activity_panel();
+    end_live_steps(true);
+    if (Rwidget_is_valid(live_files_)) Rwidget_destroy(live_files_);
     add_run_close(true);
     capture_thread_run_close();
     save_thread();
@@ -7587,6 +7589,7 @@ void App::handle_lead_event(const ClaudeEvent& event) {
         finish_activity(event.is_error);
         // A failure is closed by its error and Retry instead.
         if (!event.is_error) {
+            if (Rwidget_is_valid(live_files_)) Rwidget_destroy(live_files_);   // (its card lists them; a failure keeps them in sight)
             add_run_close();
             capture_thread_run_close();
             save_thread();
@@ -7956,6 +7959,7 @@ void App::pump() {
     pump_studio();
     pump_direction();
     refresh_question();
+    tick_live_steps();
     fold_places();
     update_note_actions();
     pump_insignia();
@@ -8892,12 +8896,15 @@ void App::refresh_workspace_tabs() {
         if (collapsed && count > 1) {
             text += " · " + std::to_string(count) + " open";
             const auto working = std::count_if(detached_runs_.begin(), detached_runs_.end(), [](const auto& run) { return !run->finished; });
-            const auto waiting = static_cast<long>(detached_runs_.size()) - working;
+            const auto asking = std::count_if(detached_runs_.begin(), detached_runs_.end(), [this](const auto& run) { return run_asks(*run); });
+            const auto waiting = static_cast<long>(detached_runs_.size()) - working - asking;
+            if (asking > 0) text += " · " + std::to_string(asking) + (asking == 1 ? " needs you" : " need you");
             if (working > 0) text += " · " + std::to_string(working) + " working";
             if (waiting > 0) text += " · " + std::to_string(waiting) + " to review";
             if (std::any_of(captain_seats_.begin(), captain_seats_.end(), [](const auto& seat) { return seat.second.unread; })) text += " · Captain answered";
         }
         auto* background = active || collapsed ? nullptr : detached_run(root);
+        const bool asks = background && run_asks(*background);
         auto* captain = active || collapsed ? nullptr : captain_seat(root);
         auto tooltip = collapsed && count > 1 ? std::string("Switch workspace") : root.string();
         auto accessible = "Workspace " + label(root, 64);
@@ -8930,6 +8937,14 @@ void App::refresh_workspace_tabs() {
                 Rwidget_set_color_role(mark, R_COLOR_TEXT, tone, 1.0f);
                 Rwidget_set_hit_testable(mark, R_FALSE);
                 Rslot_set_valign(mark, R_VALIGN_CENTER);
+            } else if (asks) {
+                // (a shape of its own: it waits for an answer, not for a review)
+                const auto mark = Rwidget_add_child(row, Rwidget_create(R_WIDGET_IMAGE));
+                Rwidget_set_size(mark, 13.0f, 13.0f);
+                Rimage_set_texture(mark, icon_texture("mention"));
+                Rimage_set_tint_role(mark, tone, 1.0f);
+                Rwidget_set_hit_testable(mark, R_FALSE);
+                Rslot_set_valign(mark, R_VALIGN_CENTER);
             } else if (background) {
                 const auto dot = Rwidget_add_child(row, Rwidget_create(R_WIDGET_BORDER));
                 Rwidget_set_size(dot, 8.0f, 8.0f);
@@ -8959,7 +8974,7 @@ void App::refresh_workspace_tabs() {
                 Rslot_set_valign(background->timer_label, R_VALIGN_CENTER);
             }
             if (background) {
-                const char* state = background->failed ? "run failed" : background->finished
+                const char* state = background->failed ? "run failed" : asks ? "needs your answer" : background->finished
                     ? (background->curating ? "knowledge review finished" : "run finished · open to review") : (background->curating ? "reviewing knowledge" : "working");
                 tooltip += std::string(" · ") + state;
                 accessible += std::string(", ") + state;
@@ -9404,6 +9419,7 @@ void App::pump_detached_runs() {
                 continue;
             }
             set_status(run->failed ? name + " failed in the background · open its tab for details"
+                : run_asks(*run) ? name + " needs your answer · open its tab"
                 : run->curating ? name + " finished its knowledge review in the background"
                 : name + " finished in the background · open its tab to review");
             continue;

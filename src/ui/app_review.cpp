@@ -916,7 +916,7 @@ void App::refresh_review_bar() {
     const auto bar = id("review.change"), diff = id("review.diff"), stage = id("review.stage");
     const bool shown = Rwidget_get_visibility(bar) == R_VISIBLE;
     const auto hide = [&] { if (shown) Rwidget_set_visibility(bar, R_COLLAPSED); };
-    const auto position = review_change_ < 0 ? std::string() : "Change " + std::to_string(review_change_ + 1) + " of " + std::to_string(review_changes_.size()) + " in this file";
+    const auto position = review_change_ < 0 ? std::string() : "Change " + std::to_string(review_change_ + 1) + " of " + std::to_string(review_changes_.size()) + " in " + std::filesystem::path(review_file_).filename().string();
     if (position != Rlabel_get_text(id("review.position"))) Rlabel_set_text(id("review.position"), position.c_str());
     if (active_view(id("center.tabs")) != kReviewTab || active_view(id("review.tabs")) != 0 || active_view(id("checkpoint.content.tabs")) != 0 ||
         review_changes_.empty() || review_undone() || Rwidget_get_visibility(diff) != R_VISIBLE || Rwidget_get_visibility(id("review.note")) == R_VISIBLE) return hide();

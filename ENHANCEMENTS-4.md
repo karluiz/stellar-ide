@@ -106,12 +106,17 @@ Retry buttons, and no next step.
 ## As built
 
 - **16:** the words are **Needs you** (chat list, over the composer) and **Needs your answer** (the run's line, the
-  notification), which Side by side already used. "No" sends nothing: it sets the question aside, and that is kept with
-  the chat. Answers come in the question's language (English or Spanish). The tab's mark stays as it was.
-- **17:** the last three steps stay open; pressing their count shows them all. A file being changed is its step's link;
-  its +/− still comes when the run lands, as the figures are counted then.
-- **18:** one card, with the causes named in `src/core/handback.cpp`. The header keeps Retry only for a run that was stopped or
-  interrupted, which has no card.
-- **19:** each note and memory is a card with Skip (and Put it back); the raw form is behind **As it will be written**.
+  notification, a background workspace's tab, whose mark is an @ in the warning colour), which Side by side already
+  used. "No" sends nothing: it sets the question aside, and that is kept with the chat. Answers come in the question's
+  language (English or Spanish).
+- **17:** the last three steps stay open, the one under way with its time from its third second; pressing their count
+  shows them all. Under them, each file the run has changed with its +/−, as soon as a step leaves it; a press opens it.
+  The run's card takes their place when it lands; a failed run keeps them.
+- **18:** one card, with the causes named in `src/core/handback.cpp`: not signed in, a limit, the connection, a program or
+  a model that is missing, a full chat, a folder that is gone (Open the folder), a busy service. The header keeps Retry
+  only for a run recovered after Stellar closed in the middle of it, which has no card.
+- **19:** each note and memory is a card with Keep and Skip (and Put it back); a link is kept with the things it joins. The
+  raw form is behind **As it will be written**.
 - **20:** the first launch opens a place of Stellar's own (`~/.local/share/stellar/start`) whose empty chat asks "Where do you
-  want to work?"; it goes once a folder is open. Below 620px of sidebar the places become a row of signs.
+  want to work?", with Open a folder, Make something new and Clone a repository; it goes once a folder is open. Below 620px
+  of sidebar the places become a row of signs.

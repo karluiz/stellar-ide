@@ -1783,6 +1783,14 @@ private:
     bool handback_action(const std::string& name);
     void trim_live_steps();
     void end_live_steps(bool fold);
+    Rid live_clock_ = R_INVALID_ID, live_files_ = R_INVALID_ID;   // how long the step under way takes; what the run changed so far
+    std::vector<std::pair<std::string, std::pair<int, int>>> live_changes_;   // a file, its lines added and removed
+    size_t live_steps_read_ = 0;
+    std::string live_checkpoint_;
+    void tick_live_steps();
+    void refresh_live_files();
+    void keep_proposal_item(bool note, size_t index);
+    bool run_asks(const DetachedRun& run) const;
     // In a short window the places become one row of signs, and the chats keep their room.
     struct FoldedPlace { Rid button, parent; int index; };
     std::vector<FoldedPlace> folded_places_;

@@ -55,7 +55,9 @@ void question_tests() {
         expect(run_trouble("Invalid API key · Please run /login", Harness::ClaudeCode).command == "claude auth login" &&
                run_trouble("You've hit your limit · resets 3pm", Harness::ClaudeCode).way == RunTrouble::Way::OtherAgent &&
                run_trouble("fake failure", Harness::KimiCode).way == RunTrouble::Way::Retry &&
-               run_trouble("Not logged in · 401", Harness::Codex).command == "codex login", "a failure's reason was missed");
+               run_trouble("Not logged in · 401", Harness::Codex).command == "codex login" &&
+               run_trouble("The folder is not there: /work/gone", Harness::Codex).way == RunTrouble::Way::Folder &&
+               run_trouble("Codex was not found: `codex` is not on PATH.", Harness::Codex).way == RunTrouble::Way::OtherAgent, "a failure's reason was missed");
     }
     expect(captain_question("All done.").empty(), "an answer that ends is not a question");
     expect(captain_question("I changed it. Keep the old session, or sign people out once?") == "Keep the old session, or sign people out once?", "the question was not cut out");

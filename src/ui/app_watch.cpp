@@ -75,6 +75,7 @@ void App::record_run_step(const ClaudeEvent& event, const std::string& checkpoin
         return;   // the run goes on; only its playback misses a step
     }
     if (!changed || checkpoint != active_checkpoint_id_) return;
+    if (lead_process_->running()) refresh_live_files();
     if (watch_checkpoint_ == active_checkpoint_id_ && watch_open()) {
         if (watch_live_) show_watch_step(checkpoint_store_.steps(watch_checkpoint_).size());
         else Rwidget_invalidate(id("watch.timeline"));
