@@ -17,9 +17,10 @@ hold the running game to the picture they chose.
 | `improve [what]` | One pass on what is furthest from the chosen picture |
 | `check` | Photograph the running game, compare it with the chosen picture, and say so honestly |
 
-## What a grey box leaves behind
+## What the first sketch leaves behind
 
-Grey boxes prove the rules. Their sizes, their even spacing, their empty ground and their words are
+The first playable is a sketch in the game's own colours: it proves the rules and says which game this
+is, and it is not the look. Its sizes, its even spacing, its plain ground and its words are
 **not** the design: replace all four. Keep what the rules read (positions that matter, reaches, speeds,
 collisions, timings) and free the rest: a 48 px plot may be drawn as a 140 px bed of soil. If a plan, a
 test or an older lock asks for the same sizes and positions, for text labels, or for no new colours,

@@ -41,6 +41,10 @@ std::string studio_agent_text(const StudioRole& role, const std::string& game, c
 
 // What the Captain is told when the space is a game (added to the draft's prompt).
 std::string studio_draft_rules();
+// What a game's first playable must look like, in one paragraph for the crew: a sketch that already
+// reads as this game (its colours, things drawn as what they are, bars with names), never grey boxes.
+// It is still a sketch: the look the person chooses later replaces it.
+std::string studio_first_sketch();
 // notes/studio-bible.md: the game in its answers, what was decided, and how the crew works.
 // The Bible's six answers, read back from notes/studio-bible.md (an answer still to decide is empty).
 StudioBible read_studio_bible(const std::filesystem::path& root);

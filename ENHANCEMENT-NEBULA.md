@@ -290,6 +290,10 @@ Every item of this plan and of the four before it was looked for in the code, no
 - The code reviewer is listed among the crew once the game asks for one: its Studio Bible names it.
 - The Missions brief has its Edit pencil beside the label; it puts the caret at the end of the brief.
 
+## The first screen of a new game (2026-12-20)
+
+A new game's first run showed grey squares and unnamed grey bars on a black page, because Stellar's own rules asked the crew for "the verb on screen in grey boxes". They ask for a first sketch now (`studio_first_sketch`, src/core/studio.cpp): four or five colours from the Bible's look and feeling, each thing a simple shape of what it is, a ground and a sky that fill the window, every bar named, the game's name and its controls on screen, winning and losing said in words, one small motion. The rule is in the plan's first task, in /prototype, in a game's first prompt and in what every game run is told, so a game begun before this is brought to the sketch with its next change to what is seen. The look the person chooses from three pictures still replaces it. Checked by test that the words reach all four places; what a real crew draws from them has not been seen yet.
+
 ## Settled as built: tabs on the Stage
 
 - Whether Playtest, Look, Balance and Content become places in the sidebar or stay tabs that open inside the Stage.

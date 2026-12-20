@@ -224,6 +224,18 @@ void studio_tests(const fs::path& root) {
     expect(find_studio_command("juice") && !find_studio_command("remember"), "the studio's commands are not its own");
     expect(studio_command_prompt(*find_studio_command("playtest"), "the second gap").find("playtester") != std::string::npos, "/playtest does not go to the playtester");
     expect(studio_guide().find("studio-bible.md") != std::string::npos, "the lead is not pointed at the Bible");
+    // A game's first screen is a sketch that reads as the game: the plan's rules, /prototype, every run and
+    // the first run say so, and nothing asks for grey boxes any more.
+    {
+        const auto sketch = studio_first_sketch();
+        for (const char* part : {"never grey boxes", "Every bar and counter carries its name", "fill the window", "replaces all of it"}) expect(sketch.find(part) != std::string::npos, "the first sketch is not described whole");
+        expect(studio_draft_rules().find(sketch) != std::string::npos && studio_draft_rules().find("in grey boxes") == std::string::npos, "the plan's first task still asks for grey boxes");
+        expect(studio_command_prompt(*find_studio_command("prototype"), "").find(sketch) != std::string::npos, "/prototype does not ask for the sketch");
+        expect(studio_guide().find(sketch) != std::string::npos, "a game's run is not told what its first screen is");
+        ProjectPlan tool = settled;   // (the same build, not a game)
+        tool.game = false;
+        expect(project_first_prompt("A farm", settled).find(sketch) != std::string::npos && project_first_prompt("A farm", tool).find(sketch) == std::string::npos, "the first run of a game, and only of a game, is told the sketch");
+    }
 
     // The feel dial: values with their ranges, plain numbers too; a move writes one value and keeps the rest.
     expect(!find_tuning(game), "a tuning.json was found where there is none");

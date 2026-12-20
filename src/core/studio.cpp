@@ -90,7 +90,7 @@ const std::vector<StudioRole> kCrew = {
      "You are the art director. You own what the player sees: the scene, its light, its motion, its interface. The look skill (.stellar/skills/look/SKILL.md) is how you work: read it first.\n\n"
      "Your craft:\n"
      "- The person chooses the look from pictures: draw three directions of the game's own scene before any art is built, then hold the game to the one they chose.\n"
-     "- Compose, do not dress: a sprite in place of each grey box is still a grey box. Ground, frame, landmark, light, shadow and motion make the place.\n"
+     "- Compose, do not dress: a sprite in place of each box of the sketch is still a box. Ground, frame, landmark, light, shadow and motion make the place.\n"
      "- Judge the running game, photographed, as a stranger would. Say prototype when it is one.\n"
      "- The style lock: a palette (a few named colours), a pixel or unit grid, a light direction, an outline rule. Write it to style-lock.json at the top of the game's folder, which Stellar checks every picture under assets/ against "
      "(its colours on the palette, its size whole grid cells): {\"palette\": [{\"name\": \"night\", \"hex\": \"#0A141C\"}], \"grid\": 16, \"light\": \"from the top left\", \"outline\": \"1 px, the darkest colour\", \"scale\": 3}. "
@@ -185,7 +185,7 @@ const std::vector<StudioRole> kCrew = {
 
 const std::vector<StudioCommand> kCommands = {
     {"pitch", "a sentence", "A one-page pitch of the game, into the Studio Bible", "game-designer"},
-    {"prototype", "", "A first playable of the verb, in grey boxes", "engine-engineer"},
+    {"prototype", "", "A first playable of the verb, as a sketch that reads as the game", "engine-engineer"},
     {"juice", "an action", "A feel pass on one action: timing, shake, sound", "feel-engineer"},
     {"playtest", "what to watch", "Play the build many times and report what happened", "playtester"},
     {"level", "build, fix, teach, gap…", "A level as text, checked with the game's jump by Stellar", "level-designer"},
@@ -221,13 +221,23 @@ std::string studio_agent_text(const StudioRole& role, const std::string& game, c
     return out.str();
 }
 
+std::string studio_first_sketch() {
+    return "The first playable is a sketch, never grey boxes: someone who opens it must see at a glance which game this is. "
+           "Take four or five colours from the Studio Bible's look and feeling (a ground, two or three for things, one bright accent kept for the player and for what matters; no grey on grey, no black page around the game). "
+           "Draw each thing as a simple shape of what it is, from a few primitives: a character has a head, a body and a face that looks where it goes; a plot is a bed of soil and what grows in it; a coin is round. "
+           "Give the place a ground and a sky, a wall or a frame, and fill the window: not a rectangle in the middle of an empty page. "
+           "Every bar and counter carries its name in words (Day, Affection), the game's name is on screen, one line says the controls, and winning and losing say so in words with how to try again. "
+           "One small motion keeps it alive (the player bobs, a thing picked up pops). "
+           "It is still a sketch, an hour's drawing in code and no assets: the person chooses the real look later from three pictures, and that look replaces all of it.";
+}
+
 std::string studio_draft_rules() {
     return "FOR game (Nebula, Stellar's game studio)\n"
            "- A game is a build: give stack, stack_why and run as for build, and \"game\": true. Unless the person or their projects say otherwise, make it a web game the browser beside the chat can play: Phaser 3 with Vite and TypeScript (run `npm run dev`). Godot 4 with its web export when they ask for Godot or for 3D.\n"
            "- \"bible\" holds the game in six short answers in the person's language: verb (what the player does most), feeling (what it should feel like), loss (how a try ends), reward (why one more try), session (how long one sitting is), look (the style in a few words). Fill each from the sentence, choosing the plainest reading; ask only what changes the game most, as a question whose options are whole answers.\n"
            "- The person may never have made a game: every text is plain, and each decision says the design idea behind it in a few words.\n"
-           "- tasks: the first sets the project up and puts the verb on screen in grey boxes (it already plays: a player that moves and does the verb, a goal, a loss, a new try). The second makes it feel good (game feel: responsiveness, forgiveness, juice) with every value in tuning.json (the feel dial). The third is always the look, and it only prepares the choice: \"Follow the look skill's directions: draw three pictures of the game's main scene and write notes/look/directions.json, then stop; the person chooses on the Stage\". Stellar starts the building of the chosen one by itself, so no task does that. Then, in order of worth: the first real level, sound, a title screen.\n"
-           "- Never write a task that swaps the grey boxes for sprites at the same sizes and positions, keeps text labels on things, or forbids colours outside the first palette: that leaves a prototype. The person's palette is a mood.\n"
+           "- tasks: the first sets the project up and puts the verb on screen as a first sketch (it already plays: a player that moves and does the verb, a goal, a loss, a new try). Its task text carries this, in your own words for this game, naming its colours and its things: \"" + studio_first_sketch() + "\" The second makes it feel good (game feel: responsiveness, forgiveness, juice) with every value in tuning.json (the feel dial). The third is always the look, and it only prepares the choice: \"Follow the look skill's directions: draw three pictures of the game's main scene and write notes/look/directions.json, then stop; the person chooses on the Stage\". Stellar starts the building of the chosen one by itself, so no task does that. Then, in order of worth: the first real level, sound, a title screen.\n"
+           "- Never write a task that swaps the sketch's shapes for sprites at the same sizes and positions, keeps text labels on things, or forbids colours outside the first palette: that leaves a prototype. The person's palette is a mood.\n"
            "- agents: the studio crew. game-designer, feel-engineer and playtester are always there; add at most two of level-designer, systems-designer, narrative-designer, sound-designer, engine-engineer (the art-director and the asset-smith join every game by themselves), by those exact names, with \"from\": \"\" and a one-line description of what they do for this game.\n"
            "- parts: three of the game's own (\"The verb\", \"Levels\", \"The look\").\n"
            "- decisions: the verb and the feeling are decided by the sentence; say them as decisions with their reason.\n"
@@ -303,7 +313,7 @@ std::string studio_command_prompt(const StudioCommand& command, const std::strin
     if (name == "sprite") return sprite_command_prompt(arg, {});   // (the workshop says what it has open: app_sprites.cpp)
     std::string ask;
     if (name == "pitch") ask = "Write the game's one-page pitch into notes/studio-bible.md (keep what is there, sharpen it): the hook in a sentence, the verb, the core loop in one line, the feeling, who it is for, the session, and what is out of scope. " + (arg.empty() ? std::string("Start from the Bible as it is.") : "Start from this: " + arg);
-    else if (name == "prototype") ask = "Make a first playable of the verb in grey boxes: a player that moves and does the verb, one goal, one way to lose, and a new try one input away. Nothing else. " + (arg.empty() ? std::string() : "Focus: " + arg);
+    else if (name == "prototype") ask = "Make a first playable of the verb: a player that moves and does the verb, one goal, one way to lose, and a new try one input away. Nothing else. " + studio_first_sketch() + " " + (arg.empty() ? std::string() : "Focus: " + arg);
     else if (name == "juice") ask = "Do a feel pass on " + (arg.empty() ? std::string("the verb") : arg) + ": responsiveness, forgiveness, then juice that informs (squash and stretch, hit-stop, shake, particles, sound). Put every value in tuning.json and offer two or three settings to try.";
     else if (name == "playtest") ask = "Playtest the current build: play it many times with simple strategies, record where each try ended, why and when, write the report to notes/playtests/, and end with the three things a first-time player struggles with most. " + (arg.empty() ? std::string() : "Watch especially: " + arg);
     else if (name == "level") ask = "Make one level " + (arg.empty() ? std::string("that teaches the next thing the player should learn") : "about this: " + arg) + ", following teach, test, twist. Name its one idea in the level file's first line, and keep it as data the game loads.";
@@ -1215,7 +1225,7 @@ std::string studio_choices_prompt(const StudioChoices& choices) {
         out << "\nTHIS IS A LARGE GAME. Plan it as a studio does: notes/production.md holds the phases and their gates (Concept, Pre-production, Vertical slice, Production, Alpha, Beta, Launch"
             << (scope > kStudioScopeRpg ? ", Live" : "") << "); the game begins in pre-production. The tasks follow them: the first writes the three pillars into the Studio Bible, the tech plan into notes/tech-plan.md "
                "(engine, project layout, the content loaders) and fills data/ with the first zone, quest line and items in its schema (data/README.md; Stellar validates them); the second makes the vertical slice's first playable: "
-               "the first zone greyboxed with the verb and one fight, loading its data. The later tasks build the rest of the slice: the quest line, the boss, the look. Stack: Godot 4 unless the person or their projects say Unity or Unreal"
+               "the first zone as a sketch that reads as this game (its colours, things drawn as what they are, bars with names; never grey boxes) with the verb and one fight, loading its data. The later tasks build the rest of the slice: the quest line, the boss, the look. Stack: Godot 4 unless the person or their projects say Unity or Unreal"
             << (scope > kStudioScopeRpg ? "; an online world also names its server stack (an authoritative server and its persistence) in stack and stack_why, and its first task drafts the server architecture in notes/tech-plan.md" : "")
             << ". run starts what can be played. Every department's lead is in agents, by the names above.";
     }

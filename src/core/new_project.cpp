@@ -564,6 +564,8 @@ std::string project_first_prompt(const std::string& idea, const ProjectPlan& pla
     }
     if (plan.ends == "moves") return out + " The folder to put in order is this one, where you are, whatever the plan calls it. You can only read: you propose, and nothing moves until it is chosen. How to write the list is at the end of the plan." + last;
     if (plan.ends == "looks") return out + " The second is the first look: there is nothing to compare with yet, so what you find is where the next ones start from. How a look is done, and what it leaves, is at the end of the plan." + last;
+    // A game's first screen is what the person judges the whole studio by: it is told here too, not only in the plan.
+    if (plan.game) out += " " + studio_first_sketch();
     out += " Run the tests after each.";
     if (!plan.run.empty()) out += " Try that `" + plan.run + "` starts it and prints its address, and stop it before you finish.";
     if (plan.tasks.size() > 2) out += " Leave the later tasks for later.";
