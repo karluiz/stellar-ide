@@ -175,11 +175,11 @@ bool App::run_stellar_command(const std::string& message) {
             command_card(line, "Launched · " + workflows[static_cast<size_t>(found)].name, true, {{"Watch it", [this] { open_endurance(); }}});
         } else if (name == "task") {
             if (arg.empty()) return fail("Write the task after /task · end it with “on develop” to start from that branch"), true;
-            if (!active_mission_id_.empty()) return fail("This chat is already in a worktree · /wt back first"), true;
+            if (!active_mission_id_.empty()) return fail("This chat is already in a worktree · /worktree back first"), true;
             refresh_missions();
             Rtext_editor_set_text(id("mission.title"), arg.c_str());
             create_mission(line);
-        } else if (name == "wt") {
+        } else if (name == "worktree") {
             worktree_command(line, arg);
         } else if (name == "compare") {
             const auto task = arg.empty() ? last_message() : arg;
@@ -305,7 +305,7 @@ const GitMission* App::worktree_named(const std::string& name, const std::string
     if (name.empty()) {
         if (!active_mission_id_.empty()) return mission_store_.find(active_mission_id_);
         if (open.size() == 1) return open.front();
-        worktree_report(line, open.empty() ? "There is no worktree to do that with · /wt and a task opens one" : "Which one? " + names(), false);
+        worktree_report(line, open.empty() ? "There is no worktree to do that with · /worktree and a task opens one" : "Which one? " + names(), false);
         return nullptr;
     }
     if (const auto* exact = mission_store_.find(name)) return exact;
@@ -321,7 +321,7 @@ void App::worktree_list(const std::string& line) {
     const auto& all = mission_store_.missions();
     const auto strays = mission_store_.strays();
     if (all.empty() && strays.empty()) {
-        command_card(line, "No worktrees yet · `/wt fix the login redirect on develop` opens one from that branch", true,
+        command_card(line, "No worktrees yet · `/worktree fix the login redirect on develop` opens one from that branch", true,
             {{"Open Worktrees", [] { Raction_fire("mission.open", R_INVALID_ID); }}});
         return;
     }
@@ -397,7 +397,7 @@ void App::worktree_command(const std::string& line, const std::string& argument)
     switch (call.verb) {
     case Verb::List: break;
     case Verb::Open:
-        if (!active_mission_id_.empty()) return worktree_report(line, "This chat is already in the worktree **" + active_mission_id_ + "** · `/wt back` first", false);
+        if (!active_mission_id_.empty()) return worktree_report(line, "This chat is already in the worktree **" + active_mission_id_ + "** · `/worktree back` first", false);
         Rtext_editor_set_text(id("mission.title"), call.task.c_str());
         create_mission(line);
         break;
@@ -408,7 +408,7 @@ void App::worktree_command(const std::string& line, const std::string& argument)
         return_from_mission();
         if (!active_mission_id_.empty()) return;
         command_card(line, "Back in the workspace · **" + was + "** keeps its changes and its conversation", true,
-            {{"Go back in", [this, was] { worktree_command("/wt go " + was, "go " + was); }}});
+            {{"Go back in", [this, was] { worktree_command("/worktree go " + was, "go " + was); }}});
         break;
     }
     case Verb::Go: {
@@ -518,7 +518,7 @@ void App::land_mission(const std::string& mission_id, std::string mode, const st
             refresh_missions();
             worktree_report(line, "Pushed **" + mission.id + "** as `" + mission.branch + "` · " +
                 (result.url.empty() ? result.note : "pull request against " + base + ": " + result.url) +
-                "\n\nThe worktree stays open for the review's changes; `/wt land pr` pushes them again.", true);
+                "\n\nThe worktree stays open for the review's changes; `/worktree land pr` pushes them again.", true);
             return;
         }
         // What landed is in the workspace or on its branch now, so the chat goes back there.
@@ -529,7 +529,7 @@ void App::land_mission(const std::string& mission_id, std::string mode, const st
         selected_mission_id_ = mission.id;
         refresh_missions();
         const auto drop = std::pair<std::string, std::function<void()>>{"Drop the worktree", [this, name = mission.id] {
-            worktree_command("/wt drop " + name, "drop " + name);
+            worktree_command("/worktree drop " + name, "drop " + name);
         }};
         if (mode == "apply") {
             worktree_report(line, "Applied **" + mission.id + "** to the workspace · uncommitted, no commit or merge was made", true, {drop});

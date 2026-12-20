@@ -120,7 +120,7 @@
                 <VBox Slot.Padding="8,12,8,4" Spacing="2">
                     <!-- A game's own way (Nebula Studio, src/ui/app_stage.cpp): only in a game's workspace. -->
                     <VBox Name="studio.nav" Spacing="2" Visibility="Collapsed" Slot.Padding="0,0,0,10">
-                    <Label Text="Studio" Class="section" Slot.Padding="8,0,8,4"/>
+                    <Label Text="Game" Class="section" Slot.Padding="8,0,8,4"/>
                     <Button Class="instant-hover" Name="nav.stage" Height="32" Metric.PaddingX="8" OnClicked="nav.stage" Tooltip="The game, its latest build and the crew at work">
                         <HBox Spacing="10" HitTestable="false" Slot.VAlign="Center">
                             <Custom Name="nav.stage.icon" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
@@ -150,7 +150,7 @@
                     <Button Class="instant-hover" Name="nav.canvas" Height="32" Metric.PaddingX="8" OnClicked="nav.canvas" Tooltip="Create and edit interfaces in Tesseract">
                         <HBox Spacing="8" HitTestable="false" Slot.HAlign="Left" Slot.VAlign="Center">
                             <Custom Name="nav.canvas.icon" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
-                            <Label Text="Tesseract UI" Slot.VAlign="Center"/>
+                            <Label Text="Design canvas" Slot.VAlign="Center"/>
                         </HBox>
                     </Button>
                     <Button Class="instant-hover" Name="nav.workflows" Height="32" Metric.PaddingX="8" OnClicked="nav.workflows" Tooltip="Plan and launch multi-agent missions">
@@ -162,7 +162,7 @@
                     <Button Class="instant-hover" Name="nav.compare" Height="32" Metric.PaddingX="8" OnClicked="nav.compare" Tooltip="Run one task through two agents and keep the better result">
                         <HBox Spacing="8" HitTestable="false" Slot.HAlign="Left" Slot.VAlign="Center">
                             <Custom Name="nav.compare.icon" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
-                            <Label Text="Compare" Slot.VAlign="Center"/>
+                            <Label Text="Compare runs" Slot.VAlign="Center"/>
                         </HBox>
                     </Button>
                     <Label Text="Workspace" Class="section" Slot.Padding="8,12,8,4"/>
@@ -197,7 +197,7 @@
                         </HBox>
                     </Button>
                     <!-- In a space without code, the four places that are for it (App::fold_code_places). -->
-                    <Button Class="instant-hover" Name="nav.more" Height="32" Metric.PaddingX="8" Style="Flat" OnClicked="nav.more" Visibility="Collapsed" Tooltip="Tesseract UI, Compare, Review and Worktrees">
+                    <Button Class="instant-hover" Name="nav.more" Height="32" Metric.PaddingX="8" Style="Flat" OnClicked="nav.more" Visibility="Collapsed" Tooltip="Design canvas, Compare runs, Review and Worktrees">
                         <HBox Spacing="8" HitTestable="false" Slot.HAlign="Left" Slot.VAlign="Center">
                             <Label Text="···" Width="16" Class="muted" TextAlign="Center" AccessibleHidden="true" Slot.VAlign="Center"/>
                             <Label Name="nav.more.label" Text="4 more, for code" Class="muted" Slot.VAlign="Center"/>
@@ -773,7 +773,7 @@
                             <Image Name="code.image" Slot.Fill="1" Slot.Padding="24,8,24,24" Stretch="Fit" Visibility="Collapsed" AccessibleName="Image"/>
                         </HBox>
                     </VBox>
-                    <VBox Class="workspace" Slot.Title="Endurance">
+                    <VBox Class="workspace" Slot.Title="Missions">
                         <Border Class="tool-header" Padding="0" BorderWidth="0" CornerRadius="10" Slot.Padding="16,12,16,12">
                             <VBox Spacing="12">
                                 <HBox Spacing="8">
@@ -896,16 +896,16 @@
                                     <Label Name="endurance.yaml.path" Text="" Class="data" TextSize="12" Slot.Fill="1" Slot.VAlign="Center"/>
                                     <Label Name="endurance.yaml.status" Text="Valid mission · no cycles" Class="muted" TextSize="12" Slot.VAlign="Center"/>
                                 </HBox>
-                                <TextEditor Name="endurance.yaml" Font="monospace" Slot.Fill="1" Slot.Padding="0,0,0,16" LineNumbers="true" Wrap="false" Placeholder="version: 1" AccessibleName="Endurance YAML editor"/>
+                                <TextEditor Name="endurance.yaml" Font="monospace" Slot.Fill="1" Slot.Padding="0,0,0,16" LineNumbers="true" Wrap="false" Placeholder="version: 1" AccessibleName="Mission YAML editor"/>
                             </VBox>
                             <VBox Slot.Title="Flights">
                                 <HBox Slot.Fill="1" Spacing="16">
                                     <VBox Name="endurance.run.history" Width="230">
                                         <Label Text="Run history" Class="section" Slot.Padding="0,12,0,8"/>
-                                        <ListView Name="endurance.run.list" Class="nav-list" Slot.Fill="1" OnActivated="endurance.run.open" Metric.BorderWidth="0" Metric.CornerRadius="10" AccessibleName="Endurance run history"/>
+                                        <ListView Name="endurance.run.list" Class="nav-list" Slot.Fill="1" OnActivated="endurance.run.open" Metric.BorderWidth="0" Metric.CornerRadius="10" AccessibleName="Mission flight history"/>
                                     </VBox>
                                     <VBox Slot.Fill="1">
-                                        <ComboBox Name="endurance.run.select" OnChanged="endurance.run.select" Visibility="Collapsed" Slot.Padding="0,12,0,0" AccessibleName="Select Endurance run"/>
+                                        <ComboBox Name="endurance.run.select" OnChanged="endurance.run.select" Visibility="Collapsed" Slot.Padding="0,12,0,0" AccessibleName="Choose a flight"/>
                                         <Border Name="endurance.run.header" Class="section-header" Padding="16,12" BorderWidth="1" CornerRadius="10" Slot.Padding="0,12,0,0" Visibility="Collapsed">
                                             <HBox Spacing="8">
                                                 <VBox Slot.Fill="1" Spacing="4">
@@ -1181,17 +1181,17 @@
                                         </HBox>
                                         <HBox Spacing="16">
                                             <VBox Slot.Fill="1" Spacing="4">
-                                                <Label Text="Local vector recall"/>
-                                                <Label Text="Offline token and character matching. No model or network." Class="muted" TextSize="12" Wrap="true"/>
+                                                <Label Text="Offline memory search"/>
+                                                <Label Text="Finds what memory holds by matching words and characters on this computer. No model, no network." Class="muted" TextSize="12" Wrap="true"/>
                                             </VBox>
-                                            <Checkbox Name="settings.vector" Style="Switch" Checked="true" OnChanged="settings.vector" Slot.VAlign="Center" AccessibleName="Local vector recall"/>
+                                            <Checkbox Name="settings.vector" Style="Switch" Checked="true" OnChanged="settings.vector" Slot.VAlign="Center" AccessibleName="Offline memory search"/>
                                         </HBox>
                                         <HBox Spacing="16">
                                             <VBox Slot.Fill="1" Spacing="4">
-                                                <Label Text="Mission chatter"/>
+                                                <Label Text="Narrate runs"/>
                                                 <Label Text="While a run works, the crew narrates it: Surveying the terrain, Firing thrusters. Off shows Working with the same figures." Class="muted" TextSize="12" Wrap="true"/>
                                             </VBox>
-                                            <Checkbox Name="settings.chatter" Style="Switch" Checked="true" OnChanged="settings.chatter" Slot.VAlign="Center" AccessibleName="Mission chatter"/>
+                                            <Checkbox Name="settings.chatter" Style="Switch" Checked="true" OnChanged="settings.chatter" Slot.VAlign="Center" AccessibleName="Narrate runs"/>
                                         </HBox>
                                     </VBox>
                                 </Border>
@@ -1199,8 +1199,8 @@
                                 <Border Name="settings.insignia" Class="section-header" Padding="16" BorderWidth="0" CornerRadius="14">
                                     <VBox Spacing="12">
                                         <VBox Spacing="4">
-                                            <Label Text="Insignia" Class="title" TextSize="14"/>
-                                            <Label Text="Skills that come with Stellar, each worn as a patch. Switched on, every agent in every workspace may use them, with any harness; they lead the / menu, and an answer made with one wears its patch." Class="muted" TextSize="12" Wrap="true"/>
+                                            <Label Text="Built-in skills" Class="title" TextSize="14"/>
+                                            <Label Text="Skills that come with Stellar, each shown as a patch. Switched on, every agent in every workspace may use them, with any harness; they lead the / menu, and an answer made with one wears its patch." Class="muted" TextSize="12" Wrap="true"/>
                                         </VBox>
                                         <VBox Name="settings.insignia.rows" Spacing="6"/>
                                     </VBox>
@@ -1981,7 +1981,7 @@
                         <Border Class="tool-header" Padding="0" BorderWidth="0" CornerRadius="10" Slot.Padding="16,12,16,12">
                             <HBox Spacing="8">
                                 <VBox Slot.Fill="1" Spacing="4">
-                                    <Label Class="title display" Text="Tesseract UI" TextSize="26"/>
+                                    <Label Class="title display" Text="Design canvas" TextSize="26"/>
                                     <Label Name="tesseract.summary" Text="No frames yet" Class="muted"/>
                                 </VBox>
                                 <!-- The same stepper as Settings' zoom rows: minus, the value (which resets), plus. -->
@@ -2003,7 +2003,7 @@
                             </HBox>
                         </Border>
                         <Canvas Slot.Fill="1" Clip="true">
-                            <Custom Name="tesseract.canvas" Slot.Anchors="0,0,1,1" AccessibleName="Tesseract UI canvas" AccessibleDescription="Agent-generated editable interface frames. Click selects an element, double-click goes inside or edits text, Control-click (Command-click on macOS) selects the deepest element. Drag to move or reorder, drag any side or corner to resize (Shift keeps proportions, Alt resizes from the center). Page Down and Page Up select the next and previous element, starting with the first frame; Enter goes inside and Shift+Enter back out. Arrows nudge, Control+D (Command+D) duplicates, Delete removes, Control+Z (Command+Z) undoes. Space-drag pans, scroll zooms, and zero fits. Reduced motion shows the empty composition without animation."/>
+                            <Custom Name="tesseract.canvas" Slot.Anchors="0,0,1,1" AccessibleName="Design canvas" AccessibleDescription="Agent-generated editable interface frames. Click selects an element, double-click goes inside or edits text, Control-click (Command-click on macOS) selects the deepest element. Drag to move or reorder, drag any side or corner to resize (Shift keeps proportions, Alt resizes from the center). Page Down and Page Up select the next and previous element, starting with the first frame; Enter goes inside and Shift+Enter back out. Arrows nudge, Control+D (Command+D) duplicates, Delete removes, Control+Z (Command+Z) undoes. Space-drag pans, scroll zooms, and zero fits. Reduced motion shows the empty composition without animation."/>
                             <TextInput Name="tesseract.inline.editor" Slot.Anchors="0,0" Slot.Position="0,0" Slot.Size="160,34" Visibility="Collapsed" AccessibleName="Edit selected canvas text" Tooltip="Enter to save · Escape to cancel"/>
                             <Border Name="tesseract.composer.shell" Class="composer" Padding="12" BorderWidth="1" Slot.Anchors="1,1" Slot.Alignment="1,0" Slot.Position="-16,-136" Slot.Size="424,120">
                                 <VBox Spacing="4">
@@ -2295,7 +2295,7 @@
                                 <ScrollBox>
                                     <VBox Spacing="22" Slot.HAlign="Fill">
                                         <VBox Spacing="6">
-                                            <HBox Spacing="8"><Label Text="Crew at work" TextSize="14" Slot.Fill="1"/><Label Name="stage.crew.count" Class="muted" TextSize="12"/></HBox>
+                                            <HBox Spacing="8"><Label Text="Agents at work" TextSize="14" Slot.Fill="1"/><Label Name="stage.crew.count" Class="muted" TextSize="12"/></HBox>
                                             <VBox Name="stage.crew" Spacing="0" Slot.HAlign="Fill"/>
                                         </VBox>
                                         <VBox Spacing="6">
@@ -2549,7 +2549,7 @@
                                 </VBox>
                             </Border>
                             <VBox Name="activity.crew" Spacing="8">
-                                <Label Text="Crew" Class="section" TextSize="12" Slot.Padding="4,10,0,2"/>
+                                <Label Text="Agents" Class="section" TextSize="12" Slot.Padding="4,10,0,2"/>
                                 <HBox Spacing="8" Slot.Padding="4,2,4,2">
                                     <Image Source="icons/team.png" Width="16" Height="16" TintText="true" Opacity="0.85" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                                     <VBox Spacing="2" Slot.Fill="1" Slot.VAlign="Center">
@@ -2645,7 +2645,7 @@
                             </Border>
                             <VBox Spacing="4">
                                 <Label Class="title" Name="endurance.step.title" Text="Select a step" TextSize="18"/>
-                                <Label Name="endurance.step.description" Text="Choose a node on the Endurance canvas to edit its execution contract." Class="muted" TextSize="14" Wrap="true"/>
+                                <Label Name="endurance.step.description" Text="Choose a step on the flight plan to edit what it does." Class="muted" TextSize="14" Wrap="true"/>
                             </VBox>
                             <Separator/>
                             <VBox Spacing="4">

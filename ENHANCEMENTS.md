@@ -14,20 +14,20 @@ The plan runs in five phases. Each phase can ship by itself, and the earlier one
 
 ---
 
-## Phase 1: One name for each thing (copy and navigation)
+## Phase 1: One name for each thing (copy and navigation) · done
 
 Users meet the same feature under different names, so they can't build a map of the app.
 
 | Today | Problem | Change |
 | --- | --- | --- |
-| Header **Endurance** and sidebar **Missions** open the same page | Two names, two entry points for one feature | Keep one name everywhere (**Missions**). Drop the header button, or make it show only while a mission is flying |
+| The Missions page called itself **Endurance** in screen-reader names and its step hint, while the header's **Endurance** is a different feature (up to four chats side by side) | One word, two features | Missions says Missions everywhere; Endurance keeps its own meaning. *(The first draft of this plan wrongly said the header button opened Missions.)* |
 | Sidebar **Agents** (code) vs **Crew** (studio) | The same list, renamed when you switch modes | Use **Agents** everywhere. "Crew" can stay as the voice inside run narration |
 | Sidebar **Compare** vs page title **Compare runs** | Small mismatch | Rename the sidebar item to **Compare runs**, or the page to **Compare** |
 | **Tesseract UI** | A brand word that says nothing about the job | **Design canvas** (keep "Tesseract" as the empty-state title) |
 | Settings **Local vector recall**, **Mission chatter**, **Insignia** | Internal words | **Offline memory search**, **Narrate runs**, **Built-in skills** (each keeps its description line) |
 | `/wt` in the `/` menu | An abbreviation in a list meant to be read | Show **worktree**, and keep `wt` working as an alias |
 | Knowledge empty state: "After a **Build run**…" | "Build run" isn't explained anywhere on screen | "After a run that changes code, review what it learned; what you accept appears here." |
-| Header **Studio** button and the sidebar **Studio** section | Two ways into the same place | Keep one: the sidebar section is enough once a game is open |
+| Header **Studio** button (Playtest, Look, Balance, Content) and the sidebar **Studio** section (Stage, Sprites, Music) | One word for two different places | The sidebar section is now **Game**; **Studio** means only the pane |
 
 **Where:** `ui/main.xml` (nav labels ~153–200, settings ~1184–1202, header 71–103), `src/ui/app.cpp:421–427`
 (palette entries), the slash list source, `src/ui/app_knowledge*.cpp` (empty copy).

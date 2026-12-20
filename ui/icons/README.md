@@ -54,7 +54,7 @@ touching them are in `third-party/README.md`.
 | `new-chat` | New chat (header, drawn in code by `nav_icons.cpp`; also the sidebar) | The same bubble, left open where a new star breaks through |
 | `encore` | Endurance (header) and Encore groups | Four modules on a station ring, one per place a chat can take. The header draws it in code (`App::paint_endurance_icon`); this is its drawing at rest |
 | `activity` | Activity (header, drawn in code by `nav_icons.cpp`; also the run's live line) | A pulsar: a dense core with two jets, crossed by the front of its ring |
-| `nav-canvas` | Tesseract UI | A hypercube seen face-on with a solid cube at its heart |
+| `nav-canvas` | Design canvas | A hypercube seen face-on with a solid cube at its heart |
 | `nav-workflows` | Workflows | A gravity assist: a path from a start point swings around a body to the next step |
 | `nav-compare` | Compare | Two worlds, one open and one decided, split by a tilted line |
 | `nav-files` | Files | A folder holding one solid body |

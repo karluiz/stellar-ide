@@ -464,7 +464,7 @@ void paint_workspace(RPainter* painter, int index, const ThemePreviewPalette& pa
     float rail_y = content_y + content_height * 0.030f;
     label(row_x + left_width * 0.065f, rail_y, tiny, "Work", muted);
     rail_y += content_height * 0.040f;
-    static const char* work[] = {"Chat", "Tesseract UI", "Missions", "Compare"};
+    static const char* work[] = {"Chat", "Design canvas", "Missions", "Compare runs"};
     for (int i = 0; i < 4; ++i, rail_y += row_pitch) nav_row(rail_y, work[i], i == 0);
     rail_y += content_height * 0.018f;
     label(row_x + left_width * 0.065f, rail_y, tiny, "Workspace", muted);

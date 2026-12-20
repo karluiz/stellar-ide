@@ -40,7 +40,7 @@ const std::vector<StellarCommand>& stellar_commands() {
         {"note", "a title", "Memory", "Save the last answer as a workspace note", CommandKind::Instant},
         {"mission", "a name", "Work", "Launch a saved mission", CommandKind::Agent},
         {"task", "what to do", "Work", "Do it in a worktree of its own · add “on develop” to start from that branch", CommandKind::Agent},
-        {"wt", "a task · or go, back, sync, land, drop", "Work", "Worktrees: open one for a task, list them, land one on its branch", CommandKind::Agent},
+        {"worktree", "a task · or go, back, sync, land, drop", "Work", "Open one for a task, list them, land one on its branch · /wt for short", CommandKind::Agent},
         {"compare", "a task", "Work", "Two harnesses take it side by side", CommandKind::Agent},
         {"schedule", "when", "Work", "Keep the last message as a mission that launches by itself", CommandKind::Instant},
         {"title", "a name", "Chat", "Rename this chat", CommandKind::Instant},
@@ -56,7 +56,8 @@ const std::vector<StellarCommand>& stellar_commands() {
 }
 
 const StellarCommand* find_command(const std::string& name) {
-    const auto wanted = lower(name);
+    auto wanted = lower(name);
+    if (wanted == "wt") wanted = "worktree"; // the short name keeps working
     for (const auto& command : stellar_commands()) if (wanted == command.name) return &command;
     return nullptr;
 }

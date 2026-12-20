@@ -56,7 +56,7 @@ void App::setup_insignia() {
         Rslot_set_valign(row.here, R_VALIGN_CENTER);
         row.toggle = Rwidget_add_child(line, Rcheckbox_create(""));
         Rcheckbox_set_style(row.toggle, R_CHECKBOX_SWITCH);
-        Rwidget_set_accessible_name(row.toggle, ("Wear " + insignia.name).c_str());
+        Rwidget_set_accessible_name(row.toggle, ("Use " + insignia.name).c_str());
         Rwidget_set_tooltip(row.toggle, ("Switch " + insignia.name + " on for every workspace").c_str());
         Rslot_set_valign(row.toggle, R_VALIGN_CENTER);
         insignia_rows_.push_back(row);
@@ -104,7 +104,7 @@ void App::wear_insignia(const std::string& id, bool on) {
         insignia_fetches_.push_back(std::move(fetch));
         set_status("Fetching " + insignia->name + " · " + insignia->size + " · from " + insignia->repository);
     } else {
-        set_status(insignia->name + (on ? " is worn in every workspace" : " is put away"));
+        set_status(insignia->name + (on ? " is on in every workspace" : " is off"));
     }
     refresh_insignia();
 }
@@ -123,7 +123,7 @@ void App::pump_insignia() {
         it = insignia_fetches_.erase(it);
         if (!insignia) continue;
         if (why.empty()) {
-            set_status(insignia->name + " is worn in every workspace · " + insignia->licence + ", by " + insignia->author);
+            set_status(insignia->name + " is on in every workspace · " + insignia->licence + ", by " + insignia->author);
         } else {
             auto worn = insignia_on();
             worn.erase(id);
@@ -142,7 +142,7 @@ void App::refresh_insignia() {
     for (const auto& skill : insignia_active_) {
         insignia_by_skill_[lowered(skill.name)] = skill.insignia;
         const auto* insignia = find_insignia(skill.insignia);
-        entries.push_back({skill.name, (insignia ? insignia->name : std::string("Insignia")) + " · insignia", skill.file, skill.entry});
+        entries.push_back({skill.name, (insignia ? insignia->name : std::string("Built-in skill")) + " · built-in skill", skill.file, skill.entry});
     }
     composer_index_.set_insignia(entries);
     const auto worn = insignia_on();

@@ -418,12 +418,12 @@ const std::vector<PaletteCommand>& palette_commands() {
         {"Review code changes", "Open checkpoints and verification", "checkpoint.review", "nav-review", "Go to"},
         {"Worktrees", "Create, review, and apply isolated Git tasks", "mission.open", "nav-worktrees", "Go to"},
         {"Memory Universe", "Inspect reviewed run memories", "memory.open", "nav-knowledge", "Go to"},
-        {"Tesseract UI", "Create and refine interfaces with the agent", "tesseract.open", "nav-canvas", "Go to"},
+        {"Design canvas", "Create and refine interfaces with the agent", "tesseract.open", "nav-canvas", "Go to"},
         {"Compare runs", "Run one task through two agents and keep the better result", "nav.compare", "nav-compare", "Go to"},
         {"Remote servers", "Chats and missions on a paired Stellar server", "nav.remote", "nav-remote", "Remote"},
         {"Share this computer over Tailscale", "Serve this workspace to your paired devices, or stop", "share.toggle", "nav-remote", "Remote"},
         {"Pair a device", "Name a device and copy its link (sharing first)", "nav.settings", "nav-settings", "Remote"},
-        {"Export Tesseract to React", "React + Tailwind code for the selected frame, or every frame", "tesseract.export", "nav-canvas", "Create"},
+        {"Export the design canvas to React", "React + Tailwind code for the selected frame, or every frame", "tesseract.export", "nav-canvas", "Create"},
         {"Missions", "Plan and launch recurring multi-agent missions", "endurance.open", "nav-workflows", "Go to"},
         {"Knowledge", "Browse accepted entities, relations, and run memories", "knowledge.open_tab", "nav-knowledge", "Go to"},
         {"Activity", "Inspect live agent work and run details", "activity.open", "activity", "View"},
@@ -4043,13 +4043,13 @@ void App::toggle_mission_chatter() {
     mission_chatter_ = Rcheckbox_is_checked(id("settings.chatter"));
     save_profile();
     chatter_pulse_ = -1;
-    set_status(mission_chatter_ ? "Mission chatter on · the crew narrates the run" : "Mission chatter off · a working run says Working");
+    set_status(mission_chatter_ ? "Narrate runs on · the crew narrates the run" : "Narrate runs off · a working run says Working");
 }
 
 void App::toggle_vector_recall() {
     vector_recall_ = Rcheckbox_is_checked(id("settings.vector"));
     save_profile();
-    set_status(vector_recall_ ? "Local vector recall enabled · deterministic, offline ranking" : "Local vector recall disabled · lexical matching only");
+    set_status(vector_recall_ ? "Offline memory search on · ranked on this computer" : "Offline memory search off · exact words only");
 }
 
 void App::load_profile() {
@@ -10852,7 +10852,7 @@ void App::refresh_knowledge_empty() {
         Rlabel_set_text(id("knowledge.empty.title"), "No knowledge yet");
         Rlabel_set_text(id("knowledge.empty.body"), waiting
             ? "A run proposed knowledge for this workspace. Review it, and what you accept appears here."
-            : "After a Build run, review the proposed facts and session summary; accepted records appear here.");
+            : "After a run that changes code, review what it learned; what you accept appears here.");
     }
     Rwidget_set_visibility(id("knowledge.empty.review"), waiting ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("knowledge.empty.clear"), filtered ? R_VISIBLE : R_COLLAPSED);

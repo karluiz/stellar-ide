@@ -132,7 +132,7 @@ void App::studio_mode_changed() {
     // The places that are for code step aside; Files, Review, Knowledge and the crew stay.
     for (const char* name : {"nav.canvas", "nav.workflows", "nav.compare", "nav.worktrees", "nav.remote"}) show(id(name), !game);
     show(id("nav.work.title"), !game);
-    if (const auto label = Rwidget_get_child(Rwidget_get_child(id("nav.agents"), 0), 1); Rwidget_is_valid(label)) set_text(label, game ? "Crew" : "Agents");
+    if (const auto label = Rwidget_get_child(Rwidget_get_child(id("nav.agents"), 0), 1); Rwidget_is_valid(label)) set_text(label, "Agents");
     if (Rwidget_is_valid(stage_web_)) Rwidget_destroy(stage_web_);
     stage_web_ = R_INVALID_ID;
     stage_address_.clear();
