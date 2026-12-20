@@ -1,3 +1,4 @@
+#include "session.hpp"
 #include "direction.hpp"
 #include "new_project.hpp"
 #include "spaces.hpp"
@@ -368,6 +369,7 @@ void studio_tests(const fs::path& root) {
         std::filesystem::remove_all(root);
     }
 
+    expect(stellar::project_home({stellar::SessionStore::normalize(stellar::SessionStore::start_place())}) == std::filesystem::path(std::getenv("HOME")), "a first project would go into Stellar's own folder");
     // The person directs: the look chosen from pictures, the crew's questions, the next move, the photograph.
     {
         using namespace stellar;

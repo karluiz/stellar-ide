@@ -7,6 +7,8 @@
 
 #include "run_digest.hpp"
 
+#include <sys/stat.h>
+
 #include <algorithm>
 #include <chrono>
 #include <sstream>
@@ -291,6 +293,39 @@ bool App::run_asks(const DetachedRun& run) const {
     const auto said = digest_run(run.events);
     if (!said.messages.empty()) return !captain_question(said.messages.back().text).empty();
     return !chat_question(run.messages).text.empty();   // (only its knowledge review was left: the answer is in the chat)
+}
+
+// ---- The folder -----------------------------------------------------------------------------------
+
+namespace {
+
+std::uint64_t folder_node(const std::filesystem::path& folder) {
+    struct stat info {};
+    return stat(folder.c_str(), &info) == 0 ? static_cast<std::uint64_t>(info.st_ino) : 0;
+}
+
+bool holds_files(const std::filesystem::path& folder) {
+    std::error_code error;
+    for (std::filesystem::directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) if (it->path().filename() != ".stellar") return true;
+    return false;
+}
+
+} // namespace
+
+void App::know_folder() {
+    if (known_folder_ == workspace_.root()) return;
+    known_folder_ = workspace_.root();
+    known_folder_node_ = folder_node(known_folder_);
+    known_folder_held_ = holds_files(known_folder_);
+}
+
+bool App::folder_gone(std::string& error) const {
+    const auto root = workspace_.root();
+    const auto node = folder_node(root);
+    const bool replaced = root == known_folder_ && known_folder_held_ && node != known_folder_node_ && !holds_files(root);
+    if (node != 0 && !replaced) return false;
+    error = "The folder is not there: " + root.string();
+    return true;
 }
 
 // ---- A short window --------------------------------------------------------------------------------

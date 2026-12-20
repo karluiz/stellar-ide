@@ -260,6 +260,24 @@ void App::render_project_begin(Rid body) {
         }
         again();
     }, "It is read, never changed");
+    // What is there already is opened, not planned.
+    const auto there = Rwidget_add_child(body, Rwidget_create(R_WIDGET_WRAP_BOX));
+    Rpanel_set_spacing(there, 8.0f);
+    Rslot_set_padding(label(there, "Or open", "muted", 13.0f), 0, 8, 6, 0);
+    const auto open = [&](const char* sign, const char* words, std::function<void()> act, const char* tip) {
+        const auto button = captain_button(words, controls::Button::Quiet, std::move(act), tip);
+        Rbutton_set_icon(button, icon_texture(sign), 0.0f);
+        Rwidget_add_child(there, button);
+    };
+    open("files", "A folder on this computer", [this] { close_captain(); open_workspace(); }, "An agent works in it with you");
+    open("clone", "A repository from its address", [this] { begin_clone(); }, "It is cloned, then opened");
+}
+
+// A first launch has nowhere to work yet: once the opening is over, the door of a new space stands open.
+void App::offer_first_space() {
+    if (first_space_offered_ || splash_.active()) return;
+    first_space_offered_ = true;
+    if (workspace_.root() == SessionStore::normalize(SessionStore::start_place())) begin_project();
 }
 
 // ---- Drawing the plan ----------------------------------------------------------------------------

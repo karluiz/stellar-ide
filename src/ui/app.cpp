@@ -7256,7 +7256,7 @@ void App::start_run(bool queue) {
     }
     std::string error;
     lead_process_->set_thread(current_thread_id_);  // a paired device follows this chat live
-    if (!lead_process_->start(options, error)) {
+    if (folder_gone(error) || !lead_process_->start(options, error)) {
         Rwidget_set_visibility(id("run.stop"), R_COLLAPSED);
         update_queue();
         Rwidget_set_enabled(id("harness"), R_TRUE);
@@ -7265,6 +7265,8 @@ void App::start_run(bool queue) {
         Rnode_graph_set_node_active(id("graph"), lead_node_, R_FALSE);
         set_node_role(id("graph"), lead_node_, Rwindow_get_content(window_), R_COLOR_DANGER);
         last_run_failed_ = true;
+        threads_dirty_ = true;   // (its row in the list says failed)
+        set_status("");          // (nor is it starting any more: its card says why)
         set_current_action("Start failed");
         notify_run_finished(true);
         finish_checkpoint("start-error");
@@ -7960,6 +7962,8 @@ void App::pump() {
     pump_direction();
     refresh_question();
     tick_live_steps();
+    offer_first_space();
+    know_folder();
     fold_places();
     update_note_actions();
     pump_insignia();

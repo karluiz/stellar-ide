@@ -1,4 +1,5 @@
 #include "new_project.hpp"
+#include "session.hpp"
 
 #include "endurance.hpp"
 #include "spaces.hpp"
@@ -407,7 +408,10 @@ std::string project_free_name(const fs::path& parent, const std::string& name) {
     return name;
 }
 
-fs::path project_home(const std::vector<fs::path>& roots) {
+fs::path project_home(const std::vector<fs::path>& open) {
+    // (the place Stellar stands in before a folder is chosen says nothing of where the person keeps theirs)
+    auto roots = open;
+    std::erase(roots, SessionStore::normalize(SessionStore::start_place()));
     std::map<fs::path, int> count;
     for (const auto& root : roots) if (root.has_parent_path() && root != root.root_path()) ++count[root.parent_path()];
     fs::path best;

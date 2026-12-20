@@ -33,7 +33,7 @@ space door ("Say it in a sentence", "Makes nothing until you approve"); text con
 The agent's answer ends "Do you want me to fix them the same way?" and the app answers "✓ Finished in 6s". In the
 chat list the same chat says "now". Nothing says it waits for the person. Nebula had the same fault.
 
-- A run whose answer ends in a question reads **Asks you** instead of Finished: on its line, in the chat list (the
+- A run whose answer ends in a question reads **Needs you** instead of Finished: on its line, in the chat list (the
   warning colour, as Captain's marks), in the tab's mark and in the notification.
 - Over the composer, the question and its answers: **Yes, do it**, **No**, and the composer focused for anything else.
   When the agent lists choices, each is a button, up to three.
@@ -113,10 +113,12 @@ Retry buttons, and no next step.
   shows them all. Under them, each file the run has changed with its +/−, as soon as a step leaves it; a press opens it.
   The run's card takes their place when it lands; a failed run keeps them.
 - **18:** one card, with the causes named in `src/core/handback.cpp`: not signed in, a limit, the connection, a program or
-  a model that is missing, a full chat, a folder that is gone (Open the folder), a busy service. The header keeps Retry
+  a model that is missing, a full chat, a folder that is gone (Open the folder; also when
+  Stellar's own saves left an empty one in its place), a busy service. The header keeps Retry
   only for a run recovered after Stellar closed in the middle of it, which has no card.
 - **19:** each note and memory is a card with Keep and Skip (and Put it back); a link is kept with the things it joins. The
   raw form is behind **As it will be written**.
-- **20:** the first launch opens a place of Stellar's own (`~/.local/share/stellar/start`) whose empty chat asks "Where do you
-  want to work?", with Open a folder, Make something new and Clone a repository; it goes once a folder is open. Below 620px
+- **20:** the first launch opens a place of Stellar's own (`~/.local/share/stellar/start`) with the new-space door over it,
+  which now also offers **Or open**: a folder on this computer, or a repository from its address. Closed, the empty chat
+  under it asks "Where do you want to work?" with the same three ways. The place goes once a folder is open. Below 620px
   of sidebar the places become a row of signs.

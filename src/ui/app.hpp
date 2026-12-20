@@ -1680,6 +1680,8 @@ private:
     bool project_full_ = false, project_next_aside_ = false, project_changing_ = false;
     std::chrono::steady_clock::time_point project_hint_until_{}, project_quiet_since_{};
     void begin_project();
+    bool first_space_offered_ = false;
+    void offer_first_space();
     // The browser beside the chat (app_browse.cpp).
     struct BrowsePlace {
         bool open = false, project = false;                        // project: what the project's own command shows
@@ -1795,6 +1797,13 @@ private:
     struct FoldedPlace { Rid button, parent; int index; };
     std::vector<FoldedPlace> folded_places_;
     void fold_places();
+    // The folder as it was when it opened. Moved away, Stellar's own saves would make an empty one in its
+    // place, and an agent would work in nothing.
+    std::filesystem::path known_folder_;
+    std::uint64_t known_folder_node_ = 0;
+    bool known_folder_held_ = false;   // there was something of the person's in it
+    void know_folder();
+    bool folder_gone(std::string& error) const;
     // The person directs (app_direction.cpp): the look chosen by eye, what the crew asks, one next move,
     // the photograph Stellar takes of the running game, and pointing at a place of it.
     LookBoard look_board_;
