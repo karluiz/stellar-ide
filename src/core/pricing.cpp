@@ -52,10 +52,11 @@ void PriceTable::load(const std::filesystem::path& path) {
         price.output = value.value("output", 0.0);
         price.cache_read = value.value("cache_read", price.input);
         if (price.input < 0 || price.output < 0 || price.cache_read < 0) continue;
-        if (key.rfind("claude:", 0) == 0 || key.rfind("kimi:", 0) == 0) prices_[key] = price;
+        if (key.rfind("claude:", 0) == 0 || key.rfind("kimi:", 0) == 0 || key.rfind("codex:", 0) == 0) prices_[key] = price;
         else {
             prices_["claude:" + key] = price;
             prices_["kimi:" + key] = price;
+            prices_["codex:" + key] = price;
         }
     }
 }
@@ -63,7 +64,7 @@ void PriceTable::load(const std::filesystem::path& path) {
 std::optional<ModelPrice> PriceTable::find(Harness harness, const std::string& model) const {
     // Copilot bills premium requests, not tokens: there is no list price to estimate from.
     if (harness == Harness::Copilot) return std::nullopt;
-    const auto prefix = harness == Harness::KimiCode ? std::string("kimi:") : std::string("claude:");
+    const auto prefix = std::string(harness_key(harness)) + ":";
     if (const auto found = prices_.find(prefix + model); found != prices_.end()) return found->second;
     // A full Claude model id ("claude-opus-5-5") is priced by its family.
     if (harness == Harness::ClaudeCode) {

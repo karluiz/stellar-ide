@@ -100,6 +100,9 @@ RunOptions EnduranceController::options(const EnduranceStep& step, const Enduran
         options.effort = step.effort.empty() ? preferences_.claude_effort : step.effort;
     } else if (options.harness == Harness::Copilot) {
         options.model = step.model;  // (Copilot's own default unless the step names one)
+    } else if (options.harness == Harness::Codex) {
+        options.model = step.model.empty() ? preferences_.codex_model : step.model;
+        options.effort = step.effort.empty() ? preferences_.codex_effort : step.effort;
     } else {
         options.model = step.model.empty() ? preferences_.kimi_model : step.model;
         options.effort = step.effort.empty() ? preferences_.kimi_effort : step.effort;

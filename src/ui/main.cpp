@@ -255,9 +255,10 @@ int main(int argc, char** argv) {
             const std::string value = argv[++i];
             if (value == "kimi") harness = stellar::Harness::KimiCode;
             else if (value == "copilot") harness = stellar::Harness::Copilot;
+            else if (value == "codex") harness = stellar::Harness::Codex;
             else if (value == "claude") harness = stellar::Harness::ClaudeCode;
             else {
-                std::cerr << "Unknown harness: " << value << " (expected claude or kimi)\n";
+                std::cerr << "Unknown harness: " << value << " (expected claude, kimi, copilot or codex)\n";
                 return 2;
             }
         }

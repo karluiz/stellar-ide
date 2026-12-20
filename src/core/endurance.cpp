@@ -301,7 +301,7 @@ EnduranceWorkflow endurance_parse_workflow(const std::string& source, const fs::
 std::vector<std::string> endurance_validate(const EnduranceWorkflow& workflow) {
     std::vector<std::string> errors;
     if (trim(workflow.name).empty()) errors.push_back("Mission name is required");
-    if (workflow.default_harness != "kimi" && workflow.default_harness != "claude" && workflow.default_harness != "copilot") errors.push_back("Default harness must be kimi, claude or copilot");
+    if (workflow.default_harness != "kimi" && workflow.default_harness != "claude" && workflow.default_harness != "copilot" && workflow.default_harness != "codex") errors.push_back("Default harness must be kimi, claude, copilot or codex");
     if (workflow.concurrency < 1 || workflow.concurrency > 4) errors.push_back("Concurrency must be between 1 and 4");
     if (workflow.steps.empty()) errors.push_back("At least one step is required");
     if (workflow.steps.size() > 100) errors.push_back("A mission is limited to 100 steps");
@@ -326,7 +326,7 @@ std::vector<std::string> endurance_validate(const EnduranceWorkflow& workflow) {
         if (step.type == "agent") {
             if (step.agent.empty()) errors.push_back("Agent is required for step " + step.id);
             if (step.mode != "ask" && step.mode != "review" && step.mode != "build") errors.push_back("Step " + step.id + " has invalid mode " + step.mode);
-            if (!step.harness.empty() && step.harness != "kimi" && step.harness != "claude" && step.harness != "copilot") errors.push_back("Step " + step.id + " has invalid harness " + step.harness);
+            if (!step.harness.empty() && step.harness != "kimi" && step.harness != "claude" && step.harness != "copilot" && step.harness != "codex") errors.push_back("Step " + step.id + " has invalid harness " + step.harness);
         }
         if (step.isolation != "workspace" && step.isolation != "worktree") errors.push_back("Step " + step.id + " has invalid isolation " + step.isolation);
         if (step.timeout_seconds < 30 || step.timeout_seconds > 86400) errors.push_back("Step " + step.id + " timeout must be 30–86400 seconds");
@@ -539,7 +539,7 @@ void EnduranceStore::save_workflow(const EnduranceWorkflow& workflow) const {
 
 EnduranceWorkflow EnduranceStore::create_workflow(const std::string& default_harness) {
     auto workflow = endurance_default_workflow();
-    if (default_harness == "claude" || default_harness == "kimi" || default_harness == "copilot") workflow.default_harness = default_harness;
+    if (default_harness == "claude" || default_harness == "kimi" || default_harness == "copilot" || default_harness == "codex") workflow.default_harness = default_harness;
     int suffix = 1;
     do { workflow.path = "mission-" + std::to_string(suffix++) + ".yaml"; } while (fs::exists(workflows_root() / workflow.path));
     save_workflow(workflow);

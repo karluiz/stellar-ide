@@ -1,3 +1,4 @@
+#include "codex.hpp"
 #include "file_tree.hpp"
 #include "folders.hpp"
 #include "code_outline.hpp"
@@ -1304,6 +1305,30 @@ void parser_tests() {
     expect(acp_raw.size() == 1 && acp_raw[0].text == "src/main.cpp:4:5: error: expected ';'\nnext line\n",
            "ACP raw output stayed JSON escaped");
     expect(stellar::parse_diagnostics(acp_raw[0].text).size() == 1, "real ACP output did not produce a diagnostic");
+
+    // Codex's app server, as it says a run (recorded from codex-cli 0.179).
+    stellar::CodexEventParser codex;
+    const auto codex_run = codex.parse(R"({"method":"item/started","params":{"threadId":"t","turnId":"u","item":{"type":"commandExecution","id":"e1","command":"/usr/bin/bash -lc 'npm test'","status":"inProgress","commandActions":[{"type":"unknown","command":"npm test"}]}}})");
+    expect(codex_run.size() == 1 && codex_run[0].kind == stellar::EventKind::ToolStarted && codex_run[0].name == "Bash" && codex_run[0].detail == "npm test" && codex_run[0].session_id == "t" &&
+           codex_run[0].text.find("\"command\":\"npm test\"") != std::string::npos, "a Codex command was not parsed as itself");
+    const auto codex_ran = codex.parse(R"({"method":"item/completed","params":{"threadId":"t","item":{"type":"commandExecution","id":"e1","command":"x","status":"completed","commandActions":[],"aggregatedOutput":"1 failed","exitCode":1}}})");
+    expect(codex_ran.size() == 1 && codex_ran[0].kind == stellar::EventKind::ToolFinished && codex_ran[0].is_error && codex_ran[0].text == "1 failed", "a Codex command that failed passed");
+    const auto codex_read = codex.parse(R"({"method":"item/started","params":{"threadId":"t","item":{"type":"commandExecution","id":"e2","command":"cat a.txt","status":"inProgress","commandActions":[{"type":"read","command":"cat a.txt","name":"a.txt","path":"a.txt"}]}}})");
+    expect(codex_read.size() == 1 && codex_read[0].name == "Read" && codex_read[0].detail == "a.txt", "a file Codex reads is not a read");
+    const auto codex_edit = codex.parse(R"({"method":"item/started","params":{"threadId":"t","item":{"type":"fileChange","id":"f1","status":"inProgress","changes":[{"path":"a.c","kind":{"type":"update"},"diff":"@@ -1,2 +1,2 @@\n int a;\n-int b;\n+int c;\n"},{"path":"b.c","kind":{"type":"add"},"diff":"new\n"}]}}})");
+    expect(codex_edit.size() == 2 && codex_edit[0].name == "Edit" && codex_edit[0].tool_id == "f1:0" && codex_edit[0].text.find("int c;") != std::string::npos && codex_edit[1].name == "Write",
+           "a Codex edit of two files is not two steps");
+    const auto codex_edited = codex.parse(R"({"method":"item/completed","params":{"threadId":"t","item":{"type":"fileChange","id":"f1","status":"completed","changes":[{"path":"a.c","kind":{"type":"update"},"diff":""},{"path":"b.c","kind":{"type":"add"},"diff":""},{"path":"c.c","kind":{"type":"delete"},"diff":""}]}}})");
+    expect(codex_edited.size() == 4 && codex_edited[2].kind == stellar::EventKind::ToolStarted && codex_edited[2].detail == "c.c" && !codex_edited[3].is_error, "a file known only at the end of a Codex edit was lost");
+    const auto codex_delta = codex.parse(R"({"method":"item/agentMessage/delta","params":{"threadId":"t","turnId":"u","itemId":"m","delta":"do"}})");
+    const auto codex_said = codex.parse(R"({"method":"item/completed","params":{"threadId":"t","item":{"type":"agentMessage","id":"m","text":"done","phase":"final_answer"}}})");
+    expect(codex_delta.size() == 1 && codex_delta[0].kind == stellar::EventKind::AssistantDelta && codex_said.size() == 1 && codex_said[0].text == "done" && codex_said[0].message_id == "m", "a Codex answer was not parsed");
+    for (int i = 0; i < 2; ++i) codex.parse(R"({"method":"thread/tokenUsage/updated","params":{"threadId":"t","tokenUsage":{"last":{"inputTokens":100,"cachedInputTokens":80,"outputTokens":5},"total":{"inputTokens":900}}}})");
+    expect(codex.has_usage && codex.input_tokens == 200 && codex.cache_tokens == 160 && codex.output_tokens == 10, "Codex's tokens are not those of the run");
+    expect(stellar::codex_error(R"({"message":"401","codexErrorInfo":"unauthorized"})") == "Not logged in · 401" &&
+           stellar::codex_error(R"({"message":"{\"error\":{\"message\":\"No such model\"}}"})") == "No such model", "a Codex error is not in words");
+    expect(stellar::harness_at(3) == stellar::Harness::Codex && stellar::harness_from_key("codex", stellar::Harness::ClaudeCode) == stellar::Harness::Codex &&
+           std::string(stellar::harness_label(stellar::Harness::Codex)) == "Codex" && stellar::harness_at(9) == stellar::Harness::ClaudeCode, "Codex is not a harness");
 }
 
 void image_attachment_tests() {

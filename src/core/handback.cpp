@@ -98,9 +98,9 @@ RunTrouble run_trouble(const std::string& error, Harness harness) {
     if (any({"not logged in", "/login", "log in", "login required", "unauthorized", "authentication", "invalid api key", "invalid x-api-key", "oauth token", "401"})) {
         out.way = RunTrouble::Way::SignIn;
         out.title = name + " is not signed in";
-        out.command = harness == Harness::ClaudeCode ? "claude auth login" : harness == Harness::KimiCode ? "kimi login" : "copilot login";
+        out.command = harness == Harness::ClaudeCode ? "claude auth login" : harness == Harness::KimiCode ? "kimi login" : harness == Harness::Codex ? "codex login" : "copilot login";
         out.help = "Sign in with `" + out.command + "` in a terminal, then try again.";
-    } else if (any({"usage limit", "rate limit", "rate_limit", "quota", "limit reached", "hit your limit", "credit balance", "out of credits", "429"})) {
+    } else if (any({"usage limit", "spend limit", "rate limit", "rate_limit", "quota", "limit reached", "hit your limit", "credit balance", "out of credits", "429"})) {
         out.way = RunTrouble::Way::OtherAgent;
         out.title = name + " has reached its limit";
         out.help = "Your files are as the run left them. Go on with another agent or model now, or try again when the limit resets.";

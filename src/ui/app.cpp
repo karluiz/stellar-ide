@@ -1281,7 +1281,7 @@ void App::refresh_composer_index() {
 bool App::skill_task(const std::string& prompt) {
     finish_composer_index(true);
     for (const auto& [name, file] : composer_index_.asked_skills(prompt)) {
-        if (run_harness_ == Harness::ClaudeCode || composer_index_.is_insignia(name)) return true;
+        if (harness_like_claude(run_harness_) || composer_index_.is_insignia(name)) return true;
     }
     return false;
 }
@@ -1342,7 +1342,7 @@ void App::complete_composer(const char* prefix, Rid editor) {
         }
     }
 
-    const bool kimi = harness_ == Harness::KimiCode, claude = harness_ == Harness::ClaudeCode;
+    const bool kimi = harness_ == Harness::KimiCode, claude = harness_like_claude(harness_);   // (both take a skill as /name)
     // Nebula's own skills, in their place and in the chat of a game: "/sprite " then draw, animate, fix…; "/score " then compose, loop, mix…
     // (the Stage's line to direct the studio offers what Chat's does)
     const bool chat_like = editor == id("composer") || editor == id("stage.prompt");
@@ -3703,11 +3703,13 @@ void App::move_theme_gallery(int delta) {
 
 std::string App::current_model() const {
     if (harness_ == Harness::Copilot) return profile_store_.data.copilot_model;
+    if (harness_ == Harness::Codex) return profile_store_.data.codex_model;
     return harness_ == Harness::KimiCode ? profile_store_.data.kimi_model : profile_store_.data.claude_model;
 }
 
 std::string App::current_effort() const {
     if (harness_ == Harness::Copilot) return {};
+    if (harness_ == Harness::Codex) return profile_store_.data.codex_effort;
     return harness_ == Harness::KimiCode ? profile_store_.data.kimi_effort : profile_store_.data.claude_effort;
 }
 
@@ -3720,11 +3722,21 @@ namespace {
 std::vector<std::string> harness_models(Harness harness) {
     if (harness == Harness::KimiCode) return {"", "kimi-code/kimi-for-coding", "kimi-code/kimi-for-coding-highspeed", "kimi-code/k3", "kimi-code/k3-256k", "kimi-code/k3.1-pro", "kimi-code/k3.1-pro-highspeed"};
     if (harness == Harness::Copilot) return {""};
+    if (harness == Harness::Codex) {   // (the ones this account has, as Codex last listed them)
+        std::vector<std::string> models{""};
+        for (const auto& one : codex_models()) models.push_back(one.first);
+        return models;
+    }
     return {"", "sonnet", "opus", "haiku"};
 }
 std::vector<std::string> harness_model_labels(Harness harness) {
     if (harness == Harness::KimiCode) return {"Default model", "K2.8 Preview", "K2.7 Code Highspeed", "K3", "K3-256k", "K3.1 Pro", "K3.1 Pro Highspeed · 2x usage"};
     if (harness == Harness::Copilot) return {"Copilot's default model"};
+    if (harness == Harness::Codex) {
+        std::vector<std::string> labels{"Default model"};
+        for (const auto& one : codex_models()) labels.push_back(one.second);
+        return labels;
+    }
     return {"Default model", "Sonnet", "Opus", "Haiku"};
 }
 std::vector<std::string> harness_efforts(Harness harness) {
@@ -3781,7 +3793,7 @@ Rid App::make_chip(Rid button, bool quiet) {
 Rid App::brand_mark_for(std::string_view text, bool* tinted) const {
     const auto starts = [&](std::string_view word) { return text.substr(0, word.size()) == word; };
     const char* name = starts("Claude") ? "third-party/claude" : starts("Kimi") ? "third-party/kimi"
-        : (starts("Copilot") || starts("GitHub Copilot")) ? "third-party/copilot" : nullptr;
+        : (starts("Copilot") || starts("GitHub Copilot")) ? "third-party/copilot" : starts("Codex") ? "third-party/codex" : nullptr;
     if (tinted) *tinted = name && starts("Claude") == false && starts("Kimi") == false;
     return name ? const_cast<App*>(this)->icon_texture(name) : R_INVALID_ID;
 }
@@ -3797,7 +3809,7 @@ void App::mark_brand_items(Rid combo) {
 }
 
 Rid App::harness_mark(Harness harness) {
-    return icon_texture(harness == Harness::KimiCode ? "third-party/kimi" : harness == Harness::Copilot ? "third-party/copilot" : "third-party/claude");
+    return icon_texture(harness == Harness::KimiCode ? "third-party/kimi" : harness == Harness::Copilot ? "third-party/copilot" : harness == Harness::Codex ? "third-party/codex" : "third-party/claude");
 }
 
 // The harness's mark leads a setup chip, before the model or harness name.
@@ -3812,26 +3824,26 @@ Rid App::lead_with_mark(Rid label) {
 }
 
 void App::refresh_harness_marks() {
-    // Claude's and Kimi's marks keep their own colours; GitHub publishes Copilot's in one colour
-    // (black or white), so it is drawn white and takes the theme's text colour.
+    // Claude's and Kimi's marks keep their own colours; Copilot's and Codex's are of one colour
+    // (black or white), so they are drawn white and take the theme's text colour.
     const auto apply = [&](Rid image, Harness harness) {
         const auto mark = harness_mark(harness);
         if (!Rwidget_is_valid(image) || !Rtexture_is_valid(mark)) return;
         Rimage_set_texture(image, mark);
-        Rimage_set_tint_text(image, harness == Harness::Copilot ? R_TRUE : R_FALSE);
+        Rimage_set_tint_text(image, harness == Harness::Copilot || harness == Harness::Codex ? R_TRUE : R_FALSE);
     };
     for (const auto image : {run_setup_mark_, tesseract_setup_mark_, sprite_setup_mark_, score_setup_mark_, stage_setup_mark_, id("harness.mark")}) apply(image, harness_);
     const auto setting = Rcombo_box_get_selected(id("settings.harness"));
-    apply(id("settings.harness.mark"), setting == 1 ? Harness::KimiCode : setting == 2 ? Harness::Copilot : Harness::ClaudeCode);
+    apply(id("settings.harness.mark"), harness_at(setting));
 }
 
 // The run setup chip's words for a harness, from the stored choices: a side-by-side place whose
 // chat uses another harness says that harness's model and effort, as its chip would when live.
 std::string App::run_setup_summary(Harness harness) const {
     const auto& data = profile_store_.data;
-    const std::string model = harness == Harness::Copilot ? data.copilot_model
+    const std::string model = harness == Harness::Copilot ? data.copilot_model : harness == Harness::Codex ? data.codex_model
         : harness == Harness::KimiCode ? data.kimi_model : data.claude_model;
-    const std::string effort = harness == Harness::Copilot ? std::string()
+    const std::string effort = harness == Harness::Copilot ? std::string() : harness == Harness::Codex ? data.codex_effort
         : harness == Harness::KimiCode ? data.kimi_effort : data.claude_effort;
     const auto label_of = [](const std::vector<std::string>& values, const std::vector<std::string>& labels,
                              const std::string& value) -> std::string {
@@ -3871,7 +3883,7 @@ void App::change_model(int index) {
     }
     const auto values = harness_models(harness_);
     if (index < 0 || index >= static_cast<int>(values.size())) return;
-    auto& stored = harness_ == Harness::Copilot ? profile_store_.data.copilot_model
+    auto& stored = harness_ == Harness::Copilot ? profile_store_.data.copilot_model : harness_ == Harness::Codex ? profile_store_.data.codex_model
         : harness_ == Harness::KimiCode ? profile_store_.data.kimi_model : profile_store_.data.claude_model;
     stored = values[index];
     save_profile();
@@ -3887,14 +3899,14 @@ void App::change_effort(int index) {
     const auto values = harness_efforts(harness_);
     if (index < 0 || index >= static_cast<int>(values.size())) return;
     if (harness_ == Harness::Copilot) return;  // (Copilot offers no effort setting)
-    auto& stored = harness_ == Harness::KimiCode ? profile_store_.data.kimi_effort : profile_store_.data.claude_effort;
+    auto& stored = harness_ == Harness::Codex ? profile_store_.data.codex_effort : harness_ == Harness::KimiCode ? profile_store_.data.kimi_effort : profile_store_.data.claude_effort;
     stored = values[index];
     save_profile();
     set_status(index == 0 ? "Default reasoning effort selected" : "Reasoning effort selected · " + stored);
 }
 
 void App::change_harness(int index) {
-    const auto selected = index == 1 ? Harness::KimiCode : index == 2 ? Harness::Copilot : Harness::ClaudeCode;
+    const auto selected = harness_at(index);
     if (selected == harness_) return;
     // A pending knowledge proposal belongs to the workspace and survives a harness change.
     if (lead_process_->running() || wiki_process_->running()) {
@@ -4144,7 +4156,7 @@ void App::load_profile() {
     session_.interface_zoom = interface_zoom_;
     session_.editor_zoom = editor_zoom_;
     theme_index_ = profile.theme;
-    harness_ = profile.harness == 1 ? Harness::KimiCode : profile.harness == 2 ? Harness::Copilot : Harness::ClaudeCode;
+    harness_ = harness_at(profile.harness);
     lead_agent_ = profile.lead_agent;
     run_mode_ = static_cast<RunMode>(profile.run_mode);
     left_sidebar_visible_ = profile.left_sidebar;
@@ -6291,7 +6303,7 @@ void App::refresh_send_button(bool tesseract) {
     } else if (busy) {
         placeholder = tesseract ? "Enter queues a refinement after knowledge review" : "Write a task · Enter sends it now, the knowledge review steps aside";
     } else if (!tesseract) {
-        placeholder = harness_ == Harness::KimiCode || harness_ == Harness::ClaudeCode ? "Describe a task · @ files · / skills · paste an image" : "Describe a task · @ files · paste an image";
+        placeholder = harness_ != Harness::Copilot ? "Describe a task · @ files · / skills · paste an image" : "Describe a task · @ files · paste an image";
     }
     // Idle, the Tesseract placeholder follows the selection: refresh_tesseract_chrome writes it.
     if (placeholder) Rtext_editor_set_placeholder(id(tesseract ? "tesseract.composer" : "composer"), placeholder);
@@ -6922,11 +6934,11 @@ void App::draft_prompt(const std::string& prompt) {
 }
 
 // A message for the run while it works. Claude Code reads it when the step in flight finishes and
-// answers it in the same turn; Kimi and Copilot stop the step in flight and take it next, with all
+// answers it in the same turn, and so does Codex; Kimi and Copilot stop the step in flight and take it next, with all
 // of the run in their context. It shows in the chat where it was sent.
 bool App::steer_run(const std::string& prompt) {
     if (!lead_process_->steer(prompt)) return false;
-    if (harness_ != Harness::ClaudeCode && saw_delta_ && current_message_ != R_INVALID_ID) {
+    if (!harness_like_claude(harness_) && saw_delta_ && current_message_ != R_INVALID_ID) {
         // What the agent wrote before it was stopped stays as its answer; what it writes next goes under the message.
         if (reaction_open_) {
             take_reaction(current_text_);
@@ -6942,7 +6954,7 @@ bool App::steer_run(const std::string& prompt) {
     add_message("YOU", prompt, true, {}, {}, thread_messages_.size() - 1);
     save_thread();
     follow_transcript(false);
-    set_status(harness_ == Harness::ClaudeCode ? "Steered · Claude reads it as soon as the step in flight finishes"
+    set_status(harness_like_claude(harness_) ? std::string("Steered · ") + (harness_ == Harness::Codex ? "Codex" : "Claude") + " reads it as soon as the step in flight finishes"
                                                : std::string(harness_name()) + " · steered: the step in flight stops and your message goes next");
     return true;
 }
@@ -7206,7 +7218,7 @@ void App::start_run(bool queue) {
     run_answer_body_ = R_INVALID_ID;
     for (const auto& [name, file] : composer_index_.asked_skills(prompt)) {
         const bool insignia = composer_index_.is_insignia(name);
-        if (run_harness_ != Harness::ClaudeCode && !insignia) continue;
+        if (!harness_like_claude(run_harness_) && !insignia) continue;
         options.prompt += "\nThe user asked for the skill /" + name + ": use it for this task (its instructions are in " + file.string() + ").";
         if (insignia && run_insignia_.empty()) {
             if (const auto found = insignia_by_skill_.find(lowercase(name)); found != insignia_by_skill_.end()) run_insignia_ = found->second;
@@ -7219,7 +7231,7 @@ void App::start_run(bool queue) {
         options.prompt += "\n" + image_token(image.number) + " in the user task is the image file " + image.path.string() +
             "\nInspect it as visual context for the request. Use the image content already supplied by the client, or Read this file if needed.";
     }
-    if (harness_ == Harness::ClaudeCode) {
+    if (harness_like_claude(harness_)) {
         for (const auto& path : options.resource_links) {
             options.prompt += "\nReferenced workspace file: @" +
                 std::filesystem::relative(path, workspace_.root()).generic_string();
@@ -9676,7 +9688,7 @@ void App::open_workspace_path(const std::filesystem::path& path) {
         if (rebind) {
             endurance_store_ = EnduranceStore(workspace_.root());
             endurance_.refresh_preferences({profile_store_.data.kimi_model, profile_store_.data.kimi_effort,
-                                            profile_store_.data.claude_model, profile_store_.data.claude_effort, vector_recall_});
+                                            profile_store_.data.claude_model, profile_store_.data.claude_effort, vector_recall_, profile_store_.data.codex_model, profile_store_.data.codex_effort});
             endurance_.rebind();
             core_->rebind(workspace_.root());
             if (share_) {

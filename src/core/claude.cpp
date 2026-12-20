@@ -1,5 +1,7 @@
 #include "claude.hpp"
 
+#include "codex.hpp"
+
 #include "wake.hpp"
 
 #include <nlohmann/json.hpp>
@@ -14,6 +16,7 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <sstream>
 #include <thread>
 
@@ -29,6 +32,7 @@ const char* harness_label(Harness harness) {
     switch (harness) {
     case Harness::KimiCode: return "Kimi Code";
     case Harness::Copilot: return "GitHub Copilot";
+    case Harness::Codex: return "Codex";
     case Harness::ClaudeCode: break;
     }
     return "Claude Code";
@@ -38,6 +42,7 @@ const char* harness_key(Harness harness) {
     switch (harness) {
     case Harness::KimiCode: return "kimi";
     case Harness::Copilot: return "copilot";
+    case Harness::Codex: return "codex";
     case Harness::ClaudeCode: break;
     }
     return "claude";
@@ -47,8 +52,12 @@ Harness harness_from_key(const std::string& key, Harness fallback) {
     if (key == "claude") return Harness::ClaudeCode;
     if (key == "kimi") return Harness::KimiCode;
     if (key == "copilot") return Harness::Copilot;
+    if (key == "codex") return Harness::Codex;
     return fallback;
 }
+
+Harness harness_at(int index) { return index > 0 && index <= static_cast<int>(Harness::Codex) ? static_cast<Harness>(index) : Harness::ClaudeCode; }
+
 namespace {
 
 // An agent can exit while a request is still being written to it. Without this the write raises SIGPIPE
@@ -466,6 +475,11 @@ struct ClaudeProcess::Impl {
     bool acp = false;
     std::string acp_session;
     bool acp_prompting = false;
+    // Codex: the turn a message can join, and the messages the server has not taken yet, by request.
+    bool codex = false;
+    std::string codex_thread, codex_turn;
+    std::map<int, std::string> codex_steers;
+    int codex_request = 1000;
     std::deque<std::string> steers;   // ACP: messages waiting for the prompt in flight to be cancelled
 
     bool write_input(const std::string& data) {
@@ -520,7 +534,16 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
         return false;
     }
 
-    std::string agent_definitions;
+    const bool codex = options.harness == Harness::Codex;
+    std::string agent_definitions, instructions;
+    if (codex && !options.wiki_schema) {
+        try {
+            instructions = codex_instructions(Workspace(options.working_directory).agents(), options.agent);
+        } catch (const std::exception& exception) {
+            error = exception.what();
+            return false;
+        }
+    }
     if (options.harness == Harness::ClaudeCode) {
         try {
             auto agents = Workspace(options.working_directory).agents();
@@ -536,7 +559,7 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
 
     // Fail before forking with a message the user can act on. A missing CLI otherwise surfaces
     // only as "exited with status 127".
-    const char* executable = options.harness == Harness::KimiCode ? "kimi" : options.harness == Harness::Copilot ? "copilot" : "claude";
+    const char* executable = harness_key(options.harness);
     if (!executable_on_path(executable)) {
         error = std::string(harness_label(options.harness)) + " was not found: `" +
             executable + "` is not on PATH. Install the CLI, or start Stellar from a shell where it is available.";
@@ -549,7 +572,7 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
     // person can steer the run (steer): a message written while tools run reaches Claude when they
     // finish, in the same turn. The curator keeps the plain prompt.
     const bool claude_stream = options.harness == Harness::ClaudeCode && !options.wiki_schema && options.steerable;
-    const bool piped = acp || claude_stream;
+    const bool piped = acp || claude_stream || codex;
     int input_pipe[2];
     if (piped && pipe(input_pipe) != 0) {
         error = std::strerror(errno);
@@ -566,7 +589,10 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
     }
 
     std::vector<std::string> arguments;
-    if (options.harness == Harness::Copilot) {
+    if (codex) {
+        // Everything else (model, sandbox, what it may ask) goes with the thread: run_codex.
+        arguments = {"codex", "app-server"};
+    } else if (options.harness == Harness::Copilot) {
         // GitHub Copilot CLI as an ACP server. Its ACP mode approves tool calls by itself (it does
         // not ask the client), so what a read-only run may not do is denied at launch.
         arguments = {"copilot", "--acp", "--stdio"};
@@ -697,12 +723,19 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
     }
     impl_->claude_stream = claude_stream;
     impl_->acp = acp;
+    {
+        std::lock_guard lock(impl_->mutex);
+        impl_->codex = codex;
+        impl_->codex_thread.clear();
+        impl_->codex_turn.clear();
+        impl_->codex_steers.clear();
+    }
     impl_->acp_session.clear();
     impl_->acp_prompting = false;
     impl_->steers.clear();
     impl_->running = true;
     impl_->worker = std::thread([this, fd = output_pipe[0], input_fd = acp ? input_pipe[1] : -1, pid,
-        harness = options.harness, options, acp, claude_stream] {
+        harness = options.harness, options, acp, claude_stream, codex, instructions] {
         std::string buffer;
         char chunk[8192];
         ClaudeEventParser claude_parser;
@@ -717,7 +750,17 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
             const json message = {{"type", "user"}, {"message", {{"role", "user"}, {"content", options.prompt}}}, {"parent_tool_use_id", nullptr}};
             impl_->write_input(message.dump() + "\n");
         }
-        if (acp) {
+        if (codex) {
+            received_result = run_codex(fd, options, instructions);
+            // The server has nothing left to do: its input closes, and it is told to leave if it stays.
+            impl_->close_input();
+            for (int wait = 0; wait < 30; ++wait) {
+                siginfo_t gone{};
+                if (waitid(P_PID, static_cast<id_t>(pid), &gone, WEXITED | WNOHANG | WNOWAIT) != 0 || gone.si_pid == pid) break;
+                if (wait == 29) kill(pid, SIGTERM);
+                usleep(100'000);
+            }
+        } else if (acp) {
             received_result = run_acp(fd, input_fd, options);
             impl_->close_input();
         } else {
@@ -1011,6 +1054,183 @@ bool ClaudeProcess::run_acp(int output_fd, int input_fd, const RunOptions& optio
     return true;
 }
 
+// One run through Codex's app server: the handshake, the thread (a new one, or an earlier one taken up),
+// the turn, and what it says until it ends. A message sent while it works joins the turn (steer).
+bool ClaudeProcess::run_codex(int output_fd, const RunOptions& options, const std::string& instructions) {
+    CodexEventParser parser;
+    std::string buffer, diagnostics, answer, thread = options.session_id;
+    const auto send = [&](const json& request) { return impl_->write_input(request.dump() + "\n"); };
+    const auto finish = [&](bool is_error, const std::string& detail, const std::string& text) {
+        if (!impl_->running.load()) return true;   // stopped on request, not a failure
+        ClaudeEvent event;
+        event.kind = EventKind::RunFinished;
+        event.session_id = thread;
+        event.is_error = is_error;
+        event.detail = detail;
+        event.text = text;
+        event.has_usage = parser.has_usage;
+        event.input_tokens = parser.input_tokens;
+        event.output_tokens = parser.output_tokens;
+        event.cache_tokens = parser.cache_tokens;
+        impl_->push(std::move(event));
+        return true;
+    };
+    const auto lost = [&](const char* where) { return finish(true, "codex_error", std::string("Codex closed the connection ") + where + (diagnostics.empty() ? "" : "\n" + diagnostics)); };
+    const auto read_message = [&](json& message) {
+        while (true) {
+            const auto newline = buffer.find('\n');
+            if (newline != std::string::npos) {
+                const auto line = buffer.substr(0, newline);
+                buffer.erase(0, newline + 1);
+                message = json::parse(line, nullptr, false);
+                if (message.is_object()) return true;
+                // Its log goes to the same pipe: the end of it says why it left, when it does.
+                if (!line.empty()) diagnostics += (diagnostics.empty() ? "" : "\n") + line;
+                if (diagnostics.size() > 4096) diagnostics.erase(0, diagnostics.size() - 4096);
+                continue;
+            }
+            char chunk[8192];
+            const auto count = read(output_fd, chunk, sizeof(chunk));
+            if (count < 0 && errno == EINTR) continue;
+            if (count <= 0) return false;
+            buffer.append(chunk, static_cast<size_t>(count));
+        }
+    };
+    // What the server asks of its client. A Build run may leave the sandbox when a command needs it (a
+    // package cache, a commit), as the other agents may; a read-only one may not.
+    const auto answer_request = [&](const json& message) {
+        const auto method = string_at(message, "method");
+        json result;
+        if (method == "item/commandExecution/requestApproval" || method == "item/fileChange/requestApproval") result = {{"decision", options.read_only ? "decline" : "accept"}};
+        else if (method == "item/permissions/requestApproval") {
+            result = {{"permissions", options.read_only || !message.contains("params") ? json::object() : message["params"].value("permissions", json::object())}};
+        } else if (method == "item/tool/requestUserInput") result = {{"answers", json::object()}};   // (it asks in its answer instead)
+        else if (method == "mcpServer/elicitation/request") result = {{"action", "decline"}};
+        else {
+            send({{"id", message["id"]}, {"error", {{"code", -32601}, {"message", "Stellar does not offer " + method}}}});
+            return;
+        }
+        send({{"id", message["id"]}, {"result", result}});
+    };
+    const auto wait_for = [&](int id, json& response) {
+        while (read_message(response)) {
+            if (response.contains("id") && response.contains("method")) { answer_request(response); continue; }
+            if (response.contains("id") && response["id"].is_number_integer() && response["id"].get<int>() == id) return true;
+        }
+        return false;
+    };
+    const auto refused = [&](const json& response) { return response.contains("error") ? string_at(response["error"], "message") : std::string(); };
+
+    send({{"id", 1}, {"method", "initialize"}, {"params", {{"clientInfo", {{"name", "stellar"}, {"title", "Stellar"}, {"version", "0.1.0"}}}}}});
+    json response;
+    if (!wait_for(1, response)) return lost("while it started");
+    if (const auto why = refused(response); !why.empty()) return finish(true, "codex_error", why);
+    send({{"method", "initialized"}});
+
+    json params = {{"cwd", options.working_directory.string()},
+                   {"approvalPolicy", options.read_only ? "never" : "on-request"},
+                   {"sandbox", options.read_only ? "read-only" : "workspace-write"},
+                   {"config", {{"web_search", options.web ? "live" : "disabled"}}}};
+    if (!options.model.empty()) params["model"] = options.model;
+    if (!instructions.empty()) params["developerInstructions"] = instructions;
+    if (options.session_id.empty()) {
+        if (options.wiki_schema) params["ephemeral"] = true;   // (a knowledge review is no conversation to come back to)
+    } else {
+        params["threadId"] = options.session_id;
+        params["excludeTurns"] = true;
+    }
+    send({{"id", 2}, {"method", options.session_id.empty() ? "thread/start" : "thread/resume"}, {"params", params}});
+    if (!wait_for(2, response)) return lost("while opening the conversation");
+    if (const auto why = refused(response); !why.empty()) return finish(true, "codex_error", why);
+    if (response.contains("result") && response["result"].contains("thread")) if (const auto id = string_at(response["result"]["thread"], "id"); !id.empty()) thread = id;
+    if (thread.empty()) return finish(true, "codex_error", "Codex did not say which conversation it opened");
+    ClaudeEvent started;
+    started.kind = EventKind::SessionStarted;
+    started.session_id = thread;
+    started.name = response.contains("result") ? string_at(response["result"], "model") : std::string();
+    if (started.name.empty()) started.name = "Codex";
+    impl_->push(std::move(started));
+    {
+        std::lock_guard lock(impl_->mutex);
+        impl_->codex_thread = thread;
+    }
+
+    json input = json::array({{{"type", "text"}, {"text", options.prompt}}});
+    for (const auto& image : options.image_links) input.push_back({{"type", "localImage"}, {"path", image.string()}});
+    for (int turn = 3;; ++turn) {
+        json request = {{"threadId", thread}, {"input", input}};
+        if (!options.effort.empty()) request["effort"] = options.effort;
+        // The network, for installs and for the knowledge tool's like; the sandbox still holds what is written.
+        request["sandboxPolicy"] = options.read_only ? json{{"type", "readOnly"}, {"networkAccess", options.web}}
+                                                     : json{{"type", "workspaceWrite"}, {"networkAccess", true}, {"writableRoots", codex_writable(options.working_directory)}};
+        send({{"id", turn}, {"method", "turn/start"}, {"params", request}});
+        answer.clear();
+        bool over = false;
+        while (!over) {
+            json message;
+            if (!read_message(message)) return lost("before it finished");
+            if (message.contains("id") && message.contains("method")) { answer_request(message); continue; }
+            if (message.contains("id") && message["id"].is_number_integer()) {
+                const int id = message["id"].get<int>();
+                const auto why = refused(message);
+                if (id == turn) {
+                    if (!why.empty()) return finish(true, "codex_error", why);
+                    continue;
+                }
+                std::lock_guard lock(impl_->mutex);
+                if (const auto sent = impl_->codex_steers.find(id); sent != impl_->codex_steers.end()) {
+                    if (!why.empty()) impl_->steers.push_back(sent->second);   // too late for this turn: it begins the next
+                    impl_->codex_steers.erase(sent);
+                }
+                continue;
+            }
+            const auto method = string_at(message, "method");
+            // (a subagent's thread speaks on the same connection: only this one ends the run)
+            const bool own = !message.contains("params") || string_at(message["params"], "threadId").empty() || string_at(message["params"], "threadId") == thread;
+            if (!own) continue;
+            if (method == "turn/started" && message["params"].contains("turn")) {
+                std::deque<std::string> waiting;
+                {
+                    std::lock_guard lock(impl_->mutex);
+                    impl_->codex_turn = string_at(message["params"]["turn"], "id");
+                    waiting.swap(impl_->steers);
+                }
+                for (const auto& text : waiting) steer(text);
+                continue;
+            }
+            if (method == "turn/completed" && message["params"].contains("turn")) {
+                const auto& done = message["params"]["turn"];
+                {
+                    std::lock_guard lock(impl_->mutex);
+                    impl_->codex_turn.clear();
+                    // Sent as it ended, and never answered: they are not lost.
+                    for (auto& [id, text] : impl_->codex_steers) impl_->steers.push_back(text);
+                    impl_->codex_steers.clear();
+                }
+                if (string_at(done, "status") == "failed") return finish(true, "codex_error", codex_error(done.contains("error") ? done["error"].dump() : std::string()));
+                over = true;
+                continue;
+            }
+            try {
+                auto events = parser.parse(message.dump());
+                for (const auto& event : events) if (event.kind == EventKind::AssistantMessage) answer = event.text;
+                if (options.wiki_schema) std::erase_if(events, [](const auto& event) { return event.kind == EventKind::AssistantDelta || event.kind == EventKind::AssistantMessage; });
+                impl_->push(std::move(events));
+            } catch (const std::exception&) {
+            }
+        }
+        std::string more;
+        {
+            std::lock_guard lock(impl_->mutex);
+            for (const auto& text : impl_->steers) more += (more.empty() ? "" : "\n\n") + text;
+            impl_->steers.clear();
+        }
+        if (more.empty() || !impl_->running.load()) break;
+        input = json::array({{{"type", "text"}, {"text", more}}});
+    }
+    return finish(false, "success", options.wiki_schema ? answer : std::string());
+}
+
 void ClaudeProcess::stop() {
     impl_->close_input();
     if (impl_->pid > 0 && impl_->running.exchange(false)) {
@@ -1029,6 +1249,18 @@ bool ClaudeProcess::steer(const std::string& text) {
     if (!impl_->running.load() || text.empty()) return false;
     if (impl_->claude_stream) {
         const json message = {{"type", "user"}, {"message", {{"role", "user"}, {"content", text}}}, {"parent_tool_use_id", nullptr}};
+        return impl_->write_input(message.dump() + "\n");
+    }
+    if (impl_->codex) {
+        json message;
+        {
+            std::lock_guard lock(impl_->mutex);
+            if (impl_->codex_turn.empty()) { impl_->steers.push_back(text); return true; }   // no turn yet: it joins the one that starts
+            const int id = impl_->codex_request++;
+            impl_->codex_steers[id] = text;
+            message = {{"id", id}, {"method", "turn/steer"}, {"params", {{"threadId", impl_->codex_thread}, {"expectedTurnId", impl_->codex_turn},
+                       {"input", json::array({{{"type", "text"}, {"text", text}}})}}}};
+        }
         return impl_->write_input(message.dump() + "\n");
     }
     if (!impl_->acp) return false;

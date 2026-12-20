@@ -18,14 +18,19 @@ enum class Harness {
     ClaudeCode,
     KimiCode,
     Copilot,  // GitHub Copilot CLI, driven over ACP (copilot --acp --stdio)
+    Codex,    // OpenAI's Codex CLI, through its app server (codex app-server; codex.hpp)
 };
 
-// "Claude Code", "Kimi Code", "GitHub Copilot": the harness as the interface names it.
+// "Claude Code", "Kimi Code", "GitHub Copilot", "Codex": the harness as the interface names it.
 const char* harness_label(Harness harness);
-// "claude", "kimi", "copilot": the harness as files and flags spell it.
+// "claude", "kimi", "copilot", "codex": the harness as files and flags spell it.
 const char* harness_key(Harness harness);
 // The harness a key names, or `fallback` for an unknown key.
 Harness harness_from_key(const std::string& key, Harness fallback);
+// The harness of a list's row (the order of the enum), Claude Code for a row that is none.
+Harness harness_at(int index);
+// It takes a skill as a task told which file to follow, and a message in the middle of a turn.
+inline bool harness_like_claude(Harness harness) { return harness == Harness::ClaudeCode || harness == Harness::Codex; }
 
 enum class EventKind {
     SessionStarted,
@@ -104,7 +109,7 @@ public:
     void stop();
     bool running() const;
     // A message for the run while it works (Claude Code: at the next tool boundary, same turn;
-    // Kimi and Copilot: the prompt in flight is cancelled and this one follows in the same session).
+    // Codex: in the turn under way; Kimi and Copilot: the prompt in flight is cancelled and this one follows in the same session).
     // False when the run cannot take one (not running, a knowledge review).
     bool steer(const std::string& text);
     std::deque<ClaudeEvent> drain();
@@ -113,6 +118,7 @@ private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
     bool run_acp(int output_fd, int input_fd, const RunOptions& options);
+    bool run_codex(int output_fd, const RunOptions& options, const std::string& instructions);
 };
 
 std::string wiki_schema();

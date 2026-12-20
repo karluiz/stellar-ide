@@ -13,6 +13,7 @@
 #include "checkpoints.hpp"
 #include "place.hpp"
 #include "claude.hpp"
+#include "codex.hpp"
 #include "composer.hpp"
 #include "run_prompt.hpp"
 #include "endurance_controller.hpp"

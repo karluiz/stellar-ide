@@ -22,6 +22,8 @@ struct EndurancePreferences {
     std::string claude_model;
     std::string claude_effort;
     bool vector_recall = true;
+    std::string codex_model = {};
+    std::string codex_effort = {};
 };
 
 class EnduranceController {

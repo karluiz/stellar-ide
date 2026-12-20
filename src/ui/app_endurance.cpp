@@ -94,7 +94,7 @@ void App::reload_endurance_workflows() {
 
 void App::load_endurance() {
     endurance_.refresh_preferences({profile_store_.data.kimi_model, profile_store_.data.kimi_effort,
-                                    profile_store_.data.claude_model, profile_store_.data.claude_effort, vector_recall_});
+                                    profile_store_.data.claude_model, profile_store_.data.claude_effort, vector_recall_, profile_store_.data.codex_model, profile_store_.data.codex_effort});
     endurance_.set_callbacks(
         [this] {
             refresh_endurance_runs();
@@ -819,7 +819,7 @@ void App::select_endurance_step(int index) {
         if (agents_[i].name == resolved) agent_index = i;
     }
     Rcombo_box_set_selected(id("endurance.step.agent"), agent_index);
-    Rcombo_box_set_selected(id("endurance.step.harness"), step.harness == "claude" ? 1 : step.harness == "kimi" ? 2 : step.harness == "copilot" ? 3 : 0);
+    Rcombo_box_set_selected(id("endurance.step.harness"), step.harness == "claude" ? 1 : step.harness == "kimi" ? 2 : step.harness == "copilot" ? 3 : step.harness == "codex" ? 4 : 0);
     Rcombo_box_set_selected(id("endurance.step.mode"), step.mode == "build" ? 0 : step.mode == "review" ? 2 : 1);
     Rcombo_box_set_selected(id("endurance.step.isolation"), step.isolation == "worktree" ? 1 : 0);
     Rtext_editor_set_text(id("endurance.step.prompt"), step.prompt.c_str());
@@ -852,7 +852,7 @@ void App::update_endurance_step() {
         step->agent = agents_[agent].name;
     }
     const int harness = Rcombo_box_get_selected(id("endurance.step.harness"));
-    step->harness = harness == 1 ? "claude" : harness == 2 ? "kimi" : harness == 3 ? "copilot" : "";
+    step->harness = harness == 1 ? "claude" : harness == 2 ? "kimi" : harness == 3 ? "copilot" : harness == 4 ? "codex" : "";
     const int mode = Rcombo_box_get_selected(id("endurance.step.mode"));
     step->mode = mode == 0 ? "build" : mode == 2 ? "review" : "ask";
     step->isolation = Rcombo_box_get_selected(id("endurance.step.isolation")) == 1 ? "worktree" : "workspace";

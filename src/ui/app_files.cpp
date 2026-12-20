@@ -1033,7 +1033,7 @@ App::SkillCall App::skill_call_span(const std::string& line) {
     auto name = line.substr(1, end - 1);
     if (name.rfind("skill:", 0) == 0) name = name.substr(6);
     if (name.empty()) return out;
-    const bool skill = (harness_ == Harness::ClaudeCode || harness_ == Harness::KimiCode) && composer_index_.has_skill(name);
+    const bool skill = harness_ != Harness::Copilot && composer_index_.has_skill(name);
     const bool command = find_command(name) || (project_store_.game && find_studio_command(name));
     if (!skill && !command) return out;
     out.name = name;

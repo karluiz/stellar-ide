@@ -71,6 +71,7 @@ add_library(stellar_ide_core
     src/core/studio.cpp
     src/core/direction.cpp
     src/core/handback.cpp
+    src/core/codex.cpp
     src/core/spaces.cpp
     src/core/local_pages.cpp
     src/core/notifications.cpp

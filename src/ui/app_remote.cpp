@@ -15,7 +15,7 @@ namespace {
 
 using json = nlohmann::json;
 
-std::string harness_key_at(int index) { return index == 1 ? "kimi" : index == 2 ? "copilot" : "claude"; }
+std::string harness_key_at(int index) { return harness_key(harness_at(index)); }
 std::string mode_key_at(int index) { return index == 1 ? "ask" : index == 2 ? "review" : "build"; }
 
 // Compact age for list rows: "now", "5m", "3h", "2d".

@@ -71,7 +71,7 @@ void WorkspaceProfileStore::load() {
     data.theme = root.value("theme", data.theme);
     const int themes[] = {3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21};
     if (std::find(std::begin(themes), std::end(themes), data.theme) == std::end(themes)) data.theme = 12;
-    data.harness = std::clamp(root.value("harness", data.harness), 0, 2);
+    data.harness = std::clamp(root.value("harness", data.harness), 0, 3);
     data.run_mode = std::clamp(root.value("run_mode", data.run_mode), 0, 2);
     data.lead_agent = root.value("lead_agent", data.lead_agent);
     data.claude_model = root.value("claude_model", data.claude_model);
@@ -79,6 +79,8 @@ void WorkspaceProfileStore::load() {
     data.kimi_model = root.value("kimi_model", data.kimi_model);
     data.kimi_effort = root.value("kimi_effort", data.kimi_effort);
     data.copilot_model = root.value("copilot_model", data.copilot_model);
+    data.codex_model = root.value("codex_model", data.codex_model);
+    data.codex_effort = root.value("codex_effort", data.codex_effort);
     data.left_sidebar = root.value("left_sidebar", data.left_sidebar);
     data.files_column = std::clamp(root.value("files_column", data.files_column), 180.0f, 520.0f);
     data.agents_column = std::clamp(root.value("agents_column", data.agents_column), 180.0f, 520.0f);
@@ -93,7 +95,7 @@ void WorkspaceProfileStore::load() {
     data.preview_wide = root.value("preview_wide", data.preview_wide);
     data.review_view = root.value("review_view", root.value("review_split", true) ? std::string() : std::string("unified"));
     data.landing_sound = root.value("landing_sound", data.landing_sound);
-    data.captain_harness = std::clamp(root.value("captain_harness", data.captain_harness), -1, 2);
+    data.captain_harness = std::clamp(root.value("captain_harness", data.captain_harness), -1, 3);
     data.captain_model = root.value("captain_model", data.captain_model);
     data.captain_effort = root.value("captain_effort", data.captain_effort);
     data.captain_chats = root.value("captain_chats", data.captain_chats);
@@ -126,6 +128,7 @@ void WorkspaceProfileStore::save() const {
         {"theme", data.theme}, {"harness", data.harness}, {"run_mode", data.run_mode},
         {"lead_agent", data.lead_agent}, {"claude_model", data.claude_model}, {"claude_effort", data.claude_effort},
         {"kimi_model", data.kimi_model}, {"kimi_effort", data.kimi_effort}, {"copilot_model", data.copilot_model},
+        {"codex_model", data.codex_model}, {"codex_effort", data.codex_effort},
         {"files_column", data.files_column}, {"agents_column", data.agents_column},
         {"left_sidebar", data.left_sidebar}, {"right_sidebar", data.right_sidebar},
         {"vector_recall", data.vector_recall}, {"watch_checks", data.watch_checks}, {"studio_guide", data.studio_guide},

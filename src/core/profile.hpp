@@ -18,6 +18,7 @@ struct WorkspaceProfile {
     std::string kimi_model;
     std::string kimi_effort;
     std::string copilot_model;
+    std::string codex_model, codex_effort;
     bool left_sidebar = true;
     float files_column = 250.0f, agents_column = 250.0f;   // the lists beside their editors, as dragged
     bool right_sidebar = false;
