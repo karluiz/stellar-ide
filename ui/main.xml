@@ -1499,7 +1499,7 @@
                                 <Spacer Slot.Fill="0.38"/>
                                 <Custom Name="sign.worktrees" Class="empty-sign" Width="500" Height="264" Appear="Fade" AppearDelay="0.05" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.Padding="0,0,0,14"/>
                                 <Label Class="title display" Text="Worktrees need a Git repository" TextSize="22" Wrap="true" Hug="true" TextAlign="Center" Slot.HAlign="Center"/>
-                                <Label Text="A worktree is a checkout of its own in .stellar/wt, cut from a branch, and nothing reaches the workspace or that branch until you review the diff and land it. Initializing runs git init in the workspace folder and commits its current files as the first commit." Class="muted" TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
+                                <Label Text="Worktrees are made with Git. Initializing runs git init in this folder and commits its current files as the first commit; nothing else changes." Class="muted" TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
                                 <Button Icon="icons/nav-worktrees.png" Name="mission.nogit.init" Text="Initialize Git here" Style="Primary" OnClicked="mission.git.init" Tooltip="Create a Git repository in the workspace folder" Slot.HAlign="Center" Slot.Padding="0,8,0,0"/>
                                 <Label Name="mission.nogit.error" Text="" TextSize="12" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center" Slot.Padding="0,8,0,0" Visibility="Collapsed"/>
                                 <Spacer Slot.Fill="0.62"/>
@@ -2070,7 +2070,7 @@
                                 <Spacer Slot.Fill="0.38"/>
                                 <Custom Name="sign.compare" Class="empty-sign" Width="500" Height="264" Appear="Fade" AppearDelay="0.05" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.Padding="0,0,0,14"/>
                                 <Label Class="title display" Text="Compare needs a Git repository" TextSize="22" Wrap="true" Hug="true" TextAlign="Center" Slot.HAlign="Center"/>
-                                <Label Text="Each agent works on its own copy of this folder, a Git worktree, so you can compare the two results and apply only the one you keep. Initializing runs git init in the workspace folder and commits its current files as the first commit." Class="muted" TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
+                                <Label Text="Each agent works in its own Git worktree. Initializing runs git init in this folder and commits its current files as the first commit; nothing else changes." Class="muted" TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center"/>
                                 <Button Icon="icons/nav-worktrees.png" Name="compare.nogit.init" Text="Initialize Git here" Style="Primary" OnClicked="compare.git.init" Tooltip="Create a Git repository in the workspace folder" Slot.HAlign="Center" Slot.Padding="0,8,0,0"/>
                                 <Label Name="compare.nogit.error" Text="" TextSize="12" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="480" Slot.HAlign="Center" Slot.Padding="0,8,0,0" Visibility="Collapsed"/>
                                 <Spacer Slot.Fill="0.62"/>
@@ -2262,6 +2262,7 @@
                                         <Label Name="stage.empty.title" Class="title display" TextSize="26" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="560" Slot.HAlign="Center"/>
                                         <Label Name="stage.empty.words" Class="muted" TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="520" Slot.HAlign="Center"/>
                                         <Button Icon="icons/play.png" Name="stage.start" Text="Start the game" Style="Primary" OnClicked="stage.start" Slot.HAlign="Center" Slot.Padding="0,6,0,0"/>
+                                        <Button Icon="icons/setup.png" Name="stage.make" Text="Set up how the game starts" Style="Primary" OnClicked="stage.make" Visibility="Collapsed" Tooltip="The engine engineer gives the game one command that starts it, then it plays here" Slot.HAlign="Center" Slot.Padding="0,6,0,0"/>
                                     </VBox>
                                 </Overlay>
                                 <Separator AccessibleHidden="true"/>
@@ -2319,7 +2320,7 @@
                                         <Label Name="sprites.count" Class="muted" TextSize="12" Slot.VAlign="Center"/>
                                     </HBox>
                                     <ScrollBox Slot.Fill="1"><VBox Name="sprites.list" Spacing="2" Slot.HAlign="Fill"/></ScrollBox>
-                                    <HBox Spacing="6">
+                                    <HBox Name="sprites.add" Spacing="6">
                                         <Button Name="sprites.new" Height="32" OnClicked="sprites.new" Tooltip="An empty sprite in the lock's colours (named by the words in the prompt, if any)" Slot.Fill="1" AccessibleName="New"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/plus.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="New" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
                                         <Button Name="sprites.import" Height="32" OnClicked="sprites.import" Tooltip="Bring a PNG in: its colours moved to the lock's" Slot.Fill="1" AccessibleName="Import"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/import.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Import" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
                                     </HBox>
@@ -2368,7 +2369,10 @@
                                     <VBox Name="sprites.empty" Spacing="12" Visibility="Collapsed" Slot.HAlign="Center" Slot.VAlign="Center" Slot.Padding="24,0,24,0">
                                         <Label Name="sprites.empty.title" Class="title display" Text="No sprites yet" TextSize="26" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="560" Slot.HAlign="Center"/>
                                         <Label Name="sprites.empty.words" Class="muted" Text="Describe one below and the asset smith draws four to pick from, or start an empty one and draw it yourself. A sprite is a text file under assets/sprites/: Stellar checks it against the style lock and packs the sheet the game loads." TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="520" Slot.HAlign="Center"/>
-                                        <Button Icon="icons/plus.png" Text="New sprite" Style="Primary" OnClicked="sprites.new" Slot.HAlign="Center" Slot.Padding="0,6,0,0"/>
+                                        <HBox Spacing="8" Slot.HAlign="Center" Slot.Padding="0,6,0,0">
+                                            <Button Icon="icons/plus.png" Text="New sprite" Style="Primary" OnClicked="sprites.new" Tooltip="An empty sprite in the lock's colours, to draw yourself"/>
+                                            <Button Icon="icons/import.png" Text="Import a PNG" OnClicked="sprites.import" Tooltip="Bring a PNG in: its colours moved to the lock's"/>
+                                        </HBox>
                                     </VBox>
                                 </Overlay>
                                 <Custom Name="sprites.frames" Height="96" Slot.HAlign="Fill" AccessibleName="The frames of the state"/>
@@ -2451,7 +2455,7 @@
                                     <Custom Name="music.wave" HitTestable="false" AccessibleName="The cue's waveform"/>
                                     <VBox Name="music.empty" Spacing="12" Visibility="Collapsed" Slot.HAlign="Center" Slot.VAlign="Center" Slot.Padding="24,0,24,0">
                                         <Label Class="title display" Text="No cues yet" TextSize="26" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="560" Slot.HAlign="Center"/>
-                                        <Label Class="muted" Text="A cue is a sound file under assets/audio/: a loop, a stinger, ambience or an effect. Describe one below and the sound designer makes it (effects in code; music with the tools you have connected), or add files you already have. Stellar measures each WAV against the audio lock and keeps its source and licence in view; it makes no audio itself." TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="540" Slot.HAlign="Center"/>
+                                        <Label Class="muted" Text="A cue is a sound file in assets/audio/: a loop, a stinger, ambience or an effect. Describe one below for the sound designer, or add files you already have." TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="540" Slot.HAlign="Center"/>
                                         <Button Icon="icons/import.png" Text="Add files" Style="Primary" OnClicked="music.add" Slot.HAlign="Center" Slot.Padding="0,6,0,0"/>
                                     </VBox>
                                 </Overlay>

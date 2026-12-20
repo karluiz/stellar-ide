@@ -277,6 +277,9 @@ void App::fill_sprites() {
     set_text(id("sprites.count"), sprites_.empty() ? std::string() : std::to_string(sprites_.size()));
     for (const char* name : {"sprites.tools", "sprites.play", "sprites.text"}) Rwidget_set_enabled(id(name), open ? R_TRUE : R_FALSE);
     show(id("sprites.tools"), open != nullptr);
+    // with nothing open there is nothing to play, read or delete; the empty page offers New and Import itself
+    for (const char* name : {"sprites.play", "sprites.text", "sprites.delete"}) show(id(name), open != nullptr);
+    show(id("sprites.add"), !sprites_.empty());
     Rwidget_set_enabled(id("sprites.undo"), open && !sprites_undo_.empty() ? R_TRUE : R_FALSE);
     Rwidget_set_enabled(id("sprites.delete"), open ? R_TRUE : R_FALSE);
     controls::set_segment(id("sprites.tool.draw"), sprites_tool_ == 0);
@@ -288,6 +291,8 @@ void App::fill_sprites() {
 
     // What the crew is doing here, beside the sprite.
     fill_crew_work(id("sprites.crew"), "sprite");
+    // the column beside: the open sprite's states, colours and checks, or the crew at work; else nothing
+    show(id("sprites.side"), open != nullptr || Rwidget_get_visibility(id("sprites.crew")) == R_VISIBLE);
     // The sprites of the game; the one the crew is writing says so.
     const bool crew_working = lead_process_ && lead_process_->running() && !place_run_.empty();
     const auto list = id("sprites.list");

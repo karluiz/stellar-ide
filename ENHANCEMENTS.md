@@ -93,7 +93,14 @@ uses `PageHeader` and the two tab tags.
 
 ---
 
-## Phase 3: Empty states that act (onboarding)
+## Phase 3: Empty states that act (onboarding) · done
+
+Built: the Stage offers **Set up how the game starts** (it sends the setup to the studio) and hides Next when there
+is no plan; Sprites shows New sprite and Import a PNG once, in the middle, with Play / As text / Delete and the
+side column only once a sprite is open (or the asset smith is at work); Music shows Add files once, a two-line
+body, a short "No audio lock yet", and no Open / Delete / Checks without a cue; Worktrees and Compare say why
+Git in one sentence. **Kept as is:** the empty Chat's planet sits flush with the heading on purpose (DESIGN.md,
+Composer), and Knowledge's empty page already offers Review proposal when one waits.
 
 The art is good. But several empty states explain a lot and then offer no next step, or offer the same step
 twice.

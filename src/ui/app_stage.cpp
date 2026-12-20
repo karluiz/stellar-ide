@@ -225,11 +225,12 @@ void App::refresh_stage() {
     stage_address_shown_ = address;
     if (!playing) {
         set_text(id("stage.empty.title"), project_store_.run.empty() ? "No way to start the game yet" : running ? "The game is starting…" : address.empty() && running ? "Waiting for the game's address…" : "The game is not running");
-        set_text(id("stage.empty.words"), project_store_.run.empty() ? "The engine engineer gives it one command that starts it; then it plays here."
+        set_text(id("stage.empty.words"), project_store_.run.empty() ? "Stellar does not know how to start it yet. The engine engineer can give it one command that starts it; then it plays here."
                                           : !web && running ? "It plays here with a Chromium browser (Chromium, Chrome, Edge or Brave). Until then, open it in your own browser."
                                           : "It runs with its own command, " + project_store_.run + ", and plays here, the studio around it.");
         Rbutton_set_text(id("stage.start"), running ? "Restart it" : "Start the game");
         show(id("stage.start"), !project_store_.run.empty() && !(running && address.empty()));
+        show(id("stage.make"), project_store_.run.empty() && !run_working());
     } else if (address != stage_address_) {
         stage_address_ = address;
         if (!Rwidget_is_valid(stage_web_)) {
@@ -372,6 +373,8 @@ void App::refresh_stage() {
         for (const auto& task : project_store_.next) { item(task.title, first); first = false; }
         if (project_store_.next.empty()) item("Every task of the plan is done: say what comes next below", true);
     }
+    // no plan at all (no phase, nothing done, nothing ahead): nothing to say there yet
+    show(Rwidget_get_parent(gate), !(phase.empty() && project_store_.next.empty() && project_store_.first.empty()));
 }
 
 // The line under the game: what is said goes to the studio as a message, and the Stage stays.
@@ -400,6 +403,11 @@ bool App::stage_action(const std::string& name) {
     // (the Studio Bible and the production notes are files, Files has them; playtests, data and the
     //  rest of the game's health open from the Stage's Health)
     else if (name == "stage.start" || name == "stage.restart") start_game();
+    else if (name == "stage.make") {
+        // the empty Stage's one action: the studio sets up the command that starts the game
+        Rtext_editor_set_text(id("stage.prompt"), "Set the game up so one command starts it and prints its address (like `npm run dev`, or a static server for a web export), check that it starts, then write that command as \"run\" in .stellar/project.json so it plays on the Stage.");
+        direct_studio();
+    }
     else if (name == "stage.outside") { if (!stage_address_shown_.empty()) Ropen_url(stage_address_shown_.c_str()); }
     else if (name == "stage.review") {
         if (stage_build_checkpoint_.empty()) return true;

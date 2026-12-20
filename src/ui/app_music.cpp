@@ -141,6 +141,10 @@ void App::fill_music() {
     set_text(id("music.count"), cues_.empty() ? std::string() : std::to_string(cues_.size()));
     Rwidget_set_enabled(id("music.outside"), open ? R_TRUE : R_FALSE);
     Rwidget_set_enabled(id("music.delete"), open ? R_TRUE : R_FALSE);
+    // with nothing open there is nothing to open or delete; the empty page offers Add files itself
+    for (const char* name : {"music.outside", "music.delete"}) show(id(name), open != nullptr);
+    show(id("music.add"), !cues_.empty());
+    show(Rwidget_get_parent(id("music.checks")), open != nullptr);   // (no cue, no checks to show)
 
     // The cues, under the word for their kind.
     fill_crew_work(id("music.crew"), "score");   // (what the crew is doing here, beside the cue)
@@ -183,7 +187,7 @@ void App::fill_music() {
     if (!open) {
         set_text(id("music.title"), "No cues yet");
         set_text(id("music.meta"), "");
-        set_text(id("music.line"), cues_lock_.known ? "Held to the audio lock" : "No audio lock yet: /score writes one from the Studio Bible");
+        set_text(id("music.line"), cues_lock_.known ? "Held to the audio lock" : "No audio lock yet");
     } else {
         const auto& cue = open->cue;
         set_text(id("music.title"), cue.title);
