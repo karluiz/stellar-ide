@@ -82,29 +82,21 @@ void App::setup_stage() {
         Rdraw_pop_clip_rect(painter);
     }, this);
     // The studio's own commands, a click away: each writes itself into the line to direct the studio.
-    static const char* const lines[] = {"/playtest", "/juice the landing", "/level a room that teaches the verb", "/lock", "/balance"};
-    for (size_t i = 0; i < std::size(lines); ++i) {
-        const auto chip = Rwidget_add_child(id("stage.quick"), controls::button(lines[i], controls::Button::Quiet));
+    // Said in plain words; each writes its command in the line, for the person to add to or send.
+    struct Quick { const char* words; const char* line; };
+    static const Quick quick[] = {{"New looks", "/look directions"}, {"Make it look better", "/look improve"}, {"Playtest it", "/playtest"},
+                                  {"Make it feel better", "/juice the verb"}, {"Add a level", "/level a room that teaches the verb"}};
+    for (size_t i = 0; i < std::size(quick); ++i) {
+        const auto chip = Rwidget_add_child(id("stage.quick"), controls::button(quick[i].words, controls::Button::Quiet));
         Rwidget_set_user_handle(chip, reinterpret_cast<void*>(i + 1));
         Rwidget_set_size(chip, -1.0f, 28.0f);
         Rwidget_set_metric(chip, R_METRIC_CORNER_RADIUS, 14.0f);
-        Rwidget_set_tooltip(chip, "Write it in the line below");
-        {
-            // its command's icon before the words, as in the / menu
-            std::string word = lines[i] + 1;
-            word = word.substr(0, word.find(' '));
-            Rbutton_set_icon(chip, icon_texture(command_icon(word)), 0.0f);
-        }
+        Rwidget_set_tooltip(chip, (std::string("Writes ") + quick[i].line + " in the line below").c_str());
+        std::string word = quick[i].line + 1;
+        Rbutton_set_icon(chip, icon_texture(command_icon(word.substr(0, word.find(' ')))), 0.0f);
         Rbutton_set_clicked_callback(chip, [](Rid sender, void* user) {
-            auto& app = *static_cast<App*>(user);
-            const auto field = app.id("stage.prompt");
             const auto at = reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(sender));
-            static const char* const said[] = {"/playtest", "/juice the landing", "/level a room that teaches the verb", "/lock", "/balance"};
-            if (at == 0 || at > std::size(said)) return;
-            const std::string line = std::string(said[at - 1]) + " ";
-            Rtext_editor_set_text(field, line.c_str());
-            Rtext_editor_set_cursor(field, 0, static_cast<int>(line.size()));
-            Rwidget_focus(field);
+            if (at > 0 && at <= std::size(quick)) static_cast<App*>(user)->direct_with(std::string(quick[at - 1].line) + " ");
         }, this);
     }
 }
@@ -115,10 +107,12 @@ void App::studio_mode_changed() {
     // A game made before its skills were: they are given to it, and to the crew who use them.
     if (game) {
         try {
+            const auto artists = install_studio_artists(workspace_.agents_root(), project_store_.name, project_store_.stack);
             const auto wrote = install_studio_skills(workspace_.root(), workspace_.agents_root());
-            if (!wrote.empty()) {
+            if (!artists.empty()) agents_ = workspace_.agents();
+            if (!wrote.empty() || !artists.empty()) {
                 composer_index_.refresh();
-                set_status("This game has its own skills now: /sprite and /score, in .stellar/skills");
+                set_status(!artists.empty() ? "Your game has its artists now: an art director and an asset smith" : "This game has its own skills now: /look, /sprite and /score, in .stellar/skills");
             }
         } catch (const std::exception&) {
         }
@@ -207,13 +201,15 @@ void App::refresh_stage() {
         running = true;
         address = one->port ? "http://localhost:" + std::to_string(one->port) + "/" : local_address(one->process.output());
     }
+    find_stage_game(running);
+    if (!running && stage_found_) address = "http://localhost:" + std::to_string(stage_found_) + "/";
     const bool web = Rweb_is_available();
-    const bool playing = running && !address.empty() && web;
+    const bool playing = !address.empty() && web;
     show(id("stage.empty"), !playing);
     show(id("stage.screen"), playing);
     Rwidget_set_enabled(id("stage.outside"), !address.empty() ? R_TRUE : R_FALSE);
     show(id("stage.restart"), running);
-    show(id("stage.outside"), running);
+    show(id("stage.outside"), running || stage_found_);
     stage_address_shown_ = address;
     if (!playing) {
         set_text(id("stage.empty.title"), project_store_.run.empty() ? "No way to start the game yet" : running ? "The game is starting…" : address.empty() && running ? "Waiting for the game's address…" : "The game is not running");
@@ -230,9 +226,19 @@ void App::refresh_stage() {
             Rslot_set_halign(stage_web_, R_HALIGN_FILL);
             Rslot_set_valign(stage_web_, R_VALIGN_FILL);
             Rwidget_set_accessible_name(stage_web_, "The game");
+            Rweb_view_set_input_callback(stage_web_, [](Rid, const REvent* event, void* user) -> int { return static_cast<App*>(user)->stage_pointed(event) ? R_TRUE : R_FALSE; }, this);
             Rweb_view_set_corner_radius(stage_web_, 12.0f);
         }
         Rweb_view_load_url(stage_web_, address.c_str());
+        scene_at_ = {};
+        scene_taken_ = false;
+        stage_played_ = latest ? latest->id : std::string();
+    } else if (latest && latest->id != stage_played_ && !run_working()) {
+        // A newer build: the page on screen is the one before it.
+        stage_played_ = latest->id;
+        Rweb_view_reload(stage_web_);
+        scene_at_ = {};
+        scene_taken_ = false;
     }
 
     // The crew: the workspace's agents, the one at work first, with what it is doing.
@@ -300,7 +306,11 @@ void App::refresh_stage() {
         Rbutton_set_clicked_callback(button, [](Rid sender, void* user) {
             auto& app = *static_cast<App*>(user);
             const int tab = static_cast<int>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(sender))) - 1;
-            app.encore_pending_.push_back([&app, tab] { app.open_studio_tab(tab); });
+            app.encore_pending_.push_back([&app, tab] {
+                // (the look opens on its pictures, when there are any)
+                if (tab == 1 && !app.look_board_.options.empty()) app.show_looks(true);
+                else app.open_studio_tab(tab);
+            });
         }, this);
         const auto inner = row_box(button, 10.0f);
         Rwidget_set_hit_testable(inner, R_FALSE);
@@ -337,10 +347,22 @@ void App::refresh_stage() {
          ghosts.runs.empty() ? R_COLOR_TEXT_DISABLED : stuck == 0 ? R_COLOR_SUCCESS : judged && playtest_verdict_.tone == 1 ? R_COLOR_SUCCESS : R_COLOR_WARNING, 0,
          ghosts.runs.empty() ? "Nobody has played the game yet: a playtest shows where players get stuck"
                              : "Where players got stuck when the playtester played the game");
-    const auto lock = read_style_lock(root);
-    line("feel", "Look", lock.known ? std::to_string(lock.palette.size()) + "-colour lock" : "no style lock", lock.known ? R_COLOR_SUCCESS : R_COLOR_TEXT_DISABLED, 1,
-         lock.known ? "The colours every sprite must use: " + std::to_string(lock.palette.size()) + " so far"
-                    : "No colours are set yet, so each sprite may use any");
+    // The look is judged by what is seen: a lock that exists says nothing of the picture.
+    {
+        const auto* chosen = look_board_.pick();
+        std::string said;
+        RColorRole tone = R_COLOR_WARNING;
+        if (scene_taken_ && scene_.empty()) said = std::to_string(static_cast<int>(scene_.flat * 100.0f + 0.5f)) + "% one flat colour";
+        else if (look_board_.waits()) said = "yours to choose", tone = R_COLOR_TEXT;
+        else if (look_review_.verdict == LookVerdict::Prototype) said = "still a prototype";
+        else if (look_review_.verdict == LookVerdict::Close) said = "close to your choice", tone = R_COLOR_TEXT;
+        else if (look_review_.verdict == LookVerdict::There) said = "as you chose it", tone = R_COLOR_SUCCESS;
+        else said = chosen ? "not built yet" : "no look chosen", tone = R_COLOR_TEXT_DISABLED;
+        std::string tip = chosen ? "Held to the picture you chose: " + chosen->name : "Nobody has chosen what the game should look like yet";
+        if (!look_review_.why.empty()) tip += ". " + look_review_.why;
+        for (const auto& gap : look_review_.gaps) tip += "\n· " + gap;
+        line("feel", "Look", said, tone, 1, tip);
+    }
     const auto sims = read_balance_sims(root);
     int stretches = 0;
     for (const auto& sim : sims) stretches += static_cast<int>(sim.marks.size());

@@ -61,6 +61,7 @@ std::string studio_command_prompt(const StudioCommand& command, const std::strin
 // ---- The feel dial ----------------------------------------------------------------------------
 // The numbers that shape the feel live in tuning.json (at the top of the game's folder, or in src/
 // or public/): {"jump_velocity": {"value": 520, "min": 200, "max": 900, "step": 10, "note": "How high a jump goes"}}.
+// A section of them ("feel": {"squash_s": …}) gives its numbers as "feel.squash_s".
 // A plain number is a value too, its range from 0 to twice it. Stellar shows each as a slider and
 // writes the value back; the game reads the file again when it changes.
 struct TuningValue {
@@ -139,6 +140,7 @@ struct StyleLock {
     std::string light, outline;
     int scale = 0;
     bool known = false;        // the file is there and holds a palette
+    bool mood = false;         // the palette is only where a look begins: no picture is held to it yet
 };
 std::filesystem::path style_lock_file(const std::filesystem::path& root);
 StyleLock read_style_lock(const std::filesystem::path& root);
@@ -222,6 +224,8 @@ StudioProfile studio_understand(const std::string& idea);
 // written to .stellar/skills when missing (one that is there, maybe edited, is kept) and attached to
 // their crew member when the game has one. Returns the names it wrote.
 std::vector<std::string> install_studio_skills(const std::filesystem::path& root, const std::filesystem::path& agents_root);
+// Every game has its artists: the art director and the asset smith, written when they are not there.
+std::vector<std::string> install_studio_artists(const std::filesystem::path& agents_root, const std::string& game, const std::string& stack);
 
 // What the sentence already says: the genres it points at, best first, and why.
 struct StudioRead {

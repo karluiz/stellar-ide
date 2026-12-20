@@ -69,6 +69,7 @@ add_library(stellar_ide_core
     src/core/music.cpp
     src/core/sprite.cpp
     src/core/studio.cpp
+    src/core/direction.cpp
     src/core/spaces.cpp
     src/core/local_pages.cpp
     src/core/notifications.cpp
@@ -128,6 +129,10 @@ configure_file(src/core/sprite_skill.hpp.in "${CMAKE_CURRENT_BINARY_DIR}/generat
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ui/catalog/skills/score/SKILL.md)
 file(READ ui/catalog/skills/score/SKILL.md SCORE_SKILL)
 configure_file(src/core/score_skill.hpp.in "${CMAKE_CURRENT_BINARY_DIR}/generated/score_skill.hpp" @ONLY)
+# And the look skill (ui/catalog/skills/look/SKILL.md), for /look.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ui/catalog/skills/look/SKILL.md)
+file(READ ui/catalog/skills/look/SKILL.md LOOK_SKILL)
+configure_file(src/core/look_skill.hpp.in "${CMAKE_CURRENT_BINARY_DIR}/generated/look_skill.hpp" @ONLY)
 target_include_directories(stellar_ide_core PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(stellar_ide_core PUBLIC yaml-cpp)
 if(UNIX AND NOT APPLE)
@@ -162,6 +167,7 @@ add_library(stellar_ide_ui
     src/ui/app_music.cpp
     src/ui/app_sprites.cpp
     src/ui/app_stage.cpp
+    src/ui/app_direction.cpp
     src/ui/app_knowledge_kinds.cpp
     src/ui/app_commands.cpp
     src/ui/app_take.cpp

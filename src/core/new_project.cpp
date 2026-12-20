@@ -455,7 +455,7 @@ void project_make(const fs::path& root, const std::string& idea, const ProjectPl
             write_file(workspace.agents_root() / (agent.name + ".md"), text);
         }
         // (a game's own skills, sprite and score, with their crew)
-        if (plan.game) install_studio_skills(root, workspace.agents_root());
+        if (plan.game) install_studio_artists(workspace.agents_root(), plan.name, plan.stack), install_studio_skills(root, workspace.agents_root());
         fs::create_directories((root / project_plan_file(plan)).parent_path());
         if (here) write_space_listing(root, root / ".stellar" / "listing.txt");
         write_file(root / project_plan_file(plan), project_plan_text(idea, plan, neighbours, !materials.empty()));
@@ -648,6 +648,8 @@ bool BackgroundCommand::start(const fs::path& directory, const std::string& comm
         dup2(output[1], STDOUT_FILENO);
         dup2(output[1], STDERR_FILENO);
         close(output[1]);
+        // (python keeps what it says to itself when nobody reads a terminal: its address would never be heard)
+        setenv("PYTHONUNBUFFERED", "1", 1);
         execl("/bin/sh", "sh", "-c", script.c_str(), static_cast<char*>(nullptr));
         _exit(127);
     }

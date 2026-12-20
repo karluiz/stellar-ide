@@ -71,7 +71,7 @@ const char* command_icon(const std::string& name) {
     };
     static const std::pair<const char*, const char*> studio[] = {
         {"pitch", "write"}, {"prototype", "game"}, {"juice", "feel"}, {"playtest", "ghost"}, {"level", "game-jump"},
-        {"balance", "scales"}, {"asset", "palette"}, {"sprite", "sprite"}, {"score", "music"}, {"lock", "lock"}, {"trailer", "play"},
+        {"balance", "scales"}, {"look", "spark"}, {"asset", "palette"}, {"sprite", "sprite"}, {"score", "music"}, {"lock", "lock"}, {"trailer", "play"},
     };
     for (const auto& [key, icon] : studio) if (name == key) return icon;
     const auto* command = find_command(name);

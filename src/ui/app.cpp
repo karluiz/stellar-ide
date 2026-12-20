@@ -506,7 +506,7 @@ bool App::create() {
         "project.next.start", "project.next.change", "project.next.aside", "project.show", "project.annotate", "nav.more",
         "browse.open", "browse.back", "browse.forward", "browse.reload", "browse.full", "browse.tablet", "browse.phone", "browse.note", "browse.wide", "browse.close",
         "browse.keep", "browse.ask", "browse.fix", "browse.note.add", "browse.note.cancel", "browse.line.send",
-        "browse.feel", "feel.ask", "ghosts.open", "ghosts.close", "ghosts.again", "ghosts.pause", "ghosts.all", "studio.guide.toggle", "studio.tab.ghosts", "studio.tab.look", "studio.tab.balance", "studio.tab.content", "nav.stage", "nav.music", "music.add", "music.outside", "music.lock", "music.credits", "music.skill", "music.delete", "music.send", "nav.sprites", "sprites.new", "sprites.import", "sprites.tool.draw", "sprites.tool.erase", "sprites.tool.pick", "sprites.undo", "sprites.play", "sprites.text", "sprites.skill", "sprites.delete", "sprites.send", "stage.review", "stage.restart", "stage.outside", "stage.start", "stage.make", "stage.send",
+        "browse.feel", "feel.ask", "ghosts.open", "ghosts.close", "ghosts.again", "ghosts.pause", "ghosts.all", "studio.guide.toggle", "studio.tab.ghosts", "studio.tab.look", "studio.tab.balance", "studio.tab.content", "nav.stage", "nav.music", "music.add", "music.outside", "music.lock", "music.credits", "music.skill", "music.delete", "music.send", "nav.sprites", "sprites.new", "sprites.import", "sprites.tool.draw", "sprites.tool.erase", "sprites.tool.pick", "sprites.undo", "sprites.play", "sprites.text", "sprites.skill", "sprites.delete", "sprites.send", "stage.review", "stage.point", "studio.call.go", "studio.call.aside", "stage.restart", "stage.outside", "stage.start", "stage.make", "stage.send",
         "verification.fix", "watch.open", "watch.close", "watch.live", "watch.play", "watch.review", "watch.continue", "watch.back",
         "review.note.cancel", "review.note.add", "review.comments.clear", "review.comments.send",
         "verification.open_diagnostic", "verification.rerun", "verification.watch",
@@ -7907,6 +7907,7 @@ void App::pump() {
     refresh_sprites();
     refresh_music();
     pump_studio();
+    pump_direction();
     update_note_actions();
     pump_insignia();
     update_take();
@@ -8391,6 +8392,7 @@ void App::update_reading_column() {
         Rslot_set_padding(id("queue.row"), side, 0.0f, side, 8.0f);
         Rslot_set_padding(id("composer.row"), side, 0.0f, side, 16.0f);
         Rslot_set_padding(id("project.next.row"), side, 0.0f, side, 8.0f);
+        Rslot_set_padding(id("studio.call.row"), side, 0.0f, side, 8.0f);
         Rborder_set_padding(id("composer.shell"), 12.0f, 12.0f, 12.0f, 12.0f);
         // Re-wrapping changes every message height. Keep following the newest entry while a reply
         // streams or a restore is still settling; otherwise leave the reader's position alone.
@@ -11781,6 +11783,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name.rfind("review.", 0) == 0 && app.review_action(name)) return;
     else if (name.rfind("watch.", 0) == 0 && app.watch_action(name)) return;
     else if (app.studio_action(name)) return;
+    else if (app.direction_action(name)) return;
     else if (app.stage_action(name)) return;
     else if (app.sprites_action(name)) return;
     else if (app.music_action(name)) return;

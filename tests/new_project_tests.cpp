@@ -1,3 +1,4 @@
+#include "direction.hpp"
 #include "new_project.hpp"
 #include "spaces.hpp"
 #include "catalog.hpp"
@@ -367,6 +368,78 @@ void studio_tests(const fs::path& root) {
         std::filesystem::remove_all(root);
     }
 
+    // The person directs: the look chosen from pictures, the crew's questions, the next move, the photograph.
+    {
+        using namespace stellar;
+        const auto root = fs::temp_directory_path() / "stellar-direction";
+        fs::remove_all(root);
+        write_file(root / "notes" / "look" / "a.png", "x");
+        write_file(root / "notes" / "look" / "b.png", "x");
+        write_file(root / "notes" / "studio-bible.md", "# Studio Bible\n\n## The style lock\n\n(The art director writes it here)\n\n## The core loop\n\nrun\n");
+        write_file(root / "style-lock.json", R"({"palette":[{"name":"night","hex":"#0C1626"}],"mood":true,"grid":16})");
+        expect(read_style_lock(root).mood && read_look_board(root).options.empty(), "a game without pictures has a board");
+        write_file(look_board_file(root), R"({"scene":"The farm","options":[{"id":"a","name":"Lantern","picture":"a.png","palette":[{"name":"grass","hex":"#3e6b52"},{"name":"bad","hex":"red"}],"light":"moon"},
+            {"id":"b","name":"Noon","picture":"../look/b.png","recommended":true},{"id":"c","name":"Lost","picture":"none.png"},{"id":"a","name":"Twice","picture":"a.png"}]})");
+        auto board = read_look_board(root);
+        expect(board.waits() && board.options.size() == 2 && board.options[0].palette.size() == 1 && board.options[0].palette[0].second == "#3E6B52" && board.options[1].recommended, "the directions were not read");
+        StudioState state;
+        state.builds = 2, state.starts = true;
+        expect(studio_next_move(state).prompt == "/look directions", "a game with no look is not offered one");
+        state.board = board;
+        expect(studio_next_move(state).kind == NextMove::Kind::ChooseLook, "the pictures do not come first");
+        write_file(root / "notes" / "look" / "review.json", R"({"verdict":"there"})");
+        choose_look(root, "a");
+        const auto lock = read_style_lock(root);
+        board = read_look_board(root);
+        expect(!board.waits() && board.pick()->name == "Lantern" && !lock.mood && lock.grid == 16 && lock.light == "moon" && lock.palette[0].name == "grass", "the chosen look is not the lock");
+        expect(read_look_review(root).verdict == LookVerdict::None, "an older verdict outlived the choice");
+        const auto bible = read_file(root / "notes" / "studio-bible.md");
+        expect(bible.find("**Lantern**") != std::string::npos && bible.find("writes it here") == std::string::npos && bible.find("## The core loop\n\nrun") != std::string::npos, "the Bible does not say the look");
+        state.board = board;
+        expect(studio_next_move(state).prompt == "/look build", "the chosen look is not built next");
+        write_file(root / "notes" / "look" / "review.json", R"({"verdict":"there","gaps":["one","two","three","four"]})");
+        state.review = read_look_review(root);
+        expect(state.review.gaps.size() == 3 && studio_next_move(state).prompt == "/playtest", "a game that looks right is not playtested next");
+        // What Stellar saw goes over what the agent said.
+        state.photographed = true, state.scene.flat = 0.8f;
+        expect(studio_next_move(state).prompt == "/look improve", "a flat screen passed for finished");
+
+        std::vector<std::uint8_t> pixels(160 * 90 * 4, 0);
+        const auto paint = [&](int x0, int y0, int x1, int y1, int shade) { for (int y = y0; y < y1; ++y) for (int x = x0; x < x1; ++x) { auto* p = &pixels[(y * 160 + x) * 4]; p[0] = shade, p[1] = shade / 2 + 20, p[2] = 60, p[3] = 255; } };
+        expect(measure_scene(pixels.data(), 160, 90).blank, "a black screen was judged");
+        paint(0, 20, 160, 70, 40);
+        paint(10, 30, 30, 50, 200);
+        const auto flat = measure_scene(pixels.data(), 160, 90);
+        expect(flat.empty() && flat.flat > 0.9f && !flat.blank, "the bars round the game were counted, or a flat ground passed");
+        for (int x = 0; x < 160; ++x) paint(x, 20, x + 1, 70, 20 + x);
+        expect(!measure_scene(pixels.data(), 160, 90).empty(), "a shaded ground was called flat");
+
+        write_file(decisions_file(root), R"({"decisions":[{"id":"seeds","question":"Should seeds run out?","options":[{"label":"Yes","current":true},{"label":"No","effect":"Only the clock"}]},{"question":"One option?","options":["a"]},{"question":"Longer day?","options":["Yes","No"]}]})");
+        auto decisions = read_decisions(root);
+        bool changes = false;
+        expect(decisions.size() == 2 && decisions[0].open() && decisions[1].id == "Longer day?" && decisions_prompt(decisions, changes).empty(), "the crew's questions were not read");
+        answer_decision(root, "seeds", "Yes");
+        decisions = read_decisions(root);
+        expect(!decisions[0].open() && !decisions_prompt(decisions, changes).empty() && !changes, "keeping the game as it is asked for a run");
+        answer_decision(root, "Longer day?", "No");
+        decisions = read_decisions(root);
+        expect(decisions_prompt(decisions, changes).find("Longer day? → No") != std::string::npos && changes, "an answer is not told");
+        decisions_were_sent(root);
+        expect(decisions_prompt(read_decisions(root), changes).empty() && !changes, "an answer was told twice");
+
+        // The feel dial: sections too, and no slider for a number the game never reads.
+        write_file(root / "tuning.json", R"({"speed":{"value":2,"min":0,"max":9},"unused":3,"feel":{"squash_s":{"value":0.1,"min":0,"max":1}}})");
+        write_file(root / "scripts" / "main.gd", "var a = t(\"speed\") + feel(\"squash_s\") # unused_too\n");
+        auto dial = read_tuning(root / "tuning.json");
+        expect(dial.size() == 3 && dial[2].name == "feel.squash_s" && unused_tuning(root, dial) == std::vector<std::string>{"unused"}, "the dial's sections or its dead numbers were missed");
+        write_tuning(root / "tuning.json", "feel.squash_s", 0.5);
+        dial = read_tuning(root / "tuning.json");
+        expect(dial[2].value == 0.5 && dial[0].value == 2, "a section's number was not written");
+        expect(look_command_prompt("build").find("chose") != std::string::npos && look_command_prompt("").find("three") != std::string::npos && studio_guide().find("decisions.json") != std::string::npos &&
+               studio_guide().find("\"options\"") != std::string::npos, "/look or the guide does not say how the person decides");
+        fs::remove_all(root);
+    }
+
     // A game's own skills: written once, attached to the crew member who uses them, an edit kept.
     {
         const auto root = std::filesystem::temp_directory_path() / "stellar-studio-skills";
@@ -374,7 +447,7 @@ void studio_tests(const fs::path& root) {
         const auto agents = root / ".stellar" / "agents";
         stellar::write_file(agents / "asset-smith.md", "---\nname: asset-smith\ndescription: Sprites\n---\n\nDraw.\n");
         const auto wrote = stellar::install_studio_skills(root, agents);
-        expect(wrote.size() == 2 && std::filesystem::is_regular_file(root / ".stellar" / "skills" / "sprite" / "SKILL.md") &&
+        expect(wrote.size() == 3 && std::filesystem::is_regular_file(root / ".stellar" / "skills" / "look" / "SKILL.md") && std::filesystem::is_regular_file(root / ".stellar" / "skills" / "sprite" / "SKILL.md") &&
                std::filesystem::is_regular_file(root / ".stellar" / "skills" / "score" / "SKILL.md"), "a game's skills were not written");
         const auto attached = stellar::attached_skills(stellar::read_file(agents / "asset-smith.md"));
         expect(attached.size() == 1 && attached[0] == "sprite", "the sprite skill was not attached to the asset smith");

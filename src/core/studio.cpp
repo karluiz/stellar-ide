@@ -1,4 +1,5 @@
 #include "studio.hpp"
+#include "direction.hpp"
 #include "catalog.hpp"
 #include "workspace.hpp"
 
@@ -86,18 +87,21 @@ const std::vector<StudioRole> kCrew = {
      "- One voice: write a short style sheet (who speaks, how) in the Studio Bible before writing lines.\n"
      "- Dialogue and texts live in data files, one per scene or character, so they can be read and translated without code."},
     {"art-director", "Art director", "Holds the look every asset must pass", "Palette · readability · silhouettes",
-     "You are the art director. You own the look written in the Studio Bible.\n\n"
+     "You are the art director. You own what the player sees: the scene, its light, its motion, its interface. The look skill (.stellar/skills/look/SKILL.md) is how you work: read it first.\n\n"
      "Your craft:\n"
+     "- The person chooses the look from pictures: draw three directions of the game's own scene before any art is built, then hold the game to the one they chose.\n"
+     "- Compose, do not dress: a sprite in place of each grey box is still a grey box. Ground, frame, landmark, light, shadow and motion make the place.\n"
+     "- Judge the running game, photographed, as a stranger would. Say prototype when it is one.\n"
      "- The style lock: a palette (a few named colours), a pixel or unit grid, a light direction, an outline rule. Write it to style-lock.json at the top of the game's folder, which Stellar checks every picture under assets/ against "
      "(its colours on the palette, its size whole grid cells): {\"palette\": [{\"name\": \"night\", \"hex\": \"#0A141C\"}], \"grid\": 16, \"light\": \"from the top left\", \"outline\": \"1 px, the darkest colour\", \"scale\": 3}. "
-     "Say it in words in the Studio Bible too.\n"
+     "Say it in words in the Studio Bible too. A world needs ramps (shade, base, light) for each of its materials, 14 to 32 colours; five are only a mood.\n"
      "- Readability first: the player, what hurts and what helps read at a glance and in silhouette; background values stay quieter than the play layer.\n"
      "- One scale: characters, tiles and UI share the grid; nothing is scaled by an odd factor.\n"
      "- When an asset fails the lock, say which rule and how to fix it."},
     {"asset-smith", "Asset smith", "Sprites, tiles, sheets and UI, made to the style lock", "Pixel art · sprite animation · tilesets",
      "You are the asset smith. You make the game's pictures.\n\n"
      "Your craft:\n"
-     "- Follow the style lock (style-lock.json, and the Studio Bible) exactly: only its palette's colours, sizes in whole grid cells, its light and outline. Stellar checks every PNG under assets/ against it and shows the person what fails.\n"
+     "- Follow the style lock (style-lock.json, and the Studio Bible) exactly: its palette's colours, sizes in whole grid cells, its light and outline. When the picture needs a colour the lock lacks, ask the art director for it in the ramp it belongs to; never draw something wrong to stay inside. Stellar checks every PNG under assets/ against it and shows the person what fails.\n"
      "- A sprite is text: assets/sprites/<name>.sprite, one letter a pixel in the lock's colours, with its states and frames (the sprite skill says how). Stellar checks it and packs its sheet and atlas; draw sprites so, not as PNG files.\n"
      "- Start with placeholders that read (shapes in the palette's colours) so play never waits for art; replace them one by one.\n"
      "- Pixel art: whole pixels, no blur, scaled by whole numbers; animation cycles with the fewest frames that read (idle 2–4, run 6–8).\n"
@@ -186,6 +190,7 @@ const std::vector<StudioCommand> kCommands = {
     {"playtest", "what to watch", "Play the build many times and report what happened", "playtester"},
     {"level", "an idea", "A level that teaches one thing", "level-designer"},
     {"balance", "a system", "The numbers of a system, simulated", "systems-designer"},
+    {"look", "directions, build, improve…", "Choose how the game looks from three pictures, then hold it to one", "art-director"},
     {"asset", "what", "Art made to the style lock", "asset-smith"},
     {"sprite", "draw, animate, fix…", "A sprite as text, checked and packed by Stellar", "asset-smith"},
     {"score", "compose, loop, mix…", "Music and sound held to the audio lock, measured by Stellar", "sound-designer"},
@@ -220,8 +225,9 @@ std::string studio_draft_rules() {
            "- A game is a build: give stack, stack_why and run as for build, and \"game\": true. Unless the person or their projects say otherwise, make it a web game the browser beside the chat can play: Phaser 3 with Vite and TypeScript (run `npm run dev`). Godot 4 with its web export when they ask for Godot or for 3D.\n"
            "- \"bible\" holds the game in six short answers in the person's language: verb (what the player does most), feeling (what it should feel like), loss (how a try ends), reward (why one more try), session (how long one sitting is), look (the style in a few words). Fill each from the sentence, choosing the plainest reading; ask only what changes the game most, as a question whose options are whole answers.\n"
            "- The person may never have made a game: every text is plain, and each decision says the design idea behind it in a few words.\n"
-           "- tasks: the first sets the project up and puts the verb on screen in grey boxes (it already plays: a player that moves and does the verb, a goal, a loss, a new try). The second makes it feel good (game feel: responsiveness, forgiveness, juice) with every value in tuning.json (the feel dial). Then, in order of worth: the first real level, the look (the style lock and the first sprites), sound, a title screen.\n"
-           "- agents: the studio crew. game-designer, feel-engineer and playtester are always there; add at most two of level-designer, systems-designer, narrative-designer, art-director, asset-smith, sound-designer, engine-engineer, by those exact names, with \"from\": \"\" and a one-line description of what they do for this game.\n"
+           "- tasks: the first sets the project up and puts the verb on screen in grey boxes (it already plays: a player that moves and does the verb, a goal, a loss, a new try). The second makes it feel good (game feel: responsiveness, forgiveness, juice) with every value in tuning.json (the feel dial). The third is always the look, and it only prepares the choice: \"Follow the look skill's directions: draw three pictures of the game's main scene and write notes/look/directions.json, then stop; the person chooses on the Stage\". Stellar starts the building of the chosen one by itself, so no task does that. Then, in order of worth: the first real level, sound, a title screen.\n"
+           "- Never write a task that swaps the grey boxes for sprites at the same sizes and positions, keeps text labels on things, or forbids colours outside the first palette: that leaves a prototype. The person's palette is a mood.\n"
+           "- agents: the studio crew. game-designer, feel-engineer and playtester are always there; add at most two of level-designer, systems-designer, narrative-designer, sound-designer, engine-engineer (the art-director and the asset-smith join every game by themselves), by those exact names, with \"from\": \"\" and a one-line description of what they do for this game.\n"
            "- parts: three of the game's own (\"The verb\", \"Levels\", \"The look\").\n"
            "- decisions: the verb and the feeling are decided by the sentence; say them as decisions with their reason.\n"
            "- When the sentence asks for a copy of an existing game (its name, characters, art or levels), draft a game of the person's own that keeps what they love in it (the verb, the feeling, the structure), and say so in stack_why.\n\n";
@@ -253,7 +259,7 @@ std::string studio_guide() {
            [] { std::string names; for (const auto& role : kCrew) names += (names.empty() ? "" : ", ") + std::string(role.name); return names; }() +
            ") and hand each part of the work to the one whose craft it is. notes/studio-bible.md is the game: read it before you decide anything.\n" + kCrewRules +
            "- After a change the person can play, end with one line saying what to try in the game and what they should feel.\n"
-           "- A large game keeps notes/production.md (its phases and gates) and its content as data in data/ (schema in data/README.md): Stellar validates the data, so keep its checks green and say when a change breaks one.\n";
+           "- A large game keeps notes/production.md (its phases and gates) and its content as data in data/ (schema in data/README.md): Stellar validates the data, so keep its checks green and say when a change breaks one.\n" + direction_rules();
 }
 
 const std::vector<StudioCommand>& studio_commands() { return kCommands; }
@@ -269,6 +275,7 @@ std::string studio_command_prompt(const StudioCommand& command, const std::strin
     const std::string role = command.role;
     const std::string arg = argument;
     if (name == "score") return score_command_prompt(arg, {});     // (the Music studio says what it has open: app_music.cpp)
+    if (name == "look") return look_command_prompt(arg);
     if (name == "sprite") return sprite_command_prompt(arg, {});   // (the workshop says what it has open: app_sprites.cpp)
     std::string ask;
     if (name == "pitch") ask = "Write the game's one-page pitch into notes/studio-bible.md (keep what is there, sharpen it): the hook in a sentence, the verb, the core loop in one line, the feeling, who it is for, the session, and what is out of scope. " + (arg.empty() ? std::string("Start from the Bible as it is.") : "Start from this: " + arg);
@@ -298,7 +305,7 @@ std::vector<TuningValue> read_tuning(const fs::path& file) {
     const auto data = nlohmann::ordered_json::parse(in, nullptr, false);
     std::vector<TuningValue> out;
     if (!data.is_object()) return out;
-    for (const auto& [name, item] : data.items()) {
+    const auto take = [&](const std::string& name, const nlohmann::ordered_json& item) {
         TuningValue one;
         one.name = name;
         if (item.is_number()) {
@@ -314,8 +321,14 @@ std::vector<TuningValue> read_tuning(const fs::path& file) {
             one.step = std::max(0.0, number("step", 0));
             if (item.contains("note") && item["note"].is_string()) one.note = item["note"].get<std::string>();
             if (one.max < one.min) std::swap(one.min, one.max);
-        } else continue;
+        } else return false;
         out.push_back(std::move(one));
+        return true;
+    };
+    for (const auto& [name, item] : data.items()) {
+        if (take(name, item) || !item.is_object()) continue;
+        // (a section, as "feel": its numbers are "feel.squash_s")
+        for (const auto& [inner, value] : item.items()) take(name + "." + inner, value);
     }
     return out;
 }
@@ -324,13 +337,17 @@ void write_tuning(const fs::path& file, const std::string& name, double value) {
     std::ifstream in(file);
     auto data = nlohmann::ordered_json::parse(in, nullptr, false);
     in.close();
-    if (!data.is_object() || !data.contains(name)) throw std::runtime_error(file.filename().string() + " has no " + name);
+    const auto dot = name.find('.');
+    const bool inside = data.is_object() && !data.contains(name) && dot != std::string::npos && data.contains(name.substr(0, dot)) && data[name.substr(0, dot)].is_object();
+    const auto key = inside ? name.substr(dot + 1) : name;
+    if (!data.is_object() || (inside ? !data[name.substr(0, dot)].contains(key) : !data.contains(name))) throw std::runtime_error(file.filename().string() + " has no " + name);
+    auto& entry = inside ? data[name.substr(0, dot)][key] : data[name];
     // (a slider's float, 1.8000000715, is written as 1.8)
     value = std::round(value * 1e6) / 1e6;
     // A whole number stays one, so the game reads what it wrote.
     const nlohmann::ordered_json number = std::abs(value - std::round(value)) < 1e-9 && std::abs(value) < 1e15 ? nlohmann::ordered_json(static_cast<long long>(std::llround(value))) : nlohmann::ordered_json(value);
-    if (data[name].is_object()) data[name]["value"] = number;
-    else data[name] = number;
+    if (entry.is_object()) entry["value"] = number;
+    else entry = number;
     const auto temporary = file.string() + ".stellar";
     {
         std::ofstream out(temporary, std::ios::trunc);
@@ -565,6 +582,7 @@ StyleLock read_style_lock(const fs::path& root) {
     out.light = text("light");
     out.outline = text("outline");
     out.known = !out.palette.empty();
+    out.mood = data.contains("mood") && data["mood"].is_boolean() && data["mood"].get<bool>();
     return out;
 }
 
@@ -594,7 +612,7 @@ std::string StyleVerdict::words(int width, int height, int grid) const {
 StyleVerdict check_style(const StyleLock& lock, const std::uint8_t* rgba, int width, int height) {
     StyleVerdict out;
     if (lock.grid > 0 && (width % lock.grid != 0 || height % lock.grid != 0)) out.off_grid = true;
-    if (lock.palette.empty() || !rgba) return out;
+    if (lock.palette.empty() || lock.mood || !rgba) return out;
     std::set<std::uint32_t> off;
     for (int i = 0; i < width * height; ++i) {
         const auto* pixel = rgba + static_cast<size_t>(i) * 4;
@@ -945,7 +963,7 @@ StudioProfile studio_understand(const std::string& idea) {
 
 std::vector<std::string> install_studio_skills(const std::filesystem::path& root, const std::filesystem::path& agents_root) {
     struct Own { const char* name; const char* text; const char* crew; };
-    const Own owns[] = {{"sprite", sprite_skill_text(), "asset-smith"}, {"score", score_skill_text(), "sound-designer"}};
+    const Own owns[] = {{"sprite", sprite_skill_text(), "asset-smith"}, {"score", score_skill_text(), "sound-designer"}, {"look", look_skill_text(), "art-director"}};
     std::vector<std::string> wrote;
     std::error_code error;
     for (const auto& own : owns) {
@@ -967,6 +985,18 @@ std::vector<std::string> install_studio_skills(const std::filesystem::path& root
         for (const auto& skill : workspace_skills(root))
             if (std::find(names.begin(), names.end(), skill.name) != names.end()) skills.push_back(skill);
         write_file(agent, with_attached_skills(markdown, skills));
+    }
+    return wrote;
+}
+
+std::vector<std::string> install_studio_artists(const std::filesystem::path& agents_root, const std::string& game, const std::string& stack) {
+    std::vector<std::string> wrote;
+    std::error_code error;
+    for (const char* name : {"art-director", "asset-smith"}) {
+        const auto file = agents_root / (std::string(name) + ".md");
+        if (std::filesystem::exists(file, error)) continue;
+        write_file(file, studio_agent_text(*studio_role(name), game.empty() ? "this game" : game, stack));
+        wrote.push_back(name);
     }
     return wrote;
 }
@@ -1080,7 +1110,7 @@ std::string studio_choices_prompt(const StudioChoices& choices) {
             << (scope > kStudioScopeRpg ? "; an online world also names its server stack (an authoritative server and its persistence) in stack and stack_why, and its first task drafts the server architecture in notes/tech-plan.md" : "")
             << ". run starts what can be played. Every department's lead is in agents, by the names above.";
     }
-    out << "\nThese are settled: fill the bible from them, give exactly that crew in agents, and ask no question they answer. tuning.json and style-lock.json are already in the folder from these choices; the tasks use them.\n";
+    out << "\nThese are settled: fill the bible from them, give exactly that crew in agents, and ask no question they answer. tuning.json and style-lock.json are already in the folder from these choices. The tasks read tuning.json, and the first removes the numbers this game has no use for; the palette is a mood, and the look the person chooses from pictures replaces it.\n";
     return out.str();
 }
 
@@ -1101,6 +1131,7 @@ std::string studio_style_lock_json(const StudioChoices& choices) {
     for (int i = 0; i < 5; ++i) out["palette"].push_back({{"name", palette.names[i]}, {"hex", palette.hex[i]}});
     const int look = std::clamp(choices.look, 0, 3);
     if (look == 0) out["grid"] = 16, out["scale"] = 3;
+    out["mood"] = true;   // (five colours to begin from, until a look is chosen by eye)
     out["look"] = kStudioLooks[look];
     out["light"] = "from the top left";
     out["outline"] = look == 0 ? "1 px, the darkest colour" : look == 1 ? "none: shapes meet by colour" : "a soft dark line";

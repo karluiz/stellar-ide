@@ -6,6 +6,7 @@
 #include "captain_mark.hpp"
 #include "local_pages.hpp"
 #include "new_project.hpp"
+#include "direction.hpp"
 #include "page_notes.hpp"
 #include "chatter.hpp"
 #include "checkpoints.hpp"
@@ -1761,6 +1762,38 @@ private:
     void direct_studio();
     void open_studio_tab(int tab);
     bool stage_action(const std::string& name);
+    // The person directs (app_direction.cpp): the look chosen by eye, what the crew asks, one next move,
+    // the photograph Stellar takes of the running game, and pointing at a place of it.
+    LookBoard look_board_;
+    LookReview look_review_;
+    std::vector<Decision> decisions_;
+    NextMove next_move_;
+    SceneMeasure scene_;
+    bool scene_taken_ = false, looks_open_ = false, looks_later_ = false, call_aside_ = false, stage_pointing_ = false;
+    std::string direction_signature_, call_signature_, looks_shown_, looks_drawn_, call_button_;
+    std::vector<Rid> looks_textures_;
+    std::chrono::steady_clock::time_point direction_checked_{}, scene_at_{};
+    std::vector<std::function<void()>> call_presses_, looks_presses_;
+    // A server the crew left running for this game: it plays without being started again.
+    std::future<int> stage_find_;
+    std::chrono::steady_clock::time_point stage_find_at_{};
+    std::filesystem::path stage_find_root_;
+    int stage_found_ = 0;
+    std::string stage_played_;        // the build on screen
+    void find_stage_game(bool running);
+    void direction_workspace_changed();
+    void pump_direction();
+    void build_call();
+    void build_looks();
+    void show_looks(bool on);
+    void refresh_call_row();
+    void photograph_stage();
+    bool stage_pointed(const REvent* event);
+    void set_stage_pointing(bool on);
+    void take_next_move();
+    void tell_decisions();
+    void direct_with(const std::string& prompt);
+    bool direction_action(const std::string& name);
     // Nebula's sprite workshop (app_sprites.cpp): the game's .sprite files, one open, drawn on and checked.
     struct SpriteRow { Sprite sprite; std::vector<SpriteCheck> checks; };
     std::vector<SpriteRow> sprites_;
@@ -1826,6 +1859,7 @@ private:
     std::filesystem::file_time_type feel_time_{};
     std::vector<TuningValue> feel_values_;
     std::vector<FeelRow> feel_rows_;
+    std::vector<std::string> feel_unused_;   // numbers of tuning.json the game never reads: not shown as sliders
     std::chrono::steady_clock::time_point studio_checked_{};
     GhostRuns ghosts_;
     std::filesystem::file_time_type ghosts_time_{};

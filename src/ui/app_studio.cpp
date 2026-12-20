@@ -40,6 +40,9 @@ std::string words_of(const std::string& name) {
     return out;
 }
 
+// "feel.squash_s" is squash_s, under Feel.
+std::string leaf_of(const std::string& name) { const auto dot = name.rfind('.'); return dot == std::string::npos ? name : name.substr(dot + 1); }
+
 constexpr float kGhostPause = 1.2f;   // between two replays, seconds
 } // namespace
 
@@ -70,6 +73,7 @@ void App::studio_workspace_changed() {
     balance_sims_.clear();
     if (ghosts_open()) close_ghosts();
     show(id("feel.panel"), false);
+    direction_workspace_changed();
 }
 
 // Once a frame; the files are looked at twice a second.
@@ -134,6 +138,9 @@ void App::toggle_feel() {
 void App::build_feel() {
     const auto rows = id("feel.rows");
     feel_values_ = feel_file_.empty() ? std::vector<TuningValue>{} : read_tuning(feel_file_);
+    // A number the game never reads is no slider: turning it would do nothing.
+    feel_unused_ = feel_file_.empty() ? std::vector<std::string>{} : unused_tuning(workspace_.root(), feel_values_);
+    std::erase_if(feel_values_, [&](const auto& value) { return std::find(feel_unused_.begin(), feel_unused_.end(), value.name) != feel_unused_.end(); });
     // The same values as before: only their numbers change, and a slider being moved keeps its place.
     bool same = feel_values_.size() == feel_rows_.size();
     for (size_t i = 0; same && i < feel_values_.size(); ++i) same = feel_values_[i].name == feel_rows_[i].name;
@@ -156,13 +163,23 @@ void App::build_feel() {
     show(id("feel.empty"), none);
     show(id("feel.ask"), none);
     show(id("feel.scroll"), !none);
+    std::string section;
     for (const auto& value : feel_values_) {
+        // (the numbers of a section stand under its name)
+        const auto dot = value.name.find('.');
+        if (const auto now = dot == std::string::npos ? std::string() : value.name.substr(0, dot); now != section) {
+            section = now;
+            const auto title = Rwidget_add_child(rows, Rlabel_create(words_of(section).c_str()));
+            Rwidget_set_class(title, "section");
+            Rlabel_set_text_size(title, 12.0f);
+            Rslot_set_padding(title, 0, 10, 0, 0);
+        }
         const auto block = Rwidget_add_child(rows, Rwidget_create(R_WIDGET_VBOX));
         Rpanel_set_spacing(block, 2.0f);
         Rslot_set_halign(block, R_HALIGN_FILL);
         const auto head = Rwidget_add_child(block, Rwidget_create(R_WIDGET_HBOX));
         Rpanel_set_spacing(head, 8.0f);
-        const auto name = Rwidget_add_child(head, Rlabel_create(words_of(value.name).c_str()));
+        const auto name = Rwidget_add_child(head, Rlabel_create(words_of(leaf_of(value.name)).c_str()));
         Rlabel_set_text_size(name, 13.0f);
         Rlabel_set_ellipsis(name, R_TRUE);
         Rslot_set_fill(name, 1.0f);
@@ -175,7 +192,7 @@ void App::build_feel() {
         Rslider_set_range(slider, static_cast<float>(value.min), static_cast<float>(value.max));
         if (value.step > 0) Rslider_set_step(slider, static_cast<float>(value.step));
         Rslider_set_value(slider, static_cast<float>(value.value));
-        Rwidget_set_accessible_name(slider, words_of(value.name).c_str());
+        Rwidget_set_accessible_name(slider, words_of(leaf_of(value.name)).c_str());
         if (!value.note.empty()) {
             Rwidget_set_tooltip(slider, value.note.c_str());
             const auto note = Rwidget_add_child(block, Rlabel_create(value.note.c_str()));
@@ -196,12 +213,21 @@ void App::build_feel() {
                 try {
                     write_tuning(app.feel_file_, value.name, exact);
                     app.feel_time_ = written(app.feel_file_);
-                    app.set_status(words_of(value.name) + " · " + tuning_words(value, exact) + " · the game reads it again");
+                    app.set_status(words_of(leaf_of(value.name)) + " · " + tuning_words(value, exact) + " · the game reads it again");
                 } catch (const std::exception& error) {
                     app.set_status(error.what());
                 }
             }
         }, this);
+    }
+    if (!feel_unused_.empty()) {
+        std::string names;
+        for (const auto& name : feel_unused_) names += (names.empty() ? "" : ", ") + words_of(leaf_of(name));
+        const auto said = Rwidget_add_child(rows, Rlabel_create(("Left out, since the game does not read " + std::string(feel_unused_.size() == 1 ? "it" : "them") + ": " + names).c_str()));
+        Rwidget_set_class(said, "muted");
+        Rlabel_set_text_size(said, 12.0f);
+        Rlabel_set_wrap(said, R_TRUE);
+        Rslot_set_padding(said, 0, 8, 0, 0);
     }
 }
 

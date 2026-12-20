@@ -358,6 +358,22 @@
                                     </Overlay>
                                     <!-- Kept empty: its 8px under the transcript is part of the layout Encore places copy. -->
                                     <HBox Name="queue.row" Slot.Padding="16,0,16,8"/>
+                                    <!-- A game's crew needs the person, or the Stage knows the next move (App::refresh_call_row). -->
+                                    <HBox Name="studio.call.row" Slot.Padding="16,0,16,8" Visibility="Collapsed">
+                                        <Border Class="proposal" Padding="14,9,8,9" BorderWidth="1" MaxWidth="860" Slot.Fill="1">
+                                            <HBox Spacing="8">
+                                                <VBox Spacing="1" Slot.Fill="1" Slot.VAlign="Center">
+                                                    <HBox Spacing="8"><Label Name="studio.call.lead" Text="Next" Class="muted" TextSize="13" Slot.VAlign="Center"/><Label Name="studio.call.title" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/></HBox>
+                                                    <Label Name="studio.call.note" Class="muted" TextSize="13" Wrap="true"/>
+                                                </VBox>
+                                                <Button Icon="icons/game.png" Name="studio.call.go" Text="Open the Stage" Style="Primary" OnClicked="studio.call.go" Slot.VAlign="Center"/>
+                                                <Overlay Width="28" Height="28" Slot.VAlign="Center">
+                                                    <Button Name="studio.call.aside" Text="" Width="28" Height="28" Style="Flat" OnClicked="studio.call.aside" Tooltip="Not now · it stays on the Stage" AccessibleName="Not now"/>
+                                                    <Image Source="icons/close.png" Width="12" Height="12" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                                </Overlay>
+                                            </HBox>
+                                        </Border>
+                                    </HBox>
                                     <!-- The next task of a new project (App::refresh_project_next). -->
                                     <HBox Name="project.next.row" Slot.Padding="16,0,16,8" Visibility="Collapsed">
                                         <Border Class="proposal" Padding="14,9,8,9" BorderWidth="1" MaxWidth="860" Slot.Fill="1">
@@ -2215,6 +2231,7 @@
                                         </HBox>
                                         <Label Name="stage.build.what" Class="muted" Ellipsis="true"/>
                                     </VBox>
+                                    <Button Icon="icons/annotate.png" Name="stage.point" Text="Point at it" Height="32" OnClicked="stage.point" Visibility="Collapsed" Tooltip="Press a place of the game and say what is wrong there" Slot.VAlign="Center"/>
                                     <Button Icon="icons/nav-review.png" Name="stage.review" Text="What changed" Height="32" OnClicked="stage.review" Tooltip="This build's changes, in Review" Slot.VAlign="Center"/>
                                     <Button Icon="icons/retry.png" Name="stage.restart" Text="Restart" Height="32" OnClicked="stage.restart" Tooltip="Start the game again with its own command" Slot.VAlign="Center"/>
                                     <Button Icon="icons/open-out.png" Name="stage.outside" Text="In your browser" Height="32" OnClicked="stage.outside" Tooltip="Open the game in your own browser" Slot.VAlign="Center"/>
@@ -2230,6 +2247,10 @@
                                         <Button Icon="icons/play.png" Name="stage.start" Text="Start the game" Style="Primary" OnClicked="stage.start" Slot.HAlign="Center" Slot.Padding="0,6,0,0"/>
                                         <Button Icon="icons/setup.png" Name="stage.make" Text="Set up how the game starts" Style="Primary" OnClicked="stage.make" Visibility="Collapsed" Tooltip="The engine engineer gives the game one command that starts it, then it plays here" Slot.HAlign="Center" Slot.Padding="0,6,0,0"/>
                                     </VBox>
+                                    <!-- The look, chosen by eye from the art director's pictures (App::build_looks). -->
+                                    <ScrollBox Name="stage.looks" Visibility="Collapsed">
+                                        <VBox Name="stage.looks.page" Spacing="14" Slot.HAlign="Fill" Slot.Padding="22,18,22,18"/>
+                                    </ScrollBox>
                                 </Overlay>
                                 <Separator AccessibleHidden="true"/>
                                 <VBox Spacing="10" Slot.Padding="18,12,18,16">
@@ -2257,6 +2278,11 @@
                             <Border Name="stage.side" Width="320" Padding="18,16,18,16" BorderWidth="0">
                                 <ScrollBox>
                                     <VBox Spacing="22" Slot.HAlign="Fill">
+                                        <!-- What waits for the person, or the one next move (App::build_call). -->
+                                        <VBox Name="stage.call.box" Spacing="8" Visibility="Collapsed">
+                                            <HBox Spacing="8"><Label Name="stage.call.title" Text="Your call" TextSize="14" Slot.Fill="1"/><Label Name="stage.call.count" Class="muted" TextSize="12"/></HBox>
+                                            <VBox Name="stage.call" Spacing="10" Slot.HAlign="Fill"/>
+                                        </VBox>
                                         <VBox Spacing="6">
                                             <HBox Spacing="8"><Label Text="Agents at work" TextSize="14" Slot.Fill="1"/><Label Name="stage.crew.count" Class="muted" TextSize="12"/></HBox>
                                             <VBox Name="stage.crew" Spacing="0" Slot.HAlign="Fill"/>
