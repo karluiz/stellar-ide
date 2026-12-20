@@ -515,7 +515,7 @@ bool App::create() {
         "agent.blank", "agent.skills.open", "catalog.search", "skills.filter.catalog", "skills.filter.workspace", "skills.filter.attached", "catalog.agent.add", "catalog.skill.install", "catalog.skill.attach",
         "files.fold", "palette.commands", "palette.files", "palette.search", "palette.changed", "palette.open", "palette.close",
         "captain.open", "captain.hail.yes", "captain.hail.no", "captain.hail.dismiss", "captain.set",
-        "recall.open", "recall.close", "recall.changed", "recall.use", "recall.pin", "recall.erase",
+        "endurance.brief.edit", "recall.open", "recall.close", "recall.changed", "recall.use", "recall.pin", "recall.erase",
         "knowledge.search", "knowledge.search.clear", "settings.search", "knowledge.open", "knowledge.open_tab", "navigation.search", "code.save", "code.mode.edit", "code.mode.preview", "code.width.centered", "code.width.wide", "agent.mode.card", "agent.mode.source", "sidebar.left", "sidebar.right",
         "files.column.toggle", "agents.column.toggle", "tesseract.prompt.hide", "tesseract.prompt.show", "nav.chat", "nav.canvas", "nav.workflows", "nav.compare", "nav.files", "nav.agents", "nav.review", "review.start_build", "nav.knowledge", "nav.worktrees", "nav.settings", "activity.open", "alerts.view", "context.close",
         "compare.start", "compare.stop", "compare.discard", "compare.history", "compare.a.keep", "compare.b.keep", "compare.a.review", "compare.b.review", "compare.git.init",
@@ -11881,6 +11881,11 @@ void App::action(Rid sender, const char* action_name, void* user) {
         else app.open_recall(sender);
     }
     else if (name == "recall.close") app.close_recall();
+    else if (name == "endurance.brief.edit") {
+        // (at the end of what is written, where the next word goes)
+        Rwidget_focus(app.id("endurance.input"));
+        Rtext_editor_set_cursor(app.id("endurance.input"), 1 << 20, 1 << 20);
+    }
     else if (name == "recall.changed") app.refresh_recall();
     else if (name == "recall.use") app.use_recall();
     else if (name == "recall.pin") app.toggle_recall_pin();

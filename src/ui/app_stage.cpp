@@ -209,7 +209,8 @@ void App::refresh_stage() {
         add("Verb", bible.verb);
         add("Feeling", bible.feeling);
         add("Session", bible.session);
-        set_text(id("stage.build.what"), pillars.empty() ? "Its verb, feeling and session are not written yet: /pitch writes them into the Studio Bible" : pillars);
+        // (before the game has its pillars the line says what this place is for, and how they get written)
+        set_text(id("stage.build.what"), pillars.empty() ? "Where the game runs and what is wrong with it · /pitch writes its verb, feeling and session" : pillars);
     }
     show(id("stage.feel"), true);
     // What changed can't act before build 1, so it isn't shown (DESIGN.md: an action that can't act isn't there)
@@ -309,9 +310,22 @@ void App::refresh_stage() {
     std::vector<const AgentDefinition*> order;
     for (const auto& agent : agents_) if (agent.name == lead) order.insert(order.begin(), &agent); else order.push_back(&agent);
     int shown = 0, tint = 0;
+    // The crew is the studio's: Stellar's own helpers for code are not listed among it. The code reviewer is,
+    // once the game asked for one: its Studio Bible names it among how the crew works.
+    static std::string bible_key;
+    static bool reviewer_asked = false;
+    const auto bible_file = workspace_.root() / "notes" / "studio-bible.md";
+    std::error_code stamp_error;
+    const auto stamp = std::filesystem::last_write_time(bible_file, stamp_error);
+    if (const auto key = bible_file.string() + (stamp_error ? std::string("-") : std::to_string(stamp.time_since_epoch().count())); key != bible_key) {
+        bible_key = key;
+        std::string words;
+        try { words = read_file(bible_file); } catch (const std::exception&) {}   // (no Bible yet: nobody asked)
+        std::transform(words.begin(), words.end(), words.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        reviewer_asked = words.find("code-reviewer") != std::string::npos || words.find("code reviewer") != std::string::npos;
+    }
     for (const auto* agent : order) {
-        // The crew is the studio's: Stellar's own helpers for code are not listed among it.
-        if (agent->name == "wiki-curator" || agent->name == "code-reviewer" || shown >= 9) continue;
+        if (agent->name == "wiki-curator" || (agent->name == "code-reviewer" && !reviewer_asked) || shown >= 9) continue;
         const bool busy = working && agent->name == lead;
         const auto line = row_box(crew, 10.0f);
         Rslot_set_padding(line, 0, 7, 0, 7);

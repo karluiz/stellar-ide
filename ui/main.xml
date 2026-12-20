@@ -838,6 +838,11 @@
                             <HBox Spacing="8">
                                 <Label Text="Brief" Class="section" Slot.VAlign="Center"/>
                                 <Label Text="What this launch works on · @ files" Class="muted" TextSize="12" Slot.VAlign="Center"/>
+                                <!-- The brief is a field of the mission, edited like one: the pencil puts the caret in it. -->
+                                <Overlay Width="28" Height="28">
+                                    <Button Name="endurance.brief.edit" Text="" Width="28" Height="28" Style="Flat" OnClicked="endurance.brief.edit" Tooltip="Edit the brief" AccessibleName="Edit the brief"/>
+                                    <Image Source="icons/pencil.png" Width="15" Height="15" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                </Overlay>
                                 <Spacer Slot.Fill="1"/>
                                 <ComboBox Name="endurance.workflow" Visibility="Collapsed" OnChanged="endurance.workflow" AccessibleName="Mission"/>
                                 <Button Name="endurance.workflow.chip" Text="" Height="28" Style="Flat" Class="header-action" Tooltip="The missions of this workspace, kept in its .stellar folder" AccessibleName="Mission" Slot.VAlign="Center"/>

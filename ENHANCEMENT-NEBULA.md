@@ -286,7 +286,9 @@ Every item of this plan and of the four before it was looked for in the code, no
 - Side by side is the word in the shortcut list too, and an old group still called Endurance takes it.
 - The status line no longer says "Run complete" when there is nothing to do about it.
 
-Left as built, on purpose: the Stage's second line says the game's verb, feeling and session instead of what the Stage is for; the code reviewer is not listed among the crew; the Missions brief is a field that is always open, without an Edit pencil.
+- The Stage's second line says what the place is for ("Where the game runs and what is wrong with it") until the game has its verb, feeling and session, which then take the line.
+- The code reviewer is listed among the crew once the game asks for one: its Studio Bible names it.
+- The Missions brief has its Edit pencil beside the label; it puts the caret at the end of the brief.
 
 ## Still open (built as this plan assumed: tabs on the Stage)
 
