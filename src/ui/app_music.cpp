@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <map>
 #include <string>
 
 namespace stellar {
@@ -83,6 +84,7 @@ void App::show_music() {
     set_active_view(id("center.tabs"), kMusicView);
     refresh_navigation();
     cues_checked_ = {};
+    cues_signature_.clear();   // (the code may play other sounds since the place was last open)
     refresh_music();
 }
 
@@ -93,6 +95,13 @@ void App::load_cues() {
     std::vector<Cue> all;
     for (const auto& file : cue_files(root)) all.push_back(read_cue(root, file));
     cues_asked_ = cues_asked(root, all);
+    // The sound map (the moments of the game and what each plays) and the mix its levels give.
+    sound_map_ = read_sound_map(root);
+    {
+        std::map<std::string, double> levels;
+        for (const auto& cue : all) if (cue.measured) levels[cue.place] = cue.level;
+        cues_mix_ = sound_mix(sound_map_, levels, cues_lock_.level);
+    }
     const auto credits = read_credits(root);
     for (auto& cue : all) {
         CueRow row;
@@ -139,6 +148,7 @@ void App::fill_music() {
     for (const auto& row : cues_) key += "|" + row.cue.place + std::to_string(cue_checks_failing(row.checks));
     if (open) for (const auto& check : open->checks) key += "|" + check.words;
     for (const auto& file : cues_asked_.missing) key += "|" + file;
+    for (const auto& moment : sound_map_.moments) key += "|" + moment.moment + moment.cue + moment.key;
     if (key == cues_painted_) return;
     cues_painted_ = key;
 
@@ -160,7 +170,7 @@ void App::fill_music() {
 
     // The cues, under the word for their kind.
     fill_crew_work(id("music.crew"), "score");   // (what the crew is doing here, beside the cue)
-    show(id("music.side"), !cues_.empty() || !cues_asked_.missing.empty() || Rwidget_get_visibility(id("music.crew")) == R_VISIBLE);
+    show(id("music.side"), !cues_.empty() || !cues_asked_.missing.empty() || !sound_map_.moments.empty() || Rwidget_get_visibility(id("music.crew")) == R_VISIBLE);
     show(id("music.side.line"), Rwidget_get_visibility(id("music.side")) == R_VISIBLE);
     const auto list = id("music.list");
     clear(list);
@@ -276,6 +286,77 @@ void App::fill_music() {
         }, this);
     }
 
+    // The sound map: the game's moments on the left, what each plays on the right. A moment with a cue
+    // opens it; a silent one writes its request in the prompt.
+    const auto map = id("music.map");
+    clear(map);
+    show(id("music.map.box"), !sound_map_.moments.empty());
+    show(id("music.map.fill"), sound_map_.silent > 0);
+    set_text(id("music.map.count"), sound_map_.moments.empty() ? std::string() : sound_map_.silent ? std::to_string(sound_map_.silent) + " silent" : "every moment sounds");
+    for (size_t i = 0; i < sound_map_.moments.size() && i < 40; ++i) {
+        const auto& moment = sound_map_.moments[i];
+        const auto button = Rwidget_add_child(map, controls::row_button(30.0f, 6.0f));
+        Rwidget_set_user_handle(button, reinterpret_cast<void*>(i + 1));
+        const bool silent = moment.silent(), gone = !silent && !moment.cue.empty() && !moment.exists;
+        const std::string plays = silent ? "silent" : moment.cue.empty() ? moment.key : fs::path(moment.cue).filename().string();
+        Rwidget_set_tooltip(button, (silent ? "Nothing sounds at this moment" + (moment.where.empty() ? std::string() : " (" + moment.where + ")") + ": press to ask for a cue"
+                                     : gone ? "The code plays " + moment.cue + " and the file is not there" : moment.cue.empty() ? "Played by its name in the code" + (moment.where.empty() ? std::string() : " (" + moment.where + ")") : "Open " + moment.cue).c_str());
+        Rwidget_set_accessible_name(button, (moment.moment + ": " + plays).c_str());
+        const auto line = Rwidget_add_child(button, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(line, 8);
+        Rwidget_set_hit_testable(line, R_FALSE);
+        const auto name = text(line, moment.moment, nullptr, 13);
+        Rwidget_set_size(name, 92.0f, -1.0f);
+        Rlabel_set_ellipsis(name, R_TRUE);
+        const auto what = text(line, plays, silent || gone ? nullptr : "muted", 12);
+        Rslot_set_fill(what, 1.0f);
+        Rlabel_set_ellipsis(what, R_TRUE);
+        if (silent || gone) Rwidget_set_color_role(what, R_COLOR_TEXT, R_COLOR_WARNING, 1.0f);
+        if (gone) Rwidget_set_color_role(text(line, "missing", nullptr, 11), R_COLOR_TEXT, R_COLOR_WARNING, 1.0f);
+        Rbutton_set_clicked_callback(button, [](Rid sender, void* user) {
+            auto& app = *static_cast<App*>(user);
+            const auto at = reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(sender));
+            if (at == 0 || at > app.sound_map_.moments.size()) return;
+            const auto& moment = app.sound_map_.moments[at - 1];
+            for (const auto& row : app.cues_) if (!moment.cue.empty() && row.cue.place == moment.cue) { app.cues_open_ = moment.cue; app.cues_painted_.clear(); return; }
+            const auto prompt = app.id("score.prompt");
+            Rtext_editor_set_text(prompt, ("/score sfx for the moment \"" + moment.moment + "\"" + (moment.where.empty() ? std::string() : " (" + moment.where + ")") + ", inside the audio lock, and play it there").c_str());
+            Rwidget_focus(prompt);
+        }, this);
+    }
+
+    // The mix: what plays together, each at the level it is heard at; what the music buries is said.
+    const auto mix = id("music.mix");
+    clear(mix);
+    int mixed = 0;
+    for (const auto& group : cues_mix_) {
+        if (group.lines.size() < 2) continue;
+        ++mixed;
+        Rslot_set_padding(text(mix, group.title + (group.flagged ? " · " + std::to_string(group.flagged) + " to look at" : ""), "section", 11), 0, 4, 0, 2);
+        for (const auto& one : group.lines) {
+            const auto row = Rwidget_add_child(mix, Rwidget_create(R_WIDGET_HBOX));
+            Rpanel_set_spacing(row, 8);
+            Rslot_set_halign(row, R_HALIGN_FILL);
+            const auto name = text(row, one.moment, one.bed ? nullptr : "muted", 12);
+            Rwidget_set_size(name, 92.0f, -1.0f);
+            Rlabel_set_ellipsis(name, R_TRUE);
+            // (a bar for the level: -40 dB empty, 0 dB full)
+            const auto track = Rwidget_add_child(row, Rwidget_create(R_WIDGET_PROGRESSBAR));
+            Rprogress_bar_set_value(track, one.measured ? static_cast<float>(std::clamp((one.level_db + 40.0) / 40.0, 0.0, 1.0)) : 0.0f);
+            Rwidget_set_size(track, -1.0f, 5.0f);
+            Rslot_set_fill(track, 1.0f);
+            Rslot_set_valign(track, R_VALIGN_CENTER);
+            Rwidget_set_accessible_hidden(track, R_TRUE);
+            const auto level = text(row, one.measured ? std::to_string(static_cast<int>(std::lround(one.level_db))) + " dB" : "not measured", one.buried || one.hot ? nullptr : "muted", 11);
+            if (one.buried || one.hot) Rwidget_set_color_role(level, R_COLOR_TEXT, R_COLOR_WARNING, 1.0f);
+            if (!one.words.empty()) {
+                const auto why = text(mix, one.words, nullptr, 12, true);
+                Rwidget_set_color_role(why, R_COLOR_TEXT, R_COLOR_WARNING, 1.0f);
+            }
+        }
+    }
+    show(id("music.mix.box"), mixed > 0);
+
     // What the code plays that is not there.
     const auto missing = id("music.missing");
     clear(missing);
@@ -374,6 +455,27 @@ void App::play_cue() {
     set_status(loop ? "Playing " + cue.title + " twice: listen for the seam where it comes round" : under.empty() ? "Playing " + cue.title : "Playing " + cue.title + " over " + under + ", as the game will");
 }
 
+// The first mix heard as the game plays it: the bed once, and each effect over it at its level, one
+// after another a beat apart would need a clock; together is enough to hear what is buried.
+void App::play_mix() {
+    if (!cue_playing_.empty()) { cue_player_.stop(); cue_playing_.clear(); return; }
+    const auto root = workspace_.root();
+    for (const auto& group : cues_mix_) {
+        if (group.lines.size() < 2) continue;
+        bool first = true;
+        for (const auto& line : group.lines) {
+            if (line.cue.empty()) continue;
+            double gain_db = 0;
+            for (const auto& moment : sound_map_.moments) if (moment.cue == line.cue && moment.has_level) gain_db = moment.level_db;
+            const float gain = static_cast<float>(std::pow(10.0, gain_db / 20.0));
+            const bool played = first ? cue_player_.play(root / line.cue, 1, gain) : cue_player_.over(root / line.cue, 1, gain);
+            if (played && first) first = false, cue_playing_ = cues_open_;
+        }
+        if (first) return set_status(cue_player_.problem().empty() ? "Nothing of this mix could be played" : cue_player_.problem());
+        return set_status("Playing " + group.title + " together, each at its level");
+    }
+}
+
 // What /score is told about the studio: the cue open, what was measured, what fails, what is missing.
 ScoreContext App::score_context() {
     ScoreContext context;
@@ -432,6 +534,13 @@ bool App::music_action(const std::string& name) {
     const auto root = workspace_.root();
     if (name == "nav.music") show_music();
     else if (name == "music.play") play_cue();
+    else if (name == "music.mix.play") play_mix();
+    else if (name == "music.map.fill") {
+        const auto ask = silent_moments_prompt(sound_map_);
+        if (ask.empty()) return true;
+        Rtext_editor_set_text(id("score.prompt"), ("/score " + ask).c_str());
+        Rwidget_focus(id("score.prompt"));
+    }
     else if (name == "music.send") submit_place(8);
     else if (name == "music.delete") encore_pending_.push_back([this] { delete_cue(); });   // (not inside the click)
     else if (name == "music.outside") {

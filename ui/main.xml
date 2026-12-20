@@ -2532,6 +2532,17 @@
                                             <HBox Spacing="8"><Label Text="Checks" TextSize="14" Slot.Fill="1"/><Label Name="music.checks.count" Class="muted" TextSize="12"/></HBox>
                                             <VBox Name="music.checks" Spacing="0" Slot.HAlign="Fill"/>
                                         </VBox>
+                                        <!-- The sound map: each moment of the game and the cue it plays; one with none reads "silent". -->
+                                        <VBox Name="music.map.box" Spacing="6" Visibility="Collapsed">
+                                            <HBox Spacing="8"><Label Text="Sound map" TextSize="14" Slot.Fill="1"/><Label Name="music.map.count" Class="muted" TextSize="12"/></HBox>
+                                            <VBox Name="music.map" Spacing="0" Slot.HAlign="Fill"/>
+                                            <Button Name="music.map.fill" Text="Give the silent moments a sound" Height="30" OnClicked="music.map.fill" Tooltip="Write the request for the sound designer in the prompt" Visibility="Collapsed"/>
+                                        </VBox>
+                                        <!-- The mix: the cues that play together, each with its level, so the music does not bury the jump. -->
+                                        <VBox Name="music.mix.box" Spacing="6" Visibility="Collapsed">
+                                            <HBox Spacing="8"><Label Text="Mix" TextSize="14" Slot.Fill="1"/><Button Name="music.mix.play" Text="Hear together" Height="26" Style="Flat" OnClicked="music.mix.play" Tooltip="Play the music with the effects over it, each at its level"/></HBox>
+                                            <VBox Name="music.mix" Spacing="3" Slot.HAlign="Fill"/>
+                                        </VBox>
                                         <VBox Name="music.missing.box" Spacing="6" Visibility="Collapsed">
                                             <Label Text="Played, not there" TextSize="14"/>
                                             <VBox Name="music.missing" Spacing="3" Slot.HAlign="Fill"/>

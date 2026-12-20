@@ -1903,6 +1903,8 @@ private:
     CuePlayer cue_player_;
     std::string cue_playing_;     // the place of the cue that plays
     void play_cue();
+    std::vector<MixGroup> cues_mix_;
+    void play_mix();
     ScoreContext score_context();
     void score_send();
     bool music_action(const std::string& name);
