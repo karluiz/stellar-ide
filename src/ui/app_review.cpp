@@ -559,8 +559,10 @@ void App::refresh_review_head() {
         controls::set_segment(id(name), chosen);
         Rbutton_set_text(id(name), words.c_str());
     };
-    segment("review.page.code", page == 0, review_left_ > 0 && !undone ? "Code changes · " + std::to_string(review_left_) : "Code changes");
-    segment("review.page.knowledge", page == 1, knowledge > 0 ? "Knowledge · " + std::to_string(knowledge) : "Knowledge");
+    // the page's two tabs say what is left to decide in each
+    const auto tabs = id("review.tabs");
+    Rtab_view_set_tab_title(tabs, Rtab_view_get_tab(tabs, 0), (review_left_ > 0 && !undone ? "Code changes · " + std::to_string(review_left_) : std::string("Code changes")).c_str());
+    Rtab_view_set_tab_title(tabs, Rtab_view_get_tab(tabs, 1), (knowledge > 0 ? "Knowledge · " + std::to_string(knowledge) : std::string("Knowledge")).c_str());
     segment("review.part.changes", part == 0, "Changes");
     segment("review.part.checks", part == 1, failed > 0 && !undone ? "Checks · " + std::to_string(failed) + " failed" : "Checks");
     if (!checkpoint) return;
@@ -1037,6 +1039,7 @@ bool App::review_action(const std::string& name) {
     else if (name == "review.keep") keep_review_change();
     else if (name == "review.keep.all") review_left_ > 0 ? keep_everything() : commit_review();
     else if (name == "review.chat") open_review_chat();
+    else if (name == "review.page.changed") close_review_note(false);
     else if (name == "review.page.code" || name == "review.page.knowledge") {
         close_review_note(false);
         set_active_view(id("review.tabs"), name == "review.page.code" ? 0 : 1);

@@ -1039,7 +1039,7 @@ App::SkillCall App::skill_call_span(const std::string& line) {
     out.name = name;
     out.to = end;
     // (a line icon tinted with the chip: a skill's patch or brand tile is too much at the size of a letter)
-    out.icon = skill ? skill_mark() : icon_texture(project_store_.game && find_studio_command(name) ? "game" : "stellar-command");
+    out.icon = skill ? skill_mark() : icon_texture(command_icon(name));
     if (skill && end + 1 < line.size() && line[end] == ' ') {
         const auto after = std::min(line.find_first_of(" \t", end + 1), line.size());
         const auto word = line.substr(end + 1, after - end - 1);

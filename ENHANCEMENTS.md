@@ -37,7 +37,13 @@ the tooltips.
 
 ---
 
-## Phase 2: One shape for each control (components)
+## Phase 2: One shape for each control (components) · mostly done
+
+Built: Raven's Button takes `Icon` (and `Rbutton_set_icon`), and about 140 content buttons now carry one; off
+switches have an edge and a text-coloured knob; Review has one underline tab row with an icon-only Split /
+Unified; the `/` menu, its chips and the Stage's quick chips show one icon per command. **Not yet:** the
+`PageHeader` tag (2.1) and Agents' Card / Source toggle (2.2): Files and Agents keep their editor-style headers
+for now.
 
 The same job uses a different control on each page. Phase 2 turns the patterns into reusable `widgets.xml`
 tags, the way `SendButton` and `FlightStrip` already are.

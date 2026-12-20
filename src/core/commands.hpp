@@ -25,6 +25,8 @@ const std::vector<StellarCommand>& stellar_commands();
 const StellarCommand* find_command(const std::string& name);
 // What the kind means in the / menu and on the card: "Instant", "Runs an agent", "Asks the Captain".
 const char* command_kind_words(CommandKind kind);
+// The line icon (ui/icons) a command shows in the / menu and on its chip, Stellar's and a game studio's.
+const char* command_icon(const std::string& name);
 
 struct CommandCall {
     const StellarCommand* command = nullptr;

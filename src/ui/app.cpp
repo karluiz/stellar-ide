@@ -496,7 +496,7 @@ bool App::create() {
     static const char* actions[] = {
         "run.send", "composer.submit", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.gather", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.new.outside", "code.origin.chat", "code.origin.change", "code.attach", "code.browser", "code.full", "code.fold.menu", "code.selection.mention", "code.selection.explain", "code.selection.fix", "code.selection.find", "code.selection.copy", "selection.copy", "selection.quote", "selection.new", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
         "wiki.new", "wiki.open", "wiki.save", "proposal.open", "proposal.accept",
-        "proposal.discard", "checkpoint.review", "checkpoint.history_changed", "checkpoint.open", "checkpoint.restore", "review.mode.split", "review.mode.unified", "review.previous", "review.next", "review.comment", "review.undo", "review.keep", "review.keep.all", "review.redo", "review.chat", "review.page.code", "review.page.knowledge", "review.part.changes", "review.part.checks",
+        "proposal.discard", "checkpoint.review", "checkpoint.history_changed", "checkpoint.open", "checkpoint.restore", "review.mode.split", "review.mode.unified", "review.previous", "review.next", "review.comment", "review.undo", "review.keep", "review.keep.all", "review.redo", "review.chat", "review.page.code", "review.page.knowledge", "review.page.changed", "review.part.changes", "review.part.checks",
         "code.annotate", "notes.add", "notes.now", "notes.cancel", "notes.retype",
         "project.new", "project.clone", "project.enter", "project.chat", "project.run", "project.close", "project.full", "project.browser", "project.make",
         "project.next.start", "project.next.change", "project.next.aside", "project.show", "project.annotate", "nav.more",
@@ -1353,12 +1353,12 @@ void App::complete_composer(const char* prefix, Rid editor) {
         if (project_store_.game) for (const auto& command : studio_commands()) {
             if (std::string(command.name).rfind(query, 0) != 0) continue;
             const auto detail = std::string(command.summary) + " · Nebula · " + studio_role(command.role)->title;
-            Rtext_editor_add_completion_icon(editor, command.name, detail.c_str(), nullptr, icon_texture("game"));
+            Rtext_editor_add_completion_icon(editor, command.name, detail.c_str(), nullptr, icon_texture(command_icon(command.name)));
         }
         for (const auto& command : stellar_commands()) {
             if (std::string(command.name).rfind(query, 0) != 0) continue;
             const auto detail = std::string(command.summary) + " · " + command_kind_words(command.kind);
-            Rtext_editor_add_completion_icon(editor, command.name, detail.c_str(), nullptr, icon_texture("stellar-command"));
+            Rtext_editor_add_completion_icon(editor, command.name, detail.c_str(), nullptr, icon_texture(command_icon(command.name)));
         }
     }
     if (!kimi && !claude) return;

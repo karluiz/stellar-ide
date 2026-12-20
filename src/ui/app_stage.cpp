@@ -100,6 +100,12 @@ void App::setup_stage() {
         Rwidget_set_size(chip, -1.0f, 28.0f);
         Rwidget_set_metric(chip, R_METRIC_CORNER_RADIUS, 14.0f);
         Rwidget_set_tooltip(chip, "Write it in the line below");
+        {
+            // its command's icon before the words, as in the / menu
+            std::string word = lines[i] + 1;
+            word = word.substr(0, word.find(' '));
+            Rbutton_set_icon(chip, icon_texture(command_icon(word)), 0.0f);
+        }
         Rbutton_set_clicked_callback(chip, [](Rid sender, void* user) {
             auto& app = *static_cast<App*>(user);
             const auto field = app.id("stage.prompt");

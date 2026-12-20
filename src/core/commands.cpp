@@ -62,6 +62,23 @@ const StellarCommand* find_command(const std::string& name) {
     return nullptr;
 }
 
+const char* command_icon(const std::string& name) {
+    static const std::pair<const char*, const char*> icons[] = {
+        {"remember", "nav-knowledge"}, {"forget", "trash"}, {"know", "explain"}, {"note", "note-add"},
+        {"mission", "nav-workflows"}, {"task", "nav-worktrees"}, {"worktree", "nav-worktrees"}, {"compare", "nav-compare"},
+        {"schedule", "recall"}, {"title", "edit"}, {"fork", "fork"}, {"beside", "encore"}, {"handoff", "delegate"},
+        {"open", "page-screen"}, {"serve", "run"}, {"review", "nav-review"}, {"captain", "compass"},
+    };
+    static const std::pair<const char*, const char*> studio[] = {
+        {"pitch", "write"}, {"prototype", "game"}, {"juice", "feel"}, {"playtest", "ghost"}, {"level", "game-jump"},
+        {"balance", "scales"}, {"asset", "palette"}, {"sprite", "sprite"}, {"score", "music"}, {"lock", "lock"}, {"trailer", "play"},
+    };
+    for (const auto& [key, icon] : studio) if (name == key) return icon;
+    const auto* command = find_command(name);
+    if (command) for (const auto& [key, icon] : icons) if (command->name == std::string(key)) return icon;
+    return "stellar-command";
+}
+
 const char* command_kind_words(CommandKind kind) {
     switch (kind) {
     case CommandKind::Agent: return "Runs an agent";
