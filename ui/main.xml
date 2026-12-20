@@ -676,18 +676,9 @@
                         </HBox>
                     </VBox>
                     <VBox Class="workspace" Slot.Title="Editor">
-                        <Border Class="tool-header" Padding="0" BorderWidth="0" CornerRadius="10" Slot.Padding="16,12,16,12">
-                            <HBox>
-                                <Overlay Width="28" Height="28" Slot.VAlign="Top" Slot.Padding="0,0,8,0">
-                                    <Button Name="files.column.toggle" Text="" Width="28" Height="28" Style="Flat" OnClicked="files.column.toggle" Tooltip="Show or hide the file tree" AccessibleName="Show or hide the file tree"/>
-                                    <Custom Name="files.column.glyph" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
-                                </Overlay>
-                                <!-- With no file open the header only names the view; App::show_code_editor
-                                     brings back the path and Save with the editor. -->
-                                <VBox Slot.Fill="1" Spacing="4" Slot.VAlign="Top">
-                                    <Label Class="title" Name="code.title" Text="Files" TextSize="18" Ellipsis="true"/>
-                                    <Label Name="code.path" Class="data" Font="monospace" Visibility="Collapsed"/>
-                                </VBox>
+                        <!-- With no file open the header only names the view; App::show_code_editor
+                             brings back the path and Save with the editor. -->
+                        <PageHeader Place="code" Title="Files" Size="18" Mono="true" SubtitleName="code.path" Toggle="files.column" ToggleTip="Show or hide the file tree">
                                 <!-- Markdown and SVG: Edit shows the source, Preview what it becomes (App::apply_code_view). -->
                                 <Border Name="code.mode" Padding="2" BorderWidth="1" CornerRadius="8" Visibility="Collapsed" Slot.VAlign="Center" Slot.Padding="0,0,8,0"><HBox Spacing="2">
                                     <Button Name="code.mode.edit" Text="Edit" Style="Flat" OnClicked="code.mode.edit" Tooltip="The file's source" Height="26" Class="segment"/>
@@ -709,8 +700,7 @@
                                 <Button Name="code.browser" Width="32" Height="32" Metric.PaddingX="0" OnClicked="code.browser" Class="quiet" Visibility="Collapsed" Slot.VAlign="Center" Slot.Padding="0,0,4,0" Tooltip="Open in your own browser" AccessibleName="Open in browser"><Custom Name="code.browser.icon" Width="18" Height="18" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/></Button>
                                 <Button Name="code.attach" Width="32" Height="32" Metric.PaddingX="0" OnClicked="code.attach" Class="quiet" Visibility="Collapsed" Slot.VAlign="Center" Slot.Padding="0,0,8,0" Tooltip="Attach this file to the chat" AccessibleName="Attach this file to the chat"><Custom Name="code.attach.icon" Width="18" Height="18" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/></Button>
                                 <Button Icon="icons/write.png" Name="code.save" Text="Save file" Style="Primary" OnClicked="code.save" Enabled="false" Visibility="Collapsed" Slot.VAlign="Center" Tooltip="Save this file (Ctrl+S)"/>
-                            </HBox>
-                        </Border>
+                        </PageHeader>
                         <HBox Slot.Fill="1">
                             <VBox Name="files.column" Width="250" Appear="SlideRight" Slot.Padding="16,0,0,16" Spacing="4">
                                 <HBox Height="28" Spacing="2">
@@ -950,28 +940,16 @@
                     </VBox>
                     <Switcher Name="more.tabs" Slot.Title="More" Slot.Fill="1">
                     <VBox Class="workspace" Slot.Title="Definitions">
-                        <Border Class="tool-header" Padding="0" BorderWidth="0" CornerRadius="10" Slot.Padding="16,12,16,12">
-                            <HBox>
-                                <Overlay Width="28" Height="28" Slot.VAlign="Center" Slot.Padding="0,0,8,0">
-                                    <Button Name="agents.column.toggle" Text="" Width="28" Height="28" Style="Flat" OnClicked="agents.column.toggle" Tooltip="Show or hide the agent list" AccessibleName="Show or hide the agent list"/>
-                                    <Custom Name="agents.column.glyph" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
-                                </Overlay>
-                                <VBox Name="agent.heading" Slot.Fill="1" Spacing="4">
-                                    <Label Class="title display" Name="agent.title" Text="Select an agent" TextSize="26"/>
-                                    <Label Name="agent.path" Text=".stellar/agents/*.md" Class="data" Font="monospace"/>
-                                </VBox>
-                                <VBox Name="agents.browse" Slot.Fill="1" Spacing="4" Visibility="Collapsed">
-                                    <Label Class="title display" Name="agents.browse.title" Text="Agent marketplace" TextSize="26"/>
-                                    <Label Name="agents.browse.detail" Text="" Class="muted" TextSize="14"/>
-                                </VBox>
+                        <PageHeader Bare="true" Toggle="agents.column" ToggleTip="Show or hide the agent list">
+                                <PageTitle Place="agent" Name="agent.heading" Title="Select an agent" Subtitle=".stellar/agents/*.md" SubtitleName="agent.path" Mono="true"/>
+                                <PageTitle Place="agents.browse" Name="agents.browse" Title="Agent marketplace" Subtitle=" " SubtitleName="agents.browse.detail" Visibility="Collapsed"/>
                                 <HBox Name="agent.actions" Spacing="8" Slot.VAlign="Center">
                                     <!-- Delete stands apart from the save state and Save: a quiet danger action, not part of the status. -->
                                     <Button Icon="icons/trash.png" Class="quiet danger" Name="agent.delete" Text="Delete agent" OnClicked="agent.delete" Tooltip="Permanently delete this custom agent" Slot.Padding="0,0,16,0"/>
                                     <Label Name="agent.state" Text="" TextSize="12" Slot.VAlign="Center" Slot.Padding="0,0,4,0"/>
                                     <Button Icon="icons/write.png" Name="agent.save" Text="Save agent" Style="Primary" OnClicked="agent.save" Tooltip="Save this definition (Ctrl+S)" Slot.VAlign="Center"/>
                                 </HBox>
-                            </HBox>
-                        </Border>
+                        </PageHeader>
                         <HBox Slot.Fill="1">
                             <VBox Name="agents.column" Width="250" Appear="SlideRight" Slot.Padding="16,0,0,16" Spacing="8">
                                 <HBox>
@@ -986,13 +964,14 @@
                             <TabView Name="agents.views" Class="tabs" Slot.Fill="1" Slot.Padding="16,0,16,0">
                                 <VBox Slot.Title="Definition">
                                     <HBox Spacing="8" Slot.Padding="0,12,0,0">
-                                        <Border Name="agent.mode" Padding="2" BorderWidth="1" CornerRadius="8" Slot.VAlign="Center"><HBox Spacing="2">
-                                            <Button Name="agent.mode.card" Text="Card" Style="Flat" OnClicked="agent.mode.card" Tooltip="The agent as its crew sees it" Height="26" Class="segment"/>
-                                            <Button Name="agent.mode.source" Text="Source" Style="Flat" OnClicked="agent.mode.source" Tooltip="The definition's Markdown, to edit" Height="26" Class="segment"/>
-                                        </HBox></Border>
-                                        <Label Name="agent.skills" Text="No skills attached" Class="muted" TextSize="12" Wrap="true" Slot.Fill="1" Slot.VAlign="Center" Slot.Padding="8,0,0,0"/>
+                                        <Label Name="agent.skills" Text="No skills attached" Class="muted" TextSize="12" Wrap="true" Slot.Fill="1" Slot.VAlign="Center"/>
                                         <Button Icon="icons/read.png" Name="agent.docs.toggle" Text="Format guide" Class="quiet" OnClicked="agent.docs.toggle" Tooltip="How an agent definition is written" Slot.VAlign="Center"/>
                                         <Button Icon="icons/skill.png" Text="Attach skills" OnClicked="agent.skills.open" Tooltip="Choose skills for this agent" Slot.VAlign="Center"/>
+                                        <!-- How the definition is shown, not what the page shows: an icon toggle in the corner above it (DESIGN.md, Tabs). -->
+                                        <Border Name="agent.mode" Padding="2" BorderWidth="1" CornerRadius="8" Slot.VAlign="Center" Slot.Padding="4,0,0,0"><HBox Spacing="2">
+                                            <Button Name="agent.mode.card" Icon="icons/nav-agents.png" Text="" Width="32" Height="26" Style="Flat" OnClicked="agent.mode.card" Tooltip="Card: the agent as its crew sees it" AccessibleName="Card" Class="segment"/>
+                                            <Button Name="agent.mode.source" Icon="icons/code.png" Text="" Width="32" Height="26" Style="Flat" OnClicked="agent.mode.source" Tooltip="Source: the definition's Markdown, to edit" AccessibleName="Source" Class="segment"/>
+                                        </HBox></Border>
                                     </HBox>
                                     <HBox Slot.Fill="1" Spacing="16" Slot.Padding="0,8,0,16">
                                         <Overlay Slot.Fill="1">
@@ -1074,13 +1053,9 @@
                     <VBox Class="workspace" Slot.Title="Settings">
                         <ScrollBox Slot.Fill="1">
                             <VBox Slot.Padding="16,12,16,16" Spacing="24" MinWidth="680" MaxWidth="760" Slot.HAlign="Center">
-                                <HBox Spacing="8">
-                                    <VBox Spacing="4" Slot.Fill="1">
-                                        <Label Class="title display" Text="Settings" TextSize="26"/>
-                                        <Label Text="Appearance, agent, and workspace preferences." Class="muted" Wrap="true"/>
-                                    </VBox>
-                                    <Overlay Width="32" Height="32" Slot.VAlign="Top"><Button Name="settings.close" Text="" Style="Flat" Width="32" Height="32" OnClicked="settings.close" Tooltip="Back to where you were (Ctrl+,)" AccessibleName="Back to where you were"/><Image Source="icons/close.png" Width="12" Height="12" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/></Overlay>
-                                </HBox>
+                                <PageHeader Place="settings" Title="Settings" Subtitle="Appearance, agent, and workspace preferences." Slot.Padding="0,0,0,0">
+                                    <Button Icon="icons/close.png" Name="settings.close" Text="Back" Style="Flat" OnClicked="settings.close" Tooltip="Back to where you were (Ctrl+,)" AccessibleName="Back to where you were" Slot.VAlign="Center"/>
+                                </PageHeader>
 
                                 <Border Class="section-header" Padding="16" BorderWidth="0" CornerRadius="14">
                                     <VBox Spacing="16">
@@ -1484,14 +1459,8 @@
                         </Overlay>
                     </VBox>
                     <VBox Class="workspace" Slot.Title="Worktrees">
-                        <Border Class="tool-header" Padding="0" BorderWidth="0" CornerRadius="10" Slot.Padding="16,12,16,12">
-                            <HBox Spacing="16">
-                                <VBox Slot.Fill="1" Spacing="4">
-                                    <Label Class="title display" Text="Worktrees" TextSize="26"/>
-                                    <Label Name="mission.summary" Text="Create a Git worktree, then review exactly what returns to this workspace." Class="muted" Wrap="true"/>
-                                </VBox>
-                            </HBox>
-                        </Border>
+                        <PageHeader Place="worktrees" SubtitleName="mission.summary" Title="Worktrees" Subtitle="Create a Git worktree, then review exactly what returns to this workspace.">
+                        </PageHeader>
                         <!-- Shown in place of everything below while the workspace has no Git repository. -->
                         <Overlay Name="mission.nogit" Slot.Fill="1" Slot.Padding="24,0,24,16" Visibility="Collapsed">
                             <Custom Name="field.worktrees" Class="starfield" HitTestable="false" AccessibleHidden="true"/>
@@ -1551,20 +1520,17 @@
                         <TextEditor Name="mission.diff" Language="Diff" Font="monospace" Slot.Fill="1" Slot.Padding="16,0,16,16" ReadOnly="true" LineNumbers="false" Wrap="false" Placeholder="Select a task to inspect its complete diff" Visibility="Collapsed"/>
                     </VBox>
                     <VBox Class="workspace" Slot.Title="Knowledge">
-                        <Border Class="tool-header" Padding="0" BorderWidth="0" CornerRadius="10" Slot.Padding="16,12,16,12">
-                            <HBox Spacing="8">
-                                <VBox Slot.Fill="1" Spacing="4">
-                                    <Label Class="title display" Text="Knowledge" TextSize="26"/>
-                                    <Label Text="Records you accepted from runs, and the Markdown notes of this workspace." Class="muted" Wrap="true"/>
-                                    <Label Name="knowledge.stats" Text="" Class="muted" TextSize="12" Wrap="true" Visibility="Collapsed"/>
-                                </VBox>
+                        <PageHeader Bare="true">
+                            <VBox Slot.Fill="1" Spacing="4" Slot.VAlign="Center">
+                                <PageTitle Place="knowledge" Title="Knowledge" Subtitle="Records you accepted from runs, and the Markdown notes of this workspace."/>
+                                <Label Name="knowledge.stats" Text="" Class="muted" TextSize="12" Wrap="true" Visibility="Collapsed"/>
+                            </VBox>
                                 <!-- The workspace's constellation: a star per accepted record (src/ui/empty_signs.cpp). -->
                                 <Custom Name="knowledge.sky" Width="168" Height="64" Visibility="Collapsed" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                                 <!-- Shown while a proposal waits and the empty state is not already offering it. -->
                                 <Button Icon="icons/nav-review.png" Name="knowledge.review" Text="Review proposal" Style="Primary" OnClicked="proposal.open" Tooltip="Review the proposed knowledge changes (Ctrl+Shift+R)" Visibility="Collapsed" Slot.VAlign="Center"/>
                                 <Button Icon="icons/worlds.png" Name="knowledge.universe" Text="Open universe" OnClicked="memory.open" Tooltip="Visualize reviewed memory (Ctrl+M)" Slot.VAlign="Center" Visibility="Collapsed"/>
-                            </HBox>
-                        </Border>
+                        </PageHeader>
                         <!-- Records are what runs proposed and you accepted; Notes are the Markdown files you write.
                              The tab, the open note and both searches stay as they were between visits. -->
                         <TabView Name="knowledge.tabs" Slot.Padding="16,0,16,0" Class="tabs" Slot.Fill="1">
@@ -1654,32 +1620,20 @@
                         </TabView>
                     </VBox>
                     <VBox Class="workspace" Slot.Title="Crew map" Slot.Padding="16,0,16,0">
-                        <Border Class="tool-header" Padding="0" BorderWidth="0" CornerRadius="10" Slot.Padding="0,12,0,12">
-                            <HBox Spacing="12">
-                                <VBox Slot.Fill="1" Spacing="4">
-                                    <Label Class="title display" Text="Crew map" TextSize="26"/>
-                                    <Label Name="graph.caption" Text="No delegated work yet · send a task in Chat or launch a mission" Class="muted" Wrap="true"/>
-                                </VBox>
+                        <PageHeader Place="graph" SubtitleName="graph.caption" Title="Crew map" Subtitle="No delegated work yet · send a task in Chat or launch a mission" Slot.Padding="0,12,0,12">
                                 <Label Name="graph.state" Text="Standby" Class="section" TextSize="12" Slot.VAlign="Center"/>
                                 <Button Icon="icons/center.png" Text="Fit graph" OnClicked="graph.fit" Slot.VAlign="Center" Tooltip="Frame the complete lineage"/>
-                            </HBox>
-                        </Border>
+                        </PageHeader>
                         <NodeGraph Name="graph" Slot.Fill="1" MinHeight="320" Metric.CornerRadius="14" ReadOnly="true" AccessibleName="Live agent lineage" AccessibleDescription="The lead and the agents it handed work to. Select a node for details; Fit graph frames the complete lineage."/>
                         <Label Name="graph.selection" Text="Select an agent to see its role and status" Class="muted" TextSize="12" Wrap="true" Slot.Padding="4,8,4,16"/>
                     </VBox>
                     <!-- Remote: chats that run on a paired Stellar server (App::refresh_remote, app_remote.cpp). -->
                     <VBox Class="workspace" Slot.Title="Remote">
-                        <Border Class="tool-header" Padding="0" BorderWidth="0" CornerRadius="10" Slot.Padding="16,12,16,12">
-                            <HBox Spacing="8">
-                                <VBox Slot.Fill="1" Spacing="4">
-                                    <Label Class="title display" Text="Remote" TextSize="26"/>
-                                    <Label Name="remote.summary" Text="Chats that run on a paired Stellar server. Its agents keep working while this computer sleeps." Class="muted" Ellipsis="true"/>
-                                </VBox>
+                        <PageHeader Place="remote" Title="Remote" Subtitle="Chats that run on a paired Stellar server. Its agents keep working while this computer sleeps." Wrap="false">
                                 <ComboBox Name="remote.server" Width="240" OnChanged="remote.server" AccessibleName="Paired server" Slot.VAlign="Center"/>
                                 <Button Icon="icons/nav-remote.png" Name="remote.connect" Text="Connect" OnClicked="remote.connect" Tooltip="Connect to the selected server" Slot.VAlign="Center"/>
                                 <Button Icon="icons/trash.png" Name="remote.forget" Text="Forget" Class="quiet danger" OnClicked="remote.forget" Tooltip="Remove this server from the paired list" Slot.VAlign="Center"/>
-                            </HBox>
-                        </Border>
+                        </PageHeader>
                         <!-- Shown instead of the chats while no server is paired. -->
                         <Overlay Name="remote.empty" Slot.Fill="1" Slot.Padding="24,0,24,16" Visibility="Collapsed">
                             <Custom Name="field.remote" Class="starfield" HitTestable="false" AccessibleHidden="true"/>
@@ -1800,9 +1754,7 @@
                     </Switcher>
                     <VBox Class="workspace" Slot.Title="Review">
                         <!-- One line: the page, and which of its two reviews. The numbers are what is left to decide (App::refresh_review_head). -->
-                        <HBox Spacing="16" Slot.Padding="16,12,16,12">
-                            <Label Class="title display" Text="Review" TextSize="26" Slot.VAlign="Center"/>
-                        </HBox>
+                        <PageHeader Place="review" Title="Review"/>
                         <TabView Name="review.tabs" Class="tabs" OnChanged="review.page.changed" Slot.Padding="16,0,16,0" Slot.Fill="1">
                         <VBox Class="workspace" Slot.Title="Code changes">
                             <!-- The task under review: its name (a list when there are several), what its checks say, how much
@@ -1974,12 +1926,7 @@
                         </TabView>
                     </VBox>
                     <VBox Class="workspace" Slot.Title="Tesseract">
-                        <Border Class="tool-header" Padding="0" BorderWidth="0" CornerRadius="10" Slot.Padding="16,12,16,12">
-                            <HBox Spacing="8">
-                                <VBox Slot.Fill="1" Spacing="4">
-                                    <Label Class="title display" Text="Design canvas" TextSize="26"/>
-                                    <Label Name="tesseract.summary" Text="No frames yet" Class="muted"/>
-                                </VBox>
+                        <PageHeader Place="tesseract" Title="Design canvas" Subtitle="No frames yet">
                                 <!-- The same stepper as Settings' zoom rows: minus, the value (which resets), plus. -->
                                 <Border Name="tesseract.view" Padding="2" BorderWidth="1" CornerRadius="8" Slot.VAlign="Center">
                                     <HBox Spacing="0">
@@ -1996,8 +1943,7 @@
                                     </HBox>
                                 </Border>
                                 <Button Icon="icons/code.png" Name="tesseract.export" Text="Export" OnClicked="tesseract.export" Tooltip="Export to React + Tailwind · the selected frame, or every frame" AccessibleName="Export to React and Tailwind" Slot.VAlign="Center"/>
-                            </HBox>
-                        </Border>
+                        </PageHeader>
                         <Canvas Slot.Fill="1" Clip="true">
                             <Custom Name="tesseract.canvas" Slot.Anchors="0,0,1,1" AccessibleName="Design canvas" AccessibleDescription="Agent-generated editable interface frames. Click selects an element, double-click goes inside or edits text, Control-click (Command-click on macOS) selects the deepest element. Drag to move or reorder, drag any side or corner to resize (Shift keeps proportions, Alt resizes from the center). Page Down and Page Up select the next and previous element, starting with the first frame; Enter goes inside and Shift+Enter back out. Arrows nudge, Control+D (Command+D) duplicates, Delete removes, Control+Z (Command+Z) undoes. Space-drag pans, scroll zooms, and zero fits. Reduced motion shows the empty composition without animation."/>
                             <TextInput Name="tesseract.inline.editor" Slot.Anchors="0,0" Slot.Position="0,0" Slot.Size="160,34" Visibility="Collapsed" AccessibleName="Edit selected canvas text" Tooltip="Enter to save · Escape to cancel"/>
@@ -2054,15 +2000,9 @@
                         </Canvas>
                     </VBox>
                     <VBox Class="workspace" Slot.Title="Compare">
-                        <Border Class="tool-header" Padding="0" BorderWidth="0" CornerRadius="10" Slot.Padding="16,12,16,12">
-                            <HBox Spacing="16">
-                                <VBox Slot.Fill="1" Spacing="4">
-                                    <Label Class="title display" Text="Compare runs" TextSize="26"/>
-                                    <Label Name="compare.summary" Text="Send one task to two agents. Each works in its own Git worktree from the same commit; keep the better result." Class="muted" Wrap="true"/>
-                                </VBox>
+                        <PageHeader Place="compare" Title="Compare runs" Subtitle="Send one task to two agents. Each works in its own Git worktree from the same commit; keep the better result.">
                                 <ComboBox Name="compare.history" Width="300" Visibility="Collapsed" OnChanged="compare.history" Tooltip="Earlier comparisons" AccessibleName="Earlier comparisons" Slot.VAlign="Center"/>
-                            </HBox>
-                        </Border>
+                        </PageHeader>
                         <!-- Shown in place of everything below while the workspace has no Git repository. -->
                         <Overlay Name="compare.nogit" Slot.Fill="1" Slot.Padding="24,0,24,16" Visibility="Collapsed">
                             <Custom Name="field.compare" Class="starfield" HitTestable="false" AccessibleHidden="true"/>

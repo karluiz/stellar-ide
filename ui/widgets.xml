@@ -17,6 +17,35 @@
 		</Overlay>
 	</Widget>
 	<!--
+	  A page's name and the one line under it (DESIGN.md, Page headers): {Place}.title, and
+	  {Place}.summary unless SubtitleName says otherwise. Mono sets the line as a path; an editor
+	  that names its open file passes Size="18".
+	-->
+	<Widget Name="PageTitle" Place="page" Title="" Subtitle="" SubtitleName="" Mono="false" Size="26" Wrap="true">
+		<VBox Slot.Fill="1" Spacing="4" Slot.VAlign="Center">
+			<Label Name="{Place}.title" Class="{Size >= 24 ? 'title display' : 'title'}" Text="{Title}" TextSize="{Size}" Ellipsis="true"/>
+			<Label If="{Mono}" Name="{default(SubtitleName, Place + '.summary')}" Text="{Subtitle}" Class="data" Font="monospace" Ellipsis="true" Visibility="{empty(Subtitle) ? 'Collapsed' : 'Visible'}"/>
+			<Label If="{!Mono}" Name="{default(SubtitleName, Place + '.summary')}" Text="{Subtitle}" Class="muted" Wrap="{Wrap}" Ellipsis="{!Wrap}" Visibility="{empty(Subtitle) ? 'Collapsed' : 'Visible'}"/>
+		</VBox>
+	</Widget>
+	<!--
+	  The top of every page: an optional button that shows or hides the page's list ({Toggle}.toggle,
+	  with {Toggle}.glyph drawn by the app), the PageTitle, then the children: the page's actions, on
+	  the right. Bare leaves the title out, for a page that brings its own PageTitles (Agents).
+	-->
+	<Widget Name="PageHeader" Place="page" Title="" Subtitle="" SubtitleName="" Mono="false" Size="26" Wrap="true" Toggle="" ToggleTip="" Bare="false">
+		<Border Class="tool-header" Padding="0" BorderWidth="0" CornerRadius="10" Slot.Padding="16,12,16,12">
+			<HBox Spacing="12">
+				<Overlay If="{!empty(Toggle)}" Width="28" Height="28" Slot.VAlign="Center">
+					<Button Name="{Toggle}.toggle" Text="" Width="28" Height="28" Style="Flat" OnClicked="{Toggle}.toggle" Tooltip="{ToggleTip}" AccessibleName="{ToggleTip}"/>
+					<Custom Name="{Toggle}.glyph" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+				</Overlay>
+				<PageTitle If="{!Bare}" Place="{Place}" Title="{Title}" Subtitle="{Subtitle}" SubtitleName="{SubtitleName}" Mono="{Mono}" Size="{Size}" Wrap="{Wrap}"/>
+				<Children/>
+			</HBox>
+		</Border>
+	</Widget>
+	<!--
 	  The flight strip of a studio place's composer (the Stage, Sprites, Music): while the crew works, its
 	  state, what it does now, the steps and the clock, and Follow in Chat; when it lands, Done and what
 	  came of it. App::set_composer_strip writes it, as it writes Chat's.

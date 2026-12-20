@@ -397,6 +397,11 @@ The window follows its host. On macOS the close, minimize and zoom buttons are t
 ### Copy answer
 Lead answers end with the copy glyph in a 26px flat button whose icon lines up with the text above, at 62% opacity until hovered. After a copy it shows a check for 1.5 seconds and its tooltip reads Copied.
 
+### Page headers
+Every page opens with one `PageHeader` (`ui/widgets.xml`): the page's name at 26px in the display face, one muted line under it, and the page's actions on the right, centred on the title block. A page with a list it can fold (Files, Agents) leads with the 28px list toggle. An editor names its open file instead, at 18px (Files), with the path in the code face under it. Settings is a place like the others: it ends its header with a flat **Back** button, not a corner ×. Review has no line under its name; its tabs carry what is left to decide.
+
+**Tabs.** Underline tabs switch *what* a page shows (Review's Code changes / Knowledge, Agents' Definition / Marketplace / Skills). A segmented control switches *how* one thing is shown, and when its choices have a clear picture it is icon-only, in the corner above the thing it changes (Review's Split / Unified, Agents' Card / Source).
+
 ### Header
 The unified header is 44px. Its icon buttons are 30×28px with 16px icons and its text actions 28px, so it stays a thin strip above the work.
 

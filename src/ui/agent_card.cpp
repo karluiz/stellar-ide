@@ -139,7 +139,7 @@ void App::refresh_agent_card(bool force) {
     controls::set_segment(id("agent.mode.source"), !card);
     Rwidget_set_enabled(id("agent.mode.card"), open && definition.valid);
     Rwidget_set_tooltip(id("agent.mode.card"), open && !definition.valid
-        ? "The card needs the definition's attributes between two --- lines" : "The agent as its crew sees it");
+        ? "The card needs the definition's attributes between two --- lines" : "Card: the agent as its crew sees it");
     Rwidget_set_visibility(id("agent.editor"), card ? R_COLLAPSED : R_VISIBLE);
     Rwidget_set_visibility(id("agent.card.scroll"), card ? R_VISIBLE : R_COLLAPSED);
     // The card lists the skills itself; the line beside the switch is for Source.
