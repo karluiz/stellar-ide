@@ -411,7 +411,9 @@ void App::set_composer_strip(const std::string& prefix, bool shown, int tone, co
     if (!shown) return;
     set_label(id((prefix + ".strip.state").c_str()), state);
     // One line: the state, then what is done now after a dot.
-    const auto now = one_line_of(action, 140);
+    // An action that only repeats the state ("Reviewing knowledge · Reviewing knowledge") says nothing.
+    auto now = one_line_of(action, 140);
+    if (now == state || state.rfind(now, 0) == 0) now.clear();
     set_label(id((prefix + ".strip.action").c_str()), now.empty() ? std::string() : "· " + now);
     set_label(id((prefix + ".strip.time").c_str()), time);
     const auto cancel_button = id((prefix + ".strip.cancel").c_str());
@@ -487,7 +489,10 @@ void App::refresh_composers() {
         const auto state = id("run.state");
         const std::string_view text = run_state_;  // the state code; the label shows it in words
         // (the capsule's light says Running, and its green says Complete: the word is for the rest)
-        const bool shown = text != "READY" && text != "RUNNING" && text != "DEMO · ACTIVE" && text != "COMPLETE";
+        // On Chat, while the composer's strip carries the state and the clock, the capsule keeps only the
+        // chat's name: the news is said once, where the person is looking.
+        const bool strip_says = active_view(id("center.tabs")) == 0 && Rwidget_get_visibility(id("composer.strip")) == R_VISIBLE;
+        const bool shown = !strip_says && text != "READY" && text != "RUNNING" && text != "DEMO · ACTIVE" && text != "COMPLETE";
         if ((Rwidget_get_visibility(state) == R_VISIBLE) != shown) Rwidget_set_visibility(state, shown ? R_VISIBLE : R_COLLAPSED);
         const auto title = id("run.title");
         const std::string_view name = Rlabel_get_text(title) ? Rlabel_get_text(title) : "";
@@ -498,7 +503,7 @@ void App::refresh_composers() {
         const bool titled = (workspace_tab_layout_ & 2) == 0 && name != "New chat" && chat_here;
         if ((Rwidget_get_visibility(title) == R_VISIBLE) != titled) Rwidget_set_visibility(title, titled ? R_VISIBLE : R_COLLAPSED);
         const auto timing = id("run.timing");
-        const bool timed = chat_here && (live || displayed_elapsed_seconds_ > 0);
+        const bool timed = chat_here && !strip_says && (live || displayed_elapsed_seconds_ > 0);
         if ((Rwidget_get_visibility(timing) == R_VISIBLE) != timed) Rwidget_set_visibility(timing, timed ? R_VISIBLE : R_COLLAPSED);
         // The capsule holds them, and goes when none is shown; the clock takes the state's colour.
         const bool any = Rwidget_get_visibility(state) == R_VISIBLE || Rwidget_get_visibility(title) == R_VISIBLE || timed;

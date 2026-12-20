@@ -5317,8 +5317,8 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
     }
     // Every figure on the first line, in one run: time and steps, errors, cost, then the tokens.
     widgets.figures = small_label(head, "", 13, nullptr);
-    widgets.failed = small_label(head, "", 12, nullptr);
-    widgets.cost = small_label(head, "", 12, "muted");
+    widgets.failed = small_label(head, "", 13, nullptr);
+    widgets.cost = small_label(head, "", 13, "muted");
     for (const auto& [icon, slot] : {std::pair{"tokens-in", &widgets.input}, {"tokens-out", &widgets.output}, {"cache", &widgets.cache}}) {
         const auto chip = Rwidget_add_child(head, Rwidget_create(R_WIDGET_HBOX));
         Rpanel_set_spacing(chip, 4);
@@ -5449,8 +5449,9 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
             Rwidget_destroy(Rwidget_is_valid(frame) && frame != id("transcript") ? frame : activity_expander_);
             activity_expander_ = R_INVALID_ID;
             activity_failed_label_ = R_INVALID_ID;
-            std::string steps = close.steps > 0 ? std::to_string(close.steps) : std::string();
-            if (activity_failed_ > 0) steps += (steps.empty() ? "" : " · ") + std::to_string(activity_failed_) + "!";
+            // In words: "5 steps · 1 failed", not "5 · 1!".
+            std::string steps = close.steps > 0 ? counted(static_cast<size_t>(close.steps), "step") : std::string();
+            if (activity_failed_ > 0) steps += (steps.empty() ? "" : " · ") + std::to_string(activity_failed_) + " failed";
             add_turn_drawer(lenses, drawers, "Activity", "The tools this run used, step by step", body, work_open, inert, "activity", steps);
         }
         if (!close.team_note.empty()) {
@@ -7570,7 +7571,7 @@ void App::handle_lead_event(const ClaudeEvent& event) {
             if (reason.find_first_not_of(" \t") == std::string::npos) reason = event.detail;
             set_status(std::string(harness_name()) + " run failed · " + shortened(reason, 110));
         } else if (run_mode_ == RunMode::Build) {
-            set_status("Run complete · preparing a knowledge review");
+            set_status("");  // the composer strip says Reviewing knowledge; the bar waits for news with an action
             start_wiki_curator();
         } else {
             Rwidget_set_enabled(id("harness"), R_TRUE);

@@ -13,14 +13,14 @@ Method: design review only. The web detector reads HTML, so it doesn't apply to 
 Score: **29 / 40 (Good)**, up from 28. Round 2 settled where things sit: one composer place, the studio on the page
 system, a `/` menu that reads in full, and a first minute that explains itself. What's left is smaller and
 spread out:
-- the same news is said in up to four places at once;
+- the same news is said in up to three places at once;
 - four destinations still have their own page header;
 - the header's right side moves when the mode changes;
 - older answers carry every button the newest one does.
 
 | Heuristic | Score | Note |
 | --- | --- | --- |
-| Visibility of system status | 3 | Good strips and verdicts, but the knowledge review is announced four times, once with its name doubled |
+| Visibility of system status | 3 | Good strips and verdicts, but the knowledge review is announced three times, once with its name doubled |
 | Match with the real world | 2 | "Tesseract" is back under "Design canvas"; Build in capitals is jargon; Endurance, Flights and audio lock remain |
 | User control and freedom | 3 | Undo, Back, Stop and Esc everywhere |
 | Consistency and standards | 3 | Files, Review, Settings and Agents each head their page differently; the composer is 990px wide in Chat and 1450px elsewhere |
@@ -40,16 +40,18 @@ spread out:
 
 ---
 
-## Phase 11: Say it once
+## Phase 11: Say it once · done
 
-During a knowledge review, Chat says the same thing in four places:
+During a knowledge review, Chat says the same thing in three places:
 
 | Where | What it says |
 | --- | --- |
 | Header pill | Refactor the parser · Reviewing knowledge · 00:09 |
 | Composer strip | Reviewing knowledge · Reviewing knowledge · 00:09 |
 | Status bar | Run complete · preparing a knowledge review |
-| Send button | a check mark with no word next to it |
+
+(The check mark the capture caught on Send is the landing moment, a check that draws itself for 1.7 s where Stop
+was; the container's slow renderer held it on screen. It isn't a control, and it stays.)
 
 - **Bug:** the strip prints "Reviewing knowledge" twice. `app_composer.cpp:617` uses it as the state, and the current
   action is the same string. Drop the action when it repeats the state, everywhere `set_composer_strip` is called
@@ -58,8 +60,6 @@ During a knowledge review, Chat says the same thing in four places:
   - The strip owns a live run on the page you're on.
   - The header pill appears only when the run is somewhere you aren't (another place, another chat).
   - The status bar speaks only when it has an action to offer, such as "Knowledge review ready › Open it".
-- **The check mark on Send:** say what it does. Either a word ("Skip review") or the usual Send arrow, with a
-  tooltip. A button nobody can name doesn't get pressed.
 - **Run line:** "1 error on the way" is set a size smaller than the rest of the line. "Activity 5 · 1 !" should read
   "Activity · 5 steps · 1 failed". Use one separator style; the mono figures stay mono.
 
@@ -139,9 +139,13 @@ During a knowledge review, Chat says the same thing in four places:
 | 13 Header that holds still | Small | Needs the Endurance name decided |
 | 15 Studio truth | Medium | Needs one new light illustration |
 
+## Decisions (2026-12-20)
+
+- Build all five phases, Phase 11 first.
+- The Captain's header button carries its word: **Captain**.
+- In game workspaces **Studio** takes a fixed first slot in the header's right group, so nothing else moves.
+
 ## Questions this critique leaves open
 
-- Should the Captain's header button carry a word, or join the icon-only group?
-- Should Studio stay in the header at all in game workspaces?
 - Is a runs-in-one-place page (Missions, Worktrees and Compare runs together) still wanted? It's been open since
   round 2, and Phase 12's composer rule works either way.
