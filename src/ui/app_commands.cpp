@@ -219,7 +219,7 @@ bool App::run_stellar_command(const std::string& message) {
         } else if (name == "beside") {
             encore_thread_selection_ = {ensure_current_thread()};
             encore_open_selection(false);
-            set_status("In Endurance · beside the other chats");
+            set_status("Side by side · beside the other chats");
         } else if (name == "handoff") {
             const auto space = arg.find(' ');
             const auto who = lowered(arg.substr(0, space));

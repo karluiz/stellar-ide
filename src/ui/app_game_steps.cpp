@@ -1299,7 +1299,7 @@ void App::render_game_crew(Rid body) {
         }
         const auto note = card(body, 14.0f);
         Rslot_set_halign(note, R_HALIGN_FILL);
-        label(note, "Every department's missions run in Endurance side by side; notes/production.md keeps the phases and their gates.", "muted", 13.0f, true);
+        label(note, "Every department's missions run side by side; notes/production.md keeps the phases and their gates.", "muted", 13.0f, true);
         return;
     }
     const auto head = box(body, false, 14.0f);

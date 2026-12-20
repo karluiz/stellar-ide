@@ -741,7 +741,7 @@ bool App::create() {
     // A narrow window: the header's actions keep their glyphs and drop their words, then the
     // chat's title goes; the composer's setup chip keeps its harness mark, then Recall goes; a
     // flight strip drops the action, then the clock.
-    fit_row(id("app.header"), {{id("encore.toggle.label"), id("header.new.label"), id("header.activity.label")}, {id("run.title")}});
+    fit_row(id("app.header"), {{id("captain.word"), id("encore.toggle.label"), id("header.new.label"), id("header.activity.label")}, {id("run.title")}});
     fit_row(id("composer.controls"), {{run_setup_summary_}, {Rwidget_get_parent(id("recall.open"))}});
     fit_row(id("tesseract.controls"), {{tesseract_setup_label_}, {Rwidget_get_parent(id("tesseract.recall"))}});
     fit_row(id("sprite.controls"), {{sprite_setup_label_}, {Rwidget_get_parent(id("sprite.recall"))}});
@@ -2819,7 +2819,7 @@ void App::refresh_threads() {
     }
     const bool empty = thread_rows_.empty();
     const auto empty_text = !query.empty() ? "No matching chats" : show_archived_ ? "No archived chats"
-        : encore_.on ? "No chats outside Endurance · New starts one" : "No chats yet";
+        : encore_.on ? "No chats outside the side-by-side view · New starts one" : "No chats yet";
     Rlabel_set_text(id("threads.empty"), empty_text);
     Rwidget_set_visibility(id("threads.empty"), empty ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("threads"), empty ? R_COLLAPSED : R_VISIBLE);
@@ -2889,7 +2889,7 @@ void App::pump_threads() {
                 });
             }
             if (!show_archived_) {
-                add("Open in Endurance", "encore", [](Rid, void* user) {
+                add("Open side by side", "encore", [](Rid, void* user) {
                     auto& app = *static_cast<App*>(user);
                     const auto thread = (app.thread_menu_thread_.clear(), app.thread_menu_target_);
                     app.encore_pending_.push_back([&app, thread] {
@@ -3558,19 +3558,16 @@ void App::select_theme(int index) {
     controls::set_segment(id("theme.gallery.glass"), finish == 2);
     Rwidget_set_accessible_name(id("theme.carousel"), (family_labels[family] + std::string(" preview, ") + std::to_string(family + 1) + " of 6").c_str());
     Rwidget_invalidate(id("theme.carousel"));
-    // Settings' button cycles Dark, Light and Glass and shows where it goes next. The header's is a
-    // plain switch between dark and light (Glass is chosen in Settings): a sun on Dark, a moon otherwise.
-    static const char* next_names[] = {"light", "glass", "dark"};
-    const auto next = next_names[finish % 3];
+    // Settings' button and the header's are one switch, between dark and light: a sun on Dark, a moon
+    // otherwise. Glass is chosen under Browse themes.
     Rwidget_set_visibility(id("appearance.sun"), finish == 0 ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("appearance.moon"), finish != 0 ? R_VISIBLE : R_COLLAPSED);
-    const auto words = std::string("Switch to ") + next;
+    const auto words = std::string("Switch to ") + (finish == 0 ? "light" : "dark");
     Rlabel_set_text(id("settings.appearance.label"), words.c_str());
     Rwidget_set_accessible_name(id("settings.appearance.toggle"), words.c_str());
-    static const char* next_icons[] = {"sun", "glass", "moon"};
-    if (const auto texture = icon_texture(next_icons[finish % 3]); Rtexture_is_valid(texture)) Rimage_set_texture(id("settings.appearance.icon"), texture);
+    if (const auto texture = icon_texture(finish == 0 ? "sun" : "moon"); Rtexture_is_valid(texture)) Rimage_set_texture(id("settings.appearance.icon"), texture);
     const char* flip = finish == 0 ? "Switch to the light theme" : "Switch to the dark theme";
-    Rwidget_set_tooltip(id("appearance.toggle"), (std::string(flip) + " · Glass is in Settings").c_str());
+    Rwidget_set_tooltip(id("appearance.toggle"), (std::string(flip) + " · Glass is under Browse themes in Settings").c_str());
     Rwidget_set_accessible_name(id("appearance.toggle"), flip);
     const auto content = Rwindow_get_content(window_);
     const auto transcript = id("transcript");
@@ -5381,7 +5378,7 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
                 const auto checkpoint = at < app.thread_messages_.size() ? app.thread_messages_[at].close.checkpoint_id
                     : app.stored_run_close_ ? app.stored_run_close_->checkpoint_id : std::string{};
                 if (checkpoint.empty()) return;
-                if (app.encore_.on) return app.set_status("Leave Endurance to play a run back beside its chat");
+                if (app.encore_.on) return app.set_status("Leave the side-by-side view to play a run back beside its chat");
                 app.open_watch(checkpoint, false);
                 app.show_watch_step(0);
                 app.watch_action("watch.play");
@@ -11632,7 +11629,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     }
     else if (name.rfind("encore.focus.", 0) == 0) {
         const int slot = name.back() - '1';
-        if (!app.encore_.on) app.set_status("Endurance is off · Ctrl+Alt+E shows your chats side by side");
+        if (!app.encore_.on) app.set_status("Side by side is off · Ctrl+Alt+E turns it on");
         else app.encore_focus(slot, -1);
     }
     else if (name == "composer.submit") app.submit_composer();

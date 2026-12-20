@@ -45,7 +45,7 @@ const std::vector<StellarCommand>& stellar_commands() {
         {"schedule", "when", "Work", "Keep the last message as a mission that launches by itself", CommandKind::Instant},
         {"title", "a name", "Chat", "Rename this chat", CommandKind::Instant},
         {"fork", "", "Chat", "A new chat from here, with everything said so far", CommandKind::Instant},
-        {"beside", "", "Chat", "Put this chat in Endurance, beside the others", CommandKind::Instant},
+        {"beside", "", "Chat", "Put this chat side by side with the others", CommandKind::Instant},
         {"handoff", "an agent", "Chat", "Another agent takes this chat over", CommandKind::Agent},
         {"open", "a port or address", "Look", "Open it in the browser beside the chat", CommandKind::Instant},
         {"serve", "", "Look", "Start the project and show it", CommandKind::Instant},

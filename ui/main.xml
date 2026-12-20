@@ -72,32 +72,34 @@
             <Button Icon="icons/chevron-left.png" Name="mission.header.return" Text="Back to workspace" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="mission.return" Slot.HAlign="Right" Visibility="Collapsed" Tooltip="Leave this task's worktree"/>
             <Button Name="run.retry" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="run.retry" Slot.HAlign="Right" Visibility="Collapsed" Appear="Fade" Tooltip="Send the last prompt again" AccessibleName="Retry"><HBox Spacing="8" HitTestable="false" Slot.VAlign="Center"><Image Source="icons/retry.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Retry" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
             <Button Name="run.stop" Class="danger" Height="28" Slot.VAlign="Center" OnClicked="run.stop" Slot.HAlign="Right" Visibility="Collapsed" Appear="Fade" Tooltip="Stop the run" AccessibleName="Stop"><HBox Spacing="8" HitTestable="false" Slot.VAlign="Center"><Image Source="icons/stop.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Stop" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
+            <!-- A game's studio (Nebula): ghost runs, the look, the balance; only in a game's space. It
+                 opens the right group, so showing it moves nothing else. -->
+            <Button Name="header.ghosts" Style="Flat" Class="header-action" Height="28" Visibility="Collapsed" Slot.VAlign="Center" OnClicked="ghosts.open" Tooltip="The studio: ghost runs, the look and the balance" AccessibleName="Studio" Slot.HAlign="Right">
+                <HBox Spacing="8" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center">
+                    <Custom Name="header.ghosts.icon" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                    <Label Text="Studio" HitTestable="false" Slot.VAlign="Center"/>
+                </HBox>
+            </Button>
             <!-- The Captain (src/ui/app_captain.cpp): its compass is at rest, says that it calls, or, with the
                  panel closed, goes on showing what it is doing and that its answer has come. -->
             <Overlay Height="28" Slot.HAlign="Right" Slot.VAlign="Center">
                 <Button Name="captain.button" Text="" Height="28" Style="Flat" Class="header-action" OnClicked="captain.open" Tooltip="Ask the Captain about this workspace (Ctrl+J)" AccessibleName="Captain"/>
                 <HBox HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center" Slot.Padding="6,0,6,0">
                     <Custom Name="captain.mark" Width="20" Height="20" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                    <Label Name="captain.word" Text="Captain" HitTestable="false" Slot.VAlign="Center" Slot.Padding="8,0,0,0"/>
                     <Label Name="captain.status" Text="" TextSize="13" Ellipsis="true" HitTestable="false" Slot.VAlign="Center" Slot.Padding="8,0,4,0" Visibility="Collapsed"/>
                 </HBox>
             </Overlay>
-            <Button Name="encore.toggle" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="encore.toggle" Tooltip="Show up to four chats side by side (Ctrl+Alt+E)" AccessibleName="Endurance" Slot.HAlign="Right">
+            <Button Name="encore.toggle" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="encore.toggle" Tooltip="Show up to four chats side by side (Ctrl+Alt+E)" AccessibleName="Side by side" Slot.HAlign="Right">
                 <HBox Spacing="8" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center">
                     <Custom Name="encore.toggle.icon" Width="20" Height="20" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
-                    <Label Name="encore.toggle.label" Text="Endurance" HitTestable="false" Slot.VAlign="Center"/>
+                    <Label Name="encore.toggle.label" Text="Side by side" HitTestable="false" Slot.VAlign="Center"/>
                 </HBox>
             </Button>
             <Button Name="header.new" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="thread.new" Tooltip="Start a new conversation (Ctrl+N)" AccessibleName="New chat" Slot.HAlign="Right">
                 <HBox Spacing="8" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center">
                     <Custom Name="header.new.icon" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                     <Label Name="header.new.label" Text="New chat" HitTestable="false" Slot.VAlign="Center"/>
-                </HBox>
-            </Button>
-            <!-- A game's studio (Nebula): ghost runs, the look, the balance; only in a game's space. -->
-            <Button Name="header.ghosts" Style="Flat" Class="header-action" Height="28" Visibility="Collapsed" Slot.VAlign="Center" OnClicked="ghosts.open" Tooltip="The studio: ghost runs, the look and the balance" AccessibleName="Studio" Slot.HAlign="Right">
-                <HBox Spacing="8" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center">
-                    <Custom Name="header.ghosts.icon" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
-                    <Label Text="Studio" HitTestable="false" Slot.VAlign="Center"/>
                 </HBox>
             </Button>
             <Button Name="header.activity" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="activity.open" Tooltip="Show live agent activity" AccessibleName="Activity" Slot.HAlign="Right">
@@ -107,7 +109,7 @@
                 </HBox>
             </Button>
             <Overlay Width="32" Height="28" Slot.HAlign="Right">
-                <Button Name="appearance.toggle" Text="" Width="32" Height="28" Style="Flat" Class="header-action" OnClicked="appearance.flip" Tooltip="Switch to the light theme · Glass is in Settings" AccessibleName="Switch to light theme"/>
+                <Button Name="appearance.toggle" Text="" Width="32" Height="28" Style="Flat" Class="header-action" OnClicked="appearance.flip" Tooltip="Switch to the light theme · Glass is under Browse themes in Settings" AccessibleName="Switch to light theme"/>
                 <Image Name="appearance.sun" Source="icons/sun.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                 <Image Name="appearance.moon" Source="icons/moon.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center" Visibility="Collapsed"/>
             </Overlay>
@@ -212,7 +214,7 @@
                 <!-- Encore groups (App::refresh_encore_sidebar): each a named set of up to four places. -->
                 <VBox Name="encore.groups" Slot.Padding="8,12,8,0" Spacing="2" Visibility="Collapsed">
                     <HBox Slot.Padding="8,0,0,4" Spacing="4">
-                        <Label Text="Endurance" Class="section" Slot.Fill="1" Slot.VAlign="Center"/>
+                        <Label Text="Side by side" Class="section" Slot.Fill="1" Slot.VAlign="Center"/>
                         <Button Name="encore.group.new" Style="Flat" Height="28" Metric.PaddingX="8" OnClicked="encore.group.new" Tooltip="Start another group of chats" Slot.VAlign="Center">
                             <HBox Spacing="4" HitTestable="false" Slot.VAlign="Center">
                                 <Image Source="icons/group-new.png" Width="13" Height="13" TintText="true" Opacity="0.75" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
@@ -231,8 +233,8 @@
                                 <Label Name="threads.view.label" Text="Archived" TextSize="12" Slot.VAlign="Center"/>
                             </HBox>
                     </Button>
-                    <!-- A new chat outside Endurance: it leaves Endurance first when it is on (App::new_outside_chat). -->
-                    <Button Name="threads.new" Style="Flat" Height="28" Metric.PaddingX="8" OnClicked="thread.new.outside" Tooltip="New chat outside Endurance" AccessibleName="New chat outside Endurance" Slot.VAlign="Center">
+                    <!-- A new chat outside the side-by-side view: it leaves Endurance first when it is on (App::new_outside_chat). -->
+                    <Button Name="threads.new" Style="Flat" Height="28" Metric.PaddingX="8" OnClicked="thread.new.outside" Tooltip="New chat outside the side-by-side view" AccessibleName="New chat outside the side-by-side view" Slot.VAlign="Center">
                         <HBox Spacing="4" HitTestable="false" Slot.VAlign="Center">
                                 <Image Source="icons/chat-outside.png" Width="13" Height="13" TintText="true" Opacity="0.75" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                                 <Label Name="threads.new.label" Text="New chat" TextSize="12" Slot.VAlign="Center"/>
@@ -258,7 +260,7 @@
                             <HBox Spacing="8">
                                 <Label Name="threads.selection.count" Class="muted" TextSize="12" Slot.Fill="1" Slot.VAlign="Center"/>
                                 <Button Text="Stack" OnClicked="encore.selection.stack" Tooltip="Stack the selected chats in the focused place" Slot.VAlign="Center"/>
-                                <Button Icon="icons/encore.png" Text="Open in Endurance" Style="Primary" OnClicked="encore.selection.open" Tooltip="Give each selected chat a place of its own" Slot.VAlign="Center"/>
+                                <Button Icon="icons/encore.png" Text="Open side by side" Style="Primary" OnClicked="encore.selection.open" Tooltip="Give each selected chat a place of its own" Slot.VAlign="Center"/>
                             </HBox>
                         </Border>
                     </VBox>
@@ -1075,7 +1077,7 @@
                                                 <Label Text="Theme"/>
                                                 <Label Text="Restyle the workspace immediately." Class="muted" TextSize="12" Wrap="true"/>
                                             </VBox>
-                                            <Button Name="settings.appearance.toggle" OnClicked="appearance.toggle" Slot.VAlign="Center" Tooltip="Dark, light or glass, in the same world" AccessibleName="Switch to light"><HBox Spacing="8" HitTestable="false" Slot.VAlign="Center"><Image Name="settings.appearance.icon" Source="icons/sun.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Name="settings.appearance.label" Text="Switch to light" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
+                                            <Button Name="settings.appearance.toggle" OnClicked="appearance.flip" Slot.VAlign="Center" Tooltip="Dark or light, in the same world · Glass is under Browse themes" AccessibleName="Switch to light"><HBox Spacing="8" HitTestable="false" Slot.VAlign="Center"><Image Name="settings.appearance.icon" Source="icons/sun.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Name="settings.appearance.label" Text="Switch to light" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
                                             <Button Name="settings.theme.gallery" OnClicked="theme.browser" Slot.VAlign="Center" Tooltip="Choose another world" AccessibleName="Browse themes"><HBox Spacing="8" HitTestable="false" Slot.VAlign="Center"><Image Name="settings.theme.gallery.icon" Source="icons/worlds.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Name="settings.theme.gallery.label" Text="Browse themes" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
                                         </HBox>
                                         <HBox Spacing="16">

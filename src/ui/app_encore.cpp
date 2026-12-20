@@ -151,7 +151,7 @@ void App::save_encore() {
     try {
         encore_.save();
     } catch (const std::exception& error) {
-        set_status(std::string("Endurance could not be saved · ") + error.what());
+        set_status(std::string("The side-by-side view could not be saved · ") + error.what());
     }
 }
 
@@ -200,7 +200,7 @@ void App::enter_encore() {
     set_active_view(id("center.tabs"), 0);
     encore_focus(group->focus, -1);
     threads_dirty_ = true;
-    set_status("Endurance · its own chats, side by side · drag chats from Recent chats into it");
+    set_status("Side by side · its own chats · drag chats from Recent chats into it");
 }
 
 void App::leave_encore() {
@@ -227,7 +227,7 @@ void App::leave_encore() {
     encore_layout();
     refresh_encore_sidebar();
     threads_dirty_ = true;
-    set_status("Endurance closed · its chats keep working there; reopen it with Ctrl+Alt+E");
+    set_status("Side by side closed · its chats keep working there; reopen it with Ctrl+Alt+E");
 }
 
 // Recent chats' New: a chat outside Endurance. With Endurance on, it is left first (its chats keep
@@ -241,7 +241,7 @@ void App::new_outside_chat() {
             if (!active_mission_id_.empty()) {
                 encore_.on = true;
                 save_encore();
-                set_status("This chat is working in a worktree · finish it before starting a chat outside Endurance");
+                set_status("This chat is working in a worktree · finish it before starting a chat outside the side-by-side view");
                 return;
             }
             save_thread();
@@ -254,7 +254,7 @@ void App::new_outside_chat() {
         new_thread();
     }
     threads_dirty_ = true;
-    set_status("New chat outside Endurance · Endurance keeps its chats working");
+    set_status("New chat outside the side-by-side view · its chats keep working");
 }
 
 App::DetachedRun* App::encore_run(const std::string& thread) {
@@ -485,7 +485,7 @@ void App::encore_take_out(const std::string& thread) {
         encore_layout();
         refresh_encore_sidebar();
     }
-    set_status("Taken out of Endurance · the chat stays in Recent chats");
+    set_status("Taken out of the side-by-side view · the chat stays in Recent chats");
 }
 
 // Fills the screen with one chat: Encore closes on it, the others keep their places for later.
@@ -826,7 +826,7 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
         const int slot = slot_of_handle(button);
         app.encore_pending_.push_back([&app, slot] { app.encore_maximize(slot); });
     });
-    encore_icon_button(header, "close", "Take this chat out of Endurance", slot, [](Rid button, void* user) {
+    encore_icon_button(header, "close", "Take this chat out of the side-by-side view", slot, [](Rid button, void* user) {
         auto& app = *static_cast<App*>(user);
         const int slot = slot_of_handle(button);
         app.encore_pending_.push_back([&app, slot] { app.encore_close(slot); });
@@ -1262,7 +1262,7 @@ void App::build_encore_ghost(int column, int row, bool beside) {
         : ("Drop to open it as chat " + std::to_string(next)).c_str()));
     Rlabel_set_text_size(title, 14);
     Rslot_set_halign(title, R_HALIGN_CENTER);
-    const auto detail = Rwidget_add_child(box, Rlabel_create("Endurance holds four places · drop on a chat to stack it there"));
+    const auto detail = Rwidget_add_child(box, Rlabel_create("Side by side holds four places · drop on a chat to stack it there"));
     Rlabel_set_text_size(detail, 12);
     Rwidget_set_class(detail, "muted");
     Rslot_set_halign(detail, R_HALIGN_CENTER);
@@ -1357,7 +1357,7 @@ void App::encore_layout(bool rebuild) {
             Rborder_set_outline(frame, 0, 0, 0, 0, 0);
         }
         Rwidget_invalidate(id("encore.toggle.icon"));
-        Rwidget_set_accessible_name(id("encore.toggle"), "Endurance");
+        Rwidget_set_accessible_name(id("encore.toggle"), "Side by side");
         set_keyed_tooltip(id("encore.toggle"), "Show up to four chats side by side (Ctrl+Alt+E)");
         return;
     }
@@ -1413,8 +1413,8 @@ void App::encore_layout(bool rebuild) {
     style_encore_band(id("encore.header.band"), true);
     encore_header_dirty_ = false;
     Rwidget_invalidate(id("encore.toggle.icon"));
-    Rwidget_set_accessible_name(id("encore.toggle"), "Leave Endurance");
-    Rwidget_set_tooltip(id("encore.toggle"), "Leave Endurance: back to one chat, and every chat keeps its place (Ctrl+Alt+E)");
+    Rwidget_set_accessible_name(id("encore.toggle"), "Leave side by side");
+    Rwidget_set_tooltip(id("encore.toggle"), "Leave side by side: back to one chat, and every chat keeps its place (Ctrl+Alt+E)");
 }
 
 // Once a frame: actions queued by callbacks, the drag in progress, and the live figures.
@@ -1777,7 +1777,7 @@ void App::open_encore_chat_menu(const std::string& thread, float x, float y) {
         add("Stack on place " + std::to_string(other + 1), "group-new", kStackOn, static_cast<int>(other));
     }
     Rmenu_add_separator(encore_chat_menu_);
-    add("Take out of Endurance", "close", kTakeOut);
+    add("Take out of side by side", "close", kTakeOut);
     Rmenu_open(encore_chat_menu_, window_, x, y);
 }
 
@@ -1807,7 +1807,7 @@ void App::encore_chat_action(const std::string& thread, int action, int target) 
         return;
     case kOwnPlace:
         if (static_cast<int>(group->slots.size()) >= kEncoreMaxSlots) {
-            set_status("Endurance holds four places · take a chat out or stack it on another place first");
+            set_status("Side by side holds four places · take a chat out or stack it on another place first");
             return;
         }
         encore_open(*group, thread);
@@ -1824,7 +1824,7 @@ void App::encore_chat_action(const std::string& thread, int action, int target) 
             else ++left;
         }
         set_status(left == 0 ? "Place " + std::to_string(slot + 1) + " unstacked · each chat in a place of its own"
-            : "Unstacked while there was room · " + counted(left, "chat") + " still stacked: Endurance holds four places");
+            : "Unstacked while there was room · " + counted(left, "chat") + " still stacked: side by side holds four places");
         break;
     }
     case kStackOn:

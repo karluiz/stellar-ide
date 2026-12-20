@@ -76,21 +76,18 @@ was; the container's slow renderer held it on screen. It isn't a control, and it
   860 column, centred, the margins growing with the room. Compare runs keeps full width.
 - **Review's Knowledge tab** is now **Proposals**, and the Knowledge page's own empty state says so.
 
-## Phase 13: A header that holds still
+## Phase 13: A header that holds still · done
 
-- **The Captain's button** is the only icon without a word among Endurance, New chat and Activity. Give it the word
-  ("Captain"), or move it into the same icon-only group as the theme toggle and Close. Mixing the two reads as a
-  mistake.
-- **The right side moves with the mode.** In a game workspace, Studio is inserted between New chat and Activity,
-  and the Captain and Endurance slide left by 110px. Give Studio a fixed slot at the start of the group, or leave
-  it out of the header (the sidebar's Game section already gets you there).
-- **The comet next to the sidebar toggle** has no label and no obvious job. Either it's the workspace menu (then
-  attach it to the tab) or it's the mark (then make it non-interactive and quieter).
-- **The theme button in Settings** says "Switch to light" in dark and "Switch to glass" in light, while the header's
-  sun/moon goes dark ↔ light. Make Settings' button the same toggle as the header (dark ↔ light), and leave glass to
-  Browse themes.
-- **Endurance** (open since round 2): rename the header button **Side by side**; the status bar already explains
-  it in those words.
+- **Captain** now carries its word, like Side by side, New chat and Activity; the four words fold together when the
+  window is narrow.
+- **Studio** (game workspaces) opens the right group, so showing it moves nothing else.
+- **The comet** next to the sidebar toggle is the brand mark: not interactive, tooltip "Stellar". It stays as it is.
+- **The theme button in Settings** is now the same dark ↔ light switch as the header's sun/moon. Glass is chosen
+  under Browse themes, and both tooltips say so.
+- **Endurance → Side by side** wherever a person reads it: the header button, the sidebar section, New chat outside
+  the side-by-side view, Open side by side, the take-out menu, the status bar, the `/beside` command and the
+  default name of a new group. Saved group names are left as their owners named them; the code keeps "encore"
+  and the Missions engine keeps "endurance".
 
 ## Phase 14: Quieter transcripts · done
 
