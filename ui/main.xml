@@ -2418,6 +2418,7 @@
                                     <Custom Name="sprites.canvas" AccessibleName="The sprite's pixels" AccessibleDescription="Drag to draw with the chosen colour. B draws, E erases, I picks a colour, G fills, L draws a line, R a rectangle, M moves the frame, X mirrors, H flips, O shows the frames before and after, Space plays, Left and Right change the frame, Shift and an arrow moves the frame a pixel, Control-Z undoes."/>
                                     <!-- The tools, a floating palette at the canvas's left (B, E, I; Ctrl+Z): the bar above keeps the sprite's actions. -->
                                     <Border Name="sprites.tools" Padding="4" BorderWidth="1" CornerRadius="12" Slot.HAlign="Left" Slot.VAlign="Top" Slot.Padding="16,16,0,0">
+                                        <HBox Spacing="2">
                                         <VBox Spacing="2">
                                             <Overlay Width="34" Height="34">
                                                 <Button Name="sprites.tool.draw" Text="" Width="34" Height="34" Style="Flat" OnClicked="sprites.tool.draw" Tooltip="Draw with the chosen colour (B)" AccessibleName="Draw"/>
@@ -2432,23 +2433,26 @@
                                                 <Image Source="icons/pipette.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                             </Overlay>
                                             <Button Name="sprites.tool.fill" Text="G" Width="34" Height="34" Style="Flat" OnClicked="sprites.tool.fill" Tooltip="Fill what is joined to the pixel pressed (G)" AccessibleName="Fill"/>
+                                        </VBox>
+                                        <VBox Spacing="2">
                                             <Button Name="sprites.tool.line" Text="L" Width="34" Height="34" Style="Flat" OnClicked="sprites.tool.line" Tooltip="Draw a straight line: press, drag, let go (L)" AccessibleName="Line"/>
                                             <Button Name="sprites.tool.rect" Text="R" Width="34" Height="34" Style="Flat" OnClicked="sprites.tool.rect" Tooltip="Draw a rectangle's outline: press, drag, let go (R)" AccessibleName="Rectangle"/>
                                             <Button Name="sprites.tool.move" Text="M" Width="34" Height="34" Style="Flat" OnClicked="sprites.tool.move" Tooltip="Move the whole frame: drag it; what leaves one side comes back on the other (M, or Shift and an arrow for one pixel)" AccessibleName="Move"/>
-                                            <Separator AccessibleHidden="true" Slot.Padding="4,3,4,3"/>
-                                            <Button Name="sprites.mirror" Text="X" Width="34" Height="34" Style="Flat" OnClicked="sprites.mirror" Tooltip="Mirror: draw both halves at once (X)" AccessibleName="Mirror"/>
-                                            <Button Name="sprites.flip" Text="H" Width="34" Height="34" Style="Flat" OnClicked="sprites.flip" Tooltip="Flip this frame left for right (H)" AccessibleName="Flip"/>
-                                            <Button Name="sprites.onion" Text="O" Width="34" Height="34" Style="Flat" OnClicked="sprites.onion" Tooltip="Onion skin: the frame before and the frame after, faint, under this one (O)" AccessibleName="Onion skin"/>
-                                            <Button Name="sprites.beside" Text="2" Width="34" Height="34" Style="Flat" OnClicked="sprites.beside" Tooltip="Stand another sprite beside this one in the life-size view, to judge size and weight" AccessibleName="Beside another sprite"/>
-                                            <Separator AccessibleHidden="true" Slot.Padding="4,3,4,3"/>
                                             <Overlay Width="34" Height="34">
                                                 <Button Name="sprites.undo" Text="" Width="34" Height="34" Style="Flat" OnClicked="sprites.undo" Tooltip="Undo the last stroke (Ctrl+Z)" AccessibleName="Undo"/>
                                                 <Image Source="icons/undo.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                             </Overlay>
                                         </VBox>
+                                        <VBox Spacing="2">
+                                            <Button Name="sprites.mirror" Text="X" Width="34" Height="34" Style="Flat" OnClicked="sprites.mirror" Tooltip="Mirror: draw both halves at once (X)" AccessibleName="Mirror"/>
+                                            <Button Name="sprites.flip" Text="H" Width="34" Height="34" Style="Flat" OnClicked="sprites.flip" Tooltip="Flip this frame left for right (H)" AccessibleName="Flip"/>
+                                            <Button Name="sprites.onion" Text="O" Width="34" Height="34" Style="Flat" OnClicked="sprites.onion" Tooltip="Onion skin: the frame before and the frame after, faint, under this one (O)" AccessibleName="Onion skin"/>
+                                            <Button Name="sprites.beside" Text="2" Width="34" Height="34" Style="Flat" OnClicked="sprites.beside" Tooltip="Stand another sprite beside this one in the life-size view, to judge size and weight" AccessibleName="Beside another sprite"/>
+                                        </VBox>
+                                        </HBox>
                                     </Border>
                                     <!-- The keys, in one line under the canvas, as Review's diff has its own (shown with the tools). -->
-                                    <Label Name="sprites.keys" Text="B draw · E erase · I pick · G fill · L line · R rectangle · M move · X mirror · H flip · O onion skin · Ctrl+Z undo · Space play · ← → frames" Class="muted" TextSize="12" HitTestable="false" Visibility="Collapsed" Slot.HAlign="Left" Slot.VAlign="Bottom" Slot.Padding="18,0,0,10"/>
+                                    <Label Name="sprites.keys" Text="Each tool by its letter · Ctrl+Z undo · Space play · ← → frames · Shift and an arrow moves the frame" Class="muted" TextSize="12" HitTestable="false" Visibility="Collapsed" Slot.HAlign="Left" Slot.VAlign="Bottom" Slot.Padding="18,0,0,10"/>
                                     <VBox Name="sprites.empty" Spacing="12" Visibility="Collapsed" Slot.HAlign="Center" Slot.VAlign="Center" Slot.Padding="24,0,24,0">
                                         <Label Name="sprites.empty.title" Class="title display" Text="No sprites yet" TextSize="26" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="560" Slot.HAlign="Center"/>
                                         <Label Name="sprites.empty.words" Class="muted" Text="Describe one below and the asset smith draws four to pick from, or start an empty one and draw it yourself. Stellar checks each against the style lock and packs the sheet the game loads." TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="520" Slot.HAlign="Center"/>

@@ -31,9 +31,30 @@ the place it was asked from.
 
 ---
 
+## Status: built (2026-12-20)
+
+All eleven phases are built on the branch `worktree-nebula-enhancements`, each with an "As built" line under it below.
+Checked by the build, by 22 test programs (levels, story, ship and milestones, builds and the sound map, and the sprite
+tools have their own), and by captures of each place in the test container. What was not checked: sound by ear (the
+container has no speakers), and the Stage with a real game running in it (the fixture has no start command).
+
+What is built smaller than the plan says:
+
+- An earlier build is seen, not played: its photograph alone or beside the latest, and a way back through Review.
+- The HUD safe area check of N11 is not built. The font, the text size and the colour-blind palette are.
+- Your own plays are kept only when the game prints `stellar:run {json}`. The crew is asked for it together with
+  `controls.json` (the Stage's "how to play" move); a game made before this has neither until that move is made.
+- Stellar plays WAV cues. Other formats still open in the person's own player.
+- Sprites has Move for the whole frame, not a selection of part of it.
+- Playtest, Look, Balance and Content stay tabs docked on the Stage; Levels, Story and Ship are places in the sidebar.
+
+---
+
 ## Part 1: what is there
 
 ### Phase N1: One studio, one way to move
+
+**As built:** One shape for every studio place (the list, the thing, its checks, the composer); the studio tabs dock on the Stage; the sidebar names the places and the one on screen.
 
 The studio is in three kinds of place. Stage, Sprites and Music are places in the sidebar. Playtest, Look, Balance and
 Content are tabs of a pane that opens beside Chat. The feel dial is a panel of the browser pane. Pressing Playtest in
@@ -49,6 +70,8 @@ the Stage's Health leaves the Stage and lands on an empty Chat that asks "What s
   at the foot. Sprites already has it. Music and the tabs take it.
 
 ### Phase N2: The Stage says where the game is, not only what is wrong
+
+**As built:** The Stage opens on the game's name, its verb and feeling, the milestone it is at and the one move that comes next; Play and Feel sit beside the build.
 
 The Stage's line is "Where the game runs and what is wrong with it". Health is four rows of problems. With no start
 command the centre is a drawing and a button. Nothing says the game's name (the tab says "alpha", the project is
@@ -70,6 +93,8 @@ command the centre is a drawing and a button. Nothing says the game's name (the 
 
 ### Phase N3: The steps ask what they say they ask
 
+**As built:** Scope, Crew and Feel ask what their titles say, in studio words, with the default said and the reason for it.
+
 - The door says "Still open: Alone, or with others? · Where will people play it? · How do we see the world? The steps
   ask, or say it in the sentence." None of Scope, Genre, Core verb, Crew or Feel asks them. Ask them in Scope, as three
   small choices under the cards, or drop the promise.
@@ -86,6 +111,8 @@ command the centre is a drawing and a button. Nothing says the game's name (the 
 
 ### Phase N4: Sprites, past three tools
 
+**As built:** Fill (G), Line (L), Rectangle (R), Move (M), Mirror (X), Flip (H), Shift and an arrow, Onion skin (O); the life-size view over the lock's grounds with another sprite beside it; `kind tile` with the three by three view and the Joins itself check. Move takes the whole frame, not a selection.
+
 Draw, Erase and Pick are enough to fix a pixel, not to make a sprite.
 
 - Fill, Line, Rectangle, Select and move, Mirror (draw both halves at once), flip and shift by a pixel.
@@ -97,6 +124,8 @@ Draw, Erase and Pick are enough to fix a pixel, not to make a sprite.
 - Two sprites side by side: the hero beside the enemy, to judge size and weight against each other.
 
 ### Phase N5: Sound you can hear
+
+**As built:** Space or Play plays the cue in place (a loop twice, a stinger over the first loop), a playhead on the wave; the sound map with its silent moments and the mix heard together. The place is called Sound. WAV only.
 
 The place is called Music and holds every sound. Stellar "makes no audio and plays none": a cue is judged from its
 waveform and its checks, and Open hands it to another program. A studio where sound cannot be heard is not one yet.
@@ -119,6 +148,8 @@ the trailer editor and `/trailer`, the engine engineer. The person can ask and c
 
 ### Phase N6: Levels, the missing room
 
+**As built:** Levels as text under `levels/`, drawn with the game's tiles, painted with a tile, checked with the jump of `tuning.json`, the playtest's marks on the level, Tiled brought in, the zones map.
+
 The largest gap. The playtest says "23 of 40 plays fell here, on the left, near the bottom" over a photograph of the
 level, and there is nowhere to open that level.
 
@@ -134,6 +165,8 @@ level, and there is nowhere to open that level.
 
 ### Phase N7: Builds, and the day's work
 
+**As built:** Numbered, photographed builds in a strip under the game; a build alone or beside the latest; controls and what the game said while it ran; F8 notes; your own plays when the game reports them. An earlier build is not played.
+
 The Stage shows the latest build. A studio looks at the day's work together and remembers what the game was.
 
 - **The build strip:** every build with the photograph Stellar already takes, its number, when, and its one line.
@@ -148,6 +181,8 @@ The Stage shows the latest build. A studio looks at the day's work together and 
 
 ### Phase N8: Story, for games with words
 
+**As built:** Story, offered when the game has words: branch map, script, character sheets, checks, and the strings still in code.
+
 The door understands a visual novel, a dating sim, an RPG. Their words have no place.
 
 - **Story**, shown only when the profile has words. Lines as text (`story/<scene>.story`: who speaks, the line, the
@@ -158,6 +193,8 @@ The door understands a visual novel, a dating sim, an RPG. Their words have no p
 - Every string out of the code and into data, so a second language is a file and not a rewrite.
 
 ### Phase N9: Milestones, so the game goes somewhere
+
+**As built:** Six milestones with gates read from facts Stellar already holds, the move that closes the open gate, and `notes/decisions.md`.
 
 Large games get phases and gates in notes/production.md. A jam or indie game gets "the tasks ahead", and after the
 first plan nothing says how far it is from done.
@@ -174,6 +211,8 @@ first plan nothing says how far it is from done.
 
 ### Phase N10: Ship, the door out
 
+**As built:** Ready to show, weight, credits, the package made here, the store page with build photographs, a friend's notes as Your call cards. Nothing is published.
+
 Nothing in Nebula ends in a game someone else can play. `/trailer` makes a trailer and the store page's words into
 files nobody is shown.
 
@@ -186,6 +225,8 @@ files nobody is shown.
 - A playable build for a friend, and their notes back as Your call cards.
 
 ### Phase N11: The game's own interface, and who can play it
+
+**As built:** In Ship: one font, text large enough, the palette as a colour-blind player sees it, and three ways to play as Your calls. The HUD safe area is not checked.
 
 - Menus, the HUD and the font are pictures and words no check reads. Look gains them: text large enough at the size the
   game is shown, the HUD inside the safe area, one font family.
@@ -220,7 +261,7 @@ files nobody is shown.
 - A level is Stellar's own text (`levels/<name>.level`, as `.sprite`), with import from Tiled as Sprites imports a PNG.
 - Ship (N10) stops at the Ready to show list and a package made on this computer. Stellar publishes nowhere.
 
-## Still open
+## Still open (built as tabs on the Stage; say if they should be places)
 
 - Whether Playtest, Look, Balance and Content become places in the sidebar or stay tabs that open inside the Stage.
   This plan assumes tabs inside the Stage, so the sidebar stays at six.

@@ -451,9 +451,10 @@ void App::paint_sprite_canvas(Rid widget, RPainter* painter, float width, float 
     sprites_canvas_scale_ = 0;
     if (!row || row->sprite.width < 1 || row->sprite.height < 1) return;
     const auto& sprite = row->sprite;
-    const float scale = std::max(1.0f, std::floor(std::min((width - 56.0f) / sprite.width, (height - 48.0f) / sprite.height)));
+    const float scale = std::max(1.0f, std::floor(std::min((width - 292.0f) / sprite.width, (height - 96.0f) / sprite.height)));
     const float w = sprite.width * scale, h = sprite.height * scale;
-    const float left = std::floor((width - w) * 0.5f), top = std::floor((height - h) * 0.5f);
+    // (room at the left for the tools, at the right for the life-size view, under it for the frame's moment and the keys)
+    const float left = std::floor((width - w) * 0.5f), top = std::floor((height - 24.0f - h) * 0.5f);
     sprites_canvas_x_ = left, sprites_canvas_y_ = top, sprites_canvas_scale_ = scale;
     const auto ink = role(widget, R_COLOR_TEXT), edge = role(widget, R_COLOR_BORDER), accent = role(widget, R_COLOR_ACCENT);
 
@@ -518,7 +519,9 @@ void App::paint_sprite_canvas(Rid widget, RPainter* painter, float width, float 
                 if (!sprites_grounds_.empty() && !sprites_grounds_[g].name.empty()) Rdraw_text(painter, R_INVALID_ID, 10, x + 2, y + box_h + 4, sprites_grounds_[g].name.c_str(), ink.r, ink.g, ink.b, 0.55f);
             }
             const std::string said = sprite.tile ? "Laid three by three, at the size the game shows it" : beside ? "Life size, beside " + beside->title : "Life size, over each ground";
-            Rdraw_text(painter, R_INVALID_ID, 10, std::max(8.0f, std::min(x + box_w + 8.0f, width - 8.0f - static_cast<float>(said.size()) * 5.6f)), y - 16.0f, said.c_str(), ink.r, ink.g, ink.b, 0.55f);
+            // (said only where it does not lie over the sprite being drawn)
+            const float said_x = std::max(8.0f, std::min(x + box_w + 8.0f, width - 8.0f - static_cast<float>(said.size()) * 5.6f));
+            if (said_x > left + w + 8.0f || y - 16.0f > top + h + 4.0f) Rdraw_text(painter, R_INVALID_ID, 10, said_x, y - 16.0f, said.c_str(), ink.r, ink.g, ink.b, 0.55f);
         }
     }
     if (!frame) {

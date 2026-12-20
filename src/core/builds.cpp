@@ -496,7 +496,11 @@ std::string controls_prompt() {
            "One entry for each thing the player can do, in the order a new player needs them (moving first, pause last). "
            "Read the keys and the pad buttons out of the game's input code, not from memory: name a key as the keyboard does "
            "(Space, Enter, Esc, Shift, Left, Right, Up, Down, or the letter) and a pad button by its face (A, B, X, Y, Start, Left stick). "
-           "Leave \"pad\" empty when the game reads no pad. Keep the file true whenever the input code changes.";
+           "Leave \"pad\" empty when the game reads no pad. Keep the file true whenever the input code changes. "
+           "And let the Stage keep a person's own plays beside the playtester's: when a play ends (won, fell, or left), the game prints one line, "
+           "console.log('stellar:run ' + JSON.stringify({seconds: 41, end: 'won', points: [[t, x, y], ...]})), "
+           "with end as won, fell or quit and points as the player's place a few times a second (t in seconds, x and y in the level's pixels). "
+           "If the game already prints it, leave it as it is.";
 }
 
 // ---- The person's own plays ----------------------------------------------------------------------------
