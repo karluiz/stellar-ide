@@ -213,6 +213,7 @@ void App::setup_composers() {
             static_cast<App*>(user)->complete_composer(prefix, editor);
         }, this);
         Rtext_editor_set_completion_clear_of(editor, id(kComposers[i].shell));
+        Rtext_editor_set_completion_icon_tint(editor, R_TRUE);   // (one-colour glyphs: in the text colour on every theme)
     }
     Rwidget_set_event_callback(id("endurance.step.prompt"), [](Rid, const REvent* event, void* user) -> int {
         if (event->type == R_EVENT_FOCUS_GAINED || event->type == R_EVENT_FOCUS_LOST) static_cast<App*>(user)->update_composer_focus();

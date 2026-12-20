@@ -97,18 +97,23 @@ was; the container's slow renderer held it on screen. It isn't a control, and it
 - **Endurance** (open since round 2): rename the header button **Side by side**; the status bar already explains
   it in those words.
 
-## Phase 14: Quieter transcripts
+## Phase 14: Quieter transcripts · done
 
-- **Buttons on every answer.** Copy, Fork, Quote, Save note and both thumbs sit under every finished answer: six
-  buttons times six answers in the chat-list capture. Show them on the newest answer. On older ones, show them
-  while the pointer or keyboard focus is in the answer; this is the pattern the chat rows already use.
-- **The gutter ruler** (the short stacked lines left of an older answer) has no label and no tooltip. Name it, or
-  drop it.
-- **The `/` menu over the empty state:** the menu is narrower than the composer and starts 20px to its right, so
-  pieces of the empty-state heading show at its left edge ("W", "Or"). Align the menu to the composer's left edge
-  and width, or fade the empty state while the menu is open.
-- **Palette:** the group label "Run" hugs the row above it and floats over the row below; give group labels the
-  same space above as below. Drop the tooltip that repeats the row word for word ("Ask mode · Read-only answers…").
+The critique's first two items here were wrong, and stay out. Older answers already keep Copy, Fork, Quote and Save
+note hidden until the pointer or keyboard focus is on them (`App::refresh_hover_actions`); the captures showed
+them because the container's pointer rested on an older answer. The ruler at the left edge is the message rail:
+it has an accessible name and a preview on hover.
+
+- **The `/` menu over the empty state:** the menu started at the caret and was narrower than the composer, so
+  pieces of the empty-state heading showed at its left edge. With a widget to keep clear of (every composer
+  sets its shell), Raven's completion list now opens from that widget's left edge and takes its width, and the
+  rows' explanations have the room.
+- **Faint icons in light themes** (found while building): the completion list painted one-colour PNG glyphs
+  white, so on Miller's Planet Light they nearly vanished. Raven's `Rtext_editor_set_completion_icon_tint` paints
+  them in the list's text colour, and every composer turns it on.
+- **Palette:** every group heading but the first gets 8px above it, so "Run" belongs to the rows under it. The
+  tooltip that repeated the row word for word ("Ask mode · Read-only answers…") is set only when the row cuts
+  its line short.
 
 ## Phase 15: The studio tells the truth, in both themes
 

@@ -68,6 +68,7 @@ std::string lowercase(std::string value) {
 // Every palette row is this tall, so the list can be sized to a whole number of rows.
 constexpr float palette_row_height = 46.0f;
 constexpr float palette_heading_height = 28.0f;
+constexpr float palette_heading_gap = 8.0f;   // above every group's heading but the first, so it belongs to the rows below
 
 // Keeps the end of a path (the file name, the line number) and elides the start, on a code point
 // boundary so the result stays valid UTF-8.
@@ -883,6 +884,7 @@ bool App::create() {
     }, this);
     // The @ and / lists open above the whole composer, like its pickers, never over the prompt.
     Rtext_editor_set_completion_clear_of(id("composer"), id("composer.shell"));
+    Rtext_editor_set_completion_icon_tint(id("composer"), R_TRUE);   // its icons are one-colour glyphs
     Rtext_editor_set_changed_callback(id("code.editor"), [](Rid, void* user) {
         static_cast<App*>(user)->code_modified();
     }, this);
@@ -2168,7 +2170,7 @@ void App::add_palette_row(const std::string& name_text, const std::string& detai
     palette_command_rows_.push_back(row);
     Rwidget_set_metric(row, R_METRIC_PADDING_Y, 4.0f);
     Rwidget_set_user_handle(row, reinterpret_cast<void*>(static_cast<std::uintptr_t>(row_index)));
-    Rwidget_set_tooltip(row, (full + (trailing.empty() ? "" : " · " + trailing)).c_str());
+    if (!full.empty()) Rwidget_set_tooltip(row, (full + (trailing.empty() ? "" : " · " + trailing)).c_str());
     Rwidget_set_accessible_name(row, (name_text + ", " + detail_text + (trailing.empty() ? "" : ", " + trailing)).c_str());
 
     const auto content = Rwidget_add_child(row, Rwidget_create(R_WIDGET_HBOX));
@@ -2239,7 +2241,8 @@ void App::fit_palette_list() {
     Rwidget_set_visibility(scroller, rows == 0 ? R_COLLAPSED : R_VISIBLE);
     // (the group headings above the first rows take their share of the height)
     const auto headings = rows == 0 ? 0 : std::min<size_t>(palette_headings_, 2);
-    Rwidget_set_size(scroller, -1, static_cast<float>(rows) * palette_row_height + static_cast<float>(headings) * palette_heading_height);
+    Rwidget_set_size(scroller, -1, static_cast<float>(rows) * palette_row_height + static_cast<float>(headings) * palette_heading_height +
+                                       (headings > 1 ? static_cast<float>(headings - 1) * palette_heading_gap : 0.0f));
 }
 
 void App::refresh_palette() {
@@ -2275,7 +2278,7 @@ void App::refresh_palette() {
                 Rwidget_set_class(label, "section");
                 Rlabel_set_text_size(label, 12);
                 Rwidget_set_size(label, -1.0f, palette_heading_height);
-                Rslot_set_padding(label, 12, 0, 0, 0);
+                Rslot_set_padding(label, 12, palette_headings_ > 0 ? static_cast<int>(palette_heading_gap) : 0, 0, 0);
                 Rwidget_set_accessible_hidden(label, R_TRUE);
                 ++palette_headings_;
             }
@@ -2288,8 +2291,10 @@ void App::refresh_palette() {
                 break;
             }
 
-            add_palette_row(command.name, shortened(command.detail, 62), shortcut,
-                            std::string(command.name) + " · " + command.detail, icon_texture(command.icon), true);
+            // The tooltip only when the row cuts its line short: otherwise it repeats the row word for word.
+            const std::string detail = command.detail;
+            add_palette_row(command.name, shortened(detail, 62), shortcut,
+                            detail.size() > 62 ? std::string(command.name) + " · " + detail : std::string(), icon_texture(command.icon), true);
         }
     } else if (palette_mode_ == PaletteMode::Files) {
         for (const auto& file : composer_index_.search_files(query)) {
