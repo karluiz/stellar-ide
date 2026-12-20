@@ -40,7 +40,7 @@ const std::vector<StellarCommand>& stellar_commands() {
         {"note", "a title", "Memory", "Save the last answer as a workspace note", CommandKind::Instant},
         {"mission", "a name", "Work", "Launch a saved mission", CommandKind::Agent},
         {"task", "what to do", "Work", "Do it in a worktree of its own · add “on develop” to start from that branch", CommandKind::Agent},
-        {"worktree", "a task · or go, back, sync, land, drop", "Work", "Open one for a task, list them, land one on its branch · /wt for short", CommandKind::Agent},
+        {"worktree", "a task · or go, back, sync, land, drop", "Work", "A task in a worktree of its own, or list, go, back, sync, land, drop · /wt and /task for short", CommandKind::Agent},
         {"compare", "a task", "Work", "Two harnesses take it side by side", CommandKind::Agent},
         {"schedule", "when", "Work", "Keep the last message as a mission that launches by itself", CommandKind::Instant},
         {"title", "a name", "Chat", "Rename this chat", CommandKind::Instant},

@@ -1380,6 +1380,7 @@ private:
     void open_chip_picker(int chip);
     void pick_chip(int index);
     void close_chip_picker();
+    std::string skill_detail(const std::string& skill, const std::string& description) const;
     void paint_send(const std::string& prefix, int state, const char* send_tip, const char* stop_tip);
     void set_composer_strip(const std::string& prefix, bool shown, int tone, const std::string& state,
                             const std::string& action, const std::string& time, bool cancel, bool flight = false);

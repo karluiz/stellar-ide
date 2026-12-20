@@ -82,7 +82,7 @@ the same empty fact twice.
 
 ---
 
-## Phase 8: The `/` menu reads in full
+## Phase 8: The `/` menu reads in full · done
 
 Round 1 gave each command its own icon (2.5), but the menu still cuts long descriptions with "…", which is the
 part a new user needs. Two rows also look the same:

@@ -1286,6 +1286,21 @@ void App::finish_composer_index(bool wait) {
     update_context_summary();
 }
 
+// A skill's line in the / menu: its description, then what it takes ("critique · polish · audit…"),
+// which the highlighted row shows whole, and the tag Skill.
+std::string App::skill_detail(const std::string& skill, const std::string& description) const {
+    auto name = skill.rfind("skill:", 0) == 0 ? skill.substr(6) : skill;
+    std::string takes, hint;
+    int shown = 0;
+    if (composer_index_.has_skill(name)) for (const auto& argument : composer_index_.skill_arguments(name)) {
+        if (argument.name.empty()) { hint = argument.takes; continue; }   // (argument-hint: in its frontmatter)
+        if (shown == 4) { takes += "…"; break; }
+        takes += (shown++ ? " · " : "") + argument.name;
+    }
+    if (takes.empty()) takes = hint;
+    return description + (takes.empty() ? std::string() : (description.empty() ? "Takes " : " · takes ") + takes) + "\tSkill";
+}
+
 void App::complete_composer(const char* prefix, Rid editor) {
     // @ file mentions work with every harness and in every composer; / skills and commands exist
     // only in the chat composer, for Kimi Code.
@@ -1346,10 +1361,10 @@ void App::complete_composer(const char* prefix, Rid editor) {
         const bool score = editor == id("score.prompt");
         const std::string own = score ? "score" : "sprite";
         if (own.rfind(query, 0) == 0 && line != "/" + own)
-            Rtext_editor_add_completion_icon(editor, own.c_str(), score ? "Music and sound inside the audio lock · Nebula" : "Draw and animate sprites inside the style lock · Nebula", nullptr, icon_texture(score ? "music" : "sprite"));
+            Rtext_editor_add_completion_icon(editor, own.c_str(), score ? "Music and sound inside the audio lock\tSkill" : "Draw and animate sprites inside the style lock\tSkill", nullptr, icon_texture(score ? "music" : "sprite"));
         if (kimi || claude) for (const auto& item : composer_index_.skills(query, false, claude)) {
             if (item.text == own) continue;
-            Rtext_editor_add_completion_icon(editor, item.text.c_str(), item.detail.c_str(), nullptr, skill_icon(item.text));
+            Rtext_editor_add_completion_icon(editor, item.text.c_str(), skill_detail(item.text, item.detail).c_str(), nullptr, skill_icon(item.text));
         }
         return;
     }
@@ -1361,12 +1376,15 @@ void App::complete_composer(const char* prefix, Rid editor) {
         // A game's space leads with its studio's commands (Nebula), then Stellar's own.
         if (project_store_.game) for (const auto& command : studio_commands()) {
             if (std::string(command.name).rfind(query, 0) != 0) continue;
-            const auto detail = std::string(command.summary) + " · Nebula · " + studio_role(command.role)->title;
+            // (who does it is the row's tag, so the summary is what a long row cuts, and the highlighted row shows whole)
+            const auto detail = std::string(command.summary) + "\t" + studio_role(command.role)->title;
             Rtext_editor_add_completion_icon(editor, command.name, detail.c_str(), nullptr, icon_texture(command_icon(command.name)));
         }
         for (const auto& command : stellar_commands()) {
             if (std::string(command.name).rfind(query, 0) != 0) continue;
-            const auto detail = std::string(command.summary) + " · " + command_kind_words(command.kind);
+            // /task still works, as /worktree with a task: one row says both
+            if (std::string_view(command.name) == "task" && query != "task") continue;
+            const auto detail = std::string(command.summary) + "\t" + command_kind_words(command.kind);
             Rtext_editor_add_completion_icon(editor, command.name, detail.c_str(), nullptr, icon_texture(command_icon(command.name)));
         }
     }
@@ -1394,7 +1412,7 @@ void App::complete_composer(const char* prefix, Rid editor) {
         (start == 1 || std::isspace(static_cast<unsigned char>(line[start - 2])));
     if (!namespaced && !shorthand) return;
     for (const auto& item : composer_index_.skills(query, namespaced, claude)) {
-        Rtext_editor_add_completion_icon(editor, item.text.c_str(), item.detail.c_str(), nullptr, skill_icon(item.text));
+        Rtext_editor_add_completion_icon(editor, item.text.c_str(), skill_detail(item.text, item.detail).c_str(), nullptr, skill_icon(item.text));
     }
     if (!namespaced && kimi) {
         for (const auto& command : system_commands()) {
