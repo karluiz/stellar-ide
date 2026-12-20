@@ -212,12 +212,15 @@ files nobody is shown.
 | N8 Story | Large | Only some games; after the rooms every game needs |
 | N11 Interface and access | Small | Checks added to places that exist by then |
 
-## Decisions (open)
+## Decisions (2026-12-20)
+
+- Build N1 and N2 first: one shape for every studio place, and a Stage that says where the game is.
+- Stellar plays audio itself (N5): Space plays a cue in place, a loop twice so the seam is heard. PRODUCT.md's
+  "makes no audio and plays none" changes when N5 is built; Stellar still makes no audio.
+- A level is Stellar's own text (`levels/<name>.level`, as `.sprite`), with import from Tiled as Sprites imports a PNG.
+- Ship (N10) stops at the Ready to show list and a package made on this computer. Stellar publishes nowhere.
+
+## Still open
 
 - Whether Playtest, Look, Balance and Content become places in the sidebar or stay tabs that open inside the Stage.
   This plan assumes tabs inside the Stage, so the sidebar stays at six.
-- Whether a level is text Stellar defines (`.level`, as `.sprite`) or the format of an editor people know (Tiled's
-  JSON). Text keeps the crew, the diff and the checks in one hand; Tiled brings a known tool. This plan assumes text,
-  with import from Tiled as Sprites imports a PNG.
-- Whether Stellar plays audio itself. PRODUCT.md says it plays none. N5 needs that line changed.
-- How much of N10 is Stellar's: this plan stops at a package on this computer.
