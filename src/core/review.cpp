@@ -95,11 +95,23 @@ std::string plain(const std::string& line) {
 
 } // namespace
 
+// The group of a path, whatever happened to its file.
+ReviewGroup group_of_path(const std::string& where);
+
 ReviewGroup review_group(const CheckpointChange& change) {
     if (change.kind == CheckpointChangeKind::Deleted) return ReviewGroup::Deleted;
-    const fs::path path(lower(change.path));
+    return group_of_path(change.path);
+}
+
+bool review_needs_proof(const std::vector<CheckpointChange>& changes) {
+    for (const auto& change : changes) if (group_of_path(change.path) != ReviewGroup::Documents) return true;
+    return false;
+}
+
+ReviewGroup group_of_path(const std::string& where) {
+    const fs::path path(lower(where));
     const auto name = path.filename().string(), stem = path.stem().string(), extension = path.extension().string();
-    static const std::set<std::string> documents = {".md", ".markdown", ".mdx", ".txt", ".rst", ".adoc", ".pdf", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".ico", ".bmp"};
+    static const std::set<std::string> documents = {".md", ".markdown", ".mdx", ".txt", ".log", ".rst", ".adoc", ".pdf", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".ico", ".bmp"};
     static const std::set<std::string> settings = {"", ".json", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf", ".lock", ".env", ".xml", ".csv", ".cmake", ".properties"};
     if (name == "cmakelists.txt") return ReviewGroup::Settings;
     const auto begins = [&](const char* with) { return stem.rfind(with, 0) == 0; };

@@ -1942,6 +1942,11 @@ void place_tests() {
 
 void review_tests() {
     using Kind = stellar::CheckpointChangeKind;
+    // a build proves nothing of a log or a README; of one line of code it does
+    expect(!stellar::review_needs_proof({{"Log/log.md", Kind::Modified}, {"docs/shot.png", Kind::Added}, {"run.log", Kind::Added}}), "documents alone need no build or test");
+    expect(stellar::review_needs_proof({{"Log/log.md", Kind::Modified}, {"src/main.c", Kind::Modified}}), "code beside a document needs proof");
+    expect(stellar::review_needs_proof({{"src/old.c", Kind::Deleted}}), "deleted code needs proof");
+    expect(!stellar::review_needs_proof({{"notes/old.md", Kind::Deleted}}), "a deleted note needs none");
     const auto order = stellar::review_order({{"assets/icon.svg", Kind::Deleted}, {"config.yaml", Kind::Added}, {"docs/guide.md", Kind::Modified}, {"CMakeLists.txt", Kind::Modified},
         {"src/session.cpp", Kind::Modified}, {"src/retry.cpp", Kind::Added}, {"tests/app_test.cpp", Kind::Modified}, {"web/view.spec.ts", Kind::Added}});
     std::string names;

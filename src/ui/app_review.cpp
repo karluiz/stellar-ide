@@ -18,6 +18,8 @@ namespace stellar {
 namespace {
 
 constexpr int kReviewTab = 4;
+// An addition longer than this is read and decided a part at a time (cut at its blank lines).
+constexpr int kReviewSplit = 24;
 
 std::string one_line(std::string text) {
     for (auto& c : text) if (c == '\n' || c == '\r' || c == '\t') c = ' ';
@@ -94,6 +96,7 @@ Rid App::run_action(Rid parent, const char* icon, const char* words, const char*
 
 void App::setup_review() {
     const auto diff = id("review.diff");
+    Rdiff_view_set_split_changes(diff, kReviewSplit);
     Rdiff_view_set_line_clicked_callback(diff, [](Rid, RDiffSide side, int line, int in_gutter, void* user) {
         auto& app = *static_cast<App*>(user);
         // The numbers are the handle for a comment; a click in the code only puts the reader there.
@@ -144,10 +147,14 @@ void App::set_review_mode(bool split) {
     for (const auto& [name, on] : {std::pair{"review.mode.split", split}, std::pair{"review.mode.unified", !split}}) {
         controls::set_segment(id(name), on);
     }
-    // (a file made or deleted has one side only)
-    const bool both = !review_texts_.before.empty() && !review_texts_.after.empty();
+    // (a file made or deleted has one side only; so has one that lines were only added to: its left
+    // half would be the same lines again and nothing facing the new ones)
+    const auto counts = review_counts_.find(review_file_);
+    const bool both = !review_texts_.before.empty() && !review_texts_.after.empty() && (counts == review_counts_.end() || counts->second.second > 0);
     Rdiff_view_set_mode(id("review.diff"), split && both ? R_DIFF_VIEW_SPLIT : R_DIFF_VIEW_UNIFIED);
     Rwidget_set_enabled(id("review.mode.split"), both || review_file_.empty() ? R_TRUE : R_FALSE);
+    // (a choice of one is no choice: the two buttons leave the row)
+    Rwidget_set_visibility(id("review.mode"), both || review_file_.empty() ? R_VISIBLE : R_COLLAPSED);
     if (!both && !review_file_.empty()) {
         controls::set_segment(id("review.mode.split"), false);
         controls::set_segment(id("review.mode.unified"), true);
@@ -197,6 +204,7 @@ void App::open_review(const std::string& checkpoint_id) {
     if (checkpoint) {
         // What each file changes, without showing it: the list says how much of it is reviewed.
         const auto counter = Rdiff_view_create();
+        Rdiff_view_set_split_changes(counter, kReviewSplit);   // (the parts the diff on screen is read in)
         for (const auto& change : checkpoint->changes) {
             const auto texts = checkpoint_store_.texts(checkpoint_id, change.path);
             auto& keys = review_keys_[change.path];
@@ -489,12 +497,29 @@ void App::refresh_review_head() {
     const int page = active_view(id("review.tabs")), part = active_view(id("checkpoint.content.tabs"));
     const auto* checkpoint = checkpoint_store_.find(selected_checkpoint_id_);
     if (active_view(id("review.list")) != part) set_active_view(id("review.list"), part);
+    if (active_view(id("review.top.tabs")) != part) set_active_view(id("review.top.tabs"), part);
+    // One file and no comment waiting: a list of one row says nothing the line over the diff does not, so the
+    // diff takes its width. Checks always have their list.
+    // A task that ran no check has no list either.
+    const bool alone = checkpoint && (part == 0 ? checkpoint->changes.size() == 1 && Rwidget_get_visibility(id("review.comments")) != R_VISIBLE : check_rows_.empty());
+    if ((Rwidget_get_visibility(id("review.side")) != R_VISIBLE) != alone) {
+        Rwidget_set_visibility(id("review.side"), alone ? R_COLLAPSED : R_VISIBLE);
+        review_rows_.clear();   // (the diff has another width: its lines wrap elsewhere)
+    }
+    // (the page's sentence is for a page with nothing open yet)
+    if (const auto subtitle = id("review.subtitle"); (Rwidget_get_visibility(subtitle) == R_VISIBLE) != (page != 0 || !checkpoint))
+        Rwidget_set_visibility(subtitle, page != 0 || !checkpoint ? R_VISIBLE : R_COLLAPSED);
     float room = 0.0f;
     Rwidget_get_rect(id("checkpoint.body"), nullptr, nullptr, &room, nullptr);
     const float side = room > 8.0f && room < 860.0f ? 232.0f : 300.0f;
     float now = 0.0f;
     Rwidget_get_rect(id("review.side"), nullptr, nullptr, &now, nullptr);
     if (std::abs(now - side) > 0.5f) Rwidget_set_size(id("review.side"), side, -1.0f);
+    // (Changes or Checks stands over the list; with no list it takes only its own width)
+    float part_room = 0.0f, part_own = 0.0f;
+    Rwidget_get_rect(id("review.part.box"), nullptr, nullptr, &part_room, nullptr);
+    Rwidget_get_rect(id("review.part"), nullptr, nullptr, &part_own, nullptr);
+    if (const float want = alone ? part_own : side; want > 8.0f && std::abs(part_room - want) > 0.5f) Rwidget_set_size(id("review.part.box"), want, -1.0f);
     if (const bool narrow = side < 300.0f; room > 8.0f && narrow != review_narrow_) {
         review_narrow_ = narrow;
         refresh_review_files();
@@ -539,7 +564,7 @@ void App::refresh_review_head() {
         }
         const auto add = [&](const std::string& words) { if (!words.empty()) summary += (summary.empty() ? "" : " · ") + words; };
         if (undone) add("Undone: the files are as they were before it");
-        else if (verdict.empty() && (!project_store_.known() || project_store_.builds())) unproven = true;
+        else if (verdict.empty() && (!project_store_.known() || project_store_.builds()) && review_needs_proof(checkpoint->changes)) unproven = true;
         if (undone) {}
         else if (review_all_ > 0) add(review_left_ == 0 ? "all " + std::to_string(review_all_) + (review_all_ == 1 ? " change" : " changes") + " reviewed"
                                                         : std::to_string(review_left_) + (review_left_ == 1 ? " change" : " changes") + " to decide");

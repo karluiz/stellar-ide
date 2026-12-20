@@ -1824,7 +1824,7 @@
                     </Switcher>
                     <VBox Class="workspace" Slot.Title="Review">
                         <!-- One line: the page, and which of its two reviews. The numbers are what is left to decide (App::refresh_review_head). -->
-                        <PageHeader Place="review" Title="Review" Subtitle="What runs changed, to keep or undo, and what they want to add to knowledge."/>
+                        <PageHeader Place="review" Title="Review" Subtitle="What runs changed, to keep or undo, and what they want to add to knowledge." SubtitleName="review.subtitle"/>
                         <TabView Name="review.tabs" Class="tabs" OnChanged="review.page.changed" Slot.Padding="16,0,16,0" Slot.Fill="1">
                         <VBox Class="workspace" Slot.Title="Code changes">
                             <!-- The task under review: its name (a list when there are several), what its checks say, how much
@@ -1866,12 +1866,45 @@
                                 </VBox>
                             </Overlay>
                             <!-- Both parts read the same way: the list on the left, what is chosen in it on the right. -->
-                            <HBox Name="checkpoint.body" Slot.Fill="1" Spacing="12" Slot.Padding="0,0,0,16" Visibility="Collapsed">
+                            <!-- One row over both columns: Changes or Checks, then the file open (or the check) and what is done with it.
+                                 With one file changed and no comment waiting the list of files is not shown, and the diff has the width (App::refresh_review_head). -->
+                            <VBox Name="checkpoint.body" Slot.Fill="1" Spacing="8" Slot.Padding="0,0,0,16" Visibility="Collapsed">
+                                <HBox Name="review.top" Spacing="12" Height="32">
+                                    <HBox Name="review.part.box" Width="300" Slot.VAlign="Center">
+                                        <Border Name="review.part" Padding="2" BorderWidth="1" CornerRadius="8" Slot.HAlign="Left" AccessibleName="Changes or checks"><HBox Spacing="2">
+                                            <Button Name="review.part.changes" Text="Changes" Height="26" OnClicked="review.part.changes" Tooltip="The files this task changed" Class="segment"/>
+                                            <Button Name="review.part.checks" Text="Checks" Height="26" OnClicked="review.part.checks" Tooltip="The builds and tests this task ran" Class="segment"/>
+                                        </HBox></Border>
+                                    </HBox>
+                                    <Switcher Name="review.top.tabs" Slot.Fill="1">
+                                        <HBox Name="review.file.row" Spacing="8" Height="32">
+                                            <Image Name="review.file.icon" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                            <Label Name="review.file.path" Font="monospace" TextSize="13" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                                            <Label Name="review.position" Class="muted" TextSize="12" Slot.VAlign="Center"/>
+                                            <Overlay Width="32" Height="32" Slot.VAlign="Center">
+                                                <Button Name="review.previous" Text="" Width="32" Height="32" Style="Flat" OnClicked="review.previous" Tooltip="Previous change (K)" AccessibleName="Previous change (K)"/>
+                                                <Image Source="icons/chevron-up.png" Width="15" Height="15" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                            </Overlay>
+                                            <Overlay Width="32" Height="32" Slot.VAlign="Center">
+                                                <Button Name="review.next" Text="" Width="32" Height="32" Style="Flat" OnClicked="review.next" Tooltip="Next change (J)" AccessibleName="Next change (J)"/>
+                                                <Image Source="icons/chevron.png" Width="15" Height="15" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                            </Overlay>
+                                            <Border Name="review.mode" Padding="2" BorderWidth="1" CornerRadius="8" Slot.VAlign="Center"><HBox Spacing="2">
+                                                <Button Name="review.mode.split" Icon="icons/panels.png" Text="" Width="32" Height="26" OnClicked="review.mode.split" Tooltip="Split: before and after, side by side" AccessibleName="Split" Class="segment"/>
+                                                <Button Name="review.mode.unified" Icon="icons/row.png" Text="" Width="32" Height="26" OnClicked="review.mode.unified" Tooltip="Unified: one column, removed lines then added ones" AccessibleName="Unified" Class="segment"/>
+                                            </HBox></Border>
+                                            <Button Icon="icons/open-out.png" Name="checkpoint.open" Text="Open file" OnClicked="checkpoint.open" Tooltip="Open this file in Files, at the change" Slot.VAlign="Center" Class="quiet"/>
+                                        </HBox>
+                                        <HBox Name="verification.actions.row" Spacing="8" Height="32">
+                                            <Label Name="verification.command" Font="monospace" TextSize="13" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                                            <Label Name="verification.run_state" TextSize="13" Slot.VAlign="Center"/>
+                                            <Button Icon="icons/retry.png" Name="verification.rerun" Text="Run again" OnClicked="verification.rerun" Tooltip="Run this check again" Slot.VAlign="Center"/>
+                                            <Button Icon="icons/watch.png" Name="verification.watch" Text="Watch checks" OnClicked="verification.watch" Tooltip="Run this check again after each autosave" Slot.VAlign="Center"/>
+                                        </HBox>
+                                    </Switcher>
+                                </HBox>
+                            <HBox Name="review.columns" Slot.Fill="1" Spacing="12">
                                 <VBox Name="review.side" Width="300" Spacing="8">
-                                    <Border Name="review.part" Padding="2" BorderWidth="1" CornerRadius="8" Slot.HAlign="Left" AccessibleName="Changes or checks"><HBox Spacing="2">
-                                        <Button Name="review.part.changes" Text="Changes" Height="26" OnClicked="review.part.changes" Tooltip="The files this task changed" Class="segment"/>
-                                        <Button Name="review.part.checks" Text="Checks" Height="26" OnClicked="review.part.checks" Tooltip="The builds and tests this task ran" Class="segment"/>
-                                    </HBox></Border>
                                     <Switcher Name="review.list" Slot.Fill="1">
                                     <VBox Spacing="8">
                                         <ScrollBox Name="review.files.scroll" Slot.Fill="1" KeyboardScroll="true" AccessibleName="Changed files">
@@ -1898,28 +1931,10 @@
                                 </VBox>
                                 <Switcher Name="checkpoint.content.tabs" Slot.Fill="1">
                                     <VBox Spacing="8">
-                                        <HBox Name="review.file.row" Spacing="8" Height="32">
-                                            <Image Name="review.file.icon" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
-                                            <Label Name="review.file.path" Font="monospace" TextSize="13" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
-                                            <Label Name="review.position" Class="muted" TextSize="12" Slot.VAlign="Center"/>
-                                            <Overlay Width="32" Height="32" Slot.VAlign="Center">
-                                                <Button Name="review.previous" Text="" Width="32" Height="32" Style="Flat" OnClicked="review.previous" Tooltip="Previous change (K)" AccessibleName="Previous change (K)"/>
-                                                <Image Source="icons/chevron-up.png" Width="15" Height="15" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
-                                            </Overlay>
-                                            <Overlay Width="32" Height="32" Slot.VAlign="Center">
-                                                <Button Name="review.next" Text="" Width="32" Height="32" Style="Flat" OnClicked="review.next" Tooltip="Next change (J)" AccessibleName="Next change (J)"/>
-                                                <Image Source="icons/chevron.png" Width="15" Height="15" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
-                                            </Overlay>
-                                            <Border Name="review.mode" Padding="2" BorderWidth="1" CornerRadius="8" Slot.VAlign="Center"><HBox Spacing="2">
-                                                <Button Name="review.mode.split" Icon="icons/panels.png" Text="" Width="32" Height="26" OnClicked="review.mode.split" Tooltip="Split: before and after, side by side" AccessibleName="Split" Class="segment"/>
-                                                <Button Name="review.mode.unified" Icon="icons/row.png" Text="" Width="32" Height="26" OnClicked="review.mode.unified" Tooltip="Unified: one column, removed lines then added ones" AccessibleName="Unified" Class="segment"/>
-                                            </HBox></Border>
-                                            <Button Icon="icons/open-out.png" Name="checkpoint.open" Text="Open file" OnClicked="checkpoint.open" Tooltip="Open this file in Files, at the change" Slot.VAlign="Center" Class="quiet"/>
-                                        </HBox>
                                         <!-- What the lead's own answer says of this file, when it names it. -->
                                         <Label Name="review.reason" Class="muted" TextSize="13" Ellipsis="true" Visibility="Collapsed"/>
                                         <Overlay Name="review.stage" Slot.Fill="1">
-                                            <DiffView Name="review.diff" Wrap="true" Metric.CornerRadius="12" AccessibleName="Changes in this file" AccessibleDescription="J and K move between changes, Y keeps a change, U undoes it, C comments on it."/>
+                                            <DiffView Name="review.diff" Wrap="true" Signs="false" LineRows="3" Metric.CornerRadius="12" AccessibleName="Changes in this file" AccessibleDescription="J and K move between changes, Y keeps a change, U undoes it, C comments on it."/>
                                             <Border Name="review.message" Class="section-header" Padding="24" BorderWidth="1" CornerRadius="12" Visibility="Collapsed">
                                                 <Label Name="review.message.text" Class="muted" TextSize="14" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="420" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                             </Border>
@@ -1956,12 +1971,6 @@
                                         <Label Name="review.keys" Text="J K move · Y keep · U undo · C comment · Z put back" Class="muted" TextSize="12"/>
                                     </VBox>
                                     <VBox Spacing="8">
-                                        <HBox Name="verification.actions.row" Spacing="8" Height="32">
-                                            <Label Name="verification.command" Font="monospace" TextSize="13" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
-                                            <Label Name="verification.run_state" TextSize="13" Slot.VAlign="Center"/>
-                                            <Button Icon="icons/retry.png" Name="verification.rerun" Text="Run again" OnClicked="verification.rerun" Tooltip="Run this check again" Slot.VAlign="Center"/>
-                                            <Button Icon="icons/watch.png" Name="verification.watch" Text="Watch checks" OnClicked="verification.watch" Tooltip="Run this check again after each autosave" Slot.VAlign="Center"/>
-                                        </HBox>
                                         <HBox Name="verification.diagnostics.row" Spacing="8">
                                             <ComboBox Name="verification.diagnostics" Slot.Fill="1" Tooltip="Diagnostic to inspect" AccessibleName="Verification diagnostic"/>
                                             <Button Icon="icons/open-out.png" Name="verification.open_diagnostic" Text="Open diagnostic" OnClicked="verification.open_diagnostic" Tooltip="Open the diagnostic at its source line"/>
@@ -1970,6 +1979,7 @@
                                     </VBox>
                                 </Switcher>
                             </HBox>
+                            </VBox>
                         </VBox>
                         <VBox Class="workspace" Slot.Title="Proposals">
                             <Border Name="proposal.header" Class="tool-header" Padding="0" BorderWidth="0" CornerRadius="10" Slot.Padding="0,12,0,12" Visibility="Collapsed">
