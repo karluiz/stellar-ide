@@ -163,6 +163,23 @@ the column opened) in Earth Light. Not seen: Enter sending from Levels, Story or
 does not type into the app; the rule is the same code path the other composers use. A chat showing "finished"
 was not captured either, since it shows for five seconds after a run.
 
+## Phase X11: Work handed over says where it is · done
+
+From use, after the round: on the Stage, "Fix this" gave no sign of having been taken, a second press with a
+run at work was refused in the status bar, and builds with no photograph were two grey boxes saying "not seen
+yet".
+
+- A job handed over with a run at work waits in the studio's line and starts when the run lands. The button
+  says Working on it, Queued (press to take it out) or Fix again; the strip over the composer says how many
+  wait and what is next, with Cancel. A second follow-up typed in a game joins the same line. The pane's step
+  (Playtest again, Balance, Lock) queues behind a run from Chat instead of being refused.
+- One at a time, by decision: jobs in parallel would write the same files. Running them in separate worktrees
+  is the way to do that, and it is not built.
+- A build with no photograph is a plate with a crossed frame; opened, it says "No photograph of build N" and
+  how to get one.
+- Seen in the container with the fake agent: one job at work and one queued, the second starting by itself,
+  both done. Not seen: a failed run holding the line, and the line across two workspaces.
+
 ## Questions this critique leaves open
 
 - A game's sidebar has no Missions, Compare runs, Worktrees or Design canvas. Is that meant?

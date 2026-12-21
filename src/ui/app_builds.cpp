@@ -22,6 +22,8 @@ namespace stellar {
 
 namespace fs = std::filesystem;
 
+void paint_no_photo(Rid widget, RPainter* painter, float x, float y, float w, float h, float radius, float scale);
+
 namespace {
 // What the game says, sent to Stellar: its errors, and the lines it prints for the studio
 // ("stellar:fps …", "stellar:load …", "stellar:run {…}").
@@ -290,12 +292,14 @@ void App::fill_builds() {
             Rwidget_set_size(image, 108.0f, 56.0f);
             Rwidget_set_accessible_hidden(image, R_TRUE);
         } else {
-            const auto none = Rwidget_add_child(inner, Rwidget_create(R_WIDGET_BORDER));
+            // No photograph: a quiet plate with a picture that is not there, not two words in a box.
+            const auto none = Rwidget_add_child(inner, Rwidget_create(R_WIDGET_CUSTOM));
             Rwidget_set_size(none, 108.0f, 56.0f);
-            Rborder_set_corner_radius(none, 6, 6, 6, 6);
-            Rborder_set_outline_role(none, 1, R_COLOR_BORDER, 1.0f);
-            const auto words = room_words(none, "not seen yet", "muted", 10.0f);
-            Rslot_set_halign(words, R_HALIGN_CENTER), Rslot_set_valign(words, R_VALIGN_CENTER);
+            Rwidget_set_hit_testable(none, R_FALSE);
+            Rwidget_set_accessible_name(none, "No photograph");
+            Rcustom_set_paint_callback(none, [](Rid widget, RPainter* painter, float width, float height, void*) {
+                paint_no_photo(widget, painter, 0.0f, 0.0f, width, height, 6.0f, 1.0f);
+            }, nullptr);
         }
         const auto under = room_words(inner, "Build " + std::to_string(build.number) + " · " + (build.note.empty() ? ago_words(build.when) : build.note), build.note.empty() ? "muted" : nullptr, 11.0f);
         Rlabel_set_ellipsis(under, R_TRUE);
@@ -342,6 +346,24 @@ void App::fill_builds() {
     Rwidget_invalidate(id("stage.builds.picture"));
 }
 
+// A build with no photograph: a soft plate and, in its middle, a picture frame with a line through
+// it. `scale` is 1 for a thumbnail; the big one draws it above its words.
+void paint_no_photo(Rid widget, RPainter* painter, float x, float y, float w, float h, float radius, float scale) {
+    float ink[4], line[4];
+    Rwidget_get_color(widget, R_COLOR_TEXT, &ink[0], &ink[1], &ink[2], &ink[3]);
+    Rwidget_get_color(widget, R_COLOR_BORDER, &line[0], &line[1], &line[2], &line[3]);
+    Rdraw_rect(painter, x, y, w, h, radius, ink[0], ink[1], ink[2], 0.035f);
+    Rdraw_rect_outline(painter, x + 0.5f, y + 0.5f, w - 1.0f, h - 1.0f, radius, 1.0f, line[0], line[1], line[2], line[3]);
+    const float fw = 22.0f * scale, fh = 16.0f * scale, cx = x + w * 0.5f, cy = y + h * 0.5f - (scale > 1.5f ? 22.0f : 0.0f);
+    const float left = cx - fw * 0.5f, top = cy - fh * 0.5f, thick = scale > 1.5f ? 1.6f : 1.2f, a = 0.42f;
+    Rdraw_rect_outline(painter, left, top, fw, fh, 3.0f * scale, thick, ink[0], ink[1], ink[2], a);
+    Rdraw_circle(painter, left + fw * 0.3f, top + fh * 0.34f, 1.6f * scale, ink[0], ink[1], ink[2], a);
+    Rdraw_line(painter, left + fw * 0.16f, top + fh * 0.84f, left + fw * 0.46f, top + fh * 0.52f, thick, ink[0], ink[1], ink[2], a);
+    Rdraw_line(painter, left + fw * 0.46f, top + fh * 0.52f, left + fw * 0.62f, top + fh * 0.68f, thick, ink[0], ink[1], ink[2], a);
+    Rdraw_line(painter, left + fw * 0.62f, top + fh * 0.68f, left + fw * 0.84f, top + fh * 0.46f, thick, ink[0], ink[1], ink[2], a);
+    Rdraw_line(painter, left - 2.0f * scale, top + fh + 2.0f * scale, left + fw + 2.0f * scale, top - 2.0f * scale, thick + 0.4f, ink[0], ink[1], ink[2], 0.6f);
+}
+
 void App::paint_builds(Rid widget, RPainter* painter, float width, float height) {
     float ink[4];
     Rwidget_get_color(widget, R_COLOR_TEXT, &ink[0], &ink[1], &ink[2], &ink[3]);
@@ -355,8 +377,17 @@ void App::paint_builds(Rid widget, RPainter* painter, float width, float height)
         const std::string caption = "Build " + std::to_string(build->number) + (build->note.empty() ? "" : " · " + build->note);
         Rdraw_text(painter, R_INVALID_ID, 12, x, 0, caption.c_str(), ink[0], ink[1], ink[2], 0.8f);
         if (photo.empty() || !fs::is_regular_file(photo, error)) {
-            Rdraw_rect_outline(painter, x, 24, w, height - 24, 12, 1, ink[0], ink[1], ink[2], 0.2f);
-            Rdraw_text(painter, R_INVALID_ID, 13, x + 18, 44, "This build was never seen on the Stage, so it has no photograph.", ink[0], ink[1], ink[2], 0.6f);
+            // An empty state like the studio's others: the sign, what is missing, and how to get it.
+            paint_no_photo(widget, painter, x, 24.0f, w, height - 24.0f, 12.0f, 2.4f);
+            const float middle = 24.0f + (height - 24.0f) * 0.5f;
+            const auto centred = [&](Rid font, float size, float y, const std::string& text, float alpha) {
+                float wide = 0.0f, high = 0.0f;
+                Rfont_measure_text(font, size, text.c_str(), &wide, &high);
+                Rdraw_text(painter, font, size, x + std::max(12.0f, (w - wide) * 0.5f), y, text.c_str(), ink[0], ink[1], ink[2], alpha);
+            };
+            centred(display_font(), 22, middle + 34.0f, "No photograph of build " + std::to_string(build->number), 0.92f);
+            if (w > 420.0f) centred(R_INVALID_ID, 13, middle + 68.0f, "It was never open on the Stage. Go back to it and start the game: the Stage takes one.", 0.6f);
+            else centred(R_INVALID_ID, 13, middle + 68.0f, "It was never open on the Stage.", 0.6f);
             return;
         }
         auto& texture = build_textures_[photo.string()];
@@ -429,6 +460,7 @@ bool App::builds_action(const std::string& name) {
         build_shown_ = build_beside_ = 0;
         encore_pending_.push_back([this, number] { play_build(number); builds_painted_.clear(); });
     } else if (name == "stage.builds.latest") encore_pending_.push_back([this] { play_build(0); builds_painted_.clear(); });
+    else if (name == "stage.builds.show") build_shown_ = builds_.empty() ? 0 : builds_.back().number;
     else if (name == "stage.builds.beside") build_beside_ = build_beside_ || builds_.empty() ? 0 : builds_.back().number;
     else if (name == "stage.builds.review") {
         for (const auto& build : builds_) if (build.number == build_shown_) {

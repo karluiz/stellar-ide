@@ -63,6 +63,7 @@
 #include <chrono>
 #include <future>
 #include <functional>
+#include <deque>
 #include <map>
 #include <tuple>
 #include <memory>
@@ -2061,7 +2062,21 @@ private:
     void fill_ship();
     void dock_on_stage(Docked& dock, Rid widget, bool on_stage);
     void leave_stage_docks();
-    void studio_ask(const std::string& prompt);
+    // What the studio hands the crew. With a run at work it waits its turn instead of being refused or
+    // lost: one line of jobs per game, started one after another (pump_studio_jobs).
+    struct StudioJob { std::string label, prompt, key, root; };
+    std::deque<StudioJob> studio_jobs_;
+    std::set<std::string> studio_jobs_done_;   // keys the crew has worked on, so their buttons say so
+    std::string studio_job_now_;          // the key of the job at work, said on its own button
+    bool studio_job_working_ = false;
+    std::chrono::steady_clock::time_point studio_job_ended_{};
+    bool studio_ask(const std::string& prompt, const std::string& label = {}, const std::string& key = {});
+    void pump_studio_jobs();
+    void fix_problem(size_t at);
+    void studio_jobs_changed();
+    size_t studio_jobs_here() const;
+    static std::string job_label(const std::string& prompt);
+    bool studio_job_waits(const std::string& key) const;
     std::filesystem::path feel_file_;
     std::filesystem::file_time_type feel_time_{};
     std::vector<TuningValue> feel_values_;

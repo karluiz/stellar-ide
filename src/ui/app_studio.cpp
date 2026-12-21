@@ -173,13 +173,74 @@ void App::leave_stage_docks() {
 }
 
 // A request the studio pane or the feel dial makes: sent from where the person is, and the Stage stays.
-void App::studio_ask(const std::string& prompt) {
-    if (!(project_store_.game && stage_shown())) return start_with_prompt(prompt);
+bool App::studio_ask(const std::string& prompt, const std::string& label, const std::string& key) {
+    const auto root = workspace_.root().string();
+    if (run_working()) {
+        // A run is at work: the job waits its turn, and says so where it was pressed and over the composer.
+        if (!key.empty() && (key == studio_job_now_ || studio_job_waits(key))) return false;
+        std::string named = label.empty() ? job_label(prompt) : label;
+        studio_jobs_.push_back({named, prompt, key, root});
+        const auto waiting = studio_jobs_here();
+        set_status("Queued · " + named + " starts when the work in hand is done" + (waiting > 1 ? " (" + std::to_string(waiting) + " waiting)" : ""));
+        studio_jobs_changed();
+        return false;
+    }
+    studio_job_now_ = key;
+    if (!(project_store_.game && stage_shown())) {
+        start_with_prompt(prompt);
+        studio_jobs_changed();
+        return true;
+    }
     Rtext_editor_set_text(id("composer"), prompt.c_str());
     composer_changed();
     start_run();
     place_run_ = "stage";
     show_stage();
+    studio_jobs_changed();
+    return true;
+}
+
+// A job with no name of its own is called by the start of what was asked.
+std::string App::job_label(const std::string& prompt) {
+    auto line = prompt.substr(0, prompt.find('\n'));
+    if (line.size() > 44) line = line.substr(0, line.find_last_of(' ', 42)) + "…";
+    return line;
+}
+
+size_t App::studio_jobs_here() const {
+    const auto root = workspace_.root().string();
+    return static_cast<size_t>(std::count_if(studio_jobs_.begin(), studio_jobs_.end(), [&](const StudioJob& job) { return job.root == root; }));
+}
+
+bool App::studio_job_waits(const std::string& key) const {
+    return std::any_of(studio_jobs_.begin(), studio_jobs_.end(), [&](const StudioJob& job) { return job.key == key; });
+}
+
+// The buttons that hand work over say where their job is: they are made again when the line changes.
+void App::studio_jobs_changed() {
+    encore_pending_.push_back([this] { build_playtest_verdict(); update_queue(); });
+}
+
+// Each frame: when the run in hand has landed, the next job of the game on screen starts. A failed
+// run holds the line (its strip says so), and a follow-up written in Chat goes first.
+void App::pump_studio_jobs() {
+    const bool working = run_working();
+    if (studio_job_working_ && !working) {
+        if (!studio_job_now_.empty() && !last_run_failed_) studio_jobs_done_.insert(studio_job_now_);
+        studio_job_now_.clear();
+        studio_job_ended_ = std::chrono::steady_clock::now();
+        studio_jobs_changed();
+    }
+    studio_job_working_ = working;
+    if (working || studio_jobs_.empty() || !queued_prompt_.empty() || last_run_failed_) return;
+    if (std::chrono::steady_clock::now() - studio_job_ended_ < std::chrono::milliseconds(900)) return;
+    const auto root = workspace_.root().string();
+    const auto next = std::find_if(studio_jobs_.begin(), studio_jobs_.end(), [&](const StudioJob& job) { return job.root == root; });
+    if (next == studio_jobs_.end()) return;
+    const auto job = *next;
+    studio_jobs_.erase(next);
+    set_status("Starting · " + job.label);
+    if (studio_ask(job.prompt, job.label, job.key) && job.key.rfind("fix:", 0) == 0) place_run_ = "pane";   // (the pane's own run: its foot stops it)
 }
 
 void App::toggle_feel() {
@@ -449,7 +510,7 @@ void App::paint_ghosts(Rid, RPainter* painter, float width, float height) {
 
 bool App::studio_action(const std::string& name) {
     if (name == "browse.feel" || name == "stage.feel") toggle_feel();
-    else if (name == "feel.ask") studio_ask("/juice the verb, and put every number that shapes the feel in tuning.json");
+    else if (name == "feel.ask") studio_ask("/juice the verb, and put every number that shapes the feel in tuning.json", "Make it feel better", "feel");
     else if (name == "ghosts.open") ghosts_open() ? close_ghosts() : open_ghosts();
     else if (name == "ghosts.close") close_ghosts();
     else if (name == "studio.side") studio_side_open_ = !studio_side_open_;   // (a narrow window: the column beside, in the list's place)
@@ -480,14 +541,14 @@ bool App::studio_action(const std::string& name) {
         // (a run from Chat is Chat's to stop: the pane does not offer it).
         const bool before = run_working();
         if (pane_run_working()) stop_run();
-        else if (before) set_status("A run from Chat is working · stop it there, or wait for it to finish");
-        else if (studio_tab_ == 0) studio_ask("/playtest");
-        else if (studio_tab_ == 1 && !look_locked_) studio_ask("/lock");
+        // (with a run from elsewhere at work, the tab's step waits its turn: studio_ask)
+        else if (studio_tab_ == 0) studio_ask("/playtest", "Playtest", "playtest");
+        else if (studio_tab_ == 1 && !look_locked_) studio_ask("/lock", "Lock the look", "lock");
         else if (studio_tab_ == 1) {
             std::string names;
             for (const auto& one : look_failing_) names += (names.empty() ? "" : ", ") + one;
             studio_ask(look_failing_.empty() ? std::string("/asset the next picture the game needs most") : "/asset fix these pictures so they pass the style lock: " + names);
-        } else if (studio_tab_ == 2) studio_ask("/balance");
+        } else if (studio_tab_ == 2) studio_ask("/balance", "Balance", "balance");
         else {
             // Every problem, to the crew member whose craft it is.
             std::string list;
@@ -498,6 +559,7 @@ bool App::studio_action(const std::string& name) {
         }
         if (!before && run_working()) place_run_ = "pane";   // (this run is the pane's: its button may stop it)
     }
+    else if (name.rfind("studio.fix.", 0) == 0) fix_problem(static_cast<size_t>(std::atoi(name.c_str() + 11)));
     else if (name == "studio.tab.ghosts") set_studio_tab(0);
     else if (name == "studio.tab.look") set_studio_tab(1);
     else if (name == "studio.tab.balance") set_studio_tab(2);
@@ -585,6 +647,44 @@ void clear(Rid box) { while (Rwidget_get_child_count(box) > 0) Rwidget_destroy(R
 // The playtest's verdict, for someone who has never made a game: which playtest, what it found
 // against the one before, each problem in plain words with how it changed and Fix this, and what a
 // playtest cannot see. The map under it numbers the same problems.
+// "Fix this" on a problem of the playtest (also the actions studio.fix.1 and on).
+void App::fix_problem(size_t at) {
+    auto& app = *this;
+    if (at == 0 || at > app.playtest_verdict_.problems.size()) return;
+    const auto problem = app.playtest_verdict_.problems[at - 1];
+    const int number = app.playtest_verdict_.number;
+    // Pressed while it waits: it leaves the line.
+    if (const auto key = "fix:" + std::to_string(number) + ":" + std::to_string(at); app.studio_job_waits(key)) {
+        std::erase_if(app.studio_jobs_, [&](const StudioJob& job) { return job.key == key; });
+        app.set_status("Taken out of the line · problem " + std::to_string(at));
+        return app.studio_jobs_changed();
+    }
+    app.encore_pending_.push_back([&app, problem, number, at] {
+        // With levels in the game, the level opens at that spot, the level designer's composer under it
+        // with the problem written and nothing sent yet: the person sees where before they ask.
+        app.load_levels();
+        if (auto* level = app.open_level(); level && level->cell > 0) {
+            const int cx = static_cast<int>(problem.spot.x) / level->cell, cy = static_cast<int>(problem.spot.y) / level->cell;
+            app.level_spot_x_ = cx;
+            app.level_spot_y_ = cy;
+            // (the marks on the level are numbered as the problems are, most plays first)
+            if (at - 1 < app.level_marks_.size()) app.level_spot_x_ = app.level_marks_[at - 1].x, app.level_spot_y_ = app.level_marks_[at - 1].y;
+            app.show_room(Room::Levels);
+            Rtext_editor_set_text(app.id("place.prompt"), ("/level fix problem " + std::to_string(at) + " of playtest " + std::to_string(number) + ": " + problem.words +
+                ". Make the way clearer here without making the game easier than it should be.").c_str());
+            Rwidget_focus(app.id("place.prompt"));
+            return;
+        }
+        std::ostringstream asked;
+        asked << "/level Players get stuck in the game: " << problem.words << " (problem " << at << " of playtest " << number
+              << ", near x " << static_cast<int>(problem.spot.x) << ", y " << static_cast<int>(problem.spot.y) << " in notes/playtests/runs.jsonl). "
+              << "Find why from the level and the rules, make the way clearer there without making the game easier than it should be, and say what you changed. "
+              << "Then I will playtest again to check.";
+        const auto key = "fix:" + std::to_string(number) + ":" + std::to_string(at);
+        if (app.studio_ask(asked.str(), "Fix problem " + std::to_string(at), key)) app.place_run_ = "pane";
+    });
+}
+
 void App::build_playtest_verdict() {
     const auto card = id("ghosts.verdict");
     const auto rows = id("ghosts.verdict.rows");
@@ -635,39 +735,19 @@ void App::build_playtest_verdict() {
             Rwidget_set_color_role(chip, R_COLOR_TEXT, role, 1.0f);
             Rslot_set_valign(chip, R_VALIGN_CENTER);
         }
-        const auto fix = run_action(row, "tool", "Fix this", "Hand this problem to the crew, with what the playtest saw", 28.0f);
+        // The button says where its job is: handed over and at work, waiting its turn, or not asked yet.
+        const auto job = "fix:" + std::to_string(verdict.number) + ":" + std::to_string(n + 1);
+        const bool at_work = run_working() && studio_job_now_ == job;
+        const bool waits = studio_job_waits(job);
+        const auto fix = at_work ? run_action(row, "check", "Working on it", "The crew has this problem now · follow it in the line over the composer", 28.0f)
+                       : waits ? run_action(row, "recall", "Queued", "It starts when the work in hand is done · press to take it out of the line", 28.0f)
+                       : studio_jobs_done_.count(job) ? run_action(row, "check", "Fix again", "The crew worked on this · Playtest again to see whether it is gone", 28.0f)
+                               : run_action(row, "tool", "Fix this", run_working() ? "Hand this problem to the crew · it waits for the work in hand" : "Hand this problem to the crew, with what the playtest saw", 28.0f);
+        if (at_work) Rwidget_set_enabled(fix, R_FALSE);
+        if (at_work || waits) Rwidget_set_color_role(fix, R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
         Rwidget_set_user_handle(fix, reinterpret_cast<void*>(n + 1));
         Rbutton_set_clicked_callback(fix, [](Rid sender, void* user) {
-            auto& app = *static_cast<App*>(user);
-            const auto at = reinterpret_cast<size_t>(Rwidget_get_user_handle(sender));
-            if (at == 0 || at > app.playtest_verdict_.problems.size()) return;
-            const auto problem = app.playtest_verdict_.problems[at - 1];
-            const int number = app.playtest_verdict_.number;
-            app.encore_pending_.push_back([&app, problem, number, at] {
-                // With levels in the game, the level opens at that spot, the level designer's composer under it
-                // with the problem written and nothing sent yet: the person sees where before they ask.
-                app.load_levels();
-                if (auto* level = app.open_level(); level && level->cell > 0) {
-                    const int cx = static_cast<int>(problem.spot.x) / level->cell, cy = static_cast<int>(problem.spot.y) / level->cell;
-                    app.level_spot_x_ = cx;
-                    app.level_spot_y_ = cy;
-                    // (the marks on the level are numbered as the problems are, most plays first)
-                    if (at - 1 < app.level_marks_.size()) app.level_spot_x_ = app.level_marks_[at - 1].x, app.level_spot_y_ = app.level_marks_[at - 1].y;
-                    app.show_room(Room::Levels);
-                    Rtext_editor_set_text(app.id("place.prompt"), ("/level fix problem " + std::to_string(at) + " of playtest " + std::to_string(number) + ": " + problem.words +
-                        ". Make the way clearer here without making the game easier than it should be.").c_str());
-                    Rwidget_focus(app.id("place.prompt"));
-                    return;
-                }
-                if (app.run_working()) return app.set_status("A run is working · wait for it to finish, then fix this");
-                std::ostringstream asked;
-                asked << "/level Players get stuck in the game: " << problem.words << " (problem " << at << " of playtest " << number
-                      << ", near x " << static_cast<int>(problem.spot.x) << ", y " << static_cast<int>(problem.spot.y) << " in notes/playtests/runs.jsonl). "
-                      << "Find why from the level and the rules, make the way clearer there without making the game easier than it should be, and say what you changed. "
-                      << "Then I will playtest again to check.";
-                app.studio_ask(asked.str());
-                if (app.run_working()) app.place_run_ = "pane";
-            });
+            static_cast<App*>(user)->fix_problem(reinterpret_cast<size_t>(Rwidget_get_user_handle(sender)));
         }, this);
     }
     if (verdict.gone > 0) {

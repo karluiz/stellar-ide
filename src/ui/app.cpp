@@ -507,7 +507,7 @@ bool App::create() {
         "project.next.start", "project.next.change", "project.next.aside", "project.show", "project.annotate", "nav.more",
         "browse.open", "browse.back", "browse.forward", "browse.reload", "browse.full", "browse.tablet", "browse.phone", "browse.note", "browse.wide", "browse.close",
         "browse.keep", "browse.ask", "browse.fix", "browse.note.add", "browse.note.cancel", "browse.line.send",
-        "browse.feel", "feel.ask", "ghosts.open", "ghosts.close", "ghosts.again", "ghosts.pause", "ghosts.all", "studio.guide.toggle", "studio.side", "studio.tab.ghosts", "studio.tab.look", "studio.tab.balance", "studio.tab.content", "nav.stage", "nav.music", "music.add", "music.outside", "music.lock", "music.credits", "music.skill", "music.delete", "music.send", "music.play", "music.map.fill", "music.mix.play", "stage.milestone.move", "stage.decisions", "nav.levels", "nav.story", "nav.ship", "place.send", "stage.builds.beside", "stage.builds.play", "stage.builds.latest", "stage.builds.review", "stage.builds.close", "stage.crash", "nav.sprites", "sprites.new", "sprites.import", "sprites.tool.draw", "sprites.tool.erase", "sprites.tool.pick", "sprites.tool.fill", "sprites.tool.line", "sprites.tool.rect", "sprites.tool.move", "sprites.tool.select", "sprites.mirror", "sprites.flip", "sprites.onion", "sprites.beside", "sprites.undo", "sprites.play", "sprites.text", "sprites.skill", "sprites.delete", "sprites.send", "stage.review", "stage.point", "stage.feel", "studio.call.go", "studio.call.aside", "trouble.command", "trouble.copy", "proposal.source", "stage.restart", "stage.outside", "stage.start", "stage.make", "stage.send",
+        "browse.feel", "feel.ask", "studio.fix.1", "studio.fix.2", "studio.fix.3", "stage.builds.show", "ghosts.open", "ghosts.close", "ghosts.again", "ghosts.pause", "ghosts.all", "studio.guide.toggle", "studio.side", "studio.tab.ghosts", "studio.tab.look", "studio.tab.balance", "studio.tab.content", "nav.stage", "nav.music", "music.add", "music.outside", "music.lock", "music.credits", "music.skill", "music.delete", "music.send", "music.play", "music.map.fill", "music.mix.play", "stage.milestone.move", "stage.decisions", "nav.levels", "nav.story", "nav.ship", "place.send", "stage.builds.beside", "stage.builds.play", "stage.builds.latest", "stage.builds.review", "stage.builds.close", "stage.crash", "nav.sprites", "sprites.new", "sprites.import", "sprites.tool.draw", "sprites.tool.erase", "sprites.tool.pick", "sprites.tool.fill", "sprites.tool.line", "sprites.tool.rect", "sprites.tool.move", "sprites.tool.select", "sprites.mirror", "sprites.flip", "sprites.onion", "sprites.beside", "sprites.undo", "sprites.play", "sprites.text", "sprites.skill", "sprites.delete", "sprites.send", "stage.review", "stage.point", "stage.feel", "studio.call.go", "studio.call.aside", "trouble.command", "trouble.copy", "proposal.source", "stage.restart", "stage.outside", "stage.start", "stage.make", "stage.send",
         "verification.fix", "watch.open", "watch.close", "watch.live", "watch.play", "watch.review", "watch.continue", "watch.back",
         "review.note.cancel", "review.note.add", "review.comments.clear", "review.comments.send",
         "verification.open_diagnostic", "verification.rerun", "verification.watch",
@@ -6366,6 +6366,13 @@ void App::submit_composer() {
 }
 
 void App::cancel_queued() {
+    // The studio's line of jobs is cancelled from the same button, on the strip that shows it.
+    if (queued_prompt_.empty() && studio_jobs_here() > 0) {
+        const auto root = workspace_.root().string();
+        std::erase_if(studio_jobs_, [&](const StudioJob& job) { return job.root == root; });
+        set_status("The waiting work was cancelled · the work in hand goes on");
+        return studio_jobs_changed();
+    }
     if (queued_prompt_.empty()) return;
     queued_prompt_.clear();
     queued_images_.clear();
@@ -7067,6 +7074,16 @@ void App::start_run(bool queue) {
     }
     if (lead_process_->running() || wiki_process_->running()) {
         if (!queued_prompt_.empty()) {
+            // In a game a second follow-up joins the studio's line instead of being refused.
+            if (project_store_.game && !tesseract && attached.empty()) {
+                studio_jobs_.push_back({job_label(prompt), prompt, {}, workspace_.root().string()});
+                Rtext_editor_set_text(active_composer, "");
+                pasted.clear();
+                update_context_summary();
+                Rwindow_close_popups(window_);
+                set_status("Queued · " + std::to_string(studio_jobs_here()) + " waiting after the follow-up");
+                return studio_jobs_changed();
+            }
             set_status("A follow-up is already queued · cancel it before queueing another");
             return;
         }
@@ -7993,6 +8010,7 @@ void App::pump() {
     refresh_music();
     refresh_room();
     pump_studio();
+    pump_studio_jobs();
     fit_studio();
     pump_direction();
     refresh_question();

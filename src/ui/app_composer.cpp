@@ -631,8 +631,19 @@ void App::refresh_composers() {
             std::string said = working ? action : place_written_.empty() ? std::to_string(place_steps_) + (place_steps_ == 1 ? " step" : " steps") + " · the whole run is in Chat"
                                                                         : "wrote " + place_written_;
             const auto steps = std::to_string(activity_count_) + (activity_count_ == 1 ? " step · " : " steps · ");
-            set_composer_strip(place, working || landed, failed ? 3 : landed ? 2 : 0, state, said,
-                               working ? (activity_count_ > 0 ? steps + clock : clock) : std::string(), false, working);
+            // Work that waits its turn is said here: how much, and what is next.
+            const auto waiting = studio_jobs_here();
+            if (waiting > 0) {
+                const auto root = workspace_.root().string();
+                const auto next = std::find_if(studio_jobs_.begin(), studio_jobs_.end(), [&](const StudioJob& job) { return job.root == root; });
+                const auto more = waiting > 1 ? " · and " + std::to_string(waiting - 1) + " more" : std::string();
+                if (lead_running && !working) state = "A run from Chat is at work · " + std::to_string(waiting) + " queued";
+                else if (!working) state = failed || last_run_failed_ ? "The run stopped · " + std::to_string(waiting) + " waiting" : "Starting the next";
+                else state += " · " + std::to_string(waiting) + " queued";
+                said = "Next: " + next->label + more;
+            }
+            set_composer_strip(place, working || landed || waiting > 0, failed ? 3 : waiting > 0 && !working ? 1 : landed ? 2 : 0, state, said,
+                               working ? (activity_count_ > 0 ? steps + clock : clock) : std::string(), waiting > 0, working);
         }
     }
     {
