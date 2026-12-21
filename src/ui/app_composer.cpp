@@ -183,7 +183,14 @@ void App::setup_composers() {
         int line = 0, column = 0;
         Rtext_editor_get_cursor(editor, &line, &column);
         const char* text = Rtext_editor_get_line(editor, line);
-        if (line == 0 && text && text[0] == '/' && column > 0)
+        // (and after a "/" written later in the sentence, while its word is being typed)
+        bool later = false;
+        if (text && column > 1) {
+            int from = column;
+            while (from > 0 && !std::isspace(static_cast<unsigned char>(text[from - 1]))) --from;
+            later = from > 0 && from < column && text[from] == '/';
+        }
+        if ((line == 0 && text && text[0] == '/' && column > 0) || later)
             app.encore_pending_.push_back([&app, editor] { if (Rwidget_is_focused(editor)) Rtext_editor_show_completions(editor); });
     }, this);
 

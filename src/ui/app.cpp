@@ -1390,6 +1390,18 @@ void App::complete_composer(const char* prefix, Rid editor) {
     }
     if (!chat_like) return;
     // Stellar's own commands come first, with every harness: Stellar does them, not the agent.
+    // A studio command can be named in the middle of a sentence ("ease the gap, then /playtest"): the
+    // crew reads it there. Stellar's own commands are done by Stellar, so they are offered at the start only.
+    const bool later = project_store_.game && start > 1 && line[static_cast<size_t>(start) - 1] == '/' &&
+        std::isspace(static_cast<unsigned char>(line[static_cast<size_t>(start) - 2]));
+    if (later) {
+        if (find_studio_command(query)) return;   // written whole
+        for (const auto& command : studio_commands()) {
+            if (std::string(command.name).rfind(query, 0) != 0) continue;
+            const auto detail = std::string(command.summary) + "\t" + studio_role(command.role)->title;
+            Rtext_editor_add_completion_icon(editor, command.name, detail.c_str(), nullptr, icon_texture(command_icon(command.name)));
+        }
+    }
     if (start == 1 && line[0] == '/') {
         // A command written whole is complete: nothing is offered, so the list closes and Enter does it.
         if ((find_command(query) || (project_store_.game && find_studio_command(query))) && line.size() == query.size() + 1) return;
