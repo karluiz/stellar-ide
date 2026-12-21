@@ -665,8 +665,37 @@ void App::refresh_composers() {
             for (auto at = action.find(root); at != std::string::npos; at = action.find(root)) action.erase(at, root.size());
         }
         const auto steps = std::to_string(activity_count_) + (activity_count_ == 1 ? " step · " : " steps · ");
-        set_composer_strip("composer", shown, failed ? 3 : queue_here ? 1 : 0, state, action,
-                           lead_running && activity_count_ > 0 ? steps + clock : clock, queue_here, flight);
+        // The studio's line of jobs is said in Chat too: how many wait, which is next, and all of them
+        // on hover. Cancel empties it (cancel_queued).
+        const auto jobs = studio_jobs_here();
+        bool shown_here = shown, cancel_here = queue_here;
+        std::string listed;
+        if (jobs > 0) {
+            const auto here = workspace_.root().string();
+            std::string first;
+            int n = 0;
+            for (const auto& job : studio_jobs_) if (job.root == here) {
+                if (first.empty()) first = job.label;
+                listed += (listed.empty() ? "" : "\n") + std::to_string(++n) + ". " + job.label;
+            }
+            const auto more = jobs > 1 ? " · and " + std::to_string(jobs - 1) + " more" : std::string();
+            if (queue_here) action += " · then " + std::to_string(jobs) + " from the studio";
+            else {
+                state = lead_running || wiki_running ? state + " · " + std::to_string(jobs) + " queued"
+                      : last_run_failed_ ? "Run failed · " + std::to_string(jobs) + " waiting" : "Starting the next";
+                action = "Next: " + first + more + (lead_running && !current_action_.empty() ? " · now: " + action : "");
+                cancel_here = true;
+            }
+            shown_here = true;
+        }
+        set_composer_strip("composer", shown_here, failed ? 3 : queue_here || (jobs > 0 && !lead_running) ? 1 : 0, state, action,
+                           lead_running && activity_count_ > 0 ? steps + clock : clock, cancel_here, flight && !(jobs > 0 && !lead_running));
+        if (listed != strip_jobs_tip_) {
+            strip_jobs_tip_ = listed;
+            Rwidget_set_tooltip(id("composer.strip.action"), listed.empty() ? "" : ("Waiting, in order:\n" + listed).c_str());
+            Rwidget_set_tooltip(id("composer.strip.cancel"), listed.empty() ? "Remove the queued follow-up" : "Empty the line of waiting work");
+            Rbutton_set_text(id("composer.strip.cancel"), listed.empty() ? "Cancel" : "Clear queue");
+        }
         // In flight the crew's pulsar stands where the dot is, in the accent, blinking with the phrase.
         const auto glyph = id("composer.strip.glyph");
         if ((Rwidget_get_visibility(glyph) == R_VISIBLE) != flight) {

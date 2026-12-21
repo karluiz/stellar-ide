@@ -2067,6 +2067,7 @@ private:
     struct StudioJob { std::string label, prompt, key, root; };
     std::deque<StudioJob> studio_jobs_;
     std::set<std::string> studio_jobs_done_;   // keys the crew has worked on, so their buttons say so
+    std::string strip_jobs_tip_;
     std::string studio_job_now_;          // the key of the job at work, said on its own button
     bool studio_job_working_ = false;
     std::chrono::steady_clock::time_point studio_job_ended_{};

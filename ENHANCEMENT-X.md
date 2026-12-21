@@ -173,6 +173,8 @@ yet".
   says Working on it, Queued (press to take it out) or Fix again; the strip over the composer says how many
   wait and what is next, with Cancel. A second follow-up typed in a game joins the same line. The pane's step
   (Playtest again, Balance, Lock) queues behind a run from Chat instead of being refused.
+- In Chat the strip over the composer says the same line: "2 queued · Next: Fix problem 1 · and 1 more", every
+  waiting job in order on hover, and Clear queue.
 - One at a time, by decision: jobs in parallel would write the same files. Running them in separate worktrees
   is the way to do that, and it is not built.
 - A build with no photograph is a plate with a crossed frame; opened, it says "No photograph of build N" and
