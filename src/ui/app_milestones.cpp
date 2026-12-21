@@ -60,6 +60,8 @@ void App::fill_milestone() {
     const int reached = milestones_reached(milestones_);
     std::string key = std::to_string(reached) + "|" + std::to_string(theme_index_);
     if (at) for (const auto& item : at->items) key += "|" + item.words + (item.done ? "1" : "0");
+    // (and where the gate's own job is: its button says so)
+    if (at) key += std::string(run_working() ? "|w" : "|-") + studio_job_now_ + (studio_job_waits("gate:" + at->id + ":" + at->move) ? "|q" : "");
     if (key == milestone_painted_) return;
     milestone_painted_ = key;
     Rwidget_set_visibility(box, R_VISIBLE);
@@ -116,7 +118,19 @@ void App::fill_milestone() {
     }
     const bool move = at && !at->move.empty();
     Rwidget_set_visibility(id("stage.milestone.move"), move ? R_VISIBLE : R_COLLAPSED);
-    if (move) Rwidget_set_tooltip(id("stage.milestone.move"), ("The move that closes this gate: " + at->move).c_str());
+    if (move) {
+        // The button says where its job is, as Fix this does.
+        const auto key = "gate:" + at->id + ":" + at->move;
+        const bool at_work = run_working() && studio_job_now_ == key;
+        const bool waits = studio_job_waits(key);
+        const auto button = id("stage.milestone.move");
+        Rbutton_set_text(button, at_work ? "Working on it" : waits ? "Queued" : "Close the gate");
+        Rbutton_set_icon(button, icon_texture(waits ? "recall" : "check"), 0.0f);
+        Rwidget_set_enabled(button, at_work ? R_FALSE : R_TRUE);
+        Rwidget_set_tooltip(button, at_work ? "The crew is on the move that closes this gate"
+            : waits ? "It starts when the work in hand is done · press to take it out of the line"
+            : ((run_working() ? "Hand the crew the move that closes this gate · it waits for the work in hand: " : "Hand the crew the move that closes this gate: ") + at->move).c_str());
+    }
     std::error_code error;
     Rwidget_set_visibility(id("stage.decisions"), fs::is_regular_file(workspace_.root() / "notes" / "decisions.md", error) ? R_VISIBLE : R_COLLAPSED);
 }
@@ -150,9 +164,14 @@ bool App::milestone_action(const std::string& name) {
         const auto* at = current_milestone(milestones_);
         if (!at || at->move.empty()) return true;
         if (at->id == "show") return show_room(Room::Ship), true;
-        Rtext_editor_set_text(id("stage.prompt"), at->move.c_str());
-        Rwidget_focus(id("stage.prompt"));
-        set_status("The move that closes the gate is written under the game · Enter sends it to the crew");
+        // The move is handed to the crew, or joins the studio's line behind the work in hand; pressed
+        // while it waits, it leaves the line.
+        const auto key = "gate:" + at->id + ":" + at->move;
+        if (studio_job_waits(key)) {
+            std::erase_if(studio_jobs_, [&](const StudioJob& job) { return job.key == key; });
+            set_status("Taken out of the line · the move that closes the gate");
+            studio_jobs_changed();
+        } else studio_ask(at->move, "Close the gate · " + at->name, key);
     } else if (name == "stage.decisions") {
         open_code_file(workspace_.root() / "notes" / "decisions.md", 0);
     } else return false;

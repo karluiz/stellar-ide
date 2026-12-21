@@ -218,7 +218,7 @@ bool App::studio_job_waits(const std::string& key) const {
 
 // The buttons that hand work over say where their job is: they are made again when the line changes.
 void App::studio_jobs_changed() {
-    encore_pending_.push_back([this] { build_playtest_verdict(); update_queue(); });
+    encore_pending_.push_back([this] { build_playtest_verdict(); if (project_store_.game) fill_milestone(); update_queue(); });
 }
 
 // Each frame: when the run in hand has landed, the next job of the game on screen starts. A failed

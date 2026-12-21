@@ -1012,6 +1012,18 @@ void App::refresh_mention_chips(Rid editor) {
             const auto call = skill_call_span(first);
             if (call.to > 0) Rtext_editor_add_chip(editor, 0, 0, static_cast<int>(call.to), call.icon);
         }
+        // A command or skill named further on ("…, then /playtest") is a chip as well: its name alone.
+        for (int line = 0; line < lines; ++line) {
+            const char* content = Rtext_editor_get_line(editor, line);
+            if (!content) continue;
+            const std::string text = content;
+            for (size_t at = text.find('/', 1); at != std::string::npos; at = text.find('/', at + 1)) {
+                if (text[at - 1] != ' ' && text[at - 1] != '\t') continue;
+                const auto end = std::min(text.find_first_of(" \t.,;:!?)", at), text.size());
+                const auto call = skill_call_span(text.substr(at, end - at));
+                if (call.to > 0) Rtext_editor_add_chip(editor, line, static_cast<int>(at), static_cast<int>(at + call.to), call.icon);
+            }
+        }
     }
     mention_text_length_[editor] = std::strlen(Rtext_editor_get_text(editor));
     mention_chips_busy_ = false;

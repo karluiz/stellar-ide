@@ -175,6 +175,9 @@ yet".
   (Playtest again, Balance, Lock) queues behind a run from Chat instead of being refused.
 - In Chat the strip over the composer says the same line: "2 queued · Next: Fix problem 1 · and 1 more", every
   waiting job in order on hover, and Clear queue.
+- Close the gate hands its move to the crew instead of writing it in the line: it starts, or queues behind the
+  work in hand, and its button says Working on it or Queued (press to take it out).
+- A command or skill named in the middle of a sentence ("…, then /playtest") is a chip, as one at the start is.
 - One at a time, by decision: jobs in parallel would write the same files. Running them in separate worktrees
   is the way to do that, and it is not built.
 - A build with no photograph is a plate with a crossed frame; opened, it says "No photograph of build N" and
