@@ -452,6 +452,7 @@ bool App::studio_action(const std::string& name) {
     else if (name == "feel.ask") studio_ask("/juice the verb, and put every number that shapes the feel in tuning.json");
     else if (name == "ghosts.open") ghosts_open() ? close_ghosts() : open_ghosts();
     else if (name == "ghosts.close") close_ghosts();
+    else if (name == "studio.side") studio_side_open_ = !studio_side_open_;   // (a narrow window: the column beside, in the list's place)
     else if (name == "studio.guide.toggle") {
         studio_guide_ = !studio_guide_;
         build_studio_guide();

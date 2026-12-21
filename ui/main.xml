@@ -2288,12 +2288,13 @@
                                     <Button Icon="icons/nav-review.png" Name="stage.review" Text="What changed" Height="32" OnClicked="stage.review" Tooltip="This build's changes, in Review" Slot.VAlign="Center"/>
                                     <Button Icon="icons/retry.png" Name="stage.restart" Text="Restart" Height="32" OnClicked="stage.restart" Tooltip="Start the game again with its own command" Slot.VAlign="Center"/>
                                     <Button Icon="icons/open-out.png" Name="stage.outside" Text="In your browser" Height="32" OnClicked="stage.outside" Tooltip="Open the game in your own browser" Slot.VAlign="Center"/>
+                                    <Button Icon="icons/panels.png" Name="stage.fold" Text="Studio" Height="32" OnClicked="studio.side" Visibility="Collapsed" Tooltip="The next move, the crew and the game's health, which a narrow window folds away" Slot.VAlign="Center"/>
                                 </HBox>
                                 </PageHeader>
                                 <Separator AccessibleHidden="true"/>
                                 <!-- The feel dial stands in this row, after the game, when it is opened from the Stage (App::toggle_feel). -->
                                 <HBox Name="stage.play" Slot.Fill="1">
-                                <Overlay Name="stage.frame" Slot.Fill="1">
+                                <Overlay Name="stage.frame" Clip="true" Slot.Fill="1">
                                     <!-- The game; an earlier build played again stands at its left (App::play_build). -->
                                     <HBox Name="stage.screens">
                                         <Border Name="stage.screen.old" Padding="0" BorderWidth="1" CornerRadius="12" Slot.Fill="1" Slot.Padding="22,20,0,20" Visibility="Collapsed" AccessibleName="The earlier build"/>
@@ -2380,6 +2381,8 @@
                             <Border Name="stage.side" Width="320" Padding="18,16,18,16" BorderWidth="0">
                                 <ScrollBox>
                                     <VBox Spacing="22" Slot.HAlign="Fill">
+                                        <!-- A very narrow window: this column stands in the work's place, and this is the way back (App::fit_studio). -->
+                                        <Button Icon="icons/chevron-left.png" Name="stage.back" Text="Back to the work" Height="30" Style="Flat" OnClicked="studio.side" Visibility="Collapsed" Slot.HAlign="Left"/>
                                         <!-- What waits for the person, or the one next move (App::build_call). -->
                                         <VBox Name="stage.call.box" Spacing="8" Visibility="Collapsed">
                                             <HBox Spacing="8"><Label Name="stage.call.title" Text="Your call" TextSize="14" Slot.Fill="1"/><Label Name="stage.call.count" Class="muted" TextSize="12"/></HBox>
@@ -2449,6 +2452,7 @@
                                     <Button Name="sprites.text" Height="32" OnClicked="sprites.text" Tooltip="Open the .sprite file in the editor" Slot.VAlign="Center" AccessibleName="As text"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/code.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="As text" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
                                     <Button Name="sprites.skill" Height="32" OnClicked="sprites.skill" Tooltip="The sprite skill the crew draws with: yours to change" Slot.VAlign="Center" AccessibleName="Skill"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/spark.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Skill" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
                                     <Button Name="sprites.delete" Height="32" Class="danger" OnClicked="sprites.delete" Tooltip="Move this sprite and its packed picture to the Trash" Slot.VAlign="Center" AccessibleName="Delete"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/trash.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Delete" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
+                                    <Button Icon="icons/panels.png" Name="sprites.fold" Text="Checks" Height="32" OnClicked="studio.side" Visibility="Collapsed" Tooltip="The checks and what is beside them, which a narrow window folds away" Slot.VAlign="Center"/>
                                 </HBox>
                                 </PageHeader>
                                 <Separator AccessibleHidden="true"/>
@@ -2533,6 +2537,8 @@
                             <Border Name="sprites.side" Width="300" Padding="18,16,18,16" BorderWidth="0">
                                 <ScrollBox>
                                     <VBox Spacing="22" Slot.HAlign="Fill">
+                                        <!-- A very narrow window: this column stands in the work's place, and this is the way back (App::fit_studio). -->
+                                        <Button Icon="icons/chevron-left.png" Name="sprites.back" Text="Back to the work" Height="30" Style="Flat" OnClicked="studio.side" Visibility="Collapsed" Slot.HAlign="Left"/>
                                         <!-- While the crew works on this place, and a while after: what it did, step by step (App::fill_crew_work). -->
                                         <VBox Name="sprites.crew" Spacing="8" Visibility="Collapsed" Slot.HAlign="Fill"/>
                                         <VBox Spacing="6">
@@ -2585,6 +2591,7 @@
                                     <Button Name="music.credits" Height="32" OnClicked="music.credits" Tooltip="assets/CREDITS.md: where every cue came from, its licence and the prompt that made it" Slot.VAlign="Center" AccessibleName="Credits"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/credits.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Credits" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
                                     <Button Name="music.skill" Height="32" OnClicked="music.skill" Tooltip="The score skill the crew works with: yours to change" Slot.VAlign="Center" AccessibleName="Skill"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/spark.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Skill" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
                                     <Button Name="music.delete" Height="32" Class="danger" OnClicked="music.delete" Tooltip="Move this cue to the Trash" Slot.VAlign="Center" AccessibleName="Delete"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/trash.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Delete" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
+                                    <Button Icon="icons/panels.png" Name="music.fold" Text="Checks" Height="32" OnClicked="studio.side" Visibility="Collapsed" Tooltip="The checks and what is beside them, which a narrow window folds away" Slot.VAlign="Center"/>
                                 </HBox>
                                 </PageHeader>
                                 <Separator AccessibleHidden="true"/>
@@ -2623,6 +2630,8 @@
                             <Border Name="music.side" Width="300" Padding="18,16,18,16" BorderWidth="0">
                                 <ScrollBox>
                                     <VBox Spacing="22" Slot.HAlign="Fill">
+                                        <!-- A very narrow window: this column stands in the work's place, and this is the way back (App::fit_studio). -->
+                                        <Button Icon="icons/chevron-left.png" Name="music.back" Text="Back to the work" Height="30" Style="Flat" OnClicked="studio.side" Visibility="Collapsed" Slot.HAlign="Left"/>
                                         <!-- While the crew works on this place, and a while after: what it did, step by step (App::fill_crew_work). -->
                                         <VBox Name="music.crew" Spacing="8" Visibility="Collapsed" Slot.HAlign="Fill"/>
                                         <VBox Spacing="6">
@@ -2680,6 +2689,7 @@
                                         <Label Name="place.line" Class="muted" Ellipsis="true"/>
                                     </VBox>
                                     <HBox Name="place.bar" Spacing="8" Slot.VAlign="Center"/>
+                                    <Button Icon="icons/panels.png" Name="place.fold" Text="Checks" Height="32" OnClicked="studio.side" Visibility="Collapsed" Tooltip="The checks and what is beside them, which a narrow window folds away" Slot.VAlign="Center"/>
                                 </HBox>
                                 </PageHeader>
                                 <Separator AccessibleHidden="true"/>
@@ -2706,6 +2716,8 @@
                             <Border Name="place.side" Width="320" Padding="18,16,18,16" BorderWidth="0">
                                 <ScrollBox>
                                     <VBox Spacing="22" Slot.HAlign="Fill">
+                                        <!-- A very narrow window: this column stands in the work's place, and this is the way back (App::fit_studio). -->
+                                        <Button Icon="icons/chevron-left.png" Name="place.back" Text="Back to the work" Height="30" Style="Flat" OnClicked="studio.side" Visibility="Collapsed" Slot.HAlign="Left"/>
                                         <VBox Name="place.crew" Spacing="8" Visibility="Collapsed" Slot.HAlign="Fill"/>
                                         <VBox Name="place.side.box" Spacing="22" Slot.HAlign="Fill"/>
                                     </VBox>

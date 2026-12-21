@@ -5,7 +5,10 @@
 // (and is set aside again only if it still does not fit).
 #include "app.hpp"
 
+#include "controls.hpp"
+
 #include <algorithm>
+#include <iterator>
 #include <cmath>
 
 namespace stellar {
@@ -215,6 +218,86 @@ void App::setup_columns() {
     };
     setup("files.column.edge", [](Rid, const REvent* event, void* user) -> int { return static_cast<App*>(user)->column_event(0, event); });
     setup("agents.column.edge", [](Rid, const REvent* event, void* user) -> int { return static_cast<App*>(user)->column_event(1, event); });
+}
+
+// ---- The studio in a narrow window ----------------------------------------------------------------
+// A studio page is a list, the work and a column beside it (the next move, the checks). Their widths
+// are fixed, so in a laptop's window the work was left a strip and drew over itself. Under 1000 of
+// page the column beside folds away and a button in the page's header brings it back in the list's
+// place; under 700 the list keeps 184 and the button its sign. Each frame, after the pages have said what they show.
+void App::fit_studio() {
+    struct Page { bool here; Rid row, rail, rail_line, side, side_line, fold; float rail_wide, side_wide; };
+    const Page pages[] = {
+        {stage_shown(), id("stage.row"), R_INVALID_ID, R_INVALID_ID, id("stage.side"), id("stage.side.line"), id("stage.fold"), 0.0f, 320.0f},
+        {sprites_shown(), Rwidget_get_parent(id("sprites.rail")), id("sprites.rail"), id("sprites.rail.line"), id("sprites.side"), id("sprites.side.line"), id("sprites.fold"), 212.0f, 300.0f},
+        {music_shown(), Rwidget_get_parent(id("music.rail")), id("music.rail"), id("music.rail.line"), id("music.side"), id("music.side.line"), id("music.fold"), 232.0f, 300.0f},
+        {room_shown(), Rwidget_get_parent(id("place.rail")), id("place.rail"), id("place.rail.line"), id("place.side"), id("place.side.line"), id("place.fold"), 232.0f, 320.0f},
+    };
+    for (size_t i = 0; i < std::size(pages); ++i) {
+        const auto& page = pages[i];
+        auto& fit = studio_fit_[i];
+        if (!page.here) continue;
+        const float wide = rect_of(page.row).w;
+        if (wide <= 0.0f) continue;
+        if (!fit.narrow && wide < 1000.0f) fit.narrow = true;
+        else if (fit.narrow && wide > 1040.0f) fit.narrow = false, studio_side_open_ = false;
+        const bool want_side = !fit.narrow || studio_side_open_;
+        if (!want_side && shown(page.side)) {
+            Rwidget_set_visibility(page.side, R_COLLAPSED), Rwidget_set_visibility(page.side_line, R_COLLAPSED);
+            fit.side_folded = true;
+        } else if (want_side && fit.side_folded) {
+            fit.side_folded = false;
+            // (the Stage shows its own each frame; a place only when it has something in it)
+            const bool has = i == 3 ? Rwidget_get_child_count(id("place.side.box")) > 0 || shown(id("place.crew")) : true;
+            if (i != 0 && has) Rwidget_set_visibility(page.side, R_VISIBLE), Rwidget_set_visibility(page.side_line, R_VISIBLE);
+        }
+        const bool fold = Rwidget_is_valid(page.fold);
+        if (fold) {
+            const auto wanted = fit.narrow && (fit.side_folded || shown(page.side)) ? R_VISIBLE : R_COLLAPSED;
+            if (Rwidget_get_visibility(page.fold) != wanted) Rwidget_set_visibility(page.fold, wanted);
+            controls::set_segment(page.fold, fit.narrow && studio_side_open_);
+        }
+        // Under 700 there is no room for the work and the column: opened, the column takes the work's place.
+        const bool slim = wide < 700.0f;
+        const bool over = slim && fit.narrow && studio_side_open_;
+        if (over != fit.over) {
+            fit.over = over;
+            Rid work = R_INVALID_ID;
+            for (int k = 0; k < Rwidget_get_child_count(page.row) && !Rwidget_is_valid(work); ++k) {
+                const auto child = Rwidget_get_child(page.row, k);
+                if (child != page.rail && child != page.rail_line && child != page.side && child != page.side_line) work = child;
+            }
+            if (Rwidget_is_valid(work)) Rwidget_set_visibility(work, over ? R_COLLAPSED : R_VISIBLE);
+            Rwidget_set_size(page.side, over ? -1.0f : page.side_wide, -1.0f);
+            Rslot_set_fill(page.side, over ? 1.0f : 0.0f);
+            // (the button that opened it is in the work's header: the same one stands over the column)
+            static constexpr const char* kBack[] = {"stage.back", "sprites.back", "music.back", "place.back"};
+            Rwidget_set_visibility(id(kBack[i]), over ? R_VISIBLE : R_COLLAPSED);
+        }
+        if (!Rwidget_is_valid(page.rail)) continue;
+        // The column beside takes the list's place while it is open in a narrow window.
+        const bool want_rail = !(fit.narrow && studio_side_open_) || slim;
+        if (!want_rail && shown(page.rail)) {
+            Rwidget_set_visibility(page.rail, R_COLLAPSED), Rwidget_set_visibility(page.rail_line, R_COLLAPSED);
+            fit.rail_folded = true;
+        } else if (want_rail && fit.rail_folded) {
+            fit.rail_folded = false;
+            Rwidget_set_visibility(page.rail, R_VISIBLE), Rwidget_set_visibility(page.rail_line, R_VISIBLE);
+        }
+        if (slim != fit.slim) {
+            fit.slim = slim;
+            Rwidget_set_size(page.rail, slim ? 184.0f : page.rail_wide, -1.0f);
+            // (its button keeps its sign and its tooltip)
+            if (fold) Rbutton_set_text(page.fold, slim ? "" : i == 0 ? "Studio" : "Checks");
+        }
+    }
+    // The Stage at rest in a short window: the drawing goes, the words and the button stay.
+    if (stage_shown()) {
+        const float tall = rect_of(id("stage.frame")).h;
+        const auto art = id("stage.empty.art");
+        if (tall > 0.0f && tall < 430.0f && shown(art)) Rwidget_set_visibility(art, R_COLLAPSED);
+        else if (tall > 470.0f && Rwidget_get_visibility(art) == R_COLLAPSED) Rwidget_set_visibility(art, R_VISIBLE);
+    }
 }
 
 } // namespace stellar
