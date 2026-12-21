@@ -621,7 +621,8 @@ CloneProgress clone_progress(const std::string& output) {
     };
     if (std::smatch match; std::regex_search(said, match, numbers)) {
         out.percent = std::clamp(std::stoi(match[1].str()), 0, 100);
-        out.detail = grouped(match[2].str()) + " of " + grouped(match[3].str());
+        static const char* const units[] = {" objects", " objects", " changes", " files"};
+        out.detail = grouped(match[2].str()) + " of " + grouped(match[3].str()) + units[out.stage];
         if (match[4].matched) out.detail += " · " + match[4].str();
         if (match[5].matched) out.detail += " · " + match[5].str();
     }

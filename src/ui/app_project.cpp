@@ -8,6 +8,10 @@
 #include "controls.hpp"
 #include "empty_signs.hpp"
 
+#include <regex>
+#include <cstdio>
+#include <map>
+#include <functional>
 #include <raven_web.h>
 
 #include <algorithm>
@@ -643,7 +647,31 @@ void App::render_project_edges() {
         project_go(CaptainView::Begin);
     }, "Back to your sentence"));
     else if (made.clone.running()) Rwidget_add_child(act, captain_button("Stop", controls::Button::Danger, [this] { new_project_.clone_stopped = true; new_project_.clone.stop(); }));
+    else if (made.arrived && made.arrived_game.known()) {
+        Rwidget_add_child(act, captain_button("Open as a project", controls::Button::Flat, [this] { open_arrival(false); }, "Chat, Files and Review, without the studio"));
+        Rwidget_add_child(act, captain_button("Open in Nebula", controls::Button::Primary, [this] { open_arrival(true); }));
+    }
+    else if (made.arrived) Rwidget_add_child(act, captain_button("Open it", controls::Button::Primary, [this] { open_arrival(false); }));
     else Rwidget_add_child(act, captain_button("Clone", controls::Button::Primary, [this] { clone_project(); }));
+}
+
+// The clone that landed opens in its tab. As a game it goes straight into Nebula: the page already said what that does.
+void App::open_arrival(bool nebula) {
+    auto& made = new_project_;
+    if (!made.arrived) return;
+    made.arrived = false;
+    made.address.clear();
+    const auto root = made.clone_to;
+    const bool game = made.arrived_game.known();
+    if (captain_open() && project_view()) close_captain();
+    try { share_profile(root); } catch (const std::exception&) {}
+    open_workspace_tab(root);
+    if (workspace_.root() != SessionStore::normalize(root)) return;
+    // (chosen on the page: it is not asked a second time)
+    import_due_ = false;
+    import_offered_.insert(workspace_.root().string());
+    if (nebula) offer_game_import(true, true);
+    else set_status(game ? root.filename().string() + " is open as a project · the command palette brings it into Nebula" : "Cloned " + root.filename().string() + " into " + short_path(made.parent));
 }
 
 void App::render_project_foot(Rid foot) {
@@ -669,6 +697,10 @@ void App::render_project_foot(Rid foot) {
         key("Esc", "leave it working");
         space();
         label(foot, std::string(harness_label(captain_harness())) + " · reads only", "muted", 12.0f);
+    } else if (captain_view_ == CaptainView::Clone && made.arrived) {
+        key("Enter", made.arrived_game.known() ? "open in Nebula" : "open it");
+        space();
+        label(foot, "In " + short_path(made.clone_to), "muted", 12.0f);
     } else if (captain_view_ == CaptainView::Clone && made.clone.running()) {
         key("Esc", "leave it cloning: it opens when it is here");
         space();
@@ -689,34 +721,282 @@ void App::render_project_foot(Rid foot) {
 
 // ---- Clone ---------------------------------------------------------------------------------------
 
+namespace {
+// The clone, drawn: stars, the theme's world growing inside a ring that fills as the repository
+// arrives, and what git is doing as motion (a call going out, objects falling in, pieces circling
+// into place). Once it is here the ring is whole and the world settles once.
+struct CloneScene {
+    float whole = 0.0f;      // 0..1, eased
+    int stage = 0;
+    float speed = 0.0f;      // MiB a second
+    bool arrived = false;
+    float landed = 0.0f;     // seconds since it arrived
+};
+
+float clone_hash(int i, float k) {
+    const float value = std::sin(static_cast<float>(i) * 12.9898f + k * 78.233f) * 43758.5453f;
+    return value - std::floor(value);
+}
+
+void clone_arc(RPainter* painter, float cx, float cy, float radius, float from, float to, float thickness, const float* c, float alpha) {
+    const int steps = std::max(2, static_cast<int>(std::fabs(to - from) * 28.0f));
+    float px = cx + std::cos(from) * radius, py = cy + std::sin(from) * radius;
+    for (int i = 1; i <= steps; ++i) {
+        const float angle = from + (to - from) * static_cast<float>(i) / static_cast<float>(steps);
+        const float x = cx + std::cos(angle) * radius, y = cy + std::sin(angle) * radius;
+        Rdraw_line(painter, px, py, x, y, thickness, c[0], c[1], c[2], alpha);
+        px = x, py = y;
+    }
+}
+
+void paint_clone_scene(Rid widget, RPainter* painter, float width, float height, const SceneView& view, const CloneScene& scene,
+                       const std::function<void(float, float, float, float)>& world) {
+    float accent[4], ink[4];
+    Rwidget_get_color(widget, R_COLOR_ACCENT, &accent[0], &accent[1], &accent[2], &accent[3]);
+    Rwidget_get_color(widget, R_COLOR_TEXT, &ink[0], &ink[1], &ink[2], &ink[3]);
+    const float pi = 3.14159265f, time = view.still ? 0.0f : view.time;
+    const float whole = std::clamp(scene.whole, 0.0f, 1.0f);
+    const float eased = 1.0f - (1.0f - whole) * (1.0f - whole);
+    const float cx = width * 0.77f + view.lean_x * 4.0f, cy = height * 0.5f + view.lean_y * 3.0f;
+    const float full = std::min(height * 0.33f, 86.0f), ring = full + 20.0f;
+    // The world is there from the first moment, small, and grows into its ring; landing, it settles once.
+    const float settle = scene.arrived ? 1.0f + 0.05f * std::exp(-scene.landed * 2.4f) * std::cos(scene.landed * 10.0f) : 1.0f;
+    const float radius = full * (0.5f + 0.5f * eased) * settle;
+    // A call going out, while git has not answered.
+    if (scene.stage == 0 && !scene.arrived && !view.still)
+        for (int wave = 0; wave < 3; ++wave) {
+            const float t = std::fmod(time * 0.42f + static_cast<float>(wave) / 3.0f, 1.0f);
+            clone_arc(painter, cx, cy, ring + t * 110.0f, 0.0f, 2.0f * pi, 1.0f, accent, (1.0f - t) * (1.0f - t) * 0.38f);
+        }
+    // Objects falling in along a spiral, more of them the faster it comes; each leaves a tail that thins out.
+    if (scene.stage == 1 && !scene.arrived && !view.still) {
+        const int count = 14 + static_cast<int>(std::clamp(scene.speed, 0.0f, 8.0f) * 4.0f);
+        for (int i = 0; i < count; ++i) {
+            const float t = std::fmod(time * (0.16f + 0.14f * clone_hash(i, 1.0f)) + clone_hash(i, 2.0f), 1.0f);
+            const float base = clone_hash(i, 3.0f) * 2.0f * pi, turn = 1.1f + 0.9f * clone_hash(i, 4.0f);
+            const auto at = [&](float u, float& x, float& y) {
+                u = std::clamp(u, 0.0f, 1.0f);
+                const float reach = ring * 2.5f + (radius * 0.8f - ring * 2.5f) * std::pow(u, 1.35f);
+                const float angle = base + u * turn;
+                x = cx + std::cos(angle) * reach;
+                y = cy + std::sin(angle) * reach * 0.92f;
+            };
+            const float alpha = std::min(1.0f, t * 4.0f) * std::min(1.0f, (1.0f - t) * 7.0f) * (0.4f + 0.6f * clone_hash(i, 5.0f));
+            float x = 0.0f, y = 0.0f, px = 0.0f, py = 0.0f;
+            at(t, x, y);
+            px = x, py = y;
+            for (int tail = 1; tail <= 4; ++tail) {
+                float tx = 0.0f, ty = 0.0f;
+                at(t - 0.022f * static_cast<float>(tail), tx, ty);
+                Rdraw_line(painter, px, py, tx, ty, 1.4f - 0.25f * static_cast<float>(tail), accent[0], accent[1], accent[2], alpha * (0.55f - 0.12f * static_cast<float>(tail)));
+                px = tx, py = ty;
+            }
+            Rdraw_circle(painter, x, y, 1.2f + 1.2f * clone_hash(i, 6.0f), accent[0], accent[1], accent[2], alpha);
+        }
+    }
+    // The ring: what is left, faint; what has come, lit, with a head that leads it.
+    clone_arc(painter, cx, cy, ring, 0.0f, 2.0f * pi, 1.5f, ink, 0.12f);
+    const float from = -pi / 2.0f, to = from + 2.0f * pi * whole;
+    if (whole > 0.002f) {
+        clone_arc(painter, cx, cy, ring, from, to, 8.0f, accent, 0.10f);
+        clone_arc(painter, cx, cy, ring, from, to, 2.6f, accent, 0.96f);
+    }
+    if (!scene.arrived && whole > 0.002f) {
+        const float hx = cx + std::cos(to) * ring, hy = cy + std::sin(to) * ring;
+        Rdraw_circle(painter, hx, hy, 10.0f + (view.still ? 0.0f : 1.6f * std::sin(time * 4.0f)), accent[0], accent[1], accent[2], 0.16f);
+        Rdraw_circle(painter, hx, hy, 4.0f, accent[0], accent[1], accent[2], 1.0f);
+    }
+    // Pieces circling into place while git puts it together, and closing in as the files are written.
+    if (scene.stage >= 2 && !scene.arrived && !view.still)
+        for (int i = 0; i < 18; ++i) {
+            const float loose = scene.stage == 3 ? 0.3f : 1.0f;
+            const float orbit = ring - 7.0f - 15.0f * clone_hash(i, 7.0f) * loose;
+            const float angle = time * (0.6f + 0.8f * clone_hash(i, 8.0f)) + clone_hash(i, 9.0f) * 2.0f * pi;
+            Rdraw_circle(painter, cx + std::cos(angle) * orbit, cy + std::sin(angle) * orbit, 1.5f, accent[0], accent[1], accent[2], 0.3f + 0.4f * clone_hash(i, 10.0f));
+        }
+    if (scene.arrived) {
+        // One wave leaves the world as it lands, and a moon stays to say it is alive.
+        const float out = 1.0f - std::exp(-scene.landed * 1.6f);
+        if (!view.still && out < 0.985f) clone_arc(painter, cx, cy, ring + out * 120.0f, 0.0f, 2.0f * pi, 1.4f, accent, (1.0f - out) * 0.5f);
+        Rdraw_circle(painter, cx, cy, ring + 10.0f, accent[0], accent[1], accent[2], 0.05f);
+        const float angle = time * 0.45f + 0.6f;
+        Rdraw_circle(painter, cx + std::cos(angle) * (ring + 22.0f), cy + std::sin(angle) * (ring + 22.0f) * 0.34f, 2.6f, ink[0], ink[1], ink[2], 0.75f);
+    }
+    world(cx, cy, radius, time);
+}
+
+// What landed, read from the folder: how much, in what, and who touched it last.
+std::vector<std::string> clone_facts(const fs::path& root, std::string& last) {
+    std::vector<std::string> out;
+    std::error_code error;
+    size_t files = 0;
+    std::uintmax_t bytes = 0;
+    std::map<std::string, size_t> kinds;
+    static const std::map<std::string, const char*> names = {{".gd", "GDScript"}, {".cs", "C#"}, {".ts", "TypeScript"}, {".tsx", "TypeScript"}, {".js", "JavaScript"}, {".jsx", "JavaScript"}, {".py", "Python"},
+        {".rs", "Rust"}, {".go", "Go"}, {".cpp", "C++"}, {".cc", "C++"}, {".hpp", "C++"}, {".c", "C"}, {".h", "C"}, {".java", "Java"}, {".kt", "Kotlin"}, {".swift", "Swift"}, {".lua", "Lua"}, {".rb", "Ruby"},
+        {".php", "PHP"}, {".html", "HTML"}, {".css", "CSS"}, {".scss", "CSS"}, {".vue", "Vue"}, {".svelte", "Svelte"}, {".dart", "Dart"}, {".sh", "Shell"}, {".tscn", "Godot scenes"}, {".unity", "Unity scenes"},
+        {".md", "Markdown"}, {".gdshader", "Shaders"}, {".glsl", "Shaders"}, {".png", "pictures"}, {".jpg", "pictures"}, {".webp", "pictures"}, {".wav", "sounds"}, {".ogg", "sounds"}, {".mp3", "sounds"}};
+    for (fs::recursive_directory_iterator at(root, fs::directory_options::skip_permission_denied, error), end; !error && at != end && files < 40000; at.increment(error)) {
+        const auto name = at->path().filename().string();
+        if (at->is_directory(error)) { if (name == ".git" || name == "node_modules" || name == ".godot") at.disable_recursion_pending(); continue; }
+        if (!at->is_regular_file(error)) continue;
+        ++files;
+        const auto size = at->file_size(error);
+        if (!error) bytes += size;
+        error.clear();
+        if (const auto known = names.find(at->path().extension().string()); known != names.end()) ++kinds[known->second];
+    }
+    const auto grouped = [](size_t number) {
+        auto digits = std::to_string(number);
+        for (int at = static_cast<int>(digits.size()) - 3; at > 0; at -= 3) digits.insert(static_cast<size_t>(at), ",");
+        return digits;
+    };
+    char size[32];
+    if (bytes >= 1024ull * 1024ull * 1024ull) std::snprintf(size, sizeof size, "%.1f GB", static_cast<double>(bytes) / (1024.0 * 1024.0 * 1024.0));
+    else if (bytes >= 1024ull * 1024ull) std::snprintf(size, sizeof size, "%.0f MB", static_cast<double>(bytes) / (1024.0 * 1024.0));
+    else std::snprintf(size, sizeof size, "%.0f KB", std::max(1.0, static_cast<double>(bytes) / 1024.0));
+    out.push_back(grouped(files) + (files == 1 ? " file" : " files"));
+    out.push_back(size);
+    std::vector<std::pair<size_t, std::string>> most;
+    for (const auto& [name, count] : kinds) most.push_back({count, name});
+    std::sort(most.rbegin(), most.rend());
+    for (size_t i = 0; i < most.size() && i < 3; ++i) out.push_back(grouped(most[i].first) + " " + most[i].second);
+    // (the last commit, in git's own words; a folder git cannot read says nothing)
+    if (FILE* pipe = ::popen(("git -C " + shell_quoted(root.string()) + " log -1 --format='%an|%ar|%s' 2>/dev/null").c_str(), "r")) {
+        char line[512] = {0};
+        if (std::fgets(line, sizeof line, pipe)) {
+            std::string text = trimmed(line);
+            const auto first = text.find('|'), second = first == std::string::npos ? first : text.find('|', first + 1);
+            if (second != std::string::npos) last = "Last change " + text.substr(first + 1, second - first - 1) + ", by " + text.substr(0, first) + ": “" + cut(text.substr(second + 1), 70) + "”";
+        }
+        ::pclose(pipe);
+    }
+    return out;
+}
+} // namespace
+
 void App::render_project_clone(Rid body) {
     auto& made = new_project_;
-    const auto head = box(body, true, 6.0f);
     const bool working = made.clone.running();
-    Rlabel_set_font(label(head, working ? "Cloning " + made.clone_to.filename().string() : "Which repository?", "title display", 26.0f), display_font());
-    made.clone_bar = R_INVALID_ID;
+    made.clone_sky = made.clone_percent = made.clone_doing = made.clone_left = made.clone_bars = R_INVALID_ID;
     made.clone_stage = -1;
     for (auto& step : made.clone_steps) step = R_INVALID_ID;
-    if (working) {
-        // Where it comes from and where it goes, then the four things git does, the one in hand marked,
-        // one bar across them all, and git's own numbers under it.
-        const auto [address, name] = clone_source(made.address);
-        auto from = address;
-        for (const char* lead : {"https://", "http://", "ssh://", "git@"}) if (from.rfind(lead, 0) == 0) from.erase(0, std::strlen(lead));
-        if (from.size() > 4 && from.compare(from.size() - 4, 4, ".git") == 0) from.erase(from.size() - 4);
-        label(head, "From " + from + " · into " + short_path(made.parent), "muted", 13.0f, true);
-        const auto steps = box(body, false, 18.0f);
-        Rslot_set_padding(steps, 0, 8, 0, 0);
-        static const char* const names[] = {"Asking for it", "Receiving", "Putting it together", "Writing the files"};
-        for (int at = 0; at < 4; ++at) made.clone_steps[at] = label(steps, names[at], "muted", 13.0f);
-        made.clone_bar = Rwidget_add_child(body, Rwidget_create(R_WIDGET_PROGRESSBAR));
-        Rwidget_set_size(made.clone_bar, -1.0f, 6.0f);
-        Rslot_set_halign(made.clone_bar, R_HALIGN_FILL);
-        Rwidget_set_accessible_name(made.clone_bar, "How far the clone is");
-        made.doing = label(body, "Waiting for the first answer", "muted", 12.0f, true);
-        label(body, "When it is here it opens in a tab of its own. If it is a game, Stellar asks whether to open it in Nebula.", "muted", 12.0f, true);
+    if (working || made.arrived) {
+        // One scene, the words over its left: the name, how far, what git is doing, and the four
+        // stages as bars. Nothing is said twice: where it comes from is in the field above, where
+        // it goes in the line below.
+        const auto stage = Rwidget_add_child(body, Rwidget_create(R_WIDGET_OVERLAY));
+        Rslot_set_halign(stage, R_HALIGN_FILL);
+        const auto sky = Rwidget_add_child(stage, Rwidget_create(R_WIDGET_CUSTOM));
+        Rwidget_set_size(sky, -1.0f, 280.0f);
+        Rwidget_set_accessible_hidden(sky, R_TRUE);
+        Rcustom_set_paint_callback(sky, [](Rid widget, RPainter* painter, float width, float height, void* user) {
+            auto& app = *static_cast<App*>(user);
+            auto& made = app.new_project_;
+            const auto view = app.scene_view(widget);
+            paint_star_field(widget, painter, width, height, view);
+            CloneScene scene;
+            scene.whole = made.arrived ? 1.0f : made.clone_shown;
+            scene.stage = std::max(0, made.clone_stage);
+            scene.speed = made.clone_speed;
+            scene.arrived = made.arrived;
+            scene.landed = std::chrono::duration<float>(std::chrono::steady_clock::now() - made.clone_landed).count();
+            // (the theme's own world, as the gallery paints it)
+            Rwidget_set_user_handle(widget, reinterpret_cast<void*>(static_cast<intptr_t>(app.theme_index_ + 1)));
+            paint_clone_scene(widget, painter, width, height, view, scene, [&](float x, float y, float radius, float time) { app.theme_gallery_.paint_planet_only(widget, painter, x, y, radius, time); });
+        }, this);
+        made.clone_sky = sky;
+        const auto words = box(stage, true, 0.0f);
+        Rslot_set_halign(words, R_HALIGN_LEFT);
+        Rslot_set_valign(words, R_VALIGN_CENTER);
+        Rwidget_set_hit_testable(words, R_FALSE);
+        Rwidget_set_size(words, 500.0f, -1.0f);
+        const bool moves = !Raccessibility_get_reduce_motion();
+        if (made.arrived) {
+            const bool game = made.arrived_game.known();
+            const auto eyebrow = label(words, game ? "A GAME HAS LANDED" : "IT IS HERE", "section", 12.0f);
+            Rwidget_set_color_role(eyebrow, R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
+            const auto name = label(words, game && !made.arrived_game.name.empty() ? made.arrived_game.name : made.clone_to.filename().string(), "title display", 38.0f, true);
+            Rlabel_set_font(name, display_font());
+            Rslot_set_padding(name, 0, 6, 0, 0);
+            Rid what = R_INVALID_ID;
+            if (game) what = label(words, made.arrived_game.stack, nullptr, 15.0f, true), Rslot_set_padding(what, 0, 4, 0, 0);
+            const auto chips = Rwidget_add_child(words, Rwidget_create(R_WIDGET_WRAP_BOX));
+            Rpanel_set_spacing(chips, 6.0f);
+            Rslot_set_padding(chips, 0, 16, 0, 0);
+            float wait = 0.22f;
+            for (const auto& fact : made.arrived_facts) {
+                const auto chip = Rwidget_add_child(chips, Rwidget_create(R_WIDGET_BORDER));
+                Rborder_set_padding(chip, 10, 5, 10, 5);
+                Rborder_set_corner_radius(chip, 9, 9, 9, 9);
+                Rwidget_set_color_role(chip, R_COLOR_PANEL, R_COLOR_CONTROL, 0.8f);
+                label(chip, fact, nullptr, 12.0f);
+                if (moves) Rwidget_set_transition(chip, R_TRANSITION_POP, wait), wait += 0.06f;
+            }
+            Rid last = R_INVALID_ID;
+            if (!made.arrived_last.empty()) last = label(words, made.arrived_last, "muted", 13.0f, true), Rslot_set_padding(last, 0, 14, 0, 0);
+            Rid promise = R_INVALID_ID;
+            if (game) {
+                promise = label(words, "Nebula gives it a studio crew and the game's pages. Nothing of the game is changed, and the studio's own files stay out of this repository's commits.", "muted", 12.0f, true);
+                Rslot_set_padding(promise, 0, 10, 0, 0);
+            }
+            if (moves) {
+                Rwidget_set_transition(eyebrow, R_TRANSITION_FADE, 0.0f);
+                Rwidget_set_transition(name, R_TRANSITION_FLY_UP, 0.05f);
+                if (Rwidget_is_valid(what)) Rwidget_set_transition(what, R_TRANSITION_FADE, 0.16f);
+                if (Rwidget_is_valid(last)) Rwidget_set_transition(last, R_TRANSITION_FADE, wait + 0.05f);
+                if (Rwidget_is_valid(promise)) Rwidget_set_transition(promise, R_TRANSITION_FADE, wait + 0.12f);
+            }
+            return;
+        }
+        Rwidget_set_color_role(label(words, "CLONING", "section", 12.0f), R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
+        const auto name = label(words, made.clone_to.filename().string(), "title display", 24.0f, true);
+        Rlabel_set_font(name, display_font());
+        Rslot_set_padding(name, 0, 6, 0, 0);
+        // The number leads; beside it, what git is doing and how long still.
+        const auto hero = box(words, false, 16.0f);
+        Rslot_set_padding(hero, 0, 4, 0, 0);
+        made.clone_percent = label(hero, "0%", "title display", 72.0f);
+        Rlabel_set_font(made.clone_percent, display_font());
+        Rwidget_set_size(made.clone_percent, 172.0f, -1.0f);   // (as wide as 100%: what is beside it does not move)
+        const auto beside = box(hero, true, 3.0f);
+        Rslot_set_valign(beside, R_VALIGN_CENTER);
+        made.clone_doing = label(beside, "Asking for it", nullptr, 16.0f);
+        Rwidget_set_color_role(made.clone_doing, R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
+        made.clone_left = label(beside, "Reaching the repository", "muted", 13.0f);
+        made.doing = label(words, "Waiting for the first answer", "muted", 13.0f, true);
+        Rslot_set_padding(made.doing, 0, 2, 0, 0);
+        // The four stages: a bar each, full when done, filling while in hand.
+        const auto bars = Rwidget_add_child(words, Rwidget_create(R_WIDGET_CUSTOM));
+        Rwidget_set_size(bars, 440.0f, 4.0f);
+        Rslot_set_halign(bars, R_HALIGN_LEFT);
+        Rslot_set_padding(bars, 0, 22, 0, 0);
+        Rwidget_set_accessible_hidden(bars, R_TRUE);
+        Rcustom_set_paint_callback(bars, [](Rid widget, RPainter* painter, float width, float height, void* user) {
+            const auto& made = static_cast<App*>(user)->new_project_;
+            float accent[4], ink[4];
+            Rwidget_get_color(widget, R_COLOR_ACCENT, &accent[0], &accent[1], &accent[2], &accent[3]);
+            Rwidget_get_color(widget, R_COLOR_TEXT, &ink[0], &ink[1], &ink[2], &ink[3]);
+            const float gap = 8.0f, one = (width - 3.0f * gap) / 4.0f;
+            for (int at = 0; at < 4; ++at) {
+                const float x = static_cast<float>(at) * (one + gap);
+                Rdraw_rect(painter, x, 0.0f, one, height, height / 2.0f, ink[0], ink[1], ink[2], 0.14f);
+                const float filled = at < made.clone_stage ? 1.0f : at == made.clone_stage ? std::clamp(made.clone_part, 0.0f, 1.0f) : 0.0f;
+                if (filled > 0.0f) Rdraw_rect(painter, x, 0.0f, std::max(height, one * filled), height, height / 2.0f, accent[0], accent[1], accent[2], 1.0f);
+            }
+        }, this);
+        made.clone_bars = bars;
+        const auto names = box(words, false, 8.0f);
+        Rslot_set_padding(names, 0, 8, 0, 0);
+        static const char* const stages[] = {"Ask", "Receive", "Assemble", "Write files"};
+        for (int at = 0; at < 4; ++at) {
+            made.clone_steps[at] = label(names, stages[at], "muted", 12.0f);
+            Rwidget_set_size(made.clone_steps[at], (440.0f - 24.0f) / 4.0f, -1.0f);
+        }
         return;
     }
+    const auto head = box(body, true, 6.0f);
+    Rlabel_set_font(label(head, "Which repository?", "title display", 26.0f), display_font());
     made.doing = label(head, "From GitHub as owner/name, or any address Git understands.", "muted", 0.0f, true);
     if (!made.error.empty()) set_label_danger(label(head, made.error, nullptr, 13.0f, true), true);
     const auto row = box(body, false, 8.0f);
@@ -736,6 +1016,7 @@ void App::render_project_clone(Rid body) {
 void App::clone_project() {
     auto& made = new_project_;
     if (made.clone.running()) return;
+    if (made.arrived) return open_arrival(made.arrived_game.known());   // (Enter on what landed)
     made.address = trimmed(Rtext_input_get_text(id("captain.ask")));
     made.error.clear();
     made.clone_stopped = false;
@@ -747,7 +1028,12 @@ void App::clone_project() {
         made.clone_to = made.parent / name;
         std::string why;
         if (!made.clone.start(made.parent, "git clone --progress -- " + shell_quoted(address) + " " + shell_quoted(name), why)) made.error = "Git could not be started: " + why;
-        else made.cloning = true;
+        else {
+            made.cloning = true;
+            made.arrived = false;
+            made.clone_whole = made.clone_shown = made.clone_speed = 0.0f;
+            made.clone_began = std::chrono::steady_clock::now();
+        }
     }
     render_captain();
 }
@@ -908,7 +1194,7 @@ void App::project_workspace_changed() {
     import_due_ = !project_store_.game;
 }
 
-void App::offer_game_import(bool asked) {
+void App::offer_game_import(bool asked, bool sure) {
     const auto root = workspace_.root();
     if (project_store_.game) { if (asked) set_status(workspace_.name() + " is already a game in Nebula"); return; }
     std::error_code error;
@@ -920,7 +1206,7 @@ void App::offer_game_import(bool asked) {
     const bool repository = fs::exists(root / ".git", error);
     const auto text = "Stellar found " + found.sign + ": " + found.stack + ".\n\nNebula gives it a studio crew and the game's pages: Stage, Sprites, Levels, Sound, Story and Ship. "
         "It writes only its own files (.stellar and notes/studio-bible.md)" + std::string(repository ? ", and keeps them out of this repository's commits" : "") + ". The game's files are not touched, and nothing runs until you ask.";
-    if (!confirm("Open " + workspace_.name() + " as a game in Nebula?", text, "Open in Nebula", false)) {
+    if (!sure && !confirm("Open " + workspace_.name() + " as a game in Nebula?", text, "Open in Nebula", false)) {
         // (asked once: the command palette still offers it)
         if (!asked) { fs::create_directories(root / ".stellar", error); write_file(declined, "Asked once; the command palette's “Bring this game into Nebula” still does it.\n"); }
         return;
@@ -1280,6 +1566,16 @@ void App::pump_project() {
             }
         }
     }
+    if (made.arrived) {
+        // (the panel was closed on what landed: it opens as it is, and a game is asked about there)
+        if (!(captain_open() && captain_view_ == CaptainView::Clone)) {
+            const auto root = made.clone_to;
+            open_arrival(false);
+            import_offered_.erase(SessionStore::normalize(root).string());
+            import_due_ = !project_store_.game;
+        }
+        else if (Rwidget_is_valid(made.clone_sky)) Rwidget_invalidate(made.clone_sky);
+    }
     // (asked from here, not from the switch itself: a dialog in the middle of a workspace change would stop it half done)
     if (import_due_ && !splash_.active() && !made.cloning) {
         import_due_ = false;
@@ -1291,30 +1587,65 @@ void App::pump_project() {
             auto said = made.clone.output();
             while (!said.empty() && (said.back() == '\r' || said.back() == '\n')) said.pop_back();
             if (const auto at = said.find_last_of("\r\n"); at != std::string::npos) said.erase(0, at + 1);
-            if (captain_view_ == CaptainView::Clone && Rwidget_is_valid(made.doing) && Rwidget_is_valid(made.clone_bar)) {
-                const auto progress = clone_progress(made.clone.output());
-                Rprogress_bar_set_value(made.clone_bar, progress.whole);
+            const auto progress = clone_progress(made.clone.output());
+            made.clone_whole = std::max(made.clone_whole, progress.whole);
+            // (the ring moves toward where git is, never in jumps)
+            made.clone_shown += (made.clone_whole - made.clone_shown) * 0.12f;
+            if (progress.stage != made.clone_stage) made.clone_part = 0.0f;
+            made.clone_part += (static_cast<float>(std::max(progress.percent, 0)) / 100.0f - made.clone_part) * 0.18f;
+            static const std::regex rate(R"(([\d.]+) (KiB|MiB|GiB)/s)");
+            if (std::smatch match; std::regex_search(progress.detail, match, rate)) made.clone_speed = std::stof(match[1].str()) * (match[2] == "KiB" ? 1.0f / 1024.0f : match[2] == "GiB" ? 1024.0f : 1.0f);
+            if (captain_view_ == CaptainView::Clone && Rwidget_is_valid(made.clone_sky)) {
+                Rwidget_invalidate(made.clone_sky);
+                if (Rwidget_is_valid(made.clone_bars)) Rwidget_invalidate(made.clone_bars);
+                static const char* const names[] = {"Asking for it", "Receiving", "Putting it together", "Writing the files"};
                 if (progress.stage != made.clone_stage) {
                     made.clone_stage = progress.stage;
+                    set_label(made.clone_doing, names[progress.stage]);
                     for (int at = 0; at < 4; ++at) {
                         if (!Rwidget_is_valid(made.clone_steps[at])) continue;
                         // (done: said plainly; in hand: in the accent; ahead: quiet)
-                        Rwidget_set_class(made.clone_steps[at], at > progress.stage ? "muted" : "");
-                        if (at == progress.stage) Rwidget_set_color_role(made.clone_steps[at], R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
-                        else Rwidget_set_color_role(made.clone_steps[at], R_COLOR_TEXT, at < progress.stage ? R_COLOR_TEXT : R_COLOR_TEXT_PLACEHOLDER, 1.0f);
+                        Rwidget_set_color_role(made.clone_steps[at], R_COLOR_TEXT, at == progress.stage ? R_COLOR_ACCENT : at < progress.stage ? R_COLOR_TEXT : R_COLOR_TEXT_PLACEHOLDER, 1.0f);
                     }
                 }
-                const std::string line = progress.percent < 0 ? (said.empty() ? std::string("Waiting for the first answer") : cut(said, 90)) : std::to_string(progress.percent) + "% · " + progress.detail;
-                set_label(made.doing, line);
-            } else if (captain_view_ == CaptainView::Clone && Rwidget_is_valid(made.doing) && !said.empty()) set_label(made.doing, cut(said, 90));
+                set_label(made.clone_percent, std::to_string(static_cast<int>(made.clone_shown * 100.0f + 0.5f)) + "%");
+                // (git's own lines are never shown raw: before its numbers come, how much there is to bring)
+                static const std::regex counted(R"(Enumerating objects: (\d+))");
+                std::string waiting = "Waiting for the first answer";
+                const auto heard = made.clone.output();
+                if (std::smatch match; std::regex_search(heard, match, counted)) {
+                    auto count = match[1].str();
+                    for (int at = static_cast<int>(count.size()) - 3; at > 0; at -= 3) count.insert(static_cast<size_t>(at), ",");
+                    waiting = count + " objects to bring";
+                }
+                set_label(made.doing, progress.percent < 0 || progress.stage == 0 ? waiting : progress.detail);
+                // How long still, from how it has gone so far; said once there is enough to go by.
+                const float elapsed = std::chrono::duration<float>(std::chrono::steady_clock::now() - made.clone_began).count();
+                if (made.clone_whole > 0.12f && elapsed > 2.0f) {
+                    const int left = static_cast<int>(elapsed * (1.0f - made.clone_whole) / made.clone_whole);
+                    set_label(made.clone_left, left < 5 ? (made.clone_whole > 0.9f ? "Almost here" : "A few seconds left") : left < 90 ? "About " + std::to_string((left + 4) / 5 * 5) + " seconds left" : "About " + std::to_string((left + 30) / 60) + " minutes left");
+                }
+            }
         } else {
             made.cloning = false;
             if (made.clone.status() == 0) {
-                made.address.clear();
-                if (captain_open() && project_view()) close_captain();
-                try { share_profile(made.clone_to); } catch (const std::exception&) {}
-                open_workspace_tab(made.clone_to);
-                if (!detect_game(made.clone_to).known()) set_status("Cloned " + made.clone_to.filename().string() + " into " + short_path(made.parent));
+                // Still watching: the page says what landed, and the person chooses how it opens.
+                // Left to clone by itself: it opens in its tab, and a game is asked about there.
+                if (captain_open() && captain_view_ == CaptainView::Clone) {
+                    made.arrived = true;
+                    made.clone_landed = std::chrono::steady_clock::now();
+                    made.arrived_game = detect_game(made.clone_to);
+                    made.arrived_last.clear();
+                    made.arrived_facts = clone_facts(made.clone_to, made.arrived_last);
+                    render_captain();
+                } else {
+                    const auto root = made.clone_to;
+                    made.arrived = true;
+                    made.arrived_game = {};
+                    open_arrival(false);
+                    import_offered_.erase(SessionStore::normalize(root).string());
+                    import_due_ = !project_store_.game;
+                }
             } else {
                 auto why = trimmed(made.clone.output());
                 for (const char* mark : {"fatal: ", "ERROR: ", "error: "}) if (const auto at = why.find(mark); at != std::string::npos) { why = why.substr(at + std::string(mark).size()); break; }

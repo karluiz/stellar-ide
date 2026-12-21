@@ -1684,8 +1684,18 @@ private:
         BackgroundCommand clone;
         std::filesystem::path clone_to;
         bool cloning = false, clone_stopped = false;
-        Rid clone_bar = R_INVALID_ID, clone_steps[4] = {R_INVALID_ID, R_INVALID_ID, R_INVALID_ID, R_INVALID_ID};   // the clone page while it works
+        // The clone page: a world that forms inside a ring as the repository arrives, then what landed.
+        Rid clone_sky = R_INVALID_ID, clone_percent = R_INVALID_ID, clone_doing = R_INVALID_ID, clone_left = R_INVALID_ID;
+        Rid clone_steps[4] = {R_INVALID_ID, R_INVALID_ID, R_INVALID_ID, R_INVALID_ID};
         int clone_stage = -1;
+        float clone_whole = 0.0f, clone_shown = 0.0f, clone_speed = 0.0f;   // from git; eased, as the ring draws it; MiB a second
+        float clone_part = 0.0f;                      // 0..1 of the stage in hand, eased
+        Rid clone_bars = R_INVALID_ID;                // the four stages, each a bar that fills
+        std::string arrived_last;                     // its last commit, in a line
+        std::chrono::steady_clock::time_point clone_began{}, clone_landed{};
+        bool arrived = false;                         // it is here, and the page says what came before it opens
+        GameFound arrived_game;
+        std::vector<std::string> arrived_facts;
         Rid doing = R_INVALID_ID, sky = R_INVALID_ID, place = R_INVALID_ID;
         ProjectSky scene;                             // goes on from the drafting into the plan
         int page = 0, picked = -1;                    // of the ideas: the page shown, and the one taken
@@ -2213,7 +2223,8 @@ private:
     void clone_project();
     // An existing game, brought into Nebula (app_project.cpp): offered once when a folder that holds
     // a game opens, and from the command palette at any time.
-    void offer_game_import(bool asked);
+    void offer_game_import(bool asked, bool sure = false);
+    void open_arrival(bool nebula);          // the clone that just landed opens, as a game in Nebula or as it is
     bool import_due_ = false;                // a workspace came on screen: look once the opening film is over
     std::set<std::string> import_offered_;   // the folders already asked about, this session
     void make_project();

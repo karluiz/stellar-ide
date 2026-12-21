@@ -364,7 +364,7 @@ void studio_tests(const fs::path& root) {
     // A clone's progress, from what git has written.
     {
         const auto at = clone_progress("Cloning into 'x'...\nremote: Enumerating objects: 1995, done.\rremote: Counting objects: 100% (200/200), done.\nReceiving objects:  62% (1240/1995), 18.40 MiB | 2.10 MiB/s\r");
-        expect(at.stage == 1 && at.percent == 62 && at.detail == "1,240 of 1,995 · 18.40 MiB · 2.10 MiB/s" && at.whole > 0.4f && at.whole < 0.6f, ("a clone's progress was read as " + at.detail).c_str());
+        expect(at.stage == 1 && at.percent == 62 && at.detail == "1,240 of 1,995 objects · 18.40 MiB · 2.10 MiB/s" && at.whole > 0.4f && at.whole < 0.6f, ("a clone's progress was read as " + at.detail).c_str());
         const auto done = clone_progress("Receiving objects: 100% (1995/1995), 30 MiB | 2 MiB/s, done.\nResolving deltas: 100% (1795/1795), done.\n");
         expect(done.stage == 2 && done.percent == 100 && clone_progress("").stage == 0 && clone_progress("").percent == -1, "a clone's later stage was missed");
     }
