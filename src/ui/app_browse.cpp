@@ -670,7 +670,7 @@ void App::add_local_cards(Rid turn, size_t index, bool latest) {
         }, nullptr);
         card.picture = Rwidget_add_child(frame, Rwidget_create(R_WIDGET_IMAGE));
         Rwidget_set_size(card.picture, kCardWide * 0.5f, kCardTall * 0.5f);
-        Rwidget_set_metric(card.picture, R_METRIC_CORNER_RADIUS, 8.0f);
+        Rimage_set_corner_radius(card.picture, 8.0f);   // (the same curve as the empty window it replaces)
         Rwidget_set_accessible_hidden(card.picture, R_TRUE);
         const auto words = box(row, true, 4.0f);
         Rslot_set_fill(words, 1.0f);
