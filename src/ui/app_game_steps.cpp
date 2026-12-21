@@ -802,6 +802,226 @@ std::string initials(const std::string& name) {
     return out;
 }
 
+// ---- The scope step's pictures --------------------------------------------------------------------
+// A size and a point of view are shown, not described: the same small farm at four sizes and from
+// six sides. They are a game's own world, so their colours are the picture's, not the theme's.
+
+struct Easel {
+    RPainter* p; float sx, sy, s;
+    void rect(float x, float y, float w, float h, float r, const Colour& c, float a = 1.0f) const { Rdraw_rect(p, x * sx, y * sy, w * sx, h * sy, r * s, c[0], c[1], c[2], a); }
+    void frame(float x, float y, float w, float h, float r, const Colour& c, float a = 1.0f) const { Rdraw_rect_outline(p, x * sx, y * sy, w * sx, h * sy, r * s, std::max(1.0f, 1.4f * s), c[0], c[1], c[2], a); }
+    void circle(float x, float y, float r, const Colour& c, float a = 1.0f) const { Rdraw_circle(p, x * sx, y * sy, r * s, c[0], c[1], c[2], a); }
+    void oval(float x, float y, float rx, float ry, const Colour& c, float a = 1.0f) const { Rdraw_rect(p, (x - rx) * sx, (y - ry) * sy, 2 * rx * sx, 2 * ry * sy, std::min(rx * sx, ry * sy), c[0], c[1], c[2], a); }
+    void tri(float x0, float y0, float x1, float y1, float x2, float y2, const Colour& c, float a = 1.0f) const { Rdraw_triangle(p, x0 * sx, y0 * sy, x1 * sx, y1 * sy, x2 * sx, y2 * sy, c[0], c[1], c[2], a); }
+    void quad(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, const Colour& c, float a = 1.0f) const { tri(x0, y0, x1, y1, x2, y2, c, a); tri(x0, y0, x2, y2, x3, y3, c, a); }
+    void line(float x0, float y0, float x1, float y1, float t, const Colour& c, float a = 1.0f) const { Rdraw_line(p, x0 * sx, y0 * sy, x1 * sx, y1 * sy, t * s, c[0], c[1], c[2], a); }
+    void dashes(float x0, float y0, float x1, float y1, float t, const Colour& c, float a = 1.0f) const {
+        const float length = std::hypot((x1 - x0) * sx, (y1 - y0) * sy), step = 9.0f * s;
+        for (float at = 0; at < length; at += step) {
+            const float u = at / length, v = std::min(1.0f, (at + step * 0.5f) / length);
+            Rdraw_line(p, (x0 + (x1 - x0) * u) * sx, (y0 + (y1 - y0) * u) * sy, (x0 + (x1 - x0) * v) * sx, (y0 + (y1 - y0) * v) * sy, t * s, c[0], c[1], c[2], a);
+        }
+    }
+};
+Easel easel(RPainter* painter, float width, float height, float world_w, float world_h) { return {painter, width / world_w, height / world_h, std::min(width / world_w, height / world_h)}; }
+
+namespace farm {
+const Colour dusk = hex("#F0A36B"), sun = hex("#FDE2A6"), hills = hex("#B5674E"), grass = hex("#5E8C4A"), meadow = hex("#7DB868"), lawn = hex("#6FA85A"),
+             soil = hex("#7A4E2A"), sprout = hex("#9BD06A"), cream = hex("#F3EAD8"), roof = hex("#C9604A"), skin = hex("#F6D2B4"), hair = hex("#5A3050"),
+             teal = hex("#7FB7A4"), wood = hex("#6B4A2A"), leaf = hex("#3F8A56"), leaf2 = hex("#4FA068"), water = hex("#4FA8CC"), path = hex("#E9D9A8"),
+             night = hex("#1B2C44"), night2 = hex("#22364E"), field = hex("#2B4A3A"), ink = hex("#3A2230"), rose = hex("#E58A8A"), stone = hex("#B4C2CC");
+// (feet at x, y)
+void girl(const Easel& e, float x, float y, float k, bool face = false) {
+    e.circle(x, y - 31 * k, 10.5f * k, hair);
+    e.rect(x - 11.5f * k, y - 33 * k, 5 * k, 22 * k, 2.5f * k, hair);
+    e.rect(x + 6.5f * k, y - 33 * k, 5 * k, 22 * k, 2.5f * k, hair);
+    e.tri(x - 9 * k, y, x + 9 * k, y, x, y - 20 * k, cream);
+    e.rect(x - 6 * k, y - 22 * k, 12 * k, 12 * k, 3 * k, cream);
+    e.rect(x - 7 * k, y - 13 * k, 14 * k, 5 * k, 1.5f * k, teal);
+    e.circle(x, y - 29 * k, 8.5f * k, skin);
+    e.rect(x - 8.5f * k, y - 39 * k, 17 * k, 6 * k, 3 * k, hair);
+    if (face) e.circle(x - 3 * k, y - 28 * k, 1.3f * k, ink), e.circle(x + 3.5f * k, y - 28 * k, 1.3f * k, ink);
+}
+// (the middle of its foot at x, y)
+void house(const Easel& e, float x, float y, float k) {
+    e.rect(x - 22 * k, y - 30 * k, 44 * k, 30 * k, 0, cream);
+    e.tri(x - 28 * k, y - 28 * k, x + 28 * k, y - 28 * k, x, y - 52 * k, roof);
+    e.rect(x - 6 * k, y - 18 * k, 12 * k, 18 * k, 2 * k, soil);
+    e.rect(x + 10 * k, y - 22 * k, 8 * k, 8 * k, 0, sun);
+}
+void plot(const Easel& e, float x, float y, float w, bool grown = true) {
+    e.rect(x, y, w, 14, 4, soil);
+    if (grown) for (float at = x + 7; at < x + w - 4; at += 10) e.oval(at, y - 5, 2.6f, 8, sprout);
+}
+void tree(const Easel& e, float x, float y, float k) {
+    e.rect(x - 2 * k, y - 8 * k, 4 * k, 8 * k, 0, wood);
+    e.circle(x, y - 14 * k, 9 * k, leaf);
+    e.circle(x - 5 * k, y - 10 * k, 6 * k, leaf2);
+}
+void dusk_sky(const Easel& e, float w, float h, float floor) {
+    e.rect(0, 0, w, h, 0, dusk);
+    e.tri(0, floor, w * 0.22f, floor - 22, w * 0.47f, floor, hills);
+    e.tri(w * 0.3f, floor, w * 0.62f, floor - 26, w * 0.9f, floor, hills);
+    e.tri(w * 0.7f, floor, w, floor - 18, w, floor, hills);
+    e.rect(0, floor, w, h - floor, 0, grass);
+}
+} // namespace farm
+
+// How much game it is: one screen, a small island of places, a whole land, a world other people are in.
+void paint_scope(RPainter* painter, float width, float height, int scope) {
+    using namespace farm;
+    const float time = scene_time();
+    Rdraw_push_clip_rect(painter, 0, 0, width, height);
+    const auto e = easel(painter, width, height, 320, 190);
+    switch (scope) {
+    case 0:
+        dusk_sky(e, 320, 190, 128);
+        e.circle(250, 62, 26, sun);
+        plot(e, 60, 150, 70); plot(e, 150, 150, 70, false);
+        girl(e, 246, 160, 1.5f);
+        e.rect(14, 14, 110, 10, 5, ink); e.rect(14, 14, 70, 10, 5, sun);
+        break;
+    case 1: {
+        e.rect(0, 0, 320, 190, 0, hex("#2C6E8F"));
+        e.oval(156, 98, 134, 74, lawn); e.oval(156, 96, 120, 62, meadow);
+        const float road[][2] = {{84, 122}, {128, 104}, {160, 104}, {200, 94}, {238, 86}};
+        for (int k = 0; k + 1 < 5; ++k) e.line(road[k][0], road[k][1], road[k + 1][0], road[k + 1][1], 6, path);
+        e.line(160, 104, 180, 128, 6, path); e.line(180, 128, 206, 140, 6, path);
+        house(e, 84, 120, 0.8f);
+        plot(e, 108, 62, 40); plot(e, 108, 82, 40);
+        e.oval(216, 146, 26, 13, water); e.oval(210, 143, 10, 4, hex("#9FD6EA"));
+        e.rect(224, 68, 32, 16, 0, cream); e.rect(220, 60, 40, 9, 2, rose); e.rect(230, 74, 6, 6, 0, sun); e.rect(242, 74, 6, 6, 0, sprout);
+        tree(e, 180, 66, 1.0f); tree(e, 196, 58, 1.1f); tree(e, 60, 84, 0.9f); tree(e, 256, 122, 0.9f);
+        girl(e, 150, 112, 0.6f);
+        break;
+    }
+    case 2: {
+        e.rect(0, 0, 320, 190, 0, hex("#17355A"));
+        e.oval(112, 96, 100, 70, lawn); e.oval(204, 92, 104, 68, lawn); e.oval(160, 132, 96, 40, lawn);
+        e.oval(256, 68, 44, 36, hex("#E3C98A")); e.oval(72, 134, 38, 28, hex("#3F7A4A"));
+        const float peaks[][3] = {{96, 78, 0.8f}, {120, 70, 1.0f}, {146, 62, 1.3f}, {172, 72, 1.0f}};
+        for (const auto& m : peaks) {
+            e.tri(m[0] - 16 * m[2], m[1] + 14, m[0] + 16 * m[2], m[1] + 14, m[0], m[1] - 18 * m[2], hex("#7C8798"));
+            e.tri(m[0] - 5 * m[2], m[1] - 7 * m[2], m[0] + 5 * m[2], m[1] - 7 * m[2], m[0], m[1] - 18 * m[2], hex("#EDF2F6"));
+        }
+        const float woods[][2] = {{52, 122}, {66, 130}, {78, 120}, {60, 142}, {88, 138}};
+        for (const auto& w : woods) tree(e, w[0], w[1], 0.7f);
+        const float route[][2] = {{48, 96}, {90, 106}, {132, 100}, {166, 118}, {206, 122}, {240, 100}, {270, 84}};
+        for (int k = 0; k + 1 < 7; ++k) e.dashes(route[k][0], route[k][1], route[k + 1][0], route[k + 1][1], 2.5f, sun);
+        e.rect(194, 112, 24, 18, 0, stone); e.rect(190, 104, 8, 26, 0, hex("#8797A3")); e.rect(214, 104, 8, 26, 0, hex("#8797A3"));
+        e.tri(190, 104, 198, 104, 194, 96, roof); e.tri(214, 104, 222, 104, 218, 96, roof);
+        const float towns[][2] = {{48, 96}, {132, 100}, {270, 84}, {238, 56}, {166, 142}};
+        for (const auto& t : towns) e.circle(t[0], t[1], 6.5f, cream), e.circle(t[0], t[1], 4.5f, roof);
+        e.circle(290, 162, 14, hex("#0F2238")); e.tri(286, 162, 294, 162, 290, 150, sun); e.tri(286, 162, 294, 162, 290, 174, stone);
+        break;
+    }
+    default: {
+        e.rect(0, 0, 320, 190, 0, hex("#1A1030"));
+        stars(painter, width, height * 1.8f, time, hex("#B4C2CC"), 30);
+        const float isles[][3] = {{70, 122, 56}, {178, 72, 44}, {262, 130, 46}};
+        e.line(70, 100, 178, 52, 1.4f, rose, 0.45f); e.line(178, 52, 262, 108, 1.4f, rose, 0.45f); e.line(70, 100, 262, 108, 1.4f, rose, 0.3f);
+        static const char* crowd[] = {"#7FC7DE", "#E8C36A", "#B79CF0", "#EDF2F6", "#E58A8A", "#7FD1A2"};
+        for (int k = 0; k < 3; ++k) {
+            const float x = isles[k][0], y = isles[k][1], w = isles[k][2];
+            e.tri(x - w, y, x + w, y, x, y + w * 0.9f, hex("#4A3550"));
+            e.oval(x, y, w, w * 0.28f, lawn);
+            house(e, x - w * 0.36f, y - 2, 0.5f); tree(e, x + w * 0.42f, y - 2, 0.7f);
+            e.rect(x - 3, y - 34, 6, 32, 0, stone);
+            // (the beacon calls: a ring widens and fades)
+            const float beat = std::fmod(time * 0.6f + k * 0.33f, 1.0f);
+            e.circle(x, y - 38, 6 + beat * 12, rose, 0.35f * (1.0f - beat));
+            e.circle(x, y - 38, 5, rose);
+            for (int j = 0; j < 7; ++j) e.circle(x - w * 0.7f + j * w * 0.22f, y + (j % 2 ? 5.0f : 0.0f), 3, hex(crowd[(j + k) % 6]));
+        }
+        keep_moving(g_content);
+    }
+    }
+    Rdraw_pop_clip_rect(painter);
+}
+
+// The same farm from each side a game can be seen from.
+void paint_view(RPainter* painter, float width, float height, int view) {
+    using namespace farm;
+    Rdraw_push_clip_rect(painter, 0, 0, width, height);
+    const auto e = easel(painter, width, height, 160, 100);
+    switch (view) {
+    case 0:
+        dusk_sky(e, 160, 100, 70);
+        e.circle(126, 30, 12, sun);
+        house(e, 40, 72, 0.7f); plot(e, 70, 80, 34); girl(e, 130, 90, 0.8f);
+        break;
+    case 1:
+        e.rect(0, 0, 160, 100, 0, meadow);
+        e.rect(0, 55, 160, 10, 0, path);
+        e.rect(18, 12, 40, 34, 2, roof); e.line(18, 29, 58, 29, 2, hex("#A84A38"));
+        for (const float x : {80.0f, 112.0f}) for (const float y : {14.0f, 30.0f}) { e.rect(x, y, 26, 10, 3, soil); e.circle(x + 7, y + 5, 3, sprout); e.circle(x + 18, y + 5, 3, sprout); }
+        e.circle(96, 76, 9, hair); e.circle(96, 78, 5, skin);
+        e.circle(138, 84, 10, leaf); e.circle(30, 82, 9, leaf);
+        break;
+    case 2: {
+        e.rect(0, 0, 160, 100, 0, hex("#20405E"));
+        for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) {
+            const float x = 80.0f + (c - r) * 24.0f, y = 34.0f + (c + r) * 12.0f;
+            e.quad(x, y - 12, x + 24, y, x, y + 12, x - 24, y, ((r == 1 || r == 2) && c == 1) ? soil : ((r + c) % 2 ? lawn : meadow));
+        }
+        e.quad(80, 22, 104, 34, 104, 52, 80, 40, hex("#D9CDB6")); e.quad(80, 22, 56, 34, 56, 52, 80, 40, cream);
+        e.quad(80, 8, 108, 32, 80, 24, 52, 32, roof);
+        girl(e, 112, 76, 0.65f);
+        break;
+    }
+    case 3:
+        e.rect(0, 0, 160, 100, 0, dusk);
+        e.circle(110, 28, 12, sun);
+        e.rect(0, 46, 160, 10, 0, hills);
+        e.quad(60, 52, 100, 52, 160, 100, 0, 100, grass);
+        e.quad(68, 56, 78, 56, 64, 100, 40, 100, soil); e.quad(84, 56, 94, 56, 122, 100, 96, 100, soil);
+        house(e, 80, 56, 0.45f);
+        e.oval(134, 92, 12, 16, skin); e.rect(134, 60, 5, 26, 2, wood);
+        break;
+    case 4: {
+        e.rect(0, 0, 160, 100, 0, hex("#20405E"));
+        const float xs[] = {34, 80, 126}, lift[] = {6, 0, 6};
+        for (int k = 0; k < 3; ++k) {
+            const float x = xs[k], y = 22 + lift[k];
+            e.rect(x - 19, y, 38, 56, 5, cream); e.rect(x - 15, y + 4, 30, 30, 3, hex("#DCE7EE"));
+            if (k == 0) e.oval(x, y + 19, 4, 11, sprout);
+            else if (k == 1) { e.circle(x - 5, y + 16, 6, rose); e.circle(x + 5, y + 16, 6, rose); e.tri(x - 11, y + 18, x + 11, y + 18, x, y + 30, rose); }
+            else e.circle(x, y + 19, 9, hex("#E8C36A"));
+            e.rect(x - 12, y + 40, 24, 3, 1.5f, hex("#8797A3")); e.rect(x - 12, y + 47, 16, 3, 1.5f, stone);
+        }
+        break;
+    }
+    default:
+        e.rect(0, 0, 160, 100, 0, dusk); e.rect(0, 52, 160, 48, 0, grass);
+        girl(e, 52, 104, 2.1f, true);
+        e.rect(8, 70, 144, 24, 6, hex("#0C1422"), 0.92f);
+        e.rect(16, 77, 36, 3, 1.5f, rose); e.rect(16, 85, 96, 3, 1.5f, hex("#EDF2F6"));
+    }
+    Rdraw_pop_clip_rect(painter);
+}
+
+// The game so far, at the scope step: where it is seen from is known, the things in it are not, so
+// they are outlines. A point of view other than the side shows its own picture, held back.
+void paint_so_far(RPainter* painter, float width, float height, int view) {
+    using namespace farm;
+    if (view > 0) {
+        paint_view(painter, width, height, view);
+        Rdraw_rect(painter, 0, 0, width, height, 0, night[0], night[1], night[2], 0.62f);
+        return;
+    }
+    Rdraw_push_clip_rect(painter, 0, 0, width, height);
+    const auto e = easel(painter, width, height, 280, 170);
+    const auto line = hex("#B4C2CC");
+    e.rect(0, 0, 280, 170, 0, night);
+    e.tri(0, 118, 70, 86, 150, 118, night2); e.tri(110, 118, 200, 82, 280, 104, night2); e.tri(110, 118, 280, 104, 280, 118, night2);
+    e.rect(0, 118, 280, 52, 0, field);
+    e.frame(40, 126, 40, 16, 4, line, 0.8f); e.frame(92, 126, 40, 16, 4, line, 0.8f);
+    e.dashes(206, 118, 206, 86, 1.5f, line); e.dashes(206, 86, 232, 66, 1.5f, line); e.dashes(232, 66, 258, 86, 1.5f, line); e.dashes(258, 86, 258, 118, 1.5f, line);
+    e.frame(159, 79, 18, 18, 9, line, 0.8f);
+    e.dashes(160, 118, 163, 98, 1.5f, line); e.dashes(163, 98, 173, 98, 1.5f, line); e.dashes(173, 98, 176, 118, 1.5f, line);
+    Rdraw_pop_clip_rect(painter);
+}
+
 constexpr RColorRole kTints[] = {R_COLOR_ACCENT, R_COLOR_SUCCESS, R_COLOR_WARNING, R_COLOR_DANGER};
 } // namespace
 
@@ -1020,14 +1240,29 @@ void App::render_game_read(Rid body, const std::string& said) {
 
 void App::render_game_scope(Rid body) {
     auto& made = new_project_;
-    const auto head = box(body, false, 14.0f);
+    const auto& scopes = studio_scopes();
+    const auto& questions = studio_open_questions();
+    const auto columns = box(body, false, 24.0f);
+    const auto left = box(columns, true, 14.0f);
+    Rslot_set_fill(left, 1.0f);
+    const auto head = box(left, false, 14.0f);
     Rlabel_set_font(label(head, "How big is it?", "title display", 26.0f), display_font());
-    label(head, "The scope decides the studio, the plan and the engine. You can grow it later.", "muted", 14.0f);
-    if (made.read.scope >= 0) render_game_read(body, std::string(studio_scopes()[static_cast<size_t>(made.read.scope)].name) + " fits it best");
-    const auto grid = Rwidget_add_child(body, Rwidget_create(R_WIDGET_UNIFORM_GRID));
+    label(head, "It decides the crew, the plan and the engine. You can grow it later.", "muted", 14.0f);
+    if (made.read.scope >= 0) render_game_read(left, std::string(scopes[static_cast<size_t>(made.read.scope)].name) + " fits it best");
+    // A picture in a tile: what is drawn is chosen by the number kept in the widget.
+    const auto picture = [this](Rid parent, float height, size_t at, RPaintCallback paint) {
+        const auto art = Rwidget_add_child(parent, Rwidget_create(R_WIDGET_CUSTOM));
+        Rwidget_set_size(art, -1.0f, height);
+        Rslot_set_halign(art, R_HALIGN_FILL);
+        Rwidget_set_hit_testable(art, R_FALSE);
+        Rwidget_set_accessible_hidden(art, R_TRUE);
+        Rwidget_set_user_handle(art, reinterpret_cast<void*>(at + 1));
+        Rcustom_set_paint_callback(art, paint, this);
+        return art;
+    };
+    const auto grid = Rwidget_add_child(left, Rwidget_create(R_WIDGET_UNIFORM_GRID));
     Runiform_grid_set_columns(grid, 4);
     Rpanel_set_spacing(grid, 12.0f);
-    const auto& scopes = studio_scopes();
     for (size_t i = 0; i < scopes.size(); ++i) {
         const auto& scope = scopes[i];
         const bool chosen = made.studio.scope == static_cast<int>(i);
@@ -1036,53 +1271,55 @@ void App::render_game_scope(Rid body) {
         Rwidget_add_child(grid, tile);
         if (chosen) Rwidget_set_class(tile, "row-chosen");
         Rwidget_set_metric(tile, R_METRIC_CORNER_RADIUS, 12.0f);
-        Rwidget_set_metric(tile, R_METRIC_PADDING_X, 16.0f);
-        Rwidget_set_metric(tile, R_METRIC_PADDING_Y, 14.0f);
-        Rwidget_set_size(tile, -1.0f, 330.0f);
+        Rwidget_set_metric(tile, R_METRIC_PADDING_X, 8.0f);
+        Rwidget_set_metric(tile, R_METRIC_PADDING_Y, 8.0f);
+        Rwidget_set_size(tile, -1.0f, 250.0f);
         Rslot_set_halign(tile, R_HALIGN_FILL);
         Rwidget_set_accessible_name(tile, (std::string(scope.name) + ", " + scope.sub + ". " + scope.team + ", " + scope.plan).c_str());
         Rwidget_set_accessible_role(tile, R_ROLE_RADIO_BUTTON);
         Rwidget_set_accessible_checked(tile, chosen ? 1 : 0);
-        const auto inner = box(tile, true, 8.0f);
+        const auto inner = box(tile, true, 7.0f);
         Rwidget_set_hit_testable(inner, R_FALSE);
         Rslot_set_halign(inner, R_HALIGN_FILL);
         Rslot_set_valign(inner, R_VALIGN_TOP);
-        const auto top = box(inner, false, 10.0f);
-        const auto dot = Rwidget_add_child(top, Rwidget_create(R_WIDGET_BORDER));
-        Rwidget_set_size(dot, 10.0f, 10.0f);
-        Rborder_set_corner_radius(dot, 5, 5, 5, 5);
-        Rslot_set_valign(dot, R_VALIGN_CENTER);
-        Rwidget_set_color_role(dot, R_COLOR_PANEL, kTints[i % 4], 1.0f);
-        Rlabel_set_font(label(top, scope.name, nullptr, 20.0f), display_font());
-        if (made.read.scope == static_cast<int>(i)) {
-            const auto tag = label(top, "For your idea", nullptr, 11.0f);
-            Rwidget_set_color_role(tag, R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
-        }
-        label(inner, scope.sub, "muted", 13.0f, true);
-        Rwidget_set_accessible_hidden(Rwidget_add_child(inner, Rwidget_create(R_WIDGET_SEPARATOR)), R_TRUE);
-        for (const auto& [name, value] : {std::pair{"TEAM", scope.team}, {"PLAN", scope.plan}, {"ENGINE", scope.engine}, {"SYSTEMS", scope.systems}, {"CONTENT", scope.content}}) {
-            const auto fact = box(inner, true, 1.0f);
-            label(fact, name, "muted", 10.0f);
-            label(fact, value, nullptr, 13.0f, true);
-        }
-        const auto adds = label(inner, scope.adds, nullptr, 12.0f, true);
-        Rwidget_set_color_role(adds, R_COLOR_TEXT, kTints[i % 4], 1.0f);
+        picture(inner, 96.0f, i, [](Rid widget, RPainter* painter, float width, float height, void*) {
+            paint_scope(painter, width, height, static_cast<int>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(widget))) - 1);
+        });
+        const auto words = box(inner, true, 6.0f);
+        Rslot_set_padding(words, 6, 2, 6, 0);
+        const auto top = box(words, false, 8.0f);
+        const auto name = label(top, scope.name, nullptr, 19.0f);
+        Rlabel_set_font(name, display_font());
+        Rslot_set_fill(name, 1.0f);
+        if (made.read.scope == static_cast<int>(i)) Rwidget_set_color_role(label(top, "Fits your idea", nullptr, 11.0f), R_COLOR_TEXT, kTints[i % 4], 1.0f);
+        label(words, scope.sub, "muted", 12.0f, true);
+        label(words, scope.content, nullptr, 13.0f, true);   // (the crew, the plan and the engine are in the panel beside)
+        Rwidget_set_color_role(label(words, scope.adds, nullptr, 12.0f, true), R_COLOR_TEXT, kTints[i % 4], 1.0f);
         captain_rows_.push_back({tile, pick, false});
     }
-    // What the sentence left open is asked here, each in a row of a few answers; none is required.
+    // What the sentence left open is asked here; none is required. Who plays and where are a few words
+    // each; how the world is seen is six pictures, since that is a thing to look at.
     {
-        const auto& questions = studio_open_questions();
         int* into[] = {&made.studio.players, &made.studio.platform, &made.studio.view};
-        const auto asks = card(body, 14.0f);
+        const auto asks = card(left, 14.0f);
         Rslot_set_halign(asks, R_HALIGN_FILL);
         const auto rows = box(asks, true, 10.0f);
         for (size_t q = 0; q < questions.size(); ++q) {
-            const auto row = box(rows, false, 8.0f);
+            const bool drawn = q == 2;
+            const auto row = box(rows, drawn, drawn ? 8.0f : 8.0f);
             const auto ask = label(row, questions[q].ask, nullptr, 14.0f);
-            Rwidget_set_min_size(ask, 230.0f, -1.0f);
-            const auto answers = Rwidget_add_child(row, Rwidget_create(R_WIDGET_WRAP_BOX));
-            Rpanel_set_spacing(answers, 6.0f);
-            Rslot_set_fill(answers, 1.0f);
+            if (!drawn) Rwidget_set_min_size(ask, 230.0f, -1.0f);
+            Rid answers = R_INVALID_ID;
+            if (drawn) {
+                answers = Rwidget_add_child(row, Rwidget_create(R_WIDGET_UNIFORM_GRID));
+                Runiform_grid_set_columns(answers, static_cast<int>(questions[q].answers.size()));
+                Rpanel_set_spacing(answers, 8.0f);
+                Rslot_set_halign(answers, R_HALIGN_FILL);
+            } else {
+                answers = Rwidget_add_child(row, Rwidget_create(R_WIDGET_WRAP_BOX));
+                Rpanel_set_spacing(answers, 6.0f);
+                Rslot_set_fill(answers, 1.0f);
+            }
             Rwidget_set_accessible_name(answers, questions[q].ask);
             for (size_t k = 0; k < questions[q].answers.size(); ++k) {
                 const bool chosen = *into[q] == static_cast<int>(k);
@@ -1092,20 +1329,96 @@ void App::render_game_scope(Rid body) {
                     *value[q] = *value[q] == static_cast<int>(k) ? -1 : static_cast<int>(k);
                     render_captain();
                 };
-                const auto chip = captain_button(questions[q].answers[k].second, chosen ? controls::Button::Secondary : controls::Button::Quiet, pick);
+                const auto chip = captain_button(drawn ? "" : questions[q].answers[k].second, chosen ? controls::Button::Secondary : controls::Button::Quiet, pick);
                 Rwidget_add_child(answers, chip);
-                Rwidget_set_size(chip, -1.0f, 30.0f);
-                Rwidget_set_metric(chip, R_METRIC_CORNER_RADIUS, 15.0f);
                 if (chosen) Rwidget_set_class(chip, "row-chosen");
                 Rwidget_set_accessible_role(chip, R_ROLE_RADIO_BUTTON);
                 Rwidget_set_accessible_checked(chip, chosen ? 1 : 0);
+                if (!drawn) {
+                    Rwidget_set_size(chip, -1.0f, 30.0f);
+                    Rwidget_set_metric(chip, R_METRIC_CORNER_RADIUS, 15.0f);
+                    continue;
+                }
+                Rwidget_set_accessible_name(chip, questions[q].answers[k].second);
+                Rwidget_set_metric(chip, R_METRIC_CORNER_RADIUS, 10.0f);
+                Rwidget_set_metric(chip, R_METRIC_PADDING_X, 6.0f);
+                Rwidget_set_metric(chip, R_METRIC_PADDING_Y, 6.0f);
+                Rwidget_set_size(chip, -1.0f, 104.0f);
+                Rslot_set_halign(chip, R_HALIGN_FILL);
+                const auto inner = box(chip, true, 5.0f);
+                Rwidget_set_hit_testable(inner, R_FALSE);
+                Rslot_set_halign(inner, R_HALIGN_FILL);
+                Rslot_set_valign(inner, R_VALIGN_TOP);
+                picture(inner, 56.0f, k, [](Rid widget, RPainter* painter, float width, float height, void*) {
+                    paint_view(painter, width, height, static_cast<int>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(widget))) - 1);
+                });
+                const auto name = label(inner, questions[q].answers[k].second, chosen ? nullptr : "muted", 12.0f, true);
+                Rlabel_set_text_align(name, R_TEXT_ALIGN_CENTER);
+                Rslot_set_halign(name, R_HALIGN_FILL);
             }
         }
     }
     if (made.studio.scope >= kStudioScopeRpg) {
-        const auto note = card(body, 14.0f);
+        const auto note = card(left, 14.0f);
         Rslot_set_halign(note, R_HALIGN_FILL);
         label(note, "A large game proves itself in a vertical slice first: one zone, one quest line, combat and a boss, fun in twenty minutes. The plan starts in pre-production, with the content schema the studio fills and Stellar checks.", "muted", 13.0f, true);
+    }
+
+    // Your game so far: what the answers on this page add up to, with a picture that waits for the rest.
+    const size_t at = static_cast<size_t>(std::clamp(made.studio.scope, 0, static_cast<int>(scopes.size()) - 1));
+    const auto& scope = scopes[at];
+    const auto side = card(columns, 18.0f);
+    Rwidget_set_size(side, 290.0f, -1.0f);
+    Rslot_set_valign(side, R_VALIGN_TOP);
+    const auto inner = box(side, true, 12.0f);
+    label(inner, "Your game so far", "muted", 12.0f);
+    picture(inner, 154.0f, static_cast<size_t>(std::max(0, made.studio.view)), [](Rid widget, RPainter* painter, float width, float height, void*) {
+        paint_so_far(painter, width, height, static_cast<int>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(widget))) - 1);
+    });
+    label(inner, "Outlines until the genre and the verb are chosen", "muted", 11.0f, true);
+    std::string title = scope.name;
+    const int said[] = {made.studio.players, made.studio.view};
+    const size_t which[] = {0, 2};
+    for (int k = 0; k < 2; ++k) {
+        if (said[k] < 0 || said[k] >= static_cast<int>(questions[which[k]].answers.size())) continue;
+        std::string words = questions[which[k]].answers[static_cast<size_t>(said[k])].second;
+        words[0] = static_cast<char>(std::tolower(static_cast<unsigned char>(words[0])));
+        title += ", " + words;
+    }
+    Rlabel_set_font(label(inner, title, nullptr, 20.0f, true), display_font());
+    static const char* about[] = {
+        "One mechanic, proven in a weekend. The fastest way to find out whether the idea is fun.",
+        "A whole small game you can finish: big enough to change over days of play, small enough for one crew to hold all of it.",
+        "A world with quests, items and a story. It starts as one zone that is fun in twenty minutes.",
+        "A world that keeps running: servers, seasons and other players. The longest road of the four."};
+    label(inner, about[at % 4], "muted", 13.0f, true);
+    static const int work[] = {1, 2, 4, 5}, art[] = {2, 3, 4, 5}, balance[] = {1, 3, 4, 5};
+    const auto meter = [&](const char* name, int value, RColorRole tint) {
+        const auto block = box(inner, true, 5.0f);
+        const auto row = box(block, false, 6.0f);
+        Rslot_set_fill(label(row, name, "muted", 12.0f), 1.0f);
+        label(row, std::to_string(value) + "/5", "muted", 11.0f);
+        const auto cells = box(block, false, 4.0f);
+        Rslot_set_halign(cells, R_HALIGN_FILL);
+        for (int k = 0; k < 5; ++k) {
+            const auto cell = Rwidget_add_child(cells, Rwidget_create(R_WIDGET_BORDER));
+            Rwidget_set_size(cell, -1.0f, 4.0f);
+            Rslot_set_fill(cell, 1.0f);
+            Rborder_set_corner_radius(cell, 2, 2, 2, 2);
+            Rwidget_set_color_role(cell, R_COLOR_PANEL, k < value ? tint : R_COLOR_BORDER, 1.0f);
+        }
+        Rwidget_set_accessible_name(block, (std::string(name) + ": " + std::to_string(value) + " of 5").c_str());
+    };
+    meter("Work to make it", work[at % 4], R_COLOR_SUCCESS);
+    meter("Art to make", art[at % 4], R_COLOR_ACCENT);
+    meter("Things to balance", balance[at % 4], R_COLOR_WARNING);
+    Rwidget_set_accessible_hidden(Rwidget_add_child(inner, Rwidget_create(R_WIDGET_SEPARATOR)), R_TRUE);
+    for (const auto& [name, value] : {std::pair{"Crew", scope.team}, {"Plan", scope.plan}, {"Engine", scope.engine}, {"Systems", scope.systems}}) {
+        const auto row = box(inner, false, 8.0f);
+        Rslot_set_valign(label(row, name, "muted", 13.0f), R_VALIGN_TOP);
+        const auto told = label(row, value, nullptr, 13.0f, true);
+        Rslot_set_fill(told, 1.0f);
+        Rlabel_set_text_align(told, R_TEXT_ALIGN_RIGHT);
     }
 }
 

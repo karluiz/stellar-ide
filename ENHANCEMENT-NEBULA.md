@@ -298,6 +298,10 @@ A new game's first run showed grey squares and unnamed grey bars on a black page
 
 Three more things a person met right after a game's setup, fixed with the first screen above. The chat showed Stellar's whole ask to the crew as the person's own message; it shows the idea and the two tasks now (`project_prompt_shown`), and "Next task: …" for a later one. The lead spoke as "Orchestrator" while the composer called it Creative director; it speaks as Creative director in a game. The button of a finished first run opened the chat with the game in a pane beside it; for a game it says "Play it on the Stage", opens the Stage and starts the game, and the chat is titled "First playable". The first two were seen in a capture; the Stage entry is not captured (the container has no way through the setup's last page yet).
 
+## The wizard's scope step, with pictures (2026-12-20)
+
+Drawn first on the canvas "Nebula · New game" and approved there. The step "How big is it?" was four cards of text and three rows of chips. Each size has a picture of how much game it is now (Jam one screen, Indie a small island of places, RPG a whole land with a route, Online world islands with beacons and other players), the six points of view are six pictures of the same farm, and a panel on the right, "Your game so far", says what the answers add up to: a picture that stays in outline until the genre and the verb are chosen, the size with who plays and from where in one line, three meters and the crew, plan, engine and systems (`paint_scope`, `paint_view`, `paint_so_far`, src/ui/app_game_steps.cpp). The pictures are a game's own world, so their colours are theirs and not the theme's. Not built: the same panel in the other six steps, filling in as the canvas's second board shows.
+
 ## Settled as built: tabs on the Stage
 
 - Whether Playtest, Look, Balance and Content become places in the sidebar or stay tabs that open inside the Stage.
