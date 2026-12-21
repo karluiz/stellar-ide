@@ -168,7 +168,7 @@ const std::vector<ShortcutDefinition>& shortcut_definitions() {
         {"palette.search", "Ctrl+Shift+F"}, {"composer.focus", "Ctrl+L"}, {"recall.open", "Ctrl+R"}, {"run.setup.toggle", "Ctrl+Shift+E"}, {"knowledge.open_tab", "Ctrl+K"},
         {"memory.open", "Ctrl+M"}, {"theme.browser", "Ctrl+Shift+T"}, {"sidebar.left", "Ctrl+B"},
         {"sidebar.right", "Ctrl+Shift+B"}, {"browse.open", "Ctrl+Shift+L"}, {"settings.toggle", "Ctrl+,"},
-        {"workspace.open", "Ctrl+T"}, {"workspace.close", "Ctrl+Shift+W"},
+        {"project.new", "Ctrl+T"}, {"workspace.open", "Ctrl+O"}, {"project.clone", "Ctrl+Shift+G"}, {"workspace.close", "Ctrl+Shift+W"},
         {"workspace.next", "Ctrl+Tab"}, {"workspace.previous", "Ctrl+Shift+Tab"},
         {"encore.toggle", "Ctrl+Alt+E"}, {"encore.rename", "F2"}, {"nav.remote", "Ctrl+Alt+R"},
         {"encore.focus.1", "Alt+1"}, {"encore.focus.2", "Alt+2"}, {"encore.focus.3", "Alt+3"}, {"encore.focus.4", "Alt+4"}, {"captain.open", "Ctrl+J"}
@@ -9110,7 +9110,7 @@ void App::refresh_workspace_tabs() {
             static_cast<App*>(user)->close_workspace_tab(static_cast<int>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button))));
         }, this);
     }
-    set_keyed_tooltip(id("workspace.add"), collapsed && count > 1 ? "Switch or open a workspace (Ctrl+T opens a folder)" : "Open another workspace (Ctrl+T)");
+    set_keyed_tooltip(id("workspace.add"), collapsed && count > 1 ? "Switch workspace, or start a new space (" + shortcut_label("project.new") + ")" : "New space, or open another (" + shortcut_label("project.new") + ")");
     Rwindow_request_redraw(window_);
 }
 
@@ -9699,16 +9699,18 @@ void App::open_workspace_menu() {
         for (int index = 0; index < static_cast<int>(session_.tabs().size()); ++index) add(session_.tabs()[static_cast<size_t>(index)], index == session_.active());
         Rmenu_add_separator(workspace_menu_);
     }
-    const auto door = [this](const char* text, const char* detail, const char* sign, RMenuItemClickedCallback clicked) {
+    const auto door = [this](const char* text, const char* detail, const char* sign, const char* action, RMenuItemClickedCallback clicked) {
         const auto item = Rmenu_add_item(workspace_menu_, text);
         Rmenu_item_set_detail(item, detail);
+        // The door's shortcut beside it, as it is set now: the menu is where a shortcut is learnt.
+        if (const auto keys = shortcut_label(action); !keys.empty()) Rmenu_item_set_shortcut_text(item, keys.c_str());
         if (const auto texture = icon_texture(sign); Rtexture_is_valid(texture)) Rmenu_item_set_icon(item, texture, 0.0f, 0.0f, 1.0f, 1.0f, R_TRUE);
         Rmenu_item_set_clicked_callback(item, clicked, this);
     };
     // Each runs once the menu is gone: they open a panel or a dialog of their own.
-    door("New space", "A project, a talk, a question: say it", "compass", [](Rid, void* user) { auto& app = *static_cast<App*>(user); app.encore_pending_.push_back([&app] { app.begin_project(); }); });
-    door("Clone a repository", "From GitHub, or any Git address", "clone", [](Rid, void* user) { auto& app = *static_cast<App*>(user); app.encore_pending_.push_back([&app] { app.begin_clone(); }); });
-    door("Open a folder…", "One you already have", "files", [](Rid, void* user) { static_cast<App*>(user)->open_workspace(); });
+    door("New space", "A project, a talk, a question: say it", "compass", "project.new", [](Rid, void* user) { auto& app = *static_cast<App*>(user); app.encore_pending_.push_back([&app] { app.begin_project(); }); });
+    door("Clone a repository", "From GitHub, or any Git address", "clone", "project.clone", [](Rid, void* user) { auto& app = *static_cast<App*>(user); app.encore_pending_.push_back([&app] { app.begin_clone(); }); });
+    door("Open a folder…", "One you already have", "files", "workspace.open", [](Rid, void* user) { static_cast<App*>(user)->open_workspace(); });
     if (!recent.empty()) {
         Rmenu_add_separator(workspace_menu_);
         Rmenu_add_header(workspace_menu_, "Recent");
