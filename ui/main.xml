@@ -25,6 +25,7 @@
     <Shortcut Keys="Ctrl+," Action="settings.toggle"/>
     <Shortcut Keys="Ctrl+T" Action="project.new"/>
     <Shortcut Keys="Ctrl+O" Action="workspace.open"/>
+    <Shortcut Keys="Alt+T" Action="workspace.menu"/>
     <Shortcut Keys="Ctrl+Shift+G" Action="project.clone"/>
     <Shortcut Keys="Ctrl+Shift+W" Action="workspace.close"/>
     <Shortcut Keys="Ctrl+Tab" Action="workspace.next"/>
@@ -54,7 +55,7 @@
                 <HBox Name="workspace.tabs" Spacing="10" Slot.VAlign="Bottom"/>
             </Overlay>
             <Overlay Width="32" Height="28" Slot.VAlign="Center">
-                <Button Name="workspace.add" Text="" Width="32" Height="28" Style="Flat" Class="header-action" OnClicked="workspace.menu" Tooltip="New space, or open another (Ctrl+T)" AccessibleName="Open another workspace"/>
+                <Button Name="workspace.add" Text="" Width="32" Height="28" Style="Flat" Class="header-action" OnClicked="workspace.menu" Tooltip="Spaces: new, open or switch (Alt+T)" AccessibleName="Open another workspace"/>
                 <Image Source="icons/plus.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
             </Overlay>
             <!-- Inside an isolated task's worktree: says so and names the task (App::refresh_mission_chrome). -->
@@ -1418,7 +1419,7 @@
                                     <VBox Spacing="12">
                                         <Label Text="Custom shortcuts" Class="section"/>
                                         <Label Name="shortcut.rebind.hint" Text="Select an action, then Rebind. Ctrl, Alt, or Super is required." Class="muted" TextSize="12" Wrap="true"/>
-                                        <ComboBox Name="shortcut.action" Width="330" Slot.HAlign="Left" Items="Send to lead|Save active editor|New chat|Create agent|Create wiki note|Review knowledge|Review code|Accept proposal|Wiki preview|Command palette|Open workspace file|Search workspace content|Focus composer|Recall saved prompts|Open run setup|Open Knowledge|Open Memory Universe|Open theme gallery|Show or fold Files|Show or fold Panels|Open Settings|Open another workspace|Close workspace tab|Next workspace tab|Previous workspace tab|Show or leave Side by side|Rename the Side by side group|Open Remote|Focus Side by side place 1|Focus Side by side place 2|Focus Side by side place 3|Focus Side by side place 4|Ask the Captain" Selected="0" OnChanged="shortcut.changed" AccessibleName="Shortcut action"/>
+                                        <ComboBox Name="shortcut.action" Width="330" Slot.HAlign="Left" Items="Send to lead|Save active editor|New chat|Create agent|Create wiki note|Review knowledge|Review code|Accept proposal|Wiki preview|Command palette|Open workspace file|Search workspace content|Focus composer|Recall saved prompts|Open run setup|Open Knowledge|Open Memory Universe|Open theme gallery|Show or fold Files|Show or fold Panels|Open Settings|New space|Open a folder|Clone a repository|Close workspace tab|Next workspace tab|Previous workspace tab|Show or leave Side by side|Rename the Side by side group|Open Remote|Focus Side by side place 1|Focus Side by side place 2|Focus Side by side place 3|Focus Side by side place 4|Ask the Captain|Open the spaces menu" Selected="0" OnChanged="shortcut.changed" AccessibleName="Shortcut action"/>
                                         <HBox Width="330" Slot.HAlign="Left" Spacing="8">
                                             <!-- The shortcut as keycaps (controls::keycaps); the label says what is happening while one is pressed. -->
                                             <HBox Name="shortcut.current.keys" Slot.Fill="1" Slot.VAlign="Center"/>
@@ -3177,6 +3178,8 @@
                 <VBox Name="palette.command.rows" Slot.HAlign="Fill"/>
             </ScrollBox>
             <Label Name="palette.status" Class="muted" TextSize="12" Wrap="true"/>
+            <!-- The + menu's keys, in place of the status line (App::refresh_spaces_menu). -->
+            <HBox Name="palette.keys" Spacing="14" Slot.Padding="8,0,8,0" Visibility="Collapsed" AccessibleHidden="true"/>
         </VBox>
     </Border>
     <!-- The Captain: one field over everything the workspace holds. Its body is built in app_captain.cpp. -->

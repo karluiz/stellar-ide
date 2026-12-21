@@ -261,8 +261,6 @@ private:
     SessionStore session_;
     bool workspace_tabs_dirty_ = false;
     bool switching_workspace_tab_ = false;
-    Rid workspace_menu_ = R_INVALID_ID;
-    std::vector<std::filesystem::path> workspace_menu_paths_;
     int workspace_tab_layout_ = -1;
     int workspace_tab_layout() const;
     bool workspace_tabs_collapsed() const;
@@ -1032,11 +1030,15 @@ private:
     std::vector<Diagnostic> verification_diagnostics_;
     std::vector<std::string> mission_hunk_ids_;
     int current_verification_ = -1;
-    enum class PaletteMode { Commands, Files, Content };
+    enum class PaletteMode { Commands, Files, Content, Spaces };   // Spaces: the + menu (new, clone, open, recent)
     struct PaletteEntry {
         std::string action;
         std::filesystem::path path;
         int line = 0;
+        // The + menu's rows: a workspace to open, a Git address to clone, or the words of a new space.
+        std::filesystem::path space;
+        std::string address, idea;
+        bool recent = false;
     };
     PaletteMode palette_mode_ = PaletteMode::Commands;
     std::vector<PaletteEntry> palette_entries_;
@@ -1195,6 +1197,15 @@ private:
     void add_palette_row(const std::string& name, const std::string& detail, const std::string& trailing, const std::string& full,
                          Rid icon = R_INVALID_ID, bool tinted = false);
     void fit_palette_list();
+    // The + menu, in the palette's shape (app.cpp, after the palette): one line a space, the doors
+    // with their shortcuts, typing filters, Ctrl+1..9 open a recent one, Delete forgets it.
+    void refresh_spaces_menu(const std::string& query);
+    Rid add_space_row(const std::string& name, const std::string& detail, const std::string& when, const std::string& keys, const char* icon, bool game, bool current);
+    void wire_palette_row(Rid row);
+    void place_palette();
+    bool spaces_key(const REvent* event);
+    float palette_list_height_ = 0.0f;       // of the + menu's rows, headings and rules
+    std::vector<int> palette_numbered_;      // the entries Ctrl+1..9 open, in order
     size_t palette_headings_ = 0;  // group headings in the command palette's list
     void set_palette_selection(int index);
     void move_palette_selection(int delta);

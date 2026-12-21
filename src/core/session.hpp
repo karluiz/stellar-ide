@@ -53,6 +53,8 @@ public:
 
     // Recently opened roots that still exist and have no tab, newest first.
     std::vector<std::filesystem::path> recent() const;
+    // Takes a root out of the recent list (the + menu's Delete); its folder is not touched.
+    void forget(const std::filesystem::path& root);
 
 private:
     std::filesystem::path file_;

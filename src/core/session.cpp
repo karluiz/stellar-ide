@@ -149,6 +149,11 @@ void SessionStore::move(int from, int to) {
     else if (from > active_ && to <= active_) ++active_;
 }
 
+void SessionStore::forget(const fs::path& root) {
+    const auto path = normalize(root);
+    recent_.erase(std::remove(recent_.begin(), recent_.end(), path), recent_.end());
+}
+
 std::vector<fs::path> SessionStore::recent() const {
     std::vector<fs::path> paths;
     for (const auto& path : recent_) {

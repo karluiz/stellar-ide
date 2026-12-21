@@ -171,7 +171,7 @@ const std::vector<ShortcutDefinition>& shortcut_definitions() {
         {"project.new", "Ctrl+T"}, {"workspace.open", "Ctrl+O"}, {"project.clone", "Ctrl+Shift+G"}, {"workspace.close", "Ctrl+Shift+W"},
         {"workspace.next", "Ctrl+Tab"}, {"workspace.previous", "Ctrl+Shift+Tab"},
         {"encore.toggle", "Ctrl+Alt+E"}, {"encore.rename", "F2"}, {"nav.remote", "Ctrl+Alt+R"},
-        {"encore.focus.1", "Alt+1"}, {"encore.focus.2", "Alt+2"}, {"encore.focus.3", "Alt+3"}, {"encore.focus.4", "Alt+4"}, {"captain.open", "Ctrl+J"}
+        {"encore.focus.1", "Alt+1"}, {"encore.focus.2", "Alt+2"}, {"encore.focus.3", "Alt+3"}, {"encore.focus.4", "Alt+4"}, {"captain.open", "Ctrl+J"}, {"workspace.menu", "Alt+T"}
     };
     return definitions;
 }
@@ -938,6 +938,7 @@ bool App::create() {
             app.close_palette();
             return R_TRUE;
         }
+        if (app.palette_mode_ == PaletteMode::Spaces && app.spaces_key(event)) return R_TRUE;
         if ((event->key == R_KEY_DOWN || event->key == R_KEY_UP) && !app.palette_entries_.empty()) {
             app.move_palette_selection(event->key == R_KEY_DOWN ? 1 : -1);
             return R_TRUE;
@@ -2135,8 +2136,9 @@ void App::open_palette(PaletteMode mode) {
     Rwidget_set_visibility(id("recall.palette"), R_COLLAPSED);
     Rwidget_set_visibility(id("theme.gallery"), R_COLLAPSED);
     Rwindow_close_popups(window_);
-    static const char* titles[] = {"Command palette", "Open workspace file", "Search workspace"};
-    static const char* placeholders[] = {"Search commands…", "Search workspace files…", "Search workspace content…"};
+    static const char* titles[] = {"Command palette", "Open workspace file", "Search workspace", "Spaces"};
+    static const char* placeholders[] = {"Search commands…", "Search workspace files…", "Search workspace content…", "Find a space, or paste a folder or a Git address"};
+    place_palette();
     const auto index = static_cast<int>(palette_mode_);
     Rlabel_set_text(id("palette.title"), titles[index]);
     // Every mode opens on its search field; the placeholder says what is being searched.
@@ -2261,6 +2263,11 @@ void App::add_palette_row(const std::string& name_text, const std::string& detai
         const auto keys = Rwidget_add_child(content, controls::keycaps(window_, trailing));
         Rslot_set_valign(keys, R_VALIGN_CENTER);
     }
+    wire_palette_row(row);
+}
+
+// A press opens the row; focus selects it; the arrows and Esc work from a row as from the field.
+void App::wire_palette_row(Rid row) {
     Rbutton_set_clicked_callback(row, [](Rid button, void* user) {
         auto& app = *static_cast<App*>(user);
         const auto at = static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button)));
@@ -2290,6 +2297,15 @@ void App::add_palette_row(const std::string& name_text, const std::string& detai
 // The list is as tall as its rows, up to a whole number of them, so a short result set leaves no
 // empty box and a long one never cuts a row in half.
 void App::fit_palette_list() {
+    if (palette_mode_ == PaletteMode::Spaces) {
+        // (its rows are of two heights, with headings and rules between: as tall as they are, up to the window)
+        int window_width = 0, window_height = 0;
+        Rwindow_get_size(window_, &window_width, &window_height);
+        const auto scroller = id("palette.command.scroller");
+        Rwidget_set_visibility(scroller, palette_list_height_ > 0.0f ? R_VISIBLE : R_COLLAPSED);
+        Rwidget_set_size(scroller, -1, std::min(palette_list_height_, std::max(160.0f, static_cast<float>(window_height) - 190.0f)));
+        return;
+    }
     const auto rows = std::min<size_t>(palette_command_rows_.size(), compact_interface_ ? 4 : 8);
     const auto scroller = id("palette.command.scroller");
     Rwidget_set_visibility(scroller, rows == 0 ? R_COLLAPSED : R_VISIBLE);
@@ -2307,6 +2323,9 @@ void App::refresh_palette() {
     palette_headings_ = 0;
     Rscroll_box_set_offset(id("palette.command.scroller"), 0.0f, 0.0f);
     const std::string query = Rtext_input_get_text(id("palette.search"));
+    palette_list_height_ = 0.0f;
+    palette_numbered_.clear();
+    if (palette_mode_ == PaletteMode::Spaces) return refresh_spaces_menu(query);
     if (palette_mode_ == PaletteMode::Commands) {
         const auto needle = lowercase(query);
         // With nothing typed the commands sit under their groups, in this order; a search lists the
@@ -2395,8 +2414,301 @@ void App::open_palette_result() {
     if (index < 0 || index >= static_cast<int>(palette_entries_.size())) return;
     const auto entry = palette_entries_[index];
     close_palette();
+    if (!entry.space.empty()) return open_workspace_tab(entry.space);
+    if (!entry.address.empty()) {
+        // A Git address pasted in the + menu is cloned at once, in the Captain's clone page.
+        new_project_.address = entry.address;
+        begin_clone();
+        if (captain_open() && captain_view_ == CaptainView::Clone) clone_project();
+        return;
+    }
+    if (!entry.idea.empty()) {
+        if (!new_project_.working && !new_project_.drafted) new_project_.idea = entry.idea;
+        return begin_project();
+    }
     if (!entry.action.empty()) action(id("palette.search"), entry.action.c_str(), this);
     else open_code_file(entry.path, entry.line);
+}
+
+// ---- The + menu ------------------------------------------------------------------------------------
+
+namespace {
+constexpr float space_row_height = 38.0f;
+
+// "20 min", "3 h", "yesterday", "5 d", "3 wk", "4 mo": how long ago a folder last changed.
+std::string ago_text(const std::filesystem::path& root) {
+    std::error_code error;
+    auto when = std::filesystem::last_write_time(root / ".stellar", error);
+    if (error) when = std::filesystem::last_write_time(root, error);
+    if (error) return {};
+    const auto minutes = std::chrono::duration_cast<std::chrono::minutes>(std::filesystem::file_time_type::clock::now() - when).count();
+    if (minutes < 2) return "now";
+    if (minutes < 60) return std::to_string(minutes) + " min";
+    if (minutes < 24 * 60) return std::to_string(minutes / 60) + " h";
+    if (minutes < 48 * 60) return "yesterday";
+    if (minutes < 14 * 24 * 60) return std::to_string(minutes / (24 * 60)) + " d";
+    if (minutes < 9 * 7 * 24 * 60) return std::to_string(minutes / (7 * 24 * 60)) + " wk";
+    return std::to_string(minutes / (30 * 24 * 60)) + " mo";
+}
+
+// The branch a folder's repository is on, from .git/HEAD; empty when it has none or is detached.
+std::string branch_of(const std::filesystem::path& root) {
+    std::ifstream head(root / ".git" / "HEAD");
+    std::string line;
+    if (!head || !std::getline(head, line)) return {};
+    static const std::string ref = "ref: refs/heads/";
+    return line.rfind(ref, 0) == 0 ? line.substr(ref.size()) : std::string();
+}
+
+std::string home_folder(const std::filesystem::path& path) {
+    auto text = path.string();
+    if (const char* home = std::getenv("HOME"); home && *home && text.rfind(home, 0) == 0) text = "~" + text.substr(std::string(home).size());
+    return text;
+}
+} // namespace
+
+// Where the palette stands: in the middle for commands, files and search; under the + button, and
+// narrower, when it is the + menu.
+void App::place_palette() {
+    const auto panel = id("command.palette");
+    if (palette_mode_ != PaletteMode::Spaces) {
+        Rslot_set_halign(panel, R_HALIGN_CENTER);
+        Rslot_set_padding(panel, 12, 72, 12, 0);
+        Rwidget_set_size(panel, 640.0f, -1.0f);
+        Rborder_set_padding(panel, 16, 16, 16, 16);
+        Rwidget_set_visibility(id("palette.keys"), R_COLLAPSED);
+        Rwidget_set_visibility(id("palette.status"), R_VISIBLE);
+        return;
+    }
+    float x = 0.0f, y = 0.0f, width = 0.0f, height = 0.0f;
+    Rwidget_get_rect(id("workspace.add"), &x, &y, &width, &height);
+    int window_width = 0, window_height = 0;
+    Rwindow_get_size(window_, &window_width, &window_height);
+    const float wide = std::min(480.0f, static_cast<float>(window_width) - 16.0f);
+    const float left = std::clamp(x, 8.0f, std::max(8.0f, static_cast<float>(window_width) - wide - 8.0f));
+    Rslot_set_halign(panel, R_HALIGN_LEFT);
+    Rslot_set_padding(panel, left, y + height + 6.0f, 8, 0);
+    Rwidget_set_size(panel, wide, -1.0f);
+    Rborder_set_padding(panel, 10, 10, 10, 10);
+    // Its keys take the status line's place, written once.
+    const auto keys = id("palette.keys");
+    if (Rwidget_get_child_count(keys) == 0) {
+        for (const auto& [cap, what] : {std::pair<const char*, const char*>{"↑↓", "move"}, {"Enter", "open"}, {"Del", "forget"}, {"Esc", "close"}}) {
+            const auto pair = Rwidget_add_child(keys, Rwidget_create(R_WIDGET_HBOX));
+            Rpanel_set_spacing(pair, 6.0f);
+            Rslot_set_valign(Rwidget_add_child(pair, controls::keycaps(window_, cap)), R_VALIGN_CENTER);
+            const auto word = Rwidget_add_child(pair, Rlabel_create(what));
+            Rlabel_set_text_size(word, 12);
+            Rwidget_set_class(word, "muted");
+            Rslot_set_valign(word, R_VALIGN_CENTER);
+        }
+    }
+    Rwidget_set_visibility(keys, R_VISIBLE);
+    Rwidget_set_visibility(id("palette.status"), R_COLLAPSED);
+}
+
+// One line a space or a door: its sign, its name, what it is in a quieter voice, when it last
+// changed, and its key (or the mark of the one on screen).
+Rid App::add_space_row(const std::string& name_text, const std::string& detail_text, const std::string& when, const std::string& keys,
+                       const char* icon, bool game, bool current) {
+    const auto row_index = palette_command_rows_.size();
+    const auto row = Rwidget_add_child(id("palette.command.rows"), controls::row_button(space_row_height, 10.0f, true));
+    palette_command_rows_.push_back(row);
+    palette_list_height_ += space_row_height;
+    Rwidget_set_user_handle(row, reinterpret_cast<void*>(static_cast<std::uintptr_t>(row_index)));
+    Rwidget_set_accessible_name(row, (name_text + (detail_text.empty() ? "" : ", " + detail_text) + (when.empty() ? "" : ", " + when) + (current ? ", on screen" : "") + (keys.empty() ? "" : ", " + keys)).c_str());
+    const auto content = Rwidget_add_child(row, Rwidget_create(R_WIDGET_HBOX));
+    Rpanel_set_spacing(content, 10.0f);
+    Rwidget_set_hit_testable(content, R_FALSE);
+    Rslot_set_halign(content, R_HALIGN_FILL);
+    Rslot_set_valign(content, R_VALIGN_CENTER);
+    const auto quiet = [&](Rid widget) {
+        Rwidget_set_hit_testable(widget, R_FALSE);
+        Rslot_set_valign(widget, R_VALIGN_CENTER);
+        return widget;
+    };
+    if (const auto texture = icon_texture(icon); Rtexture_is_valid(texture)) {
+        const auto glyph = quiet(Rwidget_add_child(content, Rwidget_create(R_WIDGET_IMAGE)));
+        Rimage_set_texture(glyph, texture);
+        Rwidget_set_size(glyph, 16.0f, 16.0f);
+        // (a game's sign is warm, so the games stand out in a list of folders)
+        if (game) Rimage_set_tint_role(glyph, R_COLOR_WARNING, 0.95f);
+        else Rimage_set_tint_text(glyph, R_TRUE), Rwidget_set_opacity(glyph, 0.75f);
+    }
+    quiet(Rwidget_add_child(content, Rlabel_create(name_text.c_str())));
+    const auto detail = quiet(Rwidget_add_child(content, Rlabel_create(detail_text.c_str())));
+    Rlabel_set_text_size(detail, 12);
+    Rlabel_set_ellipsis(detail, R_TRUE);
+    Rwidget_set_class(detail, "muted");
+    Rslot_set_fill(detail, 1.0f);
+    if (!when.empty()) {
+        const auto time = quiet(Rwidget_add_child(content, Rlabel_create(when.c_str())));
+        Rlabel_set_text_size(time, 12);
+        Rwidget_set_class(time, "muted");
+    }
+    if (current) {
+        const auto mark = quiet(Rwidget_add_child(content, Rwidget_create(R_WIDGET_IMAGE)));
+        Rimage_set_texture(mark, icon_texture("check"));
+        Rwidget_set_size(mark, 14.0f, 14.0f);
+        Rimage_set_tint_role(mark, R_COLOR_ACCENT, 1.0f);
+    }
+    if (!keys.empty()) Rslot_set_valign(Rwidget_add_child(content, controls::keycaps(window_, keys)), R_VALIGN_CENTER);
+    wire_palette_row(row);
+    return row;
+}
+
+void App::refresh_spaces_menu(const std::string& typed) {
+    const auto rows = id("palette.command.rows");
+    auto query = typed;
+    query.erase(0, query.find_first_not_of(" \t"));
+    if (const auto last = query.find_last_not_of(" \t"); last != std::string::npos) query.erase(last + 1);
+    const auto needle = lowercase(query);
+    const auto& tabs = session_.tabs();
+    const auto recent = session_.recent();
+    const bool collapsed = workspace_tabs_collapsed() && tabs.size() > 1;
+    const auto heading = [&](const std::string& text, const std::string& right) {
+        const auto line = Rwidget_add_child(rows, Rwidget_create(R_WIDGET_HBOX));
+        Rwidget_set_size(line, -1.0f, palette_heading_height);
+        Rslot_set_halign(line, R_HALIGN_FILL);
+        Rslot_set_padding(line, 10, 0, 10, 0);
+        Rwidget_set_accessible_hidden(line, R_TRUE);
+        const auto name = Rwidget_add_child(line, Rlabel_create(text.c_str()));
+        Rwidget_set_class(name, "section");
+        Rlabel_set_text_size(name, 12);
+        Rslot_set_fill(name, 1.0f);
+        Rslot_set_valign(name, R_VALIGN_CENTER);
+        if (!right.empty()) {
+            const auto side = Rwidget_add_child(line, Rlabel_create(right.c_str()));
+            Rwidget_set_class(side, "muted");
+            Rlabel_set_text_size(side, 12);
+            Rslot_set_valign(side, R_VALIGN_CENTER);
+        }
+        palette_list_height_ += palette_heading_height;
+    };
+    const auto rule = [&] {
+        const auto line = Rwidget_add_child(rows, Rwidget_create(R_WIDGET_BORDER));
+        Rwidget_set_size(line, -1.0f, 1.0f);
+        Rslot_set_halign(line, R_HALIGN_FILL);
+        Rslot_set_padding(line, 4, 5, 4, 5);
+        Rwidget_set_color_role(line, R_COLOR_PANEL, R_COLOR_SEPARATOR, 1.0f);
+        Rwidget_set_hit_testable(line, R_FALSE);
+        palette_list_height_ += 11.0f;
+    };
+    // A space, open or recent: what it is (a game and its engine, a repository and its branch, a folder), and where.
+    const auto space = [&](const std::filesystem::path& root, bool open, bool current) {
+        ProjectStore store(root);
+        store.load();
+        std::error_code error;
+        const bool repository = std::filesystem::exists(root / ".git", error);
+        std::string what;
+        if (store.game) what = store.stack.substr(0, store.stack.find_first_of(" ,·(")), what = what.empty() ? "game" : what;
+        else if (repository) what = branch_of(root);
+        std::string state;
+        if (open) {
+            const auto* background = detached_run(root);
+            const bool working = current ? run_working() : background && !background->finished;
+            state = working ? "working" : background && background->finished ? "finished" : "";
+        }
+        const auto folder = home_folder(root.parent_path());
+        std::string detail = open && !state.empty() ? state : what;
+        if (!open) detail += (detail.empty() ? "" : " · ") + folder;
+        PaletteEntry entry;
+        entry.space = root;
+        entry.recent = !open;
+        std::string keys;
+        if (!open && needle.empty() && palette_numbered_.size() < 9) {
+            palette_numbered_.push_back(static_cast<int>(palette_entries_.size()));
+            keys = std::to_string(palette_numbered_.size());
+        }
+        palette_entries_.push_back(std::move(entry));
+        const auto row = add_space_row(root.filename().string(), detail, open ? std::string() : ago_text(root), keys, store.game ? "game" : repository ? "code" : "files", store.game, current);
+        Rwidget_set_tooltip(row, home_folder(root).c_str());
+    };
+    const auto door = [&](const char* name, const char* detail, const char* icon, const char* action_name, bool whole) {
+        PaletteEntry entry;
+        entry.action = action_name;
+        palette_entries_.push_back(std::move(entry));
+        if (whole) {
+            add_palette_row(name, detail, shortcut_label(action_name), "", icon_texture(icon), true);
+            palette_list_height_ += palette_row_height;
+        } else add_space_row(name, collapsed ? "" : detail, "", shortcut_label(action_name), icon, false, false);
+    };
+    const auto doors = [&](bool whole) {
+        door("New space", whole ? "A project, a talk, a question: say it" : "Say what you want to make", "compass", "project.new", whole);
+        door("Clone a repository", whole ? "From GitHub, or any Git address" : "By its Git address", "clone", "project.clone", whole);
+        door("Open a folder…", whole ? "One you already have on this computer" : "One you already have", "files", "workspace.open", whole);
+    };
+    if (needle.empty()) {
+        if (collapsed) {
+            heading("Open", shortcut_label("workspace.next"));
+            for (int index = 0; index < static_cast<int>(tabs.size()); ++index) space(tabs[static_cast<size_t>(index)], true, index == session_.active());
+            rule();
+        }
+        // (the first time there is nothing else to read: the doors say themselves in full)
+        doors(recent.empty() && !collapsed);
+        if (!recent.empty()) {
+            rule();
+            heading("Recent", "Ctrl + number");
+            for (const auto& root : recent) space(root, false, false);
+        }
+    } else {
+        // A Git address, or a folder that is there, is the first row: Enter clones or opens it.
+        std::error_code error;
+        auto folder = query;
+        if (const char* home = std::getenv("HOME"); home && *home && folder.rfind("~", 0) == 0) folder = home + folder.substr(1);
+        bool direct = false;
+        if (const bool path = query[0] == '/' || query[0] == '~'; path && std::filesystem::is_directory(folder, error)) {
+            direct = true;
+            PaletteEntry entry;
+            entry.space = std::filesystem::path(folder).lexically_normal();
+            palette_entries_.push_back(std::move(entry));
+            add_space_row("Open " + std::filesystem::path(folder).lexically_normal().filename().string(), home_folder(std::filesystem::path(folder).lexically_normal().parent_path()), "", "", "files", false, false);
+        } else if (const auto [address, name] = clone_source(query); !path && !address.empty() && query.find('/') != std::string::npos && query.find(' ') == std::string::npos) {
+            direct = true;
+            PaletteEntry entry;
+            entry.address = query;
+            palette_entries_.push_back(std::move(entry));
+            add_space_row("Clone " + name, "into " + home_folder(new_project_.parent.empty() ? project_home(tabs) : new_project_.parent), "", "", "clone", false, false);
+        }
+        const auto matches = [&](const std::filesystem::path& root) { return lowercase(root.filename().string()).find(needle) != std::string::npos || lowercase(home_folder(root)).find(needle) != std::string::npos; };
+        for (int index = 0; index < static_cast<int>(tabs.size()); ++index)
+            if (matches(tabs[static_cast<size_t>(index)])) space(tabs[static_cast<size_t>(index)], true, index == session_.active());
+        for (const auto& root : recent) if (matches(root)) space(root, false, false);
+        // What was typed can also be the first words of a new space (an address or a folder is neither).
+        if (!direct) {
+            if (!palette_entries_.empty()) rule();
+            PaletteEntry entry;
+            entry.idea = query;
+            palette_entries_.push_back(std::move(entry));
+            add_space_row("New space", "“" + shortened(query, 44) + "”", "", "", "compass", false, false);
+        }
+    }
+    fit_palette_list();
+    set_palette_selection(palette_entries_.empty() ? -1 : 0);
+}
+
+// The + menu's own keys, from its field: Ctrl+1..9 open that recent space, Delete (with nothing
+// typed) takes the selected one out of the list.
+bool App::spaces_key(const REvent* event) {
+    if ((event->modifiers & R_MOD_CTRL) && event->key >= R_KEY_1 && event->key <= R_KEY_9) {
+        const auto at = static_cast<size_t>(event->key - R_KEY_1);
+        if (at >= palette_numbered_.size()) return true;
+        set_palette_selection(palette_numbered_[at]);
+        open_palette_result();
+        return true;
+    }
+    if (event->key != R_KEY_DELETE) return false;
+    const char* text = Rtext_input_get_text(id("palette.search"));
+    if (text && *text) return false;   // (a character of what is typed, not a space)
+    const int at = palette_selected_;
+    if (at < 0 || at >= static_cast<int>(palette_entries_.size()) || !palette_entries_[static_cast<size_t>(at)].recent) return true;
+    const auto root = palette_entries_[static_cast<size_t>(at)].space;
+    session_.forget(root);
+    save_session();
+    refresh_palette();
+    set_palette_selection(std::min(at, static_cast<int>(palette_entries_.size()) - 1));
+    set_status("Forgot " + root.filename().string() + " · its folder is untouched");
+    return true;
 }
 
 void App::pump_palette() {
@@ -9110,7 +9422,7 @@ void App::refresh_workspace_tabs() {
             static_cast<App*>(user)->close_workspace_tab(static_cast<int>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button))));
         }, this);
     }
-    set_keyed_tooltip(id("workspace.add"), collapsed && count > 1 ? "Switch workspace, or start a new space (" + shortcut_label("project.new") + ")" : "New space, or open another (" + shortcut_label("project.new") + ")");
+    set_keyed_tooltip(id("workspace.add"), std::string(collapsed && count > 1 ? "Spaces: switch, new or open" : "Spaces: new, open or switch") + " (" + shortcut_label("workspace.menu") + ")");
     Rwindow_request_redraw(window_);
 }
 
@@ -9670,55 +9982,11 @@ void App::cycle_workspace_tab(int delta) {
     activate_workspace_tab((session_.active() + delta + count) % count);
 }
 
-// The + menu: recent workspace roots, the folder picker, and the open tabs while they are folded
-// into one button.
+// The + menu: the doors, the recent workspace roots, and the open tabs while they are folded into
+// one button. It is the palette in its fourth shape (refresh_spaces_menu); pressed again, it closes.
 void App::open_workspace_menu() {
-    const auto recent = session_.recent();
-    const bool collapsed = workspace_tabs_collapsed() && session_.tabs().size() > 1;
-    if (Rwidget_is_valid(workspace_menu_)) Rwidget_destroy(workspace_menu_);
-    workspace_menu_ = Rwidget_create(R_WIDGET_MENU);
-    workspace_menu_paths_.clear();
-    const auto add = [this](const std::filesystem::path& root, bool checked) {
-        auto folder = root.parent_path().string();
-        if (const char* home = std::getenv("HOME"); home && *home && folder.rfind(home, 0) == 0) folder = "~" + folder.substr(std::string(home).size());
-        const auto item = Rmenu_add_item(workspace_menu_, root.filename().string().c_str());
-        Rmenu_item_set_detail(item, shortened(folder, 40).c_str());
-        if (checked) {
-            Rmenu_item_set_checkable(item, R_TRUE);
-            Rmenu_item_set_checked(item, R_TRUE);
-        }
-        Rwidget_set_user_handle(item, reinterpret_cast<void*>(static_cast<std::uintptr_t>(workspace_menu_paths_.size())));
-        workspace_menu_paths_.push_back(root);
-        Rmenu_item_set_clicked_callback(item, [](Rid clicked, void* user) {
-            auto& app = *static_cast<App*>(user);
-            const auto row = static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(clicked)));
-            if (row < app.workspace_menu_paths_.size()) app.open_workspace_tab(std::filesystem::path(app.workspace_menu_paths_[row]));
-        }, this);
-    };
-    if (collapsed) {
-        for (int index = 0; index < static_cast<int>(session_.tabs().size()); ++index) add(session_.tabs()[static_cast<size_t>(index)], index == session_.active());
-        Rmenu_add_separator(workspace_menu_);
-    }
-    const auto door = [this](const char* text, const char* detail, const char* sign, const char* action, RMenuItemClickedCallback clicked) {
-        const auto item = Rmenu_add_item(workspace_menu_, text);
-        Rmenu_item_set_detail(item, detail);
-        // The door's shortcut beside it, as it is set now: the menu is where a shortcut is learnt.
-        if (const auto keys = shortcut_label(action); !keys.empty()) Rmenu_item_set_shortcut_text(item, keys.c_str());
-        if (const auto texture = icon_texture(sign); Rtexture_is_valid(texture)) Rmenu_item_set_icon(item, texture, 0.0f, 0.0f, 1.0f, 1.0f, R_TRUE);
-        Rmenu_item_set_clicked_callback(item, clicked, this);
-    };
-    // Each runs once the menu is gone: they open a panel or a dialog of their own.
-    door("New space", "A project, a talk, a question: say it", "compass", "project.new", [](Rid, void* user) { auto& app = *static_cast<App*>(user); app.encore_pending_.push_back([&app] { app.begin_project(); }); });
-    door("Clone a repository", "From GitHub, or any Git address", "clone", "project.clone", [](Rid, void* user) { auto& app = *static_cast<App*>(user); app.encore_pending_.push_back([&app] { app.begin_clone(); }); });
-    door("Open a folder…", "One you already have", "files", "workspace.open", [](Rid, void* user) { static_cast<App*>(user)->open_workspace(); });
-    if (!recent.empty()) {
-        Rmenu_add_separator(workspace_menu_);
-        Rmenu_add_header(workspace_menu_, "Recent");
-    }
-    for (const auto& root : recent) add(root, false);
-    float x = 0.0f, y = 0.0f, width = 0.0f, height = 0.0f;
-    Rwidget_get_rect(id("workspace.add"), &x, &y, &width, &height);
-    Rmenu_open(workspace_menu_, window_, x, y + height + 4.0f);
+    if (Rwidget_get_visibility(id("command.palette")) == R_VISIBLE && palette_mode_ == PaletteMode::Spaces) return close_palette();
+    open_palette(PaletteMode::Spaces);
 }
 
 void App::open_workspace_path(const std::filesystem::path& path) {
