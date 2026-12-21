@@ -320,7 +320,8 @@ void App::paint_level(Rid widget, RPainter* painter, float width, float height) 
         Rdraw_rect_outline(painter, px - 3, py - 3, cell + 6, cell + 6, 4, 2, accent[0], accent[1], accent[2], 1.0f);
     }
     const std::string hint = level_brush_ == 0 ? "Press a cell to point at it · choose a tile on the right to paint" : level_brush_ == '.' ? "Erasing · drag over cells" : "Painting " + std::string(1, level_brush_) + " · drag over cells";
-    Rdraw_text(painter, R_INVALID_ID, 11, left, top + h + 8, hint.c_str(), ink[0], ink[1], ink[2], 0.5f);
+    // (at the foot of the canvas: under the level it sat beneath the numbered marks of the failing checks)
+    Rdraw_text(painter, R_INVALID_ID, 11, 22.0f, height - 24.0f, hint.c_str(), ink[0], ink[1], ink[2], 0.5f);
 }
 
 int App::level_event(Rid widget, const REvent* event) {

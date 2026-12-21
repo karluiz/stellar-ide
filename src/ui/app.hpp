@@ -1476,6 +1476,7 @@ private:
     struct StudioFit { bool narrow = false, side_folded = false, rail_folded = false, slim = false, over = false; };
     StudioFit studio_fit_[4];
     bool studio_side_open_ = false;
+    std::string studio_line_tips_[4];
     void fit_studio();
     std::map<size_t, Rid> reaction_hosts_;   // message index → the reaction's place in its footer
     bool reaction_open_ = false;             // the run's first answer has not been read yet

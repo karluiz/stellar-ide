@@ -746,6 +746,7 @@ bool App::create() {
     // flight strip drops the action, then the clock.
     fit_row(id("app.header"), {{id("captain.word"), id("encore.toggle.label"), id("header.new.label"), id("header.activity.label")}, {id("run.title")}});
     fit_row(id("composer.controls"), {{run_setup_summary_}, {Rwidget_get_parent(id("recall.open"))}});
+    tesseract_set_display_font(display_font());
     fit_row(id("tesseract.controls"), {{tesseract_setup_label_}, {Rwidget_get_parent(id("tesseract.recall"))}});
     fit_row(id("sprite.controls"), {{sprite_setup_label_}, {Rwidget_get_parent(id("sprite.recall"))}});
     fit_row(id("stage.controls"), {{stage_setup_label_}, {Rwidget_get_parent(id("stage.recall"))}});

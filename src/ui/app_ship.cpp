@@ -57,7 +57,9 @@ void App::fill_ship() {
     const auto page = id("place.page");
     Rwidget_clear_children(page);
     const auto title = [&](const std::string& words, const std::string& under) {
-        Rlabel_set_font(room_words(page, words, "title display", 24.0f), display_font());
+        // (the page's header already says its name: it is not said again as a heading under it)
+        const char* named = Rlabel_get_text(id("place.title"));
+        if (!named || words != named) Rlabel_set_font(room_words(page, words, "title display", 24.0f), display_font());
         if (!under.empty()) room_words(page, under, "muted", 14.0f, true);
     };
     const auto card = [&]() {

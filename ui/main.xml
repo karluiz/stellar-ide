@@ -2458,7 +2458,8 @@
                                 <Separator AccessibleHidden="true"/>
                                 <Overlay Slot.Fill="1">
                                     <Custom Name="sprites.canvas" AccessibleName="The sprite's pixels" AccessibleDescription="Drag to draw with the chosen colour. B draws, E erases, I picks a colour, G fills, L draws a line, R a rectangle, M moves the frame, X mirrors, H flips, O shows the frames before and after, Space plays, Left and Right change the frame, Shift and an arrow moves the frame a pixel, Control-Z undoes."/>
-                                    <!-- The tools, a floating palette at the canvas's left (B, E, I; Ctrl+Z): the bar above keeps the sprite's actions. -->
+                                    <!-- The tools, a floating palette at the canvas's left (B, E, I; Ctrl+Z): the bar above keeps the sprite's actions.
+                                         Each is drawn as what it does, with its key small in the corner (App::setup_sprites). -->
                                     <Border Name="sprites.tools" Padding="4" BorderWidth="1" CornerRadius="12" Slot.HAlign="Left" Slot.VAlign="Top" Slot.Padding="16,16,0,0">
                                         <VBox Spacing="2">
                                         <HBox Spacing="2">
@@ -2475,19 +2476,46 @@
                                                 <Button Name="sprites.tool.pick" Text="" Width="34" Height="34" Style="Flat" OnClicked="sprites.tool.pick" Tooltip="Take the colour under the pointer (I)" AccessibleName="Pick"/>
                                                 <Image Source="icons/pipette.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                             </Overlay>
-                                            <Button Name="sprites.tool.fill" Text="G" Width="34" Height="34" Style="Flat" OnClicked="sprites.tool.fill" Tooltip="Fill what is joined to the pixel pressed (G)" AccessibleName="Fill"/>
+                                            <Overlay Width="34" Height="34">
+                                                <Button Name="sprites.tool.fill" Text="" Width="34" Height="34" Style="Flat" OnClicked="sprites.tool.fill" Tooltip="Fill what is joined to the pixel pressed (G)" AccessibleName="Fill"/>
+                                                <Custom Name="sprites.sign.fill" Width="34" Height="34" HitTestable="false" AccessibleHidden="true"/>
+                                            </Overlay>
                                         </VBox>
                                         <VBox Spacing="2">
-                                            <Button Name="sprites.tool.line" Text="L" Width="34" Height="34" Style="Flat" OnClicked="sprites.tool.line" Tooltip="Draw a straight line: press, drag, let go (L)" AccessibleName="Line"/>
-                                            <Button Name="sprites.tool.rect" Text="R" Width="34" Height="34" Style="Flat" OnClicked="sprites.tool.rect" Tooltip="Draw a rectangle's outline: press, drag, let go (R)" AccessibleName="Rectangle"/>
-                                            <Button Name="sprites.tool.select" Text="S" Width="34" Height="34" Style="Flat" OnClicked="sprites.tool.select" Tooltip="Select a part: drag a rectangle, then drag inside it to move those pixels; Delete empties it, Escape lets it go (S)" AccessibleName="Select and move"/>
-                                            <Button Name="sprites.tool.move" Text="M" Width="34" Height="34" Style="Flat" OnClicked="sprites.tool.move" Tooltip="Move the whole frame: drag it; what leaves one side comes back on the other (M, or Shift and an arrow for one pixel)" AccessibleName="Move"/>
+                                            <Overlay Width="34" Height="34">
+                                                <Button Name="sprites.tool.line" Text="" Width="34" Height="34" Style="Flat" OnClicked="sprites.tool.line" Tooltip="Draw a straight line: press, drag, let go (L)" AccessibleName="Line"/>
+                                                <Custom Name="sprites.sign.line" Width="34" Height="34" HitTestable="false" AccessibleHidden="true"/>
+                                            </Overlay>
+                                            <Overlay Width="34" Height="34">
+                                                <Button Name="sprites.tool.rect" Text="" Width="34" Height="34" Style="Flat" OnClicked="sprites.tool.rect" Tooltip="Draw a rectangle's outline: press, drag, let go (R)" AccessibleName="Rectangle"/>
+                                                <Custom Name="sprites.sign.rect" Width="34" Height="34" HitTestable="false" AccessibleHidden="true"/>
+                                            </Overlay>
+                                            <Overlay Width="34" Height="34">
+                                                <Button Name="sprites.tool.select" Text="" Width="34" Height="34" Style="Flat" OnClicked="sprites.tool.select" Tooltip="Select a part: drag a rectangle, then drag inside it to move those pixels; Delete empties it, Escape lets it go (S)" AccessibleName="Select and move"/>
+                                                <Custom Name="sprites.sign.select" Width="34" Height="34" HitTestable="false" AccessibleHidden="true"/>
+                                            </Overlay>
+                                            <Overlay Width="34" Height="34">
+                                                <Button Name="sprites.tool.move" Text="" Width="34" Height="34" Style="Flat" OnClicked="sprites.tool.move" Tooltip="Move the whole frame: drag it; what leaves one side comes back on the other (M, or Shift and an arrow for one pixel)" AccessibleName="Move"/>
+                                                <Custom Name="sprites.sign.move" Width="34" Height="34" HitTestable="false" AccessibleHidden="true"/>
+                                            </Overlay>
                                         </VBox>
                                         <VBox Spacing="2">
-                                            <Button Name="sprites.mirror" Text="X" Width="34" Height="34" Style="Flat" OnClicked="sprites.mirror" Tooltip="Mirror: draw both halves at once (X)" AccessibleName="Mirror"/>
-                                            <Button Name="sprites.flip" Text="H" Width="34" Height="34" Style="Flat" OnClicked="sprites.flip" Tooltip="Flip this frame left for right (H)" AccessibleName="Flip"/>
-                                            <Button Name="sprites.onion" Text="O" Width="34" Height="34" Style="Flat" OnClicked="sprites.onion" Tooltip="Onion skin: the frame before and the frame after, faint, under this one (O)" AccessibleName="Onion skin"/>
-                                            <Button Name="sprites.beside" Text="2" Width="34" Height="34" Style="Flat" OnClicked="sprites.beside" Tooltip="Stand another sprite beside this one in the life-size view, to judge size and weight" AccessibleName="Beside another sprite"/>
+                                            <Overlay Width="34" Height="34">
+                                                <Button Name="sprites.mirror" Text="" Width="34" Height="34" Style="Flat" OnClicked="sprites.mirror" Tooltip="Mirror: draw both halves at once (X)" AccessibleName="Mirror"/>
+                                                <Custom Name="sprites.sign.mirror" Width="34" Height="34" HitTestable="false" AccessibleHidden="true"/>
+                                            </Overlay>
+                                            <Overlay Width="34" Height="34">
+                                                <Button Name="sprites.flip" Text="" Width="34" Height="34" Style="Flat" OnClicked="sprites.flip" Tooltip="Flip this frame left for right (H)" AccessibleName="Flip"/>
+                                                <Custom Name="sprites.sign.flip" Width="34" Height="34" HitTestable="false" AccessibleHidden="true"/>
+                                            </Overlay>
+                                            <Overlay Width="34" Height="34">
+                                                <Button Name="sprites.onion" Text="" Width="34" Height="34" Style="Flat" OnClicked="sprites.onion" Tooltip="Onion skin: the frame before and the frame after, faint, under this one (O)" AccessibleName="Onion skin"/>
+                                                <Custom Name="sprites.sign.onion" Width="34" Height="34" HitTestable="false" AccessibleHidden="true"/>
+                                            </Overlay>
+                                            <Overlay Width="34" Height="34">
+                                                <Button Name="sprites.beside" Text="" Width="34" Height="34" Style="Flat" OnClicked="sprites.beside" Tooltip="Stand another sprite beside this one in the life-size view, to judge size and weight" AccessibleName="Beside another sprite"/>
+                                                <Custom Name="sprites.sign.beside" Width="34" Height="34" HitTestable="false" AccessibleHidden="true"/>
+                                            </Overlay>
                                         </VBox>
                                         </HBox>
                                         <HBox Spacing="2">

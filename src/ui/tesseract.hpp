@@ -129,4 +129,7 @@ private:
     void zoom_at(float x, float y, float factor);
 };
 
+// The display face for the canvas's empty state, the one every other empty state's title has.
+void tesseract_set_display_font(Rid font);
+
 } // namespace stellar

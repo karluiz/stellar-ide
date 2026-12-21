@@ -291,6 +291,18 @@ void App::fit_studio() {
             if (fold) Rbutton_set_text(page.fold, slim ? "" : i == 0 ? "Studio" : "Checks");
         }
     }
+    // The line under a page's title is cut when it does not fit: pointed at, it says all of itself.
+    {
+        static constexpr const char* kLines[] = {"stage.build.what", "sprites.sheet", "music.line", "place.line"};
+        for (size_t i = 0; i < std::size(kLines); ++i) {
+            const auto label = id(kLines[i]);
+            const char* said = Rlabel_get_text(label);
+            if (!said || studio_line_tips_[i] == said) continue;
+            studio_line_tips_[i] = said;
+            Rwidget_set_hit_testable(label, R_TRUE);
+            Rwidget_set_tooltip(label, said);
+        }
+    }
     // The Stage at rest in a short window: the drawing goes, the words and the button stay.
     if (stage_shown()) {
         const float tall = rect_of(id("stage.frame")).h;

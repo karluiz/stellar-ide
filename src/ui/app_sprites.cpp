@@ -7,6 +7,7 @@
 #include "controls.hpp"
 
 #include <algorithm>
+#include <iterator>
 #include <chrono>
 #include <cmath>
 #include <string>
@@ -98,6 +99,62 @@ void App::setup_sprites() {
     Rwidget_set_color_role(id("sprites.side"), R_COLOR_PANEL, R_COLOR_CONTROL, 0.18f);
     Rwidget_set_color_role(id("sprites.tools"), R_COLOR_PANEL, R_COLOR_POPUP, 0.96f);   // (it floats over the canvas)
     Rborder_set_outline_role(id("sprites.tools"), 1, R_COLOR_BORDER, 1.0f);
+    // The tools past the pencil, the eraser and the dropper were letters (L, X, R, H…): each is drawn as
+    // what it does now, and its letter stays small in the corner as the key it is.
+    {
+        static constexpr const char* kSigns[] = {"fill", "line", "rect", "select", "move", "mirror", "flip", "onion", "beside"};
+        for (size_t i = 0; i < std::size(kSigns); ++i) {
+            const auto sign = id((std::string("sprites.sign.") + kSigns[i]).c_str());
+            Rwidget_set_user_handle(sign, reinterpret_cast<void*>(i + 1));
+            Rcustom_set_paint_callback(sign, [](Rid widget, RPainter* p, float, float, void*) {
+                float c[4];
+                Rwidget_get_color(widget, R_COLOR_TEXT, &c[0], &c[1], &c[2], &c[3]);
+                const float r = c[0], g = c[1], b = c[2], a = 0.92f, t = 1.5f;
+                const auto line = [&](float x0, float y0, float x1, float y1, float alpha = 0.92f) { Rdraw_line(p, x0, y0, x1, y1, t, r, g, b, alpha); };
+                const char* key = "";
+                switch (reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(widget))) {
+                case 1:   // fill: a shape with its lower part poured in
+                    Rdraw_rect_outline(p, 9, 8, 14, 14, 3, t, r, g, b, a);
+                    Rdraw_rect(p, 10.5f, 14, 11, 6.5f, 1.5f, r, g, b, a);
+                    key = "G"; break;
+                case 2:   // line: two ends and what joins them
+                    line(10, 21, 22, 9);
+                    Rdraw_circle(p, 10, 21, 2.2f, r, g, b, a), Rdraw_circle(p, 22, 9, 2.2f, r, g, b, a);
+                    key = "L"; break;
+                case 3:   // rectangle: its outline
+                    Rdraw_rect_outline(p, 8, 9, 16, 12, 1, t, r, g, b, a);
+                    key = "R"; break;
+                case 4:   // select: a rectangle of dashes
+                    for (float x = 8; x < 23; x += 6) line(x, 9, x + 3.5f, 9), line(x, 21, x + 3.5f, 21);
+                    for (float y = 9; y < 20; y += 6) line(8, y, 8, y + 3.5f), line(24, y, 24, y + 3.5f);
+                    key = "S"; break;
+                case 5:   // move: four ways
+                    line(8, 15, 24, 15), line(16, 7, 16, 23);
+                    Rdraw_triangle(p, 6, 15, 10, 12, 10, 18, r, g, b, a), Rdraw_triangle(p, 26, 15, 22, 12, 22, 18, r, g, b, a);
+                    Rdraw_triangle(p, 16, 5, 13, 9, 19, 9, r, g, b, a), Rdraw_triangle(p, 16, 25, 13, 21, 19, 21, r, g, b, a);
+                    key = "M"; break;
+                case 6:   // mirror: the same on both sides of a line
+                    for (float y = 7; y < 23; y += 5) line(16, y, 16, y + 3);
+                    Rdraw_triangle(p, 13, 9, 13, 21, 6, 21, r, g, b, a);
+                    line(19, 9, 19, 21), line(19, 21, 26, 21), line(19, 9, 26, 21);
+                    key = "X"; break;
+                case 7:   // flip: left for right
+                    line(8, 15, 24, 15);
+                    Rdraw_triangle(p, 6, 15, 11, 11, 11, 19, r, g, b, a), Rdraw_triangle(p, 26, 15, 21, 11, 21, 19, r, g, b, a);
+                    key = "H"; break;
+                case 8:   // onion skin: the frame before, faint, under this one
+                    Rdraw_rect_outline(p, 7, 7, 13, 13, 2, t, r, g, b, 0.42f);
+                    Rdraw_rect_outline(p, 12, 11, 13, 13, 2, t, r, g, b, a);
+                    key = "O"; break;
+                default:  // beside: two sprites standing next to each other
+                    Rdraw_rect(p, 8, 13, 7, 10, 1.5f, r, g, b, a);
+                    Rdraw_rect(p, 18, 8, 7, 15, 1.5f, r, g, b, 0.55f);
+                    break;
+                }
+                if (*key) Rdraw_text(p, R_INVALID_ID, 8, 26, 23, key, r, g, b, 0.5f);
+            }, nullptr);
+        }
+    }
     Rcustom_set_paint_callback(id("sprites.canvas"), [](Rid widget, RPainter* painter, float width, float height, void* user) {
         static_cast<App*>(user)->paint_sprite_canvas(widget, painter, width, height);
     }, this);

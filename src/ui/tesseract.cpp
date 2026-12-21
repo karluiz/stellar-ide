@@ -93,9 +93,13 @@ const TesseractNode* deepest_at(const TesseractNode& node, float x, float y) {
     return &node;
 }
 
-void centered_text(RPainter* painter, float x, float y, const std::string& text, float size, const Color& color) {
-    const float width = text_width(Rfont_get_default(), size, text);
-    Rdraw_text(painter, Rfont_get_default(), size, x - width * 0.5f, y, text.c_str(), color.r, color.g, color.b, color.a);
+// The face of every empty state's title (App::display_font), given once at start.
+Rid g_display_font = R_INVALID_ID;
+
+void centered_text(RPainter* painter, float x, float y, const std::string& text, float size, const Color& color, bool display = false) {
+    const auto font = display && Rfont_is_valid(g_display_font) ? g_display_font : Rfont_get_default();
+    const float width = text_width(font, size, text);
+    Rdraw_text(painter, font, size, x - width * 0.5f, y, text.c_str(), color.r, color.g, color.b, color.a);
 }
 
 RCursor cursor_for_edges(int edges) {
@@ -108,6 +112,8 @@ RCursor cursor_for_edges(int edges) {
 }
 
 } // namespace
+
+void tesseract_set_display_font(Rid font) { g_display_font = font; }
 
 TesseractCanvas::TesseractCanvas() {
     // Frames are laid out with the same fonts they are painted with.
@@ -395,7 +401,7 @@ void TesseractCanvas::paint_empty(Rid widget, RPainter* painter) {
     }
 
     // (the page is "Design canvas": its empty state says what to do, not the engine's name)
-    centered_text(painter, center_x, center_y + 155.0f * scale, "Describe an interface", 30.0f, text);
+    centered_text(painter, center_x, center_y + 157.0f * scale, "Describe an interface", 26.0f, text, true);   // (as "No file open" is set)
     centered_text(painter, center_x, center_y + 197.0f * scale, "It takes shape here, frame by frame.", 14.0f, muted);
     centered_text(painter, center_x, center_y + 223.0f * scale, "Edit directly, or select a frame and ask the agent to refine it.", 12.0f, muted);
 }

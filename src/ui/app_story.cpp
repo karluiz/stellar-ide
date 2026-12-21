@@ -250,6 +250,9 @@ void App::paint_story_map(Rid widget, RPainter* painter, float width, float heig
     const float step_x = card_w + 50.0f, step_y = std::clamp((height - 56.0f) / static_cast<float>(rows), card_h + 16.0f, card_h + 60.0f);
     const float left = std::max(28.0f, (width - (step_x * static_cast<float>(columns) - 50.0f)) * 0.5f), top = std::max(28.0f, (height - (step_y * static_cast<float>(rows) - (step_y - card_h))) * 0.5f);
     const auto place = [&](const StoryNode& node, float& x, float& y) { x = left + step_x * static_cast<float>(node.column), y = top + step_y * static_cast<float>(node.row); };
+    // The words of a way are drawn after every line, each on a small plate of the page's colour: no line runs through them.
+    struct WayWords { std::string words; float x, y; };
+    std::vector<WayWords> labels;
     for (const auto& edge_of : story_graph_.edges) {
         const auto* from = story_graph_.node(edge_of.from);
         if (!from) continue;
@@ -265,7 +268,16 @@ void App::paint_story_map(Rid widget, RPainter* painter, float width, float heig
         std::string label = edge_of.broken ? edge_of.to + "?" : edge_of.label;
         if (label.size() > 22) label = label.substr(0, 20) + "…";
         if (edge_of.broken) Rdraw_text(painter, R_INVALID_ID, 11, x1 + 8.0f, y1 - 7.0f, (edge_of.to + " is not a scene").c_str(), tone[0], tone[1], tone[2], 1.0f);
-        else if (!label.empty()) Rdraw_text(painter, R_INVALID_ID, 10, (x0 + x1) * 0.5f - static_cast<float>(label.size()) * 2.6f, (y0 + y1) * 0.5f - 14.0f, label.c_str(), tone[0], tone[1], tone[2], 0.95f);
+        else if (!label.empty()) labels.push_back({label, (x0 + x1) * 0.5f, (y0 + y1) * 0.5f - 14.0f});
+    }
+    {
+        float page[4];
+        Rwidget_get_color(widget, R_COLOR_WINDOW, &page[0], &page[1], &page[2], &page[3]);
+        for (const auto& one : labels) {
+            const float wide = static_cast<float>(one.words.size()) * 5.2f + 10.0f;
+            Rdraw_rect(painter, one.x - wide * 0.5f, one.y - 2.0f, wide, 15.0f, 5, page[0], page[1], page[2], 1.0f);
+            Rdraw_text(painter, R_INVALID_ID, 10, one.x - wide * 0.5f + 5.0f, one.y, one.words.c_str(), accent[0], accent[1], accent[2], 0.95f);
+        }
     }
     for (const auto& node : story_graph_.nodes) {
         float x, y;
