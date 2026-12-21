@@ -1015,7 +1015,7 @@
                         <HBox Slot.Fill="1">
                             <VBox Name="agents.column" Width="250" Appear="SlideRight" Slot.Padding="16,0,0,16" Spacing="8">
                                 <HBox>
-                                    <Label Text="Agent definitions" Class="section" Slot.Fill="1" Slot.VAlign="Center"/>
+                                    <Label Text="Agent definitions" Class="section" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
                                     <Button Icon="icons/plus.png" Name="agents.list.new" Text="New agent" OnClicked="agent.new" Tooltip="Choose an agent from the marketplace (Ctrl+Alt+A)"/>
                                 </HBox>
                                 <TextInput Name="agent.search" Placeholder="Search agents…" OnChanged="navigation.search" Tooltip="Filter agent definitions"/>
@@ -1973,7 +1973,7 @@
                                                 </VBox>
                                             </Border>
                                         </Overlay>
-                                        <Label Name="review.keys" Text="J K move · Y keep · U undo · C comment · Z put back" Class="muted" TextSize="12"/>
+                                        <Label Name="review.keys" Text="J K move · Y keep · U undo · C comment · Z put back" Class="muted" TextSize="12" Wrap="true" Slot.HAlign="Fill"/>
                                     </VBox>
                                     <VBox Spacing="8">
                                         <HBox Name="verification.diagnostics.row" Spacing="8">
@@ -2281,7 +2281,7 @@
                                             <Label Name="stage.build" Class="title" Text="Stage" TextSize="18" Slot.VAlign="Center"/>
                                             <Label Name="stage.build.meta" Class="data" Font="monospace" TextSize="12" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
                                         </HBox>
-                                        <Label Name="stage.build.what" Class="muted" Ellipsis="true"/>
+                                        <Label Name="stage.build.what" Class="muted" Wrap="true"/>
                                     </VBox>
                                     <Button Icon="icons/feel.png" Name="stage.feel" Text="Feel" Height="32" OnClicked="stage.feel" Visibility="Collapsed" Tooltip="The feel dial: the game's numbers as sliders, beside the game" Slot.VAlign="Center"/>
                                     <Button Icon="icons/annotate.png" Name="stage.point" Text="Point at it" Height="32" OnClicked="stage.point" Visibility="Collapsed" Tooltip="Press a place of the game and say what is wrong there" Slot.VAlign="Center"/>
@@ -2446,7 +2446,7 @@
                                             <Label Name="sprites.title" Class="title" Text="Sprites" TextSize="18" Slot.VAlign="Center"/>
                                             <Label Name="sprites.meta" Class="data" Font="monospace" TextSize="12" Slot.VAlign="Center"/>
                                         </HBox>
-                                        <Label Name="sprites.sheet" Class="muted" Ellipsis="true"/>
+                                        <Label Name="sprites.sheet" Class="muted" Wrap="true"/>
                                     </VBox>
                                     <Button Name="sprites.play" Height="32" OnClicked="sprites.play" Tooltip="Play the state at its own time (Space)" Slot.VAlign="Center" AccessibleName="Play"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Name="sprites.play.icon" Source="icons/play.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Name="sprites.play.label" Text="Play" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
                                     <Button Name="sprites.text" Height="32" OnClicked="sprites.text" Tooltip="Open the .sprite file in the editor" Slot.VAlign="Center" AccessibleName="As text"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/code.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="As text" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
@@ -2611,7 +2611,7 @@
                                             <Label Name="music.title" Class="title" Text="Sound" TextSize="18" Slot.VAlign="Center"/>
                                             <Label Name="music.meta" Class="data" Font="monospace" TextSize="12" Slot.VAlign="Center"/>
                                         </HBox>
-                                        <Label Name="music.line" Class="muted" Ellipsis="true"/>
+                                        <Label Name="music.line" Class="muted" Wrap="true"/>
                                     </VBox>
                                     <Button Icon="icons/play.png" Name="music.play" Height="32" Style="Primary" Text="Play" OnClicked="music.play" Tooltip="Hear this cue here (Space): a loop plays twice so its seam is heard, a stinger over the loop it interrupts" Slot.VAlign="Center" AccessibleName="Play this cue"/>
                                     <Button Name="music.outside" Height="32" OnClicked="music.outside" Tooltip="Open the file with your own player or editor" Slot.VAlign="Center" AccessibleName="Open"><HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"><Image Source="icons/open-out.png" Width="14" Height="14" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/><Label Text="Open" HitTestable="false" Slot.VAlign="Center"/></HBox></Button>
@@ -2714,7 +2714,7 @@
                                             <Label Name="place.title" Class="title" Text="Levels" TextSize="18" Slot.VAlign="Center"/>
                                             <Label Name="place.meta" Class="data" Font="monospace" TextSize="12" Slot.VAlign="Center"/>
                                         </HBox>
-                                        <Label Name="place.line" Class="muted" Ellipsis="true"/>
+                                        <Label Name="place.line" Class="muted" Wrap="true"/>
                                     </VBox>
                                     <HBox Name="place.bar" Spacing="8" Slot.VAlign="Center"/>
                                     <Button Icon="icons/panels.png" Name="place.fold" Text="Checks" Height="32" OnClicked="studio.side" Visibility="Collapsed" Tooltip="The checks and what is beside them, which a narrow window folds away" Slot.VAlign="Center"/>
@@ -2740,7 +2740,7 @@
                                                 <Button Name="place.agent" Text="" Height="32" Style="Flat" Class="header-action" OnClicked="lead.agent.open" Tooltip="Who leads the studio's run" AccessibleName="Agent for this place" Slot.VAlign="Center"/>
                                                 <Button Name="place.setup" Text="" Height="32" Style="Flat" Class="header-action" OnClicked="run.setup.toggle" Tooltip="Run setup · model, effort, harness, and mode (Ctrl+Shift+E)" AccessibleName="Run setup" Slot.VAlign="Center"/>
                                                 <Spacer Slot.Fill="1"/>
-                                                <SendButton Place="place" Action="place.send" Tip="Send to the crew (Ctrl+Enter)" Label="Send to the crew" Icon="send"/>
+                                                <SendButton Place="place" Action="place.send" Tip="Send to the crew (Enter)" Label="Send to the crew" Icon="send"/>
                                             </HBox>
                                         </VBox>
                                     </Border>

@@ -78,7 +78,7 @@ green reads every list as passing.
 **Do.** One mark everywhere: a check for passing, a warning triangle for failing, a hollow ring for not measured
 yet. Colour stays, as a second way to tell.
 
-## Phase X6: The level fills its canvas · done in part
+## Phase X6: The level fills its canvas · done
 
 **Found.** A level of 40 by 12 cells is drawn 645 pixels wide in a canvas of 740 by 700, and the line "Press a
 cell to point at it" is under the numbered marks of its failing checks.
@@ -92,7 +92,7 @@ i…": the line under a studio page's title is cut, and nothing shows the rest.
 
 **Do.** The line wraps to a second line when it does not fit, and shows all of itself on hover.
 
-## Phase X8: Say it once, with one word · done in part
+## Phase X8: Say it once, with one word · done
 
 **Found.** Ship says "Ready to show" in its list, its header and again as a heading. A finished chat is "landed"
 in the list of chats and "Finished" in its own line.
@@ -135,27 +135,33 @@ them.
   (Studio on the Stage, Checks elsewhere) brings it back in the list's place. Under 700 the list keeps 184, the
   button keeps its sign, and the opened column stands in the work's place with "Back to the work" at its top. The
   Stage at rest drops its drawing when its frame is shorter than 430, and the frame clips (`App::fit_studio`,
-  src/ui/app_fit.cpp). Left: a title can still lose its last letters at 900, and the buttons Levels, Story and
-  Ship make for themselves keep their words.
-- **X2:** a list column gives way down to 180 (it stopped at 250), which gives the agent's description room to
-  wrap on words; Missions drops the count of steps under 760; Review's actions say "Undo all", "Build" and "Keep
-  all" under 760 and the run's line is clipped. Left at 900: the Agents toolbar and Review's line of keys are cut
-  at the right edge.
-- **X3:** Levels, Story and Ship have the composer's two chips and the round send. They send with Ctrl+Enter, as
-  before; the other three send with Enter. They have no Recall button.
+  src/ui/app_fit.cpp). Under 700 the buttons Levels, Story and Ship make for themselves keep their signs and
+  lose their words, Sprites drops As text and Skill, and the sprite editor's line of keys goes when the canvas
+  is shorter than the tools.
+- **X2:** a list column gives way down to 180 (it stopped at 250), so an agent's description wraps on words.
+  Agents: the list's heading is cut with an ellipsis and no longer runs under New agent, the row over the
+  definition drops the guide, then the line about skills, and Card and Markdown keep their signs under 390; the
+  card's line about skills wraps. Missions drops the count of steps under 760 and Schedule's word under 700.
+  Review's actions say "Undo all", "Build" and "Keep all" under 760, the run's line is clipped and the line of
+  keys wraps.
+- **X3:** Levels, Story and Ship have the composer's two chips and the round send, and send with Enter like the
+  other three (Shift+Enter is a new line, Enter with nothing written does nothing). They have no Recall button.
 - **X4:** nine tools drawn with painter calls in `App::setup_sprites`. Sound keeps the words of Play, Skill and
   Delete at 1700 and drops the other three first.
 - **X5:** `App::check_mark` (src/ui/app_rooms.cpp), used by Sprites, Sound, Levels, Story and Ship.
 - **X6:** the finding was half wrong. The level already takes the width it can (40 cells in 740 pixels is 17
-  each); the canvas is only taller than the level needs. What was built: the line sits at the foot of the canvas.
-- **X7:** the line shows all of itself on hover. It does not wrap: a second line would change the header's height
-  on every page.
-- **X8:** Ship's heading is gone. "landed" stays: it is the product's word for work that is in (the Captain,
-  Settings, Worktrees), and "Finished in 6s" measures time. Not a mismatch to fix.
+  each), so there was no size to gain; the canvas is only taller than the level needs. The line now sits at the
+  foot of the canvas, off the marks.
+- **X7:** the line under a studio page's title wraps, and shows all of itself on hover.
+- **X8:** Ship's heading is gone. A chat that just ended says "finished" in the list, the word of the run's own
+  line. The state inside is still called landed, as it is in the Captain, Settings and Worktrees, where it means
+  work that is in.
 - **X9, X10:** as planned.
 
-Seen in container captures at 1700×1000, 1280×800 and 900×700 in the dark theme, and Sprites at 1700×1000 in
-Earth Light. Not seen: a real hover over a cut line, and the folded column in a light theme.
+Seen in container captures at 1700×1000, 1280×800 and 900×700 in the dark theme, and Sprites and Sound (with
+the column opened) in Earth Light. Not seen: Enter sending from Levels, Story or Ship, because the container
+does not type into the app; the rule is the same code path the other composers use. A chat showing "finished"
+was not captured either, since it shows for five seconds after a run.
 
 ## Questions this critique leaves open
 

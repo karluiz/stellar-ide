@@ -24,10 +24,15 @@ void App::setup_rooms() {
     Rwidget_set_event_callback(canvas, [](Rid widget, const REvent* event, void* user) -> int {
         return static_cast<App*>(user)->room_event(widget, event);
     }, this);
-    // Ctrl+Enter sends the line under the room.
-    Rwidget_set_event_callback(id("place.prompt"), [](Rid, const REvent* event, void* user) -> int {
-        if (event->type != R_EVENT_KEY_DOWN || (event->key != R_KEY_ENTER && event->key != R_KEY_KP_ENTER) || !(event->modifiers & R_MOD_CTRL)) return R_FALSE;
-        static_cast<App*>(user)->room_send();
+    // Enter sends the line under the room, as in every composer; Shift+Enter is a new line, and Enter
+    // accepts an open suggestion first.
+    Rwidget_set_event_callback(id("place.prompt"), [](Rid editor, const REvent* event, void* user) -> int {
+        auto& app = *static_cast<App*>(user);
+        if (event->type != R_EVENT_KEY_DOWN || (event->key != R_KEY_ENTER && event->key != R_KEY_KP_ENTER) || (event->modifiers & R_MOD_SHIFT)) return R_FALSE;
+        if (Rwindow_has_popup(app.window_)) return R_FALSE;
+        const char* typed = Rtext_editor_get_text(editor);
+        if (!typed || std::string_view(typed).find_first_not_of(" \t\r\n") == std::string_view::npos) return R_TRUE;   // (Enter never stops a run)
+        app.room_send();
         return R_TRUE;
     }, this);
 }
@@ -66,7 +71,7 @@ void App::refresh_room() {
     {
         const char* typed = Rtext_editor_get_text(id("place.prompt"));
         const bool written = typed && std::string_view(typed).find_first_not_of(" \t\r\n") != std::string_view::npos;
-        paint_send("place", written ? (busy ? 2 : 1) : (busy ? 3 : 0), busy ? "Queue for the crew (Ctrl+Enter)" : "Send to the crew (Ctrl+Enter)", "Stop the run");
+        paint_send("place", written ? (busy ? 2 : 1) : (busy ? 3 : 0), busy ? "Queue for the crew (Enter)" : "Send to the crew (Enter)", "Stop the run");
     }
     if (room_ == Room::Levels) fill_levels();
     else if (room_ == Room::Story) fill_story();
@@ -120,6 +125,8 @@ Rid App::room_button(Rid parent, const std::string& text, std::function<void()> 
         {"Write the words", "write"}, {"Take the three latest builds' photographs", "space-picture"}, {"Show the folder", "files"},
         {"Read it", "read"}, {"Make the trailer", "play"}, {"Make it my call", "scales"}, {"Delete", "trash"}};
     for (const auto& [words, sign] : signs) if (text == words) Rbutton_set_icon(button, icon_texture(sign), 0.0f);
+    Rwidget_set_accessible_name(button, text.c_str());
+    room_words_[button] = text;   // (a narrow window takes a header button's word and gives it back: App::fit_studio)
     room_presses_.push_back(std::move(press));
     Rwidget_set_user_handle(button, reinterpret_cast<void*>(room_presses_.size()));
     Rbutton_set_clicked_callback(button, [](Rid sender, void* user) {

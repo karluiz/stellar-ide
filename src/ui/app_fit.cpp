@@ -300,6 +300,12 @@ void App::fit_studio() {
         if (room > 0.0f) {
             const auto wanted = room < 760.0f ? R_COLLAPSED : R_VISIBLE;
             if (Rwidget_get_visibility(id("endurance.summary")) != wanted) Rwidget_set_visibility(id("endurance.summary"), wanted);
+            // The mission's name is not cut for a word: Schedule keeps its sign.
+            const bool tight = room < 700.0f;
+            if (tight != missions_tight_) {
+                missions_tight_ = tight;
+                Rbutton_set_text(id("endurance.recurrence.toggle"), tight ? "" : schedule_word_.c_str());
+            }
         }
         const float head = rect_of(id("checkpoint.header")).w;
         if (head > 0.0f) {
@@ -312,7 +318,47 @@ void App::fit_studio() {
             }
         }
     }
-    // The line under a page's title is cut when it does not fit: pointed at, it says all of itself.
+    // Agents: Card and Markdown keep their signs when the row over the definition cannot hold their words.
+    {
+        const float room = rect_of(Rwidget_get_parent(id("agent.docs.toggle"))).w;
+        if (room > 0.0f) {
+            const bool tight = agent_mode_tight_ ? room < 420.0f : room < 390.0f;
+            if (tight != agent_mode_tight_) {
+                agent_mode_tight_ = tight;
+                Rbutton_set_text(id("agent.mode.card"), tight ? "" : "Card");
+                Rbutton_set_text(id("agent.mode.source"), tight ? "" : "Markdown");
+            }
+        }
+    }
+    // The sprite editor's line of keys lay over the tools when the canvas is shorter than they are.
+    if (sprites_shown()) {
+        const float tall = rect_of(id("sprites.canvas")).h;
+        if (tall > 0.0f) {
+            const bool is_short = sprites_short_ ? tall < 300.0f : tall < 270.0f;
+            if (is_short != sprites_short_) {
+                sprites_short_ = is_short;
+                Rwidget_set_visibility(id("sprites.keys"), sprites_keys_wanted_ && !is_short ? R_VISIBLE : R_COLLAPSED);
+            }
+        }
+    }
+    // Levels, Story and Ship make their header's buttons themselves: in a very narrow window they keep
+    // their signs and give their words back when there is room.
+    if (room_shown()) {
+        for (auto it = room_words_.begin(); it != room_words_.end();) it = Rwidget_is_valid(it->first) ? std::next(it) : room_words_.erase(it);
+        const bool slim = studio_fit_[3].slim;
+        const auto bar = id("place.bar");
+        const int count = Rwidget_get_child_count(bar);
+        if (slim != room_slim_ || count != room_bar_count_) {
+            room_slim_ = slim, room_bar_count_ = count;
+            for (int k = 0; k < count; ++k) {
+                const auto button = Rwidget_get_child(bar, k);
+                const auto found = room_words_.find(button);
+                if (found != room_words_.end()) Rbutton_set_text(button, slim ? "" : found->second.c_str());
+            }
+            Rwidget_set_visibility(id("place.meta"), slim ? R_COLLAPSED : R_VISIBLE);
+        }
+    }
+    // The line under a page's title wraps when it does not fit; pointed at, it also says all of itself.
     {
         static constexpr const char* kLines[] = {"stage.build.what", "sprites.sheet", "music.line", "place.line"};
         for (size_t i = 0; i < std::size(kLines); ++i) {

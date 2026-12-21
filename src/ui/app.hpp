@@ -1476,6 +1476,13 @@ private:
     struct StudioFit { bool narrow = false, side_folded = false, rail_folded = false, slim = false, over = false; };
     StudioFit studio_fit_[4];
     bool studio_side_open_ = false;
+    std::map<Rid, std::string> room_words_;   // a place's header buttons and their words
+    bool room_slim_ = false;
+    bool agent_mode_tight_ = false;
+    bool sprites_keys_wanted_ = false, sprites_short_ = false;
+    int room_bar_count_ = -1;
+    std::string schedule_word_ = "Schedule";
+    bool missions_tight_ = false;
     bool review_tight_ = false;   // Review's three actions say less in a narrow window
     std::string studio_line_tips_[4];
     void fit_studio();

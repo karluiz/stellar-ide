@@ -751,12 +751,18 @@ bool App::create() {
     fit_row(id("sprite.controls"), {{sprite_setup_label_}, {Rwidget_get_parent(id("sprite.recall"))}});
     fit_row(id("stage.controls"), {{stage_setup_label_}, {Rwidget_get_parent(id("stage.recall"))}});
     fit_row(id("place.controls"), {{place_setup_label_}});
+    // The agent card's tools: the guide goes, then the line about skills.
+    {
+        const auto word = [this](const char* button) { return Rwidget_get_child(Rwidget_get_child(id(button), 0), 1); };
+        fit_row(Rwidget_get_parent(id("agent.docs.toggle")), {{id("agent.docs.toggle")}, {id("agent.skills")}});
+    }
     // The sprite workshop's and the music studio's bars: short of room the file's name goes, then the
     // buttons' words (their signs and tooltips stay).
     {
         const auto word = [this](const char* button) { return Rwidget_get_child(Rwidget_get_child(id(button), 0), 1); };
         fit_row(id("sprites.heading.line"), {{id("sprites.meta")},
-            {word("sprites.text"), word("sprites.skill"), word("sprites.play"), word("sprites.delete")}}, id("sprites.bar"));
+            {word("sprites.text"), word("sprites.skill"), word("sprites.play"), word("sprites.delete")},
+            {id("sprites.text"), id("sprites.skill")}}, id("sprites.bar"));
         fit_row(id("music.heading.line"), {{id("music.meta")},
             {word("music.outside"), word("music.lock"), word("music.credits")}, {word("music.skill"), word("music.delete")},
             {id("music.outside"), id("music.lock")}}, id("music.bar"));
@@ -2793,7 +2799,8 @@ void App::refresh_threads() {
                 }, this);
             }
         }
-        const auto age = Rwidget_add_child(text, Rlabel_create(suffix.c_str()));
+        // (shown as "finished", the word the run's own line uses: "Finished in 6s")
+        const auto age = Rwidget_add_child(text, Rlabel_create(suffix == "landed" ? "finished" : suffix.c_str()));
         Rlabel_set_text_size(age, 12);
         if (suffix == "failed") set_label_danger(age, true);
         else if (suffix == "needs you") Rwidget_set_color_role(age, R_COLOR_TEXT, R_COLOR_WARNING, 1.0f);

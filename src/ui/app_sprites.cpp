@@ -334,7 +334,8 @@ void App::fill_sprites() {
     set_text(id("sprites.count"), sprites_.empty() ? std::string() : std::to_string(sprites_.size()));
     for (const char* name : {"sprites.tools", "sprites.play", "sprites.text"}) Rwidget_set_enabled(id(name), open ? R_TRUE : R_FALSE);
     show(id("sprites.tools"), open != nullptr);
-    show(id("sprites.keys"), open != nullptr);
+    sprites_keys_wanted_ = open != nullptr;   // (a short canvas has no room for the line: App::fit_studio)
+    show(id("sprites.keys"), sprites_keys_wanted_ && !sprites_short_);
     // with nothing open there is nothing to play, read or delete; the empty page offers New and Import itself
     for (const char* name : {"sprites.play", "sprites.text", "sprites.delete"}) show(id(name), open != nullptr);
     show(id("sprites.add"), !sprites_.empty());

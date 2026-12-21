@@ -321,6 +321,7 @@ void App::refresh_agent_card(bool force) {
             const auto none = Rwidget_add_child(root, Rlabel_create("No skills attached · Attach skills gives this agent a method to follow"));
             Rwidget_set_class(none, "muted");
             Rlabel_set_text_size(none, 13);
+            Rlabel_set_wrap(none, R_TRUE);
         } else {
             const auto wrap = Rwidget_add_child(root, Rwidget_create(R_WIDGET_WRAP_BOX));
             Rpanel_set_spacing(wrap, 8);
