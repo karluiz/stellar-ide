@@ -154,8 +154,8 @@ them.
   Settings, Worktrees), and "Finished in 6s" measures time. Not a mismatch to fix.
 - **X9, X10:** as planned.
 
-Seen in container captures at 1700×1000, 1280×800 and 900×700 in the dark theme. Not seen: the light theme with
-the new marks and tool drawings, and a real hover over a cut line.
+Seen in container captures at 1700×1000, 1280×800 and 900×700 in the dark theme, and Sprites at 1700×1000 in
+Earth Light. Not seen: a real hover over a cut line, and the folded column in a light theme.
 
 ## Questions this critique leaves open
 
