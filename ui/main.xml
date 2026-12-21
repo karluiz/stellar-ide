@@ -2704,11 +2704,17 @@
                                 </Overlay>
                                 <Separator AccessibleHidden="true"/>
                                 <VBox Slot.Padding="18,12,18,16">
-                                    <Border Name="place.shell" Class="composer" Padding="12" BorderWidth="1" MaxWidth="860" Slot.HAlign="Fill">
-                                        <HBox Spacing="8">
+                                    <!-- The Chat's composer, as the Stage, Sprites and Sound have it (DESIGN.md, Composers): who answers, the run's setup and the round send. -->
+                                    <Border Name="place.shell" Class="composer" Padding="12" BorderWidth="1">
+                                        <VBox Spacing="4">
                                             <TextEditor Name="place.prompt" Class="composer-input" Height="44" Wrap="true" Completion="true" AutoPairs="false" Placeholder="Say what to make or change here · / commands · @ files" AccessibleName="What to ask the crew" Slot.Fill="1"/>
-                                            <Button Icon="icons/send.png" Name="place.send" Text="Send" Height="32" Style="Primary" OnClicked="place.send" Tooltip="Send to the crew (Ctrl+Enter)" Slot.VAlign="Bottom"/>
-                                        </HBox>
+                                            <HBox Name="place.controls" Spacing="2">
+                                                <Button Name="place.agent" Text="" Height="32" Style="Flat" Class="header-action" OnClicked="lead.agent.open" Tooltip="Who leads the studio's run" AccessibleName="Agent for this place" Slot.VAlign="Center"/>
+                                                <Button Name="place.setup" Text="" Height="32" Style="Flat" Class="header-action" OnClicked="run.setup.toggle" Tooltip="Run setup · model, effort, harness, and mode (Ctrl+Shift+E)" AccessibleName="Run setup" Slot.VAlign="Center"/>
+                                                <Spacer Slot.Fill="1"/>
+                                                <SendButton Place="place" Action="place.send" Tip="Send to the crew (Ctrl+Enter)" Label="Send to the crew" Icon="send"/>
+                                            </HBox>
+                                        </VBox>
                                     </Border>
                                 </VBox>
                             </VBox>

@@ -63,7 +63,11 @@ void App::refresh_room() {
     }
     if (!room_shown()) return;
     const bool busy = lead_process_ && lead_process_->running();
-    Rbutton_set_text(id("place.send"), busy ? "Queue" : "Send");
+    {
+        const char* typed = Rtext_editor_get_text(id("place.prompt"));
+        const bool written = typed && std::string_view(typed).find_first_not_of(" \t\r\n") != std::string_view::npos;
+        paint_send("place", written ? (busy ? 2 : 1) : (busy ? 3 : 0), busy ? "Queue for the crew (Ctrl+Enter)" : "Send to the crew (Ctrl+Enter)", "Stop the run");
+    }
     if (room_ == Room::Levels) fill_levels();
     else if (room_ == Room::Story) fill_story();
     else fill_ship();
@@ -176,7 +180,32 @@ Rid App::room_section(const std::string& title, const std::string& count) {
     return lines;
 }
 
-// One check: a dot that also has a shape in words ("fails" is said to a screen reader), its title
+// A check's mark, the same on every studio page: a check when it passes, a warning triangle when it
+// fails, a hollow ring when it has not been measured. The shape tells them apart; the colour is the
+// second way.
+Rid App::check_mark(Rid line, bool passes, bool unknown) {
+    if (unknown) {
+        const auto ring = Rwidget_add_child(line, Rwidget_create(R_WIDGET_BORDER));
+        Rwidget_set_size(ring, 10, 10);
+        Rwidget_set_metric(ring, R_METRIC_CORNER_RADIUS, 5.0f);
+        Rborder_set_outline_role(ring, 1, R_COLOR_TEXT_PLACEHOLDER, 1.0f);
+        Rwidget_set_hit_testable(ring, R_FALSE);
+        Rslot_set_valign(ring, R_VALIGN_TOP);
+        Rslot_set_padding(ring, 2, 4, 2, 0);
+        return ring;
+    }
+    const auto sign = Rwidget_add_child(line, Rwidget_create(R_WIDGET_IMAGE));
+    Rwidget_set_size(sign, 14, 14);
+    Rimage_set_texture(sign, icon_texture(passes ? "check" : "alert"));
+    Rimage_set_tint_role(sign, passes ? R_COLOR_SUCCESS : R_COLOR_WARNING, 1.0f);
+    Rwidget_set_hit_testable(sign, R_FALSE);
+    Rwidget_set_accessible_hidden(sign, R_TRUE);
+    Rslot_set_valign(sign, R_VALIGN_TOP);
+    Rslot_set_padding(sign, 0, 2, 0, 0);
+    return sign;
+}
+
+// One check: its mark (also said in words to a screen reader), its title
 // and what it found. A failing one can be pressed.
 void App::room_check(Rid box, bool passes, const std::string& title, const std::string& words, std::function<void()> press, bool unknown) {
     const auto button = Rwidget_add_child(box, controls::row_button(-1.0f, 8.0f));
@@ -186,13 +215,7 @@ void App::room_check(Rid box, bool passes, const std::string& title, const std::
     Rpanel_set_spacing(line, 10);
     Rwidget_set_hit_testable(line, R_FALSE);
     Rslot_set_padding(line, 0, 7, 0, 7);
-    const auto dot = Rwidget_add_child(line, Rwidget_create(R_WIDGET_BORDER));
-    Rwidget_set_size(dot, 8, 8);
-    Rwidget_set_metric(dot, R_METRIC_CORNER_RADIUS, 4.0f);
-    if (unknown) Rborder_set_outline_role(dot, 1, R_COLOR_TEXT_PLACEHOLDER, 1.0f);
-    else Rwidget_set_color_role(dot, R_COLOR_PANEL, passes ? R_COLOR_SUCCESS : R_COLOR_WARNING, 1.0f);
-    Rslot_set_valign(dot, R_VALIGN_TOP);
-    Rslot_set_padding(dot, 0, 5, 0, 0);
+    check_mark(line, passes, unknown);
     const auto column = Rwidget_add_child(line, Rwidget_create(R_WIDGET_VBOX));
     Rpanel_set_spacing(column, 1);
     Rslot_set_fill(column, 1.0f);

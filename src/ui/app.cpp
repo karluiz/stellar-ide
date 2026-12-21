@@ -749,6 +749,7 @@ bool App::create() {
     fit_row(id("tesseract.controls"), {{tesseract_setup_label_}, {Rwidget_get_parent(id("tesseract.recall"))}});
     fit_row(id("sprite.controls"), {{sprite_setup_label_}, {Rwidget_get_parent(id("sprite.recall"))}});
     fit_row(id("stage.controls"), {{stage_setup_label_}, {Rwidget_get_parent(id("stage.recall"))}});
+    fit_row(id("place.controls"), {{place_setup_label_}});
     // The sprite workshop's and the music studio's bars: short of room the file's name goes, then the
     // buttons' words (their signs and tooltips stay).
     {
@@ -756,7 +757,8 @@ bool App::create() {
         fit_row(id("sprites.heading.line"), {{id("sprites.meta")},
             {word("sprites.text"), word("sprites.skill"), word("sprites.play"), word("sprites.delete")}}, id("sprites.bar"));
         fit_row(id("music.heading.line"), {{id("music.meta")},
-            {word("music.credits"), word("music.skill"), word("music.lock"), word("music.outside"), word("music.delete")}}, id("music.bar"));
+            {word("music.outside"), word("music.lock"), word("music.credits")}, {word("music.skill"), word("music.delete")},
+            {id("music.outside"), id("music.lock")}}, id("music.bar"));
     }
     fit_row(id("score.controls"), {{score_setup_label_}, {Rwidget_get_parent(id("score.recall"))}});
     for (const char* prefix : {"composer", "tesseract", "endurance"}) {
@@ -3845,7 +3847,7 @@ void App::refresh_harness_marks() {
         Rimage_set_texture(image, mark);
         Rimage_set_tint_text(image, harness == Harness::Copilot || harness == Harness::Codex ? R_TRUE : R_FALSE);
     };
-    for (const auto image : {run_setup_mark_, tesseract_setup_mark_, sprite_setup_mark_, score_setup_mark_, stage_setup_mark_, id("harness.mark")}) apply(image, harness_);
+    for (const auto image : {run_setup_mark_, tesseract_setup_mark_, sprite_setup_mark_, score_setup_mark_, stage_setup_mark_, place_setup_mark_, id("harness.mark")}) apply(image, harness_);
     const auto setting = Rcombo_box_get_selected(id("settings.harness"));
     apply(id("settings.harness.mark"), harness_at(setting));
 }

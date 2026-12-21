@@ -1884,6 +1884,7 @@ private:
     std::vector<std::string> sprites_undo_;
     Rid sprite_setup_label_ = R_INVALID_ID, sprite_setup_mark_ = R_INVALID_ID;
     Rid stage_setup_label_ = R_INVALID_ID, stage_setup_mark_ = R_INVALID_ID;
+    Rid place_setup_label_ = R_INVALID_ID, place_setup_mark_ = R_INVALID_ID;
     // Knowledge's list: each row the sign of its kind, and a legend that names, counts and filters
     // the kinds (app_knowledge_kinds.cpp). Kinds: 0 decisions and rules, 1 facts, 2 files, 3 runs, 4 links.
     int knowledge_kind_filter_ = -1;
@@ -2001,6 +2002,7 @@ private:
     Rid room_row(Rid parent, const std::string& name, const std::string& value, bool chosen, bool warn, std::function<void()> press, const std::string& tip = {});
     Rid room_words(Rid parent, const std::string& text, const char* style = nullptr, float size = 13.0f, bool wrap = false);
     Rid room_section(const std::string& title, const std::string& count = {});
+    Rid check_mark(Rid line, bool passes, bool unknown = false);   // the one mark of a check, on every studio page
     void room_check(Rid box, bool passes, const std::string& title, const std::string& words, std::function<void()> press, bool unknown = false);
     void room_empty(const std::string& title, const std::string& words);
     void paint_room(Rid widget, RPainter* painter, float width, float height);

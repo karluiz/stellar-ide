@@ -170,6 +170,10 @@ void App::setup_composers() {
     mirror_chip("stage.agent", lead_agent_label_);
     stage_setup_label_ = mirror_chip("stage.setup", run_setup_summary_);
     stage_setup_mark_ = lead_with_mark(stage_setup_label_);
+    // Levels, Story and Ship have it too: one composer in the whole studio.
+    mirror_chip("place.agent", lead_agent_label_);
+    place_setup_label_ = mirror_chip("place.setup", run_setup_summary_);
+    place_setup_mark_ = lead_with_mark(place_setup_label_);
     // The Stage's, the sprite workshop's and the music studio's: each grows, shows its chips, and opens its / list as Chat's does.
     for (const char* place : {"stage.prompt", "sprite.prompt", "score.prompt"}) Rtext_editor_set_changed_callback(id(place), [](Rid editor, void* user) {
         auto& app = *static_cast<App*>(user);

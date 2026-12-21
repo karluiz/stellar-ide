@@ -260,13 +260,7 @@ void App::fill_music() {
         Rpanel_set_spacing(line, 10);
         Rwidget_set_hit_testable(line, R_FALSE);
         Rslot_set_padding(line, 0, 7, 0, 7);
-        const auto dot = Rwidget_add_child(line, Rwidget_create(R_WIDGET_BORDER));
-        Rwidget_set_size(dot, 8, 8);
-        Rwidget_set_metric(dot, R_METRIC_CORNER_RADIUS, 4.0f);
-        Rwidget_set_color_role(dot, R_COLOR_PANEL, check.passes ? R_COLOR_SUCCESS : R_COLOR_WARNING, 1.0f);
-        Rwidget_set_hit_testable(dot, R_FALSE);
-        Rslot_set_valign(dot, R_VALIGN_TOP);
-        Rslot_set_padding(dot, 0, 5, 0, 0);
+        check_mark(line, check.passes);
         const auto column = Rwidget_add_child(line, Rwidget_create(R_WIDGET_VBOX));
         Rpanel_set_spacing(column, 1);
         Rslot_set_fill(column, 1.0f);
