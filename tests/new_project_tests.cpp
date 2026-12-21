@@ -323,6 +323,16 @@ void studio_tests(const fs::path& root) {
     const auto jam = studio_read("a tiny puzzle for a jam");
     expect(name_of(jam) == "Puzzle" && jam.scope == 0, "a jam's puzzle was missed");
     expect(studio_read("something nobody has made").genre == -1, "a sentence with no genre was given one");
+    // A game named as a reference says a kind: it is a game, its genre is read, and the Captain is told to copy nothing.
+    const auto shooter = studio_understand("i want to create a counter strike");
+    expect(space_kind_of("i want to create a counter strike") == "game" && shooter.genre_pick.id == "shooter" && shooter.subgenre.id == "fps" && shooter.players.id == "pvp" && shooter.reference == "counter strike",
+           ("a named shooter was read as " + shooter.genre_pick.id + " / " + shooter.subgenre.id).c_str());
+    expect(shooter.summary().find("copy nothing") != std::string::npos && !shooter.rules.empty(), "the Captain is not told a named game is only a reference");
+    expect(studio_understand("algo tipo mario kart").subgenre.id == "kart" && studio_understand("un juego como mario").genre_pick.id == "platformer", "mario kart and mario were not told apart");
+    expect(space_kind_of("quiero hacer un tetris") == "game" && space_kind_of("something like pac-man") == "game" && studio_understand("something like pac-man").genre == -1, "a classic was not read as a game");
+    // (a name that is also an ordinary word needs the sentence to say game, or to lead into it)
+    expect(space_kind_of("A customer portal for my shop") != "game" && space_kind_of("Mario needs a page for his bakery") != "game" && space_kind_of("a tool written in rust") != "game", "an ordinary word was read as a game");
+    expect(space_kind_of("something like doom") == "game" && studio_understand("a game like portal").subgenre.id == "physics-puzzle", "a loose name with its cue was missed");
     const auto order = studio_genre_order(waifu);
     expect(order.front() == waifu.genre && studio_genres()[static_cast<size_t>(order.back())].name == std::string("Your own") && order.size() == studio_genres().size(), "the genres are not ordered by the read");
     for (const auto& genre : studio_genres()) for (const int verb : genre.verbs) expect(verb >= 0 && verb < static_cast<int>(studio_verbs().size()), (std::string("a verb of ") + genre.name + " does not exist").c_str());

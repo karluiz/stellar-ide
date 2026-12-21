@@ -1042,7 +1042,7 @@ void App::show_understanding(const std::string& words) {
     const auto profile = studio_understand(words);
     const std::string summary = game && words.find_first_not_of(" \t\n") != std::string::npos ? profile.summary() + "|" + std::to_string(profile.scope) + "|" + std::to_string(profile.open.size()) : std::string();
     if (summary == understood_shown_) return;
-    understood_shown_ = profile.genre >= 0 || profile.theme.known() || profile.tone.known() ? summary : std::string();
+    understood_shown_ = profile.genre >= 0 || profile.theme.known() || profile.tone.known() || !profile.like.empty() ? summary : std::string();
     const auto box_ = begin_understood_;
     while (Rwidget_get_child_count(box_) > 0) Rwidget_destroy(Rwidget_get_child(box_, 0));
     Rwidget_set_visibility(box_, game && !understood_shown_.empty() ? R_VISIBLE : R_COLLAPSED);
@@ -1079,6 +1079,7 @@ void App::show_understanding(const std::string& words) {
         // (what was not there before arrives with a pop; the rest stays still)
         if (!understood_keys_.count(key) && !Raccessibility_get_reduce_motion()) Rwidget_set_transition(frame, R_TRANSITION_POP, 0.0f);
     };
+    if (!profile.like.empty()) chip("Like", profile.like, {profile.reference}, false);
     if (profile.subgenre.known()) chip("Game", profile.subgenre.name, profile.subgenre.because.empty() ? profile.genre_pick.because : profile.subgenre.because, true);
     if (profile.genre_pick.known()) chip(profile.subgenre.known() ? "Genre" : "Game", profile.genre_pick.name, profile.genre_pick.because, !profile.subgenre.known());
     if (profile.scope >= 0) chip("Scope", studio_scopes()[static_cast<size_t>(profile.scope)].name, {}, false);

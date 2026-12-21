@@ -222,9 +222,13 @@ struct StudioProfile {
     std::vector<std::string> rules;      // why the rules that fired did ("anime characters and a bond that grows: a dating sim")
     std::vector<std::string> open;       // the questions still open, as the person reads them
     double confidence = 0;               // 0 a guess .. 1 sure
+    std::string reference, like;         // a game the sentence names, and the kind of game it stands for ("counter strike", "a team tactical shooter")
     std::string summary() const;         // one line for the Captain: "Dating sim (visual novel) · anime · romantic · …"
 };
 StudioProfile studio_understand(const std::string& idea);
+// The kind of game a sentence points at by naming a known one ("something like Counter Strike"): empty
+// when it names none. A named game says a kind; nothing of it is copied.
+std::string studio_reference_said(const std::string& idea);
 
 // A game's own skills, in its workspace: sprite (the asset smith's) and score (the sound designer's),
 // written to .stellar/skills when missing (one that is there, maybe edited, is kept) and attached to

@@ -851,6 +851,51 @@ double score_of(const json& signals, const std::string& words, std::vector<std::
     return score;
 }
 
+// The games the words name, each with the name said (taxonomy "references"). A name everyone reads as
+// a game counts wherever it is; one that is also an ordinary word ("portal", "rust", "mario") counts
+// only as a whole word the sentence leads into or follows with what it is ("like doom", "tipo mario",
+// "a portal clone"): "una persona" in a game's sentence is a person. A name inside a longer one that was said ("mario" in "mario kart") is left out.
+struct NamedGame { const json* game = nullptr; std::string name; };
+std::vector<NamedGame> games_named(const std::string& words) {
+    std::vector<NamedGame> out;
+    const auto& data = taxonomy();
+    if (!data.contains("references")) return out;
+    static const char* const leads[] = {"like ", "tipo ", "estilo ", "como ", "similar to ", "similar a ", "parecido a ", "clone of ", "clon de ", "inspired by ", "inspirado en ",
+                                        "version of ", "version de ", "juego de ", "game of ", "my own ", "mi propio "};
+    static const char* const tails[] = {"game", "clone", "clon", "style", "like"};
+    for (const auto& item : data["references"]) {
+        std::string found;
+        for (const auto& name : item.value("names", json::array())) {
+            const auto key = name.get<std::string>();
+            if (key.size() > found.size() && says(words, key)) found = key;
+        }
+        for (const auto& name : item.value("loose", json::array())) {
+            const auto key = name.get<std::string>();
+            if (key.size() <= found.size()) continue;
+            const auto whole = " " + key + " ";
+            const auto at = words.find(whole);
+            if (at == std::string::npos) continue;
+            bool led = false;
+            for (const char* lead : leads) {
+                const std::string before = std::string(" ") + lead;
+                led = led || (at + 1 >= before.size() && words.compare(at + 1 - before.size(), before.size(), before) == 0);
+            }
+            for (const char* tail : tails) led = led || words.compare(at + whole.size(), std::strlen(tail), tail) == 0;
+            if (led) found = key;
+        }
+        if (!found.empty()) out.push_back({&item, found});
+    }
+    // (the longest name wins where one is inside another)
+    std::vector<NamedGame> kept;
+    for (const auto& one : out) {
+        bool inside = false;
+        for (const auto& other : out) inside = inside || (other.name.size() > one.name.size() && other.name.find(one.name) != std::string::npos);
+        if (!inside) kept.push_back(one);
+    }
+    std::stable_sort(kept.begin(), kept.end(), [](const auto& a, const auto& b) { return a.name.size() > b.name.size(); });
+    return kept;
+}
+
 // The best of a list of {id, name, signals}; none when nothing in it was said.
 StudioPick best_of(const json& list, const std::string& words, std::map<std::string, double>* all = nullptr) {
     StudioPick best;
@@ -870,6 +915,8 @@ StudioPick best_of(const json& list, const std::string& words, std::map<std::str
 std::string StudioProfile::summary() const {
     std::string out;
     const auto add = [&](const std::string& words) { if (!words.empty()) out += (out.empty() ? "" : " · ") + words; };
+    // (a game named as a reference says a kind, and the Captain is told that is all it says)
+    if (!like.empty()) add("named “" + reference + "” as a reference, which says the kind: " + like + " (make an original game of that kind, with its own name, characters, maps, art and sound; copy nothing from the game named)");
     if (subgenre.known()) add(subgenre.name + (genre_pick.known() ? " (" + genre_pick.name + ")" : ""));
     else add(genre_pick.name);
     for (const auto* pick : {&theme, &tone, &perspective, &players, &platform, &audience}) if (pick->known()) add(pick->name);
@@ -894,6 +941,24 @@ StudioProfile studio_understand(const std::string& idea) {
     out.players = best_of(data["players"], words, &scores["players"]);
     out.platform = best_of(data["platforms"], words, &scores["platform"]);
     out.audience = best_of(data["audiences"], words, &scores["audience"]);
+    // A game the sentence names stands for a kind: it fills what the words left open, and (below) points at its genre.
+    const auto named = games_named(words);
+    if (!named.empty()) {
+        out.reference = named.front().name;
+        out.like = named.front().game->value("like", "");
+        const auto fill = [&](StudioPick& pick, const char* dimension, const char* list) {
+            const auto id = named.front().game->value(dimension, "");
+            if (pick.known() || id.empty()) return;
+            for (const auto& item : data[list]) if (item.value("id", "") == id) {
+                pick = {id, item.value("name", ""), "", 1.0, {out.reference}};
+                scores[dimension][id] = 1.0;
+            }
+        };
+        fill(out.perspective, "perspective", "perspectives");
+        fill(out.players, "players", "players");
+        fill(out.tone, "tone", "tones");
+        out.rules.push_back("“" + out.reference + "” says the kind: " + out.like + ". Yours is an original game of that kind, with its own name, world and art.");
+    }
     // Mechanics, and the genres they imply.
     std::map<std::string, double> implied;
     for (const auto& item : data["mechanics"]) {
@@ -925,6 +990,18 @@ StudioProfile studio_understand(const std::string& idea) {
             for (const auto& word : genre.sub.because) if (std::find(genre.because.begin(), genre.because.end(), word) == genre.because.end()) genre.because.push_back(word);
         }
         if (const auto at = implied.find(genre.id); at != implied.end()) genre.score += at->second;
+        for (const auto& one : named) {
+            if (one.game->value("genre", "") != genre.id) continue;
+            genre.score += weights.value("reference", 6.0);
+            genre.because.insert(genre.because.begin(), one.name);
+            const auto wanted = one.game->value("subgenre", "");
+            for (const auto& sub : item.value("subgenres", json::array())) if (!wanted.empty() && sub.value("id", "") == wanted) {
+                if (genre.sub.id != wanted) genre.sub = {wanted, sub.value("name", ""), sub.value("detail", ""), 0, {}};
+                genre.sub.score += weights.value("reference", 6.0);
+                genre.sub.because.insert(genre.sub.because.begin(), one.name);
+                scores["subgenre"][wanted] = genre.sub.score;
+            }
+        }
         scores["genre"][genre.id] = genre.score;
         found.push_back(std::move(genre));
     }
@@ -1033,6 +1110,11 @@ std::vector<std::string> install_studio_artists(const std::filesystem::path& age
         wrote.push_back(name);
     }
     return wrote;
+}
+
+std::string studio_reference_said(const std::string& idea) {
+    const auto named = games_named(plain_words(idea));
+    return named.empty() ? std::string() : named.front().game->value("like", "a game");
 }
 
 StudioRead studio_read(const std::string& idea) {
