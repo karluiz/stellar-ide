@@ -610,7 +610,7 @@ void App::refresh_review_head() {
     const auto keep = id("review.keep.all");
     const bool live = review_left_ > 0 || commit;
     Rwidget_set_visibility(keep, review_all_ > 0 && !undone ? R_VISIBLE : R_COLLAPSED);
-    Rbutton_set_text(keep, review_left_ > 0 ? "Keep everything" : commit ? "Commit…" : "Everything kept");
+    Rbutton_set_text(keep, review_left_ > 0 ? (review_tight_ ? "Keep all" : "Keep everything") : commit ? "Commit…" : "Everything kept");
     Rwidget_set_tooltip(keep, review_left_ > 0 ? "Mark every change of this task as reviewed (Shift+Y)" : commit ? "Commit this task's files, and nothing else" : "Nothing is left to decide or to commit");
     // Nothing proved it yet: proving it is the first thing to do, keeping it the second.
     Rbutton_set_style(keep, live && !failing && !unproven ? R_BUTTON_PRIMARY : R_BUTTON_DEFAULT);

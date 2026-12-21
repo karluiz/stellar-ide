@@ -134,12 +134,12 @@ float App::column_room(int which) const {
     return width > 1.0f ? width - 420.0f : 520.0f;
 }
 
-// Each frame: a list dragged wide gives way in a narrow window, down to its own 250, and is back at
+// Each frame: a list dragged wide gives way in a narrow window, down to 180, and is back at
 // the width it was given when there is room again.
 void App::refresh_columns() {
     for (int which = 0; which < 2; ++which) {
         auto& column = columns_[which];
-        const float shown = std::min(column.width, std::round(std::max(kColumnWidth, column_room(which))));
+        const float shown = std::min(column.width, std::round(std::max(180.0f, column_room(which))));   // (down to what a drag allows)
         if (shown == column.shown) continue;
         column.shown = shown;
         Rwidget_set_size(id(kColumns[which]), shown, -1.0f);
@@ -289,6 +289,27 @@ void App::fit_studio() {
             Rwidget_set_size(page.rail, slim ? 184.0f : page.rail_wide, -1.0f);
             // (its button keeps its sign and its tooltip)
             if (fold) Rbutton_set_text(page.fold, slim ? "" : i == 0 ? "Studio" : "Checks");
+        }
+    }
+    // The work side at 900 pixels. Missions: the count of steps lay under the tabs, so it goes before
+    // Fit and Auto layout do. Review: the three actions keep a short word, and the run's line is not
+    // drawn under them.
+    {
+        const auto tools = id("endurance.graph.tools");
+        const float room = rect_of(Rwidget_get_parent(tools)).w;
+        if (room > 0.0f) {
+            const auto wanted = room < 760.0f ? R_COLLAPSED : R_VISIBLE;
+            if (Rwidget_get_visibility(id("endurance.summary")) != wanted) Rwidget_set_visibility(id("endurance.summary"), wanted);
+        }
+        const float head = rect_of(id("checkpoint.header")).w;
+        if (head > 0.0f) {
+            const bool tight = review_tight_ ? head < 800.0f : head < 760.0f;
+            if (tight != review_tight_) {
+                review_tight_ = tight;
+                Rbutton_set_text(id("checkpoint.restore"), tight ? "Undo all" : "Undo everything");
+                Rbutton_set_text(id("review.prove"), tight ? "Build" : "Build and test it");
+                Rbutton_set_text(id("review.keep.all"), tight ? "Keep all" : "Keep everything");
+            }
         }
     }
     // The line under a page's title is cut when it does not fit: pointed at, it says all of itself.

@@ -1835,7 +1835,7 @@
                             <!-- The task under review: its name (a list when there are several), what its checks say, how much
                                  is reviewed, and what to do with all of it. -->
                             <HBox Name="checkpoint.header" Spacing="8" Slot.Padding="0,16,0,14" Visibility="Collapsed">
-                                <VBox Spacing="4" Slot.Fill="1" Slot.VAlign="Center">
+                                <VBox Spacing="4" Clip="true" Slot.Fill="1" Slot.VAlign="Center">
                                     <Label Class="title" Name="checkpoint.current.title" TextSize="18" Ellipsis="true"/>
                                     <ComboBox Name="checkpoint.history" OnChanged="checkpoint.history_changed" Tooltip="Task to review" AccessibleName="Task to review" Visibility="Collapsed" MaxWidth="560" Slot.HAlign="Fill"/>
                                     <HBox Spacing="8">
