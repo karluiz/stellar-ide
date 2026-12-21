@@ -600,6 +600,111 @@ std::string project_next_prompt(const ProjectTask& task, const std::string& kind
         "\n\nRun the tests when it is done. Begin your last message with one short sentence that says what can be seen now.";
 }
 
+CloneProgress clone_progress(const std::string& output) {
+    CloneProgress out;
+    // The last thing git said about each stage; the furthest stage is where it is.
+    static const std::pair<const char*, int> stages[] = {{"Enumerating objects", 0}, {"Counting objects", 0}, {"Compressing objects", 0}, {"Receiving objects", 1},
+                                                         {"Resolving deltas", 2}, {"Updating files", 3}, {"Checking out files", 3}};
+    std::string said;
+    size_t from = 0;
+    while (from <= output.size()) {
+        const auto end = output.find_first_of("\r\n", from);
+        auto line = output.substr(from, end == std::string::npos ? std::string::npos : end - from);
+        from = end == std::string::npos ? output.size() + 1 : end + 1;
+        if (line.rfind("remote: ", 0) == 0) line.erase(0, 8);
+        for (const auto& [name, stage] : stages) if (line.rfind(name, 0) == 0 && stage >= out.stage) out.stage = stage, said = line.substr(std::strlen(name));
+    }
+    static const std::regex numbers(R"(:\s*(\d+)%\s*\((\d+)/(\d+)\)(?:,\s*([\d.]+ \w+)(?:\s*\|\s*([\d.]+ \w+/s))?)?)");
+    const auto grouped = [](std::string digits) {
+        for (int at = static_cast<int>(digits.size()) - 3; at > 0; at -= 3) digits.insert(static_cast<size_t>(at), ",");
+        return digits;
+    };
+    if (std::smatch match; std::regex_search(said, match, numbers)) {
+        out.percent = std::clamp(std::stoi(match[1].str()), 0, 100);
+        out.detail = grouped(match[2].str()) + " of " + grouped(match[3].str());
+        if (match[4].matched) out.detail += " · " + match[4].str();
+        if (match[5].matched) out.detail += " · " + match[5].str();
+    }
+    static const float starts[] = {0.0f, 0.08f, 0.78f, 0.94f, 1.0f};
+    out.whole = starts[out.stage] + (starts[out.stage + 1] - starts[out.stage]) * static_cast<float>(std::max(out.percent, 0)) / 100.0f;
+    return out;
+}
+
+std::vector<std::string> import_game(const fs::path& root, const GameFound& found) {
+    std::error_code error;
+    if (!found.known() || !fs::is_directory(root, error)) throw std::runtime_error("No game was found in " + root.string() + ".");
+    ProjectStore store(root);
+    store.load();
+    if (store.known() && store.game) throw std::runtime_error(root.filename().string() + " is already a game in Nebula.");
+    std::vector<std::string> wrote;
+    Workspace workspace(root);
+    workspace.initialize();
+    const auto name = found.name.empty() ? root.filename().string() : found.name;
+    // Its crew: the three every game begins with, and its artists; one that is there (maybe edited) is kept.
+    for (const auto& member : studio_core_crew()) {
+        const auto* role = studio_role(member);
+        const auto file = workspace.agents_root() / (member + ".md");
+        if (!role || fs::exists(file, error)) continue;
+        write_file(file, studio_agent_text(*role, name, found.stack));
+        wrote.push_back(role->title);
+    }
+    for (const auto& artist : install_studio_artists(workspace.agents_root(), name, found.stack)) if (const auto* role = studio_role(artist)) wrote.push_back(role->title);
+    install_studio_skills(root, workspace.agents_root());
+    // What the game says of itself: the first paragraph of its README, when it has one.
+    std::string idea;
+    for (const char* readme : {"README.md", "readme.md", "README.txt", "README"}) {
+        if (!idea.empty() || !fs::is_regular_file(root / readme, error)) continue;
+        std::istringstream lines(small_file(root / readme, 20000));
+        for (std::string line; std::getline(lines, line);) {
+            line = trimmed(line);
+            if (line.empty()) { if (!idea.empty()) break; continue; }
+            if (line[0] == '#' || line[0] == '!' || line[0] == '<' || line[0] == '[' || line.rfind("```", 0) == 0) continue;
+            idea += (idea.empty() ? "" : " ") + line;
+        }
+        idea = cut(idea, 400);
+    }
+    if (idea.empty()) idea = "A game that was already being made in " + found.engine + ", brought into Nebula.";
+    const bool bible = !fs::exists(root / "notes" / "studio-bible.md", error);
+    if (bible) {
+        fs::create_directories(root / "notes");
+        write_file(root / "notes" / "studio-bible.md", studio_bible_text(idea, name + ": a game already under way, brought into Nebula. What is below is filled from the game itself, not decided anew.", found.stack, {}));
+        wrote.push_back("notes/studio-bible.md");
+    }
+    store.name = name;
+    store.idea = idea;
+    store.stack = found.stack;
+    store.run = found.run;
+    store.kind = "build";
+    store.game = true;
+    store.ends = found.run.empty() ? "part" : "page";
+    store.state = "ready";
+    store.entered = true;
+    store.save();
+    // In someone's repository, what Stellar wrote stays out of their commits: this file is never shared.
+    if (fs::is_directory(root / ".git" / "info", error) || fs::is_directory(root / ".git", error)) {
+        fs::create_directories(root / ".git" / "info", error);
+        const auto file = root / ".git" / "info" / "exclude";
+        auto text = fs::is_regular_file(file, error) ? small_file(file) : std::string();
+        std::string added;
+        for (const std::string line : {std::string(".stellar/"), std::string(bible ? "notes/studio-bible.md" : "")}) {
+            if (line.empty() || ("\n" + text + "\n").find("\n" + line + "\n") != std::string::npos) continue;
+            added += line + "\n";
+        }
+        if (!added.empty()) {
+            if (!text.empty() && text.back() != '\n') text += "\n";
+            write_file(file, text + "# Stellar (Nebula): the studio's own files, kept out of this repository's commits\n" + added);
+            wrote.push_back("kept out of git: .stellar/" + std::string(bible ? " and the Studio Bible" : ""));
+        }
+    }
+    return wrote;
+}
+
+std::string import_first_prompt(const GameFound& found) {
+    return "This game was already being made (" + found.stack + ") and has just come into the studio. Read it before anything else: its README, its scenes and its main scripts. "
+           "Then fill notes/studio-bible.md from what the game already is: the player's verb, the feeling, how a try ends, the reward, how long a sitting is, and the look. "
+           "Say how it is started and what state it is in: what plays, what is half made, what is missing. Change none of the game's own files. End with the three things you would do next, for me to choose.";
+}
+
 ProjectStore::ProjectStore(fs::path workspace) : path_(std::move(workspace) / ".stellar" / "project.json") {}
 
 void ProjectStore::load() {

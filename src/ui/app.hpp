@@ -1684,6 +1684,8 @@ private:
         BackgroundCommand clone;
         std::filesystem::path clone_to;
         bool cloning = false, clone_stopped = false;
+        Rid clone_bar = R_INVALID_ID, clone_steps[4] = {R_INVALID_ID, R_INVALID_ID, R_INVALID_ID, R_INVALID_ID};   // the clone page while it works
+        int clone_stage = -1;
         Rid doing = R_INVALID_ID, sky = R_INVALID_ID, place = R_INVALID_ID;
         ProjectSky scene;                             // goes on from the drafting into the plan
         int page = 0, picked = -1;                    // of the ideas: the page shown, and the one taken
@@ -2209,6 +2211,11 @@ private:
     void stop_project_draft();
     std::vector<ProjectMaterial> project_materials() const;
     void clone_project();
+    // An existing game, brought into Nebula (app_project.cpp): offered once when a folder that holds
+    // a game opens, and from the command palette at any time.
+    void offer_game_import(bool asked);
+    bool import_due_ = false;                // a workspace came on screen: look once the opening film is over
+    std::set<std::string> import_offered_;   // the folders already asked about, this session
     void make_project();
     void save_project();
     void share_profile(const std::filesystem::path& root);

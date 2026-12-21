@@ -7,6 +7,7 @@
 #include "sprite.hpp"
 #include "nebula_taxonomy.hpp"
 
+#include <regex>
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -1115,6 +1116,120 @@ std::vector<std::string> install_studio_artists(const std::filesystem::path& age
 std::string studio_reference_said(const std::string& idea) {
     const auto named = games_named(plain_words(idea));
     return named.empty() ? std::string() : named.front().game->value("like", "a game");
+}
+
+namespace {
+std::string head_of(const std::filesystem::path& file, size_t limit = 200000) {
+    std::ifstream in(file, std::ios::binary);
+    if (!in) return {};
+    std::string text(limit, '\0');
+    in.read(text.data(), static_cast<std::streamsize>(limit));
+    text.resize(static_cast<size_t>(in.gcount()));
+    return text;
+}
+
+std::string lower_of(std::string text) {
+    for (auto& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return text;
+}
+
+// The first file of a folder with this ending, or nothing.
+std::filesystem::path first_with(const std::filesystem::path& folder, const char* ending) {
+    std::error_code error;
+    for (std::filesystem::directory_iterator at(folder, error), end; !error && at != end; at.increment(error))
+        if (at->is_regular_file(error) && at->path().extension() == ending) return at->path();
+    return {};
+}
+
+GameFound game_in(const std::filesystem::path& folder) {
+    namespace fs = std::filesystem;
+    std::error_code error;
+    GameFound out;
+    const auto there = [&](const char* name) { return fs::exists(folder / name, error); };
+    const auto found = [&](const char* engine, const std::string& stack, const std::string& sign, const std::string& run = {}) {
+        out.engine = engine, out.stack = stack, out.sign = sign, out.run = run;
+        return out;
+    };
+    if (there("project.godot")) {
+        const auto text = head_of(folder / "project.godot");
+        static const std::regex named(R"(config/name="([^"]+)\")");
+        if (std::smatch match; std::regex_search(text, match, named)) out.name = match[1].str();
+        const bool four = text.find("config_version=5") != std::string::npos;
+        return found("Godot", std::string(four ? "Godot 4" : "Godot 3") + (first_with(folder, ".csproj").empty() ? ", GDScript" : ", C#"), "project.godot");
+    }
+    if (there("ProjectSettings/ProjectVersion.txt") && there("Assets")) {
+        const auto text = head_of(folder / "ProjectSettings/ProjectVersion.txt", 2000);
+        static const std::regex version(R"(m_EditorVersion:\s*(\d+\.\d+))");
+        std::smatch match;
+        return found("Unity", std::regex_search(text, match, version) ? "Unity " + match[1].str() + ", C#" : "Unity, C#", "ProjectSettings/ProjectVersion.txt");
+    }
+    if (const auto file = first_with(folder, ".uproject"); !file.empty()) return found("Unreal Engine", "Unreal Engine", file.filename().string());
+    if (there("game.project")) return found("Defold", "Defold, Lua", "game.project");
+    if (const auto file = first_with(folder, ".yyp"); !file.empty()) return found("GameMaker", "GameMaker", file.filename().string());
+    if (there("game/script.rpy") || there("game/options.rpy")) return found("Ren'Py", "Ren'Py", there("game/script.rpy") ? "game/script.rpy" : "game/options.rpy");
+    if (there("js/rmmz_core.js") || there("js/rpg_core.js")) return found("RPG Maker", "RPG Maker", there("js/rmmz_core.js") ? "js/rmmz_core.js" : "js/rpg_core.js");
+    if (const auto file = first_with(folder, ".p8"); !file.empty()) return found("PICO-8", "PICO-8, Lua", file.filename().string());
+    if (there("package.json")) {
+        const auto data = json::parse(head_of(folder / "package.json"), nullptr, false);
+        if (data.is_object()) {
+            const auto asks = [&](const char* package) {
+                for (const char* list : {"dependencies", "devDependencies"}) if (data.contains(list) && data[list].is_object() && data[list].contains(package)) return true;
+                return false;
+            };
+            static const std::pair<const char*, const char*> engines[] = {{"phaser", "Phaser"}, {"pixi.js", "PixiJS"}, {"kaplay", "Kaplay"}, {"kaboom", "Kaboom"}, {"excalibur", "Excalibur"},
+                {"melonjs", "melonJS"}, {"playcanvas", "PlayCanvas"}, {"@babylonjs/core", "Babylon.js"}, {"babylonjs", "Babylon.js"}};
+            const char* engine = nullptr;
+            for (const auto& [package, name] : engines) if (!engine && asks(package)) engine = name;
+            // (three.js draws many things that are no game: it counts when the package says game)
+            if (!engine && asks("three") && lower_of(data.value("name", "") + " " + (data.contains("description") && data["description"].is_string() ? data["description"].get<std::string>() : "")).find("game") != std::string::npos) engine = "three.js";
+            if (engine) {
+                if (data.contains("name") && data["name"].is_string()) out.name = data["name"].get<std::string>();
+                const bool scripts = data.contains("scripts") && data["scripts"].is_object();
+                return found(engine, std::string(engine) + (asks("typescript") ? ", TypeScript" : ", JavaScript") + (asks("vite") ? ", Vite" : ""), "package.json",
+                             scripts && data["scripts"].contains("dev") ? "npm run dev" : scripts && data["scripts"].contains("start") ? "npm start" : "");
+            }
+        }
+    }
+    if (there("Cargo.toml")) {
+        const auto text = head_of(folder / "Cargo.toml");
+        for (const auto& [crate, name] : {std::pair<const char*, const char*>{"bevy", "Bevy"}, {"macroquad", "Macroquad"}, {"ggez", "ggez"}})
+            if (std::regex_search(text, std::regex(std::string("(^|\n)\\s*") + crate + "\\s*="))) return found(name, std::string(name) + ", Rust", "Cargo.toml");
+    }
+    if ((there("main.lua") && head_of(folder / "main.lua").find("love.") != std::string::npos) || (there("conf.lua") && head_of(folder / "conf.lua").find("love.conf") != std::string::npos))
+        return found("LÖVE", "LÖVE, Lua", there("main.lua") ? "main.lua" : "conf.lua");
+    for (const char* file : {"requirements.txt", "pyproject.toml", "main.py"}) {
+        if (!there(file)) continue;
+        const auto text = lower_of(head_of(folder / file));
+        for (const auto& [package, name] : {std::pair<const char*, const char*>{"pygame", "Pygame"}, {"arcade", "Arcade"}, {"pyglet", "pyglet"}, {"ursina", "Ursina"}, {"panda3d", "Panda3D"}}) {
+            const bool said = std::string(file) == "main.py" ? text.find(std::string("import ") + package) != std::string::npos : std::regex_search(text, std::regex(std::string("(^|[\\s\"'\\[,])") + package + "([\\s\"'=<>~\\],]|$)"));
+            if (said) return found(name, std::string(name) + ", Python", file);
+        }
+    }
+    if (const auto file = first_with(folder, ".csproj"); !file.empty() && head_of(file).find("MonoGame") != std::string::npos) return found("MonoGame", "MonoGame, C#", file.filename().string());
+    if (there("CMakeLists.txt") && lower_of(head_of(folder / "CMakeLists.txt")).find("raylib") != std::string::npos) return found("raylib", "raylib, C", "CMakeLists.txt");
+    return out;
+}
+} // namespace
+
+GameFound detect_game(const std::filesystem::path& root) {
+    namespace fs = std::filesystem;
+    std::error_code error;
+    if (!fs::is_directory(root, error)) return {};
+    if (auto found = game_in(root); found.known()) return found;
+    // (one level down: a repository that keeps the game beside its docs or its server)
+    std::vector<fs::path> folders;
+    for (fs::directory_iterator at(root, error), end; !error && at != end && folders.size() < 40; at.increment(error)) {
+        const auto name = at->path().filename().string();
+        if (at->is_directory(error) && !name.empty() && name[0] != '.' && name != "node_modules" && name != "build" && name != "target") folders.push_back(at->path());
+    }
+    std::sort(folders.begin(), folders.end());
+    for (const auto& folder : folders)
+        if (auto found = game_in(folder); found.known()) {
+            found.sign = folder.filename().string() + "/" + found.sign;
+            if (!found.run.empty()) found.run = "cd " + folder.filename().string() + " && " + found.run;
+            return found;
+        }
+    return {};
 }
 
 StudioRead studio_read(const std::string& idea) {

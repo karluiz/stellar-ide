@@ -669,6 +669,10 @@ void App::render_project_foot(Rid foot) {
         key("Esc", "leave it working");
         space();
         label(foot, std::string(harness_label(captain_harness())) + " · reads only", "muted", 12.0f);
+    } else if (captain_view_ == CaptainView::Clone && made.clone.running()) {
+        key("Esc", "leave it cloning: it opens when it is here");
+        space();
+        label(foot, "Into " + short_path(made.parent), "muted", 12.0f);
     } else if (captain_view_ == CaptainView::Clone) {
         key("Enter", "clone");
         space();
@@ -690,9 +694,31 @@ void App::render_project_clone(Rid body) {
     const auto head = box(body, true, 6.0f);
     const bool working = made.clone.running();
     Rlabel_set_font(label(head, working ? "Cloning " + made.clone_to.filename().string() : "Which repository?", "title display", 26.0f), display_font());
-    made.doing = label(head, working ? "Asking for it" : "From GitHub as owner/name, or any address Git understands.", "muted", 0.0f, true);
+    made.clone_bar = R_INVALID_ID;
+    made.clone_stage = -1;
+    for (auto& step : made.clone_steps) step = R_INVALID_ID;
+    if (working) {
+        // Where it comes from and where it goes, then the four things git does, the one in hand marked,
+        // one bar across them all, and git's own numbers under it.
+        const auto [address, name] = clone_source(made.address);
+        auto from = address;
+        for (const char* lead : {"https://", "http://", "ssh://", "git@"}) if (from.rfind(lead, 0) == 0) from.erase(0, std::strlen(lead));
+        if (from.size() > 4 && from.compare(from.size() - 4, 4, ".git") == 0) from.erase(from.size() - 4);
+        label(head, "From " + from + " · into " + short_path(made.parent), "muted", 13.0f, true);
+        const auto steps = box(body, false, 18.0f);
+        Rslot_set_padding(steps, 0, 8, 0, 0);
+        static const char* const names[] = {"Asking for it", "Receiving", "Putting it together", "Writing the files"};
+        for (int at = 0; at < 4; ++at) made.clone_steps[at] = label(steps, names[at], "muted", 13.0f);
+        made.clone_bar = Rwidget_add_child(body, Rwidget_create(R_WIDGET_PROGRESSBAR));
+        Rwidget_set_size(made.clone_bar, -1.0f, 6.0f);
+        Rslot_set_halign(made.clone_bar, R_HALIGN_FILL);
+        Rwidget_set_accessible_name(made.clone_bar, "How far the clone is");
+        made.doing = label(body, "Waiting for the first answer", "muted", 12.0f, true);
+        label(body, "When it is here it opens in a tab of its own. If it is a game, Stellar asks whether to open it in Nebula.", "muted", 12.0f, true);
+        return;
+    }
+    made.doing = label(head, "From GitHub as owner/name, or any address Git understands.", "muted", 0.0f, true);
     if (!made.error.empty()) set_label_danger(label(head, made.error, nullptr, 13.0f, true), true);
-    if (working) return;
     const auto row = box(body, false, 8.0f);
     Rslot_set_fill(label(row, "It goes in " + short_path(made.parent), "muted", 13.0f), 1.0f);
     Rwidget_add_child(row, captain_button("Elsewhere…", controls::Button::Secondary, [this] {
@@ -859,6 +885,7 @@ void App::setup_project() {
     space_changed();
     show_project_page();
     studio_mode_changed();   // (a game opens on its Stage)
+    import_due_ = !project_store_.game;
 }
 
 // Another workspace came on screen.
@@ -877,6 +904,44 @@ void App::project_workspace_changed() {
     studio_mode_changed();
     space_changed();
     show_project_page();
+    // A folder that holds a game and is not one in Nebula yet: asked once, when the frame is done.
+    import_due_ = !project_store_.game;
+}
+
+void App::offer_game_import(bool asked) {
+    const auto root = workspace_.root();
+    if (project_store_.game) { if (asked) set_status(workspace_.name() + " is already a game in Nebula"); return; }
+    std::error_code error;
+    const auto declined = root / ".stellar" / "nebula-declined";
+    if (!asked && (project_store_.known() || !import_offered_.insert(root.string()).second || fs::exists(declined, error))) return;
+    const auto found = detect_game(root);
+    if (!found.known()) { if (asked) set_status("No game engine was found in " + workspace_.name() + " · Nebula reads Godot, Unity, Unreal, Phaser and other engines' project files"); return; }
+    if (run_working()) { if (asked) set_status("Wait for the run to finish first"); return; }
+    const bool repository = fs::exists(root / ".git", error);
+    const auto text = "Stellar found " + found.sign + ": " + found.stack + ".\n\nNebula gives it a studio crew and the game's pages: Stage, Sprites, Levels, Sound, Story and Ship. "
+        "It writes only its own files (.stellar and notes/studio-bible.md)" + std::string(repository ? ", and keeps them out of this repository's commits" : "") + ". The game's files are not touched, and nothing runs until you ask.";
+    if (!confirm("Open " + workspace_.name() + " as a game in Nebula?", text, "Open in Nebula", false)) {
+        // (asked once: the command palette still offers it)
+        if (!asked) { fs::create_directories(root / ".stellar", error); write_file(declined, "Asked once; the command palette's “Bring this game into Nebula” still does it.\n"); }
+        return;
+    }
+    try {
+        const auto wrote = import_game(root, found);
+        fs::remove(declined, error);
+        project_store_ = ProjectStore(root);
+        project_store_.load();
+        refresh_workspace();
+        studio_workspace_changed();
+        studio_mode_changed();   // (a game opens on its Stage)
+        space_changed();
+        show_project_page();
+        workspace_tabs_dirty_ = true;
+        // The crew's first job waits in the Stage's line: read the game, fill its Bible, change nothing.
+        if (Rwidget_is_valid(id("stage.prompt"))) Rtext_editor_set_text(id("stage.prompt"), import_first_prompt(found).c_str());
+        set_status(project_store_.name + " is in Nebula · " + found.stack + " · press Enter on the Stage to have the crew read it");
+    } catch (const std::exception& problem) {
+        set_status(std::string("It could not be brought into Nebula · ") + problem.what());
+    }
 }
 
 void App::show_project_page() {
@@ -1149,6 +1214,7 @@ bool App::project_action(const std::string& name) {
     if (name.rfind("project.", 0) != 0) return false;
     if (name == "project.new") begin_project();
     else if (name == "project.clone") begin_clone();
+    else if (name == "project.import") offer_game_import(true);
     else if (name == "project.enter") enter_project(true);
     else if (name == "project.chat") enter_project(false);
     else if (space_action(name)) {}
@@ -1214,13 +1280,33 @@ void App::pump_project() {
             }
         }
     }
+    // (asked from here, not from the switch itself: a dialog in the middle of a workspace change would stop it half done)
+    if (import_due_ && !splash_.active() && !made.cloning) {
+        import_due_ = false;
+        offer_game_import(false);
+    }
     if (made.cloning) {
         if (made.clone.running()) {
             // Git writes its progress over one line.
             auto said = made.clone.output();
             while (!said.empty() && (said.back() == '\r' || said.back() == '\n')) said.pop_back();
             if (const auto at = said.find_last_of("\r\n"); at != std::string::npos) said.erase(0, at + 1);
-            if (captain_view_ == CaptainView::Clone && Rwidget_is_valid(made.doing) && !said.empty()) set_label(made.doing, cut(said, 90));
+            if (captain_view_ == CaptainView::Clone && Rwidget_is_valid(made.doing) && Rwidget_is_valid(made.clone_bar)) {
+                const auto progress = clone_progress(made.clone.output());
+                Rprogress_bar_set_value(made.clone_bar, progress.whole);
+                if (progress.stage != made.clone_stage) {
+                    made.clone_stage = progress.stage;
+                    for (int at = 0; at < 4; ++at) {
+                        if (!Rwidget_is_valid(made.clone_steps[at])) continue;
+                        // (done: said plainly; in hand: in the accent; ahead: quiet)
+                        Rwidget_set_class(made.clone_steps[at], at > progress.stage ? "muted" : "");
+                        if (at == progress.stage) Rwidget_set_color_role(made.clone_steps[at], R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
+                        else Rwidget_set_color_role(made.clone_steps[at], R_COLOR_TEXT, at < progress.stage ? R_COLOR_TEXT : R_COLOR_TEXT_PLACEHOLDER, 1.0f);
+                    }
+                }
+                const std::string line = progress.percent < 0 ? (said.empty() ? std::string("Waiting for the first answer") : cut(said, 90)) : std::to_string(progress.percent) + "% · " + progress.detail;
+                set_label(made.doing, line);
+            } else if (captain_view_ == CaptainView::Clone && Rwidget_is_valid(made.doing) && !said.empty()) set_label(made.doing, cut(said, 90));
         } else {
             made.cloning = false;
             if (made.clone.status() == 0) {
@@ -1228,6 +1314,7 @@ void App::pump_project() {
                 if (captain_open() && project_view()) close_captain();
                 try { share_profile(made.clone_to); } catch (const std::exception&) {}
                 open_workspace_tab(made.clone_to);
+                if (!detect_game(made.clone_to).known()) set_status("Cloned " + made.clone_to.filename().string() + " into " + short_path(made.parent));
             } else {
                 auto why = trimmed(made.clone.output());
                 for (const char* mark : {"fatal: ", "ERROR: ", "error: "}) if (const auto at = why.find(mark); at != std::string::npos) { why = why.substr(at + std::string(mark).size()); break; }

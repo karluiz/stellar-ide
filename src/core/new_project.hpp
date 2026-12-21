@@ -183,6 +183,24 @@ private:
 };
 // The address on this computer a server says it answers at; "" while it says none.
 std::string local_address(const std::string& output);
+// Where a clone is, read from what `git clone --progress` has written so far (it rewrites one line).
+struct CloneProgress {
+    int stage = 0;          // 0 asking for it, 1 receiving, 2 putting it together, 3 writing the files
+    int percent = -1;       // of that stage; -1 when git has not said
+    float whole = 0.0f;     // 0..1 across the four stages
+    std::string detail;     // "1,240 of 1,995 · 18.40 MiB · 2.10 MiB/s"
+};
+CloneProgress clone_progress(const std::string& output);
+
+// An existing game becomes a Nebula space: its .stellar/project.json says game, the studio's first
+// crew and skills are written where they are missing, and notes/studio-bible.md waits to be filled
+// from the game itself. The game's own files are not touched, and in a repository what this wrote
+// is kept out of its commits (.git/info/exclude, which is never shared). Returns what it wrote,
+// as lines for the person. Throws when the folder is already a space.
+std::vector<std::string> import_game(const std::filesystem::path& root, const GameFound& found);
+// What the crew is asked first in an imported game: read it, and fill its Bible; change nothing.
+std::string import_first_prompt(const GameFound& found);
+
 // What git can clone from what was typed ("owner/name", an address), and the folder it makes.
 // Empty when it is neither.
 std::pair<std::string, std::string> clone_source(const std::string& typed);

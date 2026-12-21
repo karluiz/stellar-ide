@@ -323,6 +323,51 @@ void studio_tests(const fs::path& root) {
     const auto jam = studio_read("a tiny puzzle for a jam");
     expect(name_of(jam) == "Puzzle" && jam.scope == 0, "a jam's puzzle was missed");
     expect(studio_read("something nobody has made").genre == -1, "a sentence with no genre was given one");
+    // A game that is already there: its engine's own file says so, at the top or one folder down.
+    {
+        const auto base = fs::temp_directory_path() / ("stellar-import-" + std::to_string(::getpid()));
+        fs::remove_all(base);
+        const auto godot = base / "farm_prototype";
+        fs::create_directories(godot / ".git" / "info");
+        write_file(godot / "project.godot", "config_version=5\n[application]\nconfig/name=\"Farm Prototype\"\n");
+        write_file(godot / "README.md", "# Farm\n\nGrow crops and sell them before winter.\n\nMore.\n");
+        const auto found = detect_game(godot);
+        expect(found.engine == "Godot" && found.stack == "Godot 4, GDScript" && found.name == "Farm Prototype" && found.sign == "project.godot" && found.run.empty(), ("a Godot game was read as " + found.stack).c_str());
+        const auto web = base / "site";
+        fs::create_directories(web / "client");
+        write_file(web / "client" / "package.json", R"({"name":"dig","scripts":{"dev":"vite"},"dependencies":{"phaser":"^3.80"},"devDependencies":{"typescript":"^5","vite":"^5"}})");
+        const auto phaser = detect_game(web);
+        expect(phaser.engine == "Phaser" && phaser.stack == "Phaser, TypeScript, Vite" && phaser.sign == "client/package.json" && phaser.run == "cd client && npm run dev", ("a Phaser game one folder down was read as " + phaser.stack + " / " + phaser.run).c_str());
+        const auto unity = base / "u";
+        fs::create_directories(unity / "Assets");
+        write_file(unity / "ProjectSettings" / "ProjectVersion.txt", "m_EditorVersion: 2022.3.14f1\n");
+        expect(detect_game(unity).stack == "Unity 2022.3, C#", "a Unity project was missed");
+        const auto plain = base / "plain";
+        fs::create_directories(plain);
+        write_file(plain / "package.json", R"({"name":"shop","dependencies":{"react":"^18","three":"^0.160"}})");
+        write_file(plain / "requirements.txt", "flask\npygments\n");
+        expect(!detect_game(plain).known(), "a web shop was read as a game");
+        // Brought in: it is a game in Nebula, its crew is there, its own files are as they were, and git does not see what was written.
+        const auto before = read_file(godot / "project.godot");
+        const auto wrote = import_game(godot, found);
+        ProjectStore store(godot);
+        store.load();
+        expect(store.game && store.name == "Farm Prototype" && store.stack == "Godot 4, GDScript" && store.entered && store.idea == "Grow crops and sell them before winter.", ("the imported game's store is wrong: " + store.idea).c_str());
+        expect(fs::is_regular_file(godot / "notes" / "studio-bible.md") && read_file(godot / "project.godot") == before && !wrote.empty(), "the import did not write the Bible, or touched the game");
+        const auto exclude = read_file(godot / ".git" / "info" / "exclude");
+        expect(exclude.find("\n.stellar/\n") != std::string::npos && exclude.find("notes/studio-bible.md") != std::string::npos, "what the import wrote is not kept out of git");
+        bool again = false;
+        try { import_game(godot, found); } catch (const std::exception&) { again = true; }
+        expect(again && import_first_prompt(found).find("Change none") != std::string::npos, "a game was imported twice, or its first job may change it");
+        fs::remove_all(base);
+    }
+    // A clone's progress, from what git has written.
+    {
+        const auto at = clone_progress("Cloning into 'x'...\nremote: Enumerating objects: 1995, done.\rremote: Counting objects: 100% (200/200), done.\nReceiving objects:  62% (1240/1995), 18.40 MiB | 2.10 MiB/s\r");
+        expect(at.stage == 1 && at.percent == 62 && at.detail == "1,240 of 1,995 · 18.40 MiB · 2.10 MiB/s" && at.whole > 0.4f && at.whole < 0.6f, ("a clone's progress was read as " + at.detail).c_str());
+        const auto done = clone_progress("Receiving objects: 100% (1995/1995), 30 MiB | 2 MiB/s, done.\nResolving deltas: 100% (1795/1795), done.\n");
+        expect(done.stage == 2 && done.percent == 100 && clone_progress("").stage == 0 && clone_progress("").percent == -1, "a clone's later stage was missed");
+    }
     // A game named as a reference says a kind: it is a game, its genre is read, and the Captain is told to copy nothing.
     const auto shooter = studio_understand("i want to create a counter strike");
     expect(space_kind_of("i want to create a counter strike") == "game" && shooter.genre_pick.id == "shooter" && shooter.subgenre.id == "fps" && shooter.players.id == "pvp" && shooter.reference == "counter strike",

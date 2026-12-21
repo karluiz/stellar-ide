@@ -237,6 +237,20 @@ std::vector<std::string> install_studio_skills(const std::filesystem::path& root
 // Every game has its artists: the art director and the asset smith, written when they are not there.
 std::vector<std::string> install_studio_artists(const std::filesystem::path& agents_root, const std::string& game, const std::string& stack);
 
+// ---- A game that is already there ------------------------------------------------------------------
+// A folder that holds a game says so with a file its engine leaves: project.godot, Unity's
+// ProjectSettings, a .uproject, a package.json that asks for Phaser. Looked for at the top of the
+// folder and one level down, the top first. Nothing is run and nothing is written.
+struct GameFound {
+    std::string engine;   // "Godot", "Unity", "Phaser"; empty when the folder is no game Stellar can tell
+    std::string stack;    // as a game's stack is written: "Godot 4, GDScript"
+    std::string run;      // the command that starts it where Stellar can show it (a web game); else empty
+    std::string name;     // the game's own name, when its files give one
+    std::string sign;     // the file that said it, from the folder: "game/project.godot"
+    bool known() const { return !engine.empty(); }
+};
+GameFound detect_game(const std::filesystem::path& root);
+
 // What the sentence already says: the genres it points at, best first, and why.
 struct StudioRead {
     std::vector<int> genres;   // matched, best first; empty when nothing matched
