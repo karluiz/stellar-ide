@@ -1253,6 +1253,10 @@ private:
     void toggle_splash_sound();
     void update_splash_sound_control();
     void refresh_tesseract_chrome();
+    // The picture the agent looks at (.stellar/tesseract.png), drawn again by a process of its own after a write.
+    void request_tesseract_shot();
+    std::shared_ptr<std::atomic<int>> tesseract_shot_state_ = std::make_shared<std::atomic<int>>(0);   // 0 idle, 1 drawing, 2 drawing and asked again
+    void ask_tesseract(const std::string& words, bool send);
     void begin_tesseract_text_edit();
     void finish_tesseract_text_edit(bool commit);
     void load_endurance();

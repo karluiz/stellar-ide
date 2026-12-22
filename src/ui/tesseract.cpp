@@ -4,10 +4,19 @@
 #include "platform.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <iterator>
+#include <map>
+#include <utility>
 #include <limits>
 #include <string>
+#include <string_view>
 
 namespace stellar {
 namespace {
@@ -115,6 +124,102 @@ RCursor cursor_for_edges(int edges) {
 
 void tesseract_set_display_font(Rid font) { g_display_font = font; }
 
+namespace {
+
+// A gradient is drawn as a small picture of it, stretched to the node (which keeps its rounded
+// corners). One per different fill; none when the fill is a plain colour.
+Rid gradient_texture(const std::string& fill, const std::map<std::string, std::string>& variables) {
+    if (fill.size() < 18 || fill.compare(0, 16, "linear-gradient(") != 0) return R_INVALID_ID;
+    static std::map<std::string, Rid> made;
+    std::string key = fill;
+    for (const auto& [name, value] : variables) if (fill.find("$" + name) != std::string::npos) key += "|" + value;
+    if (const auto found = made.find(key); found != made.end()) return found->second;
+    const auto gradient = tesseract_gradient(fill, variables);
+    Rid texture = R_INVALID_ID;
+    if (!gradient.stops.empty()) {
+        constexpr int side = 64;
+        std::vector<std::uint8_t> pixels(side * side * 4);
+        const float radians = gradient.angle * 3.14159265f / 180.0f;
+        const float dx = std::sin(radians), dy = -std::cos(radians);
+        const float reach = std::abs(dx) + std::abs(dy);
+        for (int py = 0; py < side; ++py) {
+            for (int px = 0; px < side; ++px) {
+                const float u = (static_cast<float>(px) + 0.5f) / side - 0.5f, v = (static_cast<float>(py) + 0.5f) / side - 0.5f;
+                const float along = std::clamp((u * dx + v * dy) / reach + 0.5f, 0.0f, 1.0f) * static_cast<float>(gradient.stops.size() - 1);
+                const auto from = std::min(static_cast<std::size_t>(along), gradient.stops.size() - 2);
+                const float mix = along - static_cast<float>(from);
+                const auto& a = gradient.stops[from];
+                const auto& b = gradient.stops[from + 1];
+                auto* out = &pixels[static_cast<std::size_t>((py * side + px) * 4)];
+                out[0] = static_cast<std::uint8_t>(std::lround((a.r + (b.r - a.r) * mix) * 255.0f));
+                out[1] = static_cast<std::uint8_t>(std::lround((a.g + (b.g - a.g) * mix) * 255.0f));
+                out[2] = static_cast<std::uint8_t>(std::lround((a.b + (b.b - a.b) * mix) * 255.0f));
+                out[3] = static_cast<std::uint8_t>(std::lround((a.a + (b.a - a.a) * mix) * 255.0f));
+            }
+        }
+        texture = Rtexture_create_from_pixels(pixels.data(), side, side);
+    }
+    if (made.size() > 256) {
+        for (const auto& [name, old] : made) if (old != R_INVALID_ID) Rtexture_destroy(old);
+        made.clear();
+    }
+    made[key] = texture;
+    return texture;
+}
+
+// An image node's picture: a file in the workspace (PNG, JPEG or SVG) or SVG written in the node.
+// Loaded once and again when the file changes, which is looked at twice a second at most.
+Rid picture_texture(const TesseractNode& node, const std::filesystem::path& workspace) {
+    struct Entry { Rid texture = R_INVALID_ID; std::filesystem::file_time_type written{}; std::chrono::steady_clock::time_point looked{}; std::size_t sign = 0; };
+    static std::map<std::string, Entry> made;
+    const auto now = std::chrono::steady_clock::now();
+    const auto from_svg = [](const std::string& markup) {
+        return markup.empty() ? R_INVALID_ID : Rtexture_create_from_svg(markup.c_str(), markup.size(), 2.0f);
+    };
+    if (node.src.empty()) {
+        if (node.svg.empty()) return R_INVALID_ID;
+        auto& entry = made["svg:" + node.id];
+        const auto sign = std::hash<std::string>{}(node.svg);
+        if (entry.sign != sign) {
+            if (entry.texture != R_INVALID_ID) Rtexture_destroy(entry.texture);
+            entry.texture = from_svg(node.svg);
+            entry.sign = sign;
+        }
+        return entry.texture;
+    }
+    std::filesystem::path file = node.src;
+    if (file.is_relative()) file = workspace / file;
+    auto& entry = made[file.string()];
+    if (entry.sign != 0 && now - entry.looked < std::chrono::milliseconds(500)) return entry.texture;
+    entry.looked = now;
+    std::error_code error;
+    const auto written = std::filesystem::last_write_time(file, error);
+    if (error) {
+        entry.sign = 1;   // (looked for, not there: asked again in half a second)
+        return entry.texture;
+    }
+    if (entry.sign == 2 && written == entry.written) return entry.texture;
+    Rid next = R_INVALID_ID;
+    auto extension = file.extension().string();
+    std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (extension == ".svg") {
+        std::ifstream in(file, std::ios::binary);
+        next = from_svg(std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()));
+    } else if (std::filesystem::file_size(file, error) < 40u * 1024u * 1024u && !error) {
+        next = Rtexture_create_from_file(file.string().c_str());
+    }
+    // A file caught half written keeps the picture it had.
+    if (next != R_INVALID_ID || entry.texture == R_INVALID_ID) {
+        if (entry.texture != R_INVALID_ID && next != R_INVALID_ID) Rtexture_destroy(entry.texture);
+        if (next != R_INVALID_ID) entry.texture = next;
+    }
+    entry.written = written;
+    entry.sign = 2;
+    return entry.texture;
+}
+
+}  // namespace
+
 TesseractCanvas::TesseractCanvas() {
     // Frames are laid out with the same fonts they are painted with.
     document_.set_text_measure([](const TesseractNode& node, float size, const std::string& text) {
@@ -130,12 +235,585 @@ void TesseractCanvas::open(const std::filesystem::path& file) {
     zoom_ = 0.85f;
     pan_x_ = pan_y_ = 40.0f;
     document_.open(file);
+    live_ = replaying_ = false;
+    marks_.clear();
+    crew_.clear();
+    takes_.clear();
+    // STELLAR_TESSERACT_TAKES: a folder of documents, in name order, taken as the moments of a run
+    // that made this one (for the captures, where no agent runs).
+    if (const char* folder = std::getenv("STELLAR_TESSERACT_TAKES"); folder && *folder) {
+        std::vector<std::filesystem::path> files;
+        std::error_code error;
+        for (const auto& entry : std::filesystem::directory_iterator(folder, error)) files.push_back(entry.path());
+        std::sort(files.begin(), files.end());
+        for (const auto& one : files) {
+            std::ifstream in(one, std::ios::binary);
+            takes_.emplace_back(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        }
+    }
 }
 
 bool TesseractCanvas::reload_if_changed() {
-    // Never under a drag: the in-memory move would be lost.
-    if (tracking_) return false;
-    return document_.reload_if_changed();
+    // Never under a drag: the in-memory move would be lost. Nor while the making is played again.
+    if (tracking_ || replaying_) return false;
+    if (!document_.reload_if_changed()) return false;
+    if (live_ && document_.error().empty()) {
+        note_changes(false);
+        if (takes_.empty() || takes_.back() != document_.text()) takes_.push_back(document_.text());
+        if (takes_.size() > 240) takes_.erase(takes_.begin() + 1);   // (a very long run keeps its start and its latest moments)
+    }
+    return true;
+}
+
+// ---- Live creation ------------------------------------------------------------------------------
+
+namespace {
+
+// For the captures, whose frames do not come at the wall's pace (STELLAR_LIVE_CLOCK=frames): a clock
+// that counts a sixtieth of a second for every frame.
+double g_frame_clock = 0.0;
+bool frame_clock() {
+    static const bool on = [] { const char* value = std::getenv("STELLAR_LIVE_CLOCK"); return value && std::string_view(value) == "frames"; }();
+    return on;
+}
+
+double live_now() {
+    if (frame_clock()) return g_frame_clock;
+    static const auto start = std::chrono::steady_clock::now();
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+}
+
+// STELLAR_TESSERACT_DEMO=live: the replay shows as a run in progress does, for a capture of one.
+bool demo_live() {
+    static const bool on = [] { const char* value = std::getenv("STELLAR_TESSERACT_DEMO"); return value && std::string_view(value) == "live"; }();
+    return on;
+}
+
+// A maker's colour: by its place among those of the run, the same wherever it shows. They differ
+// in lightness as well as hue, and are light enough for near-black words on them.
+Color maker_color(std::size_t index) {
+    static constexpr Color tones[] = {{0.56f, 0.82f, 0.91f, 1.0f}, {0.96f, 0.55f, 0.69f, 1.0f}, {0.95f, 0.76f, 0.31f, 1.0f}, {0.56f, 0.89f, 0.71f, 1.0f}, {0.72f, 0.66f, 0.98f, 1.0f}};
+    return tones[index % std::size(tones)];
+}
+
+void hash_into(std::uint32_t& sign, const std::string& text) {
+    for (const unsigned char c : text) sign = (sign ^ c) * 16777619u;
+    sign = (sign ^ 0xffu) * 16777619u;
+}
+
+void hash_into(std::uint32_t& sign, float value) {
+    hash_into(sign, std::to_string(static_cast<long>(std::lround(value * 100.0f))));
+}
+
+// Everything that shows of a node and of what is inside it, as one number: when it differs, it was written.
+std::uint32_t sign_of(const TesseractNode& node, std::map<std::string, std::uint32_t>& all) {
+    std::uint32_t sign = 2166136261u;
+    for (const auto* text : {&node.name, &node.content, &node.layout, &node.justify_content, &node.align_items, &node.fill, &node.stroke,
+                             &node.font_family, &node.font_weight, &node.text_align, &node.text_growth, &node.by})
+        hash_into(sign, *text);
+    for (const float value : {node.width.value, node.height.value, node.x, node.y, node.padding[0], node.padding[1], node.padding[2], node.padding[3],
+                              node.gap, node.corner_radius, node.stroke_width, node.font_size, node.line_height, node.opacity,
+                              static_cast<float>(node.width.kind), static_cast<float>(node.height.kind), node.planned ? 1.0f : 0.0f})
+        hash_into(sign, value);
+    for (const auto& child : node.children) hash_into(sign, std::to_string(sign_of(child, all)));
+    all[node.id] = sign;
+    return sign;
+}
+
+float ease_back(float t) {
+    // Past its place and back: what makes a piece land instead of appear.
+    const float c = 1.70158f, u = t - 1.0f;
+    return 1.0f + (c + 1.0f) * u * u * u + c * u * u;
+}
+
+}  // namespace
+
+void TesseractCanvas::set_live(bool running, const std::string& lead) {
+    if (replaying_ && demo_live()) return;
+    // STELLAR_TESSERACT_DEMO=idle: a run that is on and has not written yet, for a capture of one.
+    static const bool idle = [] { const char* value = std::getenv("STELLAR_TESSERACT_DEMO"); return value && std::string_view(value) == "idle"; }();
+    if (idle) running = true;
+    if (running == live_) return;
+    if (running) {
+        if (replaying_) end_replay();
+        lead_ = lead.empty() ? "agent" : lead;
+        crew_.clear();
+        follow_.clear();
+        takes_.clear();
+        if (document_.error().empty()) takes_.push_back(document_.text());
+        note_changes(true);   // what is there already is not new
+        crew_.push_back({lead_});
+        crew_.back().at = live_now();
+        pulses_.clear();
+        energy_ = 1.0f;
+        live_ = true;
+        follow_ = "*";        // the view stays with the work, at a size it can be seen at, until the person moves it
+        view_touched_ = false;
+        return;
+    }
+    live_ = false;
+    if (follow_ == "*") fitted_ = false;   // (the view was with the work: now the whole of it)
+    follow_.clear();
+    // The last part is in: one ring, if anything was made.
+    if (takes_.size() > 1 && !document_.empty()) ring_at_ = live_now();
+    if (takes_.size() < 3) takes_.clear();
+}
+
+// The part of a page a node belongs to: the frame's direct child that holds it (the frame itself for the frame).
+const TesseractNode* TesseractCanvas::section_of(const TesseractNode& node) const {
+    if (node.path.size() < 2) return &node;
+    const auto* section = &document_.roots()[node.path[0]];
+    return node.path[1] < section->children.size() ? &section->children[node.path[1]] : section;
+}
+
+// After a write: which nodes are new, which changed, and who is where. What is new does not show
+// at once: the pieces land one after another in the document's order, so a page written in one
+// go is still seen being built, and its maker's cursor goes from piece to piece as they land.
+void TesseractCanvas::note_changes(bool baseline) {
+    const double now = live_now();
+    std::map<std::string, std::uint32_t> signs;
+    for (const auto& root : document_.roots()) sign_of(root, signs);
+    if (baseline) {
+        marks_.clear();
+        for (const auto& [id, sign] : signs) marks_[id].sign = sign;
+        return;
+    }
+    std::size_t fresh_count = 0;
+    for (const auto& [id, sign] : signs) if (!marks_.count(id)) ++fresh_count;
+    const double step = fresh_count > 1 ? std::min(0.075, 2.8 / static_cast<double>(fresh_count)) : 0.0;
+    std::size_t order = 0;
+    double last = now;
+    bool any = false;
+    const auto maker_named = [&](const std::string& who) -> Maker& {
+        const auto name = who.empty() ? lead_ : who;
+        auto maker = std::find_if(crew_.begin(), crew_.end(), [&](const Maker& one) { return one.name == name; });
+        if (maker == crew_.end()) crew_.push_back({name}), maker = std::prev(crew_.end()), maker->at = now;
+        return *maker;
+    };
+    const auto differs = [&](const TesseractNode& node) {
+        const auto mark = marks_.find(node.id);
+        return mark == marks_.end() || mark->second.sign != signs[node.id];
+    };
+    const std::function<void(const TesseractNode&, const std::string&)> walk = [&](const TesseractNode& node, const std::string& maker) {
+        const auto& who = node.by.empty() ? maker : node.by;
+        if (!differs(node)) return;
+        const bool fresh = !marks_.count(node.id);
+        bool deeper = false;
+        for (const auto& child : node.children) deeper = deeper || differs(child);
+        double at = now;
+        auto& mark = marks_[node.id];
+        if (fresh) at = now + step * static_cast<double>(order++), mark.born = at;
+        mark.touched = at;
+        mark.sign = signs[node.id];
+        if ((fresh || !deeper) && !node.planned) {
+            maker_named(who).trail.emplace_back(at, node.id);
+            last = std::max(last, at);
+            any = true;
+        }
+        for (const auto& child : node.children) walk(child, who);
+    };
+    for (const auto& root : document_.roots()) walk(root, "");
+    for (auto it = marks_.begin(); it != marks_.end();) it = signs.count(it->first) ? std::next(it) : marks_.erase(it);
+    if (any) {
+        last_change_ = last;
+        live_changed_ = true;
+        energy_ = std::min(1.0f, energy_ + 0.65f);
+    }
+}
+
+void TesseractCanvas::set_live_status(const std::string& given) {
+    static const char* demo = std::getenv("STELLAR_TESSERACT_STATUS");
+    const std::string status = demo && *demo ? std::string(demo) : given;
+    if (status == status_) return;
+    status_ = status;
+    if (live_) energy_ = std::min(1.0f, energy_ + 0.3f);   // (every step of the agent is felt)
+}
+
+std::string TesseractCanvas::live_line() const {
+    if (!live_ || document_.roots().empty()) return {};
+    // The page in work: the frame of the latest write (the first frame before any).
+    const TesseractNode* page = &document_.roots().front();
+    const Maker* latest = nullptr;
+    for (const auto& maker : crew_) if (!latest || maker.at > latest->at) latest = &maker;
+    const TesseractNode* now_part = latest ? document_.find(latest->section) : nullptr;
+    if (now_part) page = &document_.roots()[now_part->path[0]];
+    std::size_t done = 0, total = page->children.size();
+    std::string next;
+    for (const auto& part : page->children) {
+        if (!part.planned) ++done;
+        else if (next.empty() && &part != now_part) next = part.name;
+    }
+    if (total < 2 || (done == total && !now_part)) return {};
+    std::string line = now_part && now_part != page ? now_part->name + " · " : std::string();
+    line += std::to_string(std::min(done, total)) + " of " + std::to_string(total);
+    if (!next.empty()) line += " · next: " + next;
+    if (crew_.size() > 1) line += " · " + std::to_string(crew_.size()) + " agents";
+    return line;
+}
+
+void TesseractCanvas::replay() {
+    if (!can_replay()) return;
+    replaying_ = true;
+    replay_index_ = 0;
+    replay_at_ = live_now();
+    view_touched_ = false;
+    crew_.clear();
+    follow_ = "*";
+    document_.clear_selection();
+    document_.preview(takes_.front());
+    note_changes(true);
+    if (demo_live()) live_ = true;
+}
+
+// How much is happening, as one number: it rises with every step of the agent and every piece
+// that lands and settles between them. The canvas's dots light with it around each maker.
+void TesseractCanvas::paint_waves(Rid widget, RPainter* painter) {
+    const double now = live_now();
+    const bool on = live_ || replaying_;
+    const float dt = static_cast<float>(std::clamp(now - wave_frame_, 0.0, 0.1));
+    wave_frame_ = now;
+    const float rest = on ? 0.3f : 0.0f;
+    energy_ += (rest - energy_) * (1.0f - std::exp(-dt * (energy_ > rest ? 1.5f : 3.0f)));
+}
+
+// What only shows while the document is made (or its making is played again): the ring when the last
+// part is in, a ring where each piece lands, each maker's lit part, cursor and name, and the
+// controls at the canvas's top right: follow the work, or one maker.
+void TesseractCanvas::paint_live(Rid widget, RPainter* painter) {
+    faces_.clear();
+    const double now = live_now();
+    const float dt = static_cast<float>(std::clamp(now - live_frame_, 0.0, 0.1));
+    live_frame_ = now;
+    if (!reduce_motion_ && now - ring_at_ < 0.9) {
+        const float t = static_cast<float>((now - ring_at_) / 0.9), out = 1.0f - (1.0f - t) * (1.0f - t);
+        const auto tone = theme_color(widget, R_COLOR_SUCCESS);
+        for (const auto& root : document_.roots()) {
+            for (const float lag : {0.0f, 0.18f}) {
+                const float grow = 4.0f + std::max(0.0f, out - lag) * 22.0f;
+                Rdraw_rect_outline(painter, pan_x_ + root.bounds.x * zoom_ - grow, pan_y_ + root.bounds.y * zoom_ - grow, root.bounds.width * zoom_ + grow * 2.0f,
+                                   root.bounds.height * zoom_ + grow * 2.0f, 6.0f + grow, 2.0f, tone.r, tone.g, tone.b, (1.0f - t) * (lag > 0.0f ? 0.5f : 1.0f));
+            }
+        }
+    }
+    const bool on = live_ || replaying_;
+    const float fade = on ? 1.0f : static_cast<float>(std::clamp(1.0 - (now - last_change_ - 1.2) / 0.8, 0.0, 1.0));
+    for (auto pulse = pulses_.begin(); pulse != pulses_.end();) {
+        const float t = static_cast<float>((now - pulse->at) / 0.7);
+        if (t >= 1.0f) {
+            pulse = pulses_.erase(pulse);
+            continue;
+        }
+        if (!reduce_motion_) {
+            const auto tone = maker_color(pulse->tone);
+            const float radius = 6.0f + 44.0f * (1.0f - (1.0f - t) * (1.0f - t));
+            const float cx = pan_x_ + pulse->x * zoom_, cy = pan_y_ + pulse->y * zoom_;
+            Rdraw_rect_outline(painter, cx - radius, cy - radius, radius * 2.0f, radius * 2.0f, radius, 1.5f, tone.r, tone.g, tone.b, (1.0f - t) * 0.7f);
+        }
+        ++pulse;
+    }
+    if (crew_.empty() || fade <= 0.0f) return;
+    // The pieces whose moment has come: their maker's cursor goes to each, and a ring marks it.
+    Maker* latest = nullptr;
+    for (std::size_t i = 0; i < crew_.size(); ++i) {
+        auto& maker = crew_[i];
+        std::size_t landed = 0;
+        while (landed < maker.trail.size() && maker.trail[landed].first <= now) ++landed;
+        if (landed > 0) {
+            maker.node = maker.trail[landed - 1].second;
+            maker.at = maker.trail[landed - 1].first;
+            if (const auto* piece = document_.find(maker.node)) {
+                maker.section = section_of(*piece)->id;
+                if (pulses_.size() < 24) pulses_.push_back({piece->bounds.x + piece->bounds.width * 0.5f, piece->bounds.y + piece->bounds.height * 0.5f, now, i});
+            }
+            maker.trail.erase(maker.trail.begin(), maker.trail.begin() + static_cast<std::ptrdiff_t>(landed));
+        }
+        if (!latest || maker.at > latest->at) latest = &maker;
+    }
+    const Maker* followed = nullptr;
+    if (follow_ == "*" && latest) {
+        // Whoever wrote last, once it has been the last for a moment.
+        // (follow_next_at_: when the one followed was last the latest.)
+        if (follow_pick_.empty()) follow_pick_ = latest->name, follow_next_at_ = now;
+        if (latest->name == follow_pick_) follow_next_at_ = now;
+        else if (now - follow_next_at_ > 0.9) follow_pick_ = latest->name, follow_next_at_ = now;
+        for (const auto& maker : crew_) if (maker.name == follow_pick_) followed = &maker;
+        if (!followed) followed = latest, follow_pick_ = latest->name;
+    }
+    else if (!follow_.empty()) for (const auto& maker : crew_) if (maker.name == follow_) followed = &maker;
+    const bool one = followed && follow_ != "*";
+    const Color ink{0.04f, 0.055f, 0.086f, 1.0f};
+    const float pulse = reduce_motion_ ? 1.0f : 0.72f + 0.28f * static_cast<float>(std::sin(now * 4.0));
+    std::string latest_what;
+    bool aimed = false;
+    // What the run reports, short enough for a tag: a path is said by its file's name.
+    std::string short_status;
+    {
+        std::size_t at = 0;
+        while (at < status_.size()) {
+            auto end = status_.find(' ', at);
+            if (end == std::string::npos) end = status_.size();
+            auto word = status_.substr(at, end - at);
+            if (const auto slash = word.rfind('/'); slash != std::string::npos && slash + 1 < word.size()) word = word.substr(slash + 1);
+            if (!word.empty()) short_status += (short_status.empty() ? "" : " ") + word;
+            at = end + 1;
+        }
+    }
+    for (std::size_t i = 0; i < crew_.size(); ++i) {
+        auto& maker = crew_[i];
+        const auto* section = document_.find(maker.section);
+        const auto tone = maker_color(i);
+        const float alpha = fade * (one && followed != &maker ? 0.22f : 1.0f);
+        // Between writes a maker is not gone: it reads, thinks, runs tools. Its cursor stays on the
+        // canvas and goes over the design piece by piece (its own part, once it has one), and its
+        // tag says what the run reports it is doing. Where it looks is ours; what it says is the run's.
+        if (on && !document_.empty() && maker.trail.empty() && now - maker.at > 1.8) {
+            const long slot = static_cast<long>((now + static_cast<double>(i) * 0.61) / 1.7);
+            if (slot != maker.look_slot || !document_.find(maker.look)) {
+                maker.look_slot = slot;
+                std::vector<const TesseractNode*> pieces;
+                const std::function<void(const TesseractNode&, int)> gather = [&](const TesseractNode& node, int depth) {
+                    if (depth > 0 && depth <= 4 && !node.planned && node.bounds.width * zoom_ > 10.0f && node.bounds.height * zoom_ > 6.0f) pieces.push_back(&node);
+                    if (depth < 4) for (const auto& child : node.children) gather(child, depth + 1);
+                };
+                if (section && section->path.size() > 1) gather(*section, 1);
+                else for (const auto& root : document_.roots()) gather(root, 0);
+                if (pieces.empty()) for (const auto& root : document_.roots()) pieces.push_back(&root);
+                std::uint32_t pick = static_cast<std::uint32_t>(slot) * 2654435761u + static_cast<std::uint32_t>(i) * 40503u;
+                pick ^= pick >> 13, pick *= 0x5bd1e995u, pick ^= pick >> 15;
+                maker.look = pieces[pick % pieces.size()]->id;
+            }
+            const auto* piece = document_.find(maker.look);
+            if (!piece) continue;
+            const float px = pan_x_ + piece->bounds.x * zoom_, py = pan_y_ + piece->bounds.y * zoom_;
+            const float pw = piece->bounds.width * zoom_, ph = piece->bounds.height * zoom_;
+            // The piece under its eye: a fine line in its colour, and a light that passes over it once.
+            const float seen = static_cast<float>(std::fmod(now + static_cast<double>(i) * 0.61, 1.7) / 1.7);
+            Rdraw_rect_outline(painter, px - 2.0f, py - 2.0f, pw + 4.0f, ph + 4.0f, 3.0f, 1.25f, tone.r, tone.g, tone.b, alpha * 0.75f * std::min(1.0f, seen * 6.0f));
+            if (!reduce_motion_ && seen < 0.55f) {
+                const float at = px + pw * (seen / 0.55f);
+                Rdraw_rect(painter, at - 10.0f < px ? px : at - 10.0f, py, std::min(10.0f, at - px), ph, 0.0f, tone.r, tone.g, tone.b, alpha * 0.10f);
+                Rdraw_rect(painter, at, py, 1.5f, ph, 0.0f, tone.r, tone.g, tone.b, alpha * 0.55f);
+            }
+            // The cursor goes there in its own time and does not stand dead still once it has arrived.
+            const float drift = reduce_motion_ ? 0.0f : 3.0f / std::max(zoom_, 0.05f);
+            const float to_x = piece->bounds.x + piece->bounds.width * 0.6f + drift * static_cast<float>(std::sin(now * 2.3 + static_cast<double>(i)));
+            const float to_y = piece->bounds.y + piece->bounds.height * 0.55f + drift * static_cast<float>(std::cos(now * 1.7 + static_cast<double>(i)));
+            if (!maker.placed || reduce_motion_) maker.x = to_x, maker.y = to_y, maker.placed = true;
+            else {
+                const float pull = 1.0f - std::exp(-dt * 4.5f);
+                maker.x += (to_x - maker.x) * pull, maker.y += (to_y - maker.y) * pull;
+            }
+            const float cx = pan_x_ + maker.x * zoom_, cy = pan_y_ + maker.y * zoom_;
+            Rdraw_triangle(painter, cx - 1.5f, cy - 2.5f, cx - 1.5f, cy + 19.0f, cx + 14.5f, cy + 12.5f, live_ground_.r, live_ground_.g, live_ground_.b, alpha);
+            Rdraw_triangle(painter, cx, cy, cx, cy + 16.0f, cx + 11.5f, cy + 11.0f, tone.r, tone.g, tone.b, alpha);
+            std::string doing = maker.name == lead_ ? short_status : std::string();
+            if (doing.empty()) doing = "looking over " + (piece->name != piece->id ? piece->name : section ? section->name : std::string("the page"));
+            if (doing.size() > 40) {
+                std::size_t end = 40;
+                while (end > 0 && (static_cast<unsigned char>(doing[end]) & 0xC0) == 0x80) --end;
+                doing = doing.substr(0, end) + "…";
+            }
+            const float name_width = text_width(Rfont_get_default(), 11.0f, maker.name), tag_width = name_width + text_width(Rfont_get_default(), 11.0f, " · " + doing) + 16.0f;
+            Rdraw_rect(painter, cx + 9.0f, cy + 15.0f, tag_width, 20.0f, 10.0f, tone.r, tone.g, tone.b, alpha);
+            Rdraw_text(painter, Rfont_get_default(), 11.0f, cx + 17.0f, cy + 18.0f, maker.name.c_str(), ink.r, ink.g, ink.b, alpha);
+            Rdraw_text(painter, Rfont_get_default(), 11.0f, cx + 17.0f + name_width, cy + 18.0f, (" · " + doing).c_str(), ink.r, ink.g, ink.b, alpha * 0.78f);
+            if (followed == &maker && (cx < 48.0f || cx > width_ - 48.0f || cy < 72.0f || cy > height_ - reserved_bottom_ - 48.0f)) {
+                // Followed while it only looks: the view moves when its cursor would leave it, and not otherwise.
+                aim_x_ = piece->bounds.x + piece->bounds.width * 0.5f, aim_y_ = piece->bounds.y + piece->bounds.height * 0.5f;
+                if (aim_z_ <= 0.0f) aim_z_ = zoom_;
+                aimed = true;
+            }
+            continue;
+        }
+        if (!section) continue;
+        const float sx = pan_x_ + section->bounds.x * zoom_, sy = pan_y_ + section->bounds.y * zoom_;
+        const float sw = section->bounds.width * zoom_, sh = section->bounds.height * zoom_;
+        // The part it holds is lit in its colour: a line on its bounds, a glow around it, and
+        // while it works a band of light that goes down through the part.
+        Rdraw_rect_outline(painter, sx - 1.0f, sy - 1.0f, sw + 2.0f, sh + 2.0f, 3.0f, 2.0f, tone.r, tone.g, tone.b, alpha * (on ? pulse : 1.0f));
+        // (The whole page held by the one who laid it out is only outlined: the light is for a part.)
+        if (on && !(section->path.size() == 1 && !section->children.empty())) {
+            Rdraw_rect_outline(painter, sx - 4.0f, sy - 4.0f, sw + 8.0f, sh + 8.0f, 6.0f, 2.0f, tone.r, tone.g, tone.b, alpha * 0.3f * pulse);
+            Rdraw_rect_outline(painter, sx - 8.0f, sy - 8.0f, sw + 16.0f, sh + 16.0f, 10.0f, 3.0f, tone.r, tone.g, tone.b, alpha * 0.12f * pulse);
+            if (!reduce_motion_ && now - maker.at < 3.0) {
+                const float sweep = static_cast<float>(std::fmod(now * 0.6 + static_cast<double>(i) * 0.37, 1.0));
+                for (int band = 0; band < 7; ++band) {
+                    const float y = sy + sweep * sh - static_cast<float>(band) * 5.0f;
+                    if (y < sy || y + 5.0f > sy + sh) continue;
+                    Rdraw_rect(painter, sx, y, sw, 5.0f, 0.0f, tone.r, tone.g, tone.b, alpha * 0.2f * (1.0f - static_cast<float>(band) / 7.0f));
+                }
+            }
+        }
+        // Its cursor glides to the piece it last wrote, and says who it is and what that piece is.
+        const auto* piece = document_.find(maker.node);
+        if (!piece) piece = section;
+        const float to_x = piece->bounds.x + piece->bounds.width * 0.78f, to_y = piece->bounds.y + piece->bounds.height * 0.62f;
+        if (!maker.placed || reduce_motion_) maker.x = to_x, maker.y = to_y, maker.placed = true;
+        else {
+            const float pull = 1.0f - std::exp(-dt * 14.0f);
+            maker.x += (to_x - maker.x) * pull, maker.y += (to_y - maker.y) * pull;
+        }
+        const float cx = pan_x_ + maker.x * zoom_, cy = pan_y_ + maker.y * zoom_;
+        Rdraw_triangle(painter, cx - 1.5f, cy - 2.5f, cx - 1.5f, cy + 19.0f, cx + 14.5f, cy + 12.5f, live_ground_.r, live_ground_.g, live_ground_.b, alpha);
+        Rdraw_triangle(painter, cx, cy, cx, cy + 16.0f, cx + 11.5f, cy + 11.0f, tone.r, tone.g, tone.b, alpha);
+        // What the piece is, in words a person would use: its name when it was given one, what a
+        // text says, and otherwise the name of what holds it.
+        auto what = piece->name;
+        if (what == piece->id) {
+            what = piece->kind == TesseractNodeKind::Text && !piece->content.empty() ? "“" + piece->content + "”" : std::string();
+            for (const auto* up = document_.parent(piece->id); what.empty() && up; up = document_.parent(up->id))
+                if (up->name != up->id) what = up->name;
+            if (what.empty()) what = section->name;
+        }
+        if (const auto line = what.find('\n'); line != std::string::npos) what.resize(line);
+        if (what.size() > 26) {
+            std::size_t end = 26;
+            while (end > 0 && (static_cast<unsigned char>(what[end]) & 0xC0) == 0x80) --end;
+            what = what.substr(0, end) + "…";
+            if (what.rfind("“", 0) == 0) what += "”";
+        }
+        if (&maker == latest) latest_what = maker.name + " · " + what;
+        const float name_width = text_width(Rfont_get_default(), 11.0f, maker.name), tag_width = name_width + text_width(Rfont_get_default(), 11.0f, " · " + what) + 16.0f;
+        Rdraw_rect(painter, cx + 9.0f, cy + 15.0f, tag_width, 20.0f, 10.0f, tone.r, tone.g, tone.b, alpha);
+        Rdraw_text(painter, Rfont_get_default(), 11.0f, cx + 17.0f, cy + 18.0f, maker.name.c_str(), ink.r, ink.g, ink.b, alpha);
+        Rdraw_text(painter, Rfont_get_default(), 11.0f, cx + 17.0f + name_width, cy + 18.0f, (" · " + what).c_str(), ink.r, ink.g, ink.b, alpha * 0.78f);
+        if (!on) continue;
+        if (followed == &maker) {
+            // Followed: the view stays with its part, at a size the part can be read at. A new aim is
+            // only taken when it differs enough to matter, so a part that grows line by line does not
+            // keep the view creeping.
+            const float room_x = std::max(width_ - 96.0f, 120.0f), room_y = std::max(height_ - reserved_bottom_ - 120.0f, 120.0f);
+            const float fit = std::clamp(std::min(room_x / std::max(section->bounds.width, 1.0f), room_y / std::max(section->bounds.height, 1.0f)), 0.12f, 1.1f);
+            const float to_cx = section->bounds.x + section->bounds.width * 0.5f, to_cy = section->bounds.y + section->bounds.height * 0.5f;
+            const float span = std::max(40.0f, 0.05f * std::min(width_, height_) / std::max(fit, 0.05f));
+            if (aim_z_ <= 0.0f || std::abs(fit / aim_z_ - 1.0f) > 0.07f || std::abs(to_cx - aim_x_) > span || std::abs(to_cy - aim_y_) > span)
+                aim_x_ = to_cx, aim_y_ = to_cy, aim_z_ = fit;
+            aimed = true;
+        } else if (!followed && !view_touched_ && &maker == latest) {
+            // Nobody followed and the view untouched: it goes down with the work, so the part in work is never under the dock.
+            const float top = sy, bottom = sy + sh, floor = height_ - reserved_bottom_ - 24.0f;
+            float want = pan_y_;
+            if (bottom > floor) want -= std::min(bottom - floor, std::max(0.0f, top - 64.0f));
+            else if (top < 64.0f) want += 64.0f - top;
+            pan_y_ += (want - pan_y_) * (reduce_motion_ ? 1.0f : 1.0f - std::exp(-dt * 6.0f));
+        }
+    }
+    // The camera: it eases to its aim with a spring that does not overshoot, the same for where it
+    // looks and how close, so the move starts gently, travels and settles as one motion.
+    if (on && followed && (aimed || cam_on_) && aim_z_ > 0.0f) {
+        const float view_x = width_ * 0.5f, view_y = (height_ - reserved_bottom_) * 0.5f;
+        if (!cam_on_) {
+            cam_on_ = true;
+            cam_z_ = std::log(std::max(zoom_, 0.01f));
+            cam_x_ = (view_x - pan_x_) / zoom_, cam_y_ = (view_y - pan_y_) / zoom_;
+            cam_vx_ = cam_vy_ = cam_vz_ = 0.0f;
+        }
+        if (reduce_motion_) {
+            cam_x_ = aim_x_, cam_y_ = aim_y_, cam_z_ = std::log(aim_z_);
+        } else {
+            // Small steps keep the spring true when a frame comes late.
+            const float stiffness = 7.5f, damping = 2.0f * std::sqrt(stiffness);
+            for (float left = dt; left > 0.0f; left -= 1.0f / 120.0f) {
+                const float h = std::min(left, 1.0f / 120.0f);
+                const auto ease = [&](float& value, float& speed, float aim) {
+                    speed += ((aim - value) * stiffness - speed * damping) * h;
+                    value += speed * h;
+                };
+                ease(cam_x_, cam_vx_, aim_x_);
+                ease(cam_y_, cam_vy_, aim_y_);
+                ease(cam_z_, cam_vz_, std::log(aim_z_));
+            }
+        }
+        zoom_ = std::exp(cam_z_);
+        pan_x_ = view_x - cam_x_ * zoom_;
+        pan_y_ = view_y - cam_y_ * zoom_;
+    } else {
+        cam_on_ = false;
+        if (!followed) aim_z_ = 0.0f, follow_pick_.clear(), follow_next_.clear();
+    }
+    if (!on) return;
+    // The controls, at the top right: one for each maker in its colour (a click follows it, the
+    // others dim), and Follow the work, which keeps the view with whoever wrote last.
+    const auto text = theme_color(widget, R_COLOR_TEXT);
+    const auto accent = theme_color(widget, R_COLOR_ACCENT);
+    float x = width_ - 16.0f;
+    const float y = 12.0f, h = 28.0f;
+    const auto chip = [&](const std::string& label, const Color& tone, bool active, bool dim, const std::string& key) {
+        const float w = text_width(Rfont_get_default(), 12.0f, label) + 36.0f;
+        if (x - w < 16.0f) return;
+        x -= w;
+        if (active) Rdraw_rect(painter, x, y, w, h, 14.0f, tone.r, tone.g, tone.b, 1.0f);
+        else Rdraw_rect(painter, x, y, w, h, 14.0f, live_ground_.r, live_ground_.g, live_ground_.b, 0.94f);
+        Rdraw_rect_outline(painter, x, y, w, h, 14.0f, 1.0f, tone.r, tone.g, tone.b, dim ? 0.35f : 0.9f);
+        const auto& dot = active ? ink : tone;
+        Rdraw_circle(painter, x + 14.0f, y + 14.0f, 4.0f, dot.r, dot.g, dot.b, dim ? 0.4f : 1.0f);
+        const auto& words = active ? ink : text;
+        Rdraw_text(painter, Rfont_get_default(), 12.0f, x + 24.0f, y + 6.0f, label.c_str(), words.r, words.g, words.b, dim ? 0.5f : 1.0f);
+        faces_.push_back({{x, y, w, h}, key});
+        x -= 6.0f;
+    };
+    for (std::size_t n = crew_.size(); n-- > 0;) chip(crew_[n].name, maker_color(n), one && followed == &crew_[n], one && followed != &crew_[n], crew_[n].name);
+    chip(follow_ == "*" ? "Following the work" : "Follow the work", accent, follow_ == "*", false, "*");
+    // Under them, what is happening this moment: the piece that just landed, or between writes what the agent reports.
+    std::string ticker = latest && now - latest->at < 1.6 && !latest_what.empty() ? latest_what : short_status.empty() ? latest_what : lead_ + " · " + short_status;
+    if (!ticker.empty()) {
+        if (ticker.size() > 72) {
+            std::size_t end = 72;
+            while (end > 0 && (static_cast<unsigned char>(ticker[end]) & 0xC0) == 0x80) --end;
+            ticker = ticker.substr(0, end) + "…";
+        }
+        const float w = text_width(Rfont_get_default(), 11.0f, ticker);
+        if (w + 32.0f < width_) {
+            Rdraw_rect(painter, width_ - 24.0f - w, 46.0f, w + 12.0f, 18.0f, 9.0f, live_ground_.r, live_ground_.g, live_ground_.b, 0.85f);
+            Rdraw_text(painter, Rfont_get_default(), 11.0f, width_ - 18.0f - w, 48.0f, ticker.c_str(), live_caption_.r, live_caption_.g, live_caption_.b, 1.0f);
+        }
+    }
+}
+
+void TesseractCanvas::plain_size(int& width, int& height) const {
+    float right = 0.0f, bottom = 0.0f, left = 1.0e9f, top = 1.0e9f;
+    for (const auto& root : document_.roots()) {
+        left = std::min(left, root.bounds.x), top = std::min(top, root.bounds.y);
+        right = std::max(right, root.bounds.x + root.bounds.width), bottom = std::max(bottom, root.bounds.y + root.bounds.height);
+    }
+    if (document_.roots().empty()) left = top = 0.0f, right = 480.0f, bottom = 320.0f;
+    // As large as it is, down to what a reader of pictures still takes in one look.
+    const float scale = std::min({1.0f, 1800.0f / std::max(right - left, 1.0f), 2600.0f / std::max(bottom - top + 28.0f, 1.0f)});
+    width = static_cast<int>(std::ceil((right - left) * scale)) + 48;
+    height = static_cast<int>(std::ceil((bottom - top + 28.0f) * scale)) + 48;
+}
+
+void TesseractCanvas::paint_plain(RPainter* painter, float width, float height) {
+    const float kept_zoom = zoom_, kept_x = pan_x_, kept_y = pan_y_;
+    float right = 0.0f, bottom = 0.0f, left = 1.0e9f, top = 1.0e9f;
+    for (const auto& root : document_.roots()) {
+        left = std::min(left, root.bounds.x), top = std::min(top, root.bounds.y);
+        right = std::max(right, root.bounds.x + root.bounds.width), bottom = std::max(bottom, root.bounds.y + root.bounds.height);
+    }
+    Rdraw_rect(painter, 0.0f, 0.0f, width, height, 0.0f, 0.075f, 0.082f, 0.098f, 1.0f);
+    if (!document_.roots().empty()) {
+        zoom_ = std::min({1.0f, (width - 48.0f) / std::max(right - left, 1.0f), (height - 48.0f) / std::max(bottom - top + 28.0f, 1.0f)});
+        pan_x_ = 24.0f - left * zoom_;
+        pan_y_ = 24.0f + 28.0f * zoom_ - top * zoom_;
+        live_caption_ = {0.62f, 0.66f, 0.72f, 1.0f};
+        for (const auto& root : document_.roots()) {
+            Rdraw_text(painter, Rfont_get_default(), std::max(9.0f, 12.0f * zoom_), pan_x_ + root.bounds.x * zoom_, pan_y_ + (root.bounds.y - 22.0f) * zoom_,
+                       (root.name + "  ·  " + root.id).c_str(), 0.62f, 0.66f, 0.72f, 1.0f);
+            paint_node(painter, root);
+        }
+    }
+    zoom_ = kept_zoom, pan_x_ = kept_x, pan_y_ = kept_y;
+}
+
+void TesseractCanvas::end_replay() {
+    if (!replaying_) return;
+    replaying_ = false;
+    if (demo_live()) live_ = false;
+    follow_.clear();
+    fitted_ = false;
+    document_.load();   // the file's own again
+    note_changes(true);
+    ring_at_ = live_now();
 }
 
 float TesseractCanvas::zoom_percent() const { return zoom_ * 100.0f; }
@@ -262,27 +940,124 @@ const TesseractNode* TesseractCanvas::scoped_pick(const std::vector<const Tesser
 }
 
 void TesseractCanvas::paint_node(RPainter* painter, const TesseractNode& node) {
-    const float x = pan_x_ + node.bounds.x * zoom_;
-    const float y = pan_y_ + node.bounds.y * zoom_;
-    const float width = node.bounds.width * zoom_;
-    const float height = node.bounds.height * zoom_;
-    if (node.kind == TesseractNodeKind::Frame || node.kind == TesseractNodeKind::Rect) {
-        if (!node.fill.empty()) {
-            const auto fill = tesseract_color(node.fill, document_.variables(), node.opacity);
+    float x = pan_x_ + node.bounds.x * zoom_;
+    float y = pan_y_ + node.bounds.y * zoom_;
+    float width = node.bounds.width * zoom_;
+    float height = node.bounds.height * zoom_;
+    // A piece just written lands: it grows to its size, a little past it and back, as it fades in.
+    float arrive = 1.0f, age = 1.0e9f;
+    if (!reduce_motion_ && !marks_.empty()) {
+        if (const auto mark = marks_.find(node.id); mark != marks_.end() && mark->second.born >= 0.0) {
+            const float t = static_cast<float>((live_now() - mark->second.born) / 0.38);
+            if (t < 0.0f) return;   // (its moment has not come)
+            age = t * 0.38f;
+            if (t < 1.0f) {
+                arrive = std::clamp(t * 2.2f, 0.0f, 1.0f);
+                const float scale = 0.9f + 0.1f * ease_back(std::clamp(t, 0.0f, 1.0f));
+                x += width * (1.0f - scale) * 0.5f, y += height * (1.0f - scale) * 0.5f;
+                width *= scale, height *= scale;
+                if (node.kind == TesseractNodeKind::Text) y += (1.0f - arrive) * 6.0f;
+            }
+        }
+    }
+    if (node.planned && node.kind == TesseractNodeKind::Frame) {
+        // A part still to come: a dashed outline that holds its place, with its name.
+        const auto tone = live_caption_;
+        const float dash = 6.0f, gap = 5.0f, thick = 1.25f;
+        for (float at = 0.0f; at < width; at += dash + gap) {
+            const float w = std::min(dash, width - at);
+            Rdraw_rect(painter, x + at, y, w, thick, 0.0f, tone.r, tone.g, tone.b, 0.8f * arrive);
+            Rdraw_rect(painter, x + at, y + height - thick, w, thick, 0.0f, tone.r, tone.g, tone.b, 0.8f * arrive);
+        }
+        for (float at = 0.0f; at < height; at += dash + gap) {
+            const float h = std::min(dash, height - at);
+            Rdraw_rect(painter, x, y + at, thick, h, 0.0f, tone.r, tone.g, tone.b, 0.8f * arrive);
+            Rdraw_rect(painter, x + width - thick, y + at, thick, h, 0.0f, tone.r, tone.g, tone.b, 0.8f * arrive);
+        }
+        const float size = std::clamp(12.0f * zoom_, 9.0f, 14.0f);
+        const float label = text_width(Rfont_get_default(), size, node.name);
+        if (label + 12.0f < width && size + 8.0f < height)
+            Rdraw_text(painter, Rfont_get_default(), size, x + (width - label) * 0.5f, y + (height - size * 1.3f) * 0.5f, node.name.c_str(), tone.r, tone.g, tone.b, arrive);
+        return;
+    }
+    if (node.kind != TesseractNodeKind::Text) {
+        if (node.shadow_blur > 0.0f || node.shadow_x != 0.0f || node.shadow_y != 0.0f) {
+            const auto shade = tesseract_color(node.shadow_color.empty() ? "#00000040" : node.shadow_color, document_.variables(), node.opacity * arrive);
+            Rdraw_shadow(painter, x + node.shadow_x * zoom_, y + node.shadow_y * zoom_, width, height, node.corner_radius * zoom_,
+                         std::max(0.5f, node.shadow_blur * zoom_), shade.r, shade.g, shade.b, shade.a);
+        }
+        if (const Rid blend = gradient_texture(node.fill, document_.variables()); blend != R_INVALID_ID) {
+            Rdraw_image_rounded(painter, blend, x, y, width, height, node.corner_radius * zoom_, 1.0f, 1.0f, 1.0f, node.opacity * arrive);
+        } else if (!node.fill.empty()) {
+            const auto fill = tesseract_color(node.fill, document_.variables(), node.opacity * arrive);
             Rdraw_rect(painter, x, y, width, height, node.corner_radius * zoom_, fill.r, fill.g, fill.b, fill.a);
         }
+        if (node.kind == TesseractNodeKind::Image) {
+            int wide = 0, high = 0;
+            const Rid picture = picture_texture(node, document_.file().parent_path().parent_path());
+            if (picture != R_INVALID_ID) Rtexture_get_size(picture, &wide, &high);
+            if (wide > 0 && high > 0 && width > 0.5f && height > 0.5f) {
+                const float box = width / height, own = static_cast<float>(wide) / static_cast<float>(high);
+                const float tint = node.opacity * arrive;
+                if (node.fit == "fill" || std::abs(box / own - 1.0f) < 0.012f) {
+                    Rdraw_image_rounded(painter, picture, x, y, width, height, node.corner_radius * zoom_, 1.0f, 1.0f, 1.0f, tint);
+                } else if (node.fit == "contain") {
+                    const float w = own > box ? width : height * own, h = own > box ? width / own : height;
+                    Rdraw_image_rounded(painter, picture, x + (width - w) * 0.5f, y + (height - h) * 0.5f, w, h, 0.0f, 1.0f, 1.0f, 1.0f, tint);
+                } else {
+                    // Cover: the picture fills the box and what does not fit is cut.
+                    const float w = own > box ? height * own : width, h = own > box ? height : width / own;
+                    Rdraw_push_clip_rect(painter, x, y, width, height);
+                    Rdraw_image(painter, picture, x + (width - w) * 0.5f, y + (height - h) * 0.5f, w, h, 1.0f, 1.0f, 1.0f, tint);
+                    Rdraw_pop_clip_rect(painter);
+                }
+            } else {
+                // No picture to show (not written yet, or not one): its place, quietly, with its name.
+                const auto tone = live_caption_;
+                Rdraw_rect(painter, x, y, width, height, node.corner_radius * zoom_, tone.r, tone.g, tone.b, 0.14f * arrive);
+                const float size = std::clamp(11.0f * zoom_, 8.0f, 13.0f);
+                const float label = text_width(Rfont_get_default(), size, node.name);
+                if (label + 8.0f < width && size + 6.0f < height)
+                    Rdraw_text(painter, Rfont_get_default(), size, x + (width - label) * 0.5f, y + (height - size * 1.3f) * 0.5f, node.name.c_str(), tone.r, tone.g, tone.b, arrive);
+            }
+        }
         if (!node.stroke.empty() && node.stroke_width > 0.0f) {
-            const auto stroke = tesseract_color(node.stroke, document_.variables(), node.opacity);
+            const auto stroke = tesseract_color(node.stroke, document_.variables(), node.opacity * arrive);
             Rdraw_rect_outline(painter, x, y, width, height, node.corner_radius * zoom_, std::max(0.5f, node.stroke_width * zoom_),
                                stroke.r, stroke.g, stroke.b, stroke.a);
         }
     } else {
         // The text being edited inline is drawn by the editor on top; painting it here too doubled it.
         if (node.id == editing_id_) return;
-        const auto fill = tesseract_color(node.fill.empty() ? "$ink" : node.fill, document_.variables(), node.opacity);
+        const auto fill = tesseract_color(node.fill.empty() ? "$ink" : node.fill, document_.variables(), node.opacity * arrive);
         const Rid font = font_for(node);
         const auto lines = document_.wrap(node, node.text_growth == "auto" ? 0.0f : node.bounds.width);
         const float line_step = node.font_size * node.line_height * zoom_;
+        // Words just written are written out: letter by letter, with a caret at their end.
+        std::size_t letters = 0;
+        for (const auto& one : lines) letters += one.size();
+        const float writing = std::clamp(static_cast<float>(letters) * 0.016f, 0.2f, 0.95f);
+        if (age < writing) {
+            auto left = static_cast<std::size_t>(static_cast<float>(letters) * age / writing);
+            for (std::size_t i = 0; i < lines.size(); ++i) {
+                std::size_t take = std::min(left, lines[i].size());
+                while (take > 0 && take < lines[i].size() && (static_cast<unsigned char>(lines[i][take]) & 0xC0) == 0x80) --take;
+                const auto shown = lines[i].substr(0, take);
+                float line_x = x;
+                const float measured = text_width(font, node.font_size * zoom_, lines[i]);
+                if (node.text_align == "center") line_x += (width - measured) * 0.5f;
+                else if (node.text_align == "right") line_x += width - measured;
+                const float line_y = pan_y_ + node.bounds.y * zoom_ + static_cast<float>(i) * line_step;
+                if (!shown.empty()) Rdraw_text(painter, font, node.font_size * zoom_, line_x, line_y, shown.c_str(), fill.r, fill.g, fill.b, fill.a);
+                if (take < lines[i].size() || i + 1 == lines.size()) {
+                    Rdraw_rect(painter, line_x + text_width(font, node.font_size * zoom_, shown) + 1.0f, line_y + 1.0f, std::max(1.5f, node.font_size * zoom_ * 0.08f),
+                               node.font_size * zoom_ * 1.1f, 0.0f, fill.r, fill.g, fill.b, 1.0f);
+                    break;
+                }
+                left -= take;
+            }
+            return;
+        }
         for (std::size_t i = 0; i < lines.size(); ++i) {
             float line_x = x;
             const float measured = text_width(font, node.font_size * zoom_, lines[i]);
@@ -300,6 +1075,30 @@ void TesseractCanvas::paint_node(RPainter* painter, const TesseractNode& node) {
 
 
 bool TesseractCanvas::advance(double delta, bool reduce_motion) {
+    reduce_motion_ = reduce_motion;
+    if (frame_clock()) g_frame_clock += 1.0 / 60.0;
+    const double now = live_now();
+    if (replaying_) {
+        // One moment of the making every 0.42 s, and the file's own at the end.
+        const auto due = static_cast<std::size_t>((now - replay_at_) / 0.42);
+        if (due >= takes_.size()) {
+            end_replay();
+            return true;
+        }
+        if (due > replay_index_) {
+            replay_index_ = due;
+            if (document_.preview(takes_[replay_index_])) note_changes(false);
+        }
+        return true;
+    }
+    if (std::exchange(live_changed_, false)) return true;
+    // While it is made the cursors move and the part in work breathes; after the last write the
+    // pieces still land, and the ring goes out.
+    if (!reduce_motion && (now - last_change_ < 1.2 || now - ring_at_ < 1.0 || live_ || energy_ > 0.012f || !pulses_.empty())) {
+        if (now - live_painted_ < 1.0 / 60.0) return false;
+        live_painted_ = now;
+        return true;
+    }
     if (reduce_motion || !empty()) return false;
     time_ += std::max(delta, 0.0);
     if (time_ - animation_frame_ < 1.0 / 30.0) return false;
@@ -428,15 +1227,37 @@ void TesseractCanvas::paint(Rid widget, RPainter* painter, float width, float he
     const Color caption = readable_on(muted, text, ground);
     const Color caption_active = readable_on(accent, text, ground);
     Rdraw_rect(painter, 0.0f, 0.0f, width, height, 0.0f, ground.r, ground.g, ground.b, 1.0f);
+    live_caption_ = caption;
+    live_ground_ = ground;
+    paint_waves(widget, painter);
 
     if (!document_.roots().empty()) {
         float step = 24.0f * zoom_;
         while (step < 16.0f || (width / step) * (height / step) > 4000.0f) step *= 2.0f;
+        std::vector<std::array<float, 3>> lights;
+        if (live_ || replaying_) {
+            for (std::size_t i = 0; i < crew_.size(); ++i)
+                if (crew_[i].placed) lights.push_back({pan_x_ + crew_[i].x * zoom_, pan_y_ + crew_[i].y * zoom_, static_cast<float>(i)});
+        }
         const float offset_x = std::fmod(pan_x_, step);
         const float offset_y = std::fmod(pan_y_, step);
         for (float y = offset_y; y < height; y += step) {
             for (float x = offset_x; x < width; x += step) {
-                Rdraw_circle(painter, x, y, 0.65f, rule.r, rule.g, rule.b, 1.0f);
+                // Around a maker at work the ground's dots light in its colour, more when more is happening.
+                float glow = 0.0f;
+                std::size_t whose = 0;
+                for (std::size_t i = 0; i < lights.size(); ++i) {
+                    const float dx = x - lights[i][0], dy = y - lights[i][1];
+                    const float one = std::exp(-(dx * dx + dy * dy) / (2.0f * 190.0f * 190.0f));
+                    if (one > glow) glow = one, whose = lights[i][2] > 0.5f ? static_cast<std::size_t>(lights[i][2]) : 0;
+                }
+                glow *= std::min(1.0f, 0.35f + energy_);
+                if (glow > 0.04f) {
+                    const auto tone = maker_color(whose);
+                    Rdraw_circle(painter, x, y, 0.65f + 1.5f * glow, tone.r, tone.g, tone.b, 0.25f + 0.75f * glow);
+                } else {
+                    Rdraw_circle(painter, x, y, 0.65f, rule.r, rule.g, rule.b, 1.0f);
+                }
             }
         }
     }
@@ -485,6 +1306,33 @@ void TesseractCanvas::paint(Rid widget, RPainter* painter, float width, float he
         Rdraw_text(painter, Rfont_get_default(), 11.0f, label_x + 6.0f, label_y + 2.0f, size.c_str(),
                    accent_text.r, accent_text.g, accent_text.b, 1.0f);
     };
+    // A take on another frame says so, and can be kept: the frame it was a take on and the other takes then go.
+    keeps_.clear();
+    for (const auto& root_node : document_.roots()) {
+        if (root_node.variant_of.empty() || !document_.find(root_node.variant_of) || live_) continue;
+        const std::string label = "Keep this one";
+        const float w = text_width(Rfont_get_default(), 12.0f, label) + 24.0f;
+        const float kx = pan_x_ + (root_node.bounds.x + root_node.bounds.width) * zoom_ - w, ky = pan_y_ + root_node.bounds.y * zoom_ - 34.0f;
+        if (root_node.bounds.width * zoom_ < w + 8.0f) continue;
+        Rdraw_rect(painter, kx, ky, w, 26.0f, 13.0f, accent.r, accent.g, accent.b, 1.0f);
+        Rdraw_text(painter, Rfont_get_default(), 12.0f, kx + 12.0f, ky + 5.0f, label.c_str(), accent_text.r, accent_text.g, accent_text.b, 1.0f);
+        keeps_.push_back({{kx, ky, w, 26.0f}, root_node.id});
+    }
+    // The selection can be talked about: Ask puts the words (typed or spoken) to the agent, for that piece alone.
+    ask_box_ = {};
+    if (const auto* chosen = document_.find(document_.selected_id()); chosen && !dragging_ && editing_id_.empty()) {
+        const std::string label = "Ask  /";
+        const float w = text_width(Rfont_get_default(), 12.0f, label) + 24.0f;
+        float ax = pan_x_ + (chosen->bounds.x + chosen->bounds.width) * zoom_ + 8.0f, ay = pan_y_ + chosen->bounds.y * zoom_;
+        if (ax + w > width_ - 8.0f) ax = pan_x_ + chosen->bounds.x * zoom_ - w - 8.0f;
+        if (ax < 8.0f) ax = std::clamp(pan_x_ + (chosen->bounds.x + chosen->bounds.width) * zoom_ - w - 8.0f, 8.0f, width_ - w - 8.0f), ay += 8.0f;
+        ay = std::clamp(ay, 8.0f, std::max(8.0f, height_ - 34.0f));
+        Rdraw_rect(painter, ax, ay, w, 26.0f, 13.0f, palette.card[0], palette.card[1], palette.card[2], 0.97f);
+        Rdraw_rect_outline(painter, ax, ay, w, 26.0f, 13.0f, 1.0f, accent.r, accent.g, accent.b, 0.9f);
+        Rdraw_text(painter, Rfont_get_default(), 12.0f, ax + 12.0f, ay + 5.0f, label.c_str(), text.r, text.g, text.b, 1.0f);
+        ask_box_ = {ax, ay, w, 26.0f};
+    }
+    paint_live(widget, painter);
     if (!hovered_id_.empty() && hovered_id_ != document_.selected_id()) draw_outline(document_.find(hovered_id_), false);
     draw_outline(document_.find(document_.selected_id()), true);
     // Reordering inside an automatic layout: the dragged ghost and the insertion line.
@@ -729,6 +1577,38 @@ void TesseractCanvas::persist_drag(DragMode mode) {
 }
 
 int TesseractCanvas::event(Rid widget, const REvent* event) {
+    if (event->type == R_EVENT_MOUSE_DOWN) {
+        // The making played again is only looked at: a press ends it, and the document is the file's again.
+        if (replaying_) {
+            end_replay();
+            Rwidget_invalidate(widget);
+            return R_TRUE;
+        }
+        const auto inside = [&](const std::array<float, 4>& box) {
+            return box[2] > 0.0f && event->local_x >= box[0] && event->local_x <= box[0] + box[2] && event->local_y >= box[1] && event->local_y <= box[1] + box[3];
+        };
+        if (event->button == R_MOUSE_LEFT && inside(ask_box_)) {
+            ask_requested_ = true;
+            return R_TRUE;
+        }
+        for (const auto& [box, take] : keeps_) {
+            if (event->button != R_MOUSE_LEFT || !inside(box)) continue;
+            if (document_.keep_variant(take)) kept_variant_ = true, fitted_ = false;
+            Rwidget_invalidate(widget);
+            return R_TRUE;
+        }
+        // A face follows its maker: the view stays with it until the face is clicked again.
+        for (const auto& [box, name] : faces_) {
+            if (event->local_x < box[0] || event->local_x > box[0] + box[2] || event->local_y < box[1] || event->local_y > box[1] + box[3]) continue;
+            follow_ = follow_ == name ? std::string() : name;
+            Rwidget_invalidate(widget);
+            return R_TRUE;
+        }
+        follow_.clear();
+    } else if (event->type == R_EVENT_MOUSE_WHEEL) {
+        follow_.clear();   // (moving the view oneself lets go of who was followed)
+        view_touched_ = true;
+    }
     switch (event->type) {
     case R_EVENT_MOUSE_DOWN: {
         Rwidget_focus(widget);
@@ -848,8 +1728,8 @@ int TesseractCanvas::event(Rid widget, const REvent* event) {
         // A trackpad swipe moves the view (pinch zooms, see App::pump); a mouse wheel, or Ctrl/Cmd
         // with the trackpad, zooms at the pointer.
         if (platform::precise_scrolling() && !(event->modifiers & (R_MOD_CTRL | R_MOD_SUPER))) {
-            pan_x_ += event->wheel_x;
-            pan_y_ += event->wheel_y;
+            pan_x_ += event->wheel_x * platform::kWheelLine;   // (as far as the fingers went)
+            pan_y_ += event->wheel_y * platform::kWheelLine;
         } else {
             zoom_at(event->local_x, event->local_y, std::exp(event->wheel_y * 0.12f));
         }
@@ -862,6 +1742,30 @@ int TesseractCanvas::event(Rid widget, const REvent* event) {
         }
         return tracking_ ? R_TRUE : R_FALSE;
     case R_EVENT_KEY_DOWN:
+        // "/" with something selected: tell the agent about it.
+        if (event->key == R_KEY_SLASH && !(event->modifiers & (R_MOD_CTRL | R_MOD_SUPER | R_MOD_ALT)) && !document_.selected_id().empty()) {
+            ask_requested_ = true;
+            return R_TRUE;
+        }
+        // While it is made: F follows the work, 1 to 9 follow a maker, Escape lets go.
+        if ((live_ || replaying_) && !(event->modifiers & (R_MOD_CTRL | R_MOD_SUPER | R_MOD_ALT))) {
+            if (event->key == R_KEY_F) {
+                follow_ = follow_ == "*" ? std::string() : "*";
+                Rwidget_invalidate(widget);
+                return R_TRUE;
+            }
+            if (event->key >= R_KEY_1 && event->key <= R_KEY_9 && static_cast<std::size_t>(event->key - R_KEY_1) < crew_.size()) {
+                const auto& name = crew_[static_cast<std::size_t>(event->key - R_KEY_1)].name;
+                follow_ = follow_ == name ? std::string() : name;
+                Rwidget_invalidate(widget);
+                return R_TRUE;
+            }
+            if (event->key == R_KEY_ESCAPE && !follow_.empty() && !tracking_) {
+                follow_.clear();
+                Rwidget_invalidate(widget);
+                return R_TRUE;
+            }
+        }
         // Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y (Cmd on macOS) undo and redo canvas edits.
         if ((event->modifiers & (R_MOD_CTRL | R_MOD_SUPER)) && (event->key == R_KEY_Z || event->key == R_KEY_Y)) {
             const bool redo_requested = event->key == R_KEY_Y || (event->modifiers & R_MOD_SHIFT);

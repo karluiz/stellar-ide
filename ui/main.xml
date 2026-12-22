@@ -2087,6 +2087,9 @@
                         <!-- The line over the canvas, as on Missions: the canvas's view at its right end. -->
                         <HBox Name="tesseract.bar" Spacing="8" Height="36" Slot.Padding="16,0,16,0">
                             <Label Name="tesseract.hint" Text="Edit directly, or select a frame and ask the agent to refine it." Class="muted" TextSize="12" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                            <Button Name="tesseract.variations" Text="Variations" Height="32" Style="Flat" OnClicked="tesseract.variations" Tooltip="Ask for three takes of the selected frame; keep one on the canvas" AccessibleName="Make three variations of the selected frame" Slot.VAlign="Center"/>
+                            <Button Name="tesseract.import" Text="From code" Height="32" Style="Flat" OnClicked="tesseract.import" Tooltip="Bring a component or page from the workspace onto the canvas" AccessibleName="Bring a source file onto the canvas" Slot.VAlign="Center"/>
+                            <Button Name="tesseract.replay" Text="Replay" Height="32" Style="Flat" OnClicked="tesseract.replay" Tooltip="Play again how this was made" AccessibleName="Replay how this was made" Visibility="Collapsed" Slot.VAlign="Center"/>
                             <CanvasView Place="tesseract" FitTip="Frame every interface (0)" FitLabel="Fit every frame in view"/>
                         </HBox>
                         <Separator AccessibleHidden="true"/>

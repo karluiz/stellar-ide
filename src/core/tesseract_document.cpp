@@ -51,7 +51,8 @@ TesseractNode parse_node(const json& value, bool root, int& next_id, std::set<st
     if (type == "frame") node.kind = TesseractNodeKind::Frame;
     else if (type == "text") node.kind = TesseractNodeKind::Text;
     else if (type == "rect") node.kind = TesseractNodeKind::Rect;
-    else throw std::runtime_error("Unsupported node type '" + type + "'; use frame, text, or rect");
+    else if (type == "image") node.kind = TesseractNodeKind::Image;
+    else throw std::runtime_error("Unsupported node type '" + type + "'; use frame, text, rect, or image");
 
     node.id = value.value("id", "");
     if (node.id.empty()) node.id = type + "-" + std::to_string(next_id++);
@@ -75,9 +76,9 @@ TesseractNode parse_node(const json& value, bool root, int& next_id, std::set<st
     node.text_growth = value.value("textGrowth", "auto");
     node.width = dimension(value, "width", root && node.kind == TesseractNodeKind::Frame
         ? TesseractDimension{TesseractSizeKind::Fixed, 360.0f}
-        : node.kind == TesseractNodeKind::Rect ? TesseractDimension{TesseractSizeKind::Fixed, 120.0f}
+        : node.kind == TesseractNodeKind::Rect || node.kind == TesseractNodeKind::Image ? TesseractDimension{TesseractSizeKind::Fixed, 120.0f}
         : TesseractDimension{});
-    node.height = dimension(value, "height", node.kind == TesseractNodeKind::Rect
+    node.height = dimension(value, "height", node.kind == TesseractNodeKind::Rect || node.kind == TesseractNodeKind::Image
         ? TesseractDimension{TesseractSizeKind::Fixed, 80.0f} : TesseractDimension{});
     node.x = number(value, "x", 0.0f);
     node.y = number(value, "y", 0.0f);
@@ -106,6 +107,25 @@ TesseractNode parse_node(const json& value, bool root, int& next_id, std::set<st
     node.line_height = std::clamp(number(value, "lineHeight", 1.3f), 0.8f, 3.0f);
     node.opacity = std::clamp(number(value, "opacity", 1.0f), 0.0f, 1.0f);
     node.clip = value.value("clip", false);
+    if (value.contains("src") && value["src"].is_string()) node.src = value["src"].get<std::string>();
+    if (value.contains("svg") && value["svg"].is_string()) node.svg = value["svg"].get<std::string>();
+    if (value.contains("fit") && value["fit"].is_string()) node.fit = value["fit"].get<std::string>();
+    if (node.fit != "contain" && node.fit != "fill") node.fit = "cover";
+    if (value.contains("variantOf") && value["variantOf"].is_string()) node.variant_of = value["variantOf"].get<std::string>();
+    if (value.contains("shadow") && value["shadow"].is_object()) {
+        const auto& shadow = value["shadow"];
+        node.shadow_x = number(shadow, "x", 0.0f);
+        node.shadow_y = number(shadow, "y", 0.0f);
+        node.shadow_blur = std::clamp(number(shadow, "blur", 0.0f), 0.0f, 200.0f);
+        node.shadow_color = shadow.value("color", "#00000040");
+    }
+    node.planned = value.contains("planned") && value["planned"].is_boolean() && value["planned"].get<bool>();
+    if (value.contains("by") && value["by"].is_string()) node.by = value["by"].get<std::string>();
+    if (node.planned && node.kind == TesseractNodeKind::Frame) {
+        // A part still to come holds its place: as wide as its parent lets it, and tall enough for its name.
+        if (node.height.kind == TesseractSizeKind::Fit) node.height = {TesseractSizeKind::Fixed, 96.0f};
+        if (node.width.kind == TesseractSizeKind::Fit && !root) node.width = {TesseractSizeKind::Fill, 0.0f};
+    }
     if (root && node.kind == TesseractNodeKind::Frame && node.fill.empty()) node.fill = "#FFFFFF";
     if (value.contains("children")) {
         if (!value["children"].is_array()) throw std::runtime_error("Children on '" + node.id + "' must be an array");
@@ -368,6 +388,116 @@ TesseractColor tesseract_color(const std::string& raw, const std::map<std::strin
     return {channel(0), channel(2), channel(4), alpha * opacity};
 }
 
+TesseractGradient tesseract_gradient(const std::string& fill, const std::map<std::string, std::string>& variables, float opacity) {
+    TesseractGradient gradient;
+    static const std::string head = "linear-gradient(";
+    if (fill.compare(0, head.size(), head) != 0 || fill.back() != ')') return gradient;
+    std::vector<std::string> parts;
+    std::string part;
+    for (std::size_t i = head.size(); i + 1 < fill.size(); ++i) {
+        if (fill[i] == ',') parts.push_back(std::exchange(part, {}));
+        else if (!std::isspace(static_cast<unsigned char>(fill[i])) || !part.empty()) part.push_back(fill[i]);
+    }
+    parts.push_back(part);
+    for (auto& one : parts) {
+        while (!one.empty() && std::isspace(static_cast<unsigned char>(one.back()))) one.pop_back();
+        if (one.empty()) continue;
+        if (one.size() > 3 && one.compare(one.size() - 3, 3, "deg") == 0 && gradient.stops.empty()) {
+            try { gradient.angle = std::stof(one.substr(0, one.size() - 3)); } catch (const std::exception&) {}
+            continue;
+        }
+        if (one == "to right") { gradient.angle = 90.0f; continue; }
+        if (one == "to left") { gradient.angle = 270.0f; continue; }
+        if (one == "to bottom") { gradient.angle = 180.0f; continue; }
+        if (one == "to top") { gradient.angle = 0.0f; continue; }
+        // (A stop's place, "#A 40%", is not kept: the colours are spread evenly.)
+        if (const auto space = one.find(' '); space != std::string::npos) one.resize(space);
+        if (one.front() == '#' || one.front() == '$') gradient.stops.push_back(tesseract_color(one, variables, opacity));
+    }
+    if (gradient.stops.size() < 2 || gradient.stops.size() > 8) gradient.stops.clear();
+    return gradient;
+}
+
+std::string tesseract_project_tokens(const std::filesystem::path& workspace) {
+    namespace fs = std::filesystem;
+    static const std::set<std::string> skipped = {"node_modules", ".git", "build", "dist", "out", ".next", "target", "vendor", "third_party", ".stellar", "coverage", ".venv"};
+    std::vector<std::pair<std::string, std::string>> tokens;
+    std::set<std::string> seen, fonts;
+    std::vector<std::string> sources;
+    std::size_t visited = 0;
+    std::error_code error;
+    const auto is_hex = [](const std::string& value) {
+        if (value.size() != 4 && value.size() != 7 && value.size() != 9) return false;
+        return value.front() == '#' && std::all_of(value.begin() + 1, value.end(), [](unsigned char c) { return std::isxdigit(c); });
+    };
+    for (auto it = fs::recursive_directory_iterator(workspace, fs::directory_options::skip_permission_denied, error);
+         !error && it != fs::recursive_directory_iterator() && visited < 4000 && tokens.size() < 48; it.increment(error)) {
+        ++visited;
+        const auto name = it->path().filename().string();
+        if (it->is_directory(error)) {
+            if (it.depth() >= 5 || skipped.count(name) || (name.size() > 1 && name.front() == '.')) it.disable_recursion_pending();
+            continue;
+        }
+        const auto extension = it->path().extension().string();
+        const bool css = extension == ".css" || extension == ".scss";
+        const bool tailwind = name.rfind("tailwind.config.", 0) == 0;
+        if (!css && !tailwind) continue;
+        if (it->file_size(error) > 400 * 1024 || error) { error.clear(); continue; }
+        const auto text = read_file(it->path());
+        const auto before = tokens.size();
+        for (std::size_t at = 0; at < text.size() && tokens.size() < 48;) {
+            std::string key, value;
+            if (css) {
+                at = text.find("--", at);
+                if (at == std::string::npos) break;
+                auto end = at + 2;
+                while (end < text.size() && (std::isalnum(static_cast<unsigned char>(text[end])) || text[end] == '-' || text[end] == '_')) ++end;
+                key = text.substr(at + 2, end - at - 2);
+                at = end;
+                while (end < text.size() && std::isspace(static_cast<unsigned char>(text[end]))) ++end;
+                if (end >= text.size() || text[end] != ':') continue;
+                auto stop = text.find_first_of(";}\n", end);
+                if (stop == std::string::npos) stop = text.size();
+                value = text.substr(end + 1, stop - end - 1);
+            } else {
+                at = text.find('#', at);
+                if (at == std::string::npos) break;
+                auto end = at + 1;
+                while (end < text.size() && std::isxdigit(static_cast<unsigned char>(text[end]))) ++end;
+                value = text.substr(at, end - at);
+                // The key before it: name: '#hex' or "name": "#hex".
+                auto back = at;
+                while (back > 0 && (text[back - 1] == '\'' || text[back - 1] == '"' || std::isspace(static_cast<unsigned char>(text[back - 1])))) --back;
+                at = end;
+                if (back == 0 || text[back - 1] != ':') continue;
+                --back;
+                while (back > 0 && (text[back - 1] == '\'' || text[back - 1] == '"' || std::isspace(static_cast<unsigned char>(text[back - 1])))) --back;
+                auto start = back;
+                while (start > 0 && (std::isalnum(static_cast<unsigned char>(text[start - 1])) || text[start - 1] == '-' || text[start - 1] == '_')) --start;
+                key = text.substr(start, back - start);
+            }
+            while (!value.empty() && std::isspace(static_cast<unsigned char>(value.front()))) value.erase(value.begin());
+            while (!value.empty() && std::isspace(static_cast<unsigned char>(value.back()))) value.pop_back();
+            if (key.empty()) continue;
+            if (css && key.find("font") != std::string::npos && !value.empty() && value.size() < 80 && value.find("var(") == std::string::npos) fonts.insert(value);
+            if (!is_hex(value) || !seen.insert(key).second) continue;
+            tokens.emplace_back(key, value);
+        }
+        if (tokens.size() > before && sources.size() < 4) sources.push_back(fs::relative(it->path(), workspace, error).generic_string());
+    }
+    if (tokens.empty()) return {};
+    std::string out = "PROJECT DESIGN TOKENS (this workspace's own, from";
+    for (std::size_t i = 0; i < sources.size(); ++i) out += (i ? ", " : " ") + sources[i];
+    out += "): build with these, as the document's variables under the same names, before inventing any colour of your own.\n";
+    for (const auto& [key, value] : tokens) out += key + " " + value + "; ";
+    if (!fonts.empty()) {
+        out += "\nFonts it names:";
+        std::size_t count = 0;
+        for (const auto& font : fonts) if (count++ < 3) out += " " + font + ";";
+    }
+    return out;
+}
+
 void TesseractDocument::set_text_measure(TesseractTextMeasure measure) {
     measure_ = std::move(measure);
     layout();
@@ -395,6 +525,48 @@ void TesseractDocument::open(const std::filesystem::path& file) {
     load();
 }
 
+// Takes a parsed document as the one shown: its frames, its variables, their places. Throws when it is not one.
+void TesseractDocument::read(const json& document) {
+    if (!document.is_object() || !document.contains("children") || !document["children"].is_array()) {
+        throw std::runtime_error("Tesseract document needs a children array");
+    }
+    std::vector<TesseractNode> roots;
+    std::map<std::string, std::string> variables;
+    if (document.contains("variables") && document["variables"].is_object()) {
+        for (const auto& [key, value] : document["variables"].items()) {
+            if (value.is_string()) variables[key] = value.get<std::string>();
+            else if (value.is_number()) variables[key] = value.dump();
+        }
+    }
+    int next_id = 1;
+    int count = 0;
+    std::set<std::string> ids;
+    for (const auto& value : document["children"]) {
+        auto node = parse_node(value, true, next_id, ids, count);
+        if (node.kind != TesseractNodeKind::Frame) throw std::runtime_error("Root nodes must be frames");
+        roots.push_back(std::move(node));
+    }
+    const bool changed_emptiness = roots_.empty() != roots.empty();
+    for (std::size_t i = 0; i < roots.size(); ++i) assign_path(roots[i], {i});
+    roots_ = std::move(roots);
+    variables_ = std::move(variables);
+    document_ = document;
+    saved_document_ = document_.dump(2) + "\n";
+    if (changed_emptiness) emptiness_changed_ = true;
+    error_.clear();
+    if (!selected_id_.empty() && !find(selected_id_)) selected_id_.clear();
+    layout();
+}
+
+bool TesseractDocument::preview(const std::string& text) {
+    try {
+        read(json::parse(text));
+        return true;
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
 void TesseractDocument::load() {
     std::error_code error;
     if (!std::filesystem::exists(file_, error)) {
@@ -403,38 +575,9 @@ void TesseractDocument::load() {
     const auto modified = std::filesystem::last_write_time(file_, error);
     if (error) throw std::runtime_error("Cannot inspect Tesseract document: " + error.message());
     try {
-        const auto document = json::parse(read_file(file_));
-        if (!document.is_object() || !document.contains("children") || !document["children"].is_array()) {
-            throw std::runtime_error("Tesseract document needs a children array");
-        }
-        std::vector<TesseractNode> roots;
-        std::map<std::string, std::string> variables;
-        if (document.contains("variables") && document["variables"].is_object()) {
-            for (const auto& [key, value] : document["variables"].items()) {
-                if (value.is_string()) variables[key] = value.get<std::string>();
-                else if (value.is_number()) variables[key] = value.dump();
-            }
-        }
-        int next_id = 1;
-        int count = 0;
-        std::set<std::string> ids;
-        for (const auto& value : document["children"]) {
-            auto node = parse_node(value, true, next_id, ids, count);
-            if (node.kind != TesseractNodeKind::Frame) throw std::runtime_error("Root nodes must be frames");
-            roots.push_back(std::move(node));
-        }
-        const bool changed_emptiness = roots_.empty() != roots.empty();
-        for (std::size_t i = 0; i < roots.size(); ++i) assign_path(roots[i], {i});
-        roots_ = std::move(roots);
-        variables_ = std::move(variables);
-        document_ = document;
-        saved_document_ = document_.dump(2) + "\n";
-        if (changed_emptiness) emptiness_changed_ = true;
-        error_.clear();
+        read(json::parse(read_file(file_)));
         modified_ = modified;
         has_modified_ = true;
-        if (!selected_id_.empty() && !find(selected_id_)) selected_id_.clear();
-        layout();
     } catch (const std::exception& parse_error) {
         error_ = parse_error.what();
         modified_ = modified;
@@ -626,7 +769,8 @@ std::string TesseractDocument::selection_context() const {
         return "The user selected root frame '" + selected->id + "' named '" + selected->name +
             "'. Read its current JSON first and limit the requested changes to that frame unless the user explicitly asks for broader changes.";
     }
-    const auto kind = selected->kind == TesseractNodeKind::Text ? "text" : selected->kind == TesseractNodeKind::Rect ? "rect" : "frame";
+    const auto kind = selected->kind == TesseractNodeKind::Text ? "text" : selected->kind == TesseractNodeKind::Rect ? "rect"
+                    : selected->kind == TesseractNodeKind::Image ? "image" : "frame";
     return "The user selected " + std::string(kind) + " node '" + selected->id + "' named '" + selected->name +
         "' inside root frame '" + (selected_root ? selected_root->id : "") +
         "'. Read its current JSON first and limit the requested changes to that node unless the user explicitly asks for broader changes.";
@@ -640,16 +784,56 @@ Prioritize visible progress: your first tool call may Read `.stellar/tesseract.j
 Schema: {"version":"stellar-tesseract/1","variables":{"accent":"#65C18C","ink":"#131714","paper":"#FFFFFF"},"children":[ROOT_FRAMES]}.
 Every node needs an explicit "type", including nested children. Complete example:
 {"type":"frame","id":"login","name":"Login","width":420,"height":480,"layout":"vertical","padding":32,"gap":16,"fill":"$paper","children":[{"type":"text","id":"title","content":"Sign in","fontSize":28,"fill":"$ink"},{"type":"frame","id":"email","width":"fill_container","height":48,"padding":12,"stroke":"#D8DDD9","strokeWidth":1,"children":[{"type":"text","id":"email-placeholder","content":"you@company.com","fill":"#68736C"}]},{"type":"rect","id":"accent-rule","width":"fill_container","height":4,"fill":"$accent"}]}
-Only frame, text, and rect are supported. Every root child must be a frame with a unique stable id and a useful name. Supported common fields: id, name, x, y, width, height, fill, stroke, strokeWidth, cornerRadius, opacity. Width/height accept a number, "fit_content", or "fill_container". Root frames default to 360px wide and are auto-placed without overlap when x/y are omitted.
+Node types: frame, text, rect, image. Every root child must be a frame with a unique stable id and a useful name. Supported common fields: id, name, x, y, width, height, fill, stroke, strokeWidth, cornerRadius, opacity. Width/height accept a number, "fit_content", or "fill_container". Root frames default to 360px wide and are auto-placed without overlap when x/y are omitted.
 Frames: layout "vertical"|"horizontal"|"none", justifyContent "start"|"center"|"end"|"space_between", alignItems "start"|"center"|"end", gap, padding (number, [vertical,horizontal], or [top,right,bottom,left]), clip, children. Prefer vertical/horizontal layouts and fit_content/fill_container for new structures. A nested node with x/y is absolutely positioned relative to its parent's padded content and leaves other siblings in the automatic flow; preserve those coordinates as user-authored direct edits.
 Text: content, fontSize, fontWeight, fontFamily "sans"|"mono", fill, lineHeight, textAlign "left"|"center"|"right", textGrowth "auto"|"fixed-width". Set a fixed/fill width when text should wrap. Text has no padding; use a parent frame for that.
 Rect: a colored geometric surface; width and height default to 120×80.
-Colors: #RGB, #RRGGBB, #RRGGBBAA, or "$variable" from the document's flat variables map. Set text fill deliberately for contrast. No images, icons, gradients, browsers, refs, notes, slides, or arbitrary CSS.
+Colors: #RGB, #RRGGBB, #RRGGBBAA, or "$variable" from the document's flat variables map. Set text fill deliberately for contrast. A frame's or rect's fill may also be a gradient, written as the string linear-gradient(135deg, #A, #B): an angle and two to four colours, which may be $variables. Frames, rects and images take "shadow":{"x":0,"y":12,"blur":32,"color":"#00000033"}. No browsers, refs, notes, slides, or arbitrary CSS.
+Image: {"type":"image","id":"hero-art","src":".stellar/art/hero.svg","width":320,"height":240,"fit":"cover","cornerRadius":16}. "src" is a PNG, JPEG or SVG file by its path from the workspace root; a small icon may instead carry its markup inline in "svg":"<svg …>". "fit" is "cover" (default), "contain" or "fill"; give the node the picture's own proportions when it has rounded corners.
+ART: never stand a grey or flat box where a picture belongs. When the workspace has the image, use it. When it has not, draw it: Write an SVG to `.stellar/art/<name>.svg` (a viewBox with the node's proportions; real shapes and paths, with depth built from layered flat shapes, lighter and darker, since gradients inside an SVG may be drawn flat: a character, a scene, a product shot, a pattern, an icon set) and place it with an image node. One strong, specific illustration is worth more than six abstract blobs; draw what the product actually is.
 
-Build the outer frame first, then refine sections with subsequent edits. Use real product copy and coherent spacing; avoid decorative cards inside cards. Do not implement the design in repository code unless the user separately asks for implementation. Finish only after the JSON parses and the requested visual structure is complete.)");
+LOOK AT YOUR WORK: Stellar draws the whole document to `.stellar/tesseract.png` about two seconds after each of your writes. Read that picture after each section and again before you say you are done, and fix what you see in it: overlaps, text that is cut or hard to read, weak contrast, uneven spacing, a part that looks empty or generic.
+VARIATIONS: when asked for takes or variations of a frame, leave that frame as it is and add each take as a new root frame with "variantOf":"<that frame's id>" and a name that says what the take tries. Each is a complete design that differs in something real (structure, hierarchy, mood), never in colour alone. The person keeps one on the canvas; the rest go.
+FROM CODE: when asked to bring a source file onto the canvas, Read it and the styles it uses and rebuild it faithfully as one root frame named after it: the same structure, copy, colours, spacing and type, with nothing invented.
+
+Build in the open, the person watches every write land: first Write the outer frame with every section of the page as an empty frame that has a useful name and "planned":true (it shows as a dashed outline with that name), then fill one section per Edit, removing "planned" from it as you do; never write the whole finished page in one go. If you hand sections to sub-agents, give each its own sections and have it set "by":"<its name>" on each section frame it writes, and edit one section at a time so two writers never hold the same one; the canvas shows each of them at work. Use real product copy and coherent spacing; avoid decorative cards inside cards. Do not implement the design in repository code unless the user separately asks for implementation. Finish only after the JSON parses and the requested visual structure is complete.)");
     const auto selection = frozen_selection ? *frozen_selection : selection_context();
     if (!selection.empty()) guide += "\n\nSELECTION:\n" + selection;
     return guide;
+}
+
+std::vector<const TesseractNode*> TesseractDocument::variants_of(const std::string& id) const {
+    std::vector<const TesseractNode*> takes;
+    for (const auto& one : roots_) if (!id.empty() && one.variant_of == id) takes.push_back(&one);
+    return takes;
+}
+
+bool TesseractDocument::keep_variant(const std::string& id) {
+    const auto* kept = find(id);
+    if (!kept || kept->path.size() != 1 || kept->variant_of.empty()) return false;
+    const auto of = kept->variant_of;
+    auto& children = document_["children"];
+    if (!children.is_array()) return false;
+    nlohmann::json next = nlohmann::json::array();
+    nlohmann::json place = nullptr;
+    for (std::size_t i = 0; i < children.size() && i < roots_.size(); ++i)
+        if (roots_[i].id == of) place = children[i];
+    for (std::size_t i = 0; i < children.size() && i < roots_.size(); ++i) {
+        if (roots_[i].id == of || (roots_[i].variant_of == of && roots_[i].id != id)) continue;
+        auto node = children[i];
+        if (roots_[i].id == id) {
+            node.erase("variantOf");
+            // It stands where the frame it replaces stood (or is placed again, when that one was).
+            node.erase("x");
+            node.erase("y");
+            if (place.is_object() && place.contains("x")) node["x"] = place["x"];
+            if (place.is_object() && place.contains("y")) node["y"] = place["y"];
+        }
+        next.push_back(std::move(node));
+    }
+    children = std::move(next);
+    selected_id_ = id;
+    return commit_document();
 }
 
 // Moves the selected child to another position among its siblings, as one undoable step.
