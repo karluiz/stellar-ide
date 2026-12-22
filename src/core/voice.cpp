@@ -17,6 +17,7 @@
 
 #ifndef _WIN32
 #include <csignal>
+#include <ctime>
 #include <fcntl.h>
 #include <poll.h>
 #include <sys/socket.h>
@@ -84,6 +85,67 @@ void run_voxtype(std::vector<std::string> arguments) {
     _exit(127);
 #else
     (void)arguments;
+#endif
+}
+
+// Voxtype's own display, when it is the Quickshell one: the `qs` process the daemon started, or 0.
+long osd_process() {
+#ifndef _WIN32
+    const auto folder = runtime_folder();
+    if (trimmed(read_file(folder / "osd_frontend")) != "quickshell") return 0;
+    const auto daemon = trimmed(read_file(folder / "pid"));
+    if (daemon.empty()) return 0;
+    std::error_code error;
+    for (const auto& entry : fs::directory_iterator("/proc", error)) {
+        const auto name = entry.path().filename().string();
+        if (name.empty() || !std::isdigit(static_cast<unsigned char>(name[0]))) continue;
+        // "pid (comm) state ppid ...": the name may hold spaces, so read from its last bracket.
+        const auto stat = read_file(entry.path() / "stat");
+        const auto open_at = stat.find('('), close_at = stat.rfind(')');
+        if (open_at == std::string::npos || close_at == std::string::npos || stat.compare(open_at + 1, close_at - open_at - 1, "qs") != 0) continue;
+        std::istringstream rest(stat.substr(close_at + 1));
+        std::string state, parent;
+        if (rest >> state >> parent && parent == daemon) return std::atol(name.c_str());
+    }
+#endif
+    return 0;
+}
+
+// Keeps Voxtype's display off the screen for one recording of Stellar's. Voxtype's own --no-osd hides
+// it, but its display reads the state and the order to hide from two files, in either order, so about
+// every other recording it shows for a fifth of a second at the start or the end. So the display's
+// process is paused here, before the recording, and a small process of its own resumes it once
+// Voxtype is idle again: whatever becomes of Stellar meanwhile, the display is never left paused.
+void hold_osd() {
+#ifndef _WIN32
+    const long display = osd_process();
+    if (display <= 0) return;
+    const auto state = (runtime_folder() / "state").string();
+    const pid_t stellar = getpid();
+    if (kill(static_cast<pid_t>(display), SIGSTOP) != 0) return;
+    const pid_t child = fork();
+    if (child < 0) { kill(static_cast<pid_t>(display), SIGCONT); return; }
+    if (child != 0) { waitpid(child, nullptr, 0); return; }
+    if (fork() != 0) _exit(0);
+    // (only calls that are safe after a fork from a program with threads)
+    bool recorded = false;
+    for (int tick = 0; tick < 12000; ++tick) {   // ten minutes at most
+        char text[16] = {};
+        const int file = open(state.c_str(), O_RDONLY | O_CLOEXEC);
+        const auto count = file >= 0 ? read(file, text, sizeof text - 1) : 0;
+        if (file >= 0) close(file);
+        const bool idle = count >= 4 && text[0] == 'i' && text[1] == 'd' && text[2] == 'l' && text[3] == 'e';
+        if (count > 0 && !idle) recorded = true;
+        if (recorded && idle) break;
+        if (!recorded && tick > 40) break;                 // the recording never began
+        if (!recorded && kill(stellar, 0) != 0) break;
+        const timespec pause{0, 50'000'000};
+        nanosleep(&pause, nullptr);
+    }
+    const timespec settle{0, 300'000'000};   // the files are at rest before the display reads them
+    nanosleep(&settle, nullptr);
+    kill(static_cast<pid_t>(display), SIGCONT);
+    _exit(0);
 #endif
 }
 
@@ -401,6 +463,7 @@ bool Voice::start(std::string& error) {
     fs::remove(scratch_, ignored);
     started_ms_ = now_ms();
     began_ = std::chrono::steady_clock::now();
+    hold_osd();
     // (--no-osd: Stellar shows the listening itself, where the words will land)
     run_voxtype({"record", "start", "--no-osd", "--file=" + scratch_.string()});
     phase_ = Phase::Listening;
