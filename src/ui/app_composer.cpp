@@ -476,6 +476,7 @@ void App::refresh_composers() {
         column(Rwidget_get_parent(id("sprite.shell")), 18.0f, 12.0f, 16.0f);
         column(Rwidget_get_parent(id("score.shell")), 18.0f, 12.0f, 16.0f);
         column(Rwidget_get_parent(id("stage.shell")), 18.0f, 12.0f, 16.0f);
+        column(Rwidget_get_parent(id("place.shell")), 18.0f, 12.0f, 16.0f);   // (Levels, Story and Ship: the same column)
     }
     place_header_patch();
     for (auto& chip : composer_chips_) {
