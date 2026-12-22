@@ -256,8 +256,15 @@ void App::fill_builds() {
     // The strip: the newest builds first, each its photograph, its number and when.
     const auto strip = id("stage.builds");
     Rwidget_clear_children(strip);
-    Rwidget_set_visibility(strip, builds_.empty() ? R_COLLAPSED : R_VISIBLE);
-    int shown = 0;
+    // Folded until asked for, and open while one of them is being looked at: its line says how many there are.
+    const bool unfolded = builds_open_ || build_shown_ || build_beside_;
+    Rwidget_set_visibility(strip, builds_.empty() || !unfolded ? R_COLLAPSED : R_VISIBLE);
+    const auto fold = id("stage.builds.fold");
+    Rwidget_set_visibility(fold, builds_.empty() ? R_COLLAPSED : R_VISIBLE);
+    Rbutton_set_text(fold, (builds_.size() == 1 ? std::string("1 build") : std::to_string(builds_.size()) + " builds").c_str());
+    if (const auto texture = icon_texture(unfolded ? "chevron" : "chevron-right"); texture != R_INVALID_ID) Rbutton_set_icon(fold, texture, 11.0f);
+    Rwidget_set_accessible_name(fold, unfolded ? "Hide the builds" : "Show the builds");
+    int shown = unfolded ? 0 : 12;   // (folded: none of them is made)
     for (auto it = builds_.rbegin(); it != builds_.rend() && shown < 12; ++it, ++shown) {
         const auto& build = *it;
         const auto button = Rwidget_add_child(strip, controls::button("", build.number == build_shown_ || build.number == build_beside_ ? controls::Button::Secondary : controls::Button::Quiet));
@@ -460,6 +467,10 @@ bool App::builds_action(const std::string& name) {
         build_shown_ = build_beside_ = 0;
         encore_pending_.push_back([this, number] { play_build(number); builds_painted_.clear(); });
     } else if (name == "stage.builds.latest") encore_pending_.push_back([this] { play_build(0); builds_painted_.clear(); });
+    else if (name == "stage.builds.fold") {
+        builds_open_ = !(builds_open_ || build_shown_ || build_beside_);
+        if (!builds_open_) build_shown_ = build_beside_ = 0;
+    }
     else if (name == "stage.builds.show") build_shown_ = builds_.empty() ? 0 : builds_.back().number;
     else if (name == "stage.builds.beside") build_beside_ = build_beside_ || builds_.empty() ? 0 : builds_.back().number;
     else if (name == "stage.builds.review") {

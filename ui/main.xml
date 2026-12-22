@@ -2355,6 +2355,8 @@
                                     <HBox Spacing="10">
                                         <Label Name="stage.howto" Class="muted" TextSize="12" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
                                         <Label Name="stage.runtime" Class="data" Font="monospace" TextSize="12" Slot.VAlign="Center"/>
+                                        <!-- The game's versions, folded until asked for: one line says how many there are and opens them. -->
+                                        <Button Name="stage.builds.fold" Icon="icons/chevron-right.png" IconSize="11" Text="Builds" Height="24" Style="Flat" Metric.PaddingX="8" Metric.PaddingY="0" OnClicked="stage.builds.fold" Visibility="Collapsed" Tooltip="Every build the crew finishes is kept with its photograph. Open one to see it, play it beside the game as it is now, or go back to it." Slot.VAlign="Center"/>
                                     </HBox>
                                     <HBox Name="stage.builds" Spacing="8" Clip="true" AccessibleName="The builds, newest first"/>
                                 </VBox>
