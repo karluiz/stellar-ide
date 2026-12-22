@@ -859,6 +859,7 @@ bool App::create() {
         auto& app = *static_cast<App*>(user);
         app.refresh_mention_chips(editor);
         Rwidget_set_size(editor, -1.0f, composer_editor_height(editor, 220.0f));
+        app.offer_files_after_at(editor);
         Rwindow_request_redraw(app.window_);
     }, this);
     Rtext_editor_set_changed_callback(id("composer"), [](Rid, void* user) {

@@ -2225,6 +2225,7 @@ private:
     // a game opens, and from the command palette at any time.
     void offer_game_import(bool asked, bool sure = false);
     bool builds_open_ = false;               // the Stage's strip of builds: folded until asked for
+    void offer_files_after_at(Rid editor);   // the file list opens by itself while a word after @ is written, as in Chat
     void leave_nebula();                     // a game goes back to a plain project; what the studio wrote stays
     void open_workspace_tab_menu(int index, float x, float y);
     Rid workspace_tab_menu_ = R_INVALID_ID;

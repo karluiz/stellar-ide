@@ -179,7 +179,8 @@ void App::setup_composers() {
     for (const char* place : {"stage.prompt", "sprite.prompt", "score.prompt", "place.prompt"}) Rtext_editor_set_changed_callback(id(place), [](Rid editor, void* user) {
         auto& app = *static_cast<App*>(user);
         app.refresh_mention_chips(editor);
-        Rwidget_set_size(editor, -1.0f, composer_editor_height(editor, 160.0f));
+        Rwidget_set_size(editor, -1.0f, composer_editor_height(editor, 140.0f));   // (as Chat's: DESIGN.md, Composer)
+        app.offer_files_after_at(editor);
         // As in Chat: after "/" and after a skill's name the list opens by itself, on the next frame.
         int line = 0, column = 0;
         Rtext_editor_get_cursor(editor, &line, &column);
@@ -194,6 +195,20 @@ void App::setup_composers() {
         if ((line == 0 && text && text[0] == '/' && column > 0) || later)
             app.encore_pending_.push_back([&app, editor] { if (Rwidget_is_focused(editor)) Rtext_editor_show_completions(editor); });
     }, this);
+
+    // Compare's, a mission's, a launch's brief and the remote's: they grow with their text and show their
+    // @ files as chips, as Chat's does. (They have no / list: what they start is not a run of the lead.)
+    for (const char* place : {"compare.prompt", "mission.title", "endurance.input", "remote.prompt"}) Rtext_editor_set_changed_callback(id(place), [](Rid editor, void* user) {
+        auto& app = *static_cast<App*>(user);
+        app.refresh_mention_chips(editor);
+        Rwidget_set_size(editor, -1.0f, composer_editor_height(editor, 140.0f));
+        app.offer_files_after_at(editor);
+        Rwindow_request_redraw(app.window_);
+    }, this);
+
+    // A composer is written in prose: its list offers what its callback gives (@ files, / commands and
+    // skills) and never the words already typed, in every one of them alike.
+    for (const auto& place : kComposers) Rtext_editor_set_completion_words(id(place.editor), R_FALSE);
 
     // Every editor of a composer: no ring or row band of its own (its shell is the outline), Enter
     // sends, Shift+Enter breaks the line, Tab leaves, and @ completes workspace files.
@@ -231,6 +246,19 @@ void App::setup_composers() {
         if (event->type == R_EVENT_FOCUS_GAINED || event->type == R_EVENT_FOCUS_LOST) static_cast<App*>(user)->update_composer_focus();
         return R_FALSE;
     }, this);
+}
+
+// While the word at the caret begins with @, the list of files opens by itself on the next frame, in
+// every composer as in Chat's. A word that is already a whole path closes nothing: the list just has no more to offer.
+void App::offer_files_after_at(Rid editor) {
+    int line = 0, column = 0;
+    Rtext_editor_get_cursor(editor, &line, &column);
+    const char* text = Rtext_editor_get_line(editor, line);
+    if (!text || column < 1) return;
+    int from = column;
+    while (from > 0 && !std::isspace(static_cast<unsigned char>(text[from - 1]))) --from;
+    if (text[from] != '@') return;
+    encore_pending_.push_back([this, editor] { if (Rwidget_is_valid(editor) && Rwidget_is_focused(editor)) Rtext_editor_show_completions(editor); });
 }
 
 // Enter in, or the round button of, a composer other than Chat's and Tesseract's.
@@ -477,6 +505,9 @@ void App::refresh_composers() {
         column(Rwidget_get_parent(id("score.shell")), 18.0f, 12.0f, 16.0f);
         column(Rwidget_get_parent(id("stage.shell")), 18.0f, 12.0f, 16.0f);
         column(Rwidget_get_parent(id("place.shell")), 18.0f, 12.0f, 16.0f);   // (Levels, Story and Ship: the same column)
+        // (Compare's and a mission's brief: a width cap on a filling slot does not hold, so they keep the column this way too)
+        column(id("compare.form"), 16.0f, 0.0f, 16.0f);
+        column(id("mission.form"), 16.0f, 0.0f, 16.0f);
     }
     place_header_patch();
     for (auto& chip : composer_chips_) {

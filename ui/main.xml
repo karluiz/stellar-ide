@@ -1762,7 +1762,7 @@
                                 <Label Name="remote.state" Class="muted" TextSize="12" Wrap="true"/>
                                 <Border Name="remote.shell" Class="composer" Padding="12" BorderWidth="1">
                                     <VBox Spacing="4">
-                                        <TextEditor Name="remote.prompt" Class="composer-input" Height="60" Wrap="true" AutoPairs="false" Placeholder="Ask the agent on the server" AccessibleName="Remote prompt"/>
+                                        <TextEditor Name="remote.prompt" Class="composer-input" Height="44" Wrap="true" AutoPairs="false" Placeholder="Ask the agent on the server" AccessibleName="Remote prompt"/>
                                         <HBox Spacing="8">
                                             <!-- Chips, as in every composer: each says its choice and opens the chip picker over a hidden list. -->
                                             <ComboBox Name="remote.harness" Items="Claude Code|Kimi Code|GitHub Copilot|Codex" Selected="0" Visibility="Collapsed" AccessibleName="Harness on the server"/>
