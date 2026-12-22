@@ -275,6 +275,7 @@ void App::refresh_stage() {
             Rslot_set_valign(build_web_, R_VALIGN_FILL);
             Rwidget_set_accessible_name(build_web_, "The earlier build");
             Rweb_view_set_corner_radius(build_web_, 12.0f);
+            Rweb_view_set_frames(build_web_, R_WEB_FRAMES_JPEG, 90);
             setup_stage_web();
         }
         Rweb_view_load_url(build_web_, stage_url(old_address).c_str());
@@ -300,6 +301,9 @@ void App::refresh_stage() {
             Rwidget_set_accessible_name(stage_web_, "The game");
             Rweb_view_set_input_callback(stage_web_, [](Rid, const REvent* event, void* user) -> int { return static_cast<App*>(user)->stage_pointed(event) ? R_TRUE : R_FALSE; }, this);
             Rweb_view_set_corner_radius(stage_web_, 12.0f);
+            // A game moves every frame: as PNG a full screen of it is three megabytes a frame and nine a second
+            // reach the Stage; as JPEG they all do.
+            Rweb_view_set_frames(stage_web_, R_WEB_FRAMES_JPEG, 90);
             setup_stage_web();
         }
         game_runtime_ = {}, game_runtime_known_ = false, stage_loaded_ = std::chrono::steady_clock::now();
