@@ -23,7 +23,7 @@ public:
     // Zooms by `factor` around a point in canvas coordinates (trackpad pinch).
     void pinch(float x, float y, float factor) { zoom_at(x, y, factor); }
     // Width at the right edge that a floating panel covers; Fit frames designs left of it.
-    void set_reserved_right(float width) { reserved_right_ = width; }
+    void set_reserved_bottom(float height) { reserved_bottom_ = height; }
     void open(const std::filesystem::path& file);
     bool reload_if_changed();
 
@@ -35,7 +35,6 @@ public:
     // prompt can sit centred under that text while there is nothing to design around.
     float width() const { return width_; }
     float height() const { return height_; }
-    float intro_bottom() const;
     void fit();
     void zoom_by(float factor);
     float zoom_percent() const;
@@ -75,7 +74,7 @@ private:
     TesseractDocument document_;
     std::string hovered_id_;
     float zoom_ = 0.85f;
-    float reserved_right_ = 412.0f;
+    float reserved_bottom_ = 0.0f;
     float pan_x_ = 40.0f;
     float pan_y_ = 40.0f;
     float width_ = 0.0f;

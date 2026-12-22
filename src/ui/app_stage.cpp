@@ -336,7 +336,7 @@ void App::refresh_stage() {
     const auto bible_file = workspace_.root() / "notes" / "studio-bible.md";
     std::error_code stamp_error;
     const auto stamp = std::filesystem::last_write_time(bible_file, stamp_error);
-    if (const auto key = bible_file.string() + (stamp_error ? std::string("-") : std::to_string(stamp.time_since_epoch().count())); key != bible_key) {
+    if (const auto key = bible_file.string() + (stamp_error ? std::string("-") : std::to_string(static_cast<long long>(stamp.time_since_epoch().count()))); key != bible_key) {
         bible_key = key;
         std::string words;
         try { words = read_file(bible_file); } catch (const std::exception&) {}   // (no Bible yet: nobody asked)

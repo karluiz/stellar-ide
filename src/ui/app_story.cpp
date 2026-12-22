@@ -16,7 +16,7 @@ namespace {
 std::string stamp_of(const fs::path& file) {
     std::error_code error;
     const auto time = fs::last_write_time(file, error);
-    return error ? std::string("-") : std::to_string(time.time_since_epoch().count());
+    return error ? std::string("-") : std::to_string(static_cast<long long>(time.time_since_epoch().count()));
 }
 // "five minutes", "15 min", "an hour": the minutes of one sitting; 0 when the Bible says none.
 double session_minutes(std::string words) {

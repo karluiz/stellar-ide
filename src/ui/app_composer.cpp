@@ -520,7 +520,12 @@ void App::refresh_composers() {
             text = selected >= 0 ? Rcombo_box_get_item_text(chip.combo, selected) : "None";
             enabled = Rwidget_is_enabled(chip.combo) && Rcombo_box_get_item_count(chip.combo) > 0;
         }
-        set_label(chip.label, text ? text : "");
+        // A harness on its default model is named alone, as the run setup's chip names it ("Claude Code",
+        // never "· Default model"); the picker's rows keep the whole name.
+        std::string words = text ? text : "";
+        static const std::string plain = " · Default model";
+        if (words.size() > plain.size() && words.compare(words.size() - plain.size(), plain.size(), plain) == 0) words.erase(words.size() - plain.size());
+        set_label(chip.label, words);
         // A choice that names a harness wears its mark before the words, as the run setup does.
         if (!Rwidget_is_valid(chip.mirror)) {
             bool tinted = false;
@@ -608,7 +613,7 @@ void App::refresh_composers() {
             Rwidget_set_size(id("composer.quote.text"), width, -1.0f);
         }
     }
-    for (const char* name : {"compare.prompt", "endurance.input", "mission.title"}) {
+    for (const char* name : {"compare.prompt", "endurance.input", "mission.title", "remote.prompt"}) {
         const auto editor = id(name);
         const float height = std::clamp(20.0f + 20.0f * static_cast<float>(Rtext_editor_get_line_count(editor)), 40.0f, 140.0f);
         auto& shown = editor_heights_[name];

@@ -43,7 +43,7 @@ void clear(Rid box) { while (Rwidget_get_child_count(box) > 0) Rwidget_destroy(R
 std::string stamp(const fs::path& file) {
     std::error_code error;
     const auto time = fs::last_write_time(file, error);
-    return error ? std::string("-") : std::to_string(time.time_since_epoch().count());
+    return error ? std::string("-") : std::to_string(static_cast<long long>(time.time_since_epoch().count()));
 }
 
 std::string measured_words(const Cue& cue) {

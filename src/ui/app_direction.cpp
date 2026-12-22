@@ -60,7 +60,7 @@ Rid card(Rid parent, bool accent) {
 std::string stamp(const fs::path& file) {
     std::error_code error;
     const auto time = fs::last_write_time(file, error);
-    return error ? std::string("-") : std::to_string(time.time_since_epoch().count());
+    return error ? std::string("-") : std::to_string(static_cast<long long>(time.time_since_epoch().count()));
 }
 
 } // namespace

@@ -180,16 +180,15 @@ void TesseractCanvas::fit() {
         max_x = std::max(max_x, root.bounds.x + root.bounds.width);
         max_y = std::max(max_y, root.bounds.y + root.bounds.height);
     }
-    // Frame the design in the free area: under a top margin that leaves room for the frame names,
-    // above the bottom margin, and left of the floating prompt panel in the bottom-right corner (412px).
+    // Frame the design in the free area: under a top margin that leaves room for the frame names, and
+    // above the prompt docked at the foot of the canvas.
     const float top = 24.0f;
-    const float bottom = 40.0f;
-    const float right = width_ > 900.0f ? reserved_right_ : 0.0f;
-    const float available_width = std::max(100.0f, width_ - right - 100.0f);
+    const float bottom = 40.0f + (height_ > 420.0f ? reserved_bottom_ : 0.0f);
+    const float available_width = std::max(100.0f, width_ - 100.0f);
     const float available_height = std::max(100.0f, height_ - top - bottom);
     zoom_ = std::clamp(std::min(available_width / std::max(1.0f, max_x - min_x),
                                 available_height / std::max(1.0f, max_y - min_y)), 0.15f, 1.6f);
-    pan_x_ = (width_ - right) * 0.5f - (min_x + max_x) * 0.5f * zoom_;
+    pan_x_ = width_ * 0.5f - (min_x + max_x) * 0.5f * zoom_;
     pan_y_ = top + std::max(100.0f, height_ - top - bottom) * 0.5f - (min_y + max_y) * 0.5f * zoom_;
 }
 
@@ -312,11 +311,6 @@ float TesseractCanvas::empty_scale() const {
     return std::clamp(std::min(width_ / 760.0f, height_ / 640.0f), 0.55f, 1.35f);
 }
 
-float TesseractCanvas::intro_bottom() const {
-    // The last intro line is 12px text drawn from its top at 223 (scaled) under the hypercube.
-    return height_ * 0.34f + 223.0f * empty_scale() + 16.0f;
-}
-
 void TesseractCanvas::paint_empty(Rid widget, RPainter* painter) {
     const auto content = Rwindow_get_content(Rwidget_get_window(widget));
     const auto text = theme_color(widget, R_COLOR_TEXT);
@@ -403,7 +397,6 @@ void TesseractCanvas::paint_empty(Rid widget, RPainter* painter) {
     // (the page is "Design canvas": its empty state says what to do, not the engine's name)
     centered_text(painter, center_x, center_y + 157.0f * scale, "Describe an interface", 26.0f, text, true);   // (as "No file open" is set)
     centered_text(painter, center_x, center_y + 197.0f * scale, "It takes shape here, frame by frame.", 14.0f, muted);
-    centered_text(painter, center_x, center_y + 223.0f * scale, "Edit directly, or select a frame and ask the agent to refine it.", 12.0f, muted);
 }
 
 void TesseractCanvas::paint(Rid widget, RPainter* painter, float width, float height) {

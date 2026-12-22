@@ -77,4 +77,25 @@
 			<Separator Name="{Place}.strip.line" Visibility="Collapsed" AccessibleHidden="true" Slot.Padding="0,4,0,4"/>
 		</VBox>
 	</Widget>
+	<!--
+	  A canvas's view (DESIGN.md, Canvas pages): minus, the zoom (which goes back to 100%), plus, and
+	  Fit. The Flight plan and the Design canvas both have it, at the right end of the line over the
+	  canvas: {Place}.zoom.out, {Place}.zoom, {Place}.zoom.in and {Place}.fit.
+	-->
+	<Widget Name="CanvasView" Place="canvas" FitTip="Show everything" FitLabel="Fit everything in view">
+		<Border Name="{Place}.view" Padding="2" BorderWidth="1" CornerRadius="8" Slot.VAlign="Center">
+			<HBox Spacing="0">
+				<Overlay Name="{Place}.zoom.out.box" Width="30" Height="26" Slot.VAlign="Center">
+					<Button Height="26" Name="{Place}.zoom.out" Text="" Width="30" OnClicked="{Place}.zoom.out" Tooltip="Zoom out (-)" AccessibleName="Zoom out" Style="Flat" Class="segment"/>
+					<Image Source="icons/minus.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+				</Overlay>
+				<Button Name="{Place}.zoom" Text="100%" MinWidth="60" OnClicked="{Place}.zoom.reset" Tooltip="Zoom to 100%" AccessibleName="Zoom to 100%, currently 100%" Slot.VAlign="Center" Height="26" Style="Flat" Class="segment"/>
+				<Overlay Name="{Place}.zoom.in.box" Width="30" Height="26" Slot.VAlign="Center">
+					<Button Height="26" Name="{Place}.zoom.in" Text="" Width="30" OnClicked="{Place}.zoom.in" Tooltip="Zoom in (+)" AccessibleName="Zoom in" Style="Flat" Class="segment"/>
+					<Image Source="icons/plus.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+				</Overlay>
+				<Button Icon="icons/center.png" Name="{Place}.fit" Text="Fit" OnClicked="{Place}.fit" Tooltip="{FitTip}" AccessibleName="{FitLabel}" Slot.VAlign="Center" Height="26" Style="Flat" Class="segment"/>
+			</HBox>
+		</Border>
+	</Widget>
 </Widgets>

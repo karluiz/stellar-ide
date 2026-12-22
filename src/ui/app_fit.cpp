@@ -8,6 +8,7 @@
 #include "controls.hpp"
 
 #include <algorithm>
+#include <array>
 #include <iterator>
 #include <cmath>
 
@@ -86,7 +87,65 @@ bool App::header_overflows() const {
     return left + 12.0f > right;
 }
 
+// Canvas pages (DESIGN.md): what is written for the canvas sits in a dock at the foot of it, centred,
+// 560 wide at most and as tall as its content. Returns the dock's height, 0 before the first layout.
+float App::place_canvas_dock(Rid shell, std::array<float, 3>& placed) {
+    const auto content = Rwidget_get_child(shell, 0);
+    if (!Rwidget_is_valid(content)) return 0.0f;
+    const auto canvas = rect_of(Rwidget_get_parent(shell));
+    float width = 0.0f, height = 0.0f;
+    Rwidget_get_desired_size(content, &width, &height);
+    if (canvas.w <= 1.0f || height <= 0.0f) return 0.0f;
+    const float target = std::ceil(height + 24.0f + 2.0f);  // 12px padding on each side, 1px border
+    const std::array<float, 3> place{canvas.w, canvas.h, target};
+    if (place != placed) {
+        placed = place;
+        Rslot_set_size(shell, std::max(120.0f, std::min(560.0f, canvas.w - 32.0f)), target);
+        Rslot_set_position(shell, 0.0f, -target - 16.0f);
+        Rwindow_request_redraw(window_);
+    }
+    return target;
+}
+
+// Missions: the flight plan's tools share a line with its tabs, from the right. When the two would
+// meet, the count of steps is the first to go, then the zoom (Fit stays); each is back when there
+// is room for it again. The brief is docked at the foot of the plan and the zoom reads the plan's.
+void App::refresh_mission_tools() {
+    const auto tools = id("endurance.graph.tools");
+    const auto summary = id("endurance.summary");
+    if (!shown(tools)) return;
+    place_canvas_dock(id("endurance.composer.shell"), mission_dock_place_);
+    float x = 0.0f, y = 0.0f, zoom = 1.0f;
+    Rnode_graph_get_view(id("endurance.graph"), &x, &y, &zoom);
+    if (const int percent = static_cast<int>(std::lround(zoom * 100.0f)); percent != mission_zoom_shown_) {
+        mission_zoom_shown_ = percent;
+        const auto text = std::to_string(percent) + "%";
+        Rbutton_set_text(id("endurance.graph.zoom"), text.c_str());
+        Rwidget_set_accessible_name(id("endurance.graph.zoom"), ("Zoom to 100%, currently " + text).c_str());
+    }
+    const auto line = rect_of(Rwidget_get_parent(tools));
+    const auto box = rect_of(tools);
+    if (line.w <= 1.0f || box.w <= 0.0f) return;
+    static float summary_width = 0.0f;
+    const float tabs = 256.0f;        // Flight plan · YAML · Flights, and the margin after them
+    const float zoom_width = 120.0f;  // minus, the value, plus
+    const Rid zoom_parts[] = {id("endurance.graph.zoom.out.box"), id("endurance.graph.zoom"), id("endurance.graph.zoom.in.box")};
+    const float room = line.w - box.w;
+    const auto show = [](Rid widget, bool on) { Rwidget_set_visibility(widget, on ? R_VISIBLE : R_COLLAPSED); };
+    if (shown(summary)) {
+        const auto words = rect_of(summary);
+        if (words.w > 0.0f) summary_width = words.w + 12.0f;
+        if (room < tabs) show(summary, false);
+    } else if (shown(zoom_parts[1])) {
+        if (room < tabs) for (const auto part : zoom_parts) show(part, false);
+        else if (room - summary_width >= tabs + 24.0f) show(summary, true);
+    } else if (room - zoom_width >= tabs + 24.0f) {
+        for (const auto part : zoom_parts) show(part, true);
+    }
+}
+
 void App::refresh_fit_rows() {
+    refresh_mission_tools();
     fit_rows_.erase(std::remove_if(fit_rows_.begin(), fit_rows_.end(), [](const FitRow& fitted) {
         return !Rwidget_is_valid(fitted.row);
     }), fit_rows_.end());
@@ -139,7 +198,12 @@ float App::column_room(int which) const {
 void App::refresh_columns() {
     for (int which = 0; which < 2; ++which) {
         auto& column = columns_[which];
-        const float shown = std::min(column.width, std::round(std::max(180.0f, column_room(which))));   // (down to what a drag allows)
+        float shown = std::min(column.width, std::round(std::max(180.0f, column_room(which))));   // (down to what a drag allows)
+        // (a page too narrow for the list and anything beside it: the list keeps two fifths, so
+        // what is open, or the words that say nothing is, still has lines to stand on)
+        float x = 0.0f, y = 0.0f, page = 0.0f, height = 0.0f;
+        Rwidget_get_rect(Rwidget_get_parent(id(kColumns[which])), &x, &y, &page, &height);
+        if (page > 1.0f && page < 500.0f) shown = std::min(shown, std::round(std::max(120.0f, page * 0.4f)));
         if (shown == column.shown) continue;
         column.shown = shown;
         Rwidget_set_size(id(kColumns[which]), shown, -1.0f);

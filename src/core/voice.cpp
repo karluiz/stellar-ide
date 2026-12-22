@@ -337,7 +337,13 @@ void VoiceLevels::read() {
     address.sun_family = AF_UNIX;
     if (path.size() >= sizeof address.sun_path) return;
     std::memcpy(address.sun_path, path.c_str(), path.size() + 1);
+    // (macOS has no SOCK_CLOEXEC: there the flag is set on the descriptor once it exists)
+#ifdef SOCK_CLOEXEC
     const int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+#else
+    const int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (fd >= 0) fcntl(fd, F_SETFD, FD_CLOEXEC);
+#endif
     if (fd < 0) return;
     socket_ = fd;
     if (!stopping_ && connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof address) == 0) {

@@ -550,7 +550,7 @@ bool App::create() {
         "endurance.recurrence.toggle", "endurance.schedule.enabled", "endurance.schedule.day", "endurance.schedule.time", "endurance.schedule.cron",
         "endurance.schedule.kind.at", "endurance.schedule.kind.hourly", "endurance.schedule.kind.rule", "endurance.schedule.zone.local", "endurance.schedule.zone.utc",
         "endurance.schedule.overlap.skip", "endurance.schedule.overlap.queue", "endurance.schedule.missed.skip", "endurance.schedule.missed.once",
-        "endurance.graph.fit", "endurance.graph.layout", "endurance.step.add", "endurance.step.duplicate", "endurance.step.delete", "endurance.step.changed",
+        "endurance.graph.fit", "endurance.graph.zoom.in", "endurance.graph.zoom.out", "endurance.graph.zoom.reset", "endurance.graph.layout", "endurance.step.add", "endurance.step.duplicate", "endurance.step.delete", "endurance.step.changed",
         "endurance.run.open", "endurance.run.select", "endurance.run.stop", "endurance.run.resume", "endurance.approval.accept", "endurance.approval.reject", "endurance.log.toggle",
         "encore.toggle", "encore.group.new", "encore.selection.open", "encore.selection.stack", "encore.rename",
         "encore.focus.1", "encore.focus.2", "encore.focus.3", "encore.focus.4",
@@ -773,9 +773,14 @@ bool App::create() {
     // A narrow window: the header's actions keep their glyphs and drop their words, then the
     // chat's title goes; the composer's setup chip keeps its harness mark, then Recall goes; a
     // flight strip drops the action, then the clock.
-    fit_row(id("app.header"), {{id("captain.word"), id("encore.toggle.label"), id("header.new.label"), id("header.activity.label")}, {id("run.title")}});
+    // Narrower still, the tabs would run under the actions: the mark and the light switch go (the
+    // theme is in the status line), then Activity and New chat (both are in the palette and on keys).
+    fit_row(id("app.header"), {{id("captain.word"), id("encore.toggle.label"), id("header.new.label"), id("header.activity.label")}, {id("run.title")},
+                               {id("header.mark"), Rwidget_get_parent(id("appearance.toggle"))}, {id("header.activity")}, {id("header.new")}});
     fit_row(id("composer.controls"), {{run_setup_summary_}, {Rwidget_get_parent(id("recall.open"))}});
     tesseract_set_display_font(display_font());
+    // The status line: short of room the zoom chips keep their sign, then the theme its planet.
+    fit_row(id("status.words"), {{id("zoom.interface.chip.label"), id("zoom.editor.chip.label")}, {id("theme.current.label")}}, id("status.bar"));
     fit_row(id("tesseract.controls"), {{tesseract_setup_label_}, {Rwidget_get_parent(id("tesseract.recall"))}});
     fit_row(id("sprite.controls"), {{sprite_setup_label_}, {Rwidget_get_parent(id("sprite.recall"))}});
     fit_row(id("stage.controls"), {{stage_setup_label_}, {Rwidget_get_parent(id("stage.recall"))}});
@@ -4610,7 +4615,10 @@ void App::apply_profile() {
         Rslot_set_fill(id("center.workspace"), center_workspace_share_);
         Rslot_set_fill(id("right.sidebar"), right_sidebar_share_);
     }
-    static const char* editors[] = {"composer", "tesseract.composer", "code.editor", "agent.editor", "note.editor", "proposal.diff", "verification.detail"};
+    // (every composer's words are one size: the ones a task is written in follow the editor's zoom, as Chat's do)
+    static const char* editors[] = {"composer", "tesseract.composer", "compare.prompt", "mission.title", "endurance.input", "endurance.step.prompt", "remote.prompt",
+                                    "stage.prompt", "sprite.prompt", "score.prompt", "place.prompt",
+                                    "code.editor", "agent.editor", "note.editor", "proposal.diff", "verification.detail"};
     for (const auto* editor : editors) Rtext_editor_set_zoom(id(editor), editor_zoom_);
     refresh_zoom_controls();
     Rcombo_box_set_selected(id("harness"), static_cast<int>(harness_));
@@ -4650,7 +4658,7 @@ void App::save_profile() {
     profile.harness = static_cast<int>(harness_);
     profile.lead_agent = lead_agent_;
     profile.run_mode = static_cast<int>(run_mode_);
-    profile.left_sidebar = left_sidebar_visible_;
+    profile.left_sidebar = left_sidebar_visible_ || narrow_folded_;   // (folded for a narrow window is not the user's choice)
     profile.files_column = columns_[0].width;
     profile.agents_column = columns_[1].width;
     profile.right_sidebar = right_sidebar_visible_;
@@ -4983,7 +4991,29 @@ void App::set_sidebar_visibility(bool left, bool visible) {
     refresh_navigation();
 }
 
+// Each frame: under 760 the navigation takes a third of the window from the
+// page, whose rows then run under each other. It folds, and is back once the window is wider; shown
+// by hand in a narrow window, it stays.
+void App::refresh_narrow_window() {
+    float x = 0.0f, y = 0.0f, width = 0.0f, height = 0.0f;
+    Rwidget_get_rect(id("app.header"), &x, &y, &width, &height);
+    if (width <= 1.0f || compact_interface_) return;
+    const float limit = 760.0f;
+    if (!narrow_window_ && width < limit) {
+        narrow_window_ = true;
+        if (left_sidebar_visible_) {
+            set_sidebar_visibility(true, false);
+            narrow_folded_ = true;
+        }
+    } else if (narrow_window_ && width > limit + 40.0f) {
+        narrow_window_ = false;
+        if (narrow_folded_ && !left_sidebar_visible_) set_sidebar_visibility(true, true);
+        narrow_folded_ = false;
+    }
+}
+
 void App::toggle_sidebar(bool left) {
+    if (left) narrow_folded_ = false;
     auto& visible = left ? left_sidebar_visible_ : right_sidebar_visible_;
     set_sidebar_visibility(left, !visible);
     save_profile();
@@ -8379,6 +8409,7 @@ void App::pump() {
     refresh_composers();
     refresh_chat_rail();
     refresh_hover_actions();
+    refresh_narrow_window();
     refresh_fit_rows();
     refresh_columns();
     note_typing_focus();
@@ -8543,42 +8574,13 @@ void App::pump() {
     if (Rwidget_get_visibility(id("proposal.actions")) != proposal_actions) Rwidget_set_visibility(id("proposal.actions"), proposal_actions);
 }
 
-// The Tesseract composer floats over the canvas with an explicit size. It used fixed estimates for
-// each optional row (activity, selection, queue, image); the selection row with its Clear button is
-// taller than estimated, so the setup and send buttons were pushed out of the bottom edge. The
-// shell now takes the measured height of its content.
+// The Design canvas's prompt is the dock at the foot of its canvas (DESIGN.md, Canvas pages), the
+// same place as the brief on a mission's flight plan. Fit frames the design above it.
 void App::fit_tesseract_composer() {
     if (active_view(id("center.tabs")) != 5) return;
     const auto shell = id("tesseract.composer.shell");
-    const auto content = Rwidget_get_child(shell, 0);
-    if (!Rwidget_is_valid(content)) return;
-    float width = 0.0f, height = 0.0f;
-    Rwidget_get_desired_size(content, &width, &height);
-    if (height <= 0.0f) return;
-    const float target = std::ceil(height + 24.0f + 2.0f);  // 12px padding on each side, 1px border
-    // On an empty canvas the prompt is the only thing to do, so it sits centred under the intro
-    // text. Once there is a design it docks in the bottom-right corner, out of the design's way.
-    const float canvas_width = tesseract_.width(), canvas_height = tesseract_.height();
-    const bool centred = tesseract_.empty() && canvas_width > 0.0f && canvas_height > 0.0f;
-    const std::array<float, 4> place{centred ? 1.0f : 0.0f, centred ? canvas_width : 0.0f, centred ? canvas_height : 0.0f, target};
-    if (place == tesseract_composer_place_) return;
-    tesseract_composer_place_ = place;
-    if (centred) {
-        const float shell_width = std::min(560.0f, canvas_width - 32.0f);
-        // Short canvases keep the whole prompt on screen rather than the gap under the text.
-        const float top = std::max(16.0f, std::min(tesseract_.intro_bottom() + 24.0f, canvas_height - target - 16.0f));
-        Rslot_set_anchors(shell, 0.5f, 0.0f, 0.5f, 0.0f);
-        Rslot_set_alignment(shell, 0.5f, 0.0f);
-        Rslot_set_size(shell, shell_width, target);
-        Rslot_set_position(shell, 0.0f, top);
-    } else {
-        // A floating panel in the bottom-right corner that grows upward as the prompt grows.
-        Rslot_set_anchors(shell, 1.0f, 1.0f, 1.0f, 1.0f);
-        Rslot_set_alignment(shell, 1.0f, 0.0f);
-        Rslot_set_size(shell, 424.0f, target);
-        Rslot_set_position(shell, -16.0f, -target - 16.0f);
-    }
-    Rwindow_request_redraw(window_);
+    const float height = place_canvas_dock(shell, tesseract_dock_place_);
+    tesseract_.set_reserved_bottom(Rwidget_get_visibility(shell) == R_VISIBLE && height > 0.0f ? height + 16.0f : 0.0f);
 }
 
 // A confirmation whose buttons name the action. Raven's message box only offers Yes/No with Yes as
@@ -11960,7 +11962,10 @@ void App::zoom_editors(float amount) {
     // In an HTML preview the same keys are the page's.
     if (Rwidget_is_valid(web_view_) && Rwidget_is_focused(web_view_)) return zoom_web(amount);
     editor_zoom_ = amount == 0.0f ? 1.0f : std::clamp(editor_zoom_ + amount, 0.5f, 2.5f);
-    static const char* editors[] = {"composer", "tesseract.composer", "code.editor", "agent.editor", "note.editor", "proposal.diff", "verification.detail"};
+    // (every composer's words are one size: the ones a task is written in follow the editor's zoom, as Chat's do)
+    static const char* editors[] = {"composer", "tesseract.composer", "compare.prompt", "mission.title", "endurance.input", "endurance.step.prompt", "remote.prompt",
+                                    "stage.prompt", "sprite.prompt", "score.prompt", "place.prompt",
+                                    "code.editor", "agent.editor", "note.editor", "proposal.diff", "verification.detail"};
     for (const auto* editor : editors) Rtext_editor_set_zoom(id(editor), editor_zoom_);
     const auto percent = std::to_string(static_cast<int>(editor_zoom_ * 100 + 0.5f));
     refresh_zoom_controls();
@@ -12388,6 +12393,8 @@ void App::action(Rid sender, const char* action_name, void* user) {
         app.set_active_view(app.id("center.tabs"), 3);
         // Without a repository the view has one thing to do; start on it.
         if (app.repositories_.empty()) Rwidget_focus(app.id("mission.nogit.init"));
+        // Otherwise the caret is in the composer, as on every page that has one.
+        else if (app.active_mission_id_.empty()) Rwidget_focus(app.id("mission.title"));
     }
     else if (name == "compare.git.init") app.initialize_git(true);
     else if (name == "mission.git.init") app.initialize_git(false);
@@ -12497,6 +12504,15 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "endurance.recurrence.toggle") app.toggle_endurance_recurrence();
     else if (app.endurance_schedule_action(name, sender)) {}
     else if (name == "endurance.graph.fit") app.fit_endurance_graph();
+    else if (name == "endurance.graph.zoom.in" || name == "endurance.graph.zoom.out" || name == "endurance.graph.zoom.reset") {
+        // The same three as the Design canvas's: a quarter closer, a fifth further, back to 100%.
+        const auto graph = app.id("endurance.graph");
+        float x = 0.0f, y = 0.0f, zoom = 1.0f;
+        Rnode_graph_get_view(graph, &x, &y, &zoom);
+        const float next = name == "endurance.graph.zoom.reset" ? 1.0f : std::clamp(zoom * (name == "endurance.graph.zoom.in" ? 1.25f : 0.8f), 0.25f, 2.0f);
+        Rnode_graph_set_view(graph, x, y, next);
+        Rwindow_request_redraw(app.window_);
+    }
     else if (name == "endurance.graph.layout") app.layout_endurance_graph();
     else if (name == "endurance.step.add") app.add_endurance_step();
     else if (name == "endurance.step.duplicate") app.duplicate_endurance_step();
@@ -12527,11 +12543,10 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "theme.gallery.light") app.select_theme(theme_index(app.theme_gallery_.family(), 1));
     else if (name == "theme.gallery.glass") app.select_theme(theme_index(app.theme_gallery_.family(), 2));
     else if (name == "tesseract.prompt.hide" || name == "tesseract.prompt.show") {
-        // The prompt panel folds into a round button in the same corner, freeing the canvas.
+        // The prompt panel folds into a round button in the same place, freeing the canvas.
         const bool show = name == "tesseract.prompt.show";
         Rwidget_set_visibility(app.id("tesseract.composer.shell"), show ? R_VISIBLE : R_COLLAPSED);
         Rwidget_set_visibility(app.id("tesseract.prompt.pill"), show ? R_COLLAPSED : R_VISIBLE);
-        app.tesseract_.set_reserved_right(show ? 412.0f : 0.0f);
         if (show) Rwidget_focus(app.id("tesseract.composer"));
         else Rwidget_focus(app.id("tesseract.canvas"));
         Rwindow_request_redraw(app.window_);

@@ -607,7 +607,7 @@ void App::set_studio_tab(int tab) {
 // What a tab shows is read again when its files change (looked at twice a second).
 void App::refresh_studio_tab(bool force) {
     const auto root = workspace_.root();
-    const auto stamp = [](const fs::path& file) { return std::to_string(written(file).time_since_epoch().count()); };
+    const auto stamp = [](const fs::path& file) { return std::to_string(static_cast<long long>(written(file).time_since_epoch().count())); };
     if (studio_tab_ == 1) {
         std::string signature = stamp(style_lock_file(root));
         for (const auto& file : style_assets(root)) signature += "|" + file.string() + stamp(file);

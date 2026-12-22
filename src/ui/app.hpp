@@ -599,7 +599,10 @@ private:
     float pane_drag_right_ = 0.0f;
     bool drag_panes(const REvent* event);
     int agents_header_tab_ = -1;
-    std::array<float, 4> tesseract_composer_place_{};  // centred?, canvas width, canvas height, shell height
+    // Canvas pages: the dock at the foot of the canvas, as it was last placed (canvas width, canvas height, dock height).
+    std::array<float, 3> tesseract_dock_place_{}, mission_dock_place_{};
+    int mission_zoom_shown_ = -1;
+    float place_canvas_dock(Rid shell, std::array<float, 3>& placed);
     bool composer_completion_pending_ = false;
     float editor_zoom_ = 1.0f;
     float interface_zoom_ = 1.15f;
@@ -612,6 +615,11 @@ private:
     bool right_sidebar_visible_ = false;
     bool compact_interface_ = false;
     bool compact_restore_left_ = true;
+    // A window too narrow for the navigation beside a page: it folds by itself and comes back with the room.
+    bool narrow_window_ = false;
+    bool narrow_folded_ = false;
+    void refresh_narrow_window();
+    void refresh_mission_tools();
     bool compact_restore_right_ = true;
     float left_sidebar_share_ = 300.0f;      // all three in the window's units
     float center_workspace_share_ = 1100.0f;

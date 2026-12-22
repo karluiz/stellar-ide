@@ -825,7 +825,7 @@
                             <VBox Spacing="12">
                                 <HBox Spacing="8">
                                     <VBox Slot.Fill="1" Spacing="4">
-                                        <Label Class="title display" Name="endurance.title" Text="Ship with confidence" TextSize="26"/>
+                                        <Label Class="title display" Name="endurance.title" Text="Ship with confidence" TextSize="26" Ellipsis="true"/>
                                         <Label Name="endurance.save" Text="Saved" Class="muted" TextSize="14" Wrap="true"/>
                                     </VBox>
                                     <Label Name="endurance.clock.time" Text="T+00:00" Class="data" TextSize="14" Visibility="Collapsed" Slot.VAlign="Center" Slot.Padding="0,0,8,0" Tooltip="Mission clock: time since this run launched"/>
@@ -835,41 +835,6 @@
                                 </HBox>
                             </VBox>
                         </Border>
-                        <!-- The brief: what this launch works on. It is a field of the mission, not a message, so it has no
-                             round button; Launch sits in the header (DESIGN.md, Composer). The flight strip rides on top of it. -->
-                        <VBox Spacing="6" Slot.Padding="16,0,16,12">
-                            <HBox Spacing="8">
-                                <Label Text="Brief" Class="section" Slot.VAlign="Center"/>
-                                <Label Text="What this launch works on · @ files" Class="muted" TextSize="12" Slot.VAlign="Center"/>
-                                <!-- The brief is a field of the mission, edited like one: the pencil puts the caret in it. -->
-                                <Overlay Width="28" Height="28">
-                                    <Button Name="endurance.brief.edit" Text="" Width="28" Height="28" Style="Flat" OnClicked="endurance.brief.edit" Tooltip="Edit the brief" AccessibleName="Edit the brief"/>
-                                    <Image Source="icons/pencil.png" Width="15" Height="15" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
-                                </Overlay>
-                                <Spacer Slot.Fill="1"/>
-                                <ComboBox Name="endurance.workflow" Visibility="Collapsed" OnChanged="endurance.workflow" AccessibleName="Mission"/>
-                                <Button Name="endurance.workflow.chip" Text="" Height="28" Style="Flat" Class="header-action" Tooltip="The missions of this workspace, kept in its .stellar folder" AccessibleName="Mission" Slot.VAlign="Center"/>
-                                <Overlay Width="28" Height="28">
-                                    <Button Name="endurance.recall" Text="" Width="28" Height="28" Style="Flat" OnClicked="recall.open" Tooltip="Recall saved prompts (Ctrl+R)" AccessibleName="Recall saved prompts"/>
-                                    <Image Source="icons/recall.png" Width="15" Height="15" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
-                                </Overlay>
-                            </HBox>
-                            <Border Name="endurance.composer.shell" Padding="12,6,12,6" BorderWidth="1" CornerRadius="8">
-                                <VBox Spacing="4">
-                                    <HBox Name="endurance.strip" Spacing="8" Visibility="Collapsed" Appear="Fade" Slot.Padding="2,0,0,0">
-                                        <Border Name="endurance.strip.dot" Width="8" Height="8" Padding="0" BorderWidth="0" CornerRadius="4" AccessibleHidden="true" Slot.VAlign="Center"/>
-                                        <HBox Spacing="8" Slot.Fill="1" Slot.VAlign="Center">
-                                            <Label Name="endurance.strip.state" TextSize="13" Slot.VAlign="Center"/>
-                                            <Label Name="endurance.strip.action" Class="muted" TextSize="13" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
-                                        </HBox>
-                                        <Label Name="endurance.strip.time" Class="data" Font="monospace" TextSize="12" Slot.VAlign="Center"/>
-                                        <Button Icon="icons/close.png" Name="endurance.strip.cancel" Text="Cancel" Style="Flat" Height="26" OnClicked="queue.cancel" Visibility="Collapsed" Tooltip="Remove the queued launch" Slot.VAlign="Center"/>
-                                    </HBox>
-                                    <Separator Name="endurance.strip.line" Visibility="Collapsed" AccessibleHidden="true" Slot.Padding="0,4,0,4"/>
-                                    <TextEditor Name="endurance.input" Class="composer-input" Height="44" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="The task for this launch" AccessibleName="Brief for this launch"/>
-                                </VBox>
-                            </Border>
-                        </VBox>
                         <!-- When the mission launches itself (App::show_endurance_schedule): said in a sentence, drawn as the
                              week ahead, whose days are the buttons. Every choice is kept at once. -->
                         <Border Name="endurance.schedule" Class="composer" Padding="20,16,12,18" BorderWidth="1" Slot.Padding="16,0,16,12" Visibility="Collapsed" Appear="Fade" AccessibleName="When this mission launches itself">
@@ -919,20 +884,59 @@
                                 </WrapBox>
                             </VBox>
                         </Border>
-                        <!-- The flight plan's tools sit at the right end of the tab strip, one row instead of two. -->
-                        <Overlay Slot.Padding="16,0,16,0" Slot.Fill="1">
+                        <!-- The line over the canvas: the views on the left, the plan's tools and the canvas's view on the
+                             right. The canvas runs edge to edge under it, as the Design canvas does. -->
+                        <Overlay Slot.Fill="1">
                         <TabView Name="endurance.views" Class="tabs" OnChanged="endurance.view">
-                            <VBox Slot.Title="Flight plan" Slot.Padding="0,12,0,0">
-                                <NodeGraph Name="endurance.graph" Slot.Fill="1" MinHeight="320" Metric.CornerRadius="14" ReadOnly="false" AccessibleName="Mission flight plan" AccessibleDescription="Agent and approval steps. Select a node to edit it; drag output to input to add dependencies. Delete removes the selected step."/>
-                                <VBox Name="endurance.clock" Spacing="8" Slot.Padding="0,10,0,0" Visibility="Collapsed">
+                            <VBox Slot.Title="Flight plan">
+                                <Canvas Name="endurance.stage" Slot.Fill="1" MinHeight="320" Clip="true">
+                                    <NodeGraph Name="endurance.graph" Slot.Anchors="0,0,1,1" Metric.CornerRadius="0" Metric.BorderWidth="0" ReadOnly="false" AccessibleName="Mission flight plan" AccessibleDescription="Agent and approval steps. Select a node to edit it; drag output to input to add dependencies. Delete removes the selected step."/>
+                                    <Label Name="endurance.canvas.status" Text="Select a step to inspect it, or connect outputs to downstream inputs." Class="muted" TextSize="12" Ellipsis="true" HitTestable="false" Slot.Anchors="0,0,1,0" Slot.Position="16,12" Slot.Size="16,18"/>
+                                    <!-- The brief: what this launch works on. It is a field of the mission, not a message, so it has no
+                                         round button; Launch sits in the header. It floats at the foot of the flight plan, as the prompt
+                                         does on the Design canvas (DESIGN.md, Canvas pages); App::fit_canvas_docks sizes it. -->
+                                    <Border Name="endurance.composer.shell" Class="composer" Padding="12" BorderWidth="1" Slot.Anchors="0.5,1" Slot.Alignment="0.5,0" Slot.Position="0,-136" Slot.Size="560,120">
+                                        <VBox Spacing="4">
+                                            <HBox Name="endurance.strip" Spacing="8" Visibility="Collapsed" Appear="Fade" Slot.Padding="2,0,0,0">
+                                            <Border Name="endurance.strip.dot" Width="8" Height="8" Padding="0" BorderWidth="0" CornerRadius="4" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                            <HBox Spacing="8" Slot.Fill="1" Slot.VAlign="Center">
+                                            <Label Name="endurance.strip.state" TextSize="13" Slot.VAlign="Center"/>
+                                            <Label Name="endurance.strip.action" Class="muted" TextSize="13" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                                            </HBox>
+                                            <Label Name="endurance.strip.time" Class="data" Font="monospace" TextSize="12" Slot.VAlign="Center"/>
+                                            <Button Icon="icons/close.png" Name="endurance.strip.cancel" Text="Cancel" Style="Flat" Height="26" OnClicked="queue.cancel" Visibility="Collapsed" Tooltip="Remove the queued launch" Slot.VAlign="Center"/>
+                                            </HBox>
+                                            <Separator Name="endurance.strip.line" Visibility="Collapsed" AccessibleHidden="true" Slot.Padding="0,4,0,4"/>
+                                            <HBox Spacing="8" Slot.Padding="2,0,0,0">
+                                                <Label Text="Brief" Class="section" Slot.VAlign="Center"/>
+                                                <Label Text="What this launch works on · @ files" Class="muted" TextSize="12" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                                            </HBox>
+                                            <TextEditor Name="endurance.input" Class="composer-input" Height="44" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="The task for this launch" AccessibleName="Brief for this launch"/>
+                                            <HBox Spacing="2">
+                                                <ComboBox Name="endurance.workflow" Visibility="Collapsed" OnChanged="endurance.workflow" AccessibleName="Mission"/>
+                                                <Button Name="endurance.workflow.chip" Text="" Height="32" Style="Flat" Class="header-action" Tooltip="The missions of this workspace, kept in its .stellar folder" AccessibleName="Mission" Slot.VAlign="Center"/>
+                                                <Spacer Slot.Fill="1"/>
+                                                <!-- The brief is a field of the mission, edited like one: the pencil puts the caret in it. -->
+                                                <Overlay Width="32" Height="32" Slot.Padding="0,0,4,0">
+                                                    <Button Name="endurance.brief.edit" Text="" Width="32" Height="32" Style="Flat" OnClicked="endurance.brief.edit" Tooltip="Edit the brief" AccessibleName="Edit the brief"/>
+                                                    <Image Source="icons/pencil.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                                </Overlay>
+                                                <Overlay Width="32" Height="32">
+                                                    <Button Name="endurance.recall" Text="" Width="32" Height="32" Style="Flat" OnClicked="recall.open" Tooltip="Recall saved prompts (Ctrl+R)" AccessibleName="Recall saved prompts"/>
+                                                    <Image Source="icons/recall.png" Width="17" Height="17" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                                </Overlay>
+                                            </HBox>
+                                        </VBox>
+                                    </Border>
+                                </Canvas>
+                                <VBox Name="endurance.clock" Spacing="8" Slot.Padding="16,10,16,8" Visibility="Collapsed">
                                     <HBox>
                                         <Label Text="Mission clock" Class="muted" TextSize="12" Slot.Fill="1"/>
                                         <Label Name="endurance.clock.figures" Text="" Class="data" TextSize="12"/>
                                     </HBox>
                                     <HBox Name="endurance.clock.legs" Spacing="4" Height="22"/>
                                 </VBox>
-                                <Label Name="endurance.canvas.status" Text="Select a step to inspect it, or connect outputs to downstream inputs." Class="muted" TextSize="12" Wrap="true" Slot.Padding="4,8,4,8"/>
-                                <VBox Name="endurance.log" Spacing="8" Visibility="Collapsed" Slot.Padding="0,0,0,12">
+                                <VBox Name="endurance.log" Spacing="8" Visibility="Collapsed" Slot.Padding="16,0,16,12">
                                     <HBox Spacing="8">
                                         <Label Text="Flight log" TextSize="14" Slot.VAlign="Center"/>
                                         <Label Name="endurance.log.live" Text="● live" Class="data" TextSize="12" Slot.VAlign="Center"/>
@@ -946,14 +950,14 @@
                                     </ScrollBox>
                                 </VBox>
                             </VBox>
-                            <VBox Slot.Title="YAML">
+                            <VBox Slot.Title="YAML" Slot.Padding="16,0,16,0">
                                 <HBox Slot.Padding="0,12,0,8" Spacing="8">
                                     <Label Name="endurance.yaml.path" Text="" Class="data" TextSize="12" Slot.Fill="1" Slot.VAlign="Center"/>
                                     <Label Name="endurance.yaml.status" Text="Valid mission · no cycles" Class="muted" TextSize="12" Slot.VAlign="Center"/>
                                 </HBox>
                                 <TextEditor Name="endurance.yaml" Font="monospace" Slot.Fill="1" Slot.Padding="0,0,0,16" LineNumbers="true" Wrap="false" Placeholder="version: 1" AccessibleName="Mission YAML editor"/>
                             </VBox>
-                            <VBox Slot.Title="Flights">
+                            <VBox Slot.Title="Flights" Slot.Padding="16,0,16,0">
                                 <HBox Slot.Fill="1" Spacing="16">
                                     <VBox Name="endurance.run.history" Width="230">
                                         <Label Text="Run history" Class="section" Slot.Padding="0,12,0,8"/>
@@ -995,11 +999,11 @@
                                 </HBox>
                             </VBox>
                         </TabView>
-                        <HBox Name="endurance.graph.tools" Spacing="4" Height="30" Slot.HAlign="Right" Slot.VAlign="Top">
+                        <HBox Name="endurance.graph.tools" Spacing="4" Height="32" Slot.HAlign="Right" Slot.Padding="0,0,16,0" Slot.VAlign="Top">
                             <Label Name="endurance.summary" Text="5 steps · 2 agents · 1 write step" Class="muted" TextSize="12" Slot.VAlign="Center" Slot.Padding="0,0,8,0"/>
-                            <Button Icon="icons/center.png" Text="Fit" Style="Flat" Height="28" Metric.PaddingX="10" Metric.PaddingY="0" OnClicked="endurance.graph.fit" Slot.VAlign="Center" Tooltip="Show the whole flight plan"/>
                             <Button Icon="icons/row.png" Text="Auto layout" Style="Flat" Height="28" Metric.PaddingX="10" Metric.PaddingY="0" OnClicked="endurance.graph.layout" Slot.VAlign="Center" Tooltip="Arrange the steps in order"/>
                             <Button Icon="icons/plus.png" Text="Add step" Height="28" Metric.PaddingX="12" Metric.PaddingY="0" OnClicked="endurance.step.add" Slot.VAlign="Center" Tooltip="Add a step after the selected one"/>
+                            <CanvasView Place="endurance.graph" FitTip="Show the whole flight plan" FitLabel="Fit the whole flight plan in view"/>
                         </HBox>
                         </Overlay>
                     </VBox>
@@ -2078,27 +2082,18 @@
                     </VBox>
                     <VBox Class="workspace" Slot.Title="Tesseract">
                         <PageHeader Place="tesseract" Title="Design canvas" Subtitle="No frames yet">
-                                <!-- The same stepper as Settings' zoom rows: minus, the value (which resets), plus. -->
-                                <Border Name="tesseract.view" Padding="2" BorderWidth="1" CornerRadius="8" Slot.VAlign="Center">
-                                    <HBox Spacing="0">
-                                    <Overlay Width="30" Height="26" Slot.VAlign="Center">
-                                    <Button Height="26" Name="tesseract.zoom.out" Text="" Width="30" OnClicked="tesseract.zoom.out" Tooltip="Zoom out (-)" AccessibleName="Zoom out" Style="Flat" Class="segment"/>
-                                    <Image Source="icons/minus.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
-                                </Overlay>
-                                <Button Name="tesseract.zoom" Text="100%" MinWidth="60" OnClicked="tesseract.zoom.reset" Tooltip="Zoom to 100%" AccessibleName="Zoom to 100%, currently 100%" Slot.VAlign="Center" Height="26" Style="Flat" Class="segment"/>
-                                <Overlay Width="30" Height="26" Slot.VAlign="Center">
-                                    <Button Height="26" Name="tesseract.zoom.in" Text="" Width="30" OnClicked="tesseract.zoom.in" Tooltip="Zoom in (+)" AccessibleName="Zoom in" Style="Flat" Class="segment"/>
-                                    <Image Source="icons/plus.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
-                                </Overlay>
-                                <Button Icon="icons/center.png" Name="tesseract.fit" Text="Fit" OnClicked="tesseract.fit" Tooltip="Frame every interface (0)" AccessibleName="Fit every frame in view" Slot.VAlign="Center" Height="26" Style="Flat" Class="segment"/>
-                                    </HBox>
-                                </Border>
                                 <Button Icon="icons/code.png" Name="tesseract.export" Text="Export" OnClicked="tesseract.export" Tooltip="Export to React + Tailwind · the selected frame, or every frame" AccessibleName="Export to React and Tailwind" Slot.VAlign="Center"/>
                         </PageHeader>
+                        <!-- The line over the canvas, as on Missions: the canvas's view at its right end. -->
+                        <HBox Name="tesseract.bar" Spacing="8" Height="36" Slot.Padding="16,0,16,0">
+                            <Label Name="tesseract.hint" Text="Edit directly, or select a frame and ask the agent to refine it." Class="muted" TextSize="12" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                            <CanvasView Place="tesseract" FitTip="Frame every interface (0)" FitLabel="Fit every frame in view"/>
+                        </HBox>
+                        <Separator AccessibleHidden="true"/>
                         <Canvas Slot.Fill="1" Clip="true">
                             <Custom Name="tesseract.canvas" Slot.Anchors="0,0,1,1" AccessibleName="Design canvas" AccessibleDescription="Agent-generated editable interface frames. Click selects an element, double-click goes inside or edits text, Control-click (Command-click on macOS) selects the deepest element. Drag to move or reorder, drag any side or corner to resize (Shift keeps proportions, Alt resizes from the center). Page Down and Page Up select the next and previous element, starting with the first frame; Enter goes inside and Shift+Enter back out. Arrows nudge, Control+D (Command+D) duplicates, Delete removes, Control+Z (Command+Z) undoes. Space-drag pans, scroll zooms, and zero fits. Reduced motion shows the empty composition without animation."/>
                             <TextInput Name="tesseract.inline.editor" Slot.Anchors="0,0" Slot.Position="0,0" Slot.Size="160,34" Visibility="Collapsed" AccessibleName="Edit selected canvas text" Tooltip="Enter to save · Escape to cancel"/>
-                            <Border Name="tesseract.composer.shell" Class="composer" Padding="12" BorderWidth="1" Slot.Anchors="1,1" Slot.Alignment="1,0" Slot.Position="-16,-136" Slot.Size="424,120">
+                            <Border Name="tesseract.composer.shell" Class="composer" Padding="12" BorderWidth="1" Slot.Anchors="0.5,1" Slot.Alignment="0.5,0" Slot.Position="0,-136" Slot.Size="560,120">
                                 <VBox Spacing="4">
                                                 <HBox Name="tesseract.strip" Spacing="8" Visibility="Collapsed" Appear="Fade" Slot.Padding="2,0,0,0">
                                                     <Border Name="tesseract.strip.dot" Width="8" Height="8" Padding="0" BorderWidth="0" CornerRadius="4" AccessibleHidden="true" Slot.VAlign="Center"/>
@@ -2144,7 +2139,7 @@
                                     </HBox>
                                 </VBox>
                             </Border>
-                            <Overlay Name="tesseract.prompt.pill" Slot.Anchors="1,1" Slot.Alignment="1,0" Slot.Position="-16,-60" Slot.Size="44,44" Visibility="Collapsed" Appear="Fade">
+                            <Overlay Name="tesseract.prompt.pill" Slot.Anchors="0.5,1" Slot.Alignment="0.5,0" Slot.Position="0,-60" Slot.Size="44,44" Visibility="Collapsed" Appear="Fade">
                                 <Button Name="tesseract.prompt.show" Text="" Width="44" Height="44" Class="send-button" Metric.CornerRadius="22" OnClicked="tesseract.prompt.show" Tooltip="Show the prompt panel" AccessibleName="Show the prompt panel"/>
                                 <Image Source="icons/nav-chat.png" Width="18" Height="18" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
                             </Overlay>
@@ -3033,8 +3028,9 @@
         <!-- Only a top line: an outline on all four sides is cut where the desktop rounds the window's bottom corners. -->
         <Separator AccessibleHidden="true"/>
         <Border Class="statusbar" Padding="16,4,8,4" BorderWidth="0" CornerRadius="0">
-            <HBox>
-                <HBox Spacing="4" Slot.Fill="1" Slot.VAlign="Center">
+            <HBox Name="status.bar">
+                <!-- In a narrow window the chips on the right drop their words before the line runs under them (fit_row). -->
+                <HBox Name="status.words" Spacing="4" Slot.Fill="1" Slot.VAlign="Center">
                     <Label Name="status" Text="Opening workspace…" Class="muted" TextSize="12" Slot.VAlign="Center"/>
                     <!-- Where a note leads ("Open it", "See what is new"): App::set_status fills it in the accent. -->
                     <Button Name="status.go" Icon="icons/chevron-right.png" IconSize="11" Text="" Style="Flat" Height="22" Metric.PaddingX="6" Metric.PaddingY="0" OnClicked="status.go" Visibility="Collapsed" Slot.VAlign="Center"/>
