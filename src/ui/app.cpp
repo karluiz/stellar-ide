@@ -752,7 +752,7 @@ bool App::create() {
     fit_row(id("tesseract.controls"), {{tesseract_setup_label_}, {Rwidget_get_parent(id("tesseract.recall"))}});
     fit_row(id("sprite.controls"), {{sprite_setup_label_}, {Rwidget_get_parent(id("sprite.recall"))}});
     fit_row(id("stage.controls"), {{stage_setup_label_}, {Rwidget_get_parent(id("stage.recall"))}});
-    fit_row(id("place.controls"), {{place_setup_label_}});
+    fit_row(id("place.controls"), {{place_setup_label_}, {Rwidget_get_parent(id("place.recall"))}});
     // The agent card's tools: the guide goes, then the line about skills.
     {
         const auto word = [this](const char* button) { return Rwidget_get_child(Rwidget_get_child(id(button), 0), 1); };
@@ -1359,7 +1359,7 @@ void App::complete_composer(const char* prefix, Rid editor) {
     const bool kimi = harness_ == Harness::KimiCode, claude = harness_like_claude(harness_);   // (both take a skill as /name)
     // Nebula's own skills, in their place and in the chat of a game: "/sprite " then draw, animate, fix…; "/score " then compose, loop, mix…
     // (the Stage's line to direct the studio offers what Chat's does)
-    const bool chat_like = editor == id("composer") || editor == id("stage.prompt");
+    const bool chat_like = editor == id("composer") || editor == id("stage.prompt") || editor == id("place.prompt");
     if (project_store_.game && (chat_like || editor == id("sprite.prompt")) && line.rfind("/sprite ", 0) == 0 && start == 8) {
         for (const auto& command : sprite_commands()) {
             if (std::string(command.name).rfind(query, 0) != 0) continue;
@@ -3862,7 +3862,7 @@ void App::update_composer_focus() {
     Rwidget_set_opacity(id("composer.shell"), glass && !focused ? 0.82f : 1.0f);
     // The editors draw no focus ring of their own (their Focus colour is cleared in create), so
     // the outline of the surface around them takes the theme's Focus colour instead.
-    for (int composer = 0; composer < 10; ++composer) {   // (every one of kComposers, app_composer.cpp)
+    for (int composer = 0; composer < 11; ++composer) {   // (every one of kComposers, app_composer.cpp)
         const char* editor = composer_editor(composer);
         const char* shell = composer_shell(composer);
         if (Rwidget_is_focused(id(editor))) {

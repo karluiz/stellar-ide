@@ -202,15 +202,30 @@ void App::refresh_stage() {
     }
     {
         const auto bible = read_studio_bible(root);
-        std::string pillars;
+        // One line under the name: each pillar by its first sentence, cut short. A Bible the crew
+        // wrote at length stays whole in the tooltip and in notes/studio-bible.md.
+        std::string pillars, whole;
         const auto add = [&](const char* name, const std::string& value) {
-            if (!value.empty()) pillars += (pillars.empty() ? "" : "  ·  ") + std::string(name) + ": " + value;
+            if (value.empty()) return;
+            whole += (whole.empty() ? "" : "\n\n") + std::string(name) + ": " + value;
+            auto brief = value;
+            if (const auto end = brief.find(". "); end != std::string::npos) brief.erase(end);
+            while (!brief.empty() && (brief.back() == '.' || brief.back() == ' ')) brief.pop_back();
+            if (brief.size() > 58) {
+                brief.resize(56);
+                while (!brief.empty() && (static_cast<unsigned char>(brief.back()) & 0xC0) == 0x80) brief.pop_back();   // (never half a letter)
+                if (!brief.empty() && static_cast<unsigned char>(brief.back()) >= 0xC0) brief.pop_back();
+                while (!brief.empty() && brief.back() == ' ') brief.pop_back();
+                brief += "…";
+            }
+            pillars += (pillars.empty() ? "" : "  ·  ") + brief;
         };
         add("Verb", bible.verb);
         add("Feeling", bible.feeling);
         add("Session", bible.session);
         // (before the game has its pillars the line says what this place is for, and how they get written)
         set_text(id("stage.build.what"), pillars.empty() ? "Where the game runs and what is wrong with it · /pitch writes its verb, feeling and session" : pillars);
+        Rwidget_set_tooltip(id("stage.build.what"), whole.c_str());
     }
     show(id("stage.feel"), true);
     // What changed can't act before build 1, so it isn't shown (DESIGN.md: an action that can't act isn't there)

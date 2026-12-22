@@ -24,17 +24,7 @@ void App::setup_rooms() {
     Rwidget_set_event_callback(canvas, [](Rid widget, const REvent* event, void* user) -> int {
         return static_cast<App*>(user)->room_event(widget, event);
     }, this);
-    // Enter sends the line under the room, as in every composer; Shift+Enter is a new line, and Enter
-    // accepts an open suggestion first.
-    Rwidget_set_event_callback(id("place.prompt"), [](Rid editor, const REvent* event, void* user) -> int {
-        auto& app = *static_cast<App*>(user);
-        if (event->type != R_EVENT_KEY_DOWN || (event->key != R_KEY_ENTER && event->key != R_KEY_KP_ENTER) || (event->modifiers & R_MOD_SHIFT)) return R_FALSE;
-        if (Rwindow_has_popup(app.window_)) return R_FALSE;
-        const char* typed = Rtext_editor_get_text(editor);
-        if (!typed || std::string_view(typed).find_first_not_of(" \t\r\n") == std::string_view::npos) return R_TRUE;   // (Enter never stops a run)
-        app.room_send();
-        return R_TRUE;
-    }, this);
+    // (the line under the room is a composer like the others: setup_composers wires its Enter, its chips and its lists)
 }
 
 void App::show_room(Room room) {

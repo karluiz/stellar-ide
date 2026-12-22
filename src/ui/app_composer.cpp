@@ -22,7 +22,7 @@ struct ComposerPlace {
     const char* agent;
 };
 
-constexpr std::array<ComposerPlace, 10> kComposers{{
+constexpr std::array<ComposerPlace, 11> kComposers{{
     {"composer", "composer.shell", "recall.open", "lead.agent"},
     {"tesseract.composer", "tesseract.composer.shell", "tesseract.recall", "tesseract.agent"},
     {"compare.prompt", "compare.shell", "compare.recall", ""},
@@ -33,6 +33,7 @@ constexpr std::array<ComposerPlace, 10> kComposers{{
     {"sprite.prompt", "sprite.shell", "sprite.recall", "sprite.agent"},
     {"score.prompt", "score.shell", "score.recall", "score.agent"},
     {"stage.prompt", "stage.shell", "stage.recall", "stage.agent"},
+    {"place.prompt", "place.shell", "place.recall", "place.agent"},   // Levels, Story and Ship
 }};
 
 std::string clock_of(std::int64_t seconds) {
@@ -175,7 +176,7 @@ void App::setup_composers() {
     place_setup_label_ = mirror_chip("place.setup", run_setup_summary_);
     place_setup_mark_ = lead_with_mark(place_setup_label_);
     // The Stage's, the sprite workshop's and the music studio's: each grows, shows its chips, and opens its / list as Chat's does.
-    for (const char* place : {"stage.prompt", "sprite.prompt", "score.prompt"}) Rtext_editor_set_changed_callback(id(place), [](Rid editor, void* user) {
+    for (const char* place : {"stage.prompt", "sprite.prompt", "score.prompt", "place.prompt"}) Rtext_editor_set_changed_callback(id(place), [](Rid editor, void* user) {
         auto& app = *static_cast<App*>(user);
         app.refresh_mention_chips(editor);
         Rwidget_set_size(editor, -1.0f, composer_editor_height(editor, 160.0f));
@@ -210,7 +211,7 @@ void App::setup_composers() {
                 if (Rwindow_has_popup(app.window_)) return R_FALSE;  // Enter accepts an open completion
                 // (Enter never stops a run: with nothing written in a studio place it does nothing)
                 const int place = app.composer_of(editor);
-                if (place >= 7 && place <= 9 && !written(Rtext_editor_get_text(editor))) return R_TRUE;
+                if (place >= 7 && place <= 10 && !written(Rtext_editor_get_text(editor))) return R_TRUE;
                 if (place == 3 && app.endurance_.busy()) return R_TRUE;   // the brief's Enter launches; Stop is the header's
                 app.submit_place(place);
                 return R_TRUE;
@@ -218,7 +219,7 @@ void App::setup_composers() {
             return R_FALSE;
         }, this);
     }
-    for (const size_t i : {size_t{1}, size_t{2}, size_t{3}, size_t{4}, size_t{7}, size_t{8}, size_t{9}}) {
+    for (const size_t i : {size_t{1}, size_t{2}, size_t{3}, size_t{4}, size_t{7}, size_t{8}, size_t{9}, size_t{10}}) {
         const auto editor = id(kComposers[i].editor);
         Rtext_editor_set_completion_callback(editor, [](Rid editor, const char* prefix, void* user) {
             static_cast<App*>(user)->complete_composer(prefix, editor);
@@ -248,12 +249,14 @@ void App::submit_place(int composer) {
         case 6: remote_send(); break;
         case 7:
         case 8:
-        case 9: {
+        case 9:
+        case 10: {
             // (the round button showing Stop stops the run; with words it sends them, or queues them)
             const char* typed = Rtext_editor_get_text(id(kComposers[static_cast<size_t>(composer)].editor));
             if (!written(typed) && lead_process_ && lead_process_->running()) { stop_run(); break; }
             if (composer == 7) sprite_send();
             else if (composer == 8) score_send();
+            else if (composer == 10) room_send();
             else direct_studio();
             break;
         }
@@ -629,10 +632,12 @@ void App::refresh_composers() {
         const auto root = workspace_.root().string() + "/";
         auto action = current_action_;
         for (auto at = action.find(root); root.size() > 1 && at != std::string::npos; at = action.find(root)) action.erase(at, root.size());
-        static const std::pair<const char*, const char*> places[] = {{"stage", "The crew"}, {"sprite", "The asset smith"}, {"score", "The sound designer"}};
+        static const std::pair<const char*, const char*> places[] = {{"stage", "The crew"}, {"sprite", "The asset smith"}, {"score", "The sound designer"}, {"place", "The crew"}};
         for (const auto& [place, who] : places) {
             const bool working = lead_running && !place_run_.empty();
-            const bool landed = !lead_running && place_run_ == place && place_landed_recently();
+            // (Levels, Story and Ship share one composer: a run any of them asked for lands there)
+            const bool rooms = std::string_view(place) == "place" && (place_run_ == "level" || place_run_ == "story" || place_run_ == "ship");
+            const bool landed = !lead_running && (place_run_ == place || rooms) && place_landed_recently();
             const bool failed = landed && last_run_failed_;
             std::string state = working ? (chatter_phrase_.empty() ? std::string(who) + " is at work" : chatter_phrase_) : failed ? "The run stopped" : "Done";
             std::string said = working ? action : place_written_.empty() ? std::to_string(place_steps_) + (place_steps_ == 1 ? " step" : " steps") + " · the whole run is in Chat"

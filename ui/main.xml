@@ -2284,7 +2284,7 @@
                                             <Label Name="stage.build" Class="title" Text="Stage" TextSize="18" Slot.VAlign="Center"/>
                                             <Label Name="stage.build.meta" Class="data" Font="monospace" TextSize="12" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
                                         </HBox>
-                                        <Label Name="stage.build.what" Class="muted" Wrap="true"/>
+                                        <Label Name="stage.build.what" Class="muted" TextSize="13" Ellipsis="true"/>
                                     </VBox>
                                     <Button Icon="icons/feel.png" Name="stage.feel" Text="Feel" Height="32" OnClicked="stage.feel" Visibility="Collapsed" Tooltip="The feel dial: the game's numbers as sliders, beside the game" Slot.VAlign="Center"/>
                                     <Button Icon="icons/annotate.png" Name="stage.point" Text="Point at it" Height="32" OnClicked="stage.point" Visibility="Collapsed" Tooltip="Press a place of the game and say what is wrong there" Slot.VAlign="Center"/>
@@ -2546,7 +2546,7 @@
                                 <Custom Name="sprites.frames" Height="96" Slot.HAlign="Fill" AccessibleName="The frames of the state"/>
                                 <Separator AccessibleHidden="true"/>
                                 <VBox Slot.Padding="18,12,18,16">
-                                    <Border Name="sprite.shell" Class="composer" Padding="12" BorderWidth="1" MaxWidth="860" Slot.HAlign="Fill">
+                                    <Border Name="sprite.shell" Class="composer" Padding="12" BorderWidth="1">
                                         <VBox Spacing="4">
                                             <FlightStrip Place="sprite"/>
                                             <TextEditor Name="sprite.prompt" Class="composer-input" Height="44" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="Describe a sprite or a change · / skills · @ files" AccessibleName="Sprite prompt"/>
@@ -2565,7 +2565,7 @@
                                 </VBox>
                             </VBox>
                             <Separator Name="sprites.side.line" Orientation="Vertical" AccessibleHidden="true"/>
-                            <Border Name="sprites.side" Width="300" Padding="18,16,18,16" BorderWidth="0">
+                            <Border Name="sprites.side" Width="320" Padding="18,16,18,16" BorderWidth="0">
                                 <ScrollBox>
                                     <VBox Spacing="22" Slot.HAlign="Fill">
                                         <!-- A very narrow window: this column stands in the work's place, and this is the way back (App::fit_studio). -->
@@ -2639,7 +2639,7 @@
                                 </Overlay>
                                 <Separator AccessibleHidden="true"/>
                                 <VBox Slot.Padding="18,12,18,16">
-                                    <Border Name="score.shell" Class="composer" Padding="12" BorderWidth="1" MaxWidth="860" Slot.HAlign="Fill">
+                                    <Border Name="score.shell" Class="composer" Padding="12" BorderWidth="1">
                                         <VBox Spacing="4">
                                             <FlightStrip Place="score"/>
                                             <TextEditor Name="score.prompt" Class="composer-input" Height="44" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="Describe a cue or a change · / skills · @ files" AccessibleName="Score prompt"/>
@@ -2658,7 +2658,7 @@
                                 </VBox>
                             </VBox>
                             <Separator Name="music.side.line" Orientation="Vertical" AccessibleHidden="true"/>
-                            <Border Name="music.side" Width="300" Padding="18,16,18,16" BorderWidth="0">
+                            <Border Name="music.side" Width="320" Padding="18,16,18,16" BorderWidth="0">
                                 <ScrollBox>
                                     <VBox Spacing="22" Slot.HAlign="Fill">
                                         <!-- A very narrow window: this column stands in the work's place, and this is the way back (App::fit_studio). -->
@@ -2738,11 +2738,16 @@
                                     <!-- The Chat's composer, as the Stage, Sprites and Sound have it (DESIGN.md, Composers): who answers, the run's setup and the round send. -->
                                     <Border Name="place.shell" Class="composer" Padding="12" BorderWidth="1">
                                         <VBox Spacing="4">
-                                            <TextEditor Name="place.prompt" Class="composer-input" Height="44" Wrap="true" Completion="true" AutoPairs="false" Placeholder="Say what to make or change here · / commands · @ files" AccessibleName="What to ask the crew" Slot.Fill="1"/>
+                                            <FlightStrip Place="place"/>
+                                            <TextEditor Name="place.prompt" Class="composer-input" Height="44" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="Say what to make or change here · / commands and skills · @ files" AccessibleName="What to ask the crew"/>
                                             <HBox Name="place.controls" Spacing="2">
                                                 <Button Name="place.agent" Text="" Height="32" Style="Flat" Class="header-action" OnClicked="lead.agent.open" Tooltip="Who leads the studio's run" AccessibleName="Agent for this place" Slot.VAlign="Center"/>
                                                 <Button Name="place.setup" Text="" Height="32" Style="Flat" Class="header-action" OnClicked="run.setup.toggle" Tooltip="Run setup · model, effort, harness, and mode (Ctrl+Shift+E)" AccessibleName="Run setup" Slot.VAlign="Center"/>
                                                 <Spacer Slot.Fill="1"/>
+                                                <Overlay Width="32" Height="32" Slot.Padding="0,0,4,0">
+                                                    <Button Name="place.recall" Text="" Width="32" Height="32" Style="Flat" OnClicked="recall.open" Tooltip="Recall saved prompts (Ctrl+R)" AccessibleName="Recall saved prompts"/>
+                                                    <Image Source="icons/recall.png" Width="17" Height="17" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                                </Overlay>
                                                 <SendButton Place="place" Action="place.send" Tip="Send to the crew (Enter)" Label="Send to the crew" Icon="send"/>
                                             </HBox>
                                         </VBox>

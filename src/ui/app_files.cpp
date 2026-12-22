@@ -1007,7 +1007,7 @@ void App::refresh_mention_chips(Rid editor) {
     }
     // A skill or command the message starts with is a chip too, with its argument when the skill
     // lists it ("/impeccable critique"): the icon in place of the slash, on the accent.
-    if (editor == id("composer") || editor == id("stage.prompt") || editor == id("sprite.prompt") || editor == id("score.prompt")) {
+    if (editor == id("composer") || editor == id("stage.prompt") || editor == id("sprite.prompt") || editor == id("score.prompt") || editor == id("place.prompt")) {
         if (const char* first = Rtext_editor_get_line(editor, 0)) {
             const auto call = skill_call_span(first);
             if (call.to > 0) Rtext_editor_add_chip(editor, 0, 0, static_cast<int>(call.to), call.icon);
