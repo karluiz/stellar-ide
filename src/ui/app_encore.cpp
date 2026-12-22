@@ -838,12 +838,25 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
     }
     // In a Solo session each chat says where it works; the one in focus, before its first word, can be given another folder.
     if (solo_.solo) {
-        const auto where = Rwidget_add_child(header, controls::button(solo_where(place.shown()).c_str(), controls::Button::Flat));
+        const auto where = Rwidget_add_child(header, controls::button("", controls::Button::Flat));
         Rwidget_set_size(where, -1.0f, 24.0f);
-        Rwidget_set_metric(where, R_METRIC_PADDING_X, 8.0f);
-        Rbutton_set_icon(where, icon_texture(solo_.folders.count(place.shown()) ? "files" : "mark-star"), 14.0f);
         Rslot_set_valign(where, R_VALIGN_CENTER);
-        Rslot_set_padding(where, 4, 6, 0, 0);
+        Rslot_set_padding(where, 4, 4, 0, 0);
+        // Its mark and its words by hand, at the size and on the line of the state beside it.
+        const auto face = Rwidget_add_child(where, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(face, 6.0f);
+        Rwidget_set_hit_testable(face, R_FALSE);
+        Rslot_set_halign(face, R_HALIGN_CENTER);
+        Rslot_set_valign(face, R_VALIGN_CENTER);
+        Rslot_set_padding(face, 8, 0, 8, 0);
+        const auto mark = Rwidget_add_child(face, Rwidget_create(R_WIDGET_IMAGE));
+        Rwidget_set_size(mark, 12.0f, 12.0f);
+        if (const auto texture = icon_texture(solo_.folders.count(place.shown()) ? "files" : "mark-star"); Rtexture_is_valid(texture)) Rimage_set_texture(mark, texture);
+        Rimage_set_tint_text(mark, R_TRUE);
+        Rslot_set_valign(mark, R_VALIGN_CENTER);
+        const auto words = Rwidget_add_child(face, Rlabel_create(solo_where(place.shown()).c_str()));
+        Rlabel_set_text_size(words, 12);
+        Rslot_set_valign(words, R_VALIGN_CENTER);
         Rwidget_set_tooltip(where, ("Works in " + solo_.folder(place.shown()).string()).c_str());
         Rwidget_set_accessible_name(where, ("Works in " + solo_where(place.shown())).c_str());
         Rwidget_set_user_handle(where, reinterpret_cast<void*>(pack(slot, place.top)));
