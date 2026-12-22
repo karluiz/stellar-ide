@@ -545,7 +545,7 @@ bool App::create() {
         "theme.edmunds", "theme.edmunds.dark", "theme.edmunds.glass", "theme.gargantua", "theme.gargantua.light", "theme.gargantua.glass",
         "theme.browser", "theme.gallery.close", "theme.gallery.previous", "theme.gallery.next",
         "theme.gallery.dark", "theme.gallery.light", "theme.gallery.glass", "memory.open", "memory.fit", "memory.center", "memory.closer", "memory.farther", "memory.forget", "memory.conflict", "memory.play", "splash.skip", "splash.sound",
-        "tesseract.open", "tesseract.export", "tesseract.fit", "tesseract.zoom.in", "tesseract.zoom.out", "tesseract.zoom.reset", "tesseract.selection.clear", "composer.quote.clear",
+        "tesseract.open", "tesseract.export", "tesseract.fit", "tesseract.replay", "tesseract.variations", "tesseract.import", "tesseract.zoom.in", "tesseract.zoom.out", "tesseract.zoom.reset", "tesseract.selection.clear", "composer.quote.clear",
         "endurance.open", "endurance.yaml.show", "endurance.step.first", "endurance.workflow", "endurance.new", "endurance.duplicate", "endurance.validate", "endurance.more", "endurance.run", "endurance.view",
         "endurance.recurrence.toggle", "endurance.schedule.enabled", "endurance.schedule.day", "endurance.schedule.time", "endurance.schedule.cron",
         "endurance.schedule.kind.at", "endurance.schedule.kind.hourly", "endurance.schedule.kind.rule", "endurance.schedule.zone.local", "endurance.schedule.zone.utc",
@@ -7691,6 +7691,8 @@ void App::start_run(bool queue) {
     options.web = project_store_.known() && project_store_.web;
     if (run_tesseract_) {
         options.prompt = tesseract_.agent_guide(run_tesseract_context_);
+        if (const auto tokens = tesseract_project_tokens(workspace_.root()); !tokens.empty()) options.prompt += "\n\n" + tokens;
+        request_tesseract_shot();   // (what is there now, for it to look at before it begins)
         if (const auto knowledge = workspace_.knowledge_for_run(prompt, current_thread_id_, vector_recall_); !knowledge.empty()) {
             options.prompt += "\n\nRELEVANT GRAPH CONTEXT (with provenance and inference):\n" + knowledge;
         }
@@ -11655,6 +11657,50 @@ void App::finish_tesseract_text_edit(bool commit) {
     refresh_tesseract_chrome();
 }
 
+#ifndef _WIN32
+}  // namespace stellar
+#include <spawn.h>
+#include <sys/wait.h>
+extern char** environ;
+namespace stellar {
+#endif
+
+// Puts words in the Design canvas's composer, and sends them when they are a whole request.
+void App::ask_tesseract(const std::string& words, bool send) {
+    const auto editor = id("tesseract.composer");
+    Rwidget_set_visibility(id("tesseract.composer.shell"), R_VISIBLE);
+    Rtext_editor_set_text(editor, words.c_str());
+    composer_changed();
+    Rwidget_focus(editor);
+    if (send) submit_composer();
+}
+
+void App::request_tesseract_shot() {
+#ifndef _WIN32
+    int idle = 0;
+    if (!tesseract_shot_state_->compare_exchange_strong(idle, 1)) {
+        tesseract_shot_state_->store(2);   // (one is being drawn: another after it)
+        return;
+    }
+    const auto self = current_executable().string();
+    const auto document = (workspace_.root() / ".stellar" / "tesseract.json").string();
+    const auto picture = (workspace_.root() / ".stellar" / "tesseract.png").string();
+    std::thread([state = tesseract_shot_state_, self, document, picture] {
+        for (;;) {
+            const char* arguments[] = {self.c_str(), "shot", document.c_str(), picture.c_str(), nullptr};
+            pid_t child = 0;
+            if (posix_spawn(&child, self.c_str(), nullptr, nullptr, const_cast<char* const*>(arguments), environ) == 0) {
+                int status = 0;
+                waitpid(child, &status, 0);
+            }
+            int drawing = 1;
+            if (state->compare_exchange_strong(drawing, 0)) return;
+            state->store(1);
+        }
+    }).detach();
+#endif
+}
+
 void App::refresh_tesseract_chrome() {
     // The header's zoom value and frame count; this runs on every tick, so they are only set when they change.
     const auto zoom = std::to_string(static_cast<int>(tesseract_.zoom_percent() + 0.5f)) + "%";
@@ -11662,6 +11708,18 @@ void App::refresh_tesseract_chrome() {
         tesseract_zoom_text_ = zoom;
         Rbutton_set_text(id("tesseract.zoom"), zoom.c_str());
         Rwidget_set_accessible_name(id("tesseract.zoom"), ("Zoom to 100%, currently " + zoom).c_str());
+    }
+    // While a run makes the document the canvas shows every write as it lands; after it, the making can be played again.
+    tesseract_.set_live(run_tesseract_ && lead_process_->running(), lead_agent_);
+    tesseract_.set_live_status(current_action_);
+    {
+        const auto replay = id("tesseract.replay");
+        const bool can = tesseract_.can_replay() || tesseract_.replaying();
+        if ((Rwidget_get_visibility(replay) == R_VISIBLE) != can) Rwidget_set_visibility(replay, can ? R_VISIBLE : R_COLLAPSED);
+        const char* hint = tesseract_.replaying() ? "Playing how it was made · click the canvas to stop"
+                         : tesseract_.live() ? "Being made as you watch · F follows the work · click a maker to follow one"
+                         : "Edit directly, or select a frame and ask the agent to refine it.";
+        if (std::string_view(hint) != Rlabel_get_text(id("tesseract.hint"))) Rlabel_set_text(id("tesseract.hint"), hint);
     }
     const auto frames_shown = tesseract_.roots().size();
     const auto summary = frames_shown == 0 ? std::string("No frames yet") : counted(frames_shown, "frame");
@@ -12422,6 +12480,20 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "memory.forget") app.forget_memory();
     else if (name == "tesseract.open") app.open_tesseract();
     else if (name == "tesseract.export") app.export_tesseract_react();
+    else if (name == "tesseract.variations") {
+        const auto* chosen = app.tesseract_.root(app.tesseract_.selected_id());
+        if (!chosen && app.tesseract_.roots().size() == 1) chosen = &app.tesseract_.roots().front();
+        if (!chosen) app.set_status("Select the frame to make takes of");
+        else app.ask_tesseract("Make three variations of the frame “" + chosen->name + "” (id " + chosen->id + "), each a real alternative.", true);
+    }
+    else if (name == "tesseract.import") {
+        app.ask_tesseract("Bring this file onto the canvas as an editable frame: @", false);
+    }
+    else if (name == "tesseract.replay") {
+        app.tesseract_.replay();
+        Rwidget_invalidate(app.id("tesseract.canvas"));
+        app.refresh_tesseract_chrome();
+    }
     else if (name == "tesseract.fit") {
         app.tesseract_.fit();
         Rwidget_invalidate(app.id("tesseract.canvas"));
@@ -13017,7 +13089,15 @@ void App::frame(double delta, void* user) {
         if (app.active_view(app.id("center.tabs")) == 3) app.refresh_missions();
     }
     if (app.active_view(app.id("center.tabs")) == 5) {
-        if (app.tesseract_.reload_if_changed()) Rwidget_invalidate(app.id("tesseract.canvas"));
+        if (app.tesseract_.reload_if_changed()) {
+            Rwidget_invalidate(app.id("tesseract.canvas"));
+            if (app.run_tesseract_ && app.lead_process_->running()) app.request_tesseract_shot();
+        }
+        if (app.tesseract_.consume_ask_request()) {
+            Rwidget_set_visibility(app.id("tesseract.composer.shell"), R_VISIBLE);
+            Rwidget_focus(app.id("tesseract.composer"));
+        }
+        if (app.tesseract_.consume_kept_variant()) app.set_status("Kept that take · Ctrl+Z brings the others back");
         app.refresh_tesseract_chrome();
     }
     if (app.composer_completion_pending_) {
@@ -13045,8 +13125,12 @@ void App::frame(double delta, void* user) {
     if (gallery_active) {
         redraw = app.theme_gallery_.advance(app.gallery_animation_active_ ? delta : 0.0, false) || redraw;
     }
-    if (app.active_view(app.id("center.tabs")) == 5 && app.tesseract_.empty()) {
-        redraw = app.tesseract_.advance(delta, reduce_motion) || redraw;
+    if (app.active_view(app.id("center.tabs")) == 5) {
+        // The empty canvas has its figure; one being made has what lands on it.
+        if (app.tesseract_.advance(delta, reduce_motion)) {
+            redraw = true;
+            if (!app.tesseract_.empty()) Rwidget_invalidate(app.id("tesseract.canvas"));
+        }
     }
     app.memory_animation_active_ = memory_active;
     app.gallery_animation_active_ = gallery_active;

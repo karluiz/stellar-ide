@@ -168,7 +168,24 @@ void emit(std::ostringstream& out, const TesseractNode& node, Parent parent, con
     if (node.kind == TesseractNodeKind::Frame) padding_classes(classes, node.padding);
 
     if (node.kind != TesseractNodeKind::Text) {
-        if (!node.fill.empty()) classes.push_back(color_class("bg", node.fill, node.opacity, variables));
+        if (const auto gradient = tesseract_gradient(node.fill, variables); !gradient.stops.empty()) {
+            // An arbitrary value holds no spaces: Tailwind reads an underscore as one.
+            std::string value;
+            for (const char c : node.fill) if (c != ' ') value.push_back(c);
+            for (std::size_t at = value.find('$'); at != std::string::npos; at = value.find('$', at)) {
+                auto end = at + 1;
+                while (end < value.size() && (std::isalnum(static_cast<unsigned char>(value[end])) || value[end] == '-' || value[end] == '_')) ++end;
+                const auto found = variables.find(value.substr(at + 1, end - at - 1));
+                value.replace(at, end - at, found == variables.end() ? "#000000" : found->second);
+            }
+            classes.push_back("bg-[" + value + "]");
+        } else if (!node.fill.empty()) classes.push_back(color_class("bg", node.fill, node.opacity, variables));
+        if (node.shadow_blur > 0.0f || node.shadow_x != 0.0f || node.shadow_y != 0.0f) {
+            const auto tone = variables.count(node.shadow_color.size() > 1 && node.shadow_color.front() == '$' ? node.shadow_color.substr(1) : std::string())
+                ? variables.at(node.shadow_color.substr(1)) : node.shadow_color;
+            classes.push_back("shadow-[" + number(node.shadow_x) + "px_" + number(node.shadow_y) + "px_" + number(node.shadow_blur) + "px_" + tone + "]");
+        }
+        if (node.kind == TesseractNodeKind::Image) classes.push_back(node.fit == "contain" ? "object-contain" : node.fit == "fill" ? "object-fill" : "object-cover");
         if (!node.stroke.empty() && node.stroke_width > 0.0f) {
             classes.push_back("ring-inset");
             classes.push_back("ring-" + px(node.stroke_width));
@@ -191,6 +208,11 @@ void emit(std::ostringstream& out, const TesseractNode& node, Parent parent, con
     if (node.kind == TesseractNodeKind::Text) {
         // A JSON string is a valid JavaScript string literal, so any content is escaped safely.
         out << indent << "<p className=\"" << class_name << "\">{" << nlohmann::json(node.content).dump() << "}</p>\n";
+        return;
+    }
+    if (node.kind == TesseractNodeKind::Image) {
+        if (!node.src.empty()) out << indent << "<img className=\"" << class_name << "\" src={" << nlohmann::json(node.src).dump() << "} alt={" << nlohmann::json(node.name).dump() << "} />\n";
+        else out << indent << "<div className=\"" << class_name << "\" role=\"img\" aria-label={" << nlohmann::json(node.name).dump() << "} dangerouslySetInnerHTML={{ __html: " << nlohmann::json(node.svg).dump() << " }} />\n";
         return;
     }
     if (node.children.empty()) {

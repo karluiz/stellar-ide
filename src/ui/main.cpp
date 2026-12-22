@@ -95,6 +95,61 @@ void capture(Rid window, const char* path) {
     Rpixels_free(pixels);
 }
 
+// stellar-ide shot <document> <picture>: draws a Design canvas document to a PNG, on no screen, and
+// leaves. Stellar runs it after each write of a run, so the agent can look at what it made.
+int shot_main(const char* document, const char* picture) {
+    int width = 0, height = 0;
+    {
+        // Measured once without fonts, for the size of the picture; drawn with them below.
+        stellar::TesseractCanvas sizing;
+        try { sizing.open(document); } catch (const std::exception&) { return 1; }
+        sizing.plain_size(width, height);
+    }
+    setenv("RAVEN_HEADLESS", "1", 1);
+    setenv("RAVEN_SCALE", "1", 1);
+    setenv("RAVEN_SIZE", (std::to_string(width) + "x" + std::to_string(height)).c_str(), 1);
+    unsetenv("RAVEN_SCRIPT");
+    unsetenv("RAVEN_SNAP");
+    Rerror_set_callback(on_error);
+    RInitDesc desc{};
+    desc.backend = R_BACKEND_VULKAN;
+    desc.app_name = "Stellar";
+    if (!Rinit_ex(&desc)) return 1;
+    int result = 1;
+    {
+        const auto theme = stellar::ui_dir() / "themes" / "earth-planet.xml";
+        if (Rtheme_load(theme.c_str())) Rtheme_use("EarthPlanet");
+        stellar::TesseractCanvas canvas;
+        canvas.open(document);
+        const std::string markup = "<Window Title=\"Stellar\" Width=\"" + std::to_string(width) + "\" Height=\"" + std::to_string(height) +
+            "\"><Custom Name=\"shot\"/></Window>";
+        const Rid window = Rwindow_create_from_xml(markup.c_str(), markup.size());
+        if (window != R_INVALID_ID) {
+            Rcustom_set_paint_callback(Rwidget_find(window, "shot"), [](Rid, RPainter* painter, float wide, float high, void* user) {
+                static_cast<stellar::TesseractCanvas*>(user)->paint_plain(painter, wide, high);
+            }, &canvas);
+            Rwindow_show(window);
+            for (int frame = 0; frame < 4; ++frame) {
+                Rwidget_invalidate(Rwidget_find(window, "shot"));
+                Rwait_frame(0.02);
+            }
+            int wide = 0, high = 0;
+            if (uint8_t* pixels = Rwindow_capture(window, &wide, &high)) {
+                // Written beside and moved into place, so a reader never meets half a picture.
+                const std::string beside = std::string(picture) + ".part.png";
+                if (Rimage_save_png(beside.c_str(), pixels, wide, high)) {
+                    std::error_code error;
+                    std::filesystem::rename(beside, picture, error);
+                    if (!error) result = 0;
+                }
+                Rpixels_free(pixels);
+            }
+        }
+    }
+    Rshutdown();
+    return result;
+}
+
 std::atomic<bool> quit_requested{false};
 std::atomic<bool> main_loop_finished{false};
 
@@ -204,6 +259,7 @@ int main(int argc, char** argv) {
             std::filesystem::exists(installed, error) ? installed : std::filesystem::path(STELLAR_IDE_KNOWLEDGE_BIN)));
     }
     if (argc > 1 && std::string(argv[1]) == "update") return stellar::update_main(argc - 2, argv + 2);
+    if (argc > 3 && std::string(argv[1]) == "shot") return shot_main(argv[2], argv[3]);
     std::filesystem::path workspace = std::filesystem::current_path();
     bool workspace_given = false;
     std::string prompt;

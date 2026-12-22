@@ -906,8 +906,8 @@ int MemoryUniverse::event(Rid widget, const REvent* event) {
         // A trackpad swipe moves the view (pinch zooms, see App::pump); a mouse wheel, or Ctrl/Cmd
         // with the trackpad, zooms at the pointer.
         if (platform::precise_scrolling() && !(event->modifiers & (R_MOD_CTRL | R_MOD_SUPER))) {
-            x_ = to_x_ = x_ - event->wheel_x / zoom_;
-            y_ = to_y_ = y_ - event->wheel_y / zoom_;
+            x_ = to_x_ = x_ - event->wheel_x * platform::kWheelLine / zoom_;   // (as far as the fingers went)
+            y_ = to_y_ = y_ - event->wheel_y * platform::kWheelLine / zoom_;
             own_view_ = true;
             names_dirty_ = true;
         } else {

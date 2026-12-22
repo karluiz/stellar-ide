@@ -371,7 +371,9 @@ void prepare_windowing() {
         original_key_down = replace(view, "keyDown:", reinterpret_cast<IMP>(key_down));
         original_key_up = replace(view, "keyUp:", reinterpret_cast<IMP>(key_up));
         original_scroll_wheel = replace(view, "scrollWheel:", reinterpret_cast<IMP>(scroll_wheel));
-        class_addMethod(view, sel_registerName("magnifyWithEvent:"), reinterpret_cast<IMP>(magnify_with_event), "v@:@");
+        // (replaced, not only added: Raven's view has a pinch of its own now, and with it there an
+        // added method was never called, so the canvases stopped zooming under the fingers)
+        class_replaceMethod(view, sel_registerName("magnifyWithEvent:"), reinterpret_cast<IMP>(magnify_with_event), "v@:@");
     }
     if (const Class element = objc_getClass("RavenAccessibilityElement")) {
         original_accessibility_press = replace(element, "accessibilityPerformPress", reinterpret_cast<IMP>(accessibility_press));

@@ -768,6 +768,10 @@ void App::refresh_composers() {
         else if (lead_running) state = "Creating your interface", tone = 0;
         else if (!tesseract_.empty()) state = "Interface ready";
         std::string action = current_action_;
+        // While it is made: the part in work and how far, in place of what the agent's last tool was.
+        if (lead_running && run_tesseract_) {
+            if (const auto line = tesseract_.live_line(); !line.empty()) action = line;
+        }
         if (!lead_running && !wiki_running && tone == 2 && !tesseract_.empty()) {
             const auto frames = tesseract_.roots().size();
             action = std::to_string(frames) + (frames == 1 ? " frame" : " frames") + " live · “" + one_line_of(last_prompt_, 60) + "”";
