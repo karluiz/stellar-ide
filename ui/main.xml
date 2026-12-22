@@ -93,6 +93,8 @@
                     <Label Name="captain.status" Text="" TextSize="13" Ellipsis="true" HitTestable="false" Slot.VAlign="Center" Slot.Padding="8,0,4,0" Visibility="Collapsed"/>
                 </HBox>
             </Overlay>
+            <!-- Solo (src/ui/app_solo.cpp): what the session has made and settled, only in a Solo session. -->
+            <Button Name="solo.button" Icon="icons/recall.png" Text="Session" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" Slot.HAlign="Right" OnClicked="solo.panel" Tooltip="Scratch and what this session has settled (Alt+S)" Visibility="Collapsed"/>
             <Button Name="encore.toggle" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="encore.toggle" Tooltip="Show up to four chats side by side (Ctrl+Alt+E)" AccessibleName="Side by side" Slot.HAlign="Right">
                 <HBox Spacing="8" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center">
                     <Custom Name="encore.toggle.icon" Width="20" Height="20" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
@@ -3278,6 +3280,32 @@
                 <Button Icon="icons/mark-star.png" Name="recall.pin" Text="Pin" OnClicked="recall.pin" Enabled="false" Tooltip="Keep this prompt first"/>
                 <Button Icon="icons/trash.png" Class="quiet danger" Name="recall.erase" Text="Forget" OnClicked="recall.erase" Enabled="false" Tooltip="Remove this prompt from Recall"/>
             </HBox>
+        </VBox>
+    </Border>
+    <!-- Solo's New chat card: where the chat works (the Scratch, a folder used lately, any folder) and where it sits. -->
+    <Border Name="solo.new" Class="activity" Width="460" Padding="16" BorderWidth="1" CornerRadius="16" Shadow="28,0,10"
+            Slot.HAlign="Center" Slot.VAlign="Center" Visibility="Collapsed" Appear="Fade">
+        <VBox Spacing="10">
+            <HBox Spacing="8">
+                <Label Name="solo.new.title" Class="title" Text="New chat" TextSize="16" Slot.Fill="1" Slot.VAlign="Center"/>
+                <Label Text="Up and Down choose · Enter opens · Esc leaves" Class="muted" TextSize="12" Slot.VAlign="Center"/>
+            </HBox>
+            <VBox Name="solo.new.body" Spacing="6"/>
+        </VBox>
+    </Border>
+    <!-- Solo's Session panel: the Scratch as a shelf, and the memory every chat of the session starts with. -->
+    <Border Name="solo.panel" Class="activity" Width="384" Padding="16,14,8,14" BorderWidth="1" CornerRadius="16" Shadow="28,0,10"
+            Slot.HAlign="Right" Slot.Padding="12,58,12,40" Visibility="Collapsed" Appear="Fade">
+        <VBox Spacing="10">
+            <HBox Spacing="8">
+                <Label Class="title" Text="Session" TextSize="16" Slot.VAlign="Center"/>
+                <Label Name="solo.panel.detail" Text="" Class="muted" TextSize="12" Slot.Fill="1" Slot.VAlign="Center"/>
+                <Overlay Width="32" Height="32" Slot.VAlign="Center"><Button Text="" Style="Flat" Width="32" Height="32" OnClicked="solo.panel" Tooltip="Close (Alt+S)" AccessibleName="Close the Session panel"/><Image Source="icons/close.png" Width="12" Height="12" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/></Overlay>
+            </HBox>
+            <ScrollBox Name="solo.panel.scroll" Slot.Fill="1" KeyboardScroll="true" AccessibleName="Scratch and memory">
+                <VBox Name="solo.panel.body" Spacing="8" Slot.Padding="0,0,10,4"/>
+            </ScrollBox>
+            <TextInput Name="solo.note" Height="36" Placeholder="Add a note every chat should know…" AccessibleName="Add a note to the session memory" Slot.Padding="0,0,8,0"/>
         </VBox>
     </Border>
     <!-- Voice: what Stellar is hearing, or the order it heard and waits to do (src/ui/app_voice.cpp). -->

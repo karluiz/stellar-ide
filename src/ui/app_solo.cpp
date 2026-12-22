@@ -1,0 +1,509 @@
+// Solo: a wall of chats with no project in front of them. The session is a folder of Stellar's
+// own (the Scratch) shown side by side; each chat is given the folder it works in when it is made,
+// every run is told what the session has settled, and the Session panel shows what lies loose in
+// the Scratch and what the chats have noted. The files are src/core/solo.cpp's.
+#include "app.hpp"
+#include "controls.hpp"
+
+#include <algorithm>
+#include <cstdlib>
+#include <ctime>
+#include <fstream>
+
+namespace stellar {
+namespace {
+
+std::string home_path(const std::filesystem::path& path) {
+    auto text = path.string();
+    if (const char* home = std::getenv("HOME"); home && *home && text.rfind(home, 0) == 0) text = "~" + text.substr(std::string(home).size());
+    return text;
+}
+
+std::string size_text(std::uintmax_t bytes) {
+    if (bytes < 1024) return std::to_string(bytes) + " B";
+    if (bytes < 1024 * 1024) return std::to_string((bytes + 512) / 1024) + " KB";
+    return std::to_string((bytes + 512 * 1024) / (1024 * 1024)) + " MB";
+}
+
+std::string ago(const std::filesystem::path& path) {
+    std::error_code error;
+    const auto time = std::filesystem::last_write_time(path, error);
+    if (error) return {};
+    const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(std::filesystem::file_time_type::clock::now() - time).count();
+    if (seconds < 90) return "a minute ago";
+    if (seconds < 3600) return std::to_string(seconds / 60) + " min ago";
+    if (seconds < 86400) return std::to_string(seconds / 3600) + " h ago";
+    return std::to_string(seconds / 86400) + " d ago";
+}
+
+Rid label(Rid parent, const std::string& text, float size, bool muted) {
+    const auto made = Rwidget_add_child(parent, Rlabel_create(text.c_str()));
+    Rlabel_set_text_size(made, size);
+    if (muted) Rwidget_set_class(made, "muted");
+    return made;
+}
+
+} // namespace
+
+void App::setup_solo() {
+    Rtext_input_set_committed_callback(id("solo.note"), [](Rid input, const char* text, void* user) {
+        auto& app = *static_cast<App*>(user);
+        std::string words = text ? text : "";
+        if (words.find_first_not_of(" \t\n") == std::string::npos || !app.solo_.solo) return;
+        auto notes = app.solo_.notes();
+        notes.push_back({words, "you", false});
+        app.solo_.write_notes(notes);
+        Rtext_input_set_text(input, "");
+        app.encore_pending_.push_back([&app] { app.render_solo_panel(); });
+        app.set_status("Noted · every chat of the session knows it from its next message");
+    }, this);
+    solo_sweep();
+}
+
+void App::load_solo() {
+    solo_ = SoloStore(workspace_.root());
+    solo_.load();
+    Rwidget_set_visibility(id("solo.button"), solo_.solo ? R_VISIBLE : R_COLLAPSED);
+    if (!solo_.solo) {
+        Rwidget_set_visibility(id("solo.panel"), R_COLLAPSED);
+        close_solo_picker();
+    }
+    solo_panel_shown_.clear();
+}
+
+// Opens the Solo session of today (or the one given) as a tab, with its chats side by side.
+void App::open_solo(const std::filesystem::path& session) {
+    std::filesystem::path folder;
+    try {
+        folder = session.empty() ? solo_session(solo_home(), std::time(nullptr)) : session;
+    } catch (const std::exception& error) {
+        set_status(std::string("Solo could not make its folder: ") + error.what());
+        return;
+    }
+    open_workspace_tab(folder);
+    if (SessionStore::normalize(workspace_.root()) != SessionStore::normalize(folder) || !solo_.solo) return;
+    if (!encore_.on) enter_encore();
+    set_status("Solo · each chat works where you put it · Alt+N for another chat");
+}
+
+bool App::solo_action(Rid, const std::string& name) {
+    if (name == "solo.open") open_solo();
+    else if (name == "solo.panel") toggle_solo_panel();
+    else if (name == "solo.new") {
+        if (!encore_.on) set_status("Side by side is off · Ctrl+Alt+E turns it on");
+        else solo_new_chat(false);
+    } else if (name == "solo.new.stack") {
+        if (!encore_.on) set_status("Side by side is off · Ctrl+Alt+E turns it on");
+        else solo_new_chat(true);
+    } else return false;
+    return true;
+}
+
+// Where a chat works, as its tile says it: "Scratch", or the folder with the home shortened.
+std::string App::solo_where(const std::string& thread) const {
+    const auto folder = solo_.folder(thread);
+    return folder == solo_.root() ? std::string("Scratch") : home_path(folder);
+}
+
+void App::solo_new_chat(bool stack) {
+    if (!solo_.solo) {
+        encore_add_chat(stack);
+        return;
+    }
+    open_solo_picker({}, stack);
+}
+
+void App::open_solo_picker(const std::string& thread, bool stack) {
+    if (!solo_.solo) return;
+    if (!thread.empty()) {
+        // A chat keeps its folder once it has its first message: its history lives there.
+        const auto* saved = thread_store_.find(thread);
+        const bool spoken = thread == current_thread_id_ ? !thread_messages_.empty() || lead_process_->running() : saved && !saved->messages.empty();
+        if (spoken) {
+            set_status("This chat works in " + solo_where(thread) + " · a chat keeps its folder; open another to work elsewhere (Alt+N)");
+            return;
+        }
+    }
+    solo_pick_thread_ = thread;
+    solo_pick_stack_ = stack;
+    solo_pick_index_ = 0;
+    solo_pick_folders_.assign(1, std::string());
+    const auto offer = [&](const std::filesystem::path& folder) {
+        const auto text = folder.lexically_normal().string();
+        std::error_code error;
+        if (solo_pick_folders_.size() >= 6 || !std::filesystem::is_directory(folder, error) || solo_is(folder)) return;
+        if (std::find(solo_pick_folders_.begin(), solo_pick_folders_.end(), text) == solo_pick_folders_.end()) solo_pick_folders_.push_back(text);
+    };
+    for (const auto& folder : solo_.recent) offer(folder);
+    const auto start = SessionStore::normalize(SessionStore::start_place());
+    for (const auto& tab : session_.tabs()) if (SessionStore::normalize(tab) != start) offer(tab);
+    if (!solo_pick_open_) remember_overlay_focus();
+    solo_pick_open_ = true;
+    Rlabel_set_text(id("solo.new.title"), thread.empty() ? "New chat" : "Where this chat works");
+    Rwidget_set_visibility(id("solo.new"), R_VISIBLE);
+    render_solo_picker();
+}
+
+void App::close_solo_picker() {
+    if (!solo_pick_open_) return;
+    solo_pick_open_ = false;
+    Rwidget_set_visibility(id("solo.new"), R_COLLAPSED);
+    restore_overlay_focus();
+}
+
+void App::render_solo_picker() {
+    const auto body = id("solo.new.body");
+    Rwidget_clear_children(body);
+    label(body, "WHERE IT WORKS", 11, true);
+    const int rows = static_cast<int>(solo_pick_folders_.size()) + 1;
+    solo_pick_index_ = std::clamp(solo_pick_index_, 0, rows - 1);
+    for (int index = 0; index < rows; ++index) {
+        const bool scratch = index == 0, other = index == rows - 1;
+        const auto folder = other ? std::filesystem::path() : std::filesystem::path(solo_pick_folders_[static_cast<size_t>(index)]);
+        const std::string title = scratch ? "Scratch" : other ? "Another folder…" : home_path(folder);
+        const std::string detail = scratch ? "No project. A temporary folder, ready at once." : other ? "Pick any folder on this computer" :
+            std::filesystem::exists(folder / ".git") ? "A repository" : "A folder";
+        const auto row = Rwidget_add_child(body, controls::button("", index == solo_pick_index_ ? controls::Button::Quiet : controls::Button::Flat));
+        Rwidget_set_size(row, -1.0f, 46.0f);
+        Rslot_set_halign(row, R_HALIGN_FILL);
+        Rwidget_set_accessible_name(row, (title + ". " + detail).c_str());
+        Rwidget_set_user_handle(row, reinterpret_cast<void*>(static_cast<std::uintptr_t>(index)));
+        Rbutton_set_clicked_callback(row, [](Rid button, void* user) {
+            auto& app = *static_cast<App*>(user);
+            const int index = static_cast<int>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button)));
+            app.encore_pending_.push_back([&app, index] { app.solo_choose(index); });
+        }, this);
+        const auto face = Rwidget_add_child(row, Rwidget_create(R_WIDGET_HBOX));
+        Rwidget_set_hit_testable(face, R_FALSE);
+        Rpanel_set_spacing(face, 10.0f);
+        Rslot_set_valign(face, R_VALIGN_CENTER);
+        Rslot_set_padding(face, 10, 0, 10, 0);
+        const auto icon = Rwidget_add_child(face, Rwidget_create(R_WIDGET_IMAGE));
+        if (const auto texture = icon_texture(scratch ? "mark-star" : "files"); Rtexture_is_valid(texture)) Rimage_set_texture(icon, texture);
+        Rwidget_set_size(icon, 16.0f, 16.0f);
+        Rimage_set_tint_text(icon, R_TRUE);
+        Rslot_set_valign(icon, R_VALIGN_CENTER);
+        const auto words = Rwidget_add_child(face, Rwidget_create(R_WIDGET_VBOX));
+        Rpanel_set_spacing(words, 1.0f);
+        Rslot_set_valign(words, R_VALIGN_CENTER);
+        label(words, title, 13, false);
+        label(words, detail, 11.5f, true);
+    }
+    if (!solo_pick_thread_.empty()) return;
+    const auto* group = encore_.active_group();
+    const bool full = group && static_cast<int>(group->slots.size()) >= kEncoreMaxSlots;
+    label(body, "WHERE IT SITS", 11, true);
+    const auto sits = Rwidget_add_child(body, Rwidget_create(R_WIDGET_HBOX));
+    Rpanel_set_spacing(sits, 6.0f);
+    const auto choice = [&](const char* text, bool stack) {
+        const bool chosen = (solo_pick_stack_ || full) == stack;
+        const auto button = Rwidget_add_child(sits, controls::button(text, chosen ? controls::Button::Quiet : controls::Button::Flat));
+        Rslot_set_fill(button, 1.0f);
+        Rwidget_set_enabled(button, stack || !full ? R_TRUE : R_FALSE);
+        Rwidget_set_user_handle(button, reinterpret_cast<void*>(static_cast<std::uintptr_t>(stack ? 1 : 0)));
+        Rbutton_set_clicked_callback(button, [](Rid pressed, void* user) {
+            auto& app = *static_cast<App*>(user);
+            const bool stack = Rwidget_get_user_handle(pressed) != nullptr;
+            app.encore_pending_.push_back([&app, stack] {
+                app.solo_pick_stack_ = stack;
+                app.render_solo_picker();
+            });
+        }, this);
+    };
+    choice(full ? "A place of its own (the four are taken)" : "A place of its own", false);
+    choice("Stacked on this chat", true);
+    label(body, "Tab changes where it sits.", 11.5f, true);
+}
+
+void App::solo_choose(int index) {
+    const int rows = static_cast<int>(solo_pick_folders_.size()) + 1;
+    if (!solo_pick_open_ || index < 0 || index >= rows) return;
+    if (index < rows - 1) return solo_give(solo_pick_folders_[static_cast<size_t>(index)]);
+    RFileDialogDesc desc{};
+    desc.parent = window_;
+    desc.title = "Where this chat works";
+    const auto start = !solo_.recent.empty() ? std::filesystem::path(solo_.recent.front()).parent_path().string() :
+        std::string(std::getenv("HOME") ? std::getenv("HOME") : "/");
+    desc.directory = start.c_str();
+    desc.flags = 0;
+    const char* selected = Rfile_dialog_select_folder(&desc);
+    if (!selected) return;
+    solo_give(selected);
+}
+
+// Gives the chosen folder ("" is the Scratch) to the chat being asked about, making it when it is new.
+void App::solo_give(const std::string& folder) {
+    auto thread = solo_pick_thread_;
+    const bool stack = solo_pick_stack_;
+    close_solo_picker();
+    const auto where = folder.empty() ? solo_.root() : std::filesystem::path(folder);
+    if (thread.empty()) {
+        // The new chat has its folder before it is drawn: encore_add_chat takes it from here.
+        solo_next_folder_ = where.string();
+        thread = encore_add_chat(stack);
+        solo_next_folder_.clear();
+        if (thread.empty()) return;
+    } else {
+        solo_.set_folder(thread, where);
+        try {
+            solo_.save();
+        } catch (const std::exception& error) {
+            set_status(std::string("The chat's folder could not be saved: ") + error.what());
+        }
+        if (encore_switch_.stage == 0) encore_layout(true);
+    }
+    solo_focus_wait_ = 12;   // the caret goes to its composer once the wall has settled
+    set_status("This chat works in " + solo_where(thread) + (folder.empty() ? " · what it makes stays out of your projects" : ""));
+}
+
+// The keys of a wall of chats. Alt and an arrow go to the chat beside (with Shift, they move this
+// one there); Alt+N a new chat, Alt+Z this chat alone and back, Alt+W off the wall, Alt+S the Session panel.
+bool App::solo_key(const REvent* event) {
+    const auto modifiers = event->modifiers & (R_MOD_ALT | R_MOD_CTRL | R_MOD_SHIFT | R_MOD_SUPER);
+    if (solo_pick_open_ && modifiers == 0) {
+        const int rows = static_cast<int>(solo_pick_folders_.size()) + 1;
+        if (event->key == R_KEY_ESCAPE) close_solo_picker();
+        else if (event->key == R_KEY_UP) solo_pick_index_ = (solo_pick_index_ + rows - 1) % rows, render_solo_picker();
+        else if (event->key == R_KEY_DOWN) solo_pick_index_ = (solo_pick_index_ + 1) % rows, render_solo_picker();
+        else if (event->key == R_KEY_TAB) solo_pick_stack_ = !solo_pick_stack_, render_solo_picker();
+        else if (event->key == R_KEY_ENTER) {
+            const int index = solo_pick_index_;
+            encore_pending_.push_back([this, index] { solo_choose(index); });
+        } else return false;
+        return true;
+    }
+    if (modifiers != R_MOD_ALT && modifiers != (R_MOD_ALT | R_MOD_SHIFT)) return false;
+    const bool shift = modifiers != R_MOD_ALT;
+    auto* group = encore_.active_group();
+    if (event->key == R_KEY_S && !shift && solo_.solo) {
+        toggle_solo_panel();
+        return true;
+    }
+    if (event->key == R_KEY_Z && !shift && (encore_.on || solo_.solo) && group && !group->slots.empty()) {
+        // This chat alone, and back to the wall.
+        if (encore_.on) encore_maximize(group->focus);
+        else enter_encore();
+        return true;
+    }
+    if (!encore_.on || !group || group->slots.empty()) return false;
+    const int count = static_cast<int>(group->slots.size()), focus = std::clamp(group->focus, 0, count - 1);
+    if (event->key == R_KEY_N) {
+        if (solo_.solo) solo_new_chat(shift);
+        else encore_add_chat(shift);
+        return true;
+    }
+    if (event->key == R_KEY_W && !shift) {
+        encore_close(focus);
+        return true;
+    }
+    const bool left = event->key == R_KEY_LEFT, right = event->key == R_KEY_RIGHT, up = event->key == R_KEY_UP, down = event->key == R_KEY_DOWN;
+    if (!left && !right && !up && !down) return false;
+    // The places as encore_layout sets them: two side by side (one above the other in a tall
+    // window), three as two above and one across, four as the quarters.
+    int target = -1;
+    if (count == 2) {
+        const bool stacked = encore_portrait_;
+        if ((stacked ? down : right) && focus == 0) target = 1;
+        if ((stacked ? up : left) && focus == 1) target = 0;
+    } else if (count == 3) {
+        if (focus == 2) target = up ? 0 : -1;
+        else target = down ? 2 : right && focus == 0 ? 1 : left && focus == 1 ? 0 : -1;
+    } else if (count == 4) {
+        const int column = focus % 2, row = focus / 2;
+        if (left && column == 1) target = focus - 1;
+        if (right && column == 0) target = focus + 1;
+        if (up && row == 1) target = focus - 2;
+        if (down && row == 0) target = focus + 2;
+    }
+    if (target < 0) return true;   // nothing on that side: the key is still the wall's
+    if (!shift) {
+        encore_focus(target, -1);
+        return true;
+    }
+    if (encore_switch_.stage != 0) return true;
+    std::swap(group->slots[static_cast<size_t>(focus)], group->slots[static_cast<size_t>(target)]);
+    group->focus = target;
+    save_encore();
+    encore_layout(true);
+    refresh_encore_sidebar();
+    return true;
+}
+
+void App::toggle_solo_panel() {
+    if (!solo_.solo) return;
+    const auto panel = id("solo.panel");
+    const bool open = Rwidget_get_visibility(panel) != R_VISIBLE;
+    Rwidget_set_visibility(panel, open ? R_VISIBLE : R_COLLAPSED);
+    if (open) {
+        solo_panel_shown_.clear();
+        render_solo_panel();
+    }
+}
+
+void App::pump_solo() {
+    if (solo_focus_wait_ > 0 && encore_switch_.stage == 0 && --solo_focus_wait_ == 0 && !solo_pick_open_) Rwidget_focus(id("composer"));
+    if (!solo_.solo || Rwidget_get_visibility(id("solo.panel")) != R_VISIBLE) return;
+    const auto now = std::chrono::steady_clock::now();
+    if (now - solo_panel_looked_ < std::chrono::milliseconds(1200)) return;
+    solo_panel_looked_ = now;
+    render_solo_panel();
+}
+
+void App::render_solo_panel() {
+    const auto files = solo_.files();
+    const auto notes = solo_.notes();
+    // Drawn again only when what it shows has changed, so a pointer over it is never disturbed.
+    std::string shown;
+    for (const auto& file : files) shown += file.path.string() + ":" + std::to_string(file.size) + "\n";
+    shown += "--\n" + solo_notes_text(notes);
+    if (shown == solo_panel_shown_) return;
+    solo_panel_shown_ = shown;
+    solo_calls_.clear();
+    const auto bind = [&](Rid button, std::function<void()> work) {
+        solo_calls_.push_back(std::make_unique<std::function<void()>>([this, work = std::move(work)] { encore_pending_.push_back(work); }));
+        Rbutton_set_clicked_callback(button, [](Rid, void* user) { (*static_cast<std::function<void()>*>(user))(); }, solo_calls_.back().get());
+    };
+    const auto* group = encore_.active_group();
+    int chats = 0;
+    if (group) for (const auto& slot : group->slots) chats += static_cast<int>(slot.threads.size());
+    Rlabel_set_text(id("solo.panel.detail"), (std::to_string(chats) + (chats == 1 ? " chat" : " chats")).c_str());
+    const auto body = id("solo.panel.body");
+    Rwidget_clear_children(body);
+    const auto card = [&](bool strong) {
+        const auto frame = Rwidget_add_child(body, Rwidget_create(R_WIDGET_BORDER));
+        Rborder_set_corner_radius(frame, 10, 10, 10, 10);
+        Rborder_set_outline_role(frame, 1, strong ? R_COLOR_ACCENT : R_COLOR_TEXT, strong ? 0.55f : 0.14f);
+        Rborder_set_padding(frame, 10, 8, 6, 8);
+        Rslot_set_halign(frame, R_HALIGN_FILL);
+        const auto row = Rwidget_add_child(frame, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(row, 6.0f);
+        return row;
+    };
+
+    label(body, "Scratch · " + std::to_string(files.size()) + (files.size() == 1 ? " file" : " files"), 13, false);
+    const auto where = label(body, home_path(solo_.root()), 11.5f, true);
+    Rlabel_set_wrap(where, R_TRUE);
+    if (files.empty()) {
+        const auto none = label(body, "Nothing loose yet. What a chat makes that belongs to no project lands here.", 12.5f, true);
+        Rlabel_set_wrap(none, R_TRUE);
+    }
+    for (const auto& file : files) {
+        const auto row = card(false);
+        const auto words = Rwidget_add_child(row, Rwidget_create(R_WIDGET_VBOX));
+        Rslot_set_fill(words, 1.0f);
+        Rslot_set_valign(words, R_VALIGN_CENTER);
+        Rpanel_set_spacing(words, 1.0f);
+        const auto name = label(words, file.path.filename().string() + (file.folder ? "/" : ""), 12.5f, false);
+        Rlabel_set_ellipsis(name, R_TRUE);
+        label(words, (file.folder ? std::string("A folder") : size_text(file.size)) + " · " + ago(file.path), 11.5f, true);
+        const auto keep = Rwidget_add_child(row, controls::button("Keep in…", controls::Button::Inline));
+        Rslot_set_valign(keep, R_VALIGN_CENTER);
+        Rwidget_set_tooltip(keep, "Move it out of the Scratch into a folder of yours");
+        Rwidget_set_accessible_name(keep, ("Keep " + file.path.filename().string() + " in a folder").c_str());
+        bind(keep, [this, path = file.path] { solo_keep_file(path); });
+    }
+    const auto open = Rwidget_add_child(body, controls::button("Open the Scratch folder", controls::Button::Inline));
+    Rslot_set_halign(open, R_HALIGN_LEFT);
+    bind(open, [this] { Ropen_url(solo_.root().string().c_str()); });
+
+    const auto memory = label(body, "Memory · " + std::to_string(notes.size()) + (notes.size() == 1 ? " note" : " notes"), 13, false);
+    Rslot_set_padding(memory, 0, 10, 0, 0);
+    if (notes.empty()) {
+        const auto none = label(body, "Nothing settled yet. A chat adds a line when it decides or finds something the others should know, and so can you, below.", 12.5f, true);
+        Rlabel_set_wrap(none, R_TRUE);
+    }
+    // Pinned notes first, as the chats are told them.
+    std::vector<size_t> order;
+    for (size_t index = 0; index < notes.size(); ++index) if (notes[index].pinned) order.push_back(index);
+    for (size_t index = 0; index < notes.size(); ++index) if (!notes[index].pinned) order.push_back(index);
+    for (const auto index : order) {
+        const auto& note = notes[index];
+        const auto row = card(note.pinned);
+        const auto words = Rwidget_add_child(row, Rwidget_create(R_WIDGET_VBOX));
+        Rslot_set_fill(words, 1.0f);
+        Rpanel_set_spacing(words, 2.0f);
+        const auto text = label(words, note.text, 12.5f, false);
+        Rlabel_set_wrap(text, R_TRUE);
+        label(words, (note.by.empty() ? std::string("a chat") : note.by) + (note.pinned ? " · pinned" : ""), 11.5f, true);
+        const auto pin = Rwidget_add_child(row, controls::button(note.pinned ? "Unpin" : "Pin", controls::Button::Inline));
+        Rwidget_set_tooltip(pin, note.pinned ? "Back among the others" : "First for every chat");
+        bind(pin, [this, index] {
+            auto all = solo_.notes();
+            if (index >= all.size()) return;
+            all[index].pinned = !all[index].pinned;
+            solo_.write_notes(all);
+            render_solo_panel();
+        });
+        const auto remove = Rwidget_add_child(row, controls::button("Remove", controls::Button::Inline));
+        Rwidget_set_tooltip(remove, "Take this note from every chat");
+        Rwidget_set_accessible_name(remove, ("Remove the note: " + note.text).c_str());
+        bind(remove, [this, index, said = note.text] {
+            auto all = solo_.notes();
+            if (index >= all.size() || all[index].text != said) return;   // the file changed meanwhile
+            all.erase(all.begin() + static_cast<std::ptrdiff_t>(index));
+            solo_.write_notes(all);
+            render_solo_panel();
+            set_status("Note removed · no chat is told it again");
+        });
+    }
+}
+
+void App::solo_keep_file(const std::filesystem::path& file) {
+    RFileDialogDesc desc{};
+    desc.parent = window_;
+    const auto title = "Keep " + file.filename().string() + " in";
+    desc.title = title.c_str();
+    const auto start = !solo_.recent.empty() ? solo_.recent.front() : std::string(std::getenv("HOME") ? std::getenv("HOME") : "/");
+    desc.directory = start.c_str();
+    desc.flags = 0;
+    const char* selected = Rfile_dialog_select_folder(&desc);
+    if (!selected) return;
+    try {
+        const auto kept = solo_keep(file, selected);
+        set_status("Kept as " + home_path(kept));
+    } catch (const std::exception& error) {
+        set_status(error.what());
+    }
+    render_solo_panel();
+}
+
+// Sessions nobody has touched for a week are emptied, but never unannounced: the first start that
+// finds one says so and writes it down, and only a later day's start removes it.
+void App::solo_sweep() {
+    const auto home = solo_home();
+    std::error_code error;
+    if (!std::filesystem::is_directory(home, error)) return;
+    const auto now = static_cast<std::int64_t>(std::time(nullptr));
+    const auto stale = solo_stale(home, now, 7, session_.tabs());
+    const auto list = home / ".announced";
+    std::map<std::string, std::int64_t> announced;
+    {
+        std::ifstream in(list);
+        std::string name;
+        std::int64_t when = 0;
+        while (in >> name >> when) announced[name] = when;
+    }
+    std::map<std::string, std::int64_t> next;
+    int told = 0, emptied = 0;
+    for (const auto& folder : stale) {
+        const auto name = folder.filename().string();
+        const auto found = announced.find(name);
+        if (found != announced.end() && now - found->second > 20 * 3600) {
+            std::filesystem::remove_all(folder, error);
+            ++emptied;
+        } else {
+            next[name] = found != announced.end() ? found->second : now;
+            if (found == announced.end()) ++told;
+        }
+    }
+    if (next.empty()) std::filesystem::remove(list, error);
+    else {
+        std::ofstream out(list);
+        for (const auto& [name, when] : next) out << name << " " << when << "\n";
+    }
+    if (told > 0) set_status(std::to_string(told) + (told == 1 ? " Solo session has" : " Solo sessions have") +
+                             " not been touched for a week and will be emptied tomorrow · open it from + to keep it");
+    else if (emptied > 0) set_status(std::to_string(emptied) + (emptied == 1 ? " old Solo session was emptied" : " old Solo sessions were emptied"));
+}
+
+} // namespace stellar

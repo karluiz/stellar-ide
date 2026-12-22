@@ -1,4 +1,5 @@
 #include "codex.hpp"
+#include "solo.hpp"
 #include "file_tree.hpp"
 #include "folders.hpp"
 #include "code_outline.hpp"
@@ -2307,6 +2308,72 @@ void command_tests() {
     expect(!stellar::schedule_from_words("sometime soon") && !stellar::schedule_from_words("mondays"), "words with no time were taken for a schedule");
 }
 
+// Solo: the session folder and its name, a folder per chat, the memory as a list, the Scratch as a shelf.
+void solo_tests() {
+    using namespace stellar;
+    namespace fs = std::filesystem;
+    const auto base = fs::temp_directory_path() / ("stellar-solo-test-" + std::to_string(std::time(nullptr)));
+    fs::remove_all(base);
+    setenv("XDG_DATA_HOME", base.string().c_str(), 1);
+    const auto home = solo_home();
+    expect(home == base / "stellar" / "solo", "Solo's home did not follow XDG_DATA_HOME");
+    const std::int64_t now = std::time(nullptr);
+    const auto session = solo_session(home, now);
+    expect(solo_is(session) && solo_session(home, now) == session, "the session of the day was not made once and found again");
+    expect(!solo_is(base), "a folder with no mark was taken for a session");
+    expect(solo_label(session, now) == "Solo", "today's session is not called Solo");
+    expect(solo_label(session, now + 3 * 86400).rfind("Solo · ", 0) == 0, "an earlier session does not say its day");
+    expect(solo_label(base / "solo-2026-12-22", now).empty() && solo_label(home / "notes", now).empty(), "another folder was called Solo");
+
+    SoloStore store(session);
+    store.load();
+    expect(store.solo && store.folder("a") == session, "a chat with no folder does not work in the Scratch");
+    const auto project = base / "project";
+    fs::create_directories(project);
+    store.set_folder("a", project);
+    store.set_folder("b", project);
+    store.save();
+    SoloStore again(session);
+    again.load();
+    expect(again.folder("a") == project && again.recent.size() == 1, "a chat's folder was not kept, or was listed twice");
+    again.set_folder("a", session);
+    expect(again.folder("a") == session && !again.folders.count("a"), "the Scratch was kept as a folder of its own");
+    fs::remove_all(project);
+    expect(again.folder("b") == session, "a chat whose folder is gone does not fall back to the Scratch");
+
+    const auto notes = solo_notes("# What\n\n- [pin] A PO never changes code (from po view)\n- plain fact\n* by hand (from you)\nnot a note\n");
+    expect(notes.size() == 3 && notes[0].pinned && notes[0].by == "po view" && notes[0].text == "A PO never changes code", "a pinned note was not read");
+    expect(notes[1].by.empty() && notes[2].by == "you", "who noted it was not read");
+    expect(solo_notes(solo_notes_text(notes)).size() == 3 && solo_notes(solo_notes_text(notes))[0].pinned, "the notes do not survive being written");
+    store.write_notes(notes);
+    const auto guide = store.guide("logo ideas");
+    expect(guide.find("A PO never changes code (from po view)") != std::string::npos && guide.find(session.string()) != std::string::npos &&
+           guide.find("(from logo ideas)") != std::string::npos, "a run is not told the notes, the Scratch and how to add one");
+    expect(SoloStore(base).guide("x").empty(), "a workspace that is not Solo was given the guide");
+
+    { std::ofstream(session / "logo.svg") << "<svg/>"; }
+    fs::create_directories(session / "probe");
+    const auto files = store.files();
+    expect(files.size() == 2, "the Scratch does not list its files and folders, or lists Stellar's own");
+    const auto kept = base / "kept";
+    fs::create_directories(kept);
+    { std::ofstream(kept / "logo.svg") << "mine"; }
+    const auto moved = solo_keep(session / "logo.svg", kept);
+    expect(moved == kept / "logo 2.svg" && fs::exists(moved) && !fs::exists(session / "logo.svg"), "a kept file replaced one of the same name, or stayed");
+    std::ifstream mine(kept / "logo.svg");
+    std::string word;
+    mine >> word;
+    expect(word == "mine", "keeping a file wrote over another");
+
+    // Only a session of Solo's own, untouched for the days, and not open, may be emptied.
+    const auto old = solo_session(home, now - 30 * 86400);
+    fs::create_directories(home / "solo-notmine");
+    expect(solo_stale(home, now, 7, {}).empty(), "a session just made was called stale");
+    const auto stale = solo_stale(home, now + 8 * 86400, 7, {session});
+    expect(stale.size() == 1 && stale[0] == old, "the stale sessions are not the old one alone");
+    fs::remove_all(base);
+}
+
 // The Captain writes an agent: what is sent, what is read back while it streams, and the lines that changed.
 void agent_maker_tests() {
     using namespace stellar;
@@ -2353,6 +2420,7 @@ int main() {
     try {
         workspace_tests();
         agent_maker_tests();
+        solo_tests();
         chatter_tests();
         agent_definition_tests();
         knowledge_tests();

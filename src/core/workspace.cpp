@@ -1,4 +1,7 @@
 #include "workspace.hpp"
+#include "solo.hpp"
+
+#include <ctime>
 #include "folders.hpp"
 
 #include <algorithm>
@@ -129,7 +132,10 @@ Workspace::Workspace(fs::path root)
 const fs::path& Workspace::root() const { return root_; }
 fs::path Workspace::wiki_root() const { return wiki_folder(root_); }
 fs::path Workspace::agents_root() const { return agents_folder(root_); }
-std::string Workspace::name() const { return root_.filename().empty() ? root_.string() : root_.filename().string(); }
+std::string Workspace::name() const {
+    if (const auto solo = solo_label(root_, std::time(nullptr)); !solo.empty()) return solo;
+    return root_.filename().empty() ? root_.string() : root_.filename().string();
+}
 
 void Workspace::initialize() {
     if (!fs::exists(root_)) throw std::runtime_error("Workspace does not exist: " + root_.string());

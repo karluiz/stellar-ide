@@ -10,6 +10,7 @@
 #include "sprite.hpp"
 #include "captain.hpp"
 #include "agent_maker.hpp"
+#include "solo.hpp"
 #include "captain_mark.hpp"
 #include "local_pages.hpp"
 #include "new_project.hpp"
@@ -741,6 +742,17 @@ private:
         bool finished = false;
     };
     EncoreStore encore_{std::filesystem::path{}};
+    SoloStore solo_;
+    bool solo_pick_open_ = false;                  // the New chat card is up
+    std::string solo_pick_thread_;                 // the chat a folder is being chosen for; "" for a new one
+    bool solo_pick_stack_ = false;                 // the new chat goes on the one in focus, as a second tab
+    int solo_pick_index_ = 0;
+    std::string solo_next_folder_;                 // the folder of the chat about to be made
+    int solo_focus_wait_ = 0;                      // frames until the new chat's composer takes the caret
+    std::vector<std::string> solo_pick_folders_;   // "" is the Scratch; the row after the last is Another folder
+    std::string solo_panel_shown_;                 // what the Session panel last drew, to draw again only on a change
+    std::chrono::steady_clock::time_point solo_panel_looked_{};
+    std::vector<std::unique_ptr<std::function<void()>>> solo_calls_;
     std::vector<std::unique_ptr<DetachedRun>> encore_runs_;   // chats working while not on screen
     std::vector<EncorePreview> encore_previews_;
     std::vector<std::function<void()>> encore_pending_;       // run by pump_encore, outside callbacks
@@ -770,6 +782,25 @@ private:
     float encore_drag_x_ = 0.0f, encore_drag_y_ = 0.0f;
     void setup_encore();
     void load_encore();
+    // Solo (app_solo.cpp): a session with no project, each chat in a folder of its own, a Scratch and a shared memory.
+    void setup_solo();
+    void load_solo();
+    void open_solo(const std::filesystem::path& session = {});
+    bool solo_action(Rid sender, const std::string& name);
+    bool solo_key(const REvent* event);
+    void pump_solo();
+    void solo_new_chat(bool stack);
+    void open_solo_picker(const std::string& thread, bool stack);
+    void close_solo_picker();
+    void render_solo_picker();
+    void solo_choose(int index);
+    void solo_give(const std::string& folder);
+    std::string solo_where(const std::string& thread) const;
+    void toggle_solo_panel();
+    void render_solo_panel();
+    void solo_keep_file(const std::filesystem::path& file);
+    void solo_sweep();
+    std::string encore_add_chat(bool stack);
     void save_encore();
     std::string ensure_current_thread();
     void toggle_encore();

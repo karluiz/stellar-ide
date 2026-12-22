@@ -443,6 +443,7 @@ const std::vector<PaletteCommand>& palette_commands() {
         {"Activity", "Inspect live agent work and run details", "activity.open", "activity", "View"},
         {"Alerts", "Open notification history", "alerts.view", "activity-dim", "View"},
         {"New space", "A project, a talk, a question: say it to the Captain", "project.new", "compass", "Go to"},
+        {"Solo", "A wall of chats with no project: each works where you put it", "solo.open", "mark-star", "Go to"},
         {"Clone a repository", "From GitHub, or any Git address", "project.clone", "clone", "Go to"},
         {"Open this space as a game in Nebula", "Your call, whatever Stellar found: a studio crew and the game's pages, its files untouched", "project.import", "game", "Workspace"},
         {"Leave Nebula: back to a plain project", "Chat, Files and Review without the studio; what the studio wrote stays", "project.plain", "files", "Workspace"},
@@ -514,7 +515,7 @@ bool App::create() {
     session_.privacy_seen = true;
     load_profile();
     static const char* actions[] = {
-        "agent.build.send", "agent.build.start", "agent.build.self", "agent.captain.send", "agent.captain.toggle",
+        "solo.open", "solo.panel", "solo.new", "solo.new.stack", "agent.build.send", "agent.build.start", "agent.build.self", "agent.captain.send", "agent.captain.toggle",
         "voice.toggle", "voice.dictate", "voice.order", "voice.captain", "voice.check", "voice.fix", "voice.key.dictate", "voice.key.order", "voice.key.captain",
         "run.send", "composer.submit", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.gather", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.new.outside", "code.origin.chat", "code.origin.change", "code.attach", "code.browser", "code.full", "code.fold.menu", "code.selection.mention", "code.selection.explain", "code.selection.fix", "code.selection.find", "code.selection.copy", "selection.copy", "selection.quote", "selection.new", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
         "wiki.new", "wiki.open", "wiki.save", "proposal.open", "proposal.accept",
@@ -596,6 +597,7 @@ bool App::create() {
     Rwindow_set_event_hook(window_, window_event, this);
     setup_voice();
     setup_agent_maker();
+    setup_solo();
     Rlist_view_set_selection_changed_callback(id("agents"), list_selection, this);
     // Each definition leads with the sign of its kind, quiet: the name stays the loudest thing.
     Rlist_view_set_item_icon_callback(id("agents"), [](Rid, int index, void* user) -> Rid {
@@ -1719,7 +1721,10 @@ void App::refresh_chat_empty() {
     Rwidget_set_user_handle(planet, reinterpret_cast<void*>(static_cast<intptr_t>(theme_index_ + 1)));
     Rwidget_invalidate(planet);
     const auto root = workspace_.root();
-    const auto workspace = shortened(root.filename().empty() ? root.string() : root.filename().string(), 40);
+    // In a Solo session the chat is asked about the folder it works in.
+    const auto place = solo_.solo ? solo_.folder(current_thread_id_) : root;
+    const auto workspace = solo_.solo && place == root ? std::string("the Scratch") :
+        shortened(place.filename().empty() ? place.string() : place.filename().string(), 40);
     const auto* lead = lead_agent();
     const auto who = lead ? lead->name : std::string("the agent");
     std::string title, line;
@@ -2686,7 +2691,8 @@ void App::refresh_spaces_menu(const std::string& typed) {
             keys = std::to_string(palette_numbered_.size());
         }
         palette_entries_.push_back(std::move(entry));
-        const auto row = add_space_row(root.filename().string(), detail, open ? std::string() : ago_text(root), keys, game ? "game" : repository ? "code" : "files", game, current);
+        const auto solo = solo_label(root, std::time(nullptr));
+        const auto row = add_space_row(solo.empty() ? root.filename().string() : solo, detail, open ? std::string() : ago_text(root), keys, game ? "game" : repository ? "code" : "files", game, current);
         Rwidget_set_tooltip(row, home_folder(root).c_str());
     };
     const auto door = [&](const char* name, const char* detail, const char* icon, const char* action_name, bool whole) {
@@ -2700,6 +2706,7 @@ void App::refresh_spaces_menu(const std::string& typed) {
     };
     const auto doors = [&](bool whole) {
         door("New space", whole ? "A project, a talk, a question: say it" : "Say what you want to make", "compass", "project.new", whole);
+        door("Solo", whole ? "Chats with no project, each where you put it" : "Chats with no project", "mark-star", "solo.open", whole);
         door("Clone a repository", whole ? "From GitHub, or any Git address" : "By its Git address", "clone", "project.clone", whole);
         door("Open a folder…", whole ? "One you already have on this computer" : "One you already have", "files", "workspace.open", whole);
     };
@@ -7685,7 +7692,8 @@ void App::start_run(bool queue) {
         if (studio_call && space != std::string::npos) studio_argument = trimmed(prompt.substr(space + 1));
     }
     RunOptions options;
-    options.working_directory = workspace_.root();
+    // In a Solo session each chat works in the folder it was given; the Scratch when it has none.
+    options.working_directory = solo_.solo ? solo_.folder(current_thread_id_) : workspace_.root();
     options.steerable = true;   // the person can steer this run (steer_run)
     const std::string knowledge_binary = App::knowledge_binary().string();
     const auto tool = shell_quote(knowledge_binary) + " --workspace " + shell_quote(workspace_.root().string());
@@ -7736,6 +7744,7 @@ void App::start_run(bool queue) {
         }
     }
     if (!run_tesseract_) options.prompt += insignia_guide(insignia_active_);
+    if (solo_.solo && !run_tesseract_) options.prompt += solo_.guide(encore_title(current_thread_id_));
     if (project_store_.game && !run_tesseract_) options.prompt += studio_guide();   // Nebula: the lead directs the studio
     for (const auto& image : last_images_) {
         options.image_links.push_back(image.path);
@@ -8441,6 +8450,7 @@ void App::pump() {
     refresh_code_origins();
     pump_captain();
     pump_agent_maker();
+    pump_solo();
     pump_project();
     pump_voice();
     pump_browse();
@@ -9331,6 +9341,7 @@ void App::open_workspace() {
 namespace {
 
 std::string workspace_tab_label(const std::filesystem::path& root, size_t limit) {
+    if (const auto solo = solo_label(root, std::time(nullptr)); !solo.empty()) return solo;
     return shortened(root.filename().empty() ? root.string() : root.filename().string(), limit);
 }
 
@@ -12056,6 +12067,8 @@ int App::window_event(Rid window, const REvent* event, void* user) {
         static_cast<App*>(user)->navigate_history(event->button == R_MOUSE_X1 ? -1 : 1);
         return R_TRUE;
     }
+    // On a wall of chats Alt and a key move between them (app_solo.cpp); elsewhere Alt and an arrow go back and forward.
+    if (event->type == R_EVENT_KEY_DOWN && static_cast<App*>(user)->solo_key(event)) return R_TRUE;
     if (event->type == R_EVENT_KEY_DOWN && (event->key == R_KEY_LEFT || event->key == R_KEY_RIGHT) &&
         (event->modifiers & (R_MOD_ALT | R_MOD_CTRL | R_MOD_SHIFT | R_MOD_SUPER)) == R_MOD_ALT) {
         static_cast<App*>(user)->navigate_history(event->key == R_KEY_LEFT ? -1 : 1);
@@ -12189,6 +12202,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     if (app.voice_action(sender, name)) return;
     if (app.captain_action(sender, name)) return;
     if (app.agent_maker_action(sender, name)) return;
+    if (app.solo_action(sender, name)) return;
     if (app.project_action(name)) return;
     if (app.notes_action(name)) return;
     if (app.browse_action(name)) return;

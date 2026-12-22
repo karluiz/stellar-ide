@@ -110,6 +110,7 @@ void App::load_encore() {
         encore_ready_ = true;
         setup_encore();
     }
+    load_solo();
     encore_ = EncoreStore(workspace_.root());
     try {
         encore_.load();
@@ -563,20 +564,37 @@ void App::encore_new_chat() {
         new_thread();
         return;
     }
-    if (encore_switch_.stage != 0) return;
+    // In a Solo session a new chat first says where it works.
+    if (solo_.solo) return solo_new_chat(false);
+    encore_add_chat(false);
+}
+
+// A new chat on the wall: in a place of its own while there is room (or stacked on the one in
+// focus when asked, or when the four places are taken). Returns the chat, or "" when it was refused.
+std::string App::encore_add_chat(bool stack) {
+    auto* group = encore_.active_group();
+    if (!encore_.on || !group || group->slots.empty() || encore_switch_.stage != 0) return {};
     const bool running = lead_process_->running() || wiki_process_->running();
     // Even beside an empty chat: asking for another place means wanting one.
     if (running && !active_mission_id_.empty()) {
         set_status("This chat is working in a worktree · finish it before starting a chat beside it");
-        return;
+        return {};
     }
     static int sequence = 0;
     const auto thread = "thread-" + std::to_string(std::time(nullptr)) + "-n" + std::to_string(++sequence);
+    if (solo_.solo && !solo_next_folder_.empty()) {
+        solo_.set_folder(thread, solo_next_folder_);
+        try {
+            solo_.save();
+        } catch (const std::exception&) {
+        }
+    }
     const bool full = static_cast<int>(group->slots.size()) >= kEncoreMaxSlots;
-    if (full) encore_stack(*group, group->focus, thread);
+    if (full || stack) encore_stack(*group, group->focus, thread);
     else encore_open(*group, thread);
     save_encore();
     encore_focus(group->focus, -1);
+    return thread;
 }
 
 void App::encore_delete_group(const std::string& group_id) {
@@ -817,6 +835,27 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
                 app.encore_pending_.push_back([&app, slot, index] { app.encore_focus(slot, index); });
             }, this);
         }
+    }
+    // In a Solo session each chat says where it works; the one in focus, before its first word, can be given another folder.
+    if (solo_.solo) {
+        const auto where = Rwidget_add_child(header, controls::button(solo_where(place.shown()).c_str(), controls::Button::Flat));
+        Rwidget_set_size(where, -1.0f, 24.0f);
+        Rwidget_set_metric(where, R_METRIC_PADDING_X, 8.0f);
+        Rbutton_set_icon(where, icon_texture(solo_.folders.count(place.shown()) ? "files" : "mark-star"), 14.0f);
+        Rslot_set_valign(where, R_VALIGN_CENTER);
+        Rslot_set_padding(where, 4, 6, 0, 0);
+        Rwidget_set_tooltip(where, ("Works in " + solo_.folder(place.shown()).string()).c_str());
+        Rwidget_set_accessible_name(where, ("Works in " + solo_where(place.shown())).c_str());
+        Rwidget_set_user_handle(where, reinterpret_cast<void*>(pack(slot, place.top)));
+        Rbutton_set_clicked_callback(where, [](Rid button, void* user) {
+            auto& app = *static_cast<App*>(user);
+            const int slot = slot_of_handle(button);
+            app.encore_pending_.push_back([&app, slot] {
+                const auto* group = app.encore_.active_group();
+                if (!group || slot >= static_cast<int>(group->slots.size())) return;
+                app.open_solo_picker(group->slots[static_cast<size_t>(slot)].shown(), false);
+            });
+        }, this);
     }
     const auto state = encore_state(place.shown());
     const auto label = Rwidget_add_child(header, Rlabel_create(state.text.c_str()));
