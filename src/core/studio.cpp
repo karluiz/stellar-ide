@@ -1141,6 +1141,58 @@ std::filesystem::path first_with(const std::filesystem::path& folder, const char
     return {};
 }
 
+// Whether these words call the thing a game, in the languages people write a readme in.
+bool says_game(const std::string& words) {
+    static const std::regex game(R"((^|[^a-z])(video)?(games?|juegos?|jeux?|spiele?|jogos?|giochi|gioco)([^a-z]|$))");
+    return std::regex_search(lower_of(words), game);
+}
+
+// A game made for the browser with no engine asked for in a package: its page draws (a canvas, or an
+// engine it carries with it) and its own words call it a game. Both are needed: a page with a canvas
+// may be a chart, and a readme may only mention a game.
+GameFound web_game_in(const std::filesystem::path& folder) {
+    namespace fs = std::filesystem;
+    std::error_code error;
+    GameFound out;
+    if (!fs::exists(folder / "index.html", error)) return out;
+    const auto page = lower_of(head_of(folder / "index.html"));
+    static const std::pair<const char*, const char*> carried[] = {{"phaser", "Phaser"}, {"pixi", "PixiJS"}, {"babylon", "Babylon.js"}, {"kaplay", "Kaplay"}, {"kaboom", "Kaboom"},
+        {"playcanvas", "PlayCanvas"}, {"three.module", "three.js"}, {"three.min", "three.js"}, {"\"three\"", "three.js"}, {"/three@", "three.js"}, {"p5.js", "p5.js"}, {"p5.min", "p5.js"}};
+    const char* engine = nullptr;
+    for (const auto& [mark, name] : carried) if (!engine && page.find(mark) != std::string::npos) engine = name;
+    if (!engine && page.find("<canvas") == std::string::npos) return out;
+    std::string words, name, run;
+    bool typed = false;
+    const auto data = json::parse(head_of(folder / "package.json"), nullptr, false);
+    if (data.is_object()) {
+        for (const char* key : {"name", "description"}) if (data.contains(key) && data[key].is_string()) words += data[key].get<std::string>() + " ";
+        if (data.contains("keywords") && data["keywords"].is_array()) for (const auto& word : data["keywords"]) if (word.is_string()) words += word.get<std::string>() + " ";
+        if (data.contains("name") && data["name"].is_string()) name = data["name"].get<std::string>();
+        if (data.contains("scripts") && data["scripts"].is_object())
+            for (const char* script : {"dev", "start", "serve", "servir"}) if (run.empty() && data["scripts"].contains(script)) run = std::string(script) == "start" ? "npm start" : std::string("npm run ") + script;
+        typed = data.contains("devDependencies") && data["devDependencies"].is_object() && data["devDependencies"].contains("typescript");
+    }
+    for (const char* file : {"README.md", "readme.md", "README.txt", "README"}) {
+        const auto readme = head_of(folder / file, 900);
+        if (readme.empty()) continue;
+        words += readme + " ";
+        // (its title, as the people who make it write it)
+        static const std::regex title(R"((^|\n)#\s+([^\n]+))");
+        if (std::smatch match; std::regex_search(readme, match, title)) name = match[2].str();
+        break;
+    }
+    static const std::regex titled(R"(<title>([^<]*)</title>)");
+    if (std::smatch match; std::regex_search(page, match, titled)) words += match[1].str();
+    if (!says_game(words)) return out;
+    while (!name.empty() && (name.back() == ' ' || name.back() == '\r')) name.pop_back();
+    out.engine = engine ? engine : "Canvas";
+    out.stack = std::string(engine ? engine : "HTML canvas") + (typed ? ", TypeScript" : ", JavaScript");
+    out.sign = "index.html";
+    out.run = run;
+    out.name = name;
+    return out;
+}
+
 GameFound game_in(const std::filesystem::path& folder) {
     namespace fs = std::filesystem;
     std::error_code error;
@@ -1181,7 +1233,7 @@ GameFound game_in(const std::filesystem::path& folder) {
             const char* engine = nullptr;
             for (const auto& [package, name] : engines) if (!engine && asks(package)) engine = name;
             // (three.js draws many things that are no game: it counts when the package says game)
-            if (!engine && asks("three") && lower_of(data.value("name", "") + " " + (data.contains("description") && data["description"].is_string() ? data["description"].get<std::string>() : "")).find("game") != std::string::npos) engine = "three.js";
+            if (!engine && asks("three") && says_game(data.value("name", "") + " " + (data.contains("description") && data["description"].is_string() ? data["description"].get<std::string>() : ""))) engine = "three.js";
             if (engine) {
                 if (data.contains("name") && data["name"].is_string()) out.name = data["name"].get<std::string>();
                 const bool scripts = data.contains("scripts") && data["scripts"].is_object();
@@ -1207,7 +1259,7 @@ GameFound game_in(const std::filesystem::path& folder) {
     }
     if (const auto file = first_with(folder, ".csproj"); !file.empty() && head_of(file).find("MonoGame") != std::string::npos) return found("MonoGame", "MonoGame, C#", file.filename().string());
     if (there("CMakeLists.txt") && lower_of(head_of(folder / "CMakeLists.txt")).find("raylib") != std::string::npos) return found("raylib", "raylib, C", "CMakeLists.txt");
-    return out;
+    return web_game_in(folder);
 }
 } // namespace
 

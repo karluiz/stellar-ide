@@ -347,6 +347,23 @@ void studio_tests(const fs::path& root) {
         write_file(plain / "package.json", R"({"name":"shop","dependencies":{"react":"^18","three":"^0.160"}})");
         write_file(plain / "requirements.txt", "flask\npygments\n");
         expect(!detect_game(plain).known(), "a web shop was read as a game");
+        // A browser game that carries its engine with it: the page and the game's own words say so, in any language.
+        const auto huerta = base / "huerta";
+        fs::create_directories(huerta);
+        write_file(huerta / "package.json", R"({"name":"huerta-nueva","description":"Juego de granja y crafteo en 3D","scripts":{"test":"node --test","servir":"npx serve ."},"devDependencies":{"@gltf-transform/cli":"^4"}})");
+        write_file(huerta / "README.md", "# Huerta Nueva\n\nJuego de granja en 3D (three.js).\n");
+        write_file(huerta / "index.html", "<script type=\"importmap\">{ \"imports\": { \"three\": \"./js/vendor/three.module.js\" } }</script><canvas id=\"lienzo\"></canvas>");
+        const auto farm = detect_game(huerta);
+        expect(farm.engine == "three.js" && farm.stack == "three.js, JavaScript" && farm.name == "Huerta Nueva" && farm.sign == "index.html" && farm.run == "npm run servir", ("a three.js farm game was read as " + farm.stack + " / " + farm.name + " / " + farm.run).c_str());
+        const auto chart = base / "chart";
+        fs::create_directories(chart);
+        write_file(chart / "index.html", "<title>Sales</title><canvas id=\"plot\"></canvas>");
+        write_file(chart / "README.md", "# Sales dashboard\n\nCharts of the quarter.\n");
+        expect(!detect_game(chart).known(), "a page with a chart was read as a game");
+        const auto words_only = base / "words";
+        fs::create_directories(words_only);
+        write_file(words_only / "README.md", "# Notes\n\nA game design diary.\n");
+        expect(!detect_game(words_only).known(), "a readme that mentions a game was read as a game");
         // Brought in: it is a game in Nebula, its crew is there, its own files are as they were, and git does not see what was written.
         const auto before = read_file(godot / "project.godot");
         const auto wrote = import_game(godot, found);
