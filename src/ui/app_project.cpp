@@ -651,7 +651,11 @@ void App::render_project_edges() {
         Rwidget_add_child(act, captain_button("Open as a project", controls::Button::Flat, [this] { open_arrival(false); }, "Chat, Files and Review, without the studio"));
         Rwidget_add_child(act, captain_button("Open in Nebula", controls::Button::Primary, [this] { open_arrival(true); }));
     }
-    else if (made.arrived) Rwidget_add_child(act, captain_button("Open it", controls::Button::Primary, [this] { open_arrival(false); }));
+    else if (made.arrived) {
+        // (not told as a game by its files: it is still the person's to say)
+        Rwidget_add_child(act, captain_button("It is a game: open in Nebula", controls::Button::Flat, [this] { open_arrival(true); }, "Give it the studio crew and the game's pages; its files are not touched"));
+        Rwidget_add_child(act, captain_button("Open it", controls::Button::Primary, [this] { open_arrival(false); }));
+    }
     else Rwidget_add_child(act, captain_button("Clone", controls::Button::Primary, [this] { clone_project(); }));
 }
 
@@ -1194,17 +1198,80 @@ void App::project_workspace_changed() {
     import_due_ = !project_store_.game;
 }
 
+// A game goes back to being a plain project. Nothing is deleted: the crew, the Bible and the game's
+// pages' files stay where they are, and Nebula takes it back whenever it is asked.
+void App::leave_nebula() {
+    if (!project_store_.game) { set_status(workspace_.name() + " is not a game in Nebula"); return; }
+    if (run_working()) { set_status("Wait for the run to finish first"); return; }
+    try {
+        project_store_.game = false;
+        project_store_.save();
+        std::error_code error;
+        // (it was decided: opening it again does not ask)
+        write_file(workspace_.root() / ".stellar" / "nebula-declined", "Taken out of Nebula by hand; the tab's menu and the command palette bring it back.\n");
+        project_store_ = ProjectStore(workspace_.root());
+        project_store_.load();
+        refresh_workspace();
+        studio_workspace_changed();
+        studio_mode_changed();
+        space_changed();
+        workspace_tabs_dirty_ = true;
+        set_status(workspace_.name() + " is a plain project again · what the studio wrote is still there");
+    } catch (const std::exception& problem) {
+        set_status(std::string("It could not leave Nebula · ") + problem.what());
+    }
+}
+
+void App::open_workspace_tab_menu(int index, float x, float y) {
+    const auto& tabs = session_.tabs();
+    if (index < 0 || index >= static_cast<int>(tabs.size())) return;
+    if (Rwidget_is_valid(workspace_tab_menu_)) Rwidget_destroy(workspace_tab_menu_);
+    workspace_tab_menu_ = Rwidget_create(R_WIDGET_MENU);
+    workspace_tab_menu_index_ = index;
+    Rwidget_set_metric(workspace_tab_menu_, R_METRIC_ROW_HEIGHT, 28.0f);
+    ProjectStore store(tabs[static_cast<size_t>(index)]);
+    try { store.load(); } catch (const std::exception&) {}
+    const auto add = [&](const char* text, const char* icon, RMenuItemClickedCallback clicked) {
+        const auto item = Rmenu_add_item(workspace_tab_menu_, text);
+        if (const auto texture = icon_texture(icon); texture != R_INVALID_ID) Rmenu_item_set_icon(item, texture, 0.0f, 0.0f, 1.0f, 1.0f, R_TRUE);
+        Rmenu_item_set_clicked_callback(item, clicked, this);
+    };
+    // (the tab is brought forward first: what it becomes is seen as it happens)
+    if (store.game) add("Back to a plain project", "files", [](Rid, void* user) {
+        auto& app = *static_cast<App*>(user);
+        if (app.workspace_tab_menu_index_ != app.session_.active()) app.activate_workspace_tab(app.workspace_tab_menu_index_);
+        app.leave_nebula();
+    });
+    else add("Open as a game in Nebula", "game", [](Rid, void* user) {
+        auto& app = *static_cast<App*>(user);
+        if (app.workspace_tab_menu_index_ != app.session_.active()) app.activate_workspace_tab(app.workspace_tab_menu_index_);
+        app.offer_game_import(true);
+    });
+    Rmenu_add_separator(workspace_tab_menu_);
+    add("Close tab", "close", [](Rid, void* user) {
+        auto& app = *static_cast<App*>(user);
+        app.close_workspace_tab(app.workspace_tab_menu_index_);
+    });
+    Rmenu_open(workspace_tab_menu_, window_, x, y);
+}
+
 void App::offer_game_import(bool asked, bool sure) {
     const auto root = workspace_.root();
     if (project_store_.game) { if (asked) set_status(workspace_.name() + " is already a game in Nebula"); return; }
     std::error_code error;
     const auto declined = root / ".stellar" / "nebula-declined";
     if (!asked && (project_store_.known() || !import_offered_.insert(root.string()).second || fs::exists(declined, error))) return;
-    const auto found = detect_game(root);
-    if (!found.known()) { if (asked) set_status("No game engine was found in " + workspace_.name() + " · Nebula reads Godot, Unity, Unreal, Phaser and other engines' project files"); return; }
+    auto found = detect_game(root);
+    // Not told as a game by its files: the person says it is one, and that is enough. The crew learns the engine by reading.
+    const bool told = found.known();
+    if (!told) {
+        if (!asked) return;
+        found.engine = "an engine Stellar did not recognise";
+        found.stack = "engine to be read from the project";
+    }
     if (run_working()) { if (asked) set_status("Wait for the run to finish first"); return; }
     const bool repository = fs::exists(root / ".git", error);
-    const auto text = "Stellar found " + found.sign + ": " + found.stack + ".\n\nNebula gives it a studio crew and the game's pages: Stage, Sprites, Levels, Sound, Story and Ship. "
+    const auto text = (told ? "Stellar found " + found.sign + ": " + found.stack + "." : std::string("Stellar did not recognise a game engine here, so this is your call.")) + "\n\nNebula gives it a studio crew and the game's pages: Stage, Sprites, Levels, Sound, Story and Ship. "
         "It writes only its own files (.stellar and notes/studio-bible.md)" + std::string(repository ? ", and keeps them out of this repository's commits" : "") + ". The game's files are not touched, and nothing runs until you ask.";
     if (!sure && !confirm("Open " + workspace_.name() + " as a game in Nebula?", text, "Open in Nebula", false)) {
         // (asked once: the command palette still offers it)
@@ -1224,7 +1291,7 @@ void App::offer_game_import(bool asked, bool sure) {
         workspace_tabs_dirty_ = true;
         // The crew's first job waits in the Stage's line: read the game, fill its Bible, change nothing.
         if (Rwidget_is_valid(id("stage.prompt"))) Rtext_editor_set_text(id("stage.prompt"), import_first_prompt(found).c_str());
-        set_status(project_store_.name + " is in Nebula · " + found.stack + " · press Enter on the Stage to have the crew read it");
+        set_status(project_store_.name + " is in Nebula · " + (told ? found.stack + " · " : std::string()) + "press Enter on the Stage to have the crew read it");
     } catch (const std::exception& problem) {
         set_status(std::string("It could not be brought into Nebula · ") + problem.what());
     }
@@ -1501,6 +1568,7 @@ bool App::project_action(const std::string& name) {
     if (name == "project.new") begin_project();
     else if (name == "project.clone") begin_clone();
     else if (name == "project.import") offer_game_import(true);
+    else if (name == "project.plain") leave_nebula();
     else if (name == "project.enter") enter_project(true);
     else if (name == "project.chat") enter_project(false);
     else if (space_action(name)) {}
@@ -1519,6 +1587,7 @@ bool App::project_action(const std::string& name) {
 
 void App::pump_project() {
     auto& made = new_project_;
+    if (pending_tab_menu_ >= 0) open_workspace_tab_menu(std::exchange(pending_tab_menu_, -1), pending_tab_menu_x_, pending_tab_menu_y_);
     if (made.reading.valid() && made.reading.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
         try { made.neighbours = made.reading.get(); } catch (const std::exception&) { made.neighbours.clear(); }
         if (captain_open() && captain_view_ == CaptainView::Begin) {

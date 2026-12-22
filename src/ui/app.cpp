@@ -431,7 +431,8 @@ const std::vector<PaletteCommand>& palette_commands() {
         {"Alerts", "Open notification history", "alerts.view", "activity-dim", "View"},
         {"New space", "A project, a talk, a question: say it to the Captain", "project.new", "compass", "Go to"},
         {"Clone a repository", "From GitHub, or any Git address", "project.clone", "clone", "Go to"},
-        {"Bring this game into Nebula", "A game that is already here: a studio crew and the game's pages, its files untouched", "project.import", "game", "Workspace"},
+        {"Open this space as a game in Nebula", "Your call, whatever Stellar found: a studio crew and the game's pages, its files untouched", "project.import", "game", "Workspace"},
+        {"Leave Nebula: back to a plain project", "Chat, Files and Review without the studio; what the studio wrote stays", "project.plain", "files", "Workspace"},
         {"Run this project", "Start it and show its page beside the chat", "project.run", "run", "View"},
         {"Open a page", "A browser beside the chat: what runs here, or any address", "browse.open", "page-screen", "View"},
         {"Choose your world", "Open the planet theme gallery", "theme.browser", "worlds", "View"},
@@ -504,7 +505,7 @@ bool App::create() {
         "wiki.new", "wiki.open", "wiki.save", "proposal.open", "proposal.accept",
         "proposal.discard", "checkpoint.review", "checkpoint.history_changed", "checkpoint.open", "checkpoint.restore", "review.mode.split", "review.mode.unified", "review.previous", "review.next", "review.comment", "review.undo", "review.keep", "review.keep.all", "review.redo", "review.chat", "review.prove", "review.page.code", "review.page.knowledge", "review.page.changed", "review.part.changes", "review.part.checks",
         "code.annotate", "notes.add", "notes.now", "notes.cancel", "notes.retype",
-        "project.new", "project.clone", "project.import", "project.enter", "project.chat", "project.run", "project.close", "project.full", "project.browser", "project.make",
+        "project.new", "project.clone", "project.import", "project.plain", "project.enter", "project.chat", "project.run", "project.close", "project.full", "project.browser", "project.make",
         "project.next.start", "project.next.change", "project.next.aside", "project.show", "project.annotate", "nav.more",
         "browse.open", "browse.back", "browse.forward", "browse.reload", "browse.full", "browse.tablet", "browse.phone", "browse.note", "browse.wide", "browse.close",
         "browse.keep", "browse.ask", "browse.fix", "browse.note.add", "browse.note.cancel", "browse.line.send",
@@ -9409,11 +9410,21 @@ void App::refresh_workspace_tabs() {
             if (app.workspace_tabs_collapsed()) app.open_workspace_menu();
             else app.activate_workspace_tab(static_cast<int>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button))));
         }, this);
-        if (count < 2 || collapsed) continue;
-        workspace_pills_.push_back(pill);
+        if (collapsed) continue;
+        // A right click on a tab: what this space is (a game in Nebula or a plain project) is the person's to say.
         Rwidget_set_event_callback(tab, [](Rid button, const REvent* event, void* user) -> int {
-            return static_cast<App*>(user)->workspace_tab_drag(Rwidget_get_parent(Rwidget_get_parent(button)), event);
+            auto& app = *static_cast<App*>(user);
+            if (event->type == R_EVENT_MOUSE_DOWN && event->button == R_MOUSE_RIGHT) {
+                app.pending_tab_menu_ = static_cast<int>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(button)));
+                app.pending_tab_menu_x_ = event->x;
+                app.pending_tab_menu_y_ = event->y;
+                return R_TRUE;
+            }
+            if (app.session_.tabs().size() < 2) return R_FALSE;
+            return app.workspace_tab_drag(Rwidget_get_parent(Rwidget_get_parent(button)), event);
         }, this);
+        if (count < 2) continue;
+        workspace_pills_.push_back(pill);
         const auto close_holder = Rwidget_add_child(pill_row, controls::icon_button(icon_texture("close"), "Close", controls::Button::Glyph));
         Rwidget_set_opacity(close_holder, active ? 1.0f : 0.62f);
         Rslot_set_valign(close_holder, R_VALIGN_CENTER);
