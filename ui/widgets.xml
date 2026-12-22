@@ -7,11 +7,16 @@
 	<!--
 	  The round button at the end of every composer (DESIGN.md, Composers): {Place}.send, with its sign
 	  and the Stop it turns into while a run works, with the microphone before it ({Place}.mic, shown
-	  when Voxtype is installed: App::setup_voice). App::paint_send is its one writer: dimmed with
+	  when Voxtype is installed: App::setup_voice) and, while it listens, the live wave of the voice
+	  and its clock ({Place}.wave, drawn by App::paint_voice_wave). App::paint_send is its one writer: dimmed with
 	  nothing to send, the accent to send or queue, the danger square to stop.
 	-->
 	<Widget Name="SendButton" Place="run" Action="composer.submit" Tip="Send (Enter)" Label="Send" Icon="send">
 		<HBox Spacing="4" Slot.VAlign="Center">
+			<HBox Name="{Place}.wave.box" Spacing="8" Slot.VAlign="Center" Slot.Padding="0,0,4,0" Visibility="Collapsed" Appear="Fade" HitTestable="false">
+				<Custom Name="{Place}.wave" Width="96" Height="24" AccessibleHidden="true" Slot.VAlign="Center"/>
+				<Label Name="{Place}.wave.time" Text="0:00" Class="data" Font="monospace" TextSize="12" AccessibleName="Listening" Slot.VAlign="Center"/>
+			</HBox>
 			<Overlay Name="{Place}.mic.box" Width="32" Height="32" Slot.VAlign="Center" Visibility="Collapsed">
 				<Button Name="{Place}.mic" Text="" Width="32" Height="32" Style="Flat" Class="header-action" OnClicked="voice.toggle" Tooltip="Dictate: hold Ctrl+Space, or click and click again" AccessibleName="Dictate"/>
 				<Image Name="{Place}.mic.icon" Source="icons/mic.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>

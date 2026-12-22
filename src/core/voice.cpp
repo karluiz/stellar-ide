@@ -6,8 +6,10 @@
 #include <array>
 #include <cctype>
 #include <cerrno>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <sstream>
 #include <unordered_map>
@@ -16,6 +18,9 @@
 #ifndef _WIN32
 #include <csignal>
 #include <fcntl.h>
+#include <poll.h>
+#include <sys/socket.h>
+#include <sys/un.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
@@ -187,6 +192,107 @@ VoiceStatus voice_status() {
     return status;
 }
 
+std::string voice_state() {
+    return trimmed(read_file(runtime_folder() / "state"));
+}
+
+VoiceLevels::~VoiceLevels() { stop(); }
+
+void VoiceLevels::start() {
+    stop();
+    {
+        std::lock_guard lock(mutex_);
+        levels_.clear();
+        partial_.clear();
+        total_ = 0;
+    }
+    stopping_ = false;
+    thread_ = std::thread([this] { read(); });
+}
+
+void VoiceLevels::stop() {
+    stopping_ = true;
+#ifndef _WIN32
+    if (const int fd = socket_.load(); fd >= 0) shutdown(fd, SHUT_RDWR);   // wakes the reader
+#endif
+    if (thread_.joinable()) thread_.join();
+}
+
+void VoiceLevels::feed(const char* data, size_t size) {
+    std::lock_guard lock(mutex_);
+    partial_.append(data, size);
+    size_t at = 0;
+    for (; at + 16 <= partial_.size(); at += 16) {
+        float low = 0.0f, high = 0.0f;
+        std::memcpy(&low, partial_.data() + at + 4, 4);
+        std::memcpy(&high, partial_.data() + at + 8, 4);
+        // From -60 dBFS to 0, as 0 to 1; who draws it sets it against the room's own noise.
+        const float peak = std::max(std::fabs(low), std::fabs(high));
+        const float level = std::isfinite(peak) ? std::clamp((20.0f * std::log10(peak + 1e-6f) + 60.0f) / 60.0f, 0.0f, 1.0f) : 0.0f;
+        levels_.push_back(level);
+        ++total_;
+    }
+    partial_.erase(0, at);
+    if (levels_.size() > 4096) levels_.erase(levels_.begin(), levels_.begin() + 2048);
+}
+
+std::vector<float> VoiceLevels::bars(size_t count, size_t per) const {
+    std::vector<float> out(count, 0.0f);
+    if (per == 0 || count == 0) return out;
+    std::lock_guard lock(mutex_);
+    const std::uint64_t first = total_ - levels_.size();   // the number of levels_[0]
+    const std::uint64_t last_bar = total_ / per;           // the bar still filling
+    for (size_t i = 0; i < count; ++i) {
+        const std::uint64_t back = count - 1 - i;
+        if (back > last_bar) continue;
+        const std::uint64_t bar = last_bar - back;
+        float loudest = 0.0f;
+        for (std::uint64_t n = bar * per; n < (bar + 1) * per && n < total_; ++n)
+            if (n >= first) loudest = std::max(loudest, levels_[static_cast<size_t>(n - first)]);
+        out[i] = loudest;
+    }
+    return out;
+}
+
+void VoiceLevels::read() {
+#ifndef _WIN32
+    // STELLAR_IDE_VOICE_LEVELS=demo: a voice made up here, for a screenshot where no Voxtype runs.
+    if (const char* demo = std::getenv("STELLAR_IDE_VOICE_LEVELS"); demo && std::string_view(demo) == "demo") {
+        for (std::uint32_t n = 0; !stopping_; ++n) {
+            const float t = static_cast<float>(n) / 100.0f;
+            const float word = std::max(0.0f, std::sin(t * 5.3f)) * (0.55f + 0.45f * std::sin(t * 23.0f + std::sin(t * 3.1f)));
+            const float high = 0.002f + 0.09f * word * word;
+            char record[16] = {};
+            const float low = -high;
+            std::memcpy(record, &n, 4); std::memcpy(record + 4, &low, 4); std::memcpy(record + 8, &high, 4);
+            feed(record, sizeof record);
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        return;
+    }
+    const auto path = (runtime_folder() / "audio.sock").string();
+    sockaddr_un address{};
+    address.sun_family = AF_UNIX;
+    if (path.size() >= sizeof address.sun_path) return;
+    std::memcpy(address.sun_path, path.c_str(), path.size() + 1);
+    const int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (fd < 0) return;
+    socket_ = fd;
+    if (!stopping_ && connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof address) == 0) {
+        std::array<char, 4096> chunk{};
+        while (!stopping_) {
+            pollfd waiting{fd, POLLIN, 0};
+            if (poll(&waiting, 1, 200) <= 0) continue;
+            const auto count = recv(fd, chunk.data(), chunk.size(), 0);
+            if (count <= 0) break;
+            feed(chunk.data(), static_cast<size_t>(count));
+        }
+    }
+    socket_ = -1;
+    close(fd);
+#endif
+}
+
 VoiceStatus voice_details() {
     auto status = voice_status();
     if (!status.installed) return status;
@@ -195,6 +301,10 @@ VoiceStatus voice_details() {
         status.version = said.rfind("voxtype ", 0) == 0 ? said.substr(8) : said;
     }
     if (!status.running) return status;
+    if (trimmed(output_of("voxtype config get hotkey.enabled 2>/dev/null")) == "true") {
+        status.key = trimmed(output_of("voxtype config get hotkey.key 2>/dev/null"));
+        if (status.key == "null" || status.key.find_first_of(" \n") != std::string::npos) status.key.clear();
+    }
     try {
         const auto data = nlohmann::json::parse(output_of("voxtype status --format json --extended 2>/dev/null"));
         status.model = data.value("model", std::string());
@@ -291,7 +401,8 @@ bool Voice::start(std::string& error) {
     fs::remove(scratch_, ignored);
     started_ms_ = now_ms();
     began_ = std::chrono::steady_clock::now();
-    run_voxtype({"record", "start", "--file=" + scratch_.string()});
+    // (--no-osd: Stellar shows the listening itself, where the words will land)
+    run_voxtype({"record", "start", "--no-osd", "--file=" + scratch_.string()});
     phase_ = Phase::Listening;
     return true;
 }

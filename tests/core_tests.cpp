@@ -1373,6 +1373,22 @@ void parser_tests() {
                stellar::voice_addressed("Stellar", rest) == stellar::VoiceTo::Text, "who a dictation is for is not read from its first word");
         expect(stellar::voice_action_asks("thread.archive") && stellar::voice_action_asks("workspace.close") && !stellar::voice_action_asks("nav.settings"), "which orders ask first is wrong");
     }
+    {
+        // The microphone's levels as Voxtype sends them, in pieces, and the bars drawn from them.
+        stellar::VoiceLevels levels;
+        std::string sent;
+        for (std::uint32_t n = 0; n < 20; ++n) {
+            const float high = n >= 8 && n < 12 ? 0.5f : 0.0001f, low = -high, db = 0.0f;
+            char record[16];
+            std::memcpy(record, &n, 4); std::memcpy(record + 4, &low, 4); std::memcpy(record + 8, &high, 4); std::memcpy(record + 12, &db, 4);
+            sent.append(record, 16);
+        }
+        levels.feed(sent.data(), 7);
+        levels.feed(sent.data() + 7, sent.size() - 7);
+        const auto bars = levels.bars(6, 4);   // bars of four levels: 0-3, 4-7, 8-11 (loud), 12-15, 16-19, and the one not begun
+        expect(bars.size() == 6 && bars[0] == 0.0f && bars[1] == 0.0f && bars[2] > 0.85f && bars[3] == 0.0f && bars[5] == 0.0f, "the microphone's levels do not become their bars");
+        expect(levels.bars(2, 4)[0] == 0.0f && levels.bars(3, 4)[0] == bars[3], "a bar changed with how many are asked for");
+    }
 #ifndef _WIN32
     {
         // Voxtype itself, played by a script: start records, stop writes the words and the outcome.
@@ -1383,7 +1399,7 @@ void parser_tests() {
         {
             std::ofstream script(root / "bin" / "voxtype");
             script << "#!/bin/sh\nR=\"$XDG_RUNTIME_DIR/voxtype\"\ncase \"$2\" in\n"
-                      "start) echo \"${3#--file=}\" > \"$R/want\"; echo recording > \"$R/state\";;\n"
+                      "start) for a in \"$@\"; do case \"$a\" in --file=*) echo \"${a#--file=}\" > \"$R/want\";; esac; done; echo recording > \"$R/state\";;\n"
                       "stop) printf 'Hola mundo.\\n' > \"$(cat \"$R/want\")\"; echo idle > \"$R/state\"; printf '{\"outcome\":\"ok\",\"at_ms\":%s}' \"$(date +%s%3N)\" > \"$R/outcome.json\";;\n"
                       "cancel) echo idle > \"$R/state\";;\nesac\n";
         }

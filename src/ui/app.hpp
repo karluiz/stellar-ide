@@ -2265,6 +2265,15 @@ private:
     void voice_say(int tone, const std::string& text, const std::string& hint, double seconds);
     void voice_paint();
     void pump_voice();
+    std::string voice_wave_of(Rid field) const;
+    void paint_voice_wave(Rid widget, RPainter* painter, float width, float height);
+    void voice_show(int view, const std::string& title, const std::string& hint);
+    VoiceLevels voice_levels_;
+    int voice_view_ = 0;                // 1 listening, 2 writing: what the wave draws
+    std::string voice_inline_;          // the composer whose own row shows it ("": the pill)
+    Rid voice_wave_ = R_INVALID_ID;
+    bool voice_adopted_ = false;        // the recording was started with Voxtype's own key
+    std::chrono::steady_clock::time_point voice_quiet_until_{}, voice_state_read_{};
     void refresh_voice_settings();
     std::vector<VoiceCommand> voice_commands() const;
     std::vector<VoiceCommand> palette_voice_commands() const;

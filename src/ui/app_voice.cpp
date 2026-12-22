@@ -2,10 +2,17 @@
 // no text box in use it takes an order, matched to the commands of the palette; Ctrl+Shift+Space asks
 // the Captain. Voxtype listens and writes on this computer: Stellar only tells it when to start and
 // stop, and takes the words from a file (src/core/voice.cpp). Nothing is sent by itself.
+//
+// The listening is shown where the words will land: the composer's own row grows a live wave of the
+// microphone and a clock, and its microphone takes the accent; only an order or a question for the
+// Captain, which have no text box, use the pill under the header. Voxtype's own display is kept away
+// for these. A recording started with Voxtype's own key while a text box of Stellar is in use is
+// shown the same way, though Voxtype then types the words itself.
 #include "app.hpp"
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <string>
 
@@ -25,6 +32,12 @@ constexpr MicPlace kMics[] = {
     {"run", "composer"}, {"mission", "mission.title"}, {"remote", "remote.prompt"}, {"tesseract", "tesseract.composer"},
     {"compare", "compare.prompt"}, {"stage", "stage.prompt"}, {"sprite", "sprite.prompt"}, {"score", "score.prompt"}, {"place", "place.prompt"},
 };
+
+constexpr const char* kTitles[] = {"Listening", "Listening for an order", "Listening for the Captain"};
+
+void show(Rid widget, bool on) {
+    if ((Rwidget_get_visibility(widget) == R_VISIBLE) != on) Rwidget_set_visibility(widget, on ? R_VISIBLE : R_COLLAPSED);
+}
 
 bool writes(Rid widget) {
     if (!Rwidget_is_valid(widget)) return false;
@@ -78,8 +91,78 @@ void run_detached(const char* command) {
 
 } // namespace
 
+// The composer's own wave for this text box ("" when it has none, and the pill shows it).
+std::string App::voice_wave_of(Rid field) const {
+    for (const auto& mic : kMics) if (field == id(mic.editor)) return mic.place;
+    return field == id("settings.voice.try") ? "settings.voice" : "";
+}
+
+// What is heard, drawn: while listening, the microphone's level of the last second and a half, the
+// newest at the right; while Voxtype writes, a slow swell that says it is still at work.
+void App::paint_voice_wave(Rid widget, RPainter* painter, float width, float height) {
+    if (widget != voice_wave_ || voice_view_ == 0) return;
+    float r = 0, g = 0, b = 0, a = 1;
+    Rtheme_get_color(R_COLOR_ACCENT, &r, &g, &b, &a);
+    constexpr float step = 5.0f, thick = 3.0f;
+    const int count = std::max(1, static_cast<int>((width + step - thick) / step));
+    const float left = width - (static_cast<float>(count) * step - (step - thick));
+    if (voice_view_ == 1) {
+        // Set against the room: the quietest bar in sight is the floor, and the loudest the full height,
+        // never less than 18 dB apart, so a noisy room does not fill the wave and a quiet one still moves.
+        const auto bars = voice_levels_.bars(static_cast<size_t>(count), 6);
+        float low = 1.0f, high = 0.0f;
+        for (const float bar : bars) if (bar > 0.0f) low = std::min(low, bar), high = std::max(high, bar);
+        const float range = std::max(high - low, 0.3f);
+        for (int i = 0; i < count; ++i) {
+            const float level = bars[static_cast<size_t>(i)] > 0.0f ? std::clamp((bars[static_cast<size_t>(i)] - (high - range)) / range, 0.0f, 1.0f) : 0.0f;
+            const float tall = std::max(thick, level * level * height);
+            const float alpha = 0.30f + 0.70f * static_cast<float>(i + 1) / static_cast<float>(count);
+            Rdraw_rect(painter, left + static_cast<float>(i) * step, (height - tall) / 2.0f, thick, tall, thick / 2.0f, r, g, b, alpha);
+        }
+        return;
+    }
+    const float t = std::chrono::duration<float>(std::chrono::steady_clock::now() - voice_pressed_).count();
+    for (int i = 0; i < count; ++i) {
+        const float swell = reduce_motion_ ? 0.0f : 0.5f + 0.5f * std::sin(t * 6.0f - static_cast<float>(i) * 0.5f);
+        const float tall = thick + swell * swell * height * 0.4f;
+        Rdraw_rect(painter, left + static_cast<float>(i) * step, (height - tall) / 2.0f, thick, tall, thick / 2.0f, r, g, b, 0.30f + 0.45f * swell);
+    }
+}
+
+// Shows the listening (1), the writing (2) or neither (0): in the composer of voice_inline_, or in the pill.
+void App::voice_show(int view, const std::string& title, const std::string& hint) {
+    const int before = std::exchange(voice_view_, view);
+    if (view == 1 && before != 1) voice_levels_.start();
+    else if (view != 1 && before == 1) voice_levels_.stop();
+    if (view == 0) {
+        if (!voice_inline_.empty()) show(id((voice_inline_ + ".wave.box").c_str()), false);
+        else if (before != 0) show(id("voice.pill"), false);
+        show(id("voice.wave"), false);
+        show(id("voice.dot"), true);
+        voice_inline_.clear();
+        voice_wave_ = R_INVALID_ID;
+        return voice_paint();
+    }
+    if (!voice_inline_.empty()) {
+        show(id("voice.pill"), false);
+        show(id((voice_inline_ + ".wave.box").c_str()), true);
+        voice_wave_ = id((voice_inline_ + ".wave").c_str());
+        if (view == 1 && before != 1) set_text(id((voice_inline_ + ".wave.time").c_str()), "0:00");
+    } else {
+        voice_say(0, title, hint, 0);
+        show(id("voice.dot"), false);
+        show(id("voice.wave"), true);
+        voice_wave_ = id("voice.wave");
+    }
+    voice_paint();
+}
+
 void App::setup_voice() {
     voice_installed_ = voice_status().installed;
+    const auto paint = [](Rid widget, RPainter* painter, float width, float height, void* user) { static_cast<App*>(user)->paint_voice_wave(widget, painter, width, height); };
+    for (const auto& mic : kMics) Rcustom_set_paint_callback(id((std::string(mic.place) + ".wave").c_str()), paint, this);
+    Rcustom_set_paint_callback(id("settings.voice.wave"), paint, this);
+    Rcustom_set_paint_callback(id("voice.wave"), paint, this);
     // Without Voxtype the composers keep their one button; Settings says how to get it.
     for (const auto& mic : kMics) Rwidget_set_visibility(id((std::string(mic.place) + ".mic.box").c_str()), voice_installed_ ? R_VISIBLE : R_COLLAPSED);
 }
@@ -107,13 +190,15 @@ void App::voice_say(int tone, const std::string& text, const std::string& hint, 
     set_text(id("voice.hint"), hint);
     Rwidget_set_visibility(id("voice.hint"), hint.empty() ? R_COLLAPSED : R_VISIBLE);
     Rwidget_set_visibility(id("voice.pill"), R_VISIBLE);
+    show(id("voice.wave"), false);
+    show(id("voice.dot"), true);
     voice_until_ = seconds > 0 ? std::chrono::steady_clock::now() + std::chrono::milliseconds(static_cast<int>(seconds * 1000)) : std::chrono::steady_clock::time_point{};
     voice_paint();
 }
 
 // The pill's dot and the microphone of the composer being dictated into, in the colour of the moment.
 void App::voice_paint() {
-    const bool listening = voice_.phase() == Voice::Phase::Listening;
+    const bool listening = voice_view_ == 1;
     const std::string key = std::to_string(voice_tone_) + "|" + (listening ? voice_place_ : "") + "|" + std::to_string(theme_index_);
     if (key == voice_painted_) return;
     voice_painted_ = key;
@@ -121,7 +206,7 @@ void App::voice_paint() {
     Rwidget_set_color_role(id("voice.dot"), R_COLOR_PANEL, roles[std::clamp(voice_tone_, 0, 3)], 1.0f);
     for (const auto& mic : kMics) {
         const bool on = listening && voice_place_ == mic.place;
-        Rwidget_set_color_role(id((std::string(mic.place) + ".mic.icon").c_str()), R_COLOR_TEXT, on ? R_COLOR_DANGER : R_COLOR_TEXT, 1.0f);
+        Rwidget_set_color_role(id((std::string(mic.place) + ".mic.icon").c_str()), R_COLOR_TEXT, on ? R_COLOR_ACCENT : R_COLOR_TEXT, 1.0f);
     }
 }
 
@@ -133,21 +218,25 @@ void App::voice_begin(VoiceFor what, Rid field, const std::string& place) {
     voice_field_ = field;
     voice_place_ = place;
     voice_pressed_ = std::chrono::steady_clock::now();
-    static const char* titles[] = {"Listening", "Listening for an order", "Listening for the Captain"};
-    voice_say(3, titles[static_cast<int>(what)], voice_held_ ? "let go to finish · Esc to drop it" : "Ctrl+Space to finish · Esc to drop it", 0);
+    voice_adopted_ = false;
+    if (voice_view_ != 0) voice_show(0, "", "");
+    voice_inline_ = what == VoiceFor::Text ? voice_wave_of(field) : "";
+    voice_show(1, kTitles[static_cast<int>(what)], voice_held_ ? "let go to finish · Esc to drop it" : "Ctrl+Space to finish · Esc to drop it");
 }
 
 void App::voice_end() {
     if (voice_.phase() != Voice::Phase::Listening) return;
     voice_.stop();
-    voice_say(1, "Writing what you said", "", 0);
+    voice_show(2, "Writing what you said", "");
 }
 
 void App::voice_drop() {
     voice_held_ = false;
     voice_pending_.clear();
+    voice_quiet_until_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(1500);
     if (voice_.phase() != Voice::Phase::Idle) {
         voice_.cancel();
+        voice_show(0, "", "");
         return voice_say(0, "Dropped", "", 1.2);
     }
     Rwidget_set_visibility(id("voice.pill"), R_COLLAPSED);
@@ -164,7 +253,7 @@ bool App::voice_key(const REvent* event) {
         const bool held = std::chrono::steady_clock::now() - voice_pressed_ > std::chrono::milliseconds(350);
         if (voice_.phase() == Voice::Phase::Listening) {
             if (held) voice_end();
-            else voice_say(3, Rlabel_get_text(id("voice.text")), "Ctrl+Space to finish · Esc to drop it", 0);
+            else set_text(id("voice.hint"), "Ctrl+Space to finish · Esc to drop it");
         }
         return true;
     }
@@ -236,25 +325,60 @@ bool App::voice_action(Rid sender, const std::string& name) {
 }
 
 void App::pump_voice() {
+    const auto now = std::chrono::steady_clock::now();
+    const auto clock = [&] {
+        const int seconds = static_cast<int>(std::chrono::duration<double>(now - voice_pressed_).count());
+        return std::to_string(seconds / 60) + ":" + (seconds % 60 < 10 ? "0" : "") + std::to_string(seconds % 60);
+    };
+    const auto tick = [&] {
+        if (voice_view_ == 1) {
+            if (!voice_inline_.empty()) set_text(id((voice_inline_ + ".wave.time").c_str()), clock());
+            else set_text(id("voice.text"), std::string(kTitles[static_cast<int>(voice_for_)]) + " · " + clock());
+        }
+        if (voice_view_ != 0 && Rwidget_is_valid(voice_wave_)) Rwidget_invalidate(voice_wave_);
+    };
     if (voice_.phase() != Voice::Phase::Idle) {
         std::string text;
         const auto heard = voice_.poll(text);
-        if (voice_.phase() == Voice::Phase::Listening) {
-            const int seconds = static_cast<int>(voice_.seconds());
-            static const char* titles[] = {"Listening", "Listening for an order", "Listening for the Captain"};
-            set_text(id("voice.text"), std::string(titles[static_cast<int>(voice_for_)]) + " · " + std::to_string(seconds / 60) + ":" + (seconds % 60 < 10 ? "0" : "") + std::to_string(seconds % 60));
-        } else if (voice_.phase() == Voice::Phase::Writing && voice_tone_ != 1) {
-            voice_say(1, "Writing what you said", "", 0);   // Voxtype stopped by itself
+        if (voice_.phase() == Voice::Phase::Writing && voice_view_ == 1) voice_show(2, "Writing what you said", "");   // Voxtype stopped by itself
+        if (heard != Voice::Heard::Nothing) {
+            voice_held_ = false;
+            voice_quiet_until_ = now + std::chrono::milliseconds(1500);
+            voice_show(0, "", "");
+            if (heard == Voice::Heard::Text) voice_heard(text);
+            else if (heard == Voice::Heard::Silence) voice_say(0, "Nothing was heard", "", 2.0);
+            else voice_say(3, "Voxtype gave nothing back", "see Settings, Voice", 5.0);
         }
-        if (heard == Voice::Heard::Text) voice_heard(text);
-        else if (heard == Voice::Heard::Silence) voice_say(0, "Nothing was heard", "", 2.0);
-        else if (heard == Voice::Heard::Failed) voice_say(3, "Voxtype gave nothing back", "see Settings, Voice", 5.0);
-        if (heard != Voice::Heard::Nothing) voice_held_ = false;
-        voice_paint();
-        return;
+        return tick();
     }
+    // Voxtype's own key, pressed while a text box of Stellar is in use: the same wave, though Voxtype
+    // writes the words itself. Its state is one small file, read a few times a second.
+    if (voice_installed_ && now - voice_state_read_ > std::chrono::milliseconds(120)) {
+        voice_state_read_ = now;
+        const auto state = voice_state();
+        const auto focused = Rwindow_get_focused_widget(window_);
+        if (!voice_adopted_) {
+            if (state == "recording" && now > voice_quiet_until_ && !splash_.active() && Rwindow_is_active(window_) && writes(focused)) {
+                voice_adopted_ = true;
+                voice_for_ = VoiceFor::Text;
+                voice_field_ = focused;
+                voice_pressed_ = now;
+                voice_place_.clear();
+                for (const auto& mic : kMics) if (focused == id(mic.editor)) voice_place_ = mic.place;
+                voice_inline_ = voice_wave_of(focused);
+                voice_show(1, kTitles[0], "let go of Voxtype's key to finish");
+            }
+        } else if (state != "recording") {
+            const bool over = state == "idle" || state.empty() || now - voice_pressed_ > std::chrono::minutes(5);
+            if (over) {
+                voice_adopted_ = false;
+                voice_show(0, "", "");
+            } else if (voice_view_ == 1) voice_show(2, "Writing what you said", "");
+        }
+    }
+    tick();
     voice_paint();
-    if (voice_until_ != std::chrono::steady_clock::time_point{} && std::chrono::steady_clock::now() > voice_until_ && voice_pending_.empty()) {
+    if (voice_view_ == 0 && voice_until_ != std::chrono::steady_clock::time_point{} && now > voice_until_ && voice_pending_.empty()) {
         voice_until_ = {};
         Rwidget_set_visibility(id("voice.pill"), R_COLLAPSED);
     }
@@ -314,6 +438,7 @@ void App::refresh_voice_settings() {
         for (const auto& part : {status.model.empty() ? std::string() : "Model " + status.model, status.device.empty() ? std::string() : "microphone " + status.device, status.backend})
             if (!part.empty()) detail += (detail.empty() ? "" : " · ") + part;
         detail += (detail.empty() ? "" : ". ") + std::string("Its model, language and microphone are Voxtype's own settings (voxtype config).");
+        if (!status.key.empty()) detail += " Voxtype's own key, " + status.key + ", shows the same wave inside Stellar; Voxtype then types the words itself.";
     }
     set_text(id("settings.voice.state"), state);
     set_text(id("settings.voice.detail"), detail);

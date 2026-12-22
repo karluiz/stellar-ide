@@ -1226,6 +1226,10 @@
                                                 <Label Text="Try it"/>
                                                 <Label Text="Click the box, hold Ctrl+Space, speak, and let go." Class="muted" TextSize="12" Wrap="true"/>
                                             </VBox>
+                                            <HBox Name="settings.voice.wave.box" Spacing="8" Slot.VAlign="Center" Visibility="Collapsed" Appear="Fade" HitTestable="false">
+                                                <Custom Name="settings.voice.wave" Width="96" Height="24" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                                <Label Name="settings.voice.wave.time" Text="0:00" Class="data" Font="monospace" TextSize="12" Slot.VAlign="Center"/>
+                                            </HBox>
                                             <TextInput Name="settings.voice.try" Width="340" Height="36" Placeholder="What you say lands here" AccessibleName="Try dictation" Slot.VAlign="Center"/>
                                         </HBox>
                                         <Label Text="Hold Ctrl+Space in any text box and the words are written where the cursor is; a tap keeps it listening until the next tap, and Esc throws the words away. Nothing is sent by itself. With no text box in use the same key takes an order (“open settings”, “abre los ajustes”, “next workspace tab”), and Ctrl+Shift+Space asks the Captain. From a text box, start with “Stellar,” for an order or “Captain,” for the Captain. An order that closes, removes, sends or stops something waits for Enter." Class="muted" TextSize="12" Wrap="true"/>
@@ -3198,6 +3202,7 @@
             Slot.HAlign="Center" Slot.VAlign="Top" Slot.Padding="12,62,12,0" Visibility="Collapsed" Appear="Fade">
         <HBox Spacing="10">
             <Border Name="voice.dot" Width="10" Height="10" Padding="0" BorderWidth="0" CornerRadius="5" AccessibleHidden="true" Slot.VAlign="Center"/>
+            <Custom Name="voice.wave" Width="56" Height="18" AccessibleHidden="true" Slot.VAlign="Center" Visibility="Collapsed"/>
             <Label Name="voice.text" Text="Listening" TextSize="13" Slot.VAlign="Center"/>
             <Label Name="voice.hint" Text="" Class="muted" TextSize="12" Slot.VAlign="Center"/>
         </HBox>

@@ -1,7 +1,10 @@
 #pragma once
 
+#include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <mutex>
+#include <thread>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -15,11 +18,13 @@ struct VoiceStatus {
     bool installed = false;   // the voxtype program is on PATH
     bool running = false;     // its daemon answers
     std::string state;        // "idle", "recording", "transcribing" as Voxtype says it, or ""
-    std::string version, model, device, backend;   // (model, device, backend: only from voice_details)
+    std::string version, model, device, backend, key;   // (model, device, backend, key: only from voice_details)
 };
 
 // What is known without starting a program: whether Voxtype is there, running, and its state.
 VoiceStatus voice_status();
+// Voxtype's state alone ("idle", "recording", "transcribing"; "" when it cannot be read): one small file.
+std::string voice_state();
 // The same with its model, microphone and backend, asked of Voxtype itself (one short program run).
 VoiceStatus voice_details();
 
@@ -45,6 +50,34 @@ enum class VoiceTo { Text, Stellar, Captain };
 VoiceTo voice_addressed(const std::string& heard, std::string& rest);
 // An order that closes, removes, sends or stops something is shown first and never done on hearing alone.
 bool voice_action_asks(const std::string& action);
+
+// How loud the microphone is, live, while Voxtype records: it publishes about a hundred levels a second
+// on a socket for its own display, and Stellar draws the same ones inside the composer.
+class VoiceLevels {
+public:
+    VoiceLevels() = default;
+    ~VoiceLevels();
+    VoiceLevels(const VoiceLevels&) = delete;
+    VoiceLevels& operator=(const VoiceLevels&) = delete;
+    // Starts reading (and forgets what was heard before); stop() ends it. Both return at once.
+    void start();
+    void stop();
+    // What the socket sends, in any pieces: records of a number, the lowest and highest sample and dBFS.
+    void feed(const char* data, size_t size);
+    // The last `count` bars, oldest first, each 0 to 1: the loudest of every `per` levels, cut at the
+    // same places each time so a bar does not change once drawn. Silence where nothing was heard yet.
+    std::vector<float> bars(size_t count, size_t per) const;
+
+private:
+    void read();
+    mutable std::mutex mutex_;
+    std::vector<float> levels_;      // (the last ones; total_ counts all)
+    std::uint64_t total_ = 0;
+    std::string partial_;
+    std::thread thread_;
+    std::atomic<bool> stopping_{false};
+    std::atomic<int> socket_{-1};
+};
 
 class Voice {
 public:
