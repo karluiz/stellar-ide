@@ -1,6 +1,7 @@
-// Voice, through Voxtype. Ctrl+Space held in a text box writes what is said where the cursor is; with
-// no text box in use it takes an order, matched to the commands of the palette; Ctrl+Shift+Space asks
-// the Captain. Voxtype listens and writes on this computer: Stellar only tells it when to start and
+// Voice, through Voxtype. Three keys, each the person's own choice: Dictate (Ctrl+Space), held in a text
+// box, writes what is said where the cursor is, and with no text box in use takes an order; Voice
+// command (Ctrl+Alt+Space) always takes an order, matched to the commands of the palette; Talk to the
+// Captain (Ctrl+Shift+Space) asks the Captain. Voxtype listens and writes on this computer: Stellar only tells it when to start and
 // stop, and takes the words from a file (src/core/voice.cpp). Nothing is sent by itself.
 //
 // The listening is shown where the words will land: the composer's own row grows a live wave of the
@@ -9,6 +10,8 @@
 // for these. A recording started with Voxtype's own key while a text box of Stellar is in use is
 // shown the same way, though Voxtype then types the words itself.
 #include "app.hpp"
+#include "controls.hpp"
+#include "shortcut_text.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -165,12 +168,42 @@ void App::voice_show(int view, const std::string& title, const std::string& hint
     voice_paint();
 }
 
+// One of voice's keys as this computer writes keys ("Ctrl+Space", "⌃Space").
+std::string App::voice_key_text(const std::string& action) const {
+    return native_shortcut_text(shortcut_combination(action));
+}
+
+// Voice's three keys, in Settings and wherever they are named: the rows of Settings, Voice, and the
+// microphones' own words.
+void App::refresh_voice_keys() {
+    for (const char* which : {"dictate", "order", "captain"}) {
+        const std::string action = std::string("voice.") + which, row = std::string("settings.voice.key.") + which;
+        const auto keys = id((row + ".keys").c_str()), note = id((row + ".note").c_str());
+        const bool recording = capturing_shortcut_ && voice_rebinding_ == action;
+        show(keys, !recording);
+        show(note, recording);
+        if (recording) set_text(note, voice_key_note_);
+        else {
+            Rwidget_clear_children(keys);
+            Rwidget_add_child(keys, controls::keycaps(window_, voice_key_text(action)));
+            Rwidget_set_accessible_name(keys, voice_key_text(action).c_str());
+        }
+        Rbutton_set_text(id(row.c_str()), recording ? "Press keys…" : "Change");
+    }
+    const auto dictate = voice_key_text("voice.dictate");
+    for (const auto& mic : kMics) {
+        const bool captain = std::string_view(mic.place) == "captain";
+        Rwidget_set_tooltip(id((std::string(mic.place) + ".mic").c_str()), ((captain ? "Ask aloud: hold " : "Dictate: hold ") + dictate + ", or click and click again").c_str());
+    }
+}
+
 void App::setup_voice() {
     voice_installed_ = voice_status().installed;
     const auto paint = [](Rid widget, RPainter* painter, float width, float height, void* user) { static_cast<App*>(user)->paint_voice_wave(widget, painter, width, height); };
     for (const auto& mic : kMics) Rcustom_set_paint_callback(id((std::string(mic.place) + ".wave").c_str()), paint, this);
     Rcustom_set_paint_callback(id("settings.voice.wave"), paint, this);
     Rcustom_set_paint_callback(id("voice.wave"), paint, this);
+    refresh_voice_keys();
     // Without Voxtype the composers keep their one button; Settings says how to get it.
     for (const auto& mic : kMics) Rwidget_set_visibility(id((std::string(mic.place) + ".mic.box").c_str()), voice_installed_ ? R_VISIBLE : R_COLLAPSED);
 }
@@ -237,7 +270,7 @@ void App::voice_begin(VoiceFor what, Rid field, std::string place) {
     voice_adopted_ = false;
     if (voice_view_ != 0) voice_show(0, "", "");
     voice_inline_ = what != VoiceFor::Order ? voice_wave_of(field) : "";
-    voice_show(1, kTitles[static_cast<int>(what)], voice_held_ ? "let go to finish · Esc to drop it" : "Ctrl+Space to finish · Esc to drop it");
+    voice_show(1, kTitles[static_cast<int>(what)], voice_held_ ? "let go to finish · Esc to drop it" : voice_key_text(voice_started_by_) + " to finish · Esc to drop it");
 }
 
 void App::voice_end() {
@@ -258,18 +291,19 @@ void App::voice_drop() {
     Rwidget_set_visibility(id("voice.pill"), R_COLLAPSED);
 }
 
-// Every key of the window passes here first. True: the key was voice's.
+// Every key of the window passes here first. True: the key was voice's. Voice has three keys, each
+// the person's own choice (Settings, Voice): one dictates into the text box in use, or takes an order
+// when none is; one always takes an order, from a text box too; one asks the Captain.
 bool App::voice_key(const REvent* event) {
-    if (splash_.active()) return false;
-    const bool space = event->key == R_KEY_SPACE;
+    if (splash_.active() || capturing_shortcut_) return false;
     if (event->type == R_EVENT_KEY_UP) {
-        if (!space || !voice_held_) return false;
+        if (!voice_held_ || static_cast<int>(event->key) != voice_held_key_) return false;
         voice_held_ = false;
         // A hold ends on letting go; a tap leaves it listening until the next one.
         const bool held = std::chrono::steady_clock::now() - voice_pressed_ > std::chrono::milliseconds(350);
         if (voice_.phase() == Voice::Phase::Listening) {
             if (held) voice_end();
-            else set_text(id("voice.hint"), "Ctrl+Space to finish · Esc to drop it");
+            else set_text(id("voice.hint"), voice_key_text(voice_started_by_) + " to finish · Esc to drop it");
         }
         return true;
     }
@@ -288,16 +322,20 @@ bool App::voice_key(const REvent* event) {
         voice_drop();
         return true;
     }
-    if (!space || !(event->modifiers & R_MOD_CTRL) || (event->modifiers & (R_MOD_ALT | R_MOD_SUPER))) return false;
+    const auto which = voice_shortcut_action(event);
+    if (which.empty()) return false;
     if (event->repeat || voice_held_) return true;
     if (voice_.phase() == Voice::Phase::Listening) {
-        voice_end();
+        voice_end();   // any of the three ends what one of them began
         return true;
     }
     if (voice_.phase() == Voice::Phase::Writing) return true;
     voice_held_ = true;
+    voice_held_key_ = static_cast<int>(event->key);
+    voice_started_by_ = which;
     const auto focused = Rwindow_get_focused_widget(window_);
-    if (event->modifiers & R_MOD_SHIFT) voice_begin(VoiceFor::Captain, R_INVALID_ID, "");
+    if (which == "voice.captain") voice_begin(VoiceFor::Captain, R_INVALID_ID, "");
+    else if (which == "voice.order") voice_begin(VoiceFor::Order, R_INVALID_ID, "");
     else if (writes(focused)) {
         std::string place;
         for (const auto& mic : kMics) if (focused == id(mic.editor)) place = mic.place;
@@ -309,7 +347,9 @@ bool App::voice_key(const REvent* event) {
 
 bool App::voice_action(Rid sender, const std::string& name) {
     if (name.rfind("voice.", 0) != 0) return false;
-    if (name == "voice.check") {
+    if (name.rfind("voice.key.", 0) == 0) {
+        rebind_voice_key("voice." + name.substr(10));
+    } else if (name == "voice.check") {
         setup_voice();
         refresh_voice_settings();
     } else if (name == "voice.fix") {
@@ -322,11 +362,16 @@ bool App::voice_action(Rid sender, const std::string& name) {
         voice_end();   // the microphone, clicked again, and any of the commands while it listens
     } else if (voice_.phase() == Voice::Phase::Writing) {
     } else if (name == "voice.order") {
+        voice_held_ = false;
+        voice_started_by_ = name;
         voice_begin(VoiceFor::Order, R_INVALID_ID, "");
     } else if (name == "voice.captain") {
-        voice_begin(VoiceFor::Captain, R_INVALID_ID, "");
-    } else if (name == "voice.toggle") {
         voice_held_ = false;
+        voice_started_by_ = name;
+        voice_begin(VoiceFor::Captain, R_INVALID_ID, "");
+    } else if (name == "voice.toggle" || name == "voice.dictate") {
+        voice_held_ = false;
+        voice_started_by_ = "voice.dictate";
         for (const auto& mic : kMics) {
             if (sender != id((std::string(mic.place) + ".mic").c_str())) continue;
             Rwidget_focus(id(mic.editor));

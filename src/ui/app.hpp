@@ -1373,6 +1373,13 @@ private:
     void key_layout_tooltips(Rid widget);
     void refresh_shortcut_editor();
     void begin_shortcut_rebind();
+    std::string shortcut_combination(const std::string& action) const;
+    std::string voice_shortcut_action(const REvent* event) const;
+    void rebind_voice_key(const std::string& action);
+    void refresh_voice_keys();
+    std::string voice_key_text(const std::string& action) const;
+    std::string voice_rebinding_, voice_key_note_, voice_started_by_ = "voice.dictate";
+    int voice_held_key_ = 0;
     void reset_shortcut();
     bool capture_shortcut(const REvent* event);
     bool suppress_replaced_shortcut(const REvent* event) const;

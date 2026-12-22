@@ -1221,10 +1221,37 @@
                                             <Button Name="settings.voice.fix" Text="Start Voxtype" Height="32" OnClicked="voice.fix" Visibility="Collapsed" Slot.VAlign="Center"/>
                                             <Button Name="settings.voice.check" Text="Check again" Height="32" Style="Flat" OnClicked="voice.check" Tooltip="Ask Voxtype how it is" Slot.VAlign="Center"/>
                                         </HBox>
+                                        <HBox Spacing="12">
+                                            <VBox Slot.Fill="1" Spacing="4">
+                                                <Label Text="Dictate"/>
+                                                <Label Text="Writes what you say into the text box in use; with none in use it takes a command. In the Captain, it asks." Class="muted" TextSize="12" Wrap="true"/>
+                                            </VBox>
+                                            <HBox Name="settings.voice.key.dictate.keys" Slot.VAlign="Center"/>
+                                            <Label Name="settings.voice.key.dictate.note" Text="" Class="muted" TextSize="12" Slot.VAlign="Center" Visibility="Collapsed"/>
+                                            <Button Name="settings.voice.key.dictate" Text="Change" Height="32" MinWidth="104" OnClicked="voice.key.dictate" Tooltip="Press new keys for this" AccessibleName="Change the key: Dictate" Slot.VAlign="Center"/>
+                                        </HBox>
+                                        <HBox Spacing="12">
+                                            <VBox Slot.Fill="1" Spacing="4">
+                                                <Label Text="Voice command"/>
+                                                <Label Text="Always takes a command, from inside a text box too: “open settings”, “abre los ajustes”, “next workspace tab”." Class="muted" TextSize="12" Wrap="true"/>
+                                            </VBox>
+                                            <HBox Name="settings.voice.key.order.keys" Slot.VAlign="Center"/>
+                                            <Label Name="settings.voice.key.order.note" Text="" Class="muted" TextSize="12" Slot.VAlign="Center" Visibility="Collapsed"/>
+                                            <Button Name="settings.voice.key.order" Text="Change" Height="32" MinWidth="104" OnClicked="voice.key.order" Tooltip="Press new keys for this" AccessibleName="Change the key: Voice command" Slot.VAlign="Center"/>
+                                        </HBox>
+                                        <HBox Spacing="12">
+                                            <VBox Slot.Fill="1" Spacing="4">
+                                                <Label Text="Talk to the Captain"/>
+                                                <Label Text="Opens the Captain from any page and asks it what you say." Class="muted" TextSize="12" Wrap="true"/>
+                                            </VBox>
+                                            <HBox Name="settings.voice.key.captain.keys" Slot.VAlign="Center"/>
+                                            <Label Name="settings.voice.key.captain.note" Text="" Class="muted" TextSize="12" Slot.VAlign="Center" Visibility="Collapsed"/>
+                                            <Button Name="settings.voice.key.captain" Text="Change" Height="32" MinWidth="104" OnClicked="voice.key.captain" Tooltip="Press new keys for this" AccessibleName="Change the key: Talk to the Captain" Slot.VAlign="Center"/>
+                                        </HBox>
                                         <HBox Spacing="16">
                                             <VBox Slot.Fill="1" Spacing="4">
                                                 <Label Text="Try it"/>
-                                                <Label Text="Click the box, hold Ctrl+Space, speak, and let go." Class="muted" TextSize="12" Wrap="true"/>
+                                                <Label Text="Click the box, hold the Dictate key, speak, and let go." Class="muted" TextSize="12" Wrap="true"/>
                                             </VBox>
                                             <HBox Name="settings.voice.wave.box" Spacing="8" Slot.VAlign="Center" Visibility="Collapsed" Appear="Fade" HitTestable="false">
                                                 <Custom Name="settings.voice.wave" Width="96" Height="24" AccessibleHidden="true" Slot.VAlign="Center"/>
@@ -1232,7 +1259,7 @@
                                             </HBox>
                                             <TextInput Name="settings.voice.try" Width="340" Height="36" Placeholder="What you say lands here" AccessibleName="Try dictation" Slot.VAlign="Center"/>
                                         </HBox>
-                                        <Label Text="Hold Ctrl+Space in any text box and the words are written where the cursor is; a tap keeps it listening until the next tap, and Esc throws the words away. Nothing is sent by itself. With no text box in use the same key takes an order (“open settings”, “abre los ajustes”, “next workspace tab”), and Ctrl+Shift+Space asks the Captain. From a text box, start with “Stellar,” for an order or “Captain,” for the Captain. An order that closes, removes, sends or stops something waits for Enter." Class="muted" TextSize="12" Wrap="true"/>
+                                        <Label Text="Hold a key, speak, and let go; a tap keeps it listening until the next tap, and Esc throws the words away. Nothing is sent by itself. A command that closes, removes, sends or stops something waits for Enter. From a text box, starting with “Stellar,” gives a command and “Captain,” asks the Captain. Each key needs Ctrl, Alt or Super." Class="muted" TextSize="12" Wrap="true"/>
                                     </VBox>
                                 </Border>
 
@@ -1446,7 +1473,7 @@
                                     <VBox Spacing="12">
                                         <Label Text="Custom shortcuts" Class="section"/>
                                         <Label Name="shortcut.rebind.hint" Text="Select an action, then Rebind. Ctrl, Alt, or Super is required." Class="muted" TextSize="12" Wrap="true"/>
-                                        <ComboBox Name="shortcut.action" Width="330" Slot.HAlign="Left" Items="Send to lead|Save active editor|New chat|Create agent|Create wiki note|Review knowledge|Review code|Accept proposal|Wiki preview|Command palette|Open workspace file|Search workspace content|Focus composer|Recall saved prompts|Open run setup|Open Knowledge|Open Memory Universe|Open theme gallery|Show or fold Files|Show or fold Panels|Open Settings|New space|Open a folder|Clone a repository|Close workspace tab|Next workspace tab|Previous workspace tab|Show or leave Side by side|Rename the Side by side group|Open Remote|Focus Side by side place 1|Focus Side by side place 2|Focus Side by side place 3|Focus Side by side place 4|Ask the Captain|Open the spaces menu" Selected="0" OnChanged="shortcut.changed" AccessibleName="Shortcut action"/>
+                                        <ComboBox Name="shortcut.action" Width="330" Slot.HAlign="Left" Items="Send to lead|Save active editor|New chat|Create agent|Create wiki note|Review knowledge|Review code|Accept proposal|Wiki preview|Command palette|Open workspace file|Search workspace content|Focus composer|Recall saved prompts|Open run setup|Open Knowledge|Open Memory Universe|Open theme gallery|Show or fold Files|Show or fold Panels|Open Settings|New space|Open a folder|Clone a repository|Close workspace tab|Next workspace tab|Previous workspace tab|Show or leave Side by side|Rename the Side by side group|Open Remote|Focus Side by side place 1|Focus Side by side place 2|Focus Side by side place 3|Focus Side by side place 4|Ask the Captain|Open the spaces menu|Voice: dictate|Voice: command|Voice: talk to the Captain" Selected="0" OnChanged="shortcut.changed" AccessibleName="Shortcut action"/>
                                         <HBox Width="330" Slot.HAlign="Left" Spacing="8">
                                             <!-- The shortcut as keycaps (controls::keycaps); the label says what is happening while one is pressed. -->
                                             <HBox Name="shortcut.current.keys" Slot.Fill="1" Slot.VAlign="Center"/>

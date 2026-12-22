@@ -172,7 +172,9 @@ const std::vector<ShortcutDefinition>& shortcut_definitions() {
         {"project.new", "Ctrl+T"}, {"workspace.open", "Ctrl+O"}, {"project.clone", "Ctrl+Shift+G"}, {"workspace.close", "Ctrl+Shift+W"},
         {"workspace.next", "Ctrl+Tab"}, {"workspace.previous", "Ctrl+Shift+Tab"},
         {"encore.toggle", "Ctrl+Alt+E"}, {"encore.rename", "F2"}, {"nav.remote", "Ctrl+Alt+R"},
-        {"encore.focus.1", "Alt+1"}, {"encore.focus.2", "Alt+2"}, {"encore.focus.3", "Alt+3"}, {"encore.focus.4", "Alt+4"}, {"captain.open", "Ctrl+J"}, {"workspace.menu", "Alt+T"}
+        {"encore.focus.1", "Alt+1"}, {"encore.focus.2", "Alt+2"}, {"encore.focus.3", "Alt+3"}, {"encore.focus.4", "Alt+4"}, {"captain.open", "Ctrl+J"}, {"workspace.menu", "Alt+T"},
+        // Voice: held, so App::voice_key answers them itself and the window never registers them.
+        {"voice.dictate", "Ctrl+Space"}, {"voice.order", "Ctrl+Alt+Space"}, {"voice.captain", "Ctrl+Shift+Space"}
     };
     return definitions;
 }
@@ -225,6 +227,14 @@ bool parse_shortcut(const std::string& combination, RKey& key, Ruint& modifiers)
     }
     return key != R_KEY_UNKNOWN;
 }
+
+// A voice key is held while speaking and let go to finish, which a registered shortcut cannot say:
+// the window's hook answers those (App::voice_key).
+void register_shortcut(Rid window, RKey key, Ruint modifiers, const char* action) {
+    if (std::string_view(action).rfind("voice.", 0) != 0) Rwindow_register_shortcut(window, key, modifiers, action);
+}
+
+std::string event_shortcut(const REvent* event);
 
 std::string event_shortcut(const REvent* event) {
     std::string result;
@@ -400,8 +410,8 @@ struct PaletteCommand {
 const std::vector<PaletteCommand>& palette_commands() {
     static const std::vector<PaletteCommand> commands = {
         {"Ask the Captain", "What was done, where things are, and what to do next", "captain.open", "mark", "Go to"},
-        {"Voice order", "Say what Stellar should do (Ctrl+Space with no text box in use)", "voice.order", "mic", "Run"},
-        {"Talk to the Captain", "Ask the Captain aloud (Ctrl+Shift+Space)", "voice.captain", "mic", "Run"},
+        {"Voice command", "Say what Stellar should do: hold its key, speak, let go", "voice.order", "mic", "Run"},
+        {"Talk to the Captain", "Ask the Captain aloud: hold its key, speak, let go", "voice.captain", "mic", "Run"},
         {"New chat", "Start an empty conversation", "thread.new", "new-chat", "Chat"},
         {"Archive chat", "Move the open conversation to Archived", "thread.archive", "archive", "Chat"},
         {"Rename chat", "Give the open conversation a name of your own", "thread.rename", "edit", "Chat"},
@@ -504,7 +514,7 @@ bool App::create() {
     session_.privacy_seen = true;
     load_profile();
     static const char* actions[] = {
-        "voice.toggle", "voice.order", "voice.captain", "voice.check", "voice.fix",
+        "voice.toggle", "voice.dictate", "voice.order", "voice.captain", "voice.check", "voice.fix", "voice.key.dictate", "voice.key.order", "voice.key.captain",
         "run.send", "composer.submit", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.gather", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.new.outside", "code.origin.chat", "code.origin.change", "code.attach", "code.browser", "code.full", "code.fold.menu", "code.selection.mention", "code.selection.explain", "code.selection.fix", "code.selection.find", "code.selection.copy", "selection.copy", "selection.quote", "selection.new", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
         "wiki.new", "wiki.open", "wiki.save", "proposal.open", "proposal.accept",
         "proposal.discard", "checkpoint.review", "checkpoint.history_changed", "checkpoint.open", "checkpoint.restore", "review.mode.split", "review.mode.unified", "review.previous", "review.next", "review.comment", "review.undo", "review.keep", "review.keep.all", "review.redo", "review.chat", "review.prove", "review.page.code", "review.page.knowledge", "review.page.changed", "review.part.changes", "review.part.checks",
@@ -4671,17 +4681,17 @@ void App::apply_custom_shortcuts() {
         Rwindow_unregister_shortcut(window_, default_key, default_modifiers);
         const auto custom = profile_store_.data.shortcuts.find(definition.action);
         if (custom == profile_store_.data.shortcuts.end()) {
-            Rwindow_register_shortcut(window_, default_key, default_modifiers, definition.action);
+            register_shortcut(window_, default_key, default_modifiers, definition.action);
             continue;
         }
         RKey key;
         Ruint modifiers;
         if (parse_shortcut(custom->second, key, modifiers) && (modifiers & (R_MOD_CTRL | R_MOD_ALT | R_MOD_SUPER))) {
-            Rwindow_register_shortcut(window_, key, modifiers, definition.action);
+            register_shortcut(window_, key, modifiers, definition.action);
         } else {
-            Rwindow_register_shortcut(window_, default_key, default_modifiers, definition.action);
+            register_shortcut(window_, default_key, default_modifiers, definition.action);
         }
-    }
+    }    refresh_voice_keys();
 }
 
 // The custom shortcut shows as keycaps; while one is being pressed, or refused, a note takes their place.
@@ -4695,6 +4705,8 @@ void App::show_shortcut_keys(const std::string& combination) {
 }
 
 void App::show_shortcut_note(const char* note) {
+    voice_key_note_ = note;
+    if (!voice_rebinding_.empty()) refresh_voice_keys();
     Rlabel_set_text(id("shortcut.current"), note);
     Rwidget_set_visibility(id("shortcut.current"), R_VISIBLE);
     Rwidget_set_visibility(id("shortcut.current.keys"), R_COLLAPSED);
@@ -4725,6 +4737,40 @@ void App::refresh_shortcut_editor() {
     show_shortcut_keys(native_shortcut_text(custom == profile_store_.data.shortcuts.end() ? definition.combination : custom->second));
     Rbutton_set_text(id("shortcut.rebind"), "Rebind");
     capturing_shortcut_ = false;
+    voice_rebinding_.clear();
+    refresh_voice_keys();
+}
+
+// The keys an action answers to now: the person's own, or the ones Stellar came with ("" for none).
+std::string App::shortcut_combination(const std::string& action) const {
+    for (const auto& definition : shortcut_definitions()) {
+        if (action != definition.action) continue;
+        const auto custom = profile_store_.data.shortcuts.find(definition.action);
+        return custom == profile_store_.data.shortcuts.end() ? definition.combination : custom->second;
+    }
+    return {};
+}
+
+// Which of voice's three keys this key press is ("voice.dictate", "voice.order", "voice.captain"), or "".
+std::string App::voice_shortcut_action(const REvent* event) const {
+    const auto pressed = event_shortcut(event);
+    if (pressed.empty()) return {};
+    for (const char* action : {"voice.dictate", "voice.order", "voice.captain"})
+        if (pressed == shortcut_combination(action)) return action;
+    return {};
+}
+
+// Settings, Voice: Change beside one of voice's keys records new keys for it, as the shortcut editor does.
+void App::rebind_voice_key(const std::string& action) {
+    const auto& definitions = shortcut_definitions();
+    for (size_t i = 0; i < definitions.size(); ++i) {
+        if (action != definitions[i].action) continue;
+        Rcombo_box_set_selected(id("shortcut.action"), static_cast<int>(i));
+        refresh_shortcut_editor();
+        voice_rebinding_ = action;
+        begin_shortcut_rebind();
+        return;
+    }
 }
 
 void App::begin_shortcut_rebind() {
@@ -4732,6 +4778,7 @@ void App::begin_shortcut_rebind() {
     show_shortcut_note("Press a new shortcut · Esc cancels");
     Rbutton_set_text(id("shortcut.rebind"), "Listening…");
     set_status("Shortcut capture · Ctrl, Alt, or Super required");
+    refresh_voice_keys();
 }
 
 void App::reset_shortcut() {
@@ -4749,7 +4796,7 @@ void App::reset_shortcut() {
     Ruint modifiers;
     if (parse_shortcut(definition.combination, key, modifiers)) {
         Rwindow_unregister_shortcut(window_, key, modifiers);
-        Rwindow_register_shortcut(window_, key, modifiers, definition.action);
+        register_shortcut(window_, key, modifiers, definition.action);
     }
     save_profile();
     refresh_shortcut_editor();
@@ -4799,7 +4846,7 @@ bool App::capture_shortcut(const REvent* event) {
     RKey old_key;
     Ruint old_modifiers;
     if (parse_shortcut(old_combination, old_key, old_modifiers)) Rwindow_unregister_shortcut(window_, old_key, old_modifiers);
-    Rwindow_register_shortcut(window_, key, modifiers, definition.action);
+    register_shortcut(window_, key, modifiers, definition.action);
     profile_store_.data.shortcuts[definition.action] = combination;
     save_profile();
     refresh_shortcut_editor();
