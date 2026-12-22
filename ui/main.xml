@@ -3211,7 +3211,8 @@
                 <Label Name="recall.placeholder" Text="Search your prompts…" Class="muted" HitTestable="false" AccessibleHidden="true" Visibility="Collapsed" Slot.HAlign="Left" Slot.VAlign="Center" Slot.Padding="8,0,0,0"/>
             </Overlay>
             <ScrollBox Name="recall.results" Height="36" AccessibleName="Saved prompt recommendations">
-                <VBox Name="recall.rows" Slot.HAlign="Fill"/>
+                <!-- (3 px around the rows: the ring of the row that has the keyboard is drawn outside it, and the list clips) -->
+                <VBox Name="recall.rows" Slot.HAlign="Fill" Slot.Padding="3,3,3,3"/>
             </ScrollBox>
             <HBox Spacing="4" Slot.Padding="8,0,0,0">
                 <Label Name="recall.status" Class="muted" TextSize="12" Wrap="true" Slot.Fill="1" Slot.VAlign="Center"/>

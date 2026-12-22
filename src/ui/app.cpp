@@ -2096,7 +2096,7 @@ void App::refresh_recall() {
     }
     Rwidget_set_visibility(id("recall.results"), prompts.empty() ? R_COLLAPSED : R_VISIBLE);
     const float maximum = compact_interface_ ? 144.0f : 288.0f;
-    Rwidget_set_size(id("recall.results"), -1.0f, std::min(maximum, static_cast<float>(prompts.size()) * 36.0f));
+    Rwidget_set_size(id("recall.results"), -1.0f, std::min(maximum, static_cast<float>(prompts.size()) * 36.0f) + 6.0f);   // (and the 3 px around the rows)
     set_recall_selection(selection);
     const auto status = recall_store_.entries().empty()
         ? std::string("Run a prompt once and it will appear here. Pin favorites to keep them first.")
@@ -12010,6 +12010,20 @@ int App::window_event(Rid window, const REvent* event, void* user) {
         if (activate && Rwidget_is_focused(app.id("splash.sound"))) return R_FALSE;
         if (activate || event->key == R_KEY_ESCAPE) app.dismiss_splash();
         return R_TRUE;
+    }
+    // Up in a composer with nothing written reaches for what was said before: its Recall opens, as a
+    // shell's Up brings back the last line. With words in it, Up moves through them as ever.
+    if (event->key == R_KEY_UP && event->modifiers == 0 && !event->repeat) {
+        const auto focused = Rwindow_get_focused_widget(app.window_);
+        const int composer = app.composer_of(focused);
+        if (composer >= 0 && focused == app.id(app.composer_editor(composer)) && *app.composer_recall(composer) &&
+            Rwidget_get_visibility(app.id("recall.palette")) != R_VISIBLE) {
+            const char* written = Rtext_editor_get_text(focused);
+            if (!written || !*written) {
+                app.open_recall(focused);
+                return R_TRUE;
+            }
+        }
     }
     if (event->key == R_KEY_V && (event->modifiers & R_MOD_CTRL) && !(event->modifiers & (R_MOD_ALT | R_MOD_SUPER))) {
         const bool tesseract = Rwidget_is_focused(app.id("tesseract.composer"));
