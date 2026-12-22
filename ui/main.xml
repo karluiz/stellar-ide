@@ -48,6 +48,19 @@
                  Every half minute a light crosses the orbit and the star answers (App::setup_mark). -->
             <!-- The mark alone is the brand: the window chrome is the work's, the name is in the window's title, Settings and About. -->
             <Custom Name="header.mark" Width="16" Height="16" Tooltip="Stellar" AccessibleHidden="true" Slot.VAlign="Center" Slot.Padding="6,0,8,0"/>
+            <!-- solo is a place, not a project: a pill pinned before the tabs, never closed (App::refresh_solo_tab). -->
+            <Overlay Name="solo.tab.stage" Height="28" Slot.VAlign="Center" Slot.Padding="0,0,4,0">
+                <Border Name="solo.tab.frame" Padding="0" BorderWidth="0" CornerRadius="14" HitTestable="false"/>
+                <Button Name="solo.tab" Height="28" Style="Flat" Class="header-action" OnClicked="solo.tab" Tooltip="solo: chats with no project (Alt+`)" AccessibleName="solo">
+                    <HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center" Slot.Padding="4,0,4,0">
+                        <Image Name="solo.tab.mark" Source="icons/mark-star.png" Width="13" Height="13" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                        <Label Name="solo.tab.name" Text="solo" Font="monospace" TextSize="13" HitTestable="false" Slot.VAlign="Center"/>
+                        <Label Name="solo.tab.count" Text="" Font="monospace" TextSize="11" HitTestable="false" Slot.VAlign="Center" Visibility="Collapsed"/>
+                        <Border Name="solo.tab.dot" Width="8" Height="8" Padding="0" BorderWidth="0" CornerRadius="4" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center" Visibility="Collapsed"/>
+                    </HBox>
+                </Button>
+            </Overlay>
+            <Border Width="1" Height="18" Padding="0" BorderWidth="0" Class="divider" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center" Slot.Padding="2,0,6,0"/>
             <!-- One tab per open workspace, built by App::refresh_workspace_tabs. -->
             <!-- The active workspace is a folder tab opening into the window below (App::paint_workspace_glue). -->
             <!-- In a HeaderBar a non-Fill alignment gets the bar's full height, clamped: the stage spans it. -->

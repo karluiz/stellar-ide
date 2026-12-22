@@ -45,13 +45,17 @@ fs::path solo_home() {
     return fs::temp_directory_path() / "stellar-solo";
 }
 
-fs::path solo_session(const fs::path& home, std::int64_t now) {
+fs::path solo_today(const fs::path& home, std::int64_t now) {
     const std::time_t time = static_cast<std::time_t>(now);
     std::tm local{};
     localtime_r(&time, &local);
     char name[32];
     std::strftime(name, sizeof(name), "solo-%Y-%m-%d", &local);
-    const auto folder = home / name;
+    return home / name;
+}
+
+fs::path solo_session(const fs::path& home, std::int64_t now) {
+    const auto folder = solo_today(home, now);
     fs::create_directories(folder / ".stellar");
     if (!fs::exists(mark_of(folder))) std::ofstream(mark_of(folder)) << "{\"solo\":true}\n";
     return folder;
@@ -65,10 +69,10 @@ std::string solo_label(const fs::path& folder, std::int64_t now) {
     const std::time_t time = static_cast<std::time_t>(now);
     std::tm local{};
     localtime_r(&time, &local);
-    if (local.tm_year + 1900 == year && local.tm_mon + 1 == month && local.tm_mday == day) return "Solo";
+    if (local.tm_year + 1900 == year && local.tm_mon + 1 == month && local.tm_mday == day) return "solo";
     static const char* months[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
     if (month < 1 || month > 12) return {};
-    return std::string("Solo · ") + months[month - 1] + " " + std::to_string(day);
+    return std::string("solo · ") + months[month - 1] + " " + std::to_string(day);
 }
 
 bool solo_is(const fs::path& workspace) {

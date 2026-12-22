@@ -443,7 +443,7 @@ const std::vector<PaletteCommand>& palette_commands() {
         {"Activity", "Inspect live agent work and run details", "activity.open", "activity", "View"},
         {"Alerts", "Open notification history", "alerts.view", "activity-dim", "View"},
         {"New space", "A project, a talk, a question: say it to the Captain", "project.new", "compass", "Go to"},
-        {"Solo", "A wall of chats with no project: each works where you put it", "solo.open", "mark-star", "Go to"},
+        {"solo", "A wall of chats with no project: each works where you put it", "solo.open", "mark-star", "Go to"},
         {"Clone a repository", "From GitHub, or any Git address", "project.clone", "clone", "Go to"},
         {"Open this space as a game in Nebula", "Your call, whatever Stellar found: a studio crew and the game's pages, its files untouched", "project.import", "game", "Workspace"},
         {"Leave Nebula: back to a plain project", "Chat, Files and Review without the studio; what the studio wrote stays", "project.plain", "files", "Workspace"},
@@ -515,7 +515,7 @@ bool App::create() {
     session_.privacy_seen = true;
     load_profile();
     static const char* actions[] = {
-        "solo.open", "solo.panel", "solo.new", "solo.new.stack", "agent.build.send", "agent.build.start", "agent.build.self", "agent.captain.send", "agent.captain.toggle",
+        "solo.open", "solo.tab", "solo.panel", "solo.new", "solo.new.stack", "agent.build.send", "agent.build.start", "agent.build.self", "agent.captain.send", "agent.captain.toggle",
         "voice.toggle", "voice.dictate", "voice.order", "voice.captain", "voice.check", "voice.fix", "voice.key.dictate", "voice.key.order", "voice.key.captain",
         "run.send", "composer.submit", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.gather", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.new.outside", "code.origin.chat", "code.origin.change", "code.attach", "code.browser", "code.full", "code.fold.menu", "code.selection.mention", "code.selection.explain", "code.selection.fix", "code.selection.find", "code.selection.copy", "selection.copy", "selection.quote", "selection.new", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
         "wiki.new", "wiki.open", "wiki.save", "proposal.open", "proposal.accept",
@@ -2706,7 +2706,7 @@ void App::refresh_spaces_menu(const std::string& typed) {
     };
     const auto doors = [&](bool whole) {
         door("New space", whole ? "A project, a talk, a question: say it" : "Say what you want to make", "compass", "project.new", whole);
-        door("Solo", whole ? "Chats with no project, each where you put it" : "Chats with no project", "mark-star", "solo.open", whole);
+        door("solo", whole ? "Chats with no project, each where you put it" : "Chats with no project", "mark-star", "solo.open", whole);
         door("Clone a repository", whole ? "From GitHub, or any Git address" : "By its Git address", "clone", "project.clone", whole);
         door("Open a folder…", whole ? "One you already have on this computer" : "One you already have", "files", "workspace.open", whole);
     };
@@ -9364,7 +9364,9 @@ int App::workspace_tab_layout() const {
     if (Rwidget_get_visibility(id("run.stop")) == R_VISIBLE) available -= 80.0f;
     if (Rwidget_get_visibility(id("run.retry")) == R_VISIBLE) available -= 80.0f;
     float tabs = 0.0f;
+    available -= 96.0f;   // the solo pill and its divider
     for (const auto& root : session_.tabs()) {
+        if (solo_pinned(root)) continue;
         tabs += 6.8f * static_cast<float>(workspace_tab_label(root, count > 4 ? 12 : 18).size()) + 26.0f + (count > 1 ? 30.0f : 0.0f);
         // Status dot and elapsed time of a run working in the background.
         if (std::any_of(detached_runs_.begin(), detached_runs_.end(), [&](const auto& run) { return run->root == root; })) tabs += 62.0f;
@@ -9381,6 +9383,8 @@ bool App::workspace_tabs_collapsed() const {
 // The strip is rebuilt from the frame callback (see pump), never from inside a tab's own click.
 void App::refresh_workspace_tabs() {
     workspace_tabs_dirty_ = false;
+    solo_tab_shown_.clear();
+    refresh_solo_tab();
     const auto strip = id("workspace.tabs");
     if (!Rwidget_is_valid(strip)) return;
     Rwidget_clear_children(strip);
@@ -9403,6 +9407,7 @@ void App::refresh_workspace_tabs() {
         const bool active = index == session_.active();
         if (collapsed && !active) continue;
         const auto& root = tabs[static_cast<size_t>(index)];
+        if (solo_pinned(root)) continue;   // today's solo is the pill before the tabs, not a tab
         const auto handle = reinterpret_cast<void*>(static_cast<std::uintptr_t>(index));
         // The active tab is a filled button and the others are flat, so every theme styles them.
         auto text = label(root, count > 4 ? 12 : 18);

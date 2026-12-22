@@ -2321,8 +2321,8 @@ void solo_tests() {
     const auto session = solo_session(home, now);
     expect(solo_is(session) && solo_session(home, now) == session, "the session of the day was not made once and found again");
     expect(!solo_is(base), "a folder with no mark was taken for a session");
-    expect(solo_label(session, now) == "Solo", "today's session is not called Solo");
-    expect(solo_label(session, now + 3 * 86400).rfind("Solo · ", 0) == 0, "an earlier session does not say its day");
+    expect(solo_label(session, now) == "solo" && solo_today(home, now) == session, "today's session is not called solo");
+    expect(solo_label(session, now + 3 * 86400).rfind("solo · ", 0) == 0, "an earlier session does not say its day");
     expect(solo_label(base / "solo-2026-12-22", now).empty() && solo_label(home / "notes", now).empty(), "another folder was called Solo");
 
     SoloStore store(session);

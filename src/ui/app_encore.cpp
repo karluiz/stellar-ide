@@ -2005,6 +2005,8 @@ void App::paint_workspace_glue(Rid widget, RPainter* painter, float width, float
             known = true;
         }
     }
+    // In solo no tab is the open one: the pill before them is, and the bar stays whole.
+    if (!Rwidget_is_valid(glue.cell) && solo_.solo && solo_pinned(workspace_.root())) known = false, glue.left.started = 0;
     if (!known) {
         Rdraw_rect(painter, 0.0f, 0.0f, width, height, 0.0f, fill[0], fill[1], fill[2], fill[3]);
         Rdraw_line(painter, 0.0f, height - 0.5f, (0.0f) + width, height - 0.5f, 1.0f, line[0], line[1], line[2], line[3]);

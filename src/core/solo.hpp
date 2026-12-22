@@ -16,10 +16,12 @@ namespace stellar {
 std::filesystem::path solo_home();
 // The session of the day `now` falls on, made when it is not there yet: <home>/solo-2026-12-22.
 std::filesystem::path solo_session(const std::filesystem::path& home, std::int64_t now);
+// Where the session of that day is or would be, without making it.
+std::filesystem::path solo_today(const std::filesystem::path& home, std::int64_t now);
 // Whether a workspace is a Solo session (it carries Solo's mark).
 bool solo_is(const std::filesystem::path& workspace);
-// How a session is called on a tab and in a list: "Solo" for the one of the day `now` falls on,
-// "Solo · Dec 21" for an earlier one, and "" for a folder that is not a session of Solo's.
+// How a session is called on a tab and in a list: "solo" for the one of the day `now` falls on,
+// "solo · Dec 21" for an earlier one, and "" for a folder that is not a session of Solo's.
 std::string solo_label(const std::filesystem::path& folder, std::int64_t now);
 // Sessions nobody has touched for `days`, other than the ones in `open`: what may be emptied.
 std::vector<std::filesystem::path> solo_stale(const std::filesystem::path& home, std::int64_t now, int days,

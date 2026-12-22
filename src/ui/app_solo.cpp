@@ -88,6 +88,7 @@ void App::open_solo(const std::filesystem::path& session) {
 
 bool App::solo_action(Rid, const std::string& name) {
     if (name == "solo.open") open_solo();
+    else if (name == "solo.tab") solo_jump();
     else if (name == "solo.panel") toggle_solo_panel();
     else if (name == "solo.new") {
         if (!encore_.on) set_status("Side by side is off · Ctrl+Alt+E turns it on");
@@ -97,6 +98,53 @@ bool App::solo_action(Rid, const std::string& name) {
         else solo_new_chat(true);
     } else return false;
     return true;
+}
+
+// Today's session is the pill before the tabs; an earlier day's is a tab like any other.
+bool App::solo_pinned(const std::filesystem::path& root) const {
+    return SessionStore::normalize(root) == SessionStore::normalize(solo_today(solo_home(), std::time(nullptr)));
+}
+
+// To solo from a project, and from solo back to the project one came from.
+void App::solo_jump() {
+    if (solo_.solo && solo_pinned(workspace_.root())) {
+        const int back = solo_back_.empty() ? -1 : session_.find(SessionStore::normalize(solo_back_));
+        if (back >= 0) activate_workspace_tab(back);
+        return;
+    }
+    solo_back_ = workspace_.root();
+    open_solo();
+}
+
+// The pill: amber with the number of chats while one is in solo; quiet from a project, with a dot
+// when a chat there waits; faint before the session of the day has been opened.
+void App::refresh_solo_tab() {
+    const auto today = SessionStore::normalize(solo_today(solo_home(), std::time(nullptr)));
+    const bool open = session_.find(today) >= 0;
+    const bool here = solo_.solo && SessionStore::normalize(workspace_.root()) == today;
+    int chats = 0;
+    if (here) if (const auto* group = encore_.active_group()) for (const auto& slot : group->slots) chats += static_cast<int>(slot.threads.size());
+    auto* background = here || !open ? nullptr : detached_run(today);
+    const int state = !background ? 0 : run_asks(*background) || background->finished ? 2 : 1;
+    const auto shown = std::to_string(open) + std::to_string(here) + ":" + std::to_string(chats) + ":" + std::to_string(state);
+    if (shown == solo_tab_shown_) return;
+    solo_tab_shown_ = shown;
+    const auto frame = id("solo.tab.frame");
+    Rwidget_set_color_role(frame, R_COLOR_PANEL, R_COLOR_WARNING, here ? 0.16f : 0.0f);
+    Rborder_set_outline_role(frame, 1, here ? R_COLOR_WARNING : R_COLOR_TEXT, here ? 0.55f : open ? 0.22f : 0.12f);
+    for (const char* part : {"solo.tab.name", "solo.tab.count"})
+        Rwidget_set_color_role(id(part), R_COLOR_TEXT, here ? R_COLOR_WARNING : R_COLOR_TEXT, here ? 1.0f : open ? 0.78f : 0.5f);
+    Rimage_set_tint_role(id("solo.tab.mark"), here ? R_COLOR_WARNING : R_COLOR_TEXT, here ? 1.0f : open ? 0.78f : 0.5f);
+    Rlabel_set_text(id("solo.tab.count"), std::to_string(chats).c_str());
+    Rwidget_set_visibility(id("solo.tab.count"), here && chats > 0 ? R_VISIBLE : R_COLLAPSED);
+    const auto dot = id("solo.tab.dot");
+    Rwidget_set_color_role(dot, R_COLOR_PANEL, state == 2 ? R_COLOR_WARNING : R_COLOR_ACCENT, 1.0f);
+    Rwidget_set_visibility(dot, state > 0 ? R_VISIBLE : R_COLLAPSED);
+    const std::string said = here ? "solo, " + std::to_string(chats) + (chats == 1 ? " chat, you are here" : " chats, you are here") :
+        state == 2 ? "solo, a chat waits for you" : state == 1 ? "solo, a chat is working" : open ? "solo" : "solo, not opened today";
+    Rwidget_set_accessible_name(id("solo.tab"), said.c_str());
+    Rwidget_set_tooltip(id("solo.tab"), here ? "solo · Alt+` goes back to the project you came from" :
+        open ? "solo: chats with no project (Alt+`)" : "solo: start today's wall of chats with no project (Alt+`)");
 }
 
 // Where a chat works, as its tile says it: "Scratch", or the folder with the home shortened.
@@ -273,6 +321,10 @@ bool App::solo_key(const REvent* event) {
         return true;
     }
     if (modifiers != R_MOD_ALT && modifiers != (R_MOD_ALT | R_MOD_SHIFT)) return false;
+    if (event->key == R_KEY_GRAVE && modifiers == R_MOD_ALT) {
+        encore_pending_.push_back([this] { solo_jump(); });
+        return true;
+    }
     const bool shift = modifiers != R_MOD_ALT;
     auto* group = encore_.active_group();
     if (event->key == R_KEY_S && !shift && solo_.solo) {
@@ -341,6 +393,7 @@ void App::toggle_solo_panel() {
 }
 
 void App::pump_solo() {
+    refresh_solo_tab();
     if (solo_focus_wait_ > 0 && encore_switch_.stage == 0 && --solo_focus_wait_ == 0 && !solo_pick_open_) Rwidget_focus(id("composer"));
     if (!solo_.solo || Rwidget_get_visibility(id("solo.panel")) != R_VISIBLE) return;
     const auto now = std::chrono::steady_clock::now();
