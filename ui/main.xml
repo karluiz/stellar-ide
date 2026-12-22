@@ -3237,6 +3237,15 @@
                     <TextInput Name="captain.ask" Class="captain-ask" Height="44" AccessibleName="Ask the Captain, or look for anything"/>
                     <Label Name="captain.placeholder" Text="Ask the Captain, or look for anything" TextSize="20" Class="muted" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Left" Slot.VAlign="Center"/>
                 </Overlay>
+                <!-- Voice: the wave of what is heard and the microphone (src/ui/app_voice.cpp); speaking here asks the Captain. -->
+                <HBox Name="captain.wave.box" Spacing="8" Slot.VAlign="Center" Visibility="Collapsed" Appear="Fade" HitTestable="false">
+                    <Custom Name="captain.wave" Width="120" Height="28" AccessibleHidden="true" Slot.VAlign="Center"/>
+                    <Label Name="captain.wave.time" Text="0:00" Class="data" Font="monospace" TextSize="12" AccessibleName="Listening" Slot.VAlign="Center"/>
+                </HBox>
+                <Overlay Name="captain.mic.box" Width="36" Height="36" Slot.VAlign="Center" Visibility="Collapsed">
+                    <Button Name="captain.mic" Text="" Width="36" Height="36" Style="Flat" Class="header-action" OnClicked="voice.toggle" Tooltip="Ask aloud: hold Ctrl+Space, or click and click again" AccessibleName="Ask the Captain aloud"/>
+                    <Image Name="captain.mic.icon" Source="icons/mic.png" Width="18" Height="18" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                </Overlay>
                 <HBox Name="captain.act" Spacing="8" Slot.VAlign="Center"/>
                 <HBox Name="captain.escape" Slot.VAlign="Center"/>
             </HBox>

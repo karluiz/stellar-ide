@@ -556,7 +556,10 @@ void App::render_captain() {
     captain_dirty_ = false;
     if (!captain_open()) return;
     Rwidget_set_visibility(id("captain.placeholder"), *Rtext_input_get_text(id("captain.ask")) ? R_COLLAPSED : R_VISIBLE);
-    Rlabel_set_text(id("captain.placeholder"), project_view() ? project_placeholder().c_str() : captain_view_ == CaptainView::Answer ? "Ask a follow-up, or look for anything" : "Ask the Captain, or look for anything");
+    // (while it listens the bar says so: App::voice_show writes it, and puts these words back after)
+    const std::string words = project_view() ? project_placeholder() : captain_view_ == CaptainView::Answer ? "Ask a follow-up, or look for anything" : "Ask the Captain, or look for anything";
+    if (voice_view_ != 0 && voice_inline_ == "captain") voice_captain_words_ = words;
+    else Rlabel_set_text(id("captain.placeholder"), words.c_str());
     const auto body = id("captain.body");
     Rwidget_clear_children(body);
     captain_callbacks_.clear();
@@ -605,6 +608,7 @@ void App::render_captain_foot() {
     if (captain_view_ == CaptainView::Answer && captain_turn_ < captain_turns_.size() && !captain_turns_[captain_turn_].reply.plan.orders.empty()) key("Ctrl+Enter", "launch the orders");
     else if (captain_view_ == CaptainView::Answer && captain_turn_ < captain_turns_.size() && captain_turns_[captain_turn_].reply.creations.size() == 1 && captain_turns_[captain_turn_].reply.creations[0].state == "proposed") key("Ctrl+Enter", "make it");
     // (the palette's way in, said where people already read keys: the Captain finds things, the palette does them)
+    if (voice_installed_) key("Ctrl+Space", project_view() ? "dictate" : "ask aloud");
     if (captain_view_ != CaptainView::Answer) key("Ctrl+Shift+P", "commands");
     const auto space = Rwidget_add_child(foot, Rwidget_create(R_WIDGET_SPACER));
     Rslot_set_fill(space, 1.0f);

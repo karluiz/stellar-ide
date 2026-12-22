@@ -2257,7 +2257,7 @@ private:
     void setup_voice();
     bool voice_key(const REvent* event);
     bool voice_action(Rid sender, const std::string& name);
-    void voice_begin(VoiceFor what, Rid field, const std::string& place);
+    void voice_begin(VoiceFor what, Rid field, std::string place);
     void voice_end();
     void voice_drop();
     void voice_heard(const std::string& text);
@@ -2270,6 +2270,7 @@ private:
     void voice_show(int view, const std::string& title, const std::string& hint);
     VoiceLevels voice_levels_;
     int voice_view_ = 0;                // 1 listening, 2 writing: what the wave draws
+    std::string voice_captain_words_;   // the Captain bar's own words, put back when it stops listening
     std::string voice_inline_;          // the composer whose own row shows it ("": the pill)
     Rid voice_wave_ = R_INVALID_ID;
     bool voice_adopted_ = false;        // the recording was started with Voxtype's own key

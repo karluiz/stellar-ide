@@ -31,6 +31,7 @@ struct MicPlace {
 constexpr MicPlace kMics[] = {
     {"run", "composer"}, {"mission", "mission.title"}, {"remote", "remote.prompt"}, {"tesseract", "tesseract.composer"},
     {"compare", "compare.prompt"}, {"stage", "stage.prompt"}, {"sprite", "sprite.prompt"}, {"score", "score.prompt"}, {"place", "place.prompt"},
+    {"captain", "captain.ask"},   // the Captain's own bar: what is said there is asked of it
 };
 
 constexpr const char* kTitles[] = {"Listening", "Listening for an order", "Listening for the Captain"};
@@ -134,6 +135,13 @@ void App::voice_show(int view, const std::string& title, const std::string& hint
     const int before = std::exchange(voice_view_, view);
     if (view == 1 && before != 1) voice_levels_.start();
     else if (view != 1 && before == 1) voice_levels_.stop();
+    // The Captain's bar says what it is doing in its own large words, and gets them back after.
+    if (voice_inline_ == "captain") {
+        const auto words = id("captain.placeholder");
+        if (before == 0 && view != 0) voice_captain_words_ = Rlabel_get_text(words) ? Rlabel_get_text(words) : "";
+        if (view == 0) set_text(words, voice_captain_words_);
+        else set_text(words, view == 1 ? "Listening…" : "Writing what you said…");
+    }
     if (view == 0) {
         if (!voice_inline_.empty()) show(id((voice_inline_ + ".wave.box").c_str()), false);
         else if (before != 0) show(id("voice.pill"), false);
@@ -210,8 +218,16 @@ void App::voice_paint() {
     }
 }
 
-void App::voice_begin(VoiceFor what, Rid field, const std::string& place) {
+void App::voice_begin(VoiceFor what, Rid field, std::string place) {
     voice_pending_.clear();
+    // The Captain listens in its own panel: it opens for the question, and its bar shows the wave.
+    // (Beginning a space there, the field holds the sentence of the space, so the words are written.)
+    if (what == VoiceFor::Captain && voice_status().running && !captain_open()) open_captain();
+    if (captain_open() && (what == VoiceFor::Captain || field == id("captain.ask"))) {
+        what = project_view() ? VoiceFor::Text : VoiceFor::Captain;
+        field = id("captain.ask");
+        place = "captain";
+    }
     std::string error;
     if (!voice_.start(error)) return voice_say(3, error, "", 6.0);
     voice_for_ = what;
@@ -220,7 +236,7 @@ void App::voice_begin(VoiceFor what, Rid field, const std::string& place) {
     voice_pressed_ = std::chrono::steady_clock::now();
     voice_adopted_ = false;
     if (voice_view_ != 0) voice_show(0, "", "");
-    voice_inline_ = what == VoiceFor::Text ? voice_wave_of(field) : "";
+    voice_inline_ = what != VoiceFor::Order ? voice_wave_of(field) : "";
     voice_show(1, kTitles[static_cast<int>(what)], voice_held_ ? "let go to finish · Esc to drop it" : "Ctrl+Space to finish · Esc to drop it");
 }
 
@@ -395,7 +411,7 @@ void App::voice_heard(const std::string& text) {
     if (what == VoiceFor::Captain && !(captain_open() && project_view())) {
         if (!captain_open()) open_captain();
         encore_pending_.push_back([this, words] { ask_captain(words); });
-        return voice_say(2, "Asked the Captain", cut_to(words, 60), 2.5);
+        return;
     }
     const auto field = what == VoiceFor::Captain ? id("captain.ask") : voice_field_;
     if (!writes(field)) return voice_say(0, "Heard, with nowhere to write it", cut_to(words, 60), 4.0);
