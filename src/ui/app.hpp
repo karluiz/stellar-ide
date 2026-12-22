@@ -19,6 +19,7 @@
 #include "checkpoints.hpp"
 #include "place.hpp"
 #include "claude.hpp"
+#include "voice.hpp"
 #include "codex.hpp"
 #include "composer.hpp"
 #include "run_prompt.hpp"
@@ -2251,6 +2252,30 @@ private:
     void start_project_task(bool change_first);
     bool project_action(const std::string& name);
     void pump_project();
+    // Voice, through Voxtype (app_voice.cpp): dictation into the text box in use, orders, the Captain.
+    enum class VoiceFor { Text, Order, Captain };
+    void setup_voice();
+    bool voice_key(const REvent* event);
+    bool voice_action(Rid sender, const std::string& name);
+    void voice_begin(VoiceFor what, Rid field, const std::string& place);
+    void voice_end();
+    void voice_drop();
+    void voice_heard(const std::string& text);
+    void voice_order(const std::string& text);
+    void voice_say(int tone, const std::string& text, const std::string& hint, double seconds);
+    void voice_paint();
+    void pump_voice();
+    void refresh_voice_settings();
+    std::vector<VoiceCommand> voice_commands() const;
+    std::vector<VoiceCommand> palette_voice_commands() const;
+    void open_palette_on(const std::string& query);
+    Voice voice_;
+    VoiceFor voice_for_ = VoiceFor::Text;
+    Rid voice_field_ = R_INVALID_ID;
+    std::string voice_place_, voice_painted_, voice_pending_;
+    bool voice_installed_ = false, voice_held_ = false;
+    int voice_tone_ = 0;
+    std::chrono::steady_clock::time_point voice_pressed_{}, voice_until_{};
     void setup_captain();
     void open_captain();
     void close_captain();

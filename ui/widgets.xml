@@ -6,15 +6,22 @@
 <Widgets>
 	<!--
 	  The round button at the end of every composer (DESIGN.md, Composers): {Place}.send, with its sign
-	  and the Stop it turns into while a run works. App::paint_send is its one writer: dimmed with
+	  and the Stop it turns into while a run works, with the microphone before it ({Place}.mic, shown
+	  when Voxtype is installed: App::setup_voice). App::paint_send is its one writer: dimmed with
 	  nothing to send, the accent to send or queue, the danger square to stop.
 	-->
 	<Widget Name="SendButton" Place="run" Action="composer.submit" Tip="Send (Enter)" Label="Send" Icon="send">
-		<Overlay Width="32" Height="32" Slot.VAlign="Center">
-			<Button Name="{Place}.send" Text="" Width="32" Height="32" Class="send-button" OnClicked="{Action}" Tooltip="{Tip}" AccessibleName="{Label}"/>
-			<Image Name="{Place}.send.icon" Source="icons/{Icon}.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
-			<Image Name="{Place}.send.stop" Source="icons/stop.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center" Visibility="Collapsed"/>
-		</Overlay>
+		<HBox Spacing="4" Slot.VAlign="Center">
+			<Overlay Name="{Place}.mic.box" Width="32" Height="32" Slot.VAlign="Center" Visibility="Collapsed">
+				<Button Name="{Place}.mic" Text="" Width="32" Height="32" Style="Flat" Class="header-action" OnClicked="voice.toggle" Tooltip="Dictate: hold Ctrl+Space, or click and click again" AccessibleName="Dictate"/>
+				<Image Name="{Place}.mic.icon" Source="icons/mic.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+			</Overlay>
+			<Overlay Width="32" Height="32" Slot.VAlign="Center">
+				<Button Name="{Place}.send" Text="" Width="32" Height="32" Class="send-button" OnClicked="{Action}" Tooltip="{Tip}" AccessibleName="{Label}"/>
+				<Image Name="{Place}.send.icon" Source="icons/{Icon}.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+				<Image Name="{Place}.send.stop" Source="icons/stop.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center" Visibility="Collapsed"/>
+			</Overlay>
+		</HBox>
 	</Widget>
 	<!--
 	  A page's name and the one line under it (DESIGN.md, Page headers): {Place}.title, and

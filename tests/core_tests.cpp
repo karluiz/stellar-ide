@@ -28,6 +28,7 @@
 #include "pricing.hpp"
 #include "threads.hpp"
 #include "verification.hpp"
+#include "voice.hpp"
 #include "workspace.hpp"
 #include "insignia.hpp"
 #include "commands.hpp"
@@ -1342,6 +1343,80 @@ void parser_tests() {
            !stellar::harness_plain(stellar::Harness::Codex) && !stellar::harness_plain(stellar::Harness::KimiCode), "the harnesses that keep their model to their own CLI are told wrongly");
     expect(stellar::harness_known("grok") && stellar::harness_known("cursor") && stellar::harness_known("copilot") && !stellar::harness_known("cursor-agent") && !stellar::harness_known(""), "a harness key is told wrongly");
     for (const auto harness : stellar::kHarnesses) expect(stellar::harness_from_key(stellar::harness_key(harness), stellar::Harness::ClaudeCode) == harness, "a harness does not come back from its key");
+    // Voice: what was dictated as a composer takes it, and the command a spoken order means.
+    expect(stellar::voice_composer_text("Haz el salto más pesado y corre barra Playtest.") == "Haz el salto más pesado y corre /playtest" &&
+           stellar::voice_composer_text("mira arroba src/main.cpp, luego slash review") == "mira @src/main.cpp, luego /review" &&
+           stellar::voice_composer_text("  Fix the jump.  ") == "Fix the jump.", "dictated words are not written as a composer takes them");
+    {
+        const std::vector<stellar::VoiceCommand> commands = {
+            {"Ask the Captain", "What was done, where things are, and what to do next", "captain.open"},
+            {"New chat", "Start an empty conversation", "thread.new"},
+            {"Archive chat", "Move the open conversation to Archived", "thread.archive"},
+            {"Next workspace tab", "Switch to the workspace on the right", "workspace.next"},
+            {"Previous workspace tab", "Switch to the workspace on the left", "workspace.previous"},
+            {"Settings", "Theme, harness, voice and the rest", "nav.settings"},
+            {"Review code changes", "Open checkpoints and verification", "checkpoint.review"},
+        };
+        const auto settings = stellar::voice_match("Abre los ajustes, por favor.", commands);
+        const auto next = stellar::voice_match("siguiente pestaña", commands);
+        const auto chat = stellar::voice_match("New chat", commands);
+        const auto vague = stellar::voice_match("la pestaña del espacio", commands);
+        const auto none = stellar::voice_match("qué hora es en Lima", commands);
+        expect(settings.index == 5 && settings.query == "settings", "abre los ajustes does not mean Settings");
+        expect(next.index == 3 && chat.index == 1, "a spoken order does not find its command");
+        expect(vague.index == -1 && vague.query == "tab workspace", "an order that fits two commands chose one");
+        expect(none.index == -1, "words that name no command chose one");
+        std::string rest;
+        expect(stellar::voice_addressed("Stellar, abre los ajustes.", rest) == stellar::VoiceTo::Stellar && rest == "abre los ajustes." &&
+               stellar::voice_addressed("Capitán: ¿qué falta?", rest) == stellar::VoiceTo::Captain && rest == "¿qué falta?" &&
+               stellar::voice_addressed("Haz el salto más alto", rest) == stellar::VoiceTo::Text && rest == "Haz el salto más alto" &&
+               stellar::voice_addressed("Stellar", rest) == stellar::VoiceTo::Text, "who a dictation is for is not read from its first word");
+        expect(stellar::voice_action_asks("thread.archive") && stellar::voice_action_asks("workspace.close") && !stellar::voice_action_asks("nav.settings"), "which orders ask first is wrong");
+    }
+#ifndef _WIN32
+    {
+        // Voxtype itself, played by a script: start records, stop writes the words and the outcome.
+        const auto root = std::filesystem::temp_directory_path() / "stellar-ide-voice-tests";
+        std::filesystem::remove_all(root);
+        std::filesystem::create_directories(root / "bin");
+        std::filesystem::create_directories(root / "run" / "voxtype");
+        {
+            std::ofstream script(root / "bin" / "voxtype");
+            script << "#!/bin/sh\nR=\"$XDG_RUNTIME_DIR/voxtype\"\ncase \"$2\" in\n"
+                      "start) echo \"${3#--file=}\" > \"$R/want\"; echo recording > \"$R/state\";;\n"
+                      "stop) printf 'Hola mundo.\\n' > \"$(cat \"$R/want\")\"; echo idle > \"$R/state\"; printf '{\"outcome\":\"ok\",\"at_ms\":%s}' \"$(date +%s%3N)\" > \"$R/outcome.json\";;\n"
+                      "cancel) echo idle > \"$R/state\";;\nesac\n";
+        }
+        std::filesystem::permissions(root / "bin" / "voxtype", std::filesystem::perms::owner_all);
+        const std::string old_path = std::getenv("PATH") ? std::getenv("PATH") : "", old_run = std::getenv("XDG_RUNTIME_DIR") ? std::getenv("XDG_RUNTIME_DIR") : "";
+        setenv("XDG_RUNTIME_DIR", (root / "run").c_str(), 1);
+        stellar::Voice voice(root / "heard.txt");
+        std::string error, text;
+        setenv("PATH", "/nonexistent", 1);
+        expect(!voice.start(error) && error.find("not found") != std::string::npos, "voice started without Voxtype");
+        setenv("PATH", ((root / "bin").string() + ":" + old_path).c_str(), 1);
+        expect(!voice.start(error) && error.find("not running") != std::string::npos, "voice started with Voxtype stopped");
+        { std::ofstream pid(root / "run" / "voxtype" / "pid"); pid << getpid(); }
+        { std::ofstream state(root / "run" / "voxtype" / "state"); state << "idle\n"; }
+        expect(stellar::voice_status().running && stellar::voice_status().state == "idle", "a running Voxtype is not seen");
+        expect(voice.start(error) && voice.phase() == stellar::Voice::Phase::Listening, "voice did not start listening");
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        expect(voice.poll(text) == stellar::Voice::Heard::Nothing, "voice heard words while still listening");
+        voice.stop();
+        auto heard = stellar::Voice::Heard::Nothing;
+        for (int i = 0; i < 100 && heard == stellar::Voice::Heard::Nothing; ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(30));
+            heard = voice.poll(text);
+        }
+        expect(heard == stellar::Voice::Heard::Text && text == "Hola mundo." && voice.phase() == stellar::Voice::Phase::Idle, "what was said did not come back");
+        expect(voice.start(error), "voice did not start a second time");
+        voice.cancel();
+        expect(voice.phase() == stellar::Voice::Phase::Idle && voice.poll(text) == stellar::Voice::Heard::Nothing, "a cancelled dictation gave words");
+        setenv("PATH", old_path.c_str(), 1);
+        if (old_run.empty()) unsetenv("XDG_RUNTIME_DIR"); else setenv("XDG_RUNTIME_DIR", old_run.c_str(), 1);
+        std::filesystem::remove_all(root);
+    }
+#endif
 }
 
 void image_attachment_tests() {

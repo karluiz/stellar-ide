@@ -43,6 +43,7 @@ add_custom_target(stellar_ide_planet_shader DEPENDS "${STELLAR_IDE_PLANET_SHADER
 # it alone; the desktop UI below is one client of it.
 add_library(stellar_ide_core
     src/core/captain.cpp
+    src/core/voice.cpp
     src/core/catalog.cpp
     src/core/insignia.cpp
     src/core/commands.cpp
@@ -182,6 +183,7 @@ add_library(stellar_ide_ui
     src/ui/app_music.cpp
     src/ui/app_sprites.cpp
     src/ui/app_stage.cpp
+    src/ui/app_voice.cpp
     src/ui/app_direction.cpp
     src/ui/app_handback.cpp
     src/ui/app_proposal.cpp

@@ -400,6 +400,8 @@ struct PaletteCommand {
 const std::vector<PaletteCommand>& palette_commands() {
     static const std::vector<PaletteCommand> commands = {
         {"Ask the Captain", "What was done, where things are, and what to do next", "captain.open", "mark", "Go to"},
+        {"Voice order", "Say what Stellar should do (Ctrl+Space with no text box in use)", "voice.order", "mic", "Run"},
+        {"Talk to the Captain", "Ask the Captain aloud (Ctrl+Shift+Space)", "voice.captain", "mic", "Run"},
         {"New chat", "Start an empty conversation", "thread.new", "new-chat", "Chat"},
         {"Archive chat", "Move the open conversation to Archived", "thread.archive", "archive", "Chat"},
         {"Rename chat", "Give the open conversation a name of your own", "thread.rename", "edit", "Chat"},
@@ -502,6 +504,7 @@ bool App::create() {
     session_.privacy_seen = true;
     load_profile();
     static const char* actions[] = {
+        "voice.toggle", "voice.order", "voice.captain", "voice.check", "voice.fix",
         "run.send", "composer.submit", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.gather", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.new.outside", "code.origin.chat", "code.origin.change", "code.attach", "code.browser", "code.full", "code.fold.menu", "code.selection.mention", "code.selection.explain", "code.selection.fix", "code.selection.find", "code.selection.copy", "selection.copy", "selection.quote", "selection.new", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
         "wiki.new", "wiki.open", "wiki.save", "proposal.open", "proposal.accept",
         "proposal.discard", "checkpoint.review", "checkpoint.history_changed", "checkpoint.open", "checkpoint.restore", "review.mode.split", "review.mode.unified", "review.previous", "review.next", "review.comment", "review.undo", "review.keep", "review.keep.all", "review.redo", "review.chat", "review.prove", "review.page.code", "review.page.knowledge", "review.page.changed", "review.part.changes", "review.part.checks",
@@ -580,6 +583,7 @@ bool App::create() {
     update_interface_density();
 
     Rwindow_set_event_hook(window_, window_event, this);
+    setup_voice();
     Rlist_view_set_selection_changed_callback(id("agents"), list_selection, this);
     // Each definition leads with the sign of its kind, quiet: the name stays the loudest thing.
     Rlist_view_set_item_icon_callback(id("agents"), [](Rid, int index, void* user) -> Rid {
@@ -2167,6 +2171,30 @@ void App::open_palette(PaletteMode mode) {
     refresh_palette();
     Rwidget_focus(id("palette.search"));
     Rtext_input_select_all(id("palette.search"));
+    update_palette_placeholder();
+}
+
+// The commands as voice hears them (src/core/voice.hpp), without voice's own.
+std::vector<VoiceCommand> App::palette_voice_commands() const {
+    std::vector<VoiceCommand> commands;
+    for (const auto& command : palette_commands())
+        if (std::string_view(command.action).rfind("voice.", 0) != 0) commands.push_back({command.name, command.detail, command.action});
+    return commands;
+}
+
+// The command palette, open on these words: all of them if they find something, else the first word
+// that does, else every command.
+void App::open_palette_on(const std::string& query) {
+    open_palette(PaletteMode::Commands);
+    std::vector<std::string> tries{query};
+    std::istringstream words(query);
+    for (std::string word; words >> word;) tries.push_back(word);
+    tries.push_back("");
+    for (const auto& text : tries) {
+        Rtext_input_set_text(id("palette.search"), text.c_str());
+        refresh_palette();
+        if (!palette_entries_.empty()) break;
+    }
     update_palette_placeholder();
 }
 
@@ -4335,6 +4363,7 @@ void App::open_settings() {
     Rcombo_box_set_selected(id("settings.harness"), static_cast<int>(harness_));
     Rwidget_set_enabled(id("settings.harness"), !lead_process_->running() && !wiki_process_->running());
     refresh_zoom_controls();
+    refresh_voice_settings();
     set_active_view(id("more.tabs"), 1);
     set_active_view(id("center.tabs"), 3);
     Rwidget_focus(id("settings.close"));
@@ -8330,6 +8359,7 @@ void App::pump() {
     refresh_code_origins();
     pump_captain();
     pump_project();
+    pump_voice();
     pump_browse();
     pump_notes();
     pump_universe();
@@ -11903,6 +11933,7 @@ void App::zoom_interface(float amount) {
 
 int App::window_event(Rid window, const REvent* event, void* user) {
     (void)window;
+    if ((event->type == R_EVENT_KEY_DOWN || event->type == R_EVENT_KEY_UP) && static_cast<App*>(user)->voice_key(event)) return R_TRUE;
     if (static_cast<App*>(user)->drag_panes(event) || static_cast<App*>(user)->drag_column(event)) return R_TRUE;
     // The mouse's side buttons (and a three-finger swipe, which Raven reports as them) go back and forward.
     if (event->type == R_EVENT_MOUSE_DOWN && (event->button == R_MOUSE_X1 || event->button == R_MOUSE_X2)) {
@@ -12025,6 +12056,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     const std::string name = action_name;
     if (app.work_) return;   // a button is about to do its work (App::work_on)
     watchdog::note("action " + name);
+    if (app.voice_action(sender, name)) return;
     if (app.captain_action(sender, name)) return;
     if (app.project_action(name)) return;
     if (app.notes_action(name)) return;

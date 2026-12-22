@@ -1209,6 +1209,29 @@
                                     </VBox>
                                 </Border>
 
+                                <!-- Voice: Voxtype listens and writes on this computer; Stellar tells it when (src/ui/app_voice.cpp). -->
+                                <Border Class="section-header" Padding="16" BorderWidth="0" CornerRadius="14">
+                                    <VBox Spacing="16">
+                                        <Label Text="Voice" Class="title" TextSize="14"/>
+                                        <HBox Spacing="16">
+                                            <VBox Slot.Fill="1" Spacing="4">
+                                                <Label Name="settings.voice.state" Text="Voxtype"/>
+                                                <Label Name="settings.voice.detail" Text="Dictation on this computer, in any language it knows." Class="muted" TextSize="12" Wrap="true"/>
+                                            </VBox>
+                                            <Button Name="settings.voice.fix" Text="Start Voxtype" Height="32" OnClicked="voice.fix" Visibility="Collapsed" Slot.VAlign="Center"/>
+                                            <Button Name="settings.voice.check" Text="Check again" Height="32" Style="Flat" OnClicked="voice.check" Tooltip="Ask Voxtype how it is" Slot.VAlign="Center"/>
+                                        </HBox>
+                                        <HBox Spacing="16">
+                                            <VBox Slot.Fill="1" Spacing="4">
+                                                <Label Text="Try it"/>
+                                                <Label Text="Click the box, hold Ctrl+Space, speak, and let go." Class="muted" TextSize="12" Wrap="true"/>
+                                            </VBox>
+                                            <TextInput Name="settings.voice.try" Width="340" Height="36" Placeholder="What you say lands here" AccessibleName="Try dictation" Slot.VAlign="Center"/>
+                                        </HBox>
+                                        <Label Text="Hold Ctrl+Space in any text box and the words are written where the cursor is; a tap keeps it listening until the next tap, and Esc throws the words away. Nothing is sent by itself. With no text box in use the same key takes an order (“open settings”, “abre los ajustes”, “next workspace tab”), and Ctrl+Shift+Space asks the Captain. From a text box, start with “Stellar,” for an order or “Captain,” for the Captain. An order that closes, removes, sends or stops something waits for Enter." Class="muted" TextSize="12" Wrap="true"/>
+                                    </VBox>
+                                </Border>
+
                                 <Border Class="section-header" Padding="16" BorderWidth="0" CornerRadius="14">
                                     <VBox Spacing="16">
                                         <Label Text="Agent workspace" Class="title" TextSize="14"/>
@@ -3169,6 +3192,15 @@
                 <Button Icon="icons/trash.png" Class="quiet danger" Name="recall.erase" Text="Forget" OnClicked="recall.erase" Enabled="false" Tooltip="Remove this prompt from Recall"/>
             </HBox>
         </VBox>
+    </Border>
+    <!-- Voice: what Stellar is hearing, or the order it heard and waits to do (src/ui/app_voice.cpp). -->
+    <Border Name="voice.pill" Class="activity" Padding="14" BorderWidth="1" CornerRadius="22" Shadow="24,0,8" HitTestable="false"
+            Slot.HAlign="Center" Slot.VAlign="Top" Slot.Padding="12,62,12,0" Visibility="Collapsed" Appear="Fade">
+        <HBox Spacing="10">
+            <Border Name="voice.dot" Width="10" Height="10" Padding="0" BorderWidth="0" CornerRadius="5" AccessibleHidden="true" Slot.VAlign="Center"/>
+            <Label Name="voice.text" Text="Listening" TextSize="13" Slot.VAlign="Center"/>
+            <Label Name="voice.hint" Text="" Class="muted" TextSize="12" Slot.VAlign="Center"/>
+        </HBox>
     </Border>
     <Border Name="command.palette" Class="activity" Width="640" Padding="16" BorderWidth="1" CornerRadius="16" Shadow="28,0,10"
             Slot.HAlign="Center" Slot.VAlign="Top" Slot.Padding="12,72,12,0" Visibility="Collapsed" Appear="FlyDown">
