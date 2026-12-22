@@ -1,6 +1,6 @@
 # Stellar enhancements plan, round 2
 
-A second critique of the whole app on 2026-12-19, after round 1 (`ENHANCEMENTS.md`, all five phases built,
+A second critique of the whole app on 2026-12-19, after round 1 (`round-1.md`, all five phases built,
 up to `8b5284e`). It looked at 25 surfaces in the test container, in Earth Dark and Miller's Planet Light: the
 opening, empty Chat, a finished run, the `/` menu, the Captain, Activity, Endurance with two chats, Settings,
 Review, Knowledge, Files, Agents, Missions, Worktrees, Compare, Remote, Design canvas, and the game studio
@@ -146,7 +146,7 @@ and a job.
   ("Runs") with three ways to start?
 
 **Both settled (2026-12-20).** The header says **Side by side** (round 3, Phase 13), and Endurance stays the feature's
-name in the docs. The three places stay three and sit together in the sidebar: see the end of ENHANCEMENTS-3.md.
+name in the docs. The three places stay three and sit together in the sidebar: see the end of round-3.md.
 
 ## Order and size
 

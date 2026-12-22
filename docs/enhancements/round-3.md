@@ -1,6 +1,6 @@
 # Stellar enhancements plan, round 3
 
-A third critique of the whole app on 2026-12-20, after round 2 (`ENHANCEMENTS-2.md`, Phases 6–10 built, up to
+A third critique of the whole app on 2026-12-20, after round 2 (`round-2.md`, Phases 6–10 built, up to
 `6767eba`). It looked at 31 captures in the test container, in Earth Dark and Miller's Planet Light:
 - the opening;
 - Chat: empty, with a finished run, during a knowledge review, and with six chats in the list;
