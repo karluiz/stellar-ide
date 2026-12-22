@@ -8,6 +8,7 @@
 #include "shortcut_text.hpp"
 #include "tesseract_export.hpp"
 #include "watchdog.hpp"
+#include <raven_web.h>
 #include <fstream>
 #include <thread>
 
@@ -559,6 +560,18 @@ bool App::create() {
         copy_icon_ = Rtexture_create_from_file((icons / "copy.png").string().c_str());
         copied_icon_ = Rtexture_create_from_file((icons / "check.png").string().c_str());
     }
+    // The hidden browser draws WebGL through OpenGL by default. On Linux with NVIDIA's driver that path
+    // drops a mesh from a frame now and then (a three.js game lost its ground about once every ten
+    // seconds, seen as a flash of sky); through Vulkan it does not. So with that driver and its Vulkan
+    // part installed the browser is asked for Vulkan. Arguments from the environment are left alone.
+#if defined(__linux__)
+    if (!std::getenv("RAVEN_WEB_ARGUMENTS")) {
+        std::error_code missing;
+        const bool nvidia = std::filesystem::exists("/proc/driver/nvidia/version", missing);
+        const bool vulkan = std::filesystem::exists("/usr/share/vulkan/icd.d/nvidia_icd.json", missing) || std::filesystem::exists("/etc/vulkan/icd.d/nvidia_icd.json", missing);
+        if (nvidia && vulkan) Rweb_set_browser_arguments("--use-angle=vulkan");
+    }
+#endif
     const auto ui_directory = std::filesystem::path(main_ui).parent_path();
     splash_.load(ui_directory);
     opening_audio_.load(ui_directory / "audio" / "do-not-go-gentle.wav");
