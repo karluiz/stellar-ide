@@ -130,7 +130,7 @@ struct Server::Impl {
         if (method == "hello") {
             return {{"name", options.name}, {"workspace", service->workspace().root().string()},
                     {"workspace_name", service->workspace().name()}, {"version", 1},
-                    {"harnesses", json::array({"claude", "kimi", "copilot", "codex"})}};
+                    {"harnesses", json::array({"claude", "kimi", "copilot", "codex", "grok", "cursor"})}};
         }
         if (method == "threads.list") {
             json list = json::array();

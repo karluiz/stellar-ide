@@ -1329,6 +1329,19 @@ void parser_tests() {
            stellar::codex_error(R"({"message":"{\"error\":{\"message\":\"No such model\"}}"})") == "No such model", "a Codex error is not in words");
     expect(stellar::harness_at(3) == stellar::Harness::Codex && stellar::harness_from_key("codex", stellar::Harness::ClaudeCode) == stellar::Harness::Codex &&
            std::string(stellar::harness_label(stellar::Harness::Codex)) == "Codex" && stellar::harness_at(9) == stellar::Harness::ClaudeCode, "Codex is not a harness");
+    // Grok and Cursor: after Codex in every list, started as grok and cursor-agent, their model left to their own CLI.
+    expect(stellar::harness_at(4) == stellar::Harness::Grok && stellar::harness_at(5) == stellar::Harness::Cursor &&
+           stellar::harness_from_key("grok", stellar::Harness::ClaudeCode) == stellar::Harness::Grok &&
+           stellar::harness_from_key("cursor", stellar::Harness::ClaudeCode) == stellar::Harness::Cursor &&
+           std::string(stellar::harness_label(stellar::Harness::Grok)) == "Grok" && std::string(stellar::harness_label(stellar::Harness::Cursor)) == "Cursor", "Grok and Cursor are not harnesses");
+    expect(std::string(stellar::harness_executable(stellar::Harness::Cursor)) == "cursor-agent" && std::string(stellar::harness_executable(stellar::Harness::Grok)) == "grok" &&
+           std::string(stellar::harness_executable(stellar::Harness::Copilot)) == "copilot", "a harness is started as the wrong program");
+    expect(std::string(stellar::harness_login(stellar::Harness::Grok)) == "grok login" && std::string(stellar::harness_login(stellar::Harness::Cursor)) == "cursor-agent login" &&
+           std::string(stellar::harness_login(stellar::Harness::ClaudeCode)) == "claude auth login", "the sign-in command of a harness is wrong");
+    expect(stellar::harness_plain(stellar::Harness::Copilot) && stellar::harness_plain(stellar::Harness::Grok) && stellar::harness_plain(stellar::Harness::Cursor) &&
+           !stellar::harness_plain(stellar::Harness::Codex) && !stellar::harness_plain(stellar::Harness::KimiCode), "the harnesses that keep their model to their own CLI are told wrongly");
+    expect(stellar::harness_known("grok") && stellar::harness_known("cursor") && stellar::harness_known("copilot") && !stellar::harness_known("cursor-agent") && !stellar::harness_known(""), "a harness key is told wrongly");
+    for (const auto harness : stellar::kHarnesses) expect(stellar::harness_from_key(stellar::harness_key(harness), stellar::Harness::ClaudeCode) == harness, "a harness does not come back from its key");
 }
 
 void image_attachment_tests() {

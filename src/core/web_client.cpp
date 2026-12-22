@@ -150,7 +150,7 @@ const std::string& web_client_page() {
     <div class="stack">
       <textarea id="prompt" rows="1" placeholder="Ask the agent on the server" aria-label="Prompt"></textarea>
       <div class="pickers">
-        <select id="harness" aria-label="Harness"><option value="claude">Claude Code</option><option value="kimi">Kimi Code</option><option value="copilot">GitHub Copilot</option><option value="codex">Codex</option></select>
+        <select id="harness" aria-label="Harness"><option value="claude">Claude Code</option><option value="kimi">Kimi Code</option><option value="copilot">GitHub Copilot</option><option value="codex">Codex</option><option value="grok">Grok</option><option value="cursor">Cursor</option></select>
         <select id="mode" aria-label="Mode"><option value="build">Build</option><option value="ask">Ask</option><option value="review">Review</option></select>
       </div>
     </div>

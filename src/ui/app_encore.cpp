@@ -1172,7 +1172,7 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
     preview.editor = editor;
     Rtext_editor_set_placeholder(editor, run && !run->finished && thread != current_thread_id_
         ? "Steer the run · Enter sends it now · Alt+Enter queues it"
-        : harness != Harness::Copilot ? "Describe a task · @ files · / skills · paste an image" : "Describe a task · @ files · paste an image");
+        : !harness_plain(harness) ? "Describe a task · @ files · / skills · paste an image" : "Describe a task · @ files · paste an image");
     Rwidget_set_hit_testable(editor, R_FALSE);
     const auto controls = Rwidget_add_child(lines, Rwidget_create(R_WIDGET_HBOX));
     Rpanel_set_spacing(controls, 2);
@@ -1195,7 +1195,7 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
         Rwidget_insert_child(Rwidget_get_parent(label), image, 0);
         if (const auto texture = harness_mark(harness); Rtexture_is_valid(texture)) {
             Rimage_set_texture(image, texture);
-            Rimage_set_tint_text(image, harness == Harness::Copilot || harness == Harness::Codex ? R_TRUE : R_FALSE);
+            Rimage_set_tint_text(image, harness_mark_tinted(harness) ? R_TRUE : R_FALSE);
         }
     };
     chip(agent.empty() ? std::string("orchestrator") : agent, false, false);

@@ -77,7 +77,7 @@ bool installed(Harness harness) {
         const auto end = std::min(folders.find(':', start), folders.size());
         folder = folders.substr(start, end - start);
         std::error_code error;
-        if (!folder.empty() && std::filesystem::exists(std::filesystem::path(folder) / harness_key(harness), error)) return true;
+        if (!folder.empty() && std::filesystem::exists(std::filesystem::path(folder) / harness_executable(harness), error)) return true;
         start = end + 1;
     }
     return false;
@@ -1214,7 +1214,7 @@ void App::render_captain_orders(Rid body, CaptainPlan& plan, bool launched) {
         const auto brand = Rwidget_add_child(who, Rwidget_create(R_WIDGET_IMAGE));
         const auto harness = existing ? existing->harness : order.harness;
         Rimage_set_texture(brand, harness_mark(harness));
-        Rimage_set_tint_text(brand, harness == Harness::Copilot || harness == Harness::Codex ? R_TRUE : R_FALSE);
+        Rimage_set_tint_text(brand, harness_mark_tinted(harness) ? R_TRUE : R_FALSE);
         Rwidget_set_size(brand, 14.0f, 14.0f);
         Rslot_set_valign(brand, R_VALIGN_CENTER);
         label(who, agent + " · " + harness_label(harness), nullptr, 13.0f);
@@ -1397,7 +1397,7 @@ Harness App::captain_harness() const {
 CaptainCrew App::captain_crew() const {
     CaptainCrew crew;
     for (const auto& agent : agents_) if (agent.name != "wiki-curator") crew.agents.emplace_back(agent.name, agent.description);
-    for (const auto harness : {Harness::ClaudeCode, Harness::KimiCode, Harness::Copilot, Harness::Codex}) if (installed(harness)) crew.harnesses.push_back(harness);
+    for (const auto harness : kHarnesses) if (installed(harness)) crew.harnesses.push_back(harness);
     crew.harness = harness_;
     for (const auto& mission : endurance_workflows_) crew.missions.push_back(mission.name + (mission.recurrence.enabled ? ": " + captain_schedule_words(mission.recurrence) : ": started by hand"));
     for (const auto& entity : workspace_.knowledge().entities()) crew.facts.push_back(entity.id);

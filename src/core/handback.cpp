@@ -98,7 +98,7 @@ RunTrouble run_trouble(const std::string& error, Harness harness) {
     if (any({"not logged in", "/login", "log in", "login required", "unauthorized", "authentication", "invalid api key", "invalid x-api-key", "oauth token", "401"})) {
         out.way = RunTrouble::Way::SignIn;
         out.title = name + " is not signed in";
-        out.command = harness == Harness::ClaudeCode ? "claude auth login" : harness == Harness::KimiCode ? "kimi login" : harness == Harness::Codex ? "codex login" : "copilot login";
+        out.command = harness_login(harness);
         out.help = "Sign in with `" + out.command + "` in a terminal, then try again.";
     } else if (any({"usage limit", "spend limit", "rate limit", "rate_limit", "quota", "limit reached", "hit your limit", "credit balance", "out of credits", "429"})) {
         out.way = RunTrouble::Way::OtherAgent;

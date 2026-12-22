@@ -33,6 +33,8 @@ const char* harness_label(Harness harness) {
     case Harness::KimiCode: return "Kimi Code";
     case Harness::Copilot: return "GitHub Copilot";
     case Harness::Codex: return "Codex";
+    case Harness::Grok: return "Grok";
+    case Harness::Cursor: return "Cursor";
     case Harness::ClaudeCode: break;
     }
     return "Claude Code";
@@ -43,9 +45,25 @@ const char* harness_key(Harness harness) {
     case Harness::KimiCode: return "kimi";
     case Harness::Copilot: return "copilot";
     case Harness::Codex: return "codex";
+    case Harness::Grok: return "grok";
+    case Harness::Cursor: return "cursor";
     case Harness::ClaudeCode: break;
     }
     return "claude";
+}
+
+const char* harness_executable(Harness harness) { return harness == Harness::Cursor ? "cursor-agent" : harness_key(harness); }
+
+const char* harness_login(Harness harness) {
+    switch (harness) {
+    case Harness::KimiCode: return "kimi login";
+    case Harness::Copilot: return "copilot login";
+    case Harness::Codex: return "codex login";
+    case Harness::Grok: return "grok login";
+    case Harness::Cursor: return "cursor-agent login";
+    case Harness::ClaudeCode: break;
+    }
+    return "claude auth login";
 }
 
 Harness harness_from_key(const std::string& key, Harness fallback) {
@@ -53,10 +71,17 @@ Harness harness_from_key(const std::string& key, Harness fallback) {
     if (key == "kimi") return Harness::KimiCode;
     if (key == "copilot") return Harness::Copilot;
     if (key == "codex") return Harness::Codex;
+    if (key == "grok") return Harness::Grok;
+    if (key == "cursor") return Harness::Cursor;
     return fallback;
 }
 
-Harness harness_at(int index) { return index > 0 && index <= static_cast<int>(Harness::Codex) ? static_cast<Harness>(index) : Harness::ClaudeCode; }
+bool harness_known(const std::string& key) {
+    for (const auto harness : kHarnesses) if (key == harness_key(harness)) return true;
+    return false;
+}
+
+Harness harness_at(int index) { return index > 0 && index <= static_cast<int>(Harness::Cursor) ? static_cast<Harness>(index) : Harness::ClaudeCode; }
 
 namespace {
 
@@ -563,15 +588,15 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
 
     // Fail before forking with a message the user can act on. A missing CLI otherwise surfaces
     // only as "exited with status 127".
-    const char* executable = harness_key(options.harness);
+    const char* executable = harness_executable(options.harness);
     if (!executable_on_path(executable)) {
         error = std::string(harness_label(options.harness)) + " was not found: `" +
             executable + "` is not on PATH. Install the CLI, or start Stellar from a shell where it is available.";
         return false;
     }
 
-    // Kimi runs over ACP except for the curator (stream-json); Copilot always does, curator included.
-    const bool acp = (options.harness == Harness::KimiCode && !options.wiki_schema) || options.harness == Harness::Copilot;
+    // Kimi runs over ACP except for the curator (stream-json); Copilot, Grok and Cursor always do, curator included.
+    const bool acp = (options.harness == Harness::KimiCode && !options.wiki_schema) || harness_plain(options.harness);
     // Claude Code takes its prompt as a stream-json message on its input, which stays open so the
     // person can steer the run (steer): a message written while tools run reaches Claude when they
     // finish, in the same turn. The curator keeps the plain prompt.
@@ -608,6 +633,18 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
         } else {
             arguments.push_back("--allow-all-tools");
         }
+    } else if (options.harness == Harness::Grok) {
+        // Grok Build as an ACP server. A run that may write approves its own tools; a read-only one
+        // asks for each, and run_acp answers (reading yes, writing and commands no).
+        arguments = {"grok", "agent"};
+        if (!options.model.empty()) arguments.insert(arguments.end(), {"--model", options.model});
+        if (!options.effort.empty()) arguments.insert(arguments.end(), {"--reasoning-effort", options.effort});
+        if (!options.read_only) arguments.push_back("--always-approve");
+        arguments.push_back("stdio");
+    } else if (options.harness == Harness::Cursor) {
+        // Cursor's agent as an ACP server. It refuses a folder it was not told to trust; the folder is
+        // the workspace the person opened. Its model and its mode are set on the session: run_acp.
+        arguments = {"cursor-agent", "--trust", "acp"};
     } else if (acp) {
         arguments = {"kimi"};
         if (!options.model.empty()) arguments.insert(arguments.end(), {"--model", options.model});
@@ -821,7 +858,7 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
     return true;
 }
 
-// One run over the Agent Client Protocol (Kimi Code, GitHub Copilot): initialize, open or resume
+// One run over the Agent Client Protocol (Kimi Code, GitHub Copilot, Grok, Cursor): initialize, open or resume
 // the session, set what the harness lets a client set, send the prompt, relay the updates.
 bool ClaudeProcess::run_acp(int output_fd, int input_fd, const RunOptions& options) {
     const std::string label = harness_label(options.harness);
@@ -836,6 +873,7 @@ bool ClaudeProcess::run_acp(int output_fd, int input_fd, const RunOptions& optio
     KimiAcpEventParser parser;
     std::string buffer;
     std::string diagnostics;
+    const bool asks = options.harness == Harness::Grok || options.harness == Harness::Cursor;
     auto fail = [&](const std::string& text) {
         if (!impl_->running.load()) return true; // stopped on request, not a failure
         ClaudeEvent event;
@@ -879,12 +917,26 @@ bool ClaudeProcess::run_acp(int output_fd, int input_fd, const RunOptions& optio
                 continue;
             }
             if (string_at(input, "method") == "session/request_permission" && input.contains("id")) {
+                // Grok and Cursor ask before a tool runs. A run that may write is answered yes; a read-only
+                // one may read, search and fetch, and run the knowledge command and nothing else.
+                bool allowed = true;
+                if (asks && options.read_only) {
+                    const json call = input.contains("params") && input["params"].contains("toolCall") ? input["params"]["toolCall"] : json::object();
+                    const auto kind = string_at(call, "kind");
+                    allowed = kind == "read" || kind == "search" || kind == "fetch" || kind == "think";
+                    if (kind == "execute" && !options.knowledge_binary.empty() && call.contains("rawInput")) {
+                        const auto command = string_at(call["rawInput"], "command");
+                        const auto binary = options.knowledge_binary.string();
+                        allowed = command.rfind(binary, 0) == 0 && (command.size() == binary.size() || command[binary.size()] == ' ')
+                            && command.find_first_of(";|&`$<>\n") == std::string::npos;
+                    }
+                }
                 std::string option_id;
                 if (input.contains("params") && input["params"].contains("options")) {
                     for (const auto& option : input["params"]["options"]) {
                         const auto candidate = string_at(option, "optionId");
-                        if (option_id.empty()) option_id = candidate;
-                        if (string_at(option, "kind") == "allow_once") {
+                        if (option_id.empty() && allowed) option_id = candidate;
+                        if (string_at(option, "kind") == (allowed ? "allow_once" : "reject_once")) {
                             option_id = candidate;
                             break;
                         }
@@ -937,15 +989,24 @@ bool ClaudeProcess::run_acp(int output_fd, int input_fd, const RunOptions& optio
     if (!read_response(1, response)) return fail(label + " closed the ACP connection during initialization");
     if (!response_ok(response)) return true;
 
-    // Kimi resumes a session; Copilot loads it (ACP's loadSession), replaying what was said.
+    // Kimi and Grok resume a session; Copilot and Cursor load it (ACP's loadSession), replaying what was said.
     const auto method = options.session_id.empty() ? "session/new"
-        : options.harness == Harness::Copilot ? "session/load" : "session/resume";
+        : options.harness == Harness::Copilot || options.harness == Harness::Cursor ? "session/load" : "session/resume";
     replaying = method == std::string("session/load");
     json params = {{"cwd", options.working_directory.string()}, {"mcpServers", json::array()}};
     if (!options.session_id.empty()) params["sessionId"] = options.session_id;
     send({{"jsonrpc", "2.0"}, {"id", 2}, {"method", method}, {"params", params}});
     if (!read_response(2, response)) return fail(label + " closed the ACP connection while opening the session");
     replaying = false;
+    // Neither Grok nor Cursor is signed in from here: that opens a browser, and it is the person's to do.
+    if (asks && response.contains("error")) {
+        auto said = string_at(response["error"], "message");
+        if (response["error"].contains("data") && response["error"]["data"].is_string()) said += " " + response["error"]["data"].get<std::string>();
+        std::string lower = said;
+        std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (lower.find("authenticat") != std::string::npos || lower.find("not logged in") != std::string::npos || lower.find("login") != std::string::npos)
+            return fail(label + " is not signed in. Sign in with `" + harness_login(options.harness) + "` in a terminal, then send again.");
+    }
     if (!response_ok(response)) return true;
 
     auto session_id = options.session_id;
@@ -977,9 +1038,23 @@ bool ClaudeProcess::run_acp(int output_fd, int input_fd, const RunOptions& optio
         return response_ok(response);
     };
     if (options.harness == Harness::KimiCode && (!set_config(3, "model", options.model) || !set_config(4, "thinking", options.effort))) return true;
-    // Copilot has no agent file flag: a new session starts with the agent's instructions before the task.
+    // Cursor takes its mode and its model on the session. Its Ask mode neither edits nor runs commands:
+    // that is a read-only run (Agent, its own default, is the other).
+    if (options.harness == Harness::Cursor) {
+        const auto set = [&](int request_id, const char* method, const char* key, const std::string& value, const char* what) {
+            send({{"jsonrpc", "2.0"}, {"id", request_id}, {"method", method}, {"params", {{"sessionId", session_id}, {key, value}}}});
+            if (!read_response(request_id, response)) {
+                fail(label + " closed the ACP connection while setting its " + what);
+                return false;
+            }
+            return response_ok(response);
+        };
+        if (options.read_only && !set(3, "session/set_mode", "modeId", "ask", "mode")) return true;
+        if (!options.model.empty() && !set(4, "session/set_model", "modelId", options.model, "model")) return true;
+    }
+    // Copilot, Grok and Cursor have no agent file flag: a new session starts with the agent's instructions before the task.
     std::string text = options.prompt;
-    if (options.harness == Harness::Copilot && options.session_id.empty() && !options.wiki_schema && !options.agent_file.empty()) {
+    if (harness_plain(options.harness) && options.session_id.empty() && !options.wiki_schema && !options.agent_file.empty()) {
         std::ifstream file(options.agent_file);
         std::string definition{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
         if (definition.rfind("---", 0) == 0) {

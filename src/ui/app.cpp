@@ -4057,12 +4057,13 @@ void App::move_theme_gallery(int delta) {
 
 std::string App::current_model() const {
     if (harness_ == Harness::Copilot) return profile_store_.data.copilot_model;
+    if (harness_plain(harness_)) return {};   // (Grok and Cursor: the model set in the CLI itself)
     if (harness_ == Harness::Codex) return profile_store_.data.codex_model;
     return harness_ == Harness::KimiCode ? profile_store_.data.kimi_model : profile_store_.data.claude_model;
 }
 
 std::string App::current_effort() const {
-    if (harness_ == Harness::Copilot) return {};
+    if (harness_plain(harness_)) return {};
     if (harness_ == Harness::Codex) return profile_store_.data.codex_effort;
     return harness_ == Harness::KimiCode ? profile_store_.data.kimi_effort : profile_store_.data.claude_effort;
 }
@@ -4072,10 +4073,11 @@ namespace {
 } // namespace
 
 // The models and efforts each harness offers. Copilot's model names change with GitHub's catalogue,
-// so it offers its own default (the one set in Copilot itself) rather than names that may break.
+// so it offers its own default (the one set in Copilot itself) rather than names that may break; Grok
+// and Cursor likewise use the model chosen in their own CLI (grok models, cursor-agent models).
 std::vector<std::string> harness_models(Harness harness) {
     if (harness == Harness::KimiCode) return {"", "kimi-code/kimi-for-coding", "kimi-code/kimi-for-coding-highspeed", "kimi-code/k3", "kimi-code/k3-256k", "kimi-code/k3.1-pro", "kimi-code/k3.1-pro-highspeed"};
-    if (harness == Harness::Copilot) return {""};
+    if (harness_plain(harness)) return {""};
     if (harness == Harness::Codex) {   // (the ones this account has, as Codex last listed them)
         std::vector<std::string> models{""};
         for (const auto& one : codex_models()) models.push_back(one.first);
@@ -4086,6 +4088,8 @@ std::vector<std::string> harness_models(Harness harness) {
 std::vector<std::string> harness_model_labels(Harness harness) {
     if (harness == Harness::KimiCode) return {"Default model", "K2.8 Preview", "K2.7 Code Highspeed", "K3", "K3-256k", "K3.1 Pro", "K3.1 Pro Highspeed · 2x usage"};
     if (harness == Harness::Copilot) return {"Copilot's default model"};
+    if (harness == Harness::Grok) return {"Grok's default model"};
+    if (harness == Harness::Cursor) return {"Cursor's default model"};
     if (harness == Harness::Codex) {
         std::vector<std::string> labels{"Default model"};
         for (const auto& one : codex_models()) labels.push_back(one.second);
@@ -4095,12 +4099,12 @@ std::vector<std::string> harness_model_labels(Harness harness) {
 }
 std::vector<std::string> harness_efforts(Harness harness) {
     if (harness == Harness::KimiCode) return {"", "low", "high", "max"};
-    if (harness == Harness::Copilot) return {""};
+    if (harness_plain(harness)) return {""};
     return {"", "low", "medium", "high", "xhigh", "max"};
 }
 std::vector<std::string> harness_effort_labels(Harness harness) {
     if (harness == Harness::KimiCode) return {"Default effort", "Low", "High", "Max"};
-    if (harness == Harness::Copilot) return {"Default effort"};
+    if (harness_plain(harness)) return {"Default effort"};
     return {"Default effort", "Low", "Medium", "High", "XHigh", "Max"};
 }
 
@@ -4147,7 +4151,8 @@ Rid App::make_chip(Rid button, bool quiet) {
 Rid App::brand_mark_for(std::string_view text, bool* tinted) const {
     const auto starts = [&](std::string_view word) { return text.substr(0, word.size()) == word; };
     const char* name = starts("Claude") ? "third-party/claude" : starts("Kimi") ? "third-party/kimi"
-        : (starts("Copilot") || starts("GitHub Copilot")) ? "third-party/copilot" : starts("Codex") ? "third-party/codex" : nullptr;
+        : (starts("Copilot") || starts("GitHub Copilot")) ? "third-party/copilot" : starts("Codex") ? "third-party/codex"
+        : starts("Grok") ? "third-party/grok" : starts("Cursor") ? "third-party/cursor" : nullptr;
     if (tinted) *tinted = name && starts("Claude") == false && starts("Kimi") == false;
     return name ? const_cast<App*>(this)->icon_texture(name) : R_INVALID_ID;
 }
@@ -4163,7 +4168,8 @@ void App::mark_brand_items(Rid combo) {
 }
 
 Rid App::harness_mark(Harness harness) {
-    return icon_texture(harness == Harness::KimiCode ? "third-party/kimi" : harness == Harness::Copilot ? "third-party/copilot" : harness == Harness::Codex ? "third-party/codex" : "third-party/claude");
+    return icon_texture(harness == Harness::KimiCode ? "third-party/kimi" : harness == Harness::Copilot ? "third-party/copilot" : harness == Harness::Codex ? "third-party/codex"
+        : harness == Harness::Grok ? "third-party/grok" : harness == Harness::Cursor ? "third-party/cursor" : "third-party/claude");
 }
 
 // The harness's mark leads a setup chip, before the model or harness name.
@@ -4184,7 +4190,7 @@ void App::refresh_harness_marks() {
         const auto mark = harness_mark(harness);
         if (!Rwidget_is_valid(image) || !Rtexture_is_valid(mark)) return;
         Rimage_set_texture(image, mark);
-        Rimage_set_tint_text(image, harness == Harness::Copilot || harness == Harness::Codex ? R_TRUE : R_FALSE);
+        Rimage_set_tint_text(image, harness_mark_tinted(harness) ? R_TRUE : R_FALSE);
     };
     for (const auto image : {run_setup_mark_, tesseract_setup_mark_, sprite_setup_mark_, score_setup_mark_, stage_setup_mark_, place_setup_mark_, id("harness.mark")}) apply(image, harness_);
     const auto setting = Rcombo_box_get_selected(id("settings.harness"));
@@ -4195,9 +4201,9 @@ void App::refresh_harness_marks() {
 // chat uses another harness says that harness's model and effort, as its chip would when live.
 std::string App::run_setup_summary(Harness harness) const {
     const auto& data = profile_store_.data;
-    const std::string model = harness == Harness::Copilot ? data.copilot_model : harness == Harness::Codex ? data.codex_model
+    const std::string model = harness == Harness::Copilot ? data.copilot_model : harness_plain(harness) ? std::string() : harness == Harness::Codex ? data.codex_model
         : harness == Harness::KimiCode ? data.kimi_model : data.claude_model;
-    const std::string effort = harness == Harness::Copilot ? std::string() : harness == Harness::Codex ? data.codex_effort
+    const std::string effort = harness_plain(harness) ? std::string() : harness == Harness::Codex ? data.codex_effort
         : harness == Harness::KimiCode ? data.kimi_effort : data.claude_effort;
     const auto label_of = [](const std::vector<std::string>& values, const std::vector<std::string>& labels,
                              const std::string& value) -> std::string {
@@ -4237,6 +4243,7 @@ void App::change_model(int index) {
     }
     const auto values = harness_models(harness_);
     if (index < 0 || index >= static_cast<int>(values.size())) return;
+    if (harness_ == Harness::Grok || harness_ == Harness::Cursor) return;   // (their own default is the one choice)
     auto& stored = harness_ == Harness::Copilot ? profile_store_.data.copilot_model : harness_ == Harness::Codex ? profile_store_.data.codex_model
         : harness_ == Harness::KimiCode ? profile_store_.data.kimi_model : profile_store_.data.claude_model;
     stored = values[index];
@@ -4252,7 +4259,7 @@ void App::change_effort(int index) {
     }
     const auto values = harness_efforts(harness_);
     if (index < 0 || index >= static_cast<int>(values.size())) return;
-    if (harness_ == Harness::Copilot) return;  // (Copilot offers no effort setting)
+    if (harness_plain(harness_)) return;  // (Copilot, Grok and Cursor offer no effort setting here)
     auto& stored = harness_ == Harness::Codex ? profile_store_.data.codex_effort : harness_ == Harness::KimiCode ? profile_store_.data.kimi_effort : profile_store_.data.claude_effort;
     stored = values[index];
     save_profile();
@@ -6663,7 +6670,7 @@ void App::refresh_send_button(bool tesseract) {
     } else if (busy) {
         placeholder = tesseract ? "Enter queues a refinement after knowledge review" : "Write a task · Enter sends it now, the knowledge review steps aside";
     } else if (!tesseract) {
-        placeholder = harness_ != Harness::Copilot ? "Describe a task · @ files · / skills · paste an image" : "Describe a task · @ files · paste an image";
+        placeholder = !harness_plain(harness_) ? "Describe a task · @ files · / skills · paste an image" : "Describe a task · @ files · paste an image";
     }
     // Idle, the Tesseract placeholder follows the selection: refresh_tesseract_chrome writes it.
     if (placeholder) Rtext_editor_set_placeholder(id(tesseract ? "tesseract.composer" : "composer"), placeholder);

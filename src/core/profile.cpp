@@ -1,4 +1,5 @@
 #include "profile.hpp"
+#include "claude.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -71,7 +72,7 @@ void WorkspaceProfileStore::load() {
     data.theme = root.value("theme", data.theme);
     const int themes[] = {3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21};
     if (std::find(std::begin(themes), std::end(themes), data.theme) == std::end(themes)) data.theme = 12;
-    data.harness = std::clamp(root.value("harness", data.harness), 0, 3);
+    data.harness = std::clamp(root.value("harness", data.harness), 0, static_cast<int>(std::size(kHarnesses)) - 1);
     data.run_mode = std::clamp(root.value("run_mode", data.run_mode), 0, 2);
     data.lead_agent = root.value("lead_agent", data.lead_agent);
     data.claude_model = root.value("claude_model", data.claude_model);
@@ -95,7 +96,7 @@ void WorkspaceProfileStore::load() {
     data.preview_wide = root.value("preview_wide", data.preview_wide);
     data.review_view = root.value("review_view", root.value("review_split", true) ? std::string() : std::string("unified"));
     data.landing_sound = root.value("landing_sound", data.landing_sound);
-    data.captain_harness = std::clamp(root.value("captain_harness", data.captain_harness), -1, 3);
+    data.captain_harness = std::clamp(root.value("captain_harness", data.captain_harness), -1, static_cast<int>(std::size(kHarnesses)) - 1);
     data.captain_model = root.value("captain_model", data.captain_model);
     data.captain_effort = root.value("captain_effort", data.captain_effort);
     data.captain_chats = root.value("captain_chats", data.captain_chats);
