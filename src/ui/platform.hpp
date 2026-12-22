@@ -22,6 +22,9 @@ PinchGesture take_pinch();
 // True when the latest scroll came from a trackpad or another device with precise deltas, where a
 // two-finger swipe means "move the view", not "turn a wheel". False outside macOS.
 bool precise_scrolling();
+// A wheel event counts in lines, a trackpad's too: Raven divides its pixels by this many (its
+// RVN_WHEEL_LINE). A canvas that moves with the fingers multiplies them back.
+constexpr float kWheelLine = 48.0f;
 
 // Runs accessibility presses (VoiceOver, automation) queued by the macOS layer. Call from the frame
 // callback, outside any AppKit callout, so a press that opens a modal dialog cannot unbalance

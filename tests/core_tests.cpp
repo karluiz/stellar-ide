@@ -1673,6 +1673,65 @@ void tesseract_export_tests() {
     stellar::TesseractDocument canvas;
     canvas.open(file);
     expect(canvas.error().empty(), "export test document did not load");
+    {
+        // While it is made: a part still to come holds its place, who made a part is kept, and a
+        // moment of the making can be shown without writing it.
+        stellar::TesseractDocument live;
+        live.open(file);
+        const auto own = live.text();
+        expect(live.preview(R"({"version":"stellar-tesseract/1","children":[{"type":"frame","id":"page","width":400,"layout":"vertical","children":[
+            {"type":"frame","id":"hero","name":"Hero","by":"copywriter","width":"fill_container","children":[{"type":"text","id":"t","content":"Hi"}]},
+            {"type":"frame","id":"next","name":"Pricing","planned":true}]}]})"), "a moment of the making was not shown");
+        const auto* hero = live.find("hero");
+        const auto* next = live.find("next");
+        expect(hero && hero->by == "copywriter" && !hero->planned, "who made a part was not kept");
+        expect(next && next->planned && next->bounds.height == 96.0f && next->bounds.width == 400.0f, "a part still to come does not hold its place");
+        expect(!live.preview("{not json") && live.find("next"), "a broken moment replaced the one shown");
+        live.load();
+        expect(live.text() == own && !live.find("next"), "the file's own document did not come back after a moment was shown");
+    }
+    {
+        // Pictures, gradients and shadows; takes on a frame and keeping one; the workspace's own tokens.
+        const auto folder = std::filesystem::temp_directory_path() / ("stellar-art-" + std::to_string(::getpid()));
+        std::filesystem::create_directories(folder / ".stellar");
+        std::filesystem::create_directories(folder / "src");
+        { std::ofstream css(folder / "src" / "globals.css"); css << ":root {\n  --brand: #F06A9B;\n  --ink:#131714;\n  --space: 8px;\n  --font-display: 'Space Grotesk', sans-serif;\n}\n"; }
+        { std::ofstream config(folder / "tailwind.config.js"); config << "module.exports = { theme: { colors: { sand: '#FDF6F1', \"night\": \"#1C1326\" } } }\n"; }
+        const auto art = folder / ".stellar" / "tesseract.json";
+        { std::ofstream out(art); out << R"JSON({"version":"stellar-tesseract/1","variables":{"pink":"#FF0000"},"children":[
+            {"type":"frame","id":"hero","name":"Hero","x":40,"y":60,"width":300,"fill":"linear-gradient(90deg, $pink, #0000FF)","shadow":{"y":12,"blur":24,"color":"#00000033"},"children":[
+               {"type":"image","id":"art","name":"Art","src":".stellar/art/hero.svg","fit":"contain","width":200,"height":150}]},
+            {"type":"frame","id":"a","name":"Hero · bold","variantOf":"hero","width":300,"children":[]},
+            {"type":"frame","id":"b","name":"Hero · quiet","variantOf":"hero","width":300,"children":[]}]})JSON"; }
+        stellar::TesseractDocument made;
+        made.open(art);
+        expect(made.error().empty(), ("a document with a picture, a gradient and a shadow did not load: " + made.error()).c_str());
+        const auto* picture = made.find("art");
+        expect(picture && picture->kind == stellar::TesseractNodeKind::Image && picture->src == ".stellar/art/hero.svg" && picture->fit == "contain" &&
+               picture->bounds.width == 200.0f && picture->bounds.height == 150.0f, "an image node was not read");
+        const auto* hero = made.find("hero");
+        expect(hero && hero->shadow_blur == 24.0f && hero->shadow_y == 12.0f, "a shadow was not read");
+        const auto blend = stellar::tesseract_gradient(hero->fill, made.variables());
+        expect(blend.stops.size() == 2 && blend.angle == 90.0f && blend.stops[0].r == 1.0f && blend.stops[1].b == 1.0f, "a gradient was not read");
+        expect(stellar::tesseract_gradient("#FF0000", made.variables()).stops.empty(), "a plain colour was read as a gradient");
+        expect(made.variants_of("hero").size() == 2, "the takes on a frame were not found");
+        std::vector<const stellar::TesseractNode*> all;
+        for (const auto& node : made.roots()) all.push_back(&node);
+        const auto react = stellar::tesseract_to_react(all, made.variables()).code;
+        expect(react.find("bg-[linear-gradient(90deg,#FF0000,#0000FF)]") != std::string::npos && react.find("<img className=") != std::string::npos &&
+               react.find("object-contain") != std::string::npos && react.find("shadow-[0px_12px_24px_#00000033]") != std::string::npos,
+               "the export leaves out the picture, the gradient or the shadow");
+        expect(made.keep_variant("a"), "a take was not kept");
+        expect(made.roots().size() == 1 && made.find("a") && made.find("a")->variant_of.empty() && made.find("a")->x == 40.0f && !made.find("hero") && !made.find("b"),
+               "keeping a take did not leave it alone where the frame stood");
+        expect(made.undo() && made.roots().size() == 3, "keeping a take cannot be undone");
+        const auto tokens = stellar::tesseract_project_tokens(folder);
+        expect(tokens.find("brand #F06A9B") != std::string::npos && tokens.find("ink #131714") != std::string::npos && tokens.find("sand #FDF6F1") != std::string::npos &&
+               tokens.find("night #1C1326") != std::string::npos && tokens.find("8px") == std::string::npos && tokens.find("Space Grotesk") != std::string::npos,
+               ("the workspace's tokens were not found: " + tokens).c_str());
+        expect(stellar::tesseract_project_tokens(folder / "src" / "none").empty(), "tokens were found where there is no workspace");
+        std::filesystem::remove_all(folder);
+    }
     std::vector<const stellar::TesseractNode*> roots;
     for (const auto& node : canvas.roots()) roots.push_back(&node);
     const auto exported = stellar::tesseract_to_react(roots, canvas.variables());
