@@ -184,6 +184,7 @@ add_library(stellar_ide_ui
     src/ui/app_sprites.cpp
     src/ui/app_stage.cpp
     src/ui/app_voice.cpp
+    src/ui/voice_local.cpp
     src/ui/app_direction.cpp
     src/ui/app_handback.cpp
     src/ui/app_proposal.cpp
@@ -199,6 +200,23 @@ target_compile_definitions(stellar_ide_ui PRIVATE STELLAR_IDE_BUILD_PLANET_SHADE
     STELLAR_IDE_BUILD_LIGHT_SHADER="${STELLAR_IDE_LIGHT_SHADER}")
 target_include_directories(stellar_ide_ui PUBLIC src/ui)
 target_link_libraries(stellar_ide_ui PUBLIC stellar_ide_core raven::raven raven::web SDL2::SDL2)
+# Voice without Voxtype (macOS, Windows, a Linux without it): whisper.cpp hears the microphone on this
+# computer (src/ui/voice_local.cpp). Without the library Stellar builds all the same, and voice is
+# Voxtype's alone.
+option(STELLAR_VOICE "Build Stellar's own dictation in (needs whisper.cpp)" ON)
+if(STELLAR_VOICE)
+    find_package(PkgConfig QUIET)
+    if(PkgConfig_FOUND)
+        pkg_check_modules(WHISPER QUIET IMPORTED_TARGET whisper)
+    endif()
+    if(TARGET PkgConfig::WHISPER)
+        target_link_libraries(stellar_ide_ui PUBLIC PkgConfig::WHISPER)
+        target_compile_definitions(stellar_ide_ui PRIVATE STELLAR_VOICE=1)
+        message(STATUS "Voice: whisper.cpp ${WHISPER_VERSION} built in")
+    else()
+        message(STATUS "Voice: whisper.cpp not found, Voxtype only")
+    endif()
+endif()
 if(APPLE)
     target_link_libraries(stellar_ide_ui PUBLIC "-framework AppKit" "-framework Carbon" "-framework CoreGraphics")
 endif()

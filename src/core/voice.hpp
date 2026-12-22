@@ -11,8 +11,11 @@
 
 // Voice, through Voxtype (a push-to-talk dictation daemon for Linux): Stellar tells it when to listen
 // and when to stop, and takes what it heard from a file instead of letting it type, so the words can
-// go to a composer, be read as an order, or be asked of the Captain.
+// go to a composer, be read as an order, or be asked of the Captain. Where there is no Voxtype (macOS,
+// Windows, a Linux without it) a VoiceEngine hears in its place: Stellar's own speech model.
 namespace stellar {
+
+class VoiceEngine;
 
 struct VoiceStatus {
     bool installed = false;   // the voxtype program is on PATH
@@ -87,6 +90,10 @@ public:
     // `scratch`: the file Voxtype writes each dictation to (by default one of this process, beside Voxtype's own).
     explicit Voice(std::filesystem::path scratch = {});
 
+    // Hears through `engine` instead of Voxtype (nullptr: Voxtype again). Only while idle.
+    void use(VoiceEngine* engine) { if (phase_ == Phase::Idle) engine_ = engine; }
+    bool own() const { return engine_ != nullptr; }
+
     // Starts listening. False with the reason when Voxtype is missing or not running.
     bool start(std::string& error);
     // Stops listening; what was heard comes with a later poll().
@@ -102,9 +109,22 @@ public:
 
 private:
     std::filesystem::path scratch_;
+    VoiceEngine* engine_ = nullptr;
     Phase phase_ = Phase::Idle;
     std::int64_t started_ms_ = 0;
     std::chrono::steady_clock::time_point began_{}, stopped_{};
+};
+
+// What hears in Voxtype's place. A Voice given one keeps its own phases and clock, and asks the engine
+// for the rest: start() false with the reason when it cannot listen, and poll() as Voice::poll, Nothing
+// until the words are written (Failed when it could not, with the reason its own to tell).
+class VoiceEngine {
+public:
+    virtual ~VoiceEngine() = default;
+    virtual bool start(std::string& error) = 0;
+    virtual void stop() = 0;
+    virtual void cancel() = 0;
+    virtual Voice::Heard poll(std::string& text) = 0;
 };
 
 }

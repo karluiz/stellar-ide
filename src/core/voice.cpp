@@ -454,6 +454,13 @@ Voice::Voice(std::filesystem::path scratch) : scratch_(std::move(scratch)) {
 }
 
 bool Voice::start(std::string& error) {
+    if (engine_) {
+        if (phase_ == Phase::Listening) return true;
+        if (!engine_->start(error)) return false;
+        began_ = std::chrono::steady_clock::now();
+        phase_ = Phase::Listening;
+        return true;
+    }
     const auto status = voice_status();
     if (!status.installed) {
         error = "Voxtype was not found. Install it (voxtype.io), then try again.";
@@ -478,6 +485,12 @@ bool Voice::start(std::string& error) {
 
 void Voice::stop() {
     if (phase_ != Phase::Listening) return;
+    if (engine_) {
+        engine_->stop();
+        phase_ = Phase::Writing;
+        stopped_ = std::chrono::steady_clock::now();
+        return;
+    }
     run_voxtype({"record", "stop"});
     phase_ = Phase::Writing;
     stopped_ = std::chrono::steady_clock::now();
@@ -485,6 +498,11 @@ void Voice::stop() {
 
 void Voice::cancel() {
     if (phase_ == Phase::Idle) return;
+    if (engine_) {
+        engine_->cancel();
+        phase_ = Phase::Idle;
+        return;
+    }
     run_voxtype({"record", "cancel"});
     phase_ = Phase::Idle;
 }
@@ -495,6 +513,11 @@ double Voice::seconds() const {
 
 Voice::Heard Voice::poll(std::string& text) {
     if (phase_ == Phase::Idle) return Heard::Nothing;
+    if (engine_) {
+        const auto heard = engine_->poll(text);
+        if (heard != Heard::Nothing) phase_ = Phase::Idle;
+        return heard;
+    }
     const auto folder = runtime_folder();
     if (phase_ == Phase::Listening) {
         // Voxtype stops by itself at its longest recording, or when its own key ends it: what was said still comes.

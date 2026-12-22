@@ -1,8 +1,10 @@
-// Voice, through Voxtype. Three keys, each the person's own choice: Dictate (Ctrl+Space), held in a text
+// Voice, through Voxtype, or through Stellar's own speech model where there is no Voxtype (macOS,
+// Windows, a Linux without it: src/ui/voice_local.cpp). Three keys, each the person's own choice: Dictate (Ctrl+Space), held in a text
 // box, writes what is said where the cursor is, and with no text box in use takes an order; Voice
 // command (Ctrl+Alt+Space) always takes an order, matched to the commands of the palette; Talk to the
 // Captain (Ctrl+Shift+Space) asks the Captain. Voxtype listens and writes on this computer: Stellar only tells it when to start and
-// stop, and takes the words from a file (src/core/voice.cpp). Nothing is sent by itself.
+// stop, and takes the words from a file (src/core/voice.cpp). Nothing is sent by itself. Stellar's own
+// model also says what it understands while one still speaks: a dictation is written as it is said.
 //
 // The listening is shown where the words will land: the composer's own row grows a live wave of the
 // microphone and a clock, and its microphone takes the accent; only an order or a question for the
@@ -198,13 +200,16 @@ void App::refresh_voice_keys() {
 }
 
 void App::setup_voice() {
-    voice_installed_ = voice_status().installed;
+    // With Voxtype it is Voxtype that hears; without it, Stellar's own speech model where this build has one.
+    voice_own_ = !voice_status().installed && LocalVoice::built_in();
+    voice_.use(voice_own_ ? &voice_local_ : nullptr);
+    voice_installed_ = voice_own_ || voice_status().installed;
     const auto paint = [](Rid widget, RPainter* painter, float width, float height, void* user) { static_cast<App*>(user)->paint_voice_wave(widget, painter, width, height); };
     for (const auto& mic : kMics) Rcustom_set_paint_callback(id((std::string(mic.place) + ".wave").c_str()), paint, this);
     Rcustom_set_paint_callback(id("settings.voice.wave"), paint, this);
     Rcustom_set_paint_callback(id("voice.wave"), paint, this);
     refresh_voice_keys();
-    // Without Voxtype the composers keep their one button; Settings says how to get it.
+    // Where nothing can hear, the composers keep their one button; Settings says how to get Voxtype.
     for (const auto& mic : kMics) Rwidget_set_visibility(id((std::string(mic.place) + ".mic.box").c_str()), voice_installed_ ? R_VISIBLE : R_COLLAPSED);
 }
 
@@ -255,7 +260,8 @@ void App::voice_begin(VoiceFor what, Rid field, std::string place) {
     voice_pending_.clear();
     // The Captain listens in its own panel: it opens for the question, and its bar shows the wave.
     // (Beginning a space there, the field holds the sentence of the space, so the words are written.)
-    if (what == VoiceFor::Captain && voice_status().running && !captain_open()) open_captain();
+    if (voice_own_ && !voice_local_.has_model()) return voice_offer_model();
+    if (what == VoiceFor::Captain && (voice_own_ || voice_status().running) && !captain_open()) open_captain();
     if (captain_open() && (what == VoiceFor::Captain || field == id("captain.ask"))) {
         what = project_view() ? VoiceFor::Text : VoiceFor::Captain;
         field = id("captain.ask");
@@ -271,12 +277,63 @@ void App::voice_begin(VoiceFor what, Rid field, std::string place) {
     if (voice_view_ != 0) voice_show(0, "", "");
     voice_inline_ = what != VoiceFor::Order ? voice_wave_of(field) : "";
     voice_show(1, kTitles[static_cast<int>(what)], voice_held_ ? "let go to finish · Esc to drop it" : voice_key_text(voice_started_by_) + " to finish · Esc to drop it");
+    if (voice_own_) voice_local_.rehearse(false);
+}
+
+// Stellar's own hearing needs its speech model once: the pill offers it, and Enter fetches it.
+void App::voice_offer_model() {
+    voice_held_ = false;
+    if (voice_local_.downloading()) return;   // (the pill already says how far it is)
+    voice_pending_ = "voice.fix";
+    voice_say(1, "Voice needs its speech model", std::string(LocalVoice::model_size()) + ", once, kept on this computer · Enter downloads it · Esc leaves it", 0);
+}
+
+// What is understood so far, in the text box the words are for: it takes the place of what was written
+// a moment ago, from where the cursor was. Once the person writes there themselves it is left alone.
+void App::voice_live(const std::string& words) {
+    const auto field = voice_field_;
+    if (!Rwidget_is_valid(field) || Rwidget_get_type(field) != R_WIDGET_TEXT_EDITOR) return;
+    const auto text = voice_composer_text(words);
+    if (text.empty() || text == voice_live_shown_) return;
+    int line = 0, column = 0;
+    Rtext_editor_get_cursor(field, &line, &column);
+    if (!voice_live_on_) {
+        if (!voice_live_shown_.empty()) return;   // (given up: the person wrote in it)
+        voice_live_on_ = true;
+        voice_live_from_ = voice_live_to_ = {line, column};
+    } else if (std::pair{line, column} != voice_live_to_) {
+        voice_live_on_ = false;
+        return;
+    }
+    if (voice_live_to_ != voice_live_from_) Rtext_editor_select(field, voice_live_from_.first, voice_live_from_.second, voice_live_to_.first, voice_live_to_.second);
+    const char* before = Rtext_editor_get_line(field, voice_live_from_.first);
+    const std::string had = before ? before : "";
+    const auto at = static_cast<size_t>(std::max(0, voice_live_from_.second));
+    const bool joined = at > 0 && at <= had.size() && had[at - 1] != ' ' && had[at - 1] != '\t';
+    Rtext_editor_insert_text(field, ((joined ? " " : "") + text).c_str());
+    Rtext_editor_get_cursor(field, &line, &column);
+    voice_live_to_ = {line, column};
+    voice_live_shown_ = text;
+}
+
+// Takes back what was written while listening: the last words come the usual way, or none do.
+void App::voice_live_end() {
+    const bool on = std::exchange(voice_live_on_, false);
+    voice_live_shown_.clear();
+    const auto field = voice_field_;
+    if (!on || !Rwidget_is_valid(field) || voice_live_to_ == voice_live_from_) return;
+    int line = 0, column = 0;
+    Rtext_editor_get_cursor(field, &line, &column);
+    if (std::pair{line, column} != voice_live_to_) return;
+    Rtext_editor_select(field, voice_live_from_.first, voice_live_from_.second, voice_live_to_.first, voice_live_to_.second);
+    Rtext_editor_insert_text(field, "");
 }
 
 void App::voice_end() {
     if (voice_.phase() != Voice::Phase::Listening) return;
     voice_.stop();
     voice_show(2, "Writing what you said", "");
+    if (voice_own_) voice_local_.rehearse(true);
 }
 
 void App::voice_drop() {
@@ -285,6 +342,7 @@ void App::voice_drop() {
     voice_quiet_until_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(1500);
     if (voice_.phase() != Voice::Phase::Idle) {
         voice_.cancel();
+        voice_live_end();
         voice_show(0, "", "");
         return voice_say(0, "Dropped", "", 1.2);
     }
@@ -353,7 +411,14 @@ bool App::voice_action(Rid sender, const std::string& name) {
         setup_voice();
         refresh_voice_settings();
     } else if (name == "voice.fix") {
-        if (!voice_status().installed) Ropen_url("https://voxtype.io");
+        if (voice_own_) {
+            if (!voice_local_.has_model() && !voice_local_.downloading()) {
+                voice_local_.download();
+                voice_fetching_ = true;
+                voice_fetched_ = -1;
+            }
+            refresh_voice_settings();
+        } else if (!voice_status().installed) Ropen_url("https://voxtype.io");
         else {
             run_detached("systemctl --user start voxtype");
             set_text(id("settings.voice.detail"), "Starting Voxtype. Check again in a moment.");
@@ -398,23 +463,47 @@ void App::pump_voice() {
         }
         if (voice_view_ != 0 && Rwidget_is_valid(voice_wave_)) Rwidget_invalidate(voice_wave_);
     };
+    if (voice_fetching_) {
+        // The speech model on its way: the pill and Settings say how far, then that voice is ready.
+        const bool still = voice_local_.downloading();
+        const int percent = static_cast<int>(voice_local_.progress() * 100.0f);
+        if (still && percent != voice_fetched_) {
+            voice_fetched_ = percent;
+            voice_say(0, "Downloading the speech model · " + std::to_string(percent) + "%", "", 0);
+            set_text(id("settings.voice.state"), "Built-in dictation · downloading its speech model, " + std::to_string(percent) + "%");
+        } else if (!still) {
+            voice_fetching_ = false;
+            if (voice_local_.has_model()) voice_say(2, "Voice is ready", voice_key_text("voice.dictate") + " to dictate", 5.0);
+            else voice_say(3, voice_local_.problem(), "", 8.0);
+            refresh_voice_settings();
+        }
+    }
     if (voice_.phase() != Voice::Phase::Idle) {
         std::string text;
         const auto heard = voice_.poll(text);
+        if (voice_own_ && heard == Voice::Heard::Nothing) {
+            // Stellar's own model says what it has so far: a dictation is written as it is said, and
+            // an order or a question shows in the pill.
+            const auto so_far = voice_local_.so_far();
+            if (voice_for_ == VoiceFor::Text) voice_live(so_far);
+            else if (!so_far.empty() && voice_inline_.empty()) set_text(id("voice.hint"), cut_to(so_far, 70));
+        }
         if (voice_.phase() == Voice::Phase::Writing && voice_view_ == 1) voice_show(2, "Writing what you said", "");   // Voxtype stopped by itself
         if (heard != Voice::Heard::Nothing) {
             voice_held_ = false;
             voice_quiet_until_ = now + std::chrono::milliseconds(1500);
+            voice_live_end();
             voice_show(0, "", "");
             if (heard == Voice::Heard::Text) voice_heard(text);
             else if (heard == Voice::Heard::Silence) voice_say(0, "Nothing was heard", "", 2.0);
+            else if (voice_own_) voice_say(3, voice_local_.problem(), "", 9.0);
             else voice_say(3, "Voxtype gave nothing back", "see Settings, Voice", 5.0);
         }
         return tick();
     }
     // Voxtype's own key, pressed while a text box of Stellar is in use: the same wave, though Voxtype
     // writes the words itself. Its state is one small file, read a few times a second.
-    if (voice_installed_ && now - voice_state_read_ > std::chrono::milliseconds(120)) {
+    if (voice_installed_ && !voice_own_ && now - voice_state_read_ > std::chrono::milliseconds(120)) {
         voice_state_read_ = now;
         const auto state = voice_state();
         const auto focused = Rwindow_get_focused_widget(window_);
@@ -486,6 +575,29 @@ void App::refresh_voice_settings() {
     const auto status = voice_details();
     std::string state = "Voxtype", detail;
     const auto fix = id("settings.voice.fix");
+    if (voice_own_) {
+        // No Voxtype here: Stellar hears with its own speech model.
+        const bool ready = voice_local_.has_model(), fetching = voice_local_.downloading();
+        const std::string model = std::string(LocalVoice::model_name()) + ", " + LocalVoice::model_size();
+        if (ready) {
+            state = "Built-in dictation · ready";
+            detail = "Stellar listens and writes with a speech model of its own (" + model + "), on this computer: nothing that is said leaves it. It follows the language spoken, and writes while you speak.";
+#ifdef __APPLE__
+            detail += " The first time, macOS asks to allow the microphone.";
+#endif
+        } else {
+            state = fetching ? "Built-in dictation · downloading its speech model" : "Built-in dictation · needs its speech model";
+            detail = "Its speech model (" + model + ") is downloaded once and kept on this computer. After that nothing that is said leaves it.";
+            const auto problem = voice_local_.problem();
+            if (!fetching && !problem.empty()) detail = problem;
+        }
+        Rbutton_set_text(fix, "Download the model");
+        set_text(id("settings.voice.state"), state);
+        set_text(id("settings.voice.detail"), detail);
+        Rwidget_set_visibility(fix, ready || fetching ? R_COLLAPSED : R_VISIBLE);
+        Rwidget_set_tooltip(id("settings.voice.check"), "Look again for the speech model and for Voxtype");
+        return;
+    }
     if (!status.installed) {
         state = "Voxtype is not installed";
         detail = "Voxtype is a dictation program for Linux that listens and writes on this computer. Install it, then check again.";

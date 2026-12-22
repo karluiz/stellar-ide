@@ -1400,7 +1400,7 @@ void parser_tests() {
             std::ofstream script(root / "bin" / "voxtype");
             script << "#!/bin/sh\nR=\"$XDG_RUNTIME_DIR/voxtype\"\ncase \"$2\" in\n"
                       "start) for a in \"$@\"; do case \"$a\" in --file=*) echo \"${a#--file=}\" > \"$R/want\";; esac; done; echo recording > \"$R/state\";;\n"
-                      "stop) printf 'Hola mundo.\\n' > \"$(cat \"$R/want\")\"; echo idle > \"$R/state\"; printf '{\"outcome\":\"ok\",\"at_ms\":%s}' \"$(date +%s%3N)\" > \"$R/outcome.json\";;\n"
+                      "stop) printf 'Hola mundo.\\n' > \"$(cat \"$R/want\")\"; echo idle > \"$R/state\"; printf '{\"outcome\":\"ok\",\"at_ms\":%s}' \"$(( $(date +%s) + 1 ))000\" > \"$R/outcome.json\";;\n"
                       "cancel) echo idle > \"$R/state\";;\nesac\n";
         }
         std::filesystem::permissions(root / "bin" / "voxtype", std::filesystem::perms::owner_all);
@@ -1433,6 +1433,39 @@ void parser_tests() {
         std::filesystem::remove_all(root);
     }
 #endif
+    {
+        // Without Voxtype, an engine hears in its place behind the same start, stop and poll.
+        struct Told : stellar::VoiceEngine {
+            bool can = true, stopped = false, cancelled = false;
+            std::string words;
+            bool start(std::string& error) override { if (!can) error = "no microphone"; return can; }
+            void stop() override { stopped = true; }
+            void cancel() override { cancelled = true; }
+            stellar::Voice::Heard poll(std::string& text) override {
+                if (!stopped) return stellar::Voice::Heard::Nothing;
+                text = words;
+                return words.empty() ? stellar::Voice::Heard::Silence : stellar::Voice::Heard::Text;
+            }
+        } engine;
+        stellar::Voice voice;
+        voice.use(&engine);
+        std::string error, text;
+        engine.can = false;
+        expect(voice.own() && !voice.start(error) && error == "no microphone" && voice.phase() == stellar::Voice::Phase::Idle, "an engine that cannot listen started");
+        engine.can = true;
+        expect(voice.start(error) && voice.phase() == stellar::Voice::Phase::Listening, "the engine did not start listening");
+        expect(voice.poll(text) == stellar::Voice::Heard::Nothing, "the engine gave words while still listening");
+        engine.words = "Hola mundo.";
+        voice.stop();
+        expect(engine.stopped && voice.phase() == stellar::Voice::Phase::Writing, "the engine was not told to stop");
+        expect(voice.poll(text) == stellar::Voice::Heard::Text && text == "Hola mundo." && voice.phase() == stellar::Voice::Phase::Idle, "what the engine heard did not come back");
+        engine.stopped = false;
+        expect(voice.start(error), "the engine did not start a second time");
+        voice.cancel();
+        expect(engine.cancelled && voice.phase() == stellar::Voice::Phase::Idle, "the engine was not told to drop it");
+        voice.use(nullptr);
+        expect(!voice.own(), "Voxtype did not come back");
+    }
 }
 
 void image_attachment_tests() {

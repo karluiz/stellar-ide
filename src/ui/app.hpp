@@ -20,6 +20,7 @@
 #include "place.hpp"
 #include "claude.hpp"
 #include "voice.hpp"
+#include "voice_local.hpp"
 #include "codex.hpp"
 #include "composer.hpp"
 #include "run_prompt.hpp"
@@ -2267,7 +2268,8 @@ private:
     void start_project_task(bool change_first);
     bool project_action(const std::string& name);
     void pump_project();
-    // Voice, through Voxtype (app_voice.cpp): dictation into the text box in use, orders, the Captain.
+    // Voice (app_voice.cpp): dictation into the text box in use, orders, the Captain. Through Voxtype
+    // where it is installed, and through Stellar's own speech model where it is not.
     enum class VoiceFor { Text, Order, Captain };
     void setup_voice();
     bool voice_key(const REvent* event);
@@ -2284,6 +2286,17 @@ private:
     void paint_voice_wave(Rid widget, RPainter* painter, float width, float height);
     void voice_show(int view, const std::string& title, const std::string& hint);
     VoiceLevels voice_levels_;
+    LocalVoice voice_local_{&voice_levels_};   // (after the levels it feeds, so it stops first)
+    bool voice_own_ = false;            // Stellar hears by itself: no Voxtype here
+    bool voice_fetching_ = false;       // its speech model is being downloaded
+    int voice_fetched_ = -1;            // the percent last shown
+    // What is understood so far, written where the words will land and corrected as more is said.
+    void voice_live(const std::string& words);
+    void voice_live_end();
+    bool voice_live_on_ = false;
+    std::pair<int, int> voice_live_from_{}, voice_live_to_{};
+    std::string voice_live_shown_;
+    void voice_offer_model();
     int voice_view_ = 0;                // 1 listening, 2 writing: what the wave draws
     std::string voice_captain_words_;   // the Captain bar's own words, put back when it stops listening
     std::string voice_inline_;          // the composer whose own row shows it ("": the pill)
