@@ -36,6 +36,7 @@ struct MicPlace {
 constexpr MicPlace kMics[] = {
     {"run", "composer"}, {"mission", "mission.title"}, {"remote", "remote.prompt"}, {"tesseract", "tesseract.composer"},
     {"compare", "compare.prompt"}, {"stage", "stage.prompt"}, {"sprite", "sprite.prompt"}, {"score", "score.prompt"}, {"place", "place.prompt"},
+    {"agentbuild", "agent.build.prompt"}, {"agentask", "agent.captain.prompt"},   // what the Captain should write, said aloud
     {"captain", "captain.ask"},   // the Captain's own bar: what is said there is asked of it
 };
 

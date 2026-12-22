@@ -9,6 +9,7 @@
 #include "story.hpp"
 #include "sprite.hpp"
 #include "captain.hpp"
+#include "agent_maker.hpp"
 #include "captain_mark.hpp"
 #include "local_pages.hpp"
 #include "new_project.hpp"
@@ -2328,6 +2329,22 @@ private:
     void refresh_captain_settings();
     void change_captain_settings(Rid sender);
     void pump_captain();
+    // The Captain writes an agent (app_agent_maker.cpp): a new one from what it is for, a change to one that exists.
+    void setup_agent_maker();
+    bool agent_maker_action(Rid sender, const std::string& name);
+    void pump_agent_maker();
+    void open_agent_captain(bool open);
+    void agent_maker_opened();
+    void agent_maker_say(const std::string& asked);
+    void agent_maker_stop();
+    int agent_maker_shows(std::string& text) const;
+    bool agent_maker_asks() const;
+    void agent_maker_take(bool by_hand);
+    void agent_maker_drop();
+    Rid agent_maker_button(Rid parent, std::vector<std::unique_ptr<std::function<void()>>>& calls, const std::string& text, controls::Button kind, std::function<void()> run);
+    void render_agent_maker();
+    void render_agent_draft_bar(Rid root, bool whole);
+    void render_agent_changes(Rid root);
     void read_captain_library();
     void apply_captain_live();
     void captain_changed();
@@ -2384,6 +2401,17 @@ private:
     std::vector<CaptainTurn> captain_turns_;
     size_t captain_turn_ = 0;                  // the one shown
     std::unique_ptr<HostedRun> captain_process_;
+    std::unique_ptr<HostedRun> maker_process_;
+    std::vector<AgentMakerTurn> maker_talk_;       // what was said about the open agent
+    CaptainTurn maker_turn_;                       // the answer on its way
+    AgentMakerReply maker_reply_;
+    std::string maker_draft_;                      // a whole definition that waits for the person's word
+    std::string maker_before_;                     // the definition it was written against
+    std::filesystem::path maker_agent_;            // the agent all of this is about
+    bool maker_running_ = false;
+    bool maker_fresh_ = false;                     // the agent had no words of its own when this began
+    std::set<std::string> maker_own_;              // agents whose person chose to write them by hand
+    std::vector<std::unique_ptr<std::function<void()>>> maker_talk_calls_, maker_card_calls_;
     std::vector<std::function<void()>> captain_callbacks_;
     std::vector<CaptainRow> captain_rows_;
     std::vector<std::string> captain_editing_;  // orders whose instructions are unfolded, by title

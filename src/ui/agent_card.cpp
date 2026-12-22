@@ -3,6 +3,7 @@
 // file stays the one source of truth; a click on any part opens Source with the caret on its line.
 #include "app.hpp"
 #include "controls.hpp"
+#include "../core/agent_maker.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -102,6 +103,8 @@ void App::set_agent_card(bool card) {
 }
 
 void App::edit_agent_at(int line) {
+    // A part of a draft is edited in the draft: it goes to the Markdown first.
+    if (std::string shown; agent_maker_shows(shown) == 1 && !maker_draft_.empty()) return agent_maker_take(true);
     set_agent_card(false);
     if (line >= 0) Rtext_editor_set_cursor(id("agent.editor"), line, 0);
 }
@@ -130,25 +133,37 @@ void App::pick_agent_icon(const std::string& icon) {
 
 void App::refresh_agent_card(bool force) {
     const bool open = current_agent_ >= 0 && current_agent_ < static_cast<int>(agents_.size());
-    const std::string text = open ? Rtext_editor_get_text(id("agent.editor")) : "";
+    const std::string on_file = open ? Rtext_editor_get_text(id("agent.editor")) : "";
+    // The Captain's draft stands where the file's text would, until it is kept or dropped.
+    std::string text = on_file;
+    const int draft = open ? agent_maker_shows(text) : 0;
     const auto definition = parse(text);
+    // A new agent with no words asks what it is for, in place of an empty card.
+    const bool asking = open && agent_card_ && !draft && agent_blank(on_file) && agent_maker_asks();
     // A file the card cannot read stays in Source, where the problem can be fixed.
-    const bool card = agent_card_ && open && definition.valid;
+    const bool card = !asking && (draft == 2 || ((agent_card_ || draft) && open && definition.valid));
     Rwidget_set_visibility(id("agent.mode"), open ? R_VISIBLE : R_COLLAPSED);
-    controls::set_segment(id("agent.mode.card"), card);
-    controls::set_segment(id("agent.mode.source"), !card);
+    controls::set_segment(id("agent.mode.card"), card || asking);
+    controls::set_segment(id("agent.mode.source"), !card && !asking);
     Rwidget_set_enabled(id("agent.mode.card"), open && definition.valid);
     Rwidget_set_tooltip(id("agent.mode.card"), open && !definition.valid
         ? "The card needs the definition's attributes between two --- lines" : "Card: the agent as its crew sees it");
-    Rwidget_set_visibility(id("agent.editor"), card ? R_COLLAPSED : R_VISIBLE);
+    Rwidget_set_visibility(id("agent.editor"), card || asking ? R_COLLAPSED : R_VISIBLE);
     Rwidget_set_visibility(id("agent.card.scroll"), card ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("agent.build"), asking ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("agent.captain.toggle"), open && !asking ? R_VISIBLE : R_COLLAPSED);
     // The card lists the skills itself; the line beside the switch is for Source.
-    Rwidget_set_opacity(id("agent.skills"), card ? 0.0f : 1.0f);
-    if (!card || (!force && text == agent_card_text_)) return;
-    agent_card_text_ = text;
+    Rwidget_set_opacity(id("agent.skills"), card || asking ? 0.0f : 1.0f);
+    const std::string key = std::to_string(draft) + (maker_draft_.empty() ? "~" : "=") + std::to_string(maker_talk_.size()) + (maker_running_ ? "r" : "s") + text;
+    if (!card || (!force && key == agent_card_text_)) return;
+    agent_card_text_ = key;
 
     const auto root = id("agent.card");
     Rwidget_clear_children(root);
+    maker_card_calls_.clear();
+    if (draft == 2) return render_agent_changes(root);
+    if (draft == 1) render_agent_draft_bar(root, !maker_draft_.empty());
+    else if (maker_fresh_ && !maker_talk_.empty() && agent_blank(on_file)) render_agent_draft_bar(root, false);
     const auto& agent = agents_[current_agent_];
     const auto value = [&](const char* key) { const auto* field = definition.find(key); return field ? field->value : std::string(); };
     const auto line_of = [&](const char* key) { const auto* field = definition.find(key); return field ? field->line : -1; };

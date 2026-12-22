@@ -29,6 +29,7 @@
 #include "threads.hpp"
 #include "verification.hpp"
 #include "voice.hpp"
+#include "agent_maker.hpp"
 #include "workspace.hpp"
 #include "insignia.hpp"
 #include "commands.hpp"
@@ -2306,9 +2307,52 @@ void command_tests() {
     expect(!stellar::schedule_from_words("sometime soon") && !stellar::schedule_from_words("mondays"), "words with no time were taken for a schedule");
 }
 
+// The Captain writes an agent: what is sent, what is read back while it streams, and the lines that changed.
+void agent_maker_tests() {
+    using namespace stellar;
+    const std::string blank = "---\nname: agent\ndescription: Workspace agent\n---\nDescribe this agent's role, boundaries, and expected output.\n";
+    expect(agent_blank(blank) && agent_blank("---\nname: a\n---\n") && !agent_blank("---\nname: a\n---\nReview the diff.\n"), "a blank agent was not told from a written one");
+    expect(agent_definition_name("---\nname: Security Reviewer!\n---\nx") == "security-reviewer" && agent_definition_name("no attributes").empty(), "a definition's name was not made a file name");
+
+    AgentMakerContext context;
+    context.agents = {{"code-reviewer", "Reviews changes"}};
+    context.skills = {{"secrets-scan", "Finds keys in code"}};
+    context.name = "agent";
+    const auto fresh = agent_maker_prompt(context, {{false, "Reviews PRs for security", {}}});
+    expect(fresh.find("creating a new agent") != std::string::npos && fresh.find("- code-reviewer: Reviews changes") != std::string::npos &&
+           fresh.find("- secrets-scan: Finds keys in code") != std::string::npos && fresh.find("THE DEFINITION NOW") == std::string::npos &&
+           fresh.rfind("PERSON: Reviews PRs for security\n") == fresh.size() - 33, "a new agent's prompt lacks the workspace or the words");
+    context.current = "---\nname: code-reviewer\n---\nApprove what works.\n";
+    context.attached = {"secrets-scan"};
+    const auto change = agent_maker_prompt(context, {{false, "Ask for tests", {}}, {true, "Which ones?", {}}, {false, "Unit tests", {}}});
+    expect(change.find("wants it changed") != std::string::npos && change.find("ITS SKILLS NOW: secrets-scan") != std::string::npos &&
+           change.find("THE DEFINITION NOW\n---\nname: code-reviewer") != std::string::npos && change.find("CAPTAIN: Which ones?\nPERSON: Unit tests\n") != std::string::npos,
+           "a change's prompt lacks the definition, its skills or the conversation");
+
+    const auto ask = agent_maker_reply("```ask\n{\"question\": \"Stop the merge, or only comment?\", \"options\": [\"Only comment\", \"Stop it\"]}\n```");
+    expect(ask.asks && ask.words == "Stop the merge, or only comment?" && ask.options.size() == 2 && ask.options[1] == "Stop it" && ask.definition.empty(), "a question was not read");
+    expect(!agent_maker_reply("```ask\n{\"question\": \"Stop the").asks, "half a question was taken for one");
+    const std::string whole = "I kept it to comments.\nSKILLS: secrets-scan, `code-review`\n```agent\n---\nname: security-reviewer\ncategory: Security\n---\nYou review.\n\nYou never push.\n```\n";
+    const auto half = agent_maker_reply(whole.substr(0, whole.find("You never")));
+    expect(!half.complete && !half.asks && half.words == "I kept it to comments." && half.definition.find("You review.") != std::string::npos, "a definition on its way was not shown as far as it came");
+    const auto made = agent_maker_reply(whole);
+    expect(made.complete && made.names_skills && made.skills == std::vector<std::string>({"secrets-scan", "code-review"}) &&
+           made.definition == "---\nname: security-reviewer\ncategory: Security\n---\nYou review.\n\nYou never push.\n", "a whole definition was not read");
+    expect(!agent_maker_reply("Words only.").complete && !agent_maker_reply("x\n```agent\n---\nname: a\n---\n```").complete, "an answer with no instructions was taken for a definition");
+    const auto none = agent_maker_reply("Took them away.\nSKILLS: none\n```agent\n---\nname: a\n---\nDo.\n```");
+    expect(none.names_skills && none.skills.empty() && !agent_maker_reply("x\n```agent\n---\nname: a\n---\nDo.\n```").names_skills, "no skills was not told from skills not named");
+
+    const auto lines = agent_changes("Review the diff.\n\nApprove what works.\nKeep it short.\n", "Review the diff.\n\nApprove only with tests.\nKeep it short.\nName the missing test.\n");
+    expect(lines.size() == 5 && lines[0].kind == AgentLine::Kind::Same && lines[1].kind == AgentLine::Kind::Gone && lines[1].text == "Approve what works." &&
+           lines[2].kind == AgentLine::Kind::New && lines[3].kind == AgentLine::Kind::Same && lines[4].kind == AgentLine::Kind::New && agent_change_count(lines) == 2,
+           "the lines that changed were not found");
+    expect(agent_change_count(agent_changes("a\nb\n", "a\nb\n")) == 0, "the same text was said to have changed");
+}
+
 int main() {
     try {
         workspace_tests();
+        agent_maker_tests();
         chatter_tests();
         agent_definition_tests();
         knowledge_tests();

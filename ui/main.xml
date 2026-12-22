@@ -1036,6 +1036,7 @@
                                         <Label Name="agent.skills" Text="No skills attached" Class="muted" TextSize="12" Wrap="true" Slot.Fill="1" Slot.VAlign="Center"/>
                                         <Button Icon="icons/read.png" Name="agent.docs.toggle" Text="Format guide" Class="quiet" OnClicked="agent.docs.toggle" Tooltip="How an agent definition is written" Slot.VAlign="Center"/>
                                         <Button Icon="icons/skill.png" Text="Attach skills" OnClicked="agent.skills.open" Tooltip="Choose skills for this agent" Slot.VAlign="Center"/>
+                                        <Button Icon="icons/compass.png" Name="agent.captain.toggle" Text="Ask the Captain" OnClicked="agent.captain.toggle" Tooltip="Say what to change in this agent; the Captain shows the change before it is written" Slot.VAlign="Center"/>
                                         <!-- How the definition is shown, not what the page shows: an icon toggle in the corner above it (DESIGN.md, Tabs). -->
                                         <Border Name="agent.mode" Padding="2" BorderWidth="1" CornerRadius="8" Slot.VAlign="Center" Slot.Padding="4,0,0,0"><HBox Spacing="2">
                                             <Button Name="agent.mode.card" Icon="icons/nav-agents.png" Text="Card" Height="26" Metric.PaddingX="10" Style="Flat" OnClicked="agent.mode.card" Tooltip="Card: the agent as its crew sees it" AccessibleName="Card" Class="segment"/>
@@ -1048,6 +1049,38 @@
                                             <ScrollBox Name="agent.card.scroll" Slot.Fill="1" KeyboardScroll="true" Visibility="Collapsed" AccessibleName="Agent card">
                                                 <VBox Name="agent.card" Spacing="0" MaxWidth="760" Slot.Padding="8,20,20,24"/>
                                             </ScrollBox>
+                                            <!-- A new agent, before it has words: the page asks what it is for and the Captain writes it (app_agent_maker.cpp). -->
+                                            <ScrollBox Name="agent.build" Slot.Fill="1" KeyboardScroll="true" Visibility="Collapsed" AccessibleName="Build with the Captain">
+                                                <VBox Spacing="14" MaxWidth="760" Slot.Padding="8,28,20,24">
+                                                    <HBox Spacing="8">
+                                                        <Image Source="icons/compass.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                                        <Label Text="Build with the Captain" Class="section" Slot.VAlign="Center"/>
+                                                    </HBox>
+                                                    <Label Text="What should this agent do?" Class="title" TextSize="24" Wrap="true"/>
+                                                    <Border Name="agent.build.shell" Class="composer" Padding="12" BorderWidth="1">
+                                                        <VBox Spacing="4">
+                                                            <TextEditor Name="agent.build.prompt" Class="composer-input" Height="64" Wrap="true" AutoPairs="false" Placeholder="Say it as you would to a new teammate: what it looks at, what it hands back, what it must never touch" AccessibleName="What this agent should do"/>
+                                                            <HBox Spacing="8">
+                                                                <Spacer Slot.Fill="1"/>
+                                                                <SendButton Place="agentbuild" Action="agent.build.send" Tip="Build with the Captain (Enter)" Label="Build with the Captain"/>
+                                                            </HBox>
+                                                        </VBox>
+                                                    </Border>
+                                                    <WrapBox Spacing="8">
+                                                        <Label Text="Or start from" Class="muted" TextSize="13" Slot.VAlign="Center" Slot.Padding="0,0,4,0"/>
+                                                        <Button Name="agent.build.start.0" Text="Reviews pull requests" Height="32" OnClicked="agent.build.start"/>
+                                                        <Button Name="agent.build.start.1" Text="Writes missing tests" Height="32" OnClicked="agent.build.start"/>
+                                                        <Button Name="agent.build.start.2" Text="Keeps the wiki current" Height="32" OnClicked="agent.build.start"/>
+                                                        <Button Name="agent.build.start.3" Text="Triages issues" Height="32" OnClicked="agent.build.start"/>
+                                                    </WrapBox>
+                                                    <HBox Spacing="4" Slot.Padding="0,8,0,0">
+                                                        <Label Text="Know what you want already?" Class="muted" TextSize="13" Slot.VAlign="Center" Slot.Padding="0,0,6,0"/>
+                                                        <Button Text="Write it yourself" Class="quiet" OnClicked="agent.build.self" Tooltip="Open the definition's Markdown and write it by hand" Slot.VAlign="Center"/>
+                                                        <Button Text="Pick one from the marketplace" Class="quiet" OnClicked="agent.new" Tooltip="Curated agents, ready to add and edit" Slot.VAlign="Center"/>
+                                                    </HBox>
+                                                    <Label Text="The Captain reads this workspace, its other agents and its skills, so the new one fits here. Nothing is saved until you keep what it wrote." Class="muted" TextSize="12" Wrap="true"/>
+                                                </VBox>
+                                            </ScrollBox>
                                             <Label Name="agent.empty" Text="Select or create an agent definition" Class="muted" TextSize="12" Wrap="true" Hug="true" TextAlign="Center" MaxWidth="480" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center"/>
                                         </Overlay>
                                         <Border Name="agent.docs" Class="activity" Width="360" Padding="16,16,4,16" BorderWidth="1" CornerRadius="14" Visibility="Collapsed" Appear="Fade">
@@ -1059,6 +1092,29 @@
                                                 <ScrollBox Name="agent.docs.scroll" Slot.Fill="1" KeyboardScroll="true" Metric.CornerRadius="10" AccessibleName="Format guide">
                                                     <Label Name="agent.docs.text" Text="" Wrap="true" MaxWidth="320" Slot.Padding="0,0,12,8"/>
                                                 </ScrollBox>
+                                            </VBox>
+                                        </Border>
+                                        <!-- The Captain, pointed at the open agent: what was said, its question or what it wrote, and a line to say more. -->
+                                        <Border Name="agent.captain" Class="activity" Width="360" Padding="16,16,8,12" BorderWidth="1" CornerRadius="14" Visibility="Collapsed" Appear="Fade">
+                                            <VBox Spacing="10">
+                                                <HBox Spacing="8">
+                                                    <Image Source="icons/compass.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                                    <Label Class="title" Text="Captain" TextSize="16" Slot.Fill="1" Slot.VAlign="Center"/>
+                                                    <Overlay Width="32" Height="32" Slot.VAlign="Center"><Button Text="" Style="Flat" Width="32" Height="32" OnClicked="agent.captain.toggle" Tooltip="Close the Captain" AccessibleName="Close the Captain"/><Image Source="icons/close.png" Width="12" Height="12" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/></Overlay>
+                                                </HBox>
+                                                <ScrollBox Name="agent.captain.scroll" Slot.Fill="1" KeyboardScroll="true" AccessibleName="What was said with the Captain">
+                                                    <VBox Name="agent.captain.talk" Spacing="10" Slot.Padding="0,0,10,4"/>
+                                                </ScrollBox>
+                                                <Label Name="agent.captain.state" Text="" Class="muted" TextSize="12" Wrap="true" Slot.Padding="0,0,8,0"/>
+                                                <Border Name="agent.captain.shell" Class="composer" Padding="10" BorderWidth="1" Slot.Padding="0,0,8,0">
+                                                    <VBox Spacing="4">
+                                                        <TextEditor Name="agent.captain.prompt" Class="composer-input" Height="40" Wrap="true" AutoPairs="false" Placeholder="Say what to change" AccessibleName="Say what to change in this agent"/>
+                                                        <HBox Spacing="8">
+                                                            <Spacer Slot.Fill="1"/>
+                                                            <SendButton Place="agentask" Action="agent.captain.send" Tip="Ask the Captain (Enter)" Label="Ask the Captain"/>
+                                                        </HBox>
+                                                    </VBox>
+                                                </Border>
                                             </VBox>
                                         </Border>
                                     </HBox>

@@ -514,6 +514,7 @@ bool App::create() {
     session_.privacy_seen = true;
     load_profile();
     static const char* actions[] = {
+        "agent.build.send", "agent.build.start", "agent.build.self", "agent.captain.send", "agent.captain.toggle",
         "voice.toggle", "voice.dictate", "voice.order", "voice.captain", "voice.check", "voice.fix", "voice.key.dictate", "voice.key.order", "voice.key.captain",
         "run.send", "composer.submit", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.gather", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.new.outside", "code.origin.chat", "code.origin.change", "code.attach", "code.browser", "code.full", "code.fold.menu", "code.selection.mention", "code.selection.explain", "code.selection.fix", "code.selection.find", "code.selection.copy", "selection.copy", "selection.quote", "selection.new", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
         "wiki.new", "wiki.open", "wiki.save", "proposal.open", "proposal.accept",
@@ -594,6 +595,7 @@ bool App::create() {
 
     Rwindow_set_event_hook(window_, window_event, this);
     setup_voice();
+    setup_agent_maker();
     Rlist_view_set_selection_changed_callback(id("agents"), list_selection, this);
     // Each definition leads with the sign of its kind, quiet: the name stays the loudest thing.
     Rlist_view_set_item_icon_callback(id("agents"), [](Rid, int index, void* user) -> Rid {
@@ -8438,6 +8440,7 @@ void App::pump() {
     refresh_watch();
     refresh_code_origins();
     pump_captain();
+    pump_agent_maker();
     pump_project();
     pump_voice();
     pump_browse();
@@ -10794,6 +10797,7 @@ void App::open_agent(int index) {
     current_agent_modified_ = false;
     agent_autosave_pending_ = false;
     loading_agent_ = false;
+    agent_maker_opened();
     refresh_catalog_lists();
     refresh_agent_card();
 }
@@ -11401,8 +11405,10 @@ void App::new_agent() {
         set_active_view(id("more.tabs"), 0);
         set_active_view(id("center.tabs"), 3);
         set_active_view(id("agents.views"), 0);
-        Rwidget_focus(id("agent.editor"));
-        set_status("Created " + agent.path.filename().string() + " · describe the agent · changes autosave");
+        // A new agent asks what it is for: the caret waits in that box, or in the Markdown when the card is off.
+        const bool asking = Rwidget_get_visibility(id("agent.build")) == R_VISIBLE;
+        Rwidget_focus(id(asking ? "agent.build.prompt" : "agent.editor"));
+        set_status("Created " + agent.path.filename().string() + (asking ? " · say what it is for, or write it yourself" : " · describe the agent · changes autosave"));
     } catch (const std::exception& error) {
         set_status(error.what());
     }
@@ -12182,6 +12188,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     watchdog::note("action " + name);
     if (app.voice_action(sender, name)) return;
     if (app.captain_action(sender, name)) return;
+    if (app.agent_maker_action(sender, name)) return;
     if (app.project_action(name)) return;
     if (app.notes_action(name)) return;
     if (app.browse_action(name)) return;
