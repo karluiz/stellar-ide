@@ -517,7 +517,7 @@ bool App::create() {
     load_profile();
     static const char* actions[] = {
         "solo.open", "solo.tab", "solo.panel", "solo.new", "solo.new.stack", "agent.build.send", "agent.build.start", "agent.build.self", "agent.captain.send", "agent.captain.toggle",
-        "live.toggle", "live.hush", "live.hold", "live.headphones",
+        "live.toggle", "live.hush", "live.hold",
         "voice.toggle", "voice.dictate", "voice.order", "voice.captain", "voice.check", "voice.fix", "voice.key.dictate", "voice.key.order", "voice.key.captain",
         "run.send", "composer.submit", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.gather", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.new.outside", "code.origin.chat", "code.origin.change", "code.attach", "code.browser", "code.full", "code.fold.menu", "code.selection.mention", "code.selection.explain", "code.selection.fix", "code.selection.find", "code.selection.copy", "selection.copy", "selection.quote", "selection.new", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
         "wiki.new", "wiki.open", "wiki.save", "proposal.open", "proposal.accept",
@@ -600,6 +600,7 @@ bool App::create() {
     setup_voice();
     setup_agent_maker();
     setup_solo();
+    setup_live();
     Rlist_view_set_selection_changed_callback(id("agents"), list_selection, this);
     // Each definition leads with the sign of its kind, quiet: the name stays the loudest thing.
     Rlist_view_set_item_icon_callback(id("agents"), [](Rid, int index, void* user) -> Rid {
@@ -6804,6 +6805,7 @@ void App::refresh_send_button(bool tesseract) {
     } else if (!tesseract) {
         placeholder = !harness_plain(harness_) ? "Describe a task · @ files · / skills · paste an image" : "Describe a task · @ files · paste an image";
     }
+    if (!tesseract && live_on_ && live_connected_ && !live_line_.empty()) placeholder = live_line_.c_str();   // a talk: the line is the conversation
     // Idle, the Tesseract placeholder follows the selection: refresh_tesseract_chrome writes it.
     if (placeholder) Rtext_editor_set_placeholder(id(tesseract ? "tesseract.composer" : "composer"), placeholder);
     else refresh_tesseract_chrome();

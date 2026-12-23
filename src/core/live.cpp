@@ -8,6 +8,7 @@
 #include <csignal>
 #include <cstdlib>
 #include <cstring>
+#include <thread>
 
 #include <fcntl.h>
 #include <sys/types.h>
@@ -309,8 +310,30 @@ void Speaker::say(int id, const std::string& text, const std::string& language) 
 
 void Speaker::hush() { send(R"({"stop":true})"); }
 
-void Speaker::listen(bool on, bool barge, double silence) {
-    send(nlohmann::json{{"listen", on}, {"barge", barge}, {"silence", silence}}.dump());
+void Speaker::listen(bool on, int barge, double silence) {
+    nlohmann::json order = {{"listen", on}, {"silence", silence}};
+    if (barge < 0) order["barge"] = "auto";
+    else order["barge"] = barge != 0;
+    send(order.dump());
+}
+
+void Speaker::chime(const std::string& name) { send(nlohmann::json{{"chime", name}}.dump()); }
+
+void Speaker::part() {
+    if (impl_->child <= 0) return;
+    if (!impl_->gone) send(R"({"chime":"end","quit":true})");
+    if (impl_->in >= 0) ::close(impl_->in);
+    if (impl_->out >= 0) ::close(impl_->out);
+    // It plays its last sound and leaves by itself; a thread of its own waits for it, so the window does not.
+    std::thread([child = impl_->child] {
+        for (int tries = 0; tries < 60; ++tries) {
+            if (::waitpid(child, nullptr, WNOHANG) != 0) return;
+            ::usleep(50 * 1000);
+        }
+        ::kill(child, SIGKILL);
+        ::waitpid(child, nullptr, 0);
+    }).detach();
+    *impl_ = Impl{};
 }
 
 void Speaker::quit() {

@@ -2333,6 +2333,14 @@ private:
     void live_heard(const std::string& words);
     bool live_ears_ = false, live_hold_ = false, live_headphones_ = false, live_voice_ = false;
     std::string live_hearing_, live_ear_note_;
+    void live_connect();
+    int live_turn() const;
+    void setup_live();
+    void paint_live_glow(RPainter* painter, float width, float height);
+    bool live_connected_ = false;             // ready: the chat is a conversation (before: the button turns)
+    std::string live_line_;                   // the composer's line while a talk is on
+    float live_glow_ = 0.0f, live_tint_[3] = {0.4f, 0.6f, 1.0f};
+    std::chrono::steady_clock::time_point live_since_{};
     bool live_quiet_ = false;                 // quieted: the answer in hand is not read any further, the next one is
     Speaker live_speaker_;
     LiveCutter live_cutter_;

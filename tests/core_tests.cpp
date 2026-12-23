@@ -2372,7 +2372,7 @@ void live_tests() {
     }
     expect(events.size() == 4 && events[0].kind == LiveEvent::Kind::Ready && events[0].text == "cpu" && events[1].kind == LiveEvent::Kind::Speaking && events[1].id == 4
         && events[2].kind == LiveEvent::Kind::Spoken && events[3].kind == LiveEvent::Kind::Stopped, "the voice says what it is doing");
-    speaker.listen(true, true, 0.8);
+    speaker.listen(true, 1, 0.8);
     events.clear();
     for (int tries = 0; tries < 100 && events.size() < 5; ++tries) {
         for (auto& event : speaker.poll()) events.push_back(event);

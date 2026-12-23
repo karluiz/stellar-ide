@@ -65,7 +65,11 @@ public:
     void hush();    // stop the voice now and forget what was waiting
     // Open or close the microphone. barge: hear while the voice speaks too (headphones), so that
     // speaking stops it. silence: the seconds of quiet that end a turn.
-    void listen(bool on, bool barge = false, double silence = 0.6);
+    // barge -1: decided from where the sound goes (headphones or a headset: yes).
+    void listen(bool on, int barge = -1, double silence = 0.6);
+    void chime(const std::string& name);   // "ready": the talk can begin
+    // quit, with the sound that ends a talk first; it does not wait for the program to leave.
+    void part();
     void quit();
     bool running() const;
     std::vector<LiveEvent> poll();

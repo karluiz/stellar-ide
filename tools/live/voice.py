@@ -9,6 +9,8 @@ Stellar starts it and writes one JSON object a line on its input:
                                         open the microphone and hear: a turn ends after that much silence;
                                         barge: hear while the voice speaks too (headphones), so speaking stops it
   {"listen": false}                     close the microphone
+                                        ("barge": "auto" decides it from where the sound goes: headphones or a headset, yes)
+  {"chime": "ready"}                    a short sound: "ready" (two rising notes), "end" (two falling)
 It answers one JSON object a line: {"ready": true, "on": "gpu"|"cpu"}, {"speaking": 7}, {"spoken": 7},
 {"stopped": true}, {"error": "..."}; and for the ear: {"ears": true} once it can hear, {"voice": true} when
 someone starts to speak, {"hearing": "words so far"}, {"voice": false} when they stop, then
@@ -33,6 +35,33 @@ def say(event):
 def language(text):
     words = max(1, len(text.split()))
     return "es" if len(SPANISH.findall(text)) / words > 0.18 else "en"
+
+
+def headphones():
+    """True when the sound goes to headphones or a headset: then the microphone does not hear the voice."""
+    try:
+        default = subprocess.run(["pactl", "get-default-sink"], capture_output=True, text=True, timeout=2).stdout.strip()
+        listing = subprocess.run(["pactl", "list", "sinks"], capture_output=True, text=True, timeout=2, env={**os.environ, "LC_ALL": "C"}).stdout
+    except Exception:
+        return False
+    for block in listing.split("Sink #"):
+        if default and f"Name: {default}" in block:
+            words = " ".join(line.strip().lower() for line in block.splitlines() if "form_factor" in line or "Active Port" in line)
+            return any(kind in words for kind in ("headset", "headphone", "hands-free", "handsfree", "earbud"))
+    return False
+
+
+def chime(name, rate=24000):
+    """Two soft notes: rising when the talk is ready, falling when it ends."""
+    import numpy as np
+    notes = (659.25, 880.0) if name == "ready" else (880.0, 587.33)
+    parts = []
+    for at, tone in enumerate(notes):
+        t = np.arange(int(rate * (0.16 if at == 0 else 0.34))) / rate
+        body = np.sin(2 * np.pi * tone * t) + 0.25 * np.sin(2 * np.pi * 2 * tone * t)
+        shape = np.minimum(1.0, t / 0.008) * np.exp(-t * (9.0 if at == 0 else 7.0))
+        parts.append(0.22 * body * shape)
+    return np.concatenate(parts).astype("float32"), rate
 
 
 class Voice:
@@ -76,9 +105,10 @@ class Voice:
     def play(self):
         while True:
             turn, ident, audio, rate = self.ready.get()
-            if turn != self.turn:
+            if turn != self.turn and ident >= 0:
                 continue
-            say({"speaking": ident})
+            if ident >= 0:   # (a chime is not a sentence: nobody is told)
+                say({"speaking": ident})
             try:
                 custom = os.environ.get("STELLAR_LIVE_PLAYER")   # a test's stand-in for the speaker: raw sound on its input
                 if custom or shutil.which("pacat"):
@@ -101,7 +131,7 @@ class Voice:
                     os.unlink(file.name)
             except Exception as error:
                 say({"error": str(error)[:200], "id": ident})
-            if turn == self.turn:
+            if turn == self.turn and ident >= 0:
                 say({"spoken": ident})
 
     def busy(self):
@@ -125,6 +155,8 @@ class Ear:
         self.voice = voice
         self.on = False
         self.barge = False
+        self.auto = False
+        self.checked = 0.0
         self.silence = 0.6
         self.mic = None
         self.jobs = queue.Queue()
@@ -159,7 +191,9 @@ class Ear:
             say({"ears": False, "error": str(error).splitlines()[0][:200] if str(error) else "the ear could not be loaded"})
 
     def listen(self, on, barge, silence):
-        self.barge, self.silence = bool(barge), max(0.3, min(3.0, float(silence)))
+        self.auto = barge == "auto"
+        self.barge, self.silence = (headphones() if self.auto else bool(barge)), max(0.3, min(3.0, float(silence)))
+        self.checked = time.time()
         self.on = bool(on)
         if not self.on and self.mic and self.mic.poll() is None:
             self.mic.kill()   # the microphone is closed, not only ignored
@@ -204,6 +238,9 @@ class Ear:
                 # While its own voice sounds the ear is deaf, unless the person wears headphones (barge):
                 # then a longer run of speech is asked for before it counts.
                 talking = self.voice.busy()
+                if self.auto and time.time() - self.checked > 5.0 and not speaking:
+                    self.checked = time.time()   # (headphones can be put on or taken off during a talk)
+                    threading.Thread(target=lambda: setattr(self, "barge", headphones()), daemon=True).start()
                 if talking and not self.barge and not speaking:
                     hushed_until = time.time() + 0.3   # (and a moment after, for the room to go quiet)
                 if time.time() < hushed_until and not speaking:
@@ -276,9 +313,18 @@ def main():
             order = json.loads(line)
         except ValueError:
             continue
-        if order.get("quit"):
+        if order.get("quit") and not order.get("chime"):
             break
-        if "listen" in order:
+        if order.get("chime"):
+            try:
+                audio, rate = chime(order["chime"])
+                voice.ready.put((voice.turn, -1, audio, rate))
+            except Exception:
+                pass
+            if order.get("quit"):   # the last sound of a talk: heard before leaving
+                time.sleep(0.75)
+                break
+        elif "listen" in order:
             ear.listen(order["listen"], order.get("barge", False), order.get("silence", 0.6))
         elif order.get("stop"):
             voice.stop()

@@ -334,6 +334,8 @@
                                 <!-- The light behind the chat says how its run stands (src/ui/living_light.cpp): the
                                      accent while it works, the warning colour while something waits for you, none at rest. -->
                                 <Custom Name="chat.light" HitTestable="false" AccessibleHidden="true"/>
+                                <!-- The light of a talk (App::paint_live_glow): it rises from behind the composer, green while you speak, in the accent while the voice does, amber while it works. -->
+                                <Custom Name="live.glow" HitTestable="false" AccessibleHidden="true" Visibility="Collapsed"/>
                                 <VBox Name="chat.pane">
                                     <Border Name="encore.header.band" Padding="0" BorderWidth="0" Visibility="Collapsed">
                                         <!-- The tab painter (App::paint_encore_glue) lies under the header. -->
@@ -451,16 +453,6 @@
                                         <Overlay Name="composer.stage" MaxWidth="860" Slot.Fill="1">
                                             <Border Name="composer.shell" Class="composer" Padding="12" BorderWidth="1">
                                                 <VBox Spacing="4">
-                                                    <!-- Live (src/ui/app_live.cpp): while a talk is on, what it is doing: listening, thinking, or speaking the sentence shown. -->
-                                                    <HBox Name="live.bar" Spacing="8" Visibility="Collapsed" Appear="Fade" Slot.Padding="2,0,0,2">
-                                                        <Border Name="live.dot" Width="8" Height="8" Padding="0" BorderWidth="0" CornerRadius="4" AccessibleHidden="true" Slot.VAlign="Center"/>
-                                                        <Label Name="live.state" Text="Live" TextSize="12" Slot.VAlign="Center"/>
-                                                        <Label Name="live.words" Class="muted" TextSize="12" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
-                                                        <Button Name="live.hush" Text="Quiet" Height="24" Style="Flat" OnClicked="live.hush" Tooltip="Stop the voice · the answer stays in the chat (Esc)" Visibility="Collapsed" Slot.VAlign="Center"/>
-                                                        <Button Name="live.headphones" Text="Headphones off" Height="24" Style="Flat" OnClicked="live.headphones" Tooltip="With headphones on, speaking over the voice stops it. On speakers the microphone waits while the voice speaks, so it does not hear itself." Visibility="Collapsed" Slot.VAlign="Center"/>
-                                                        <Button Name="live.hold" Text="Hold" Height="24" Style="Flat" OnClicked="live.hold" Tooltip="Close the microphone and keep the talk" Visibility="Collapsed" Slot.VAlign="Center"/>
-                                                        <Button Name="live.end" Text="End" Height="24" Style="Flat" OnClicked="live.toggle" Tooltip="End the talk · the chat stays as it is" Slot.VAlign="Center"/>
-                                                    </HBox>
                                                     <!-- The flight strip (App::set_composer_strip), one line: the state (in Chat, the crew's phrase), what is done now, the steps and the clock. Only while a run works or a follow-up waits. -->
                                                     <HBox Name="composer.strip" Spacing="8" Visibility="Collapsed" Appear="Fade" Slot.Padding="2,0,0,0">
                                                         <Border Name="composer.strip.dot" Width="8" Height="8" Padding="0" BorderWidth="0" CornerRadius="4" AccessibleHidden="true" Slot.VAlign="Center"/>
@@ -514,16 +506,37 @@
                                                         <Button Name="run.setup.toggle" Text="" Height="32" Style="Flat" Class="header-action" OnClicked="run.setup.toggle" Tooltip="Run setup · model, effort, harness, and mode (Ctrl+Shift+E)" AccessibleName="Run setup" Slot.VAlign="Center"/>
                                                         <Button Icon="icons/collapse.png" Name="context.compact" Text="Compact" OnClicked="context.compact" Tooltip="Keep the task and recent messages for the next session" Visibility="Collapsed" Slot.VAlign="Center"/>
                                                         <Spacer Slot.Fill="1"/>
-                                                        <Overlay Name="live.toggle.box" Width="32" Height="32" Slot.Padding="0,0,2,0">
-                                                            <Button Name="live.toggle" Text="" Width="32" Height="32" Style="Flat" OnClicked="live.toggle" Tooltip="Live · talk with this chat and hear its answers" AccessibleName="Live talk"/>
-                                                            <Image Name="live.toggle.icon" Source="icons/live.png" Width="17" Height="17" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
-                                                        </Overlay>
-                                                        <Overlay Width="32" Height="32" Slot.Padding="0,0,4,0">
-                                                            <Button Name="recall.open" Text="" Width="32" Height="32" Style="Flat" OnClicked="recall.open" Tooltip="Recall saved prompts (Ctrl+R)" AccessibleName="Recall saved prompts"/>
-                                                            <Image Source="icons/recall.png" Width="17" Height="17" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
-                                                        </Overlay>
-                                                        <!-- Send, or Stop while a run is active and the editor is empty: App::refresh_send_button. -->
-                                                        <SendButton Place="run" Action="composer.submit" Tip="Send (Enter)" Label="Send to the selected agent" Icon="send"/>
+                                                        <!-- A talk (src/ui/app_live.cpp): the composer is the conversation. Its line says whose turn it is and writes
+                                                             what is heard; the usual buttons give way to these two. -->
+                                                        <HBox Name="live.controls" Spacing="6" Visibility="Collapsed" Appear="Fade" Slot.VAlign="Center">
+                                                            <Overlay Width="34" Height="34" Slot.VAlign="Center">
+                                                                <Button Name="live.mute" Text="" Width="34" Height="34" Style="Flat" Metric.CornerRadius="17" OnClicked="live.hold" Tooltip="Mute your microphone · the talk is kept" AccessibleName="Mute the microphone"/>
+                                                                <Image Name="live.mute.icon" Source="icons/mic.png" Width="17" Height="17" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                                            </Overlay>
+                                                            <Overlay Height="34" Slot.VAlign="Center">
+                                                                <Border Name="live.pill" Class="proposal" Padding="0" BorderWidth="1" CornerRadius="17" HitTestable="false"/>
+                                                                <Button Name="live.end" Height="34" Style="Flat" Metric.CornerRadius="17" OnClicked="live.toggle" Tooltip="End the talk · the chat stays as it is" AccessibleName="End the talk">
+                                                                    <HBox Spacing="9" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center" Slot.Padding="14,0,16,0">
+                                                                        <Custom Name="live.dots" Width="21" Height="12" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                                                        <Label Name="live.end.label" Text="End" HitTestable="false" Slot.VAlign="Center"/>
+                                                                    </HBox>
+                                                                </Button>
+                                                            </Overlay>
+                                                        </HBox>
+                                                        <HBox Name="composer.usual" Spacing="0" Slot.VAlign="Center">
+                                                            <Overlay Name="live.toggle.box" Width="32" Height="32" Slot.Padding="0,0,2,0">
+                                                                <Button Name="live.toggle" Text="" Width="32" Height="32" Style="Flat" OnClicked="live.toggle" Tooltip="Live · talk with this chat and hear its answers" AccessibleName="Live talk"/>
+                                                                <Image Name="live.toggle.icon" Source="icons/live.png" Width="17" Height="17" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                                                <!-- Turning while the voice and the ear get ready. -->
+                                                                <Custom Name="live.spin" Width="18" Height="18" HitTestable="false" AccessibleHidden="true" Visibility="Collapsed" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                                            </Overlay>
+                                                            <Overlay Name="recall.box" Width="32" Height="32" Slot.Padding="0,0,4,0">
+                                                                <Button Name="recall.open" Text="" Width="32" Height="32" Style="Flat" OnClicked="recall.open" Tooltip="Recall saved prompts (Ctrl+R)" AccessibleName="Recall saved prompts"/>
+                                                                <Image Source="icons/recall.png" Width="17" Height="17" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                                            </Overlay>
+                                                            <!-- Send, or Stop while a run is active and the editor is empty: App::refresh_send_button. -->
+                                                            <SendButton Place="run" Action="composer.submit" Tip="Send (Enter)" Label="Send to the selected agent" Icon="send"/>
+                                                        </HBox>
                                                     </HBox>
                                                 </VBox>
                                             </Border>

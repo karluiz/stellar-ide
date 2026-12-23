@@ -1,12 +1,14 @@
-// Live: a talk with the chat in view. The person speaks with the dictation key (hold it, or tap to
-// begin and tap to end): the words are written into the composer and sent at once. The answer is
-// read aloud a sentence at a time while it is still being written, by Stellar's voice (a program
-// beside Stellar, src/core/live.hpp). Speaking again, sending, or Esc stops the voice; the answer
-// stays whole in the chat. Once the voice program's ear is ready the talk is hands-free too: the
-// microphone stays open, a short silence ends a turn, and with headphones speaking stops the voice.
+// Live: a talk with the chat in view, in the chat itself. The wave button in the composer turns
+// while the voice and the ear get ready; a rising sound says they are, and the composer becomes the
+// conversation: its line says whose turn it is and writes what is heard, its buttons give way to a
+// microphone (mute) and End, and a light rises behind it, green while you speak, in the accent
+// while the voice does, amber while the agent works. The answer is read aloud a sentence at a time
+// while it is still being written, by Stellar's voice (a program beside Stellar, src/core/live.hpp).
+// Speaking again, sending, or Esc stops the voice; the answer stays whole in the chat.
 #include "app.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 namespace stellar {
 
@@ -34,15 +36,7 @@ bool App::live_action(Rid, const std::string& name) {
         live_voice_ = false;
         live_hearing_.clear();
         live_listen();
-        set_status(live_hold_ ? "The microphone is closed · the talk is kept" : "Listening again");
-        refresh_live();
-        return true;
-    }
-    if (name == "live.headphones" && live_on_) {
-        live_headphones_ = !live_headphones_;
-        save_profile();
-        live_listen();
-        set_status(live_headphones_ ? "With headphones · speak over the voice and it stops" : "On speakers · the microphone waits while the voice speaks");
+        set_status(live_hold_ ? "Your microphone is muted · the talk is kept" : "");
         refresh_live();
         return true;
     }
@@ -76,28 +70,33 @@ void App::live_begin() {
     live_speaking_ = live_waiting_ = 0;
     live_quiet_ = false;
     live_ears_ = live_hold_ = live_voice_ = false;
+    live_glow_ = 0.0f;
+    live_line_.clear();
     live_hearing_.clear();
     live_ear_note_.clear();
     live_painted_.clear();
     set_active_view(id("center.tabs"), 0);
     Rwidget_focus(id("composer"));
-    set_status("Live · " + voice_key_text("voice.dictate") + " to talk · the answers are read aloud");
+    live_connected_ = false;
+    set_status("");
     refresh_live();
 }
 
 void App::live_end(const std::string& why) {
     if (!live_on_) return;
     live_on_ = false;
-    live_speaker_.quit();
+    live_speaker_.part();   // (with the sound that ends a talk)
     live_lines_.clear();
     live_speaking_ = live_waiting_ = 0;
-    set_status(why.empty() ? "The talk ended · the chat stays as it is" : why);
+    set_status(why);
     refresh_live();
+    question_mark_.clear();   // the question card, kept out of the talk, may be due again
+    refresh_send_button(false);
 }
 
 void App::live_listen() {
     if (!live_on_ || !live_ears_) return;
-    live_speaker_.listen(!live_hold_, live_headphones_, 0.6);
+    live_speaker_.listen(!live_hold_, -1, 0.6);   // (headphones or speakers: it finds out by itself)
 }
 
 // What the ear heard, a turn of the talk: written into the composer and sent, as a dictated one is.
@@ -193,7 +192,7 @@ void App::pump_live() {
         case LiveEvent::Kind::Ears:
             live_ears_ = event.id != 0;
             live_ear_note_ = event.id != 0 ? "" : event.text;
-            live_listen();
+            live_connect();
             break;
         case LiveEvent::Kind::Voice:
             live_voice_ = event.id != 0 && !live_hold_;
@@ -216,6 +215,8 @@ void App::pump_live() {
             return live_end("Live ended · the voice stopped");
         }
     }
+    // A voice whose ear never answers (an older one, or one that cannot load it) still talks: by the key.
+    if (!live_connected_ && live_ready_ && std::chrono::steady_clock::now() - live_started_ > std::chrono::seconds(40)) live_connect();
     // The talk follows the chat in view: another chat's answer is not read over this one.
     // (A new chat has no name until its first message: getting one is not a change of chat.)
     if (current_thread_id_ != live_thread_) {
@@ -226,48 +227,140 @@ void App::pump_live() {
     refresh_live();
 }
 
+// The voice and the ear are ready: the sound of a call connecting, and the chat becomes a conversation.
+void App::live_connect() {
+    if (!live_on_ || live_connected_) return;
+    live_connected_ = true;
+    live_since_ = std::chrono::steady_clock::now();
+    live_speaker_.chime("ready");
+    live_listen();
+    if (!live_ears_) set_status("No hands-free here" + (live_ear_note_.empty() ? std::string() : ": " + live_ear_note_) + " · " + voice_key_text("voice.dictate") + " to talk");
+    refresh_live();
+}
+
+// 0 nobody, 1 the person speaks, 2 the voice speaks, 3 the agent works, 4 muted.
+int App::live_turn() const {
+    if (!live_on_ || !live_connected_) return 0;
+    if (voice_.phase() == Voice::Phase::Listening || live_voice_) return 1;
+    if (live_speaking_ != 0 || !live_lines_.empty()) return 2;
+    if (lead_process_ && lead_process_->running()) return 3;
+    if (!captain_turns_.empty() && !captain_turns_.back().finished) return 3;
+    return live_hold_ ? 4 : 0;
+}
+
 void App::refresh_live() {
-    const auto bar = id("live.bar");
-    if ((Rwidget_get_visibility(bar) == R_VISIBLE) != live_on_) Rwidget_set_visibility(bar, live_on_ ? R_VISIBLE : R_COLLAPSED);
-    Rimage_set_tint_role(id("live.toggle.icon"), live_on_ ? R_COLOR_ACCENT : R_COLOR_TEXT, 1.0f);
-    const auto chip = id("live.chip");
-    if ((Rwidget_get_visibility(chip) == R_VISIBLE) != live_on_) Rwidget_set_visibility(chip, live_on_ ? R_VISIBLE : R_COLLAPSED);
-    if (!live_on_) {
-        live_painted_.clear();
+    const bool talk = live_on_ && live_connected_, preparing = live_on_ && !live_connected_;
+    const auto show = [this](const char* name, bool on) {
+        const auto widget = id(name);
+        if ((Rwidget_get_visibility(widget) == R_VISIBLE) != on) Rwidget_set_visibility(widget, on ? R_VISIBLE : R_COLLAPSED);
+    };
+    show("live.controls", talk);
+    show("composer.usual", !talk);
+    show("live.glow", talk);
+    show("live.spin", preparing);
+    show("live.toggle.icon", !preparing);
+    show("live.chip", talk);
+    if (preparing) Rwidget_invalidate(id("live.spin"));
+    if (!talk) {
+        if (!live_painted_.empty()) {
+            live_painted_.clear();
+            live_line_.clear();
+        }
         return;
     }
-    // One of: speaking (the sentence shown), listening, thinking (a run works and nothing is said yet), ready.
+    // The composer's own line says whose turn it is, and writes what is heard as it is said.
+    const int turn = live_turn();
     const bool keyed = voice_.phase() == Voice::Phase::Listening;
-    const bool listening = keyed || live_voice_;
-    const bool speaking = live_speaking_ != 0 || !live_lines_.empty();
-    const bool working = lead_process_ && lead_process_->running();
-    std::string state, words;
-    int tone = 0;   // 0 quiet, 1 the person, 2 the voice, 3 waiting
-    if (!live_ready_) state = "Getting the voice ready", tone = 3;
-    else if (keyed) state = "Listening", tone = 1, words = "let go, or press the key again, and it is sent";
-    else if (live_voice_) state = "Listening", tone = 1, words = live_hearing_.empty() ? "…" : live_hearing_;
-    else if (live_hold_) state = "On hold", words = "the microphone is closed · Resume to go on";
-    else if (speaking) {
-        state = "Speaking", tone = 2;
-        const auto line = live_lines_.find(live_speaking_ != 0 ? live_speaking_ : live_lines_.begin()->first);
-        if (line != live_lines_.end()) words = line->second;
-    } else if (working) state = "Working", tone = 3, words = "it speaks when it has something to say";
-    else if (live_ears_) state = "Listening", tone = 1, words = "just talk · a short silence sends it";
-    else state = "Live", words = voice_key_text("voice.dictate") + " to talk · " + (live_ear_note_.empty() ? "the ear is getting ready" : "no hands-free: " + live_ear_note_);
-    const auto painted = state + "\n" + words + (live_hold_ ? "h" : "") + (live_headphones_ ? "p" : "") + (live_ears_ ? "e" : "") + "\n" + clock_text(std::chrono::steady_clock::now() - live_started_);
+    std::string line;
+    if (turn == 1) line = keyed || live_hearing_.empty() ? "Listening…" : live_hearing_;
+    else if (turn == 2) {
+        line = (lead_agent_.empty() ? std::string("Stellar") : lead_agent_) + " is speaking…";
+        line[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(line[0])));
+    }
+    else if (turn == 3) line = "Working… you can keep talking";
+    else if (live_hold_) line = "Muted · the talk is kept";
+    else line = live_ears_ ? "Listening…" : voice_key_text("voice.dictate") + " to talk";
+    const auto clock = clock_text(std::chrono::steady_clock::now() - live_started_);
+    const auto painted = line + "\n" + std::to_string(turn) + (live_hold_ ? "h" : "") + clock;
     if (painted == live_painted_) return;
     live_painted_ = painted;
-    Rlabel_set_text(id("live.state"), (state + " · " + clock_text(std::chrono::steady_clock::now() - live_started_)).c_str());
-    Rlabel_set_text(id("live.words"), words.c_str());
-    Rwidget_set_color_role(id("live.dot"), R_COLOR_PANEL, tone == 1 ? R_COLOR_SUCCESS : tone == 2 ? R_COLOR_ACCENT : tone == 3 ? R_COLOR_WARNING : R_COLOR_TEXT, tone == 0 ? 0.4f : 1.0f);
-    Rwidget_set_visibility(id("live.hush"), speaking ? R_VISIBLE : R_COLLAPSED);
-    Rwidget_set_visibility(id("live.hold"), live_ears_ ? R_VISIBLE : R_COLLAPSED);
-    Rwidget_set_visibility(id("live.headphones"), live_ears_ ? R_VISIBLE : R_COLLAPSED);
-    Rbutton_set_text(id("live.hold"), live_hold_ ? "Resume" : "Hold");
+    if (line != live_line_) {
+        live_line_ = line;
+        Rtext_editor_set_placeholder(id("composer"), line.c_str());
+    }
+    Rimage_set_tint_role(id("live.mute.icon"), live_hold_ ? R_COLOR_WARNING : R_COLOR_TEXT, live_ears_ ? 1.0f : 0.35f);
+    Rwidget_set_tooltip(id("live.mute"), live_hold_ ? "Unmute your microphone" : "Mute your microphone · the talk is kept");
     // The header says it in every view: the time of the talk, and whether the microphone is open.
-    Rbutton_set_text(chip, ("Live " + clock_text(std::chrono::steady_clock::now() - live_started_) + (live_hold_ ? " · held" : live_ears_ ? " · mic open" : "")).c_str());
-    Rwidget_set_color_role(chip, R_COLOR_TEXT, live_ears_ && !live_hold_ ? R_COLOR_SUCCESS : R_COLOR_TEXT, 1.0f);
-    Rbutton_set_text(id("live.headphones"), live_headphones_ ? "Headphones on" : "Headphones off");
+    const auto chip = id("live.chip");
+    Rbutton_set_text(chip, ("Live " + clock + (live_hold_ ? " · muted" : "")).c_str());
+    Rwidget_set_color_role(chip, R_COLOR_TEXT, live_hold_ ? R_COLOR_WARNING : live_ears_ ? R_COLOR_SUCCESS : R_COLOR_TEXT, 1.0f);
+}
+
+void App::setup_live() {
+    Rcustom_set_paint_callback(id("live.glow"), [](Rid, RPainter* painter, float width, float height, void* user) { static_cast<App*>(user)->paint_live_glow(painter, width, height); }, this);
+    Rcustom_set_paint_callback(id("live.spin"), [](Rid widget, RPainter* painter, float width, float height, void* user) {
+        // Eight dots in a ring, the bright one going round.
+        float r = 0, g = 0, b = 0, a = 1;
+        Rtheme_get_color(R_COLOR_ACCENT, &r, &g, &b, &a);
+        const float t = std::chrono::duration<float>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        const int lead = static_cast<int>(t * 10.0f) % 8;
+        for (int i = 0; i < 8; ++i) {
+            const float angle = static_cast<float>(i) * 0.7853982f;
+            const int behind = (lead - i + 8) % 8;
+            Rdraw_circle(painter, width / 2 + std::cos(angle) * width * 0.38f, height / 2 + std::sin(angle) * height * 0.38f, 1.6f, r, g, b, std::max(0.12f, 1.0f - 0.14f * static_cast<float>(behind)));
+        }
+        (void)user;
+        Rwindow_request_redraw(Rwidget_get_window(widget));
+    }, this);
+    Rcustom_set_paint_callback(id("live.dots"), [](Rid widget, RPainter* painter, float, float height, void* user) {
+        // Three dots that breathe one after the other while a talk is on, in the colour of the turn.
+        auto& app = *static_cast<App*>(user);
+        const int turn = app.live_turn();
+        float r = 0, g = 0, b = 0, a = 1;
+        Rtheme_get_color(turn == 1 ? R_COLOR_SUCCESS : turn == 3 || turn == 4 ? R_COLOR_WARNING : turn == 2 ? R_COLOR_ACCENT : R_COLOR_TEXT, &r, &g, &b, &a);
+        const float t = std::chrono::duration<float>(std::chrono::steady_clock::now() - app.live_started_).count();
+        for (int i = 0; i < 3; ++i) {
+            const float wave = turn == 4 ? 0.0f : 0.5f + 0.5f * std::sin(t * (turn == 0 ? 2.2f : 5.0f) - static_cast<float>(i) * 0.9f);
+            Rdraw_circle(painter, 3.0f + static_cast<float>(i) * 7.5f, height / 2, 2.4f, r, g, b, 0.30f + 0.70f * wave);
+        }
+        if (app.live_on_) Rwindow_request_redraw(Rwidget_get_window(widget));
+    }, this);
+}
+
+// The light of a talk. It rises from under the chat, behind the composer: wide and soft, in the
+// colour of whose turn it is, breathing slowly when nobody speaks and moving with the voice when
+// somebody does.
+void App::paint_live_glow(RPainter* painter, float width, float height) {
+    if (!live_on_ || !live_connected_) return;
+    const int turn = live_turn();
+    const auto now = std::chrono::steady_clock::now();
+    const float t = std::chrono::duration<float>(now - live_started_).count();
+    // How strong: it comes in over the first second, and each turn has its own weight and pace.
+    const float arrive = std::min(1.0f, std::chrono::duration<float>(now - live_since_).count() / 0.9f);
+    float want = 0.34f, pace = 1.1f, swing = 0.10f;
+    if (turn == 1) want = 0.80f, pace = 7.0f, swing = 0.22f;
+    else if (turn == 2) want = 0.72f, pace = 5.2f, swing = 0.20f;
+    else if (turn == 3) want = 0.46f, pace = 1.8f, swing = 0.12f;
+    else if (turn == 4) want = 0.14f, swing = 0.0f;
+    // (two beats that never line up read as a voice, not as a metronome)
+    const float beat = swing * (0.6f * std::sin(t * pace) + 0.4f * std::sin(t * pace * 1.63f + 1.3f));
+    live_glow_ += (want - live_glow_) * 0.08f;
+    const float strength = std::clamp((live_glow_ + beat) * arrive, 0.0f, 1.0f);
+    const auto role = turn == 1 ? R_COLOR_SUCCESS : turn == 3 || turn == 4 ? R_COLOR_WARNING : R_COLOR_ACCENT;
+    float r = 0, g = 0, b = 0, a = 1;
+    Rtheme_get_color(role, &r, &g, &b, &a);
+    // The colour glides from one turn to the next.
+    for (int i = 0; i < 3; ++i) live_tint_[i] += ((i == 0 ? r : i == 1 ? g : b) - live_tint_[i]) * 0.07f;
+    r = live_tint_[0], g = live_tint_[1], b = live_tint_[2];
+    // Three soft lights, one over the other, centred behind the composer: it reads as the composer's own light.
+    const float wide = std::min(width * 0.86f, 1040.0f), middle = width / 2, base = height - 96.0f;
+    Rdraw_push_clip_rect(painter, 0, 0, width, height);
+    const float reach = std::min(height * 0.55f, 340.0f) * (0.84f + 0.16f * strength);
+    Rdraw_shadow(painter, middle - wide / 2, base - 10.0f, wide, 90.0f, 45.0f, reach, r, g, b, 0.30f * strength);
+    Rdraw_shadow(painter, middle - wide * 0.33f, base, wide * 0.66f, 70.0f, 35.0f, reach * 0.60f, r, g, b, 0.36f * strength);
+    Rdraw_shadow(painter, middle - wide * 0.17f, base + 10.0f, wide * 0.34f, 50.0f, 25.0f, reach * 0.34f, r, g, b, 0.42f * strength);
+    Rdraw_pop_clip_rect(painter);
+    Rwindow_request_redraw(window_);
 }
 
 } // namespace stellar
