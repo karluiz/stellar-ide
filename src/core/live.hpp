@@ -32,6 +32,7 @@ private:
     void push(std::vector<std::string>& out, std::string_view piece);
     std::string pending_, said_;
     bool in_code_ = false, told_code_ = false, told_table_ = false;
+    bool team_ = false;   // the note for the team has begun: nothing after it is for the ear
 };
 
 // What the agent is told while a talk is on: it is heard and not read, so it answers for the ear.

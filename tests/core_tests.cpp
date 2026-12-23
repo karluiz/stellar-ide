@@ -2339,6 +2339,10 @@ void live_tests() {
     cutter.reset();
     said = cutter.feed("The test is in the chat:\n```\nx\n```\nDone.\n");
     expect(said.size() == 2 && said[1] == "Done.", "code the answer has already pointed to is not announced again");
+    cutter.reset();
+    said = cutter.feed("The suite is green.\n\n**For the team:** The user asked for tests. I added six. ");
+    for (auto& last : cutter.finish()) said.push_back(last);
+    expect(said.size() == 1 && said[0] == "The suite is green.", "the note for the team is not read aloud");
     expect(live_guide().find("read aloud") != std::string::npos, "the agent is told it is heard");
 
     // The voice program: a stand-in that answers as the real one does.

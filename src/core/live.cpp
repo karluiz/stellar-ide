@@ -127,12 +127,14 @@ bool live_spanish(std::string_view text) {
 void LiveCutter::reset() {
     pending_.clear();
     said_.clear();
-    in_code_ = told_code_ = told_table_ = false;
+    in_code_ = told_code_ = told_table_ = team_ = false;
 }
 
 void LiveCutter::push(std::vector<std::string>& out, std::string_view piece) {
     auto words = live_for_ear(piece);
-    if (words.empty()) return;
+    // The closing note for the other agents ("For the team: ...") is shown under the turn, not said.
+    if (words.rfind("For the team", 0) == 0) team_ = true;
+    if (words.empty() || team_) return;
     said_ += words + " ";
     out.push_back(std::move(words));
 }
