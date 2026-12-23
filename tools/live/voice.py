@@ -5,11 +5,19 @@ Stellar starts it and writes one JSON object a line on its input:
   {"say": "A sentence.", "id": 7}      speak it after what is already waiting ("lang": "es" or "en" to force)
   {"stop": true}                        stop the voice now and forget what was waiting
   {"quit": true}                        leave
+  {"listen": true, "barge": false, "silence": 0.6}
+                                        open the microphone and hear: a turn ends after that much silence;
+                                        barge: hear while the voice speaks too (headphones), so speaking stops it
+  {"listen": false}                     close the microphone
 It answers one JSON object a line: {"ready": true, "on": "gpu"|"cpu"}, {"speaking": 7}, {"spoken": 7},
-{"stopped": true}, {"error": "..."}. The speech model is Kokoro; the sound goes out through pacat (PipeWire
-or PulseAudio), or afplay on macOS. Nothing is sent anywhere: text in, sound out, on this computer.
+{"stopped": true}, {"error": "..."}; and for the ear: {"ears": true} once it can hear, {"voice": true} when
+someone starts to speak, {"hearing": "words so far"}, {"voice": false} when they stop, then
+{"heard": "what was said", "lang": "es"} ("" when nothing in it was speech).
+The speech model is Kokoro; the sound goes out through pacat (PipeWire or PulseAudio), or afplay on macOS.
+The ear is faster-whisper with its Silero voice detector, the microphone read through parec. Nothing is
+sent anywhere: sound in, text out, text in, sound out, on this computer.
 """
-import json, os, queue, re, shutil, subprocess, sys, tempfile, threading
+import collections, json, os, queue, re, shutil, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODELS = os.environ.get("STELLAR_LIVE_MODELS", os.path.join(HERE, "models"))
@@ -33,6 +41,7 @@ class Voice:
         self.ready = queue.Queue()       # sound to play
         self.turn = 0                    # raised by stop: older sentences are dropped where they stand
         self.player = None
+        self.making = False
         self.lock = threading.Lock()
         want = os.environ.get("STELLAR_LIVE_DEVICE", "gpu")
         self.kokoro, self.on = None, "cpu"
@@ -54,6 +63,7 @@ class Voice:
             turn, ident, text, lang = self.waiting.get()
             if turn != self.turn:
                 continue
+            self.making = True
             try:
                 voice, code = VOICES.get(lang or language(text), VOICES["en"])
                 audio, rate = self.kokoro.create(text, voice=voice, speed=float(os.environ.get("STELLAR_LIVE_SPEED", "1.0")), lang=code)
@@ -61,6 +71,7 @@ class Voice:
             except Exception as error:
                 say({"error": str(error)[:200], "id": ident})
                 say({"spoken": ident})
+            self.making = False
 
     def play(self):
         while True:
@@ -93,12 +104,161 @@ class Voice:
             if turn == self.turn:
                 say({"spoken": ident})
 
+    def busy(self):
+        return not self.waiting.empty() or not self.ready.empty() or (self.player is not None and self.player.poll() is None) or self.making
+
     def stop(self):
         self.turn += 1
         with self.lock:
             if self.player and self.player.poll() is None:
                 self.player.kill()
         say({"stopped": True})
+
+
+RATE, FRAME = 16000, 512     # the detector hears 32 ms at a time
+
+
+class Ear:
+    """The microphone, open while Stellar listens: who speaks, when they stop, and what they said."""
+
+    def __init__(self, voice):
+        self.voice = voice
+        self.on = False
+        self.barge = False
+        self.silence = 0.6
+        self.mic = None
+        self.jobs = queue.Queue()
+        self.model = None
+        self.detector = None
+        self.newest = 0
+        threading.Thread(target=self.load, daemon=True).start()
+
+    def load(self):
+        try:
+            import faster_whisper, numpy, onnxruntime
+            self.np = numpy
+            folder = os.path.join(os.path.dirname(faster_whisper.__file__), "assets")
+            name = sorted(f for f in os.listdir(folder) if f.startswith("silero") and f.endswith(".onnx"))[-1]
+            options = onnxruntime.SessionOptions()
+            options.inter_op_num_threads = options.intra_op_num_threads = 1
+            options.log_severity_level = 3
+            self.detector = onnxruntime.InferenceSession(os.path.join(folder, name), sess_options=options, providers=["CPUExecutionProvider"])
+            self.context = 576 - FRAME if self.detector.get_inputs()[0].shape[-1] == 576 else 0
+            size = os.environ.get("STELLAR_LIVE_EAR", "large-v3-turbo" if self.voice.on == "gpu" else "small")
+            try:
+                if self.voice.on != "gpu":
+                    raise RuntimeError("no GPU")
+                self.model = faster_whisper.WhisperModel(size, device="cuda", compute_type="float16")
+            except Exception:
+                self.model = faster_whisper.WhisperModel(size if self.voice.on != "gpu" else "small", device="cpu", compute_type="int8")
+            self.model.transcribe(numpy.zeros(RATE, dtype="float32"), beam_size=1)   # the first one is slow: paid here
+            threading.Thread(target=self.hear, daemon=True).start()
+            threading.Thread(target=self.write, daemon=True).start()
+            say({"ears": True})
+        except Exception as error:
+            say({"ears": False, "error": str(error).splitlines()[0][:200] if str(error) else "the ear could not be loaded"})
+
+    def listen(self, on, barge, silence):
+        self.barge, self.silence = bool(barge), max(0.3, min(3.0, float(silence)))
+        self.on = bool(on)
+        if not self.on and self.mic and self.mic.poll() is None:
+            self.mic.kill()   # the microphone is closed, not only ignored
+
+    def open(self):
+        custom = os.environ.get("STELLAR_LIVE_MIC")   # a test's stand-in for the microphone: raw 16 kHz mono s16le on its output
+        command = custom.split() if custom else ["parec", "--raw", "--format=s16le", f"--rate={RATE}", "--channels=1", "--latency-msec=30", "--client-name=Stellar"]
+        return subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+
+    def chance(self, frame):
+        """How likely this frame is speech (0 to 1)."""
+        np = self.np
+        sound = np.concatenate([self.tail, frame]) if self.context else frame
+        self.tail = frame[-self.context:] if self.context else self.tail
+        out = self.detector.run(None, {"input": sound[None, :].astype("float32"), "h": self.h, "c": self.c})
+        self.h, self.c = out[1], out[2]
+        return float(out[0].reshape(-1)[-1])
+
+    def hear(self):
+        np = self.np
+        while True:
+            if not self.on:
+                time.sleep(0.05)
+                continue
+            try:
+                self.mic = self.open()
+            except Exception as error:
+                say({"error": "no microphone: " + str(error)[:160]})
+                self.on = False
+                continue
+            self.h = np.zeros((1, 1, 128), dtype="float32")
+            self.c = np.zeros((1, 1, 128), dtype="float32")
+            self.tail = np.zeros(self.context, dtype="float32")
+            before = collections.deque(maxlen=12)   # what was heard just before the first word
+            sound, speaking, run, quiet, loud, partial, hushed_until = [], False, 0, 0, 0, 0.0, 0.0
+            while self.on:
+                raw = self.mic.stdout.read(FRAME * 2)
+                if len(raw) < FRAME * 2:
+                    break
+                frame = np.frombuffer(raw, dtype="<i2").astype("float32") / 32768.0
+                likely = self.chance(frame) > 0.5
+                # While its own voice sounds the ear is deaf, unless the person wears headphones (barge):
+                # then a longer run of speech is asked for before it counts.
+                talking = self.voice.busy()
+                if talking and not self.barge and not speaking:
+                    hushed_until = time.time() + 0.3   # (and a moment after, for the room to go quiet)
+                if time.time() < hushed_until and not speaking:
+                    before.clear()
+                    run = 0
+                    continue
+                if not speaking:
+                    before.append(frame)
+                    run = run + 1 if likely else 0
+                    if run >= (10 if talking else 4):
+                        speaking, sound, quiet, loud, partial = True, list(before), 0, run, time.time()
+                        before.clear()
+                        self.newest += 1
+                        say({"voice": True})
+                    continue
+                sound.append(frame)
+                quiet = 0 if likely else quiet + 1
+                loud += 1 if likely else 0
+                ended = quiet * FRAME / RATE >= self.silence or len(sound) * FRAME / RATE > 60
+                if ended:
+                    speaking, run = False, 0
+                    say({"voice": False})
+                    self.jobs.put((self.newest, True, np.concatenate(sound), loud * FRAME / RATE))
+                    sound = []
+                elif time.time() - partial > 0.8 and self.jobs.empty():
+                    partial = time.time()
+                    self.jobs.put((self.newest, False, np.concatenate(sound), loud * FRAME / RATE))
+            if speaking:
+                say({"voice": False})
+                say({"heard": ""})
+            if self.mic.poll() is None:
+                self.mic.kill()
+            if self.on and os.environ.get("STELLAR_LIVE_MIC"):
+                self.on = False   # (a test's microphone ends with its file)
+
+    def write(self):
+        junk = ("amara.org", "thanks for watching", "gracias por ver", "subtítulos")
+        while True:
+            number, final, sound, spoken = self.jobs.get()
+            if not final and (number != self.newest or not self.jobs.empty()):
+                continue   # a newer piece is waiting: this one is old
+            text, language = "", ""
+            if spoken >= 0.25:
+                try:
+                    pieces, info = self.model.transcribe(sound, beam_size=1, condition_on_previous_text=False, vad_filter=False)
+                    text = " ".join(piece.text.strip() for piece in pieces if piece.no_speech_prob < 0.6).strip()
+                    language = info.language
+                    if any(word in text.lower() for word in junk):
+                        text = ""
+                except Exception as error:
+                    say({"error": str(error)[:200]})
+            if final:
+                say({"heard": text, "lang": language})
+            elif text and number == self.newest:
+                say({"hearing": text})
 
 
 def main():
@@ -110,6 +270,7 @@ def main():
     threading.Thread(target=voice.make, daemon=True).start()
     threading.Thread(target=voice.play, daemon=True).start()
     say({"ready": True, "on": voice.on})
+    ear = Ear(voice)
     for line in sys.stdin:
         try:
             order = json.loads(line)
@@ -117,7 +278,9 @@ def main():
             continue
         if order.get("quit"):
             break
-        if order.get("stop"):
+        if "listen" in order:
+            ear.listen(order["listen"], order.get("barge", False), order.get("silence", 0.6))
+        elif order.get("stop"):
             voice.stop()
         elif order.get("say", "").strip():
             voice.waiting.put((voice.turn, order.get("id", 0), order["say"].strip(), order.get("lang")))

@@ -2350,6 +2350,7 @@ void live_tests() {
         std::ofstream file(program);
         file << "#!/bin/sh\necho '{\"ready\": true, \"on\": \"cpu\"}'\nwhile read line; do\n  case \"$line\" in\n"
                 "    *quit*) exit 0;;\n    *stop*) echo '{\"stopped\": true}';;\n"
+                "    *listen*) echo \"$line\" >> " << (folder / "said.txt").string() << "; echo '{\"ears\": true}'; echo '{\"voice\": true}'; echo '{\"hearing\": \"hola\"}'; echo '{\"voice\": false}'; echo '{\"heard\": \"hola mundo\", \"lang\": \"es\"}';;\n"
                 "    *) echo \"$line\" >> " << (folder / "said.txt").string() << "; echo '{\"speaking\": 4}'; echo '{\"spoken\": 4}';;\n  esac\ndone\n";
     }
     std::filesystem::permissions(program, std::filesystem::perms::owner_all);
@@ -2367,11 +2368,21 @@ void live_tests() {
     }
     expect(events.size() == 4 && events[0].kind == LiveEvent::Kind::Ready && events[0].text == "cpu" && events[1].kind == LiveEvent::Kind::Speaking && events[1].id == 4
         && events[2].kind == LiveEvent::Kind::Spoken && events[3].kind == LiveEvent::Kind::Stopped, "the voice says what it is doing");
+    speaker.listen(true, true, 0.8);
+    events.clear();
+    for (int tries = 0; tries < 100 && events.size() < 5; ++tries) {
+        for (auto& event : speaker.poll()) events.push_back(event);
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    expect(events.size() == 5 && events[0].kind == LiveEvent::Kind::Ears && events[0].id == 1 && events[1].kind == LiveEvent::Kind::Voice && events[1].id == 1
+        && events[2].kind == LiveEvent::Kind::Hearing && events[2].text == "hola" && events[3].kind == LiveEvent::Kind::Voice && events[3].id == 0
+        && events[4].kind == LiveEvent::Kind::Heard && events[4].text == "hola mundo" && events[4].language == "es", "the ear says who speaks and what was said");
     speaker.quit();
     expect(!speaker.running(), "the voice leaves when told");
     std::ifstream heard(folder / "said.txt");
     const std::string line((std::istreambuf_iterator<char>(heard)), std::istreambuf_iterator<char>());
     expect(line.find("Hola") != std::string::npos && line.find("\"lang\":\"es\"") != std::string::npos, "the sentence and its language reach the voice");
+    expect(line.find("\"barge\":true") != std::string::npos && line.find("\"silence\":0.8") != std::string::npos, "how to listen reaches the ear");
     unsetenv("STELLAR_LIVE_VOICE");
     std::filesystem::remove_all(folder);
 }

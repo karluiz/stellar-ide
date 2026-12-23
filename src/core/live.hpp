@@ -38,10 +38,13 @@ private:
 std::string live_guide();
 
 struct LiveEvent {
-    enum class Kind { Ready, Speaking, Spoken, Stopped, Error, Gone };
+    // Ears: it can hear (id 1) or cannot (id 0, text says why). Voice: someone began to speak (id 1) or
+    // stopped (id 0). Hearing: the words so far. Heard: what was said ("" when it was not speech).
+    enum class Kind { Ready, Speaking, Spoken, Stopped, Error, Gone, Ears, Voice, Hearing, Heard };
     Kind kind = Kind::Error;
     int id = 0;
-    std::string text;   // Ready: "gpu" or "cpu"; Error: what went wrong
+    std::string text;   // Ready: "gpu" or "cpu"; Error: what went wrong; Hearing, Heard: the words
+    std::string language;   // Heard: "es", "en", ...
 };
 
 // The voice program, started for the talk and told what to say.
@@ -59,6 +62,9 @@ public:
     bool start(std::string& error);
     void say(int id, const std::string& text, const std::string& language = "");
     void hush();    // stop the voice now and forget what was waiting
+    // Open or close the microphone. barge: hear while the voice speaks too (headphones), so that
+    // speaking stops it. silence: the seconds of quiet that end a turn.
+    void listen(bool on, bool barge = false, double silence = 0.6);
     void quit();
     bool running() const;
     std::vector<LiveEvent> poll();

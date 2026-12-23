@@ -307,6 +307,10 @@ void Speaker::say(int id, const std::string& text, const std::string& language) 
 
 void Speaker::hush() { send(R"({"stop":true})"); }
 
+void Speaker::listen(bool on, bool barge, double silence) {
+    send(nlohmann::json{{"listen", on}, {"barge", barge}, {"silence", silence}}.dump());
+}
+
 void Speaker::quit() {
     if (impl_->child <= 0) return;
     if (!impl_->gone) send(R"({"quit":true})");
@@ -334,7 +338,7 @@ std::vector<LiveEvent> Speaker::poll() {
         if (got < 0 && errno == EINTR) continue;
         if (got == 0 && !impl_->gone) {
             impl_->gone = true;
-            events.push_back({LiveEvent::Kind::Gone, 0, "The voice stopped"});
+            events.push_back({LiveEvent::Kind::Gone, 0, "The voice stopped", {}});
         }
         break;
     }
@@ -344,11 +348,15 @@ std::vector<LiveEvent> Speaker::poll() {
         const auto json = nlohmann::json::parse(impl_->buffer.substr(0, line), nullptr, false);
         impl_->buffer.erase(0, line + 1);
         if (!json.is_object()) continue;
-        if (json.value("ready", false)) read.push_back({LiveEvent::Kind::Ready, 0, json.value("on", std::string())});
-        else if (json.contains("speaking")) read.push_back({LiveEvent::Kind::Speaking, json.value("speaking", 0), {}});
-        else if (json.contains("spoken")) read.push_back({LiveEvent::Kind::Spoken, json.value("spoken", 0), {}});
-        else if (json.value("stopped", false)) read.push_back({LiveEvent::Kind::Stopped, 0, {}});
-        else if (json.contains("error")) read.push_back({LiveEvent::Kind::Error, json.value("id", 0), json.value("error", std::string())});
+        if (json.value("ready", false)) read.push_back({LiveEvent::Kind::Ready, 0, json.value("on", std::string()), {}});
+        else if (json.contains("speaking")) read.push_back({LiveEvent::Kind::Speaking, json.value("speaking", 0), {}, {}});
+        else if (json.contains("spoken")) read.push_back({LiveEvent::Kind::Spoken, json.value("spoken", 0), {}, {}});
+        else if (json.value("stopped", false)) read.push_back({LiveEvent::Kind::Stopped, 0, {}, {}});
+        else if (json.contains("ears")) read.push_back({LiveEvent::Kind::Ears, json.value("ears", false) ? 1 : 0, json.value("error", std::string()), {}});
+        else if (json.contains("voice")) read.push_back({LiveEvent::Kind::Voice, json.value("voice", false) ? 1 : 0, {}, {}});
+        else if (json.contains("hearing")) read.push_back({LiveEvent::Kind::Hearing, 0, json.value("hearing", std::string()), {}});
+        else if (json.contains("heard")) read.push_back({LiveEvent::Kind::Heard, 0, json.value("heard", std::string()), json.value("lang", std::string())});
+        else if (json.contains("error")) read.push_back({LiveEvent::Kind::Error, json.value("id", 0), json.value("error", std::string()), {}});
     }
     read.insert(read.end(), events.begin(), events.end());
     return read;

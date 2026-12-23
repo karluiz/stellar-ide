@@ -2,7 +2,8 @@
 // begin and tap to end): the words are written into the composer and sent at once. The answer is
 // read aloud a sentence at a time while it is still being written, by Stellar's voice (a program
 // beside Stellar, src/core/live.hpp). Speaking again, sending, or Esc stops the voice; the answer
-// stays whole in the chat. What is not built yet: hearing without a key, and speaking over the voice.
+// stays whole in the chat. Once the voice program's ear is ready the talk is hands-free too: the
+// microphone stays open, a short silence ends a turn, and with headphones speaking stops the voice.
 #include "app.hpp"
 
 #include <algorithm>
@@ -26,6 +27,22 @@ bool App::live_action(Rid, const std::string& name) {
     }
     if (name == "live.hush") {
         live_hush();
+        return true;
+    }
+    if (name == "live.hold" && live_on_) {
+        live_hold_ = !live_hold_;
+        live_voice_ = false;
+        live_hearing_.clear();
+        live_listen();
+        set_status(live_hold_ ? "The microphone is closed · the talk is kept" : "Listening again");
+        refresh_live();
+        return true;
+    }
+    if (name == "live.headphones" && live_on_) {
+        live_headphones_ = !live_headphones_;
+        live_listen();
+        set_status(live_headphones_ ? "With headphones · speak over the voice and it stops" : "On speakers · the microphone waits while the voice speaks");
+        refresh_live();
         return true;
     }
     return false;
@@ -57,6 +74,9 @@ void App::live_begin() {
     live_fed_ = 0;
     live_speaking_ = live_waiting_ = 0;
     live_quiet_ = false;
+    live_ears_ = live_hold_ = live_voice_ = false;
+    live_hearing_.clear();
+    live_ear_note_.clear();
     live_painted_.clear();
     set_active_view(id("center.tabs"), 0);
     Rwidget_focus(id("composer"));
@@ -72,6 +92,27 @@ void App::live_end(const std::string& why) {
     live_speaking_ = live_waiting_ = 0;
     set_status(why.empty() ? "The talk ended · the chat stays as it is" : why);
     refresh_live();
+}
+
+void App::live_listen() {
+    if (!live_on_ || !live_ears_) return;
+    live_speaker_.listen(!live_hold_, live_headphones_, 0.6);
+}
+
+// What the ear heard, a turn of the talk: written into the composer and sent, as a dictated one is.
+void App::live_heard(const std::string& words) {
+    live_voice_ = false;
+    live_hearing_.clear();
+    if (words.find_first_not_of(" \t\n") == std::string::npos) return;
+    // "Stellar, ..." is an order and not a message, as it is from the dictation key.
+    std::string rest;
+    if (voice_addressed(words, rest) == VoiceTo::Stellar) return voice_order(rest);
+    const auto composer = id("composer");
+    const char* typed = Rtext_editor_get_text(composer);
+    const std::string before = typed ? typed : "";
+    Rtext_editor_set_text(composer, (before.empty() ? words : before + " " + words).c_str());
+    composer_changed();
+    encore_pending_.push_back([this] { submit_composer(); });
 }
 
 // The voice stops now, and what it had not said yet is dropped: it stays in the chat to be read.
@@ -139,6 +180,24 @@ void App::pump_live() {
             break;
         case LiveEvent::Kind::Stopped:
             break;
+        case LiveEvent::Kind::Ears:
+            live_ears_ = event.id != 0;
+            live_ear_note_ = event.id != 0 ? "" : event.text;
+            live_listen();
+            break;
+        case LiveEvent::Kind::Voice:
+            live_voice_ = event.id != 0 && !live_hold_;
+            if (live_voice_) {
+                live_hearing_.clear();
+                live_hush();   // the person speaks: the voice gives way
+            }
+            break;
+        case LiveEvent::Kind::Hearing:
+            if (live_voice_) live_hearing_ = event.text;
+            break;
+        case LiveEvent::Kind::Heard:
+            if (!live_hold_) live_heard(event.text);
+            break;
         case LiveEvent::Kind::Error:
             if (event.id != 0) live_lines_.erase(event.id);
             else return live_end("Live ended · the voice could not start: " + event.text);
@@ -166,26 +225,34 @@ void App::refresh_live() {
         return;
     }
     // One of: speaking (the sentence shown), listening, thinking (a run works and nothing is said yet), ready.
-    const bool listening = voice_.phase() == Voice::Phase::Listening;
+    const bool keyed = voice_.phase() == Voice::Phase::Listening;
+    const bool listening = keyed || live_voice_;
     const bool speaking = live_speaking_ != 0 || !live_lines_.empty();
     const bool working = lead_process_ && lead_process_->running();
     std::string state, words;
     int tone = 0;   // 0 quiet, 1 the person, 2 the voice, 3 waiting
     if (!live_ready_) state = "Getting the voice ready", tone = 3;
-    else if (listening) state = "Listening", tone = 1, words = "let go, or press the key again, and it is sent";
+    else if (keyed) state = "Listening", tone = 1, words = "let go, or press the key again, and it is sent";
+    else if (live_voice_) state = "Listening", tone = 1, words = live_hearing_.empty() ? "…" : live_hearing_;
+    else if (live_hold_) state = "On hold", words = "the microphone is closed · Resume to go on";
     else if (speaking) {
         state = "Speaking", tone = 2;
         const auto line = live_lines_.find(live_speaking_ != 0 ? live_speaking_ : live_lines_.begin()->first);
         if (line != live_lines_.end()) words = line->second;
     } else if (working) state = "Working", tone = 3, words = "it speaks when it has something to say";
-    else state = "Live", words = voice_key_text("voice.dictate") + " to talk · what you type is answered aloud too";
-    const auto painted = state + "\n" + words + "\n" + clock_text(std::chrono::steady_clock::now() - live_started_);
+    else if (live_ears_) state = "Listening", tone = 1, words = "just talk · a short silence sends it";
+    else state = "Live", words = voice_key_text("voice.dictate") + " to talk · " + (live_ear_note_.empty() ? "the ear is getting ready" : "no hands-free: " + live_ear_note_);
+    const auto painted = state + "\n" + words + (live_hold_ ? "h" : "") + (live_headphones_ ? "p" : "") + (live_ears_ ? "e" : "") + "\n" + clock_text(std::chrono::steady_clock::now() - live_started_);
     if (painted == live_painted_) return;
     live_painted_ = painted;
     Rlabel_set_text(id("live.state"), (state + " · " + clock_text(std::chrono::steady_clock::now() - live_started_)).c_str());
     Rlabel_set_text(id("live.words"), words.c_str());
     Rwidget_set_color_role(id("live.dot"), R_COLOR_PANEL, tone == 1 ? R_COLOR_SUCCESS : tone == 2 ? R_COLOR_ACCENT : tone == 3 ? R_COLOR_WARNING : R_COLOR_TEXT, tone == 0 ? 0.4f : 1.0f);
     Rwidget_set_visibility(id("live.hush"), speaking ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("live.hold"), live_ears_ ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("live.headphones"), live_ears_ ? R_VISIBLE : R_COLLAPSED);
+    Rbutton_set_text(id("live.hold"), live_hold_ ? "Resume" : "Hold");
+    Rbutton_set_text(id("live.headphones"), live_headphones_ ? "Headphones on" : "Headphones off");
 }
 
 } // namespace stellar

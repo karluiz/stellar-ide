@@ -2327,6 +2327,12 @@ private:
     void refresh_live();
     bool live_key(const REvent* event);
     bool live_on_ = false, live_ready_ = false;
+    // Hands-free: the voice program also hears. The microphone is open while the talk is on and not held;
+    // a turn ends by itself after a short silence. With headphones, speaking stops the voice.
+    void live_listen();                       // tells the ear how to listen, from the three below
+    void live_heard(const std::string& words);
+    bool live_ears_ = false, live_hold_ = false, live_headphones_ = false, live_voice_ = false;
+    std::string live_hearing_, live_ear_note_;
     bool live_quiet_ = false;                 // quieted: the answer in hand is not read any further, the next one is
     Speaker live_speaker_;
     LiveCutter live_cutter_;

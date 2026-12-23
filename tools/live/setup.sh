@@ -1,6 +1,6 @@
 #!/bin/sh
 # Sets up Stellar's voice once: a Python environment of its own and the speech model, kept under
-# Stellar's data folder ($XDG_DATA_HOME/stellar/live, about 1.6 GB with the GPU libraries). Needs uv
+# Stellar's data folder ($XDG_DATA_HOME/stellar/live, about 3.5 GB with the GPU libraries and the speech models; the ear's model is fetched the first time it listens). Needs uv
 # (https://docs.astral.sh/uv) or python3 with venv. Run again to repair or update it.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
@@ -13,8 +13,8 @@ else
     [ -x "$home/venv/bin/python" ] || python3 -m venv "$home/venv"
     install() { "$home/venv/bin/python" -m pip install -q "$@"; }
 fi
-echo "Installing the voice (Kokoro)…"
-install kokoro-onnx soundfile numpy
+echo "Installing the voice (Kokoro) and the ear (faster-whisper)…"
+install kokoro-onnx soundfile numpy faster-whisper
 # With an NVIDIA GPU the voice starts a sentence in a tenth of a second; without one it speaks on the CPU.
 if command -v nvidia-smi >/dev/null 2>&1 && [ "${STELLAR_LIVE_DEVICE:-gpu}" = gpu ]; then
     echo "Installing the GPU libraries…"

@@ -455,6 +455,8 @@
                                                         <Label Name="live.state" Text="Live" TextSize="12" Slot.VAlign="Center"/>
                                                         <Label Name="live.words" Class="muted" TextSize="12" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
                                                         <Button Name="live.hush" Text="Quiet" Height="24" Style="Flat" OnClicked="live.hush" Tooltip="Stop the voice · the answer stays in the chat (Esc)" Visibility="Collapsed" Slot.VAlign="Center"/>
+                                                        <Button Name="live.headphones" Text="Headphones off" Height="24" Style="Flat" OnClicked="live.headphones" Tooltip="With headphones on, speaking over the voice stops it. On speakers the microphone waits while the voice speaks, so it does not hear itself." Visibility="Collapsed" Slot.VAlign="Center"/>
+                                                        <Button Name="live.hold" Text="Hold" Height="24" Style="Flat" OnClicked="live.hold" Tooltip="Close the microphone and keep the talk" Visibility="Collapsed" Slot.VAlign="Center"/>
                                                         <Button Name="live.end" Text="End" Height="24" Style="Flat" OnClicked="live.toggle" Tooltip="End the talk · the chat stays as it is" Slot.VAlign="Center"/>
                                                     </HBox>
                                                     <!-- The flight strip (App::set_composer_strip), one line: the state (in Chat, the crew's phrase), what is done now, the steps and the clock. Only while a run works or a follow-up waits. -->
