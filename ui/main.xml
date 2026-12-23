@@ -1375,10 +1375,10 @@
                                         <HBox Spacing="16">
                                             <VBox Slot.Fill="1" Spacing="4">
                                                 <Label Text="Agent harness"/>
-                                                <Label Text="The coding agent that runs your tasks: Claude Code, Kimi Code, GitHub Copilot, Codex, Grok or Cursor." Class="muted" TextSize="12" Wrap="true"/>
+                                                <Label Text="The coding agent that runs your tasks: Claude Code, Kimi Code, GitHub Copilot, Codex, Grok, Cursor or Antigravity." Class="muted" TextSize="12" Wrap="true"/>
                                             </VBox>
                                             <Overlay Width="170" Slot.VAlign="Center">
-                                                <ComboBox Name="settings.harness" Items="Claude Code|Kimi Code|GitHub Copilot|Codex|Grok|Cursor" Selected="0" Metric.PaddingX="30" OnChanged="settings.harness.changed" AccessibleName="Agent harness"/>
+                                                <ComboBox Name="settings.harness" Items="Claude Code|Kimi Code|GitHub Copilot|Codex|Grok|Cursor|Antigravity" Selected="0" Metric.PaddingX="30" OnChanged="settings.harness.changed" AccessibleName="Agent harness"/>
                                                 <Image Name="settings.harness.mark" Width="14" Height="14" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Left" Slot.VAlign="Center" Slot.Padding="10,0,0,0"/>
                                             </Overlay>
                                         </HBox>
@@ -1424,7 +1424,7 @@
                                                 <Label Text="Harness"/>
                                                 <Label Name="captain.set.harness.note" Text="Who answers when you ask. Changing it changes nothing in your chats." Class="muted" TextSize="12" Wrap="true"/>
                                             </VBox>
-                                            <ComboBox Name="captain.set.harness" Items="Same as new chats|Claude Code|Kimi Code|GitHub Copilot|Codex|Grok|Cursor" Selected="0" Width="200" OnChanged="captain.set" AccessibleName="Captain's harness" Slot.VAlign="Center"/>
+                                            <ComboBox Name="captain.set.harness" Items="Same as new chats|Claude Code|Kimi Code|GitHub Copilot|Codex|Grok|Cursor|Antigravity" Selected="0" Width="200" OnChanged="captain.set" AccessibleName="Captain's harness" Slot.VAlign="Center"/>
                                         </HBox>
                                         <HBox Spacing="16">
                                             <VBox Slot.Fill="1" Spacing="4">
@@ -1925,7 +1925,7 @@
                                         <TextEditor Name="remote.prompt" Class="composer-input" Height="44" Wrap="true" AutoPairs="false" Placeholder="Ask the agent on the server" AccessibleName="Remote prompt"/>
                                         <HBox Spacing="8">
                                             <!-- Chips, as in every composer: each says its choice and opens the chip picker over a hidden list. -->
-                                            <ComboBox Name="remote.harness" Items="Claude Code|Kimi Code|GitHub Copilot|Codex|Grok|Cursor" Selected="0" Visibility="Collapsed" AccessibleName="Harness on the server"/>
+                                            <ComboBox Name="remote.harness" Items="Claude Code|Kimi Code|GitHub Copilot|Codex|Grok|Cursor|Antigravity" Selected="0" Visibility="Collapsed" AccessibleName="Harness on the server"/>
                                             <ComboBox Name="remote.mode" Items="Build|Ask|Review" Selected="0" Visibility="Collapsed" AccessibleName="Run mode"/>
                                             <Button Name="remote.harness.chip" Text="" Height="32" Style="Flat" Class="header-action" Tooltip="The agent that runs this on the server" AccessibleName="Harness on the server" Slot.VAlign="Center"/>
                                             <Button Name="remote.mode.chip" Text="" Height="32" Style="Flat" Class="header-action" Tooltip="Build changes files; Ask and Review only read" AccessibleName="Run mode" Slot.VAlign="Center"/>
@@ -3100,7 +3100,7 @@
                                         <TextEditor Name="endurance.step.prompt" Class="composer-input" Height="100" Wrap="true" AutoPairs="false" OnChanged="endurance.step.changed" Placeholder="Describe this step · name inputs or earlier outputs" AccessibleName="Step prompt"/>
                                         <HBox Spacing="2">
                                             <ComboBox Name="endurance.step.agent" Visibility="Collapsed" OnChanged="endurance.step.changed" AccessibleName="Step agent"/>
-                                            <ComboBox Name="endurance.step.harness" Items="Inherit|Claude Code|Kimi Code|GitHub Copilot|Codex|Grok|Cursor" Selected="0" Visibility="Collapsed" OnChanged="endurance.step.changed" AccessibleName="Step harness"/>
+                                            <ComboBox Name="endurance.step.harness" Items="Inherit|Claude Code|Kimi Code|GitHub Copilot|Codex|Grok|Cursor|Antigravity" Selected="0" Visibility="Collapsed" OnChanged="endurance.step.changed" AccessibleName="Step harness"/>
                                             <Button Name="endurance.step.agent.chip" Text="" Height="32" Style="Flat" Class="header-action" Tooltip="Agent for this step" AccessibleName="Step agent" Slot.VAlign="Center"/>
                                             <Button Name="endurance.step.harness.chip" Text="" Height="32" Style="Flat" Class="header-action" Tooltip="Harness for this step" AccessibleName="Step harness" Slot.VAlign="Center"/>
                                         </HBox>
@@ -3294,7 +3294,7 @@
             <HBox Spacing="12">
                 <Label Text="Agent" Class="muted" TextSize="12" MinWidth="58" Slot.VAlign="Center"/>
                 <Overlay Slot.Fill="1">
-                    <ComboBox Name="harness" Items="Claude Code|Kimi Code|GitHub Copilot|Codex|Grok|Cursor" Selected="0" Metric.PaddingX="30" OnChanged="harness.changed" Tooltip="The coding agent that runs your tasks: Claude Code, Kimi Code, GitHub Copilot, Codex, Grok or Cursor. Used for new lead sessions." AccessibleName="Harness"/>
+                    <ComboBox Name="harness" Items="Claude Code|Kimi Code|GitHub Copilot|Codex|Grok|Cursor|Antigravity" Selected="0" Metric.PaddingX="30" OnChanged="harness.changed" Tooltip="The coding agent that runs your tasks: Claude Code, Kimi Code, GitHub Copilot, Codex, Grok, Cursor or Antigravity. Used for new lead sessions." AccessibleName="Harness"/>
                     <!-- The harness's own mark (ui/icons/third-party), before its name. -->
                     <Image Name="harness.mark" Width="14" Height="14" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Left" Slot.VAlign="Center" Slot.Padding="10,0,0,0"/>
                 </Overlay>

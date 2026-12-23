@@ -94,7 +94,8 @@ void App::reload_endurance_workflows() {
 
 void App::load_endurance() {
     endurance_.refresh_preferences({profile_store_.data.kimi_model, profile_store_.data.kimi_effort,
-                                    profile_store_.data.claude_model, profile_store_.data.claude_effort, vector_recall_, profile_store_.data.codex_model, profile_store_.data.codex_effort});
+                                    profile_store_.data.claude_model, profile_store_.data.claude_effort, vector_recall_, profile_store_.data.codex_model, profile_store_.data.codex_effort,
+                                    profile_store_.data.antigravity_model, profile_store_.data.antigravity_effort});
     endurance_.set_callbacks(
         [this] {
             refresh_endurance_runs();

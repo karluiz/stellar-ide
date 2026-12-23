@@ -2047,6 +2047,7 @@ void App::refresh_captain_settings() {
     const auto& profile = profile_store_.data;
     Rcombo_box_set_selected(id("captain.set.harness"), profile.captain_harness + 1);
     const auto harness = captain_harness();
+    if (harness == Harness::Antigravity) ask_antigravity_models();
     const auto fill = [&](const char* name, const std::vector<std::string>& labels, const std::vector<std::string>& values, const std::string& chosen) {
         Rcombo_box_clear_items(id(name));
         for (const auto& text : labels) Rcombo_box_add_item(id(name), text.c_str());

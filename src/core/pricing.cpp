@@ -62,7 +62,7 @@ void PriceTable::load(const std::filesystem::path& path) {
 }
 
 std::optional<ModelPrice> PriceTable::find(Harness harness, const std::string& model) const {
-    // Copilot bills premium requests, not tokens, and Grok and Cursor bill their own plans: there is
+    // Copilot bills premium requests, not tokens, and Grok, Cursor and Antigravity bill their own plans: there is
     // no list price to estimate from.
     if (harness_plain(harness)) return std::nullopt;
     const auto prefix = std::string(harness_key(harness)) + ":";

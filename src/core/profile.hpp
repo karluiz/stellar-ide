@@ -19,6 +19,7 @@ struct WorkspaceProfile {
     std::string kimi_effort;
     std::string copilot_model;
     std::string codex_model, codex_effort;
+    std::string antigravity_model, antigravity_effort;
     bool left_sidebar = true;
     bool live_headphones = false;   // Live: headphones are worn, so speaking over the voice stops it
     float files_column = 250.0f, agents_column = 250.0f;   // the lists beside their editors, as dragged

@@ -1,3 +1,4 @@
+#include "antigravity.hpp"
 #include "codex.hpp"
 #include "live.hpp"
 #include "solo.hpp"
@@ -1345,6 +1346,42 @@ void parser_tests() {
     expect(stellar::harness_plain(stellar::Harness::Copilot) && stellar::harness_plain(stellar::Harness::Grok) && stellar::harness_plain(stellar::Harness::Cursor) &&
            !stellar::harness_plain(stellar::Harness::Codex) && !stellar::harness_plain(stellar::Harness::KimiCode), "the harnesses that keep their model to their own CLI are told wrongly");
     expect(stellar::harness_known("grok") && stellar::harness_known("cursor") && stellar::harness_known("copilot") && !stellar::harness_known("cursor-agent") && !stellar::harness_known(""), "a harness key is told wrongly");
+    // Antigravity: last in every list, started as agy, its model left to its own CLI.
+    expect(stellar::harness_at(6) == stellar::Harness::Antigravity && stellar::harness_at(7) == stellar::Harness::ClaudeCode &&
+           stellar::harness_from_key("antigravity", stellar::Harness::ClaudeCode) == stellar::Harness::Antigravity && stellar::harness_known("antigravity") && !stellar::harness_known("agy") &&
+           std::string(stellar::harness_label(stellar::Harness::Antigravity)) == "Antigravity" && std::string(stellar::harness_executable(stellar::Harness::Antigravity)) == "agy" &&
+           std::string(stellar::harness_login(stellar::Harness::Antigravity)) == "agy login" && stellar::harness_plain(stellar::Harness::Antigravity), "Antigravity is not a harness");
+    // It names its tools in its own way, and what they are given with capitals.
+    const stellar::KimiAcpEventParser antigravity;
+    const auto agy_command = antigravity.parse(R"({"method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"tool_call","toolCallId":"c1","name":"run_command","kind":"execute","title":"make test","rawInput":{"CommandLine":"make test","WaitMsBeforeAsync":5000}}}})");
+    expect(agy_command.size() == 1 && agy_command[0].kind == stellar::EventKind::ToolStarted && agy_command[0].name == "Bash" && agy_command[0].detail == "make test" &&
+           agy_command[0].text.find("\"command\":\"make test\"") != std::string::npos, "an Antigravity command is not read as one");
+    const auto agy_write = antigravity.parse(R"({"method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"tool_call_update","toolCallId":"c2","name":"write_file","status":"in_progress","title":"File a.md","rawInput":{"Path":"/w/a.md","Content":"x"}}}})");
+    expect(agy_write.size() == 1 && agy_write[0].name == "Write" && agy_write[0].detail == "/w/a.md", "an Antigravity edit does not say its file");
+    const auto other_tool = antigravity.parse(R"({"method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"tool_call","toolCallId":"c3","title":"Read file","kind":"read","rawInput":{"path":"b.md"}}}})");
+    expect(other_tool.size() == 1 && other_tool[0].name == "Read file" && other_tool[0].detail == "b.md", "another harness's step lost its title");
+    // A read-only run holds by refusing what it asks: settings that let it change things unasked are told.
+    expect(stellar::antigravity_unasked("").empty() && stellar::antigravity_unasked("not json").empty() && stellar::antigravity_unasked("[]").empty() &&
+           stellar::antigravity_unasked(R"j({"toolPermission":"request-review","permissions":{"allow":["command(git status)","read_file(*)"]}})j").empty() &&
+           stellar::antigravity_unasked(R"j({"toolPermission":"always-proceed"})j") == "toolPermission: always-proceed" &&
+           stellar::antigravity_unasked(R"j({"permissions":{"allow":["read_file(*)","write_file(src/)"]}})j") == "write_file(src/)" &&
+           stellar::antigravity_unasked(R"j({"permissions":{"allow":["command(*)"]}})j") == "command(*)", "what Antigravity may do unasked is told wrongly");
+    // Its models: one for each effort there, one here, with the effort chosen apart.
+    const auto agy_models = stellar::antigravity_model_list("Fetching available models...\ngemini-4-neon-high\tGemini Neon (High)\ngemini-4-neon-xhigh\tGemini Neon (XHigh)\r\ngemini-pro-orchestrator\tOrchestrator (Carbon)\nsolo-high\tSolo (High)\nclaude-opus-5-5-low\tClaude Opus 5.5 (Low)\nclaude-opus-5-5-high\tClaude Opus 5.5 (High)\n");
+    expect(agy_models == stellar::AntigravityModels{{"gemini-4-neon", "Gemini Neon"}, {"gemini-pro-orchestrator", "Orchestrator (Carbon)"}, {"solo-high", "Solo (High)"}, {"claude-opus-5-5", "Claude Opus 5.5"}}, "Antigravity's models are listed wrongly");
+    expect(stellar::antigravity_model_list("").empty() && stellar::antigravity_model_list("Please sign in\nerror:\tnot now\nnot signed in\tyet").empty(), "what is not a list of models was read as one");
+    expect(stellar::antigravity_effort("high", {"low", "medium", "high"}) == "high" && stellar::antigravity_effort("xhigh", {"low", "medium", "high"}) == "high" &&
+           stellar::antigravity_effort("low", {"medium", "high"}) == "medium" && stellar::antigravity_effort("high", {}).empty(), "an effort a model does not offer is asked of it");
+    // What a read-only Antigravity run may do in the shell: look, and nothing that writes or runs.
+    for (const char* looks : {"ls -la src", "find . -maxdepth 4 -not -path '*/.*' && echo \"---RG---\" && rg -n -i \"cart|total\" .",
+            "git log -n 5 --oneline && echo \"--- SHOW ---\" && git show --stat HEAD && git show HEAD", "cat a.txt | head -20", "cd api; git -C web --no-pager diff --exit-code",
+            "rg foo 2>/dev/null | sort -u | uniq -c | sort -rn", "sed -n '1,80p' src/a.cpp", "sed -n 5p a", "grep -rn \"a > b; rm\" . 2>&1", "git grep -n Open", "git log -SOrder", "ls *.md", "ls\nls src\n"})
+        expect(stellar::command_only_reads(looks), (std::string("a command that only looks was refused: ") + looks).c_str());
+    for (const char* acts : {"", " ; ", "rm -rf x", "ls; rm x", "ls && touch a", "ls | sh", "ls & rm x", "ls > a", "ls 2>/dev/nullx", "ls 2>a", "echo a >> b", "cat <(rm x)", "echo $(rm x)", "echo \"$(rm x)\"", "echo `rm x`",
+            "echo \"`rm x`\"", "find . -delete", "find . -exec rm {} +", "find . -ex''ec rm x", "find . \\-delete", "find . -fprint a", "find *", "rg --pre ./x a", "rg --pre=./x a", "rg a *", "git commit -m a", "git diff --output=a",
+            "git diff --outp=a", "git diff --ext-diff", "git -c core.pager=x log", "git grep -nOsh a", "git grep --open-files-in-pager=sh a", "git", "git -C", "git branch x", "sort -o a b", "sort --compress-program=x a", "uniq a b",
+            "sed -i s/a/b/ f", "sed -n 'w a' f", "sed -n p -i f", "sed -n 1p -i f", "A=1 ls", "ls # it's\nrm x", "ls 'a", "ls \\\n", "ls &&", "ls |", "&& ls", "ls || ", "awk 1 a", "xargs rm", "python3 a.py", "make", "./ls", "ls |& sh", "{ ls; }", "(ls)"})
+        expect(!stellar::command_only_reads(acts), (std::string("a command that is not only a look was let through: ") + acts).c_str());
     for (const auto harness : stellar::kHarnesses) expect(stellar::harness_from_key(stellar::harness_key(harness), stellar::Harness::ClaudeCode) == harness, "a harness does not come back from its key");
     // Voice: what was dictated as a composer takes it, and the command a spoken order means.
     expect(stellar::voice_composer_text("Haz el salto más pesado y corre barra Playtest.") == "Haz el salto más pesado y corre /playtest" &&
@@ -1392,6 +1429,110 @@ void parser_tests() {
         expect(bars.size() == 6 && bars[0] == 0.0f && bars[1] == 0.0f && bars[2] > 0.85f && bars[3] == 0.0f && bars[5] == 0.0f, "the microphone's levels do not become their bars");
         expect(levels.bars(2, 4)[0] == 0.0f && levels.bars(3, 4)[0] == bars[3], "a bar changed with how many are asked for");
     }
+#ifndef _WIN32
+    {
+        // Antigravity itself, played by a script: the agy of a run stays open for the next one.
+        const auto root = std::filesystem::temp_directory_path() / "stellar-ide-agy-tests";
+        std::filesystem::remove_all(root);
+        std::filesystem::create_directories(root / "bin");
+        std::filesystem::create_directories(root / "work");
+        std::filesystem::create_directories(root / "other");
+        std::filesystem::create_directories(root / ".gemini/antigravity-cli");
+        {
+            std::ofstream script(root / "bin" / "agy");
+            script << R"j(#!/bin/sh
+echo "start $$" >> "$HOME/log"
+n=0
+while IFS= read -r line; do
+  echo "$line" >> "$HOME/log"
+  id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
+  s=$(printf '%s' "$line" | sed -n 's/.*"sessionId":"\([^"]*\)".*/\1/p')
+  case "$line" in
+    *'"session/new"'*) n=$((n+1)); echo "{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":{\"sessionId\":\"$$-$n\"}}";;
+    *'"session/prompt"'*)
+      case "$line" in *WAIT*) echo waiting >> "$HOME/log"; sleep 20;; esac
+      echo "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"$s\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\":\"from $s\"}}}}"
+      echo "{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":{\"stopReason\":\"end_turn\"}}"
+      echo "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"$s\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\":\"LATE\"}}}}"
+      echo "{\"jsonrpc\":\"2.0\",\"id\":\"ask-$s\",\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"$s\",\"toolCall\":{\"kind\":\"edit\"},\"options\":[{\"optionId\":\"yes\",\"kind\":\"allow_once\"},{\"optionId\":\"no\",\"kind\":\"reject_once\"}]}}";;
+    *'"method"'*) echo "{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":{}}";;
+  esac
+done
+echo "left $$" >> "$HOME/log"
+)j";
+        }
+        std::filesystem::permissions(root / "bin" / "agy", std::filesystem::perms::owner_all);
+        const std::string old_path = std::getenv("PATH") ? std::getenv("PATH") : "", old_home = std::getenv("HOME") ? std::getenv("HOME") : "";
+        setenv("PATH", ((root / "bin").string() + ":" + old_path).c_str(), 1);
+        setenv("HOME", root.c_str(), 1);
+        const auto log = [&] {
+            std::ifstream in(root / "log");
+            return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        };
+        const auto times = [&](const std::string& what) {
+            const auto text = log();
+            int found = 0;
+            for (auto at = text.find(what); at != std::string::npos; at = text.find(what, at + what.size())) ++found;
+            return found;
+        };
+        const auto soon = [&](const std::string& what, int count) {
+            for (int i = 0; i < 250 && times(what) < count; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            return times(what) == count;
+        };
+        stellar::RunOptions options;
+        options.harness = stellar::Harness::Antigravity;
+        options.working_directory = root / "work";
+        options.prompt = "hello";
+        std::string session, said;
+        // Each run has a process of its own, as a chat and the review of its run have.
+        const auto run = [&] {
+            stellar::ClaudeProcess process;
+            std::string error;
+            session.clear();
+            said.clear();
+            if (!process.start(options, error)) return false;
+            for (int i = 0; i < 500; ++i) {
+                for (const auto& event : process.drain()) {
+                    if (event.kind == stellar::EventKind::SessionStarted) session = event.session_id;
+                    if (event.kind == stellar::EventKind::AssistantDelta) said += event.text;
+                    if (event.kind == stellar::EventKind::RunFinished) return !event.is_error;
+                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            }
+            return false;
+        };
+        expect(run() && said == "from " + session && times("start ") == 1, "a run with agy did not end");
+        const auto first = session;
+        expect(run() && said == "from " + session && session != first && times("start ") == 1 && times("\"initialize\"") == 1, "the agy of a run was not taken by the next, or what it said late was shown in it");
+        expect(soon("\"optionId\":\"no\"", 1) && times("\"optionId\":\"yes\"") == 0, "what a run of before asked was answered yes in the next");
+        options.session_id = first;
+        expect(run() && session == first && said == "from " + first && times("start ") == 1 && times("\"session/resume\"") == 1, "an open agy did not take a chat up again");
+        options.session_id.clear();
+        options.model = "m";
+        expect(run() && times("start ") == 1, "choosing a model started another agy");
+        options.model.clear();
+        expect(run() && times("start ") == 2 && soon("left ", 1), "a run left to the default model got the one chosen before");
+        { std::ofstream settings(root / ".gemini/antigravity-cli/settings.json"); settings << "{\"model\":\"x\"}"; }
+        expect(run() && times("start ") == 3 && soon("left ", 2), "an agy with the settings of before was used");
+        options.working_directory = root / "other";
+        expect(run() && times("start ") == 4 && soon("left ", 3), "an agy of another workspace was used");
+        {
+            stellar::ClaudeProcess process;
+            std::string error;
+            options.prompt = "WAIT";
+            expect(process.start(options, error) && soon("waiting", 1), "the run to stop did not start");
+            process.stop();
+            expect(!process.running() && times("start ") == 4, "a stopped run goes on");
+        }
+        options.prompt = "hello";
+        expect(run() && times("start ") == 5, "the agy of a stopped run was used again");
+        const auto last = stellar::take_open_antigravity(root / "none", "", false, false);
+        expect(!last && soon("left ", 4), "an agy that does not fit stays open");
+        setenv("PATH", old_path.c_str(), 1);
+        if (old_home.empty()) unsetenv("HOME"); else setenv("HOME", old_home.c_str(), 1);
+        std::filesystem::remove_all(root);
+    }
+#endif
 #ifndef _WIN32
     {
         // Voxtype itself, played by a script: start records, stop writes the words and the outcome.

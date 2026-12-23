@@ -24,6 +24,8 @@ struct EndurancePreferences {
     bool vector_recall = true;
     std::string codex_model = {};
     std::string codex_effort = {};
+    std::string antigravity_model = {};
+    std::string antigravity_effort = {};
 };
 
 class EnduranceController {

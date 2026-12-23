@@ -1284,6 +1284,12 @@ private:
     Rid run_setup_summary_ = R_INVALID_ID;
     void dismiss_overlay_outside(float x, float y);
     std::string current_model() const;
+    // Antigravity's models, asked of its CLI once while the app is open, the first time a list needs
+    // them; a list that changed is taken by the next frame.
+    void ask_antigravity_models();
+    void take_antigravity_models();
+    bool antigravity_asked_ = false;
+    std::shared_ptr<std::atomic<bool>> antigravity_listed_ = std::make_shared<std::atomic<bool>>(false);
     std::string current_effort() const;
     void toggle_appearance();
     void flip_appearance();
