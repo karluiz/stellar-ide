@@ -31,8 +31,9 @@ void show(Rid widget, bool on) {
 // Once a frame: the question of the chat on screen, while nothing runs and it was not set aside.
 void App::refresh_question() {
     const auto row = id("chat.ask.row");
-    const bool idle = !lead_process_->running() && !encore_.on;
-    const auto mark = std::to_string(thread_messages_.size()) + current_thread_id_ + (question_settled_ ? "s" : "") + (idle ? "i" : "");
+    // (In a Live talk the question was just said aloud and is answered by speaking: no card.)
+    const bool idle = !lead_process_->running() && !encore_.on && !live_on_;
+    const auto mark = std::to_string(thread_messages_.size()) + current_thread_id_ + (question_settled_ ? "s" : "") + (idle ? "i" : "") + (live_on_ ? "l" : "");
     if (mark == question_mark_) return;
     question_mark_ = mark;
     question_ = idle && !question_settled_ ? chat_question(thread_messages_) : AgentQuestion{};
