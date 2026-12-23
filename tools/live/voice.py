@@ -10,6 +10,8 @@ Stellar starts it and writes one JSON object a line on its input:
                                         barge: hear while the voice speaks too (headphones), so speaking stops it
   {"listen": false}                     close the microphone
                                         ("barge": "auto" decides it from where the sound goes: headphones or a headset, yes)
+                                        (on speakers "auto" hears through an echo canceller when PipeWire has one, so
+                                        speaking stops the voice there too; without one the ear waits while the voice speaks)
   {"chime": "ready"}                    a short sound: "ready" (two rising notes), "end" (two falling)
 It answers one JSON object a line: {"ready": true, "on": "gpu"|"cpu"}, {"speaking": 7}, {"spoken": 7},
 {"stopped": true}, {"error": "..."}; and for the ear: {"ears": true} once it can hear, {"voice": true} when
@@ -51,6 +53,65 @@ def headphones():
     return False
 
 
+class Echo:
+    """On speakers the microphone hears the voice. PipeWire's echo canceller gives an output of its own, OUT,
+    and a microphone of its own, CLEAN: what is played into OUT goes to the speakers and is taken out of
+    what CLEAN hears, so the ear can listen while the voice speaks. Only the voice goes through it: measured
+    here, that leaves almost nothing of the voice, while cancelling everything the speakers play (the
+    canceller's monitor mode) left enough for the detector to take it for a person. It lives in a pw-cli
+    this program starts and ends; when PipeWire or the canceller is not there, start() says no and
+    nothing changes."""
+    CLEAN, OUT = "stellar_live_mic", "stellar_live_out"
+
+    def __init__(self):
+        self.holder = None
+
+    @staticmethod
+    def there():
+        try:
+            listing = subprocess.run(["pactl", "list", "short", "sources"], capture_output=True, text=True, timeout=2).stdout
+        except Exception:
+            return False
+        return any(line.split("\t")[1:2] == [Echo.CLEAN] for line in listing.splitlines())
+
+    def start(self):
+        if self.there():
+            return True   # (another talk's, or one left behind: it is used as it is)
+        if not shutil.which("pw-cli") or not shutil.which("pactl"):
+            return False
+        def with_parent():   # it ends with this program, however this program ends
+            try:
+                import ctypes, signal
+                ctypes.CDLL("libc.so.6").prctl(1, signal.SIGTERM)
+            except Exception:
+                pass
+        settings = ('{ library.name = aec/libspa-aec-webrtc '
+                    'source.props = { node.name = %s node.description = "Stellar Live microphone" } '
+                    'sink.props = { node.name = %s node.description = "Stellar Live voice" } }' % (self.CLEAN, self.OUT))
+        try:
+            self.holder = subprocess.Popen(["pw-cli", "-m", "load-module", "libpipewire-module-echo-cancel", settings],
+                                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=with_parent)
+        except Exception:
+            return False
+        for _ in range(30):
+            time.sleep(0.1)
+            if self.holder.poll() is not None:
+                break
+            if self.there():
+                return True
+        self.stop()
+        return False
+
+    def stop(self):
+        if self.holder and self.holder.poll() is None:
+            self.holder.terminate()
+            try:
+                self.holder.wait(timeout=1)
+            except Exception:
+                self.holder.kill()
+        self.holder = None
+
+
 def chime(name, rate=24000):
     """Two soft notes: rising when the talk is ready, falling when it ends."""
     import numpy as np
@@ -71,6 +132,8 @@ class Voice:
         self.turn = 0                    # raised by stop: older sentences are dropped where they stand
         self.player = None
         self.making = False
+        self.through = None              # the echo canceller's output, while the ear hears through it (Ear.route)
+        self.ended = 0.0                 # when the last sound stopped
         self.lock = threading.Lock()
         want = os.environ.get("STELLAR_LIVE_DEVICE", "gpu")
         self.kokoro, self.on = None, "cpu"
@@ -113,6 +176,8 @@ class Voice:
                 custom = os.environ.get("STELLAR_LIVE_PLAYER")   # a test's stand-in for the speaker: raw sound on its input
                 if custom or shutil.which("pacat"):
                     command = custom.split() if custom else ["pacat", "--raw", "--format=float32le", f"--rate={rate}", "--channels=1", "--latency-msec=40", "--client-name=Stellar"]
+                    if not custom and self.through and Echo.there():
+                        command.append("--device=" + self.through)
                     with self.lock:
                         self.player = subprocess.Popen(command, stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
                     try:
@@ -131,6 +196,7 @@ class Voice:
                     os.unlink(file.name)
             except Exception as error:
                 say({"error": str(error)[:200], "id": ident})
+            self.ended = time.time()
             if turn == self.turn and ident >= 0:
                 say({"spoken": ident})
 
@@ -190,6 +256,8 @@ class Ear:
         self.on = False
         self.barge = False
         self.auto = False
+        self.echo = Echo()
+        self.clean = False      # the microphone is the echo canceller's: on speakers, and it can hear over the voice
         self.checked = 0.0
         self.silence = 0.6
         self.mic = None
@@ -230,15 +298,38 @@ class Ear:
 
     def listen(self, on, barge, silence):
         self.auto = barge == "auto"
-        self.barge, self.silence = (headphones() if self.auto else bool(barge)), max(0.3, min(3.0, float(silence)))
+        self.silence = max(0.3, min(3.0, float(silence)))
+        if self.auto:
+            if on:
+                self.route()
+        else:
+            self.barge = bool(barge)
         self.checked = time.time()
         self.on = bool(on)
         if not self.on and self.mic and self.mic.poll() is None:
             self.mic.kill()   # the microphone is closed, not only ignored
 
+    def route(self):
+        """Where the sound goes decides how the ear hears: with headphones the plain microphone, which does
+        not hear the voice; on speakers the echo canceller's, when there is one. Either way speaking over
+        the voice stops it; on speakers with no canceller the ear waits while the voice speaks."""
+        phones = headphones()
+        want = not phones and not os.environ.get("STELLAR_LIVE_MIC") and os.environ.get("STELLAR_LIVE_ECHO", "1") != "0"
+        clean = self.echo.start() if want else False
+        if not want:
+            self.echo.stop()
+        changed = clean != self.clean
+        self.clean = clean
+        self.voice.through = Echo.OUT if clean else None
+        self.barge = phones or clean
+        if changed and self.mic and self.mic.poll() is None:
+            self.mic.kill()   # (the loop opens the other microphone)
+
     def open(self):
         custom = os.environ.get("STELLAR_LIVE_MIC")   # a test's stand-in for the microphone: raw 16 kHz mono s16le on its output
         command = custom.split() if custom else ["parec", "--raw", "--format=s16le", f"--rate={RATE}", "--channels=1", "--latency-msec=30", "--client-name=Stellar"]
+        if not custom and self.clean:
+            command.append("--device=" + Echo.CLEAN)
         return subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
 
     def chance(self, frame):
@@ -257,7 +348,11 @@ class Ear:
                 time.sleep(0.05)
                 continue
             try:
+                if self.clean and not self.echo.there():
+                    self.route()   # (the canceller went away: it is started again, or the plain microphone is used)
+                opened = time.time()
                 self.mic = self.open()
+                settle = opened + (0.6 if self.clean else 0.0)   # (the canceller's first moment is not sound of the room)
             except Exception as error:
                 say({"error": "no microphone: " + str(error)[:160]})
                 self.on = False
@@ -273,15 +368,23 @@ class Ear:
                     break
                 frame = np.frombuffer(raw, dtype="<i2").astype("float32") / 32768.0
                 likely = self.chance(frame) > 0.5
+                # Through the canceller a little of the voice is left, faint, and the detector does not weigh
+                # loudness: over the voice (and just after it, while the room still rings) only a sound as loud
+                # as someone speaking at the computer begins a turn, and at any time a sound far below a voice
+                # begins none. Measured: what is left of the voice stays under 0.015, a quiet room under 0.002.
+                if likely and self.clean and not speaking:
+                    over = self.voice.busy() or time.time() - self.voice.ended < 0.4
+                    if float(np.sqrt(np.mean(frame * frame))) < (0.02 if over else 0.004):
+                        likely = False
                 # While its own voice sounds the ear is deaf, unless the person wears headphones (barge):
                 # then a longer run of speech is asked for before it counts.
                 talking = self.voice.busy()
                 if self.auto and time.time() - self.checked > 5.0 and not speaking:
                     self.checked = time.time()   # (headphones can be put on or taken off during a talk)
-                    threading.Thread(target=lambda: setattr(self, "barge", headphones()), daemon=True).start()
+                    threading.Thread(target=self.route, daemon=True).start()
                 if talking and not self.barge and not speaking:
                     hushed_until = time.time() + 0.3   # (and a moment after, for the room to go quiet)
-                if time.time() < hushed_until and not speaking:
+                if time.time() < max(hushed_until, settle) and not speaking:
                     before.clear()
                     run = 0
                     continue
@@ -311,6 +414,8 @@ class Ear:
                 say({"heard": ""})
             if self.mic.poll() is None:
                 self.mic.kill()
+            elif self.on and time.time() - opened < 1.0:
+                time.sleep(0.5)   # (a microphone that will not open is not asked for in a loop)
             if self.on and os.environ.get("STELLAR_LIVE_MIC"):
                 self.on = False   # (a test's microphone ends with its file)
 
@@ -404,6 +509,7 @@ def main():
         elif order.get("say", "").strip():
             voice.waiting.put((voice.turn, order.get("id", 0), order["say"].strip(), order.get("lang")))
     voice.stop()
+    ear.echo.stop()
     return 0
 
 
