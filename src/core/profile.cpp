@@ -83,6 +83,7 @@ void WorkspaceProfileStore::load() {
     data.codex_model = root.value("codex_model", data.codex_model);
     data.codex_effort = root.value("codex_effort", data.codex_effort);
     data.left_sidebar = root.value("left_sidebar", data.left_sidebar);
+    data.live_headphones = root.value("live_headphones", data.live_headphones);
     data.files_column = std::clamp(root.value("files_column", data.files_column), 180.0f, 520.0f);
     data.agents_column = std::clamp(root.value("agents_column", data.agents_column), 180.0f, 520.0f);
     if (version >= 2) data.right_sidebar = root.value("right_sidebar", data.right_sidebar);
@@ -131,6 +132,7 @@ void WorkspaceProfileStore::save() const {
         {"kimi_model", data.kimi_model}, {"kimi_effort", data.kimi_effort}, {"copilot_model", data.copilot_model},
         {"codex_model", data.codex_model}, {"codex_effort", data.codex_effort},
         {"files_column", data.files_column}, {"agents_column", data.agents_column},
+        {"live_headphones", data.live_headphones},
         {"left_sidebar", data.left_sidebar}, {"right_sidebar", data.right_sidebar},
         {"vector_recall", data.vector_recall}, {"watch_checks", data.watch_checks}, {"studio_guide", data.studio_guide},
         {"opening_sound", data.opening_sound}, {"mission_chatter", data.mission_chatter}, {"reduce_motion", data.reduce_motion}, {"landing_sound", data.landing_sound}, {"preview_wide", data.preview_wide}, {"review_view", data.review_view}, {"watch_code", data.watch_code}, 

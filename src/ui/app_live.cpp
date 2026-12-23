@@ -29,7 +29,7 @@ bool App::live_action(Rid, const std::string& name) {
         live_hush();
         return true;
     }
-    if (name == "live.hold" && live_on_) {
+    if (name == "live.hold" && live_on_ && live_ears_) {
         live_hold_ = !live_hold_;
         live_voice_ = false;
         live_hearing_.clear();
@@ -40,6 +40,7 @@ bool App::live_action(Rid, const std::string& name) {
     }
     if (name == "live.headphones" && live_on_) {
         live_headphones_ = !live_headphones_;
+        save_profile();
         live_listen();
         set_status(live_headphones_ ? "With headphones · speak over the voice and it stops" : "On speakers · the microphone waits while the voice speaks");
         refresh_live();
@@ -106,7 +107,16 @@ void App::live_heard(const std::string& words) {
     if (words.find_first_not_of(" \t\n") == std::string::npos) return;
     // "Stellar, ..." is an order and not a message, as it is from the dictation key.
     std::string rest;
-    if (voice_addressed(words, rest) == VoiceTo::Stellar) return voice_order(rest);
+    const auto to = voice_addressed(words, rest);
+    if (to == VoiceTo::Stellar) return voice_order(rest);
+    // "Captain, ..." asks the Captain, and so does anything said while its panel is open.
+    if (to == VoiceTo::Captain || captain_open()) {
+        live_hush();
+        live_quiet_ = false;
+        if (!captain_open()) open_captain();
+        encore_pending_.push_back([this, asked = to == VoiceTo::Captain ? rest : words] { ask_captain(asked); });
+        return;
+    }
     const auto composer = id("composer");
     const char* typed = Rtext_editor_get_text(composer);
     const std::string before = typed ? typed : "";
@@ -220,6 +230,8 @@ void App::refresh_live() {
     const auto bar = id("live.bar");
     if ((Rwidget_get_visibility(bar) == R_VISIBLE) != live_on_) Rwidget_set_visibility(bar, live_on_ ? R_VISIBLE : R_COLLAPSED);
     Rimage_set_tint_role(id("live.toggle.icon"), live_on_ ? R_COLOR_ACCENT : R_COLOR_TEXT, 1.0f);
+    const auto chip = id("live.chip");
+    if ((Rwidget_get_visibility(chip) == R_VISIBLE) != live_on_) Rwidget_set_visibility(chip, live_on_ ? R_VISIBLE : R_COLLAPSED);
     if (!live_on_) {
         live_painted_.clear();
         return;
@@ -252,6 +264,9 @@ void App::refresh_live() {
     Rwidget_set_visibility(id("live.hold"), live_ears_ ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("live.headphones"), live_ears_ ? R_VISIBLE : R_COLLAPSED);
     Rbutton_set_text(id("live.hold"), live_hold_ ? "Resume" : "Hold");
+    // The header says it in every view: the time of the talk, and whether the microphone is open.
+    Rbutton_set_text(chip, ("Live " + clock_text(std::chrono::steady_clock::now() - live_started_) + (live_hold_ ? " · held" : live_ears_ ? " · mic open" : "")).c_str());
+    Rwidget_set_color_role(chip, R_COLOR_TEXT, live_ears_ && !live_hold_ ? R_COLOR_SUCCESS : R_COLOR_TEXT, 1.0f);
     Rbutton_set_text(id("live.headphones"), live_headphones_ ? "Headphones on" : "Headphones off");
 }
 

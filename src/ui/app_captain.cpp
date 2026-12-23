@@ -1434,6 +1434,7 @@ void App::ask_captain(const std::string& asked) {
     RunOptions options;
     options.working_directory = workspace_.root();
     options.prompt = std::move(prepared.prompt);
+    if (live_on_) options.prompt += live_guide();   // heard and not read
     options.read_only = true;
     options.harness = turn.harness;
     const auto& profile = profile_store_.data;
@@ -1968,7 +1969,18 @@ void App::pump_captain() {
             }
         }
     }
-    if (drain_captain(*captain_process_, captain_turns_, captain_root_)) update_captain_stream();
+    if (drain_captain(*captain_process_, captain_turns_, captain_root_)) {
+        update_captain_stream();
+        // In a talk the Captain's answer is read too, once it is whole (its words can change until then).
+        if (live_on_ && !captain_turns_.empty() && captain_turns_.back().finished && captain_turns_.back().error.empty()) {
+            const auto& reply = captain_turns_.back().reply;
+            LiveCutter cutter;
+            auto sentences = cutter.feed(reply.headline + (reply.headline.empty() || std::string(".!?:").find(reply.headline.back()) != std::string::npos ? "\n" : ".\n") + reply.body);
+            for (auto& last : cutter.finish()) sentences.push_back(std::move(last));
+            live_quiet_ = false;
+            live_say(std::move(sentences));
+        }
+    }
     pump_captain_seats();
     const auto now = std::chrono::steady_clock::now();
     if (now - captain_tick_ >= std::chrono::seconds(1)) {

@@ -4589,6 +4589,7 @@ void App::load_profile() {
     lead_agent_ = profile.lead_agent;
     run_mode_ = static_cast<RunMode>(profile.run_mode);
     left_sidebar_visible_ = profile.left_sidebar;
+    live_headphones_ = profile.live_headphones;
     columns_[0].width = profile.files_column;
     columns_[1].width = profile.agents_column;
     right_sidebar_visible_ = profile.right_sidebar;
@@ -4669,6 +4670,7 @@ void App::save_profile() {
     profile.harness = static_cast<int>(harness_);
     profile.lead_agent = lead_agent_;
     profile.run_mode = static_cast<int>(run_mode_);
+    profile.live_headphones = live_headphones_;
     profile.left_sidebar = left_sidebar_visible_ || narrow_folded_;   // (folded for a narrow window is not the user's choice)
     profile.files_column = columns_[0].width;
     profile.agents_column = columns_[1].width;
