@@ -14,7 +14,7 @@ steps:
     type: agent
     agent: orchestrator
     mode: ask
-    position: [132, -100]
+    position: [49, -26]
     prompt: "Investigate this task and report the relevant implementation context:\n${{ inputs.task }}"
   - id: review
     type: agent
@@ -22,7 +22,7 @@ steps:
     harness: claude
     mode: review
     needs: [research]
-    position: [327, 62]
+    position: [296, 61]
     prompt: "Review the proposed approach and identify material risks:\n${{ steps.research.output }}"
   - id: approval
     type: approval
