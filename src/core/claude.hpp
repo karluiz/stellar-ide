@@ -21,21 +21,23 @@ enum class Harness {
     Codex,    // OpenAI's Codex CLI, through its app server (codex app-server; codex.hpp)
     Grok,     // xAI's Grok Build CLI, driven over ACP (grok agent stdio)
     Cursor,   // Cursor's agent CLI, driven over ACP (cursor-agent acp)
+    Antigravity, // Google's Antigravity CLI, driven over ACP (agy acp)
 };
 
-// "Claude Code", "Kimi Code", "GitHub Copilot", "Codex", "Grok", "Cursor": the harness as the interface names it.
+// "Claude Code", "Kimi Code", "GitHub Copilot", "Codex", "Grok", "Cursor", "Antigravity": the harness as the interface names it.
 const char* harness_label(Harness harness);
-// "claude", "kimi", "copilot", "codex", "grok", "cursor": the harness as files and flags spell it.
+// "claude", "kimi", "copilot", "codex", "grok", "cursor", "antigravity": the harness as files and flags spell it.
 const char* harness_key(Harness harness);
-// The program a harness is started as: its key, but for Cursor, whose CLI is cursor-agent.
+// The program a harness is started as: its key, but for Cursor, whose CLI is cursor-agent, and Antigravity, whose CLI is agy.
 const char* harness_executable(Harness harness);
 // The command that signs the person in to a harness, as they would type it in a terminal.
 const char* harness_login(Harness harness);
 // Every harness, in the order of the lists that offer them.
-inline constexpr Harness kHarnesses[] = {Harness::ClaudeCode, Harness::KimiCode, Harness::Copilot, Harness::Codex, Harness::Grok, Harness::Cursor};
+inline constexpr Harness kHarnesses[] = {Harness::ClaudeCode, Harness::KimiCode, Harness::Copilot, Harness::Codex, Harness::Grok, Harness::Cursor, Harness::Antigravity};
 // A harness that keeps its model and effort to its own CLI and takes no skill of Stellar's by name
-// (Copilot, Grok, Cursor): Stellar offers its default and nothing to choose.
-inline bool harness_plain(Harness harness) { return harness == Harness::Copilot || harness == Harness::Grok || harness == Harness::Cursor; }
+// (Copilot, Grok, Cursor, Antigravity): Stellar offers its default and nothing to choose, but for
+// Antigravity, whose models and efforts it lists (antigravity.hpp).
+inline bool harness_plain(Harness harness) { return harness == Harness::Copilot || harness == Harness::Grok || harness == Harness::Cursor || harness == Harness::Antigravity; }
 // A harness whose mark is of one colour, drawn in the colour of the text.
 inline bool harness_mark_tinted(Harness harness) { return harness_plain(harness) || harness == Harness::Codex; }
 // Whether a key names a harness.

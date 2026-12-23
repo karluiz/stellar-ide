@@ -292,13 +292,14 @@ void settings_tests() {
     const WorkspaceProfileStore again(root);
     expect(again.data.captain_harness == 2 && again.data.captain_model == "opus" && !again.data.captain_on_collision && again.data.captain_workspaces, "the Captain's settings did not come back");
     expect(again.data.harness == 2, "GitHub Copilot was forgotten as the harness");
-    // Cursor, the last harness of the list, is kept too, for new chats and for the Captain.
+    // Antigravity, the last harness of the list, is kept too, for new chats and for the Captain.
     {
         WorkspaceProfileStore last(root);
-        last.data.harness = 5, last.data.captain_harness = 4;
+        last.data.harness = 6, last.data.captain_harness = 6;
+        last.data.antigravity_model = "gemini-4-neon", last.data.antigravity_effort = "low";
         last.save();
         const WorkspaceProfileStore kept(root);
-        expect(kept.data.harness == 5 && kept.data.captain_harness == 4, "Cursor and Grok were forgotten as the harness");
+        expect(kept.data.harness == 6 && kept.data.captain_harness == 6 && kept.data.antigravity_model == "gemini-4-neon" && kept.data.antigravity_effort == "low", "Antigravity was forgotten as the harness");
     }
     std::filesystem::remove_all(root);
 }

@@ -1,5 +1,6 @@
 #include "claude.hpp"
 
+#include "antigravity.hpp"
 #include "codex.hpp"
 
 #include "wake.hpp"
@@ -11,6 +12,8 @@
 #include <cerrno>
 #include <cctype>
 #include <csignal>
+#include <optional>
+#include <utility>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -35,6 +38,7 @@ const char* harness_label(Harness harness) {
     case Harness::Codex: return "Codex";
     case Harness::Grok: return "Grok";
     case Harness::Cursor: return "Cursor";
+    case Harness::Antigravity: return "Antigravity";
     case Harness::ClaudeCode: break;
     }
     return "Claude Code";
@@ -47,12 +51,15 @@ const char* harness_key(Harness harness) {
     case Harness::Codex: return "codex";
     case Harness::Grok: return "grok";
     case Harness::Cursor: return "cursor";
+    case Harness::Antigravity: return "antigravity";
     case Harness::ClaudeCode: break;
     }
     return "claude";
 }
 
-const char* harness_executable(Harness harness) { return harness == Harness::Cursor ? "cursor-agent" : harness_key(harness); }
+const char* harness_executable(Harness harness) {
+    return harness == Harness::Cursor ? "cursor-agent" : harness == Harness::Antigravity ? "agy" : harness_key(harness);
+}
 
 const char* harness_login(Harness harness) {
     switch (harness) {
@@ -61,6 +68,7 @@ const char* harness_login(Harness harness) {
     case Harness::Codex: return "codex login";
     case Harness::Grok: return "grok login";
     case Harness::Cursor: return "cursor-agent login";
+    case Harness::Antigravity: return "agy login";
     case Harness::ClaudeCode: break;
     }
     return "claude auth login";
@@ -73,6 +81,7 @@ Harness harness_from_key(const std::string& key, Harness fallback) {
     if (key == "codex") return Harness::Codex;
     if (key == "grok") return Harness::Grok;
     if (key == "cursor") return Harness::Cursor;
+    if (key == "antigravity") return Harness::Antigravity;
     return fallback;
 }
 
@@ -81,7 +90,7 @@ bool harness_known(const std::string& key) {
     return false;
 }
 
-Harness harness_at(int index) { return index > 0 && index <= static_cast<int>(Harness::Cursor) ? static_cast<Harness>(index) : Harness::ClaudeCode; }
+Harness harness_at(int index) { return index > 0 && index < static_cast<int>(std::size(kHarnesses)) ? static_cast<Harness>(index) : Harness::ClaudeCode; }
 
 namespace {
 
@@ -155,6 +164,36 @@ ClaudeEvent base_event(const json& input, EventKind kind) {
     event.parent_tool_id = string_at(input, "parent_tool_use_id");
     event.message_id = string_at(input, "uuid");
     return event;
+}
+
+// Antigravity spells what a tool is given with capitals ({"CommandLine": …}, {"Path": …}): the same
+// under the names the other harnesses use, which the steps, the checks and the permissions read.
+json plain_input(const json& input) {
+    static constexpr std::pair<const char*, const char*> names[] = {
+        {"CommandLine", "command"}, {"Path", "file_path"}, {"AbsolutePath", "file_path"}, {"TargetFile", "file_path"},
+        {"Content", "content"}, {"CodeContent", "content"}, {"Url", "url"}, {"Query", "query"}, {"Pattern", "pattern"},
+        {"SearchDirectory", "path"}, {"DirectoryPath", "path"}};
+    json plain = input;
+    if (!plain.is_object()) return plain;
+    for (const auto& [theirs, ours] : names) {
+        if (!plain.contains(theirs) || plain.contains(ours)) continue;
+        plain[ours] = plain[theirs];
+        plain.erase(theirs);
+    }
+    return plain;
+}
+
+// A step's name over ACP: its title, but for Antigravity, which also says the tool ("write_file") while
+// its title is only the file's ("File notes.md").
+std::string acp_tool_name(const json& update) {
+    static constexpr std::pair<const char*, const char*> names[] = {
+        {"read_file", "Read"}, {"view_file", "Read"}, {"write_file", "Write"}, {"write_to_file", "Write"}, {"edit_file", "Edit"},
+        {"replace_file_content", "Edit"}, {"multi_replace_file_content", "Edit"}, {"run_command", "Bash"}, {"grep_search", "Grep"},
+        {"find_by_name", "Glob"}, {"list_dir", "Glob"}, {"search_web", "WebSearch"}, {"read_url_content", "WebFetch"}};
+    const auto tool = string_at(update, "name");
+    for (const auto& [theirs, ours] : names) if (tool == theirs) return ours;
+    const auto title = string_at(update, "title");
+    return title.empty() ? string_at(update, "kind") : title;
 }
 
 std::string tool_detail(const json& input) {
@@ -384,19 +423,19 @@ std::vector<ClaudeEvent> KimiAcpEventParser::parse(const std::string& line) cons
         if (update.contains("content")) event.text = content_text(update["content"]);
         if (!event.text.empty()) events.push_back(std::move(event));
     } else if (type == "tool_call") {
-        const auto name = string_at(update, "title");
+        const auto name = acp_tool_name(update);
         const bool subagent = name == "Agent" || name == "AgentSwarm" || name == "Task";
         auto event = base(subagent ? EventKind::SubagentStarted : EventKind::ToolStarted);
         event.tool_id = string_at(update, "toolCallId");
         event.name = name;
-        if (event.name.empty()) event.name = string_at(update, "kind");
         if (update.contains("rawInput")) {
+            const auto given = plain_input(update["rawInput"]);
             if (subagent) {
-                const auto agent_name = string_at(update["rawInput"], "subagent_type");
+                const auto agent_name = string_at(given, "subagent_type");
                 if (!agent_name.empty()) event.name = agent_name;
             }
-            event.detail = tool_detail(update["rawInput"]);
-            event.text = update["rawInput"].dump();
+            event.detail = tool_detail(given);
+            event.text = given.dump();
         }
         events.push_back(std::move(event));
     } else if (type == "tool_call_update") {
@@ -404,10 +443,10 @@ std::vector<ClaudeEvent> KimiAcpEventParser::parse(const std::string& line) cons
         if (status == "in_progress" && update.contains("rawInput")) {
             auto event = base(EventKind::ToolStarted);
             event.tool_id = string_at(update, "toolCallId");
-            event.name = string_at(update, "title");
-            if (event.name.empty()) event.name = string_at(update, "kind");
-            event.detail = tool_detail(update["rawInput"]);
-            event.text = update["rawInput"].dump();
+            const auto given = plain_input(update["rawInput"]);
+            event.name = acp_tool_name(update);
+            event.detail = tool_detail(given);
+            event.text = given.dump();
             events.push_back(std::move(event));
             return events;
         }
@@ -491,7 +530,10 @@ struct ClaudeProcess::Impl {
     std::deque<ClaudeEvent> events;
     std::thread worker;
     std::atomic<bool> running{false};
-    pid_t pid = -1;
+    std::atomic<pid_t> pid{-1};
+    // Antigravity: the agy of this run, which stays open for the next one when the run ends well.
+    OpenAntigravity agy;
+    bool left_open = false;
     // The agent's input, kept open while the run can be steered: Claude Code reads stream-json user
     // messages from it; an ACP agent (Kimi, Copilot) its JSON-RPC requests.
     std::mutex input_mutex;
@@ -524,6 +566,26 @@ struct ClaudeProcess::Impl {
         std::lock_guard lock(input_mutex);
         if (input_fd >= 0) close(input_fd);
         input_fd = -1;
+    }
+
+    // False when the run is being stopped: its agy goes with it.
+    bool leave_open(const std::string& unread, const std::string& session) {
+        const auto process = pid.exchange(-1);
+        if (process <= 0) return false;
+        {
+            std::lock_guard lock(input_mutex);
+            agy.input = std::exchange(input_fd, -1);
+        }
+        if (agy.input < 0) {
+            pid = process;
+            return false;
+        }
+        agy.pid = process;
+        agy.unread = unread;
+        if (std::find(agy.sessions.begin(), agy.sessions.end(), session) == agy.sessions.end()) agy.sessions.push_back(session);
+        agy.requests += 1000;
+        keep_antigravity_open(std::move(agy));
+        return left_open = true;
     }
 
     void push(std::vector<ClaudeEvent> incoming) {
@@ -595,20 +657,32 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
         return false;
     }
 
-    // Kimi runs over ACP except for the curator (stream-json); Copilot, Grok and Cursor always do, curator included.
+    const bool antigravity = options.harness == Harness::Antigravity;
+    const auto settings = antigravity ? antigravity_settings() : std::string();
+    if (antigravity && options.read_only) {
+        if (const auto rule = antigravity_unasked(settings); !rule.empty()) {
+            error = "This run only reads, and your Antigravity settings let it make changes without asking (`" + rule +
+                "` in ~/.gemini/antigravity-cli/settings.json). Take that out, or choose another agent for Ask and Review.";
+            return false;
+        }
+    }
+
+    // Kimi runs over ACP except for the curator (stream-json); Copilot, Grok, Cursor and Antigravity always do, curator included.
     const bool acp = (options.harness == Harness::KimiCode && !options.wiki_schema) || harness_plain(options.harness);
     // Claude Code takes its prompt as a stream-json message on its input, which stays open so the
     // person can steer the run (steer): a message written while tools run reaches Claude when they
     // finish, in the same turn. The curator keeps the plain prompt.
     const bool claude_stream = options.harness == Harness::ClaudeCode && !options.wiki_schema && options.steerable;
     const bool piped = acp || claude_stream || codex;
-    int input_pipe[2];
-    if (piped && pipe(input_pipe) != 0) {
+    // Antigravity: the agy an earlier run left open, when there is one that fits.
+    auto open_agy = antigravity ? take_open_antigravity(options.working_directory, settings, !options.model.empty(), !options.effort.empty()) : std::nullopt;
+    int input_pipe[2] = {-1, open_agy ? open_agy->input : -1};
+    if (!open_agy && piped && pipe(input_pipe) != 0) {
         error = std::strerror(errno);
         return false;
     }
-    int output_pipe[2];
-    if (pipe(output_pipe) != 0) {
+    int output_pipe[2] = {open_agy ? open_agy->output : -1, -1};
+    if (!open_agy && pipe(output_pipe) != 0) {
         if (piped) {
             close(input_pipe[0]);
             close(input_pipe[1]);
@@ -645,6 +719,10 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
         // Cursor's agent as an ACP server. It refuses a folder it was not told to trust; the folder is
         // the workspace the person opened. Its model and its mode are set on the session: run_acp.
         arguments = {"cursor-agent", "--trust", "acp"};
+    } else if (options.harness == Harness::Antigravity) {
+        // Google's Antigravity CLI as an ACP server. It asks before each edit and command, and run_acp
+        // answers: yes to a run that may write; to a read-only one, only for a command that looks.
+        arguments = {"agy", "acp"};
     } else if (acp) {
         arguments = {"kimi"};
         if (!options.model.empty()) arguments.insert(arguments.end(), {"--model", options.model});
@@ -708,7 +786,7 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
         std::fprintf(stderr, "\n");
     }
 
-    const auto pid = fork();
+    const auto pid = open_agy ? open_agy->pid : fork();
     if (pid < 0) {
         error = std::strerror(errno);
         if (piped) {
@@ -730,6 +808,8 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
         sigemptyset(&none);
         sigprocmask(SIG_SETMASK, &none, nullptr);
         if (chdir(options.working_directory.c_str()) != 0) _exit(126);
+        // (agy replaces itself in the background when a newer one is out: not in the middle of a run)
+        if (options.harness == Harness::Antigravity) setenv("AGY_CLI_DISABLE_AUTO_UPDATE", "true", 1);
         if (piped) {
             dup2(input_pipe[0], STDIN_FILENO);
             close(input_pipe[0]);
@@ -754,9 +834,20 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
     }
 
     // Also set from the parent so the group exists before stop() can run.
-    setpgid(pid, pid);
-    if (piped) close(input_pipe[0]);
-    close(output_pipe[1]);
+    if (!open_agy) {
+        setpgid(pid, pid);
+        if (piped) close(input_pipe[0]);
+        close(output_pipe[1]);
+    }
+    impl_->left_open = false;
+    if (antigravity) {
+        impl_->agy = open_agy ? std::move(*open_agy) : OpenAntigravity{};
+        impl_->agy.output = output_pipe[0];
+        impl_->agy.folder = options.working_directory;
+        impl_->agy.settings = settings;
+        impl_->agy.model |= !options.model.empty();
+        impl_->agy.effort |= !options.effort.empty();
+    }
     impl_->pid = pid;
     {
         std::lock_guard lock(impl_->input_mutex);
@@ -803,6 +894,11 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
             }
         } else if (acp) {
             received_result = run_acp(fd, input_fd, options);
+            if (impl_->left_open) {
+                impl_->running = false;
+                wake();
+                return;
+            }
             impl_->close_input();
         } else {
             while (true) {
@@ -858,7 +954,7 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
     return true;
 }
 
-// One run over the Agent Client Protocol (Kimi Code, GitHub Copilot, Grok, Cursor): initialize, open or resume
+// One run over the Agent Client Protocol (Kimi Code, GitHub Copilot, Grok, Cursor, Antigravity): initialize, open or resume
 // the session, set what the harness lets a client set, send the prompt, relay the updates.
 bool ClaudeProcess::run_acp(int output_fd, int input_fd, const RunOptions& options) {
     const std::string label = harness_label(options.harness);
@@ -873,7 +969,22 @@ bool ClaudeProcess::run_acp(int output_fd, int input_fd, const RunOptions& optio
     KimiAcpEventParser parser;
     std::string buffer;
     std::string diagnostics;
-    const bool asks = options.harness == Harness::Grok || options.harness == Harness::Cursor;
+    const bool antigravity = options.harness == Harness::Antigravity;
+    const bool asks = options.harness == Harness::Grok || options.harness == Harness::Cursor || antigravity;
+    // Antigravity ends its turn at a refusal, without a word: a read-only run was refused something and
+    // nothing has been said since.
+    bool refused = false;
+    // An agy an earlier run left open: it has said hello, its ids go on from there, and what it still has to
+    // say about the sessions of before is not of this run.
+    const bool reopened = antigravity && impl_->agy.requests > 0;
+    const int first_id = reopened ? impl_->agy.requests : 0;
+    if (reopened) buffer = std::move(impl_->agy.unread);
+    std::string open_session;
+    const auto of_before = [&](const json& input) {
+        if (!reopened) return false;
+        const auto session = input.contains("params") ? string_at(input["params"], "sessionId") : std::string();
+        return open_session.empty() || (session != open_session && std::find(impl_->agy.sessions.begin(), impl_->agy.sessions.end(), session) != impl_->agy.sessions.end());
+    };
     auto fail = [&](const std::string& text) {
         if (!impl_->running.load()) return true; // stopped on request, not a failure
         ClaudeEvent event;
@@ -887,7 +998,10 @@ bool ClaudeProcess::run_acp(int output_fd, int input_fd, const RunOptions& optio
     };
     (void)input_fd;
     // Steer writes to the same input from the interface's thread: every write goes through one lock.
-    auto send = [&](const json& request) { return impl_->write_input(request.dump() + "\n"); };
+    auto send = [&](json request) {
+        if (first_id && request.contains("method") && request.contains("id")) request["id"] = request["id"].get<int>() + first_id;
+        return impl_->write_input(request.dump() + "\n");
+    };
     auto read_line = [&](std::string& line) {
         while (true) {
             const auto newline = buffer.find('\n');
@@ -917,19 +1031,25 @@ bool ClaudeProcess::run_acp(int output_fd, int input_fd, const RunOptions& optio
                 continue;
             }
             if (string_at(input, "method") == "session/request_permission" && input.contains("id")) {
-                // Grok and Cursor ask before a tool runs. A run that may write is answered yes; a read-only
+                // Grok, Cursor and Antigravity ask before a tool runs. A run that may write is answered yes; a read-only
                 // one may read, search and fetch, and run the knowledge command and nothing else.
-                bool allowed = true;
-                if (asks && options.read_only) {
+                bool allowed = !of_before(input);
+                if (allowed && asks && options.read_only) {
                     const json call = input.contains("params") && input["params"].contains("toolCall") ? input["params"]["toolCall"] : json::object();
                     const auto kind = string_at(call, "kind");
                     allowed = kind == "read" || kind == "search" || kind == "fetch" || kind == "think";
-                    if (kind == "execute" && !options.knowledge_binary.empty() && call.contains("rawInput")) {
-                        const auto command = string_at(call["rawInput"], "command");
+                    // (Antigravity has no tool of its own to list or search files: it runs ls, rg or git log)
+                    if (kind == "execute" && antigravity && call.contains("rawInput")) allowed = command_only_reads(string_at(plain_input(call["rawInput"]), "command"));
+                    if (kind == "execute" && !allowed && !options.knowledge_binary.empty() && call.contains("rawInput")) {
+                        const auto command = string_at(plain_input(call["rawInput"]), "command");
+                        // (as the prompt spells it, in quotes, or without them)
+                        const auto runs = [&](const std::string& binary) {
+                            return command.rfind(binary, 0) == 0 && (command.size() == binary.size() || command[binary.size()] == ' ');
+                        };
                         const auto binary = options.knowledge_binary.string();
-                        allowed = command.rfind(binary, 0) == 0 && (command.size() == binary.size() || command[binary.size()] == ' ')
-                            && command.find_first_of(";|&`$<>\n") == std::string::npos;
+                        allowed = (runs(binary) || runs("'" + binary + "'")) && command.find_first_of(";|&`$<>\n") == std::string::npos;
                     }
+                    if (!allowed) refused = true;
                 }
                 std::string option_id;
                 if (input.contains("params") && input["params"].contains("options")) {
@@ -948,11 +1068,11 @@ bool ClaudeProcess::run_acp(int output_fd, int input_fd, const RunOptions& optio
                 send({{"jsonrpc", "2.0"}, {"id", input["id"]}, {"result", {{"outcome", outcome}}}});
                 continue;
             }
-            if (input.contains("id") && input["id"].is_number_integer() && input["id"].get<int>() == id) {
+            if (input.contains("id") && input["id"].is_number_integer() && input["id"].get<int>() == id + first_id) {
                 response = std::move(input);
                 return true;
             }
-            if (replaying) continue;
+            if (replaying || of_before(input)) continue;
             try {
                 auto events = parser.parse(line);
                 if (options.harness == Harness::Copilot && !answer_started) {
@@ -966,8 +1086,10 @@ bool ClaudeProcess::run_acp(int output_fd, int input_fd, const RunOptions& optio
                         return false;
                     });
                 }
-                if (options.wiki_schema) {
-                    for (const auto& event : events) if (event.kind == EventKind::AssistantDelta) answer += event.text;
+                for (const auto& event : events) {
+                    if (event.kind != EventKind::AssistantDelta) continue;
+                    if (options.wiki_schema) answer += event.text;
+                    if (event.text.find_first_not_of(" \t\r\n") != std::string::npos) refused = false;
                 }
                 impl_->push(std::move(events));
             } catch (const std::exception&) {
@@ -981,15 +1103,17 @@ bool ClaudeProcess::run_acp(int output_fd, int input_fd, const RunOptions& optio
         return false;
     };
 
-    send({{"jsonrpc", "2.0"}, {"id", 1}, {"method", "initialize"}, {"params", {
-        {"protocolVersion", 1}, {"clientInfo", {{"name", "Stellar"}, {"version", "0.1.0"}}},
-        {"clientCapabilities", json::object()}
-    }}});
     json response;
-    if (!read_response(1, response)) return fail(label + " closed the ACP connection during initialization");
-    if (!response_ok(response)) return true;
+    if (!reopened) {
+        send({{"jsonrpc", "2.0"}, {"id", 1}, {"method", "initialize"}, {"params", {
+            {"protocolVersion", 1}, {"clientInfo", {{"name", "Stellar"}, {"version", "0.1.0"}}},
+            {"clientCapabilities", json::object()}
+        }}});
+        if (!read_response(1, response)) return fail(label + " closed the ACP connection during initialization");
+        if (!response_ok(response)) return true;
+    }
 
-    // Kimi and Grok resume a session; Copilot and Cursor load it (ACP's loadSession), replaying what was said.
+    // Kimi, Grok and Antigravity resume a session; Copilot and Cursor load it (ACP's loadSession), replaying what was said.
     const auto method = options.session_id.empty() ? "session/new"
         : options.harness == Harness::Copilot || options.harness == Harness::Cursor ? "session/load" : "session/resume";
     replaying = method == std::string("session/load");
@@ -998,7 +1122,7 @@ bool ClaudeProcess::run_acp(int output_fd, int input_fd, const RunOptions& optio
     send({{"jsonrpc", "2.0"}, {"id", 2}, {"method", method}, {"params", params}});
     if (!read_response(2, response)) return fail(label + " closed the ACP connection while opening the session");
     replaying = false;
-    // Neither Grok nor Cursor is signed in from here: that opens a browser, and it is the person's to do.
+    // Grok, Cursor and Antigravity are not signed in from here: that opens a browser, and it is the person's to do.
     if (asks && response.contains("error")) {
         auto said = string_at(response["error"], "message");
         if (response["error"].contains("data") && response["error"]["data"].is_string()) said += " " + response["error"]["data"].get<std::string>();
@@ -1015,6 +1139,7 @@ bool ClaudeProcess::run_acp(int output_fd, int input_fd, const RunOptions& optio
         if (!created.empty()) session_id = created;
     }
     if (session_id.empty()) return fail(label + " did not return an ACP session ID");
+    open_session = session_id;
     ClaudeEvent started;
     started.kind = EventKind::SessionStarted;
     started.session_id = session_id;
@@ -1052,7 +1177,25 @@ bool ClaudeProcess::run_acp(int output_fd, int input_fd, const RunOptions& optio
         if (options.read_only && !set(3, "session/set_mode", "modeId", "ask", "mode")) return true;
         if (!options.model.empty() && !set(4, "session/set_model", "modelId", options.model, "model")) return true;
     }
-    // Copilot, Grok and Cursor have no agent file flag: a new session starts with the agent's instructions before the task.
+    // Antigravity takes them as options of the session. Its Default mode asks before each edit and command,
+    // whatever mode the person's own settings start in. Each model has its own efforts, some none.
+    if (antigravity) {
+        json session = response.value("result", json::object());
+        if (options.read_only && !set_config(3, "mode", "default")) return true;
+        if (!options.model.empty()) {
+            if (!set_config(4, "model", options.model)) return true;
+            session = response.value("result", json::object());
+        }
+        std::vector<std::string> efforts;
+        if (session.contains("configOptions") && session["configOptions"].is_array()) {
+            for (const auto& option : session["configOptions"]) {
+                if (string_at(option, "id") != "thought_level" || !option.contains("options") || !option["options"].is_array()) continue;
+                for (const auto& one : option["options"]) efforts.push_back(string_at(one, "value"));
+            }
+        }
+        if (!options.effort.empty() && !set_config(40, "thought_level", antigravity_effort(options.effort, efforts))) return true;
+    }
+    // Copilot, Grok, Cursor and Antigravity have no agent file flag: a new session starts with the agent's instructions before the task.
     std::string text = options.prompt;
     if (harness_plain(options.harness) && options.session_id.empty() && !options.wiki_schema && !options.agent_file.empty()) {
         std::ifstream file(options.agent_file);
@@ -1095,6 +1238,18 @@ bool ClaudeProcess::run_acp(int output_fd, int input_fd, const RunOptions& optio
         }
         prompt_blocks.push_back({{"type", "resource_link"}, {"uri", path.string()}, {"name", path.filename().string()}});
     }
+    // Antigravity counts each prompt by itself, and its inputTokens leave the cached ones out while its
+    // outputTokens hold the thinking: the run's figures are their sum, as the others count.
+    ClaudeEvent spent;
+    const auto count = [&] {
+        if (!antigravity || !response.contains("result") || !response["result"].contains("usage")) return;
+        const auto& usage = response["result"]["usage"];
+        const auto cached = token_at(usage, "cachedReadTokens");
+        spent.input_tokens += token_at(usage, "inputTokens") + cached + token_at(usage, "cachedWriteTokens");
+        spent.output_tokens += token_at(usage, "outputTokens");
+        spent.cache_tokens += cached;
+        spent.has_usage = true;
+    };
     {
         std::lock_guard lock(impl_->mutex);
         impl_->acp_session = session_id;
@@ -1105,6 +1260,8 @@ bool ClaudeProcess::run_acp(int output_fd, int input_fd, const RunOptions& optio
     }}});
     if (!read_response(5, response)) return fail(label + " closed the ACP connection before completing the run");
     if (!response_ok(response)) return true;
+    count();
+    int reminders = 0;
     // Steering: the prompt in flight was cancelled (or ended) with messages waiting; they go as the
     // next prompt of the same session, and so on until a prompt ends with none left.
     for (int prompt_id = 6;; ++prompt_id) {
@@ -1113,6 +1270,9 @@ bool ClaudeProcess::run_acp(int output_fd, int input_fd, const RunOptions& optio
             std::lock_guard lock(impl_->mutex);
             for (const auto& message : impl_->steers) steer += (steer.empty() ? "" : "\n\n") + message;
             impl_->steers.clear();
+            if (steer.empty() && antigravity && refused && reminders++ < 4)
+                steer = "That step was refused: this run only reads, so it changes nothing. Go on without it and answer the task. You may read files, and look with ls, cat, head, tail, wc, find, grep, rg, and git log, show, diff, status or blame; no redirection to a file, no scripts and no other program.";
+            refused = false;
             impl_->acp_prompting = !steer.empty();
         }
         if (steer.empty() || !impl_->running.load()) break;
@@ -1121,6 +1281,7 @@ bool ClaudeProcess::run_acp(int output_fd, int input_fd, const RunOptions& optio
         }}});
         if (!read_response(prompt_id, response)) return fail(label + " closed the ACP connection before completing the run");
         if (!response_ok(response)) return true;
+        count();
     }
 
     ClaudeEvent finished;
@@ -1128,7 +1289,14 @@ bool ClaudeProcess::run_acp(int output_fd, int input_fd, const RunOptions& optio
     finished.session_id = session_id;
     finished.detail = response.contains("result") ? string_at(response["result"], "stopReason") : "success";
     if (response.contains("result")) apply_usage(finished, response["result"]);
+    if (spent.has_usage) {
+        finished.input_tokens = spent.input_tokens;
+        finished.output_tokens = spent.output_tokens;
+        finished.cache_tokens = spent.cache_tokens;
+    }
     if (options.wiki_schema) finished.text = answer;
+    // (before the end is told: what follows it, the review of the run, starts at once and takes this agy)
+    if (antigravity) impl_->leave_open(buffer, session_id);
     impl_->push(std::move(finished));
     return true;
 }
@@ -1311,9 +1479,11 @@ bool ClaudeProcess::run_codex(int output_fd, const RunOptions& options, const st
 }
 
 void ClaudeProcess::stop() {
+    // (taken, not read: an agy this run has just left open for the next one is no longer its own)
+    const auto pid = impl_->pid.exchange(-1);
     impl_->close_input();
-    if (impl_->pid > 0 && impl_->running.exchange(false)) {
-        if (kill(-impl_->pid, SIGTERM) != 0) kill(impl_->pid, SIGTERM);
+    if (pid > 0 && impl_->running.exchange(false)) {
+        if (kill(-pid, SIGTERM) != 0) kill(pid, SIGTERM);
     }
     if (impl_->worker.joinable()) impl_->worker.join();
     impl_->pid = -1;

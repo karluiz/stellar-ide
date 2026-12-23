@@ -1,4 +1,6 @@
 #include "app.hpp"
+#include "antigravity.hpp"
+#include "wake.hpp"
 #include "watchdog.hpp"
 
 #include <algorithm>
@@ -59,6 +61,8 @@ std::vector<CompareConfig> compare_configurations() {
     configs.push_back({Harness::Copilot, "", "", "Copilot · Default model"});
     configs.push_back({Harness::Grok, "", "", "Grok · Default model"});
     configs.push_back({Harness::Cursor, "", "", "Cursor · Default model"});
+    configs.push_back({Harness::Antigravity, "", "", "Antigravity · Default model"});
+    for (const auto& [model, label] : antigravity_models()) configs.push_back({Harness::Antigravity, model, "", "Antigravity · " + label});
     configs.push_back({Harness::Codex, "", "", "Codex · Default model"});
     for (const auto& [model, label] : codex_models()) configs.push_back({Harness::Codex, model, "", "Codex · " + label});
     return configs;
@@ -66,10 +70,34 @@ std::vector<CompareConfig> compare_configurations() {
 
 } // namespace
 
+void App::ask_antigravity_models() {
+    if (antigravity_asked_ || demo_) return;
+    antigravity_asked_ = true;
+    std::thread([listed = antigravity_listed_] {
+        if (!list_antigravity_models()) return;
+        *listed = true;
+        wake();
+    }).detach();
+}
+
+void App::take_antigravity_models() {
+    if (harness_ == Harness::Antigravity) refresh_model_controls();
+    if (captain_harness() == Harness::Antigravity) refresh_captain_settings();
+    // Compare's lists, once made, keep what is chosen in them: the new ones go at the end.
+    if (compare_configs_.empty()) return;
+    for (auto& config : compare_configurations()) {
+        if (config.harness != Harness::Antigravity || std::any_of(compare_configs_.begin(), compare_configs_.end(), [&](const auto& one) {
+                return one.harness == config.harness && one.model == config.model; })) continue;
+        for (const char* box : {"compare.a.config", "compare.b.config"}) Rcombo_box_add_item(id(box), config.label.c_str());
+        compare_configs_.push_back(std::move(config));
+    }
+}
+
 void App::open_compare() {
     dismiss_splash();
     set_sidebar_visibility(false, false);
     compare_.load();
+    ask_antigravity_models();
     if (compare_configs_.empty()) {
         compare_configs_ = compare_configurations();
         for (const char* box : {"compare.a.config", "compare.b.config"}) {
@@ -311,7 +339,7 @@ void App::start_compare() {
     auto config_b = compare_configs_[b];
     for (auto* config : {&config_a, &config_b}) {
         config->effort = config->harness == Harness::KimiCode ? profile_store_.data.kimi_effort
-            : harness_plain(config->harness) ? std::string() : config->harness == Harness::Codex ? profile_store_.data.codex_effort : profile_store_.data.claude_effort;
+            : config->harness == Harness::Antigravity ? profile_store_.data.antigravity_effort : harness_plain(config->harness) ? std::string() : config->harness == Harness::Codex ? profile_store_.data.codex_effort : profile_store_.data.claude_effort;
     }
     const char* text = Rtext_editor_get_text(id("compare.prompt"));
     const std::string prompt = text ? text : "";

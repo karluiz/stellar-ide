@@ -82,6 +82,8 @@ void WorkspaceProfileStore::load() {
     data.copilot_model = root.value("copilot_model", data.copilot_model);
     data.codex_model = root.value("codex_model", data.codex_model);
     data.codex_effort = root.value("codex_effort", data.codex_effort);
+    data.antigravity_model = root.value("antigravity_model", data.antigravity_model);
+    data.antigravity_effort = root.value("antigravity_effort", data.antigravity_effort);
     data.left_sidebar = root.value("left_sidebar", data.left_sidebar);
     data.files_column = std::clamp(root.value("files_column", data.files_column), 180.0f, 520.0f);
     data.agents_column = std::clamp(root.value("agents_column", data.agents_column), 180.0f, 520.0f);
@@ -130,6 +132,7 @@ void WorkspaceProfileStore::save() const {
         {"lead_agent", data.lead_agent}, {"claude_model", data.claude_model}, {"claude_effort", data.claude_effort},
         {"kimi_model", data.kimi_model}, {"kimi_effort", data.kimi_effort}, {"copilot_model", data.copilot_model},
         {"codex_model", data.codex_model}, {"codex_effort", data.codex_effort},
+        {"antigravity_model", data.antigravity_model}, {"antigravity_effort", data.antigravity_effort},
         {"files_column", data.files_column}, {"agents_column", data.agents_column},
         {"left_sidebar", data.left_sidebar}, {"right_sidebar", data.right_sidebar},
         {"vector_recall", data.vector_recall}, {"watch_checks", data.watch_checks}, {"studio_guide", data.studio_guide},

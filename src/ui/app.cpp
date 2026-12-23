@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "antigravity.hpp"
 #include "empty_signs.hpp"
 #include "controls.hpp"
 #include "living_light.hpp"
@@ -4122,12 +4123,14 @@ void App::move_theme_gallery(int delta) {
 
 std::string App::current_model() const {
     if (harness_ == Harness::Copilot) return profile_store_.data.copilot_model;
+    if (harness_ == Harness::Antigravity) return profile_store_.data.antigravity_model;
     if (harness_plain(harness_)) return {};   // (Grok and Cursor: the model set in the CLI itself)
     if (harness_ == Harness::Codex) return profile_store_.data.codex_model;
     return harness_ == Harness::KimiCode ? profile_store_.data.kimi_model : profile_store_.data.claude_model;
 }
 
 std::string App::current_effort() const {
+    if (harness_ == Harness::Antigravity) return profile_store_.data.antigravity_effort;
     if (harness_plain(harness_)) return {};
     if (harness_ == Harness::Codex) return profile_store_.data.codex_effort;
     return harness_ == Harness::KimiCode ? profile_store_.data.kimi_effort : profile_store_.data.claude_effort;
@@ -4139,9 +4142,15 @@ namespace {
 
 // The models and efforts each harness offers. Copilot's model names change with GitHub's catalogue,
 // so it offers its own default (the one set in Copilot itself) rather than names that may break; Grok
-// and Cursor likewise use the model chosen in their own CLI (grok models, cursor-agent models).
+// and Cursor likewise use the model chosen in their own CLI (grok models, cursor-agent models). Codex's
+// and Antigravity's are the ones their CLI last listed for the account.
 std::vector<std::string> harness_models(Harness harness) {
     if (harness == Harness::KimiCode) return {"", "kimi-code/kimi-for-coding", "kimi-code/kimi-for-coding-highspeed", "kimi-code/k3", "kimi-code/k3-256k", "kimi-code/k3.1-pro", "kimi-code/k3.1-pro-highspeed"};
+    if (harness == Harness::Antigravity) {
+        std::vector<std::string> models{""};
+        for (const auto& one : antigravity_models()) models.push_back(one.first);
+        return models;
+    }
     if (harness_plain(harness)) return {""};
     if (harness == Harness::Codex) {   // (the ones this account has, as Codex last listed them)
         std::vector<std::string> models{""};
@@ -4155,6 +4164,11 @@ std::vector<std::string> harness_model_labels(Harness harness) {
     if (harness == Harness::Copilot) return {"Copilot's default model"};
     if (harness == Harness::Grok) return {"Grok's default model"};
     if (harness == Harness::Cursor) return {"Cursor's default model"};
+    if (harness == Harness::Antigravity) {
+        std::vector<std::string> labels{"Antigravity's default model"};
+        for (const auto& one : antigravity_models()) labels.push_back(one.second);
+        return labels;
+    }
     if (harness == Harness::Codex) {
         std::vector<std::string> labels{"Default model"};
         for (const auto& one : codex_models()) labels.push_back(one.second);
@@ -4164,17 +4178,20 @@ std::vector<std::string> harness_model_labels(Harness harness) {
 }
 std::vector<std::string> harness_efforts(Harness harness) {
     if (harness == Harness::KimiCode) return {"", "low", "high", "max"};
+    if (harness == Harness::Antigravity) return {"", "low", "medium", "high", "xhigh"};
     if (harness_plain(harness)) return {""};
     return {"", "low", "medium", "high", "xhigh", "max"};
 }
 std::vector<std::string> harness_effort_labels(Harness harness) {
     if (harness == Harness::KimiCode) return {"Default effort", "Low", "High", "Max"};
+    if (harness == Harness::Antigravity) return {"Default effort", "Low", "Medium", "High", "XHigh"};
     if (harness_plain(harness)) return {"Default effort"};
     return {"Default effort", "Low", "Medium", "High", "XHigh", "Max"};
 }
 
 void App::refresh_model_controls() {
     refresh_send_button(false);
+    if (harness_ == Harness::Antigravity) ask_antigravity_models();
     const auto models = harness_models(harness_);
     const auto model_labels = harness_model_labels(harness_);
     const auto efforts = harness_efforts(harness_);
@@ -4217,7 +4234,7 @@ Rid App::brand_mark_for(std::string_view text, bool* tinted) const {
     const auto starts = [&](std::string_view word) { return text.substr(0, word.size()) == word; };
     const char* name = starts("Claude") ? "third-party/claude" : starts("Kimi") ? "third-party/kimi"
         : (starts("Copilot") || starts("GitHub Copilot")) ? "third-party/copilot" : starts("Codex") ? "third-party/codex"
-        : starts("Grok") ? "third-party/grok" : starts("Cursor") ? "third-party/cursor" : nullptr;
+        : starts("Grok") ? "third-party/grok" : starts("Cursor") ? "third-party/cursor" : starts("Antigravity") ? "third-party/antigravity" : nullptr;
     if (tinted) *tinted = name && starts("Claude") == false && starts("Kimi") == false;
     return name ? const_cast<App*>(this)->icon_texture(name) : R_INVALID_ID;
 }
@@ -4234,7 +4251,7 @@ void App::mark_brand_items(Rid combo) {
 
 Rid App::harness_mark(Harness harness) {
     return icon_texture(harness == Harness::KimiCode ? "third-party/kimi" : harness == Harness::Copilot ? "third-party/copilot" : harness == Harness::Codex ? "third-party/codex"
-        : harness == Harness::Grok ? "third-party/grok" : harness == Harness::Cursor ? "third-party/cursor" : "third-party/claude");
+        : harness == Harness::Grok ? "third-party/grok" : harness == Harness::Cursor ? "third-party/cursor" : harness == Harness::Antigravity ? "third-party/antigravity" : "third-party/claude");
 }
 
 // The harness's mark leads a setup chip, before the model or harness name.
@@ -4266,9 +4283,9 @@ void App::refresh_harness_marks() {
 // chat uses another harness says that harness's model and effort, as its chip would when live.
 std::string App::run_setup_summary(Harness harness) const {
     const auto& data = profile_store_.data;
-    const std::string model = harness == Harness::Copilot ? data.copilot_model : harness_plain(harness) ? std::string() : harness == Harness::Codex ? data.codex_model
+    const std::string model = harness == Harness::Copilot ? data.copilot_model : harness == Harness::Antigravity ? data.antigravity_model : harness_plain(harness) ? std::string() : harness == Harness::Codex ? data.codex_model
         : harness == Harness::KimiCode ? data.kimi_model : data.claude_model;
-    const std::string effort = harness_plain(harness) ? std::string() : harness == Harness::Codex ? data.codex_effort
+    const std::string effort = harness == Harness::Antigravity ? data.antigravity_effort : harness_plain(harness) ? std::string() : harness == Harness::Codex ? data.codex_effort
         : harness == Harness::KimiCode ? data.kimi_effort : data.claude_effort;
     const auto label_of = [](const std::vector<std::string>& values, const std::vector<std::string>& labels,
                              const std::string& value) -> std::string {
@@ -4309,7 +4326,7 @@ void App::change_model(int index) {
     const auto values = harness_models(harness_);
     if (index < 0 || index >= static_cast<int>(values.size())) return;
     if (harness_ == Harness::Grok || harness_ == Harness::Cursor) return;   // (their own default is the one choice)
-    auto& stored = harness_ == Harness::Copilot ? profile_store_.data.copilot_model : harness_ == Harness::Codex ? profile_store_.data.codex_model
+    auto& stored = harness_ == Harness::Copilot ? profile_store_.data.copilot_model : harness_ == Harness::Antigravity ? profile_store_.data.antigravity_model : harness_ == Harness::Codex ? profile_store_.data.codex_model
         : harness_ == Harness::KimiCode ? profile_store_.data.kimi_model : profile_store_.data.claude_model;
     stored = values[index];
     save_profile();
@@ -4324,8 +4341,8 @@ void App::change_effort(int index) {
     }
     const auto values = harness_efforts(harness_);
     if (index < 0 || index >= static_cast<int>(values.size())) return;
-    if (harness_plain(harness_)) return;  // (Copilot, Grok and Cursor offer no effort setting here)
-    auto& stored = harness_ == Harness::Codex ? profile_store_.data.codex_effort : harness_ == Harness::KimiCode ? profile_store_.data.kimi_effort : profile_store_.data.claude_effort;
+    if (harness_plain(harness_) && harness_ != Harness::Antigravity) return;  // (Copilot, Grok and Cursor offer no effort setting here)
+    auto& stored = harness_ == Harness::Antigravity ? profile_store_.data.antigravity_effort : harness_ == Harness::Codex ? profile_store_.data.codex_effort : harness_ == Harness::KimiCode ? profile_store_.data.kimi_effort : profile_store_.data.claude_effort;
     stored = values[index];
     save_profile();
     set_status(index == 0 ? "Default reasoning effort selected" : "Reasoning effort selected · " + stored);
@@ -10195,7 +10212,8 @@ void App::open_workspace_path(const std::filesystem::path& path) {
         if (rebind) {
             endurance_store_ = EnduranceStore(workspace_.root());
             endurance_.refresh_preferences({profile_store_.data.kimi_model, profile_store_.data.kimi_effort,
-                                            profile_store_.data.claude_model, profile_store_.data.claude_effort, vector_recall_, profile_store_.data.codex_model, profile_store_.data.codex_effort});
+                                            profile_store_.data.claude_model, profile_store_.data.claude_effort, vector_recall_, profile_store_.data.codex_model, profile_store_.data.codex_effort,
+                                            profile_store_.data.antigravity_model, profile_store_.data.antigravity_effort});
             endurance_.rebind();
             core_->rebind(workspace_.root());
             if (share_) {
@@ -13124,6 +13142,7 @@ void App::frame(double delta, void* user) {
     // A process can still report running when its last event is handled; settle the panel once it has exited.
     app.refresh_activity_panel();
     app.pump_verification();
+    if (app.antigravity_listed_->exchange(false)) app.take_antigravity_models();
     if (app.mission_refresh_pending_ && !app.lead_process_->running() && !app.wiki_process_->running()) {
         app.mission_refresh_pending_ = false;
         if (app.active_view(app.id("center.tabs")) == 3) app.refresh_missions();

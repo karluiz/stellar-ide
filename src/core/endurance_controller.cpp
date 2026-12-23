@@ -98,6 +98,9 @@ RunOptions EnduranceController::options(const EnduranceStep& step, const Enduran
     if (options.harness == Harness::ClaudeCode) {
         options.model = step.model.empty() ? preferences_.claude_model : step.model;
         options.effort = step.effort.empty() ? preferences_.claude_effort : step.effort;
+    } else if (options.harness == Harness::Antigravity) {
+        options.model = step.model.empty() ? preferences_.antigravity_model : step.model;
+        options.effort = step.effort.empty() ? preferences_.antigravity_effort : step.effort;
     } else if (harness_plain(options.harness)) {
         options.model = step.model;  // (the harness's own default unless the step names one)
         if (options.harness == Harness::Grok) options.effort = step.effort;

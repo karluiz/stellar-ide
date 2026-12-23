@@ -42,6 +42,7 @@ add_custom_target(stellar_ide_planet_shader DEPENDS "${STELLAR_IDE_PLANET_SHADER
 # the Tesseract document. It never includes a toolkit, so a headless server and the tests build on
 # it alone; the desktop UI below is one client of it.
 add_library(stellar_ide_core
+    src/core/antigravity.cpp
     src/core/captain.cpp
     src/core/agent_maker.cpp
     src/core/solo.cpp

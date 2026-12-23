@@ -314,9 +314,10 @@ int main(int argc, char** argv) {
             else if (value == "codex") harness = stellar::Harness::Codex;
             else if (value == "grok") harness = stellar::Harness::Grok;
             else if (value == "cursor") harness = stellar::Harness::Cursor;
+            else if (value == "antigravity") harness = stellar::Harness::Antigravity;
             else if (value == "claude") harness = stellar::Harness::ClaudeCode;
             else {
-                std::cerr << "Unknown harness: " << value << " (expected claude, kimi, copilot or codex)\n";
+                std::cerr << "Unknown harness: " << value << " (expected claude, kimi, copilot, codex, grok, cursor or antigravity)\n";
                 return 2;
             }
         }

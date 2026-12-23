@@ -12,10 +12,11 @@ setup, Settings). Each is the product's own published mark, unmodified and in it
 | `codex.svg`, `codex.png` (48px render) | Codex, by OpenAI | The one-colour mark of LobeHub Icons (MIT), as editors show it, filled white |
 | `grok.svg`, `grok.png` (48px render) | Grok, by xAI | The one-colour mark of LobeHub Icons (MIT, `@lobehub/icons-static-svg` 1.107.0), filled white |
 | `cursor.svg`, `cursor.png` (48px render) | Cursor, by Anysphere | The one-colour mark of LobeHub Icons (MIT, `@lobehub/icons-static-svg` 1.107.0), filled white |
+| `antigravity.svg`, `antigravity.png` (48px render) | Antigravity, by Google | The one-colour mark of LobeHub Icons (MIT, `@lobehub/icons-static-svg` 1.107.0), filled white |
 
-Copilot's, Codex's, Grok's and Cursor's marks are of one colour (black or white), so they are drawn white and
+Copilot's, Codex's, Grok's, Cursor's and Antigravity's marks are of one colour (black or white), so they are drawn white and
 tinted with the theme's text colour; the others keep their own colours.
 
-Claude is a trademark of Anthropic, PBC; Kimi is a trademark of Moonshot AI; GitHub and Copilot are trademarks of GitHub, Inc.; Codex and OpenAI are trademarks of OpenAI; Grok is a trademark of xAI; Cursor is a trademark of Anysphere. Their use here only
+Claude is a trademark of Anthropic, PBC; Kimi is a trademark of Moonshot AI; GitHub and Copilot are trademarks of GitHub, Inc.; Codex and OpenAI are trademarks of OpenAI; Grok is a trademark of xAI; Cursor is a trademark of Anysphere; Antigravity is a trademark of Google LLC. Their use here only
 names the tool Stellar connects to. Before changing them, follow each owner's brand guidelines: use
 the published file, never redraw, recolour or restyle it, and keep space around it.

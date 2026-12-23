@@ -302,7 +302,7 @@ EnduranceWorkflow endurance_parse_workflow(const std::string& source, const fs::
 std::vector<std::string> endurance_validate(const EnduranceWorkflow& workflow) {
     std::vector<std::string> errors;
     if (trim(workflow.name).empty()) errors.push_back("Mission name is required");
-    if (!harness_known(workflow.default_harness)) errors.push_back("Default harness must be kimi, claude, copilot, codex, grok or cursor");
+    if (!harness_known(workflow.default_harness)) errors.push_back("Default harness must be kimi, claude, copilot, codex, grok, cursor or antigravity");
     if (workflow.concurrency < 1 || workflow.concurrency > 4) errors.push_back("Concurrency must be between 1 and 4");
     if (workflow.steps.empty()) errors.push_back("At least one step is required");
     if (workflow.steps.size() > 100) errors.push_back("A mission is limited to 100 steps");
