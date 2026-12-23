@@ -477,7 +477,7 @@ bool App::builds_action(const std::string& name) {
         for (const auto& build : builds_) if (build.number == build_shown_) {
             run_close_checkpoint_id_ = build.checkpoint;
             build_shown_ = build_beside_ = 0;
-            Raction_fire("checkpoint.review", id("stage.review"));
+            Raction_fire("checkpoint.review", id("stage.more.button"));
         }
     } else if (name == "stage.crash") {
         const auto prompt = crash_prompt(game_runtime_);

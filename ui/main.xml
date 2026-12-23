@@ -2409,11 +2409,19 @@
                                         </HBox>
                                         <Label Name="stage.build.what" Class="muted" TextSize="13" Ellipsis="true"/>
                                     </VBox>
+                                    <!-- The game's own controls: Stop ends it, the arrow starts it again. What changed and
+                                         In your browser are in More, so the bar holds what is used while playing. -->
+                                    <Button Icon="icons/stop.png" Name="stage.stop" Text="Stop" Height="32" OnClicked="stage.stop" Visibility="Collapsed" Tooltip="Stop the game: nothing of it keeps running" Slot.VAlign="Center"/>
+                                    <Overlay Name="stage.restart" Width="32" Height="32" Slot.VAlign="Center" Visibility="Collapsed">
+                                        <Button Text="" Width="32" Height="32" OnClicked="stage.restart" Tooltip="Start the game again from the beginning" AccessibleName="Restart the game"/>
+                                        <Image Source="icons/retry.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                    </Overlay>
                                     <Button Icon="icons/feel.png" Name="stage.feel" Text="Feel" Height="32" OnClicked="stage.feel" Visibility="Collapsed" Tooltip="The feel dial: the game's numbers as sliders, beside the game" Slot.VAlign="Center"/>
                                     <Button Icon="icons/annotate.png" Name="stage.point" Text="Point at it" Height="32" OnClicked="stage.point" Visibility="Collapsed" Tooltip="Press a place of the game and say what is wrong there" Slot.VAlign="Center"/>
-                                    <Button Icon="icons/nav-review.png" Name="stage.review" Text="What changed" Height="32" OnClicked="stage.review" Tooltip="This build's changes, in Review" Slot.VAlign="Center"/>
-                                    <Button Icon="icons/retry.png" Name="stage.restart" Text="Restart" Height="32" OnClicked="stage.restart" Tooltip="Start the game again with its own command" Slot.VAlign="Center"/>
-                                    <Button Icon="icons/open-out.png" Name="stage.outside" Text="In your browser" Height="32" OnClicked="stage.outside" Tooltip="Open the game in your own browser" Slot.VAlign="Center"/>
+                                    <Overlay Name="stage.more" Width="32" Height="32" Slot.VAlign="Center" Visibility="Collapsed">
+                                        <Button Name="stage.more.button" Text="" Width="32" Height="32" Style="Flat" OnClicked="stage.more" Tooltip="More: what changed in this build, the game in your browser" AccessibleName="More for this game"/>
+                                        <Image Source="icons/more.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                    </Overlay>
                                     <Button Icon="icons/panels.png" Name="stage.fold" Text="Studio" Height="32" OnClicked="studio.side" Visibility="Collapsed" Tooltip="The next move, the crew and the game's health, which a narrow window folds away" Slot.VAlign="Center"/>
                                 </HBox>
                                 </PageHeader>

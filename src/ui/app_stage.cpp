@@ -166,10 +166,57 @@ void App::start_game() {
     served->error.clear();
     served->answered = served->stopped = false;
     served->since = std::chrono::steady_clock::now();
+    stage_stopped_.clear();
     served->process.start(workspace_.root(), project_store_.run, served->error);
     stage_address_.clear();
     stage_checked_ = {};
     set_status("Starting the game · " + project_store_.run);
+}
+
+// Ends the game: its server, the page that showed it and its sound. A game Stellar did not start
+// (found listening in this folder) is only taken off the Stage, and the status says so.
+void App::stop_game() {
+    const auto root = workspace_.root();
+    bool ours = false;
+    for (const auto& one : served_) if (one->project && one->root == root && one->process.running()) {
+        one->process.stop();
+        one->stopped = true;
+        ours = true;
+    }
+    const int found = stage_found_;
+    stage_stopped_ = root;
+    stage_found_ = 0;
+    if (stage_pointing_) set_stage_pointing(false);
+    if (Rwidget_is_valid(stage_web_)) Rweb_view_load_url(stage_web_, "about:blank");   // (the page and its sound go with it)
+    stage_address_.clear();
+    stage_address_shown_.clear();
+    stage_checked_ = {};
+    refresh_stage();
+    set_status(ours ? "The game is stopped · Start the game plays it again" :
+               found ? "Off the Stage · it was started outside Stellar and still runs on port " + std::to_string(found) :
+               "The game is stopped");
+}
+
+// More: what is not needed while playing.
+void App::open_stage_menu() {
+    if (Rwidget_is_valid(stage_menu_)) Rwidget_destroy(stage_menu_);
+    stage_menu_ = Rwidget_create(R_WIDGET_MENU);
+    Rwidget_set_metric(stage_menu_, R_METRIC_ROW_HEIGHT, 28.0f);
+    const auto add = [&](const char* text, const char* icon, const char* action) {
+        const auto item = Rmenu_add_item(stage_menu_, text);
+        if (const auto texture = icon_texture(icon); Rtexture_is_valid(texture)) Rmenu_item_set_icon(item, texture, 0, 0, 1, 1, R_TRUE);
+        Rwidget_set_user_handle(item, const_cast<char*>(action));
+        Rmenu_item_set_clicked_callback(item, [](Rid pressed, void* user) {
+            auto& app = *static_cast<App*>(user);
+            const std::string action = static_cast<const char*>(Rwidget_get_user_handle(pressed));
+            app.encore_pending_.push_back([&app, action] { app.stage_action(action); });
+        }, this);
+    };
+    if (stage_has_build_) add("What changed in this build", "nav-review", "stage.review");
+    if (!stage_address_shown_.empty()) add("Open the game in your browser", "open-out", "stage.outside");
+    float x = 0, y = 0, w = 0, h = 0;
+    Rwidget_get_rect(id("stage.more"), &x, &y, &w, &h);
+    Rmenu_open(stage_menu_, window_, x, y + h + 4.0f);
 }
 
 // Once a frame while the Stage is on screen; the files and the server are looked at twice a second.
@@ -228,9 +275,8 @@ void App::refresh_stage() {
         Rwidget_set_tooltip(id("stage.build.what"), whole.c_str());
     }
     show(id("stage.feel"), true);
-    // What changed can't act before build 1, so it isn't shown (DESIGN.md: an action that can't act isn't there)
-    if ((Rwidget_get_visibility(id("stage.review")) == R_VISIBLE) != (latest != nullptr))
-        Rwidget_set_visibility(id("stage.review"), latest ? R_VISIBLE : R_COLLAPSED);
+    // What changed can't act before build 1, so More does not offer it (DESIGN.md: an action that can't act isn't there)
+    stage_has_build_ = latest != nullptr;
     if (latest) stage_build_checkpoint_ = latest->id;
 
     // The game itself: its server's address, then a page beside nothing but the studio.
@@ -260,7 +306,10 @@ void App::refresh_stage() {
         }
     }
     find_stage_game(running);
-    if (!running && !(build_played_ && build_played_alone_) && stage_found_) address = "http://localhost:" + std::to_string(stage_found_) + "/";
+    // Stopped by the person: a game someone else left running in this folder is not put back on the Stage.
+    const bool stopped = !running && stage_stopped_ == root;
+    if (running) stage_stopped_.clear();
+    if (!stopped && !running && !(build_played_ && build_played_alone_) && stage_found_) address = "http://localhost:" + std::to_string(stage_found_) + "/";
     const bool web = Rweb_is_available();
     const bool playing = !address.empty() && web;
     const bool old_playing = !old_address.empty() && web;
@@ -280,15 +329,19 @@ void App::refresh_stage() {
         }
         Rweb_view_load_url(build_web_, stage_url(old_address).c_str());
     }
-    Rwidget_set_enabled(id("stage.outside"), !address.empty() ? R_TRUE : R_FALSE);
+    show(id("stage.stop"), running || playing);
     show(id("stage.restart"), running);
-    show(id("stage.outside"), running || stage_found_);
+    show(id("stage.more"), stage_has_build_ || !address.empty());
     stage_address_shown_ = address;
     if (!playing) {
         set_text(id("stage.empty.title"), project_store_.run.empty() ? "No way to start the game yet" : running ? "The game is starting…" : address.empty() && running ? "Waiting for the game's address…" : "The game is not running");
         set_text(id("stage.empty.words"), project_store_.run.empty() ? "Stellar does not know how to start it yet. The engine engineer can give it one command that starts it; then it plays here."
                                           : !web && running ? "It plays here with a Chromium browser (Chromium, Chrome, Edge or Brave). Until then, open it in your own browser."
                                           : "It runs with its own command, " + project_store_.run + ", and plays here, the studio around it.");
+        if (stopped) {
+            set_text(id("stage.empty.title"), "The game is stopped");
+            set_text(id("stage.empty.words"), "Nothing of it is running. Start the game plays it again from the beginning.");
+        }
         Rbutton_set_text(id("stage.start"), running ? "Restart it" : "Start the game");
         show(id("stage.start"), !project_store_.run.empty() && !(running && address.empty()));
         show(id("stage.make"), project_store_.run.empty() && !run_working());
@@ -544,6 +597,8 @@ bool App::stage_action(const std::string& name) {
     // (the Studio Bible and the production notes are files, Files has them; playtests, data and the
     //  rest of the game's health open from the Stage's Health)
     else if (name == "stage.start" || name == "stage.restart") start_game();
+    else if (name == "stage.stop") stop_game();
+    else if (name == "stage.more") open_stage_menu();
     else if (name == "stage.make") {
         // the empty Stage's one action: the studio sets up the command that starts the game
         Rtext_editor_set_text(id("stage.prompt"), "Set the game up so one command starts it and prints its address (like `npm run dev`, or a static server for a web export), check that it starts, then write that command as \"run\" in .stellar/project.json so it plays on the Stage.");
@@ -553,7 +608,7 @@ bool App::stage_action(const std::string& name) {
     else if (name == "stage.review") {
         if (stage_build_checkpoint_.empty()) return true;
         run_close_checkpoint_id_ = stage_build_checkpoint_;
-        Raction_fire("checkpoint.review", id("stage.review"));
+        Raction_fire("checkpoint.review", id("stage.more.button"));
     } else if (name == "stage.send") submit_place(9);
     else return false;
     return true;

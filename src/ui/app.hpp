@@ -1933,6 +1933,11 @@ private:
     std::chrono::steady_clock::time_point stage_find_at_{};
     std::filesystem::path stage_find_root_;
     int stage_found_ = 0;
+    std::filesystem::path stage_stopped_;         // the game the person stopped: not put back until started
+    bool stage_has_build_ = false;
+    Rid stage_menu_ = R_INVALID_ID;
+    void stop_game();
+    void open_stage_menu();
     std::string stage_played_;        // the build on screen
     void find_stage_game(bool running);
     void direction_workspace_changed();
