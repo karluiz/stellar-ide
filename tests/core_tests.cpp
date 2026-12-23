@@ -1,4 +1,5 @@
 #include "codex.hpp"
+#include "live.hpp"
 #include "solo.hpp"
 #include "file_tree.hpp"
 #include "folders.hpp"
@@ -2309,6 +2310,72 @@ void command_tests() {
 }
 
 // Solo: the session folder and its name, a folder per chat, the memory as a list, the Scratch as a shelf.
+void live_tests() {
+    using namespace stellar;
+    // For the ear: the marks go, a link is its words, a path is its file name.
+    expect(live_for_ear("## **Done**: see `src/ui/app.cpp` and [the plan](https://example.com/plan).") == "Done: see app.cpp and the plan.", "an answer is cleaned for the ear");
+    expect(live_for_ear("- 1. First point") == "First point", "the marks that open a line are taken off");
+    expect(live_for_ear("---").empty() && live_for_ear("```").empty(), "a line with nothing to say is nothing");
+    expect(live_for_ear("Read https://example.com/a/b.html now") == "Read a link now", "an address is not read");
+    expect(live_spanish("El perfil de administrador sigue pasando y un caso falla.") && !live_spanish("The admin profile still passes and one case fails."), "Spanish is told from English");
+
+    // Sentences come out as the text completes them, and never sooner.
+    LiveCutter cutter;
+    expect(cutter.feed("I added six te").empty(), "half a sentence waits");
+    auto said = cutter.feed("sts. The admin profile still pas");
+    expect(said.size() == 1 && said[0] == "I added six tests.", "a sentence is spoken as soon as it is whole");
+    said = cutter.feed("ses, e.g. for 2.5 users.\n\n```ts\nconst a = 1. \n``");
+    expect(said.size() == 2 && said[0] == "The admin profile still passes, e.g. for 2.5 users." && said[1] == "The code is in the chat.", "an abbreviation and a number do not end a sentence, and code is announced once");
+    said = cutter.feed("`\nMore after.\n");
+    expect(said.size() == 1 && said[0] == "More after.", "code is never read, and the talk goes on after it");
+    said = cutter.feed("| a | b |\n|---|---|\n| 1 | 2 |\n1. One thing\n2. Another");
+    expect(said.size() == 2 && said[0] == "The table is in the chat." && said[1] == "One thing", "a table is announced once and a list is read without its numbers");
+    said = cutter.finish();
+    expect(said.size() == 1 && said[0] == "Another", "the end of the answer says what was left");
+    cutter.reset();
+    said = cutter.feed("Agregué seis pruebas para el perfil. ```\nx\n```\n");
+    expect(said.size() == 2 && said[1] == "El código está en el chat.", "the note about code is in the language of the answer");
+    expect(cutter.finish().empty(), "nothing is left after the code");
+    cutter.reset();
+    said = cutter.feed("The test is in the chat:\n```\nx\n```\nDone.\n");
+    expect(said.size() == 2 && said[1] == "Done.", "code the answer has already pointed to is not announced again");
+    expect(live_guide().find("read aloud") != std::string::npos, "the agent is told it is heard");
+
+    // The voice program: a stand-in that answers as the real one does.
+    const auto folder = std::filesystem::temp_directory_path() / "stellar-live-test";
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder);
+    const auto program = folder / "voice";
+    {
+        std::ofstream file(program);
+        file << "#!/bin/sh\necho '{\"ready\": true, \"on\": \"cpu\"}'\nwhile read line; do\n  case \"$line\" in\n"
+                "    *quit*) exit 0;;\n    *stop*) echo '{\"stopped\": true}';;\n"
+                "    *) echo \"$line\" >> " << (folder / "said.txt").string() << "; echo '{\"speaking\": 4}'; echo '{\"spoken\": 4}';;\n  esac\ndone\n";
+    }
+    std::filesystem::permissions(program, std::filesystem::perms::owner_all);
+    setenv("STELLAR_LIVE_VOICE", program.c_str(), 1);
+    expect(Speaker::installed(), "the voice program is found");
+    Speaker speaker;
+    std::string error;
+    expect(speaker.start(error) && speaker.running(), "the voice starts");
+    speaker.say(4, "Hola \"mundo\".", "es");
+    speaker.hush();
+    std::vector<LiveEvent> events;
+    for (int tries = 0; tries < 100 && events.size() < 4; ++tries) {
+        for (auto& event : speaker.poll()) events.push_back(event);
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    expect(events.size() == 4 && events[0].kind == LiveEvent::Kind::Ready && events[0].text == "cpu" && events[1].kind == LiveEvent::Kind::Speaking && events[1].id == 4
+        && events[2].kind == LiveEvent::Kind::Spoken && events[3].kind == LiveEvent::Kind::Stopped, "the voice says what it is doing");
+    speaker.quit();
+    expect(!speaker.running(), "the voice leaves when told");
+    std::ifstream heard(folder / "said.txt");
+    const std::string line((std::istreambuf_iterator<char>(heard)), std::istreambuf_iterator<char>());
+    expect(line.find("Hola") != std::string::npos && line.find("\"lang\":\"es\"") != std::string::npos, "the sentence and its language reach the voice");
+    unsetenv("STELLAR_LIVE_VOICE");
+    std::filesystem::remove_all(folder);
+}
+
 void solo_tests() {
     using namespace stellar;
     namespace fs = std::filesystem;
@@ -2421,6 +2488,7 @@ int main() {
         workspace_tests();
         agent_maker_tests();
         solo_tests();
+        live_tests();
         chatter_tests();
         agent_definition_tests();
         knowledge_tests();

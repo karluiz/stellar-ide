@@ -1,0 +1,72 @@
+#pragma once
+
+#include <filesystem>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+
+// Live: a talk with the agent of a chat. The person speaks (Stellar's dictation writes the words and
+// sends them), and the answer is read aloud a sentence at a time while it is still being written. The
+// voice is a program beside Stellar (tools/live/voice.py, set up once by tools/live/setup.sh) that
+// makes the sound on this computer; only text goes to the agent.
+namespace stellar {
+
+// What a piece of an answer sounds like: Markdown marks taken off, a link by its words, a path by
+// its file name. "" when nothing in it can be said.
+std::string live_for_ear(std::string_view text);
+
+// True when the words read as Spanish and not English (the two languages Live speaks).
+bool live_spanish(std::string_view text);
+
+// Cuts an answer into sentences as it streams. Code and tables are never read: each is left out,
+// and one sentence says once that it is in the chat.
+class LiveCutter {
+public:
+    std::vector<std::string> feed(std::string_view text);   // the sentences this text completes
+    std::vector<std::string> finish();                      // what is left when the answer ends
+    void reset();
+
+private:
+    std::vector<std::string> cut(bool end);
+    void push(std::vector<std::string>& out, std::string_view piece);
+    std::string pending_, said_;
+    bool in_code_ = false, told_code_ = false, told_table_ = false;
+};
+
+// What the agent is told while a talk is on: it is heard and not read, so it answers for the ear.
+std::string live_guide();
+
+struct LiveEvent {
+    enum class Kind { Ready, Speaking, Spoken, Stopped, Error, Gone };
+    Kind kind = Kind::Error;
+    int id = 0;
+    std::string text;   // Ready: "gpu" or "cpu"; Error: what went wrong
+};
+
+// The voice program, started for the talk and told what to say.
+class Speaker {
+public:
+    Speaker();
+    ~Speaker();
+    Speaker(const Speaker&) = delete;
+    Speaker& operator=(const Speaker&) = delete;
+
+    // The program Stellar starts: $STELLAR_LIVE_VOICE, or "voice" in Stellar's own live folder.
+    static std::filesystem::path program();
+    static bool installed();
+
+    bool start(std::string& error);
+    void say(int id, const std::string& text, const std::string& language = "");
+    void hush();    // stop the voice now and forget what was waiting
+    void quit();
+    bool running() const;
+    std::vector<LiveEvent> poll();
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+    void send(const std::string& line);
+};
+
+} // namespace stellar

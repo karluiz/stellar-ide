@@ -412,6 +412,7 @@ const std::vector<PaletteCommand>& palette_commands() {
         {"Ask the Captain", "What was done, where things are, and what to do next", "captain.open", "mark", "Go to"},
         {"Voice command", "Say what Stellar should do: hold its key, speak, let go", "voice.order", "mic", "Run"},
         {"Talk to the Captain", "Ask the Captain aloud: hold its key, speak, let go", "voice.captain", "mic", "Run"},
+        {"Live", "Talk with this chat and hear its answers read aloud", "live.toggle", "live", "Run"},
         {"New chat", "Start an empty conversation", "thread.new", "new-chat", "Chat"},
         {"Archive chat", "Move the open conversation to Archived", "thread.archive", "archive", "Chat"},
         {"Rename chat", "Give the open conversation a name of your own", "thread.rename", "edit", "Chat"},
@@ -516,6 +517,7 @@ bool App::create() {
     load_profile();
     static const char* actions[] = {
         "solo.open", "solo.tab", "solo.panel", "solo.new", "solo.new.stack", "agent.build.send", "agent.build.start", "agent.build.self", "agent.captain.send", "agent.captain.toggle",
+        "live.toggle", "live.hush",
         "voice.toggle", "voice.dictate", "voice.order", "voice.captain", "voice.check", "voice.fix", "voice.key.dictate", "voice.key.order", "voice.key.captain",
         "run.send", "composer.submit", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.gather", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.new.outside", "code.origin.chat", "code.origin.change", "code.attach", "code.browser", "code.full", "code.fold.menu", "code.selection.mention", "code.selection.explain", "code.selection.fix", "code.selection.find", "code.selection.copy", "selection.copy", "selection.quote", "selection.new", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
         "wiki.new", "wiki.open", "wiki.save", "proposal.open", "proposal.accept",
@@ -7463,6 +7465,11 @@ bool App::steer_run(const std::string& prompt) {
 
 void App::start_run(bool queue) {
     watchdog::note("start run");
+    if (live_on_) {
+        // A new message in a talk: the voice gives way, and the answer to this one is read.
+        live_hush();
+        live_quiet_ = false;
+    }
     struct ContextOverrideGuard {
         std::optional<std::string>& value;
         ~ContextOverrideGuard() { value.reset(); }
@@ -7745,6 +7752,7 @@ void App::start_run(bool queue) {
     }
     if (!run_tesseract_) options.prompt += insignia_guide(insignia_active_);
     if (solo_.solo && !run_tesseract_) options.prompt += solo_.guide(encore_title(current_thread_id_));
+    if (live_on_ && !run_tesseract_) options.prompt += live_guide();   // the answer is heard: it is written for the ear
     if (project_store_.game && !run_tesseract_) options.prompt += studio_guide();   // Nebula: the lead directs the studio
     for (const auto& image : last_images_) {
         options.image_links.push_back(image.path);
@@ -7803,6 +7811,7 @@ void App::start_run(bool queue) {
 
 void App::stop_run() {
     if (!lead_process_->running()) return;
+    live_hush();   // a stopped run says no more
     lead_process_->stop();
     finish_checkpoint("stopped");
     dismiss_pending();
@@ -8017,6 +8026,7 @@ void App::handle_lead_event(const ClaudeEvent& event) {
         if (reaction_open_ && !reaction_line_pending(current_text_)) take_reaction(current_text_);
         // (a list of moves is shown beside the chat, not in it)
         Rlabel_set_text(current_message_, reaction_open_ ? "" : project_store_.ends == "moves" ? current_text_.substr(0, current_text_.find("```moves")).c_str() : current_text_.c_str());
+        if (live_on_ && !reaction_open_) live_answer(current_text_, false);
         Rwidget_invalidate(id("transcript.caret"));
         set_current_action("Writing the response");
         follow_transcript(false);
@@ -8042,6 +8052,7 @@ void App::handle_lead_event(const ClaudeEvent& event) {
                 add_message("ORCHESTRATOR", answer);
             }
             turns::answer(thread_messages_, transcript_text_, kept);
+            if (live_on_) live_answer(answer, true);
         }
     }
         save_thread();
@@ -8451,6 +8462,7 @@ void App::pump() {
     pump_captain();
     pump_agent_maker();
     pump_solo();
+    pump_live();
     pump_project();
     pump_voice();
     pump_browse();
@@ -12073,6 +12085,7 @@ int App::window_event(Rid window, const REvent* event, void* user) {
         return R_TRUE;
     }
     // On a wall of chats Alt and a key move between them (app_solo.cpp); elsewhere Alt and an arrow go back and forward.
+    if (event->type == R_EVENT_KEY_DOWN && static_cast<App*>(user)->live_key(event)) return R_TRUE;
     if (event->type == R_EVENT_KEY_DOWN && static_cast<App*>(user)->solo_key(event)) return R_TRUE;
     if (event->type == R_EVENT_KEY_DOWN && (event->key == R_KEY_LEFT || event->key == R_KEY_RIGHT) &&
         (event->modifiers & (R_MOD_ALT | R_MOD_CTRL | R_MOD_SHIFT | R_MOD_SUPER)) == R_MOD_ALT) {
@@ -12208,6 +12221,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     if (app.captain_action(sender, name)) return;
     if (app.agent_maker_action(sender, name)) return;
     if (app.solo_action(sender, name)) return;
+    if (app.live_action(sender, name)) return;
     if (app.project_action(name)) return;
     if (app.notes_action(name)) return;
     if (app.browse_action(name)) return;

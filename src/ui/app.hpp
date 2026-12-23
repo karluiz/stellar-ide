@@ -23,6 +23,7 @@
 #include "claude.hpp"
 #include "voice.hpp"
 #include "voice_local.hpp"
+#include "live.hpp"
 #include "codex.hpp"
 #include "composer.hpp"
 #include "run_prompt.hpp"
@@ -2314,6 +2315,27 @@ private:
     void start_project_task(bool change_first);
     bool project_action(const std::string& name);
     void pump_project();
+    // Live (app_live.cpp): a talk with the chat in view. What is dictated into the composer is sent
+    // as it is heard, and the answer is read aloud a sentence at a time by Stellar's voice.
+    bool live_action(Rid sender, const std::string& name);
+    void live_begin();
+    void live_end(const std::string& why = "");
+    void live_hush();                         // the voice stops now: the person speaks, sends or presses Esc
+    void live_answer(const std::string& shown, bool whole);   // the answer as it stands; whole: this message has ended
+    void live_say(std::vector<std::string> sentences);
+    void pump_live();
+    void refresh_live();
+    bool live_key(const REvent* event);
+    bool live_on_ = false, live_ready_ = false;
+    bool live_quiet_ = false;                 // quieted: the answer in hand is not read any further, the next one is
+    Speaker live_speaker_;
+    LiveCutter live_cutter_;
+    size_t live_fed_ = 0;                     // how much of the answer in hand the cutter has had
+    int live_next_ = 0, live_speaking_ = 0, live_waiting_ = 0;
+    std::map<int, std::string> live_lines_;   // the sentences given to the voice and not yet said
+    std::string live_thread_, live_painted_, live_device_, live_tongue_;
+    std::chrono::steady_clock::time_point live_started_{};
+
     // Voice (app_voice.cpp): dictation into the text box in use, orders, the Captain. Through Voxtype
     // where it is installed, and through Stellar's own speech model where it is not.
     enum class VoiceFor { Text, Order, Captain };

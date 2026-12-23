@@ -270,6 +270,7 @@ void App::voice_begin(VoiceFor what, Rid field, std::string place) {
     }
     std::string error;
     if (!voice_.start(error)) return voice_say(3, error, "", 6.0);
+    if (live_on_) live_hush();   // the person speaks: the voice gives way
     voice_for_ = what;
     voice_field_ = field;
     voice_place_ = place;
@@ -395,6 +396,7 @@ bool App::voice_key(const REvent* event) {
     const auto focused = Rwindow_get_focused_widget(window_);
     if (which == "voice.captain") voice_begin(VoiceFor::Captain, R_INVALID_ID, "");
     else if (which == "voice.order") voice_begin(VoiceFor::Order, R_INVALID_ID, "");
+    else if (live_on_ && !(writes(focused) && focused != id("composer"))) voice_begin(VoiceFor::Text, id("composer"), "run");   // a talk goes to its chat
     else if (writes(focused)) {
         std::string place;
         for (const auto& mic : kMics) if (focused == id(mic.editor)) place = mic.place;
@@ -552,6 +554,8 @@ void App::voice_heard(const std::string& text) {
     if (!writes(field)) return voice_say(0, "Heard, with nowhere to write it", cut_to(words, 60), 4.0);
     write_into(field, voice_composer_text(words));
     Rwidget_set_visibility(id("voice.pill"), R_COLLAPSED);
+    // In a talk, what is said to the chat is sent as it is heard: nothing to press.
+    if (live_on_ && field == id("composer") && words.find_first_not_of(" \t\n") != std::string::npos) encore_pending_.push_back([this] { submit_composer(); });
 }
 
 void App::voice_order(const std::string& text) {
