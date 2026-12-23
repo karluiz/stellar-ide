@@ -12096,6 +12096,7 @@ int App::window_event(Rid window, const REvent* event, void* user) {
         static_cast<App*>(user)->navigate_history(event->key == R_KEY_LEFT ? -1 : 1);
         return R_TRUE;
     }
+    if (event->type == R_EVENT_MOUSE_DOWN) static_cast<App*>(user)->live_click(event);
     if (event->type == R_EVENT_MOUSE_DOWN) static_cast<App*>(user)->dismiss_overlay_outside(event->x, event->y);
     if (event->type != R_EVENT_KEY_DOWN) return R_FALSE;
     auto& app = *static_cast<App*>(user);

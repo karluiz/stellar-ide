@@ -91,6 +91,8 @@ void App::live_end(const std::string& why) {
     set_status(why);
     refresh_live();
     question_mark_.clear();   // the question card, kept out of the talk, may be due again
+    // The composer's line is its own again (refresh_send_button writes it only when the run's state changes).
+    Rtext_editor_set_placeholder(id("composer"), !harness_plain(harness_) ? "Describe a task · @ files · / skills · paste an image" : "Describe a task · @ files · paste an image");
     refresh_send_button(false);
 }
 
@@ -238,6 +240,35 @@ void App::live_connect() {
     refresh_live();
 }
 
+// In a talk the line under each answer (its figures, Copy, Fork, the crew) is out of the way: the chat
+// reads as what was said. Each is a "Run summary" box in the transcript (App::render_run_close).
+void App::live_dress_chat() {
+    const bool talk = live_on_ && live_connected_;
+    const auto transcript = id("transcript");
+    const int count = Rwidget_get_child_count(transcript);
+    // (looked at on every pass of a talk: a turn's box is made again when its run ends)
+    if (!talk && live_dressed_ < 0) return;
+    live_dressed_ = talk ? count : -1;
+    bool changed = false;
+    for (int i = 0; i < count; ++i) {
+        const auto child = Rwidget_get_child(transcript, i);
+        if (Rwidget_get_user_handle(child) != reinterpret_cast<void*>(2)) continue;
+        if ((Rwidget_get_visibility(child) == R_VISIBLE) == talk) Rwidget_set_visibility(child, talk ? R_COLLAPSED : R_VISIBLE), changed = true;
+    }
+    if (talk && changed) follow_transcript(false);
+}
+
+// A click on the light, the band just over the composer, stops the voice. The click goes on to
+// whatever is under it: the light only listens.
+bool App::live_click(const REvent* event) {
+    if (!live_on_ || !live_connected_ || (live_speaking_ == 0 && live_lines_.empty())) return false;
+    float left = 0, top = 0, width = 0, height = 0;
+    Rwidget_get_rect(id("composer.shell"), &left, &top, &width, &height);
+    if (width <= 0 || event->x < left || event->x > left + width || event->y > top || event->y < top - 130.0f) return false;
+    live_hush();
+    return true;
+}
+
 // 0 nobody, 1 the person speaks, 2 the voice speaks, 3 the agent works, 4 muted.
 int App::live_turn() const {
     if (!live_on_ || !live_connected_) return 0;
@@ -260,6 +291,7 @@ void App::refresh_live() {
     show("live.spin", preparing);
     show("live.toggle.icon", !preparing);
     show("live.chip", talk);
+    live_dress_chat();
     if (preparing) Rwidget_invalidate(id("live.spin"));
     if (!talk) {
         if (!live_painted_.empty()) {
@@ -274,8 +306,13 @@ void App::refresh_live() {
     std::string line;
     if (turn == 1) line = keyed || live_hearing_.empty() ? "Listening…" : live_hearing_;
     else if (turn == 2) {
-        line = (lead_agent_.empty() ? std::string("Stellar") : lead_agent_) + " is speaking…";
-        line[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(line[0])));
+        // The sentence being said, to read while it is heard; the name only until the first one starts.
+        const auto said = live_lines_.find(live_speaking_);
+        if (said != live_lines_.end()) line = said->second;
+        else {
+            line = (lead_agent_.empty() ? std::string("Stellar") : lead_agent_) + " is speaking…";
+            line[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(line[0])));
+        }
     }
     else if (turn == 3) line = "Working… you can keep talking";
     else if (live_hold_) line = "Muted · the talk is kept";

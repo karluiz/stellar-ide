@@ -2333,6 +2333,9 @@ private:
     void live_heard(const std::string& words);
     bool live_ears_ = false, live_hold_ = false, live_headphones_ = false, live_voice_ = false;
     std::string live_hearing_, live_ear_note_;
+    void live_dress_chat();                   // the lines under each answer give way to the talk, and come back after it
+    bool live_click(const REvent* event);     // a click on the light stops the voice
+    int live_dressed_ = -1;                   // the count of turns last hidden (-1: shown)
     void live_connect();
     int live_turn() const;
     void setup_live();
