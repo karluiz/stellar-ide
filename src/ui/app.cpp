@@ -9380,7 +9380,7 @@ int App::workspace_tab_layout() const {
     if (Rwidget_get_visibility(id("run.stop")) == R_VISIBLE) available -= 80.0f;
     if (Rwidget_get_visibility(id("run.retry")) == R_VISIBLE) available -= 80.0f;
     float tabs = 0.0f;
-    available -= 96.0f;   // the solo pill and its divider
+    available -= 84.0f;   // the solo tab, first among them
     for (const auto& root : session_.tabs()) {
         if (solo_pinned(root)) continue;
         tabs += 6.8f * static_cast<float>(workspace_tab_label(root, count > 4 ? 12 : 18).size()) + 26.0f + (count > 1 ? 30.0f : 0.0f);
@@ -9408,6 +9408,11 @@ void App::refresh_workspace_tabs() {
     for (auto& [root, seat] : captain_seats_) seat.mark = R_INVALID_ID;
     workspace_glue_.cell = R_INVALID_ID;
     workspace_glue_.others.clear();
+    // The solo tab stands before the strip and is one of its tabs: the open one in solo, else one that rises under the pointer.
+    if (const auto solo_cell = id("solo.tab.cell"); Rwidget_is_valid(solo_cell)) {
+        if (solo_.solo && solo_pinned(workspace_.root())) workspace_glue_.cell = solo_cell;
+        else workspace_glue_.others.emplace_back(solo_cell, id("solo.tab"));
+    }
     const float first_width = workspace_first_.width;
     workspace_first_ = {};
     workspace_drag_ = {};
@@ -9423,7 +9428,7 @@ void App::refresh_workspace_tabs() {
         const bool active = index == session_.active();
         if (collapsed && !active) continue;
         const auto& root = tabs[static_cast<size_t>(index)];
-        if (solo_pinned(root)) continue;   // today's solo is the pill before the tabs, not a tab
+        if (solo_pinned(root)) continue;   // today's solo is the tab before these (main.xml), not one of them
         const auto handle = reinterpret_cast<void*>(static_cast<std::uintptr_t>(index));
         // The active tab is a filled button and the others are flat, so every theme styles them.
         auto text = label(root, count > 4 ? 12 : 18);
@@ -9621,7 +9626,15 @@ int App::workspace_tab_drag(Rid pill, const REvent* event) {
     if (event->type != R_EVENT_MOUSE_MOVE) return R_FALSE;
     if (!drag.moving && std::abs(event->x - drag.press_x) < 6.0f) return R_FALSE;
     auto at = std::find(workspace_pills_.begin(), workspace_pills_.end(), pill);
-    if (at == workspace_pills_.end() || workspace_pills_.size() != session_.tabs().size()) return R_FALSE;
+    // The strip's tabs in the session's order: today's solo is among the session's tabs but is the
+    // tab before the strip, so the strip's k-th tab is the session's k-th that is not solo.
+    const auto places = [this] {
+        std::vector<int> found;
+        const auto& tabs = session_.tabs();
+        for (int i = 0; i < static_cast<int>(tabs.size()); ++i) if (!solo_pinned(tabs[static_cast<size_t>(i)])) found.push_back(i);
+        return found;
+    };
+    if (at == workspace_pills_.end() || workspace_pills_.size() != places().size()) return R_FALSE;
     drag.moving = true;
     workspace_lifted_ = pill;
 
@@ -9639,7 +9652,8 @@ int App::workspace_tab_drag(Rid pill, const REvent* event) {
         Rwidget_insert_child(strip, other, from);
         std::swap(workspace_pills_[static_cast<size_t>(from)], workspace_pills_[static_cast<size_t>(to)]);
         at = workspace_pills_.begin() + to;
-        session_.move(from, to);
+        const auto place = places();
+        session_.move(place[static_cast<size_t>(from)], place[static_cast<size_t>(to)]);
         const auto slide = workspace_slides_.find(other);
         const float before = slide == workspace_slides_.end() ? 0.0f : slide->second;
         const float sign = static_cast<float>(step);
@@ -9656,7 +9670,9 @@ int App::workspace_tab_drag(Rid pill, const REvent* event) {
             if (Rwidget_get_type(widget) == R_WIDGET_BUTTON) Rwidget_set_user_handle(widget, handle);
             for (int i = 0; i < Rwidget_get_child_count(widget); ++i) self(self, Rwidget_get_child(widget, i), handle);
         };
-        for (size_t i = 0; i < workspace_pills_.size(); ++i) renumber(renumber, workspace_pills_[i], reinterpret_cast<void*>(static_cast<std::uintptr_t>(i)));
+        const auto place = places();
+        for (size_t i = 0; i < workspace_pills_.size() && i < place.size(); ++i)
+            renumber(renumber, workspace_pills_[i], reinterpret_cast<void*>(static_cast<std::uintptr_t>(place[i])));
     }
     slide_workspace_tab(pill, left - drag.rest);
     Rwindow_request_redraw(window_);

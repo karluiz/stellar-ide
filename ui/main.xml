@@ -48,24 +48,25 @@
                  Every half minute a light crosses the orbit and the star answers (App::setup_mark). -->
             <!-- The mark alone is the brand: the window chrome is the work's, the name is in the window's title, Settings and About. -->
             <Custom Name="header.mark" Width="16" Height="16" Tooltip="Stellar" AccessibleHidden="true" Slot.VAlign="Center" Slot.Padding="6,0,8,0"/>
-            <!-- solo is a place, not a project: a pill pinned before the tabs, never closed (App::refresh_solo_tab). -->
-            <Overlay Name="solo.tab.stage" Height="28" Slot.VAlign="Center" Slot.Padding="0,0,4,0">
-                <Border Name="solo.tab.frame" Padding="0" BorderWidth="0" CornerRadius="14" HitTestable="false"/>
-                <Button Name="solo.tab" Height="28" Style="Flat" Class="header-action" OnClicked="solo.tab" Tooltip="solo: chats with no project (Alt+`)" AccessibleName="solo">
-                    <HBox Spacing="7" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center" Slot.Padding="4,0,4,0">
-                        <Image Name="solo.tab.mark" Source="icons/mark-star.png" Width="13" Height="13" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
-                        <Label Name="solo.tab.name" Text="solo" Font="monospace" TextSize="13" HitTestable="false" Slot.VAlign="Center"/>
-                        <Label Name="solo.tab.count" Text="" Font="monospace" TextSize="11" HitTestable="false" Slot.VAlign="Center" Visibility="Collapsed"/>
-                        <Border Name="solo.tab.dot" Width="8" Height="8" Padding="0" BorderWidth="0" CornerRadius="4" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center" Visibility="Collapsed"/>
-                    </HBox>
-                </Button>
-            </Overlay>
-            <Border Width="1" Height="18" Padding="0" BorderWidth="0" Class="divider" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center" Slot.Padding="2,0,6,0"/>
             <!-- One tab per open workspace, built by App::refresh_workspace_tabs. -->
             <!-- The active workspace is a folder tab opening into the window below (App::paint_workspace_glue). -->
             <!-- In a HeaderBar a non-Fill alignment gets the bar's full height, clamped: the stage spans it. -->
             <Overlay Name="workspace.stage" Height="400" Slot.VAlign="Top">
-                <HBox Name="workspace.tabs" Spacing="10" Slot.VAlign="Bottom"/>
+                <HBox Spacing="10" Slot.VAlign="Bottom">
+                    <!-- solo is the first tab: pinned, never closed, there before its session is opened
+                         (App::refresh_solo_tab). It has the shape, the hover and the type of every tab. -->
+                    <Border Name="solo.tab.cell" Height="36" Padding="6,0,6,0" BorderWidth="0" Slot.VAlign="Bottom">
+                        <Button Name="solo.tab" Height="28" Style="Flat" Class="header-action" OnClicked="solo.tab" Tooltip="solo: chats with no project (Alt+`)" AccessibleName="solo" Slot.VAlign="Center">
+                            <HBox Spacing="8" HitTestable="false" Slot.VAlign="Center">
+                                <Image Name="solo.tab.mark" Source="icons/mark-star.png" Width="13" Height="13" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                <Label Name="solo.tab.name" Text="solo" HitTestable="false" Slot.VAlign="Center"/>
+                                <Label Name="solo.tab.count" Text="" Class="muted" Font="monospace" TextSize="11" HitTestable="false" Slot.VAlign="Center" Visibility="Collapsed"/>
+                                <Border Name="solo.tab.dot" Width="8" Height="8" Padding="0" BorderWidth="0" CornerRadius="4" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center" Visibility="Collapsed"/>
+                            </HBox>
+                        </Button>
+                    </Border>
+                    <HBox Name="workspace.tabs" Spacing="10" Slot.VAlign="Bottom"/>
+                </HBox>
             </Overlay>
             <Overlay Width="32" Height="28" Slot.VAlign="Center">
                 <Button Name="workspace.add" Text="" Width="32" Height="28" Style="Flat" Class="header-action" OnClicked="workspace.menu" Tooltip="Spaces: new, open or switch (Alt+T)" AccessibleName="Open another workspace"/>
@@ -840,7 +841,7 @@
                                 <Custom Name="code.web.mark" HitTestable="false" AccessibleHidden="true"/>
                                 <Custom Name="code.web.frame" HitTestable="false" AccessibleHidden="true"/>
                                 <!-- What should change at the spot pointed at (App::open_note_box). -->
-                                <Border Name="notes.box" Class="activity" Width="392" Padding="12" BorderWidth="1" CornerRadius="16" Shadow="32,0,12" Visibility="Collapsed" Appear="Fade" Slot.HAlign="Left" Slot.VAlign="Top" AccessibleName="Note">
+                                <Border Name="notes.box" Class="activity" Width="408" Padding="12" BorderWidth="1" CornerRadius="16" Shadow="32,0,12" Visibility="Collapsed" Appear="Fade" Slot.HAlign="Left" Slot.VAlign="Top" AccessibleName="Note">
                                     <VBox Spacing="6">
                                         <Label Name="notes.box.name" Class="muted" TextSize="12" Ellipsis="true" Slot.Padding="4,0,4,0"/>
                                         <TextEditor Name="notes.text" Class="composer-input" Height="62" Wrap="true" AutoPairs="false" Metric.FontSize="15" Placeholder="What should change here?" AccessibleName="What should change here"/>
@@ -848,7 +849,8 @@
                                             <Button Icon="icons/edit.png" Name="notes.retype" Text="Retype it" Style="Flat" OnClicked="notes.retype" Tooltip="Write its words over yourself: straight in the file, no agent needed" Slot.VAlign="Center"/>
                                             <Label Name="notes.retype.hint" Text="Straight in the file" Class="muted" TextSize="13" Slot.VAlign="Center" Slot.Padding="4,0,0,0"/>
                                             <Spacer Slot.Fill="1"/>
-                                            <Button Icon="icons/close.png" Name="notes.cancel" Text="Cancel" Style="Flat" OnClicked="notes.cancel" Tooltip="Close (Esc)" Slot.VAlign="Center"/>
+                                            <!-- Cancel is the cross alone (Esc does it too): four worded buttons were wider than the card. -->
+                                            <Button Icon="icons/close.png" Name="notes.cancel" Text="" Width="32" Style="Flat" OnClicked="notes.cancel" Tooltip="Cancel (Esc)" AccessibleName="Cancel" Slot.VAlign="Center"/>
                                             <Button Icon="icons/send.png" Name="notes.now" Text="Send now" Style="Flat" OnClicked="notes.now" Tooltip="Send only this note, at once (Ctrl+Enter)" Slot.VAlign="Center"/>
                                             <Button Icon="icons/note-add.png" Name="notes.add" Text="Add note" Style="Primary" OnClicked="notes.add" Tooltip="Keep it with the others, to send together (Enter)" Slot.VAlign="Center"/>
                                         </HBox>

@@ -2018,8 +2018,6 @@ void App::paint_workspace_glue(Rid widget, RPainter* painter, float width, float
             known = true;
         }
     }
-    // In solo no tab is the open one: the pill before them is, and the bar stays whole.
-    if (!Rwidget_is_valid(glue.cell) && solo_.solo && solo_pinned(workspace_.root())) known = false, glue.left.started = 0;
     if (!known) {
         Rdraw_rect(painter, 0.0f, 0.0f, width, height, 0.0f, fill[0], fill[1], fill[2], fill[3]);
         Rdraw_line(painter, 0.0f, height - 0.5f, (0.0f) + width, height - 0.5f, 1.0f, line[0], line[1], line[2], line[3]);
@@ -2104,16 +2102,9 @@ App::TabSpan App::workspace_tab_span(float ground_x) const {
     if (divider < 0.0f) return span;
     span.divider = divider - ground_x;
     span.on_side = (span.left + span.right) * 0.5f < span.divider;
-    // A side that would put its foot across the divider, or just overhang it, stands on the
-    // divider instead: the tab and the pane under it become one shape, the divider its side.
-    constexpr float kOverhang = 14.0f;  // the cell's own padding after its close button
-    if (span.on_side && span.right > span.divider - 2.0f * kRadius && span.right - span.divider <= kOverhang) {
-        span.right = std::round(span.divider - 0.5f) + 0.5f;
-        span.right_foot = false;
-    } else if (!span.on_side && span.left < span.divider + 2.0f * kRadius && span.divider - span.left <= kOverhang) {
-        span.left = std::round(span.divider - 0.5f) + 0.5f;
-        span.left_foot = false;
-    }
+    // The tab keeps both feet wherever it stands: a side near the divider no longer stands on it,
+    // which made that side one long rule down into the pane. Where a foot reaches over the other
+    // pane the bar's line closes the tab there (paint_workspace_glue).
     return span;
 }
 

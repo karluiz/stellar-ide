@@ -69,6 +69,8 @@ void App::load_solo() {
         close_solo_picker();
     }
     solo_panel_shown_.clear();
+    // The empty chat names its place: the Scratch in solo, the project's folder elsewhere.
+    refresh_chat_empty();
 }
 
 // Opens the Solo session of today (or the one given) as a tab, with its chats side by side.
@@ -116,8 +118,9 @@ void App::solo_jump() {
     open_solo();
 }
 
-// The pill: amber with the number of chats while one is in solo; quiet from a project, with a dot
-// when a chat there waits; faint before the session of the day has been opened.
+// The solo tab, first among the tabs: the open one while one is in solo, with the number of chats;
+// from a project a tab like the others, with a dot when a chat there works or waits. It is drawn
+// the same before the session of the day has been opened.
 void App::refresh_solo_tab() {
     const auto today = SessionStore::normalize(solo_today(solo_home(), std::time(nullptr)));
     const bool open = session_.find(today) >= 0;
@@ -129,12 +132,17 @@ void App::refresh_solo_tab() {
     const auto shown = std::to_string(open) + std::to_string(here) + ":" + std::to_string(chats) + ":" + std::to_string(state);
     if (shown == solo_tab_shown_) return;
     solo_tab_shown_ = shown;
-    const auto frame = id("solo.tab.frame");
-    Rwidget_set_color_role(frame, R_COLOR_PANEL, R_COLOR_WARNING, here ? 0.16f : 0.0f);
-    Rborder_set_outline_role(frame, 1, here ? R_COLOR_WARNING : R_COLOR_TEXT, here ? 0.55f : open ? 0.22f : 0.12f);
-    for (const char* part : {"solo.tab.name", "solo.tab.count"})
-        Rwidget_set_color_role(id(part), R_COLOR_TEXT, here ? R_COLOR_WARNING : R_COLOR_TEXT, here ? 1.0f : open ? 0.78f : 0.5f);
-    Rimage_set_tint_role(id("solo.tab.mark"), here ? R_COLOR_WARNING : R_COLOR_TEXT, here ? 1.0f : open ? 0.78f : 0.5f);
+    // Styled as refresh_workspace_tabs styles a tab: the open one whole, the others a step back,
+    // and no fill of its own under the pointer (the folder tab that rises is its hover).
+    const auto tab = id("solo.tab"), cell = id("solo.tab.cell");
+    Rborder_set_background(cell, 0.0f, 0.0f, 0.0f, 0.0f);
+    Rborder_set_outline(cell, 0, 0.0f, 0.0f, 0.0f, 0.0f);
+    Rwidget_set_class(tab, here ? "workspace-tab" : "header-action");
+    Rwidget_set_color(tab, R_COLOR_CONTROL_HOVERED, 0.0f, 0.0f, 0.0f, 0.0f);
+    Rwidget_set_color(tab, R_COLOR_CONTROL_PRESSED, 0.0f, 0.0f, 0.0f, 0.0f);
+    Rwidget_set_metric(tab, R_METRIC_PADDING_X, 8.0f);
+    Rwidget_set_opacity(tab, here ? 1.0f : 0.72f);
+    Rimage_set_tint_role(id("solo.tab.mark"), here ? R_COLOR_ACCENT : R_COLOR_TEXT, 1.0f);
     Rlabel_set_text(id("solo.tab.count"), std::to_string(chats).c_str());
     Rwidget_set_visibility(id("solo.tab.count"), here && chats > 0 ? R_VISIBLE : R_COLLAPSED);
     const auto dot = id("solo.tab.dot");

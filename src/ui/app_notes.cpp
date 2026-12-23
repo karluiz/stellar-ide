@@ -262,7 +262,7 @@ const char* kNotesPage = R"js((() => {
   };
 })())js";
 
-constexpr float kBoxWidth = 392.0f;
+constexpr float kBoxWidth = 408.0f;
 
 } // namespace
 

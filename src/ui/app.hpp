@@ -748,7 +748,7 @@ private:
     std::string solo_pick_thread_;                 // the chat a folder is being chosen for; "" for a new one
     bool solo_pick_stack_ = false;                 // the new chat goes on the one in focus, as a second tab
     int solo_pick_index_ = 0;
-    std::string solo_tab_shown_;                   // what the pill last showed
+    std::string solo_tab_shown_;                   // what the solo tab last showed
     std::filesystem::path solo_back_;              // the workspace Alt+` returns to
     std::string solo_next_folder_;                 // the folder of the chat about to be made
     int solo_focus_wait_ = 0;                      // frames until the new chat's composer takes the caret
@@ -839,7 +839,7 @@ private:
         Rid cell = R_INVALID_ID;
         // The other tabs (cell, button): a hovered one rises as a faint folder tab of its own.
         std::vector<std::pair<Rid, Rid>> others;
-        std::array<RSpring, 8> hover{};
+        std::array<RSpring, 12> hover{};
         float target_left = -1.0f;
         bool rightward = true;
     };
