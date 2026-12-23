@@ -151,6 +151,7 @@ void App::live_say(std::vector<std::string> sentences) {
 // The answer as the chat shows it. Only what is new since the last call is cut into sentences.
 void App::live_answer(const std::string& shown, bool whole) {
     if (!live_on_) return;
+    if (whole) live_words();
     if (live_quiet_) {
         live_fed_ = whole ? 0 : shown.size();
         return;
@@ -230,11 +231,27 @@ void App::pump_live() {
 }
 
 // The voice and the ear are ready: the sound of a call connecting, and the chat becomes a conversation.
+// The ear recognises better what it expects: the project's name, its agents, and the names in the last
+// turns of the chat. Sent when a talk begins and after each answer, when it changed.
+void App::live_words() {
+    if (!live_on_ || !live_ears_) return;
+    std::vector<std::string> names{"Stellar", "Captain", workspace_.name()};
+    for (const auto& agent : agents_) names.push_back(agent.name);
+    std::vector<std::string> texts;
+    for (size_t i = thread_messages_.size(); i > 0 && texts.size() < 8; --i) texts.push_back(thread_messages_[i - 1].text);
+    const auto words = live_vocabulary(names, texts);
+    if (words == live_words_sent_) return;
+    live_words_sent_ = words;
+    live_speaker_.words(words);
+}
+
 void App::live_connect() {
     if (!live_on_ || live_connected_) return;
     live_connected_ = true;
     live_since_ = std::chrono::steady_clock::now();
     live_speaker_.chime("ready");
+    live_words_sent_.clear();
+    live_words();
     live_listen();
     if (!live_ears_) set_status("No hands-free here" + (live_ear_note_.empty() ? std::string() : ": " + live_ear_note_) + " · " + voice_key_text("voice.dictate") + " to talk");
     refresh_live();

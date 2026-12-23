@@ -2314,6 +2314,9 @@ void live_tests() {
     using namespace stellar;
     // For the ear: the marks go, a link is its words, a path is its file name.
     expect(live_for_ear("## **Done**: see `src/ui/app.cpp` and [the plan](https://example.com/plan).") == "Done: see app.cpp and the plan.", "an answer is cleaned for the ear");
+    expect(live_vocabulary({"Stellar", "alpha"}, {"I changed `AccessRule` in src/core/access_rule.cpp, see the README.md and run ```\nnpm test\n``` again. Stellar is fine."}) == "Stellar, alpha, AccessRule, access_rule.cpp, README.md", "the ear's vocabulary is the names given and the names in what was said");
+    expect(live_vocabulary({}, {"Nothing special was said here, only plain words. Fine."}).empty(), "plain words are not vocabulary");
+    expect(live_vocabulary({}, {"useState and useEffect and useMemo"}, 2) == "useState, useEffect", "the vocabulary keeps to its limit");
     expect(live_for_ear("- 1. First point") == "First point", "the marks that open a line are taken off");
     expect(live_for_ear("---").empty() && live_for_ear("```").empty(), "a line with nothing to say is nothing");
     expect(live_for_ear("Read https://example.com/a/b.html now") == "Read a link now", "an address is not read");

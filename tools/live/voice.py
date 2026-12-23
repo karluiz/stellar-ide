@@ -148,6 +148,40 @@ class Voice:
 RATE, FRAME = 16000, 512     # the detector hears 32 ms at a time
 
 
+TONGUES = ("en", "es")
+
+# What the recogniser writes when it hears nothing it knows: the closing lines of the videos it learnt from.
+PHANTOMS = (
+    "amara.org", "thanks for watching", "thank you for watching", "gracias por ver", "subtítulos", "subtitulos",
+    "subtitles by", "suscríbete", "suscribete", "subscribe to", "like and subscribe", "nos vemos en el próximo",
+    "see you in the next", "transcribed by", "www.", "¡gracias!", "♪", "copyright", "all rights reserved",
+    "broadcasting corporation", "todos los derechos",
+)
+ALONE = ("thank you", "thanks", "gracias", "you", "bye", "adiós", "adios", "okay", "so", "y", "the", "music", "música", "musica", "applause", "aplausos")
+
+
+def sound_words(piece):
+    """Whether a piece is words that were said: not silence taken for speech, not a guess, not a loop."""
+    if piece.no_speech_prob >= 0.6 and piece.avg_logprob < -0.5:
+        return False
+    return piece.avg_logprob >= -1.0 and piece.compression_ratio <= 2.4
+
+
+def phantom(text, seconds):
+    """Whether a text is one of the recogniser's own inventions and not what the person said."""
+    low = text.lower().strip()
+    if not low:
+        return False
+    if any(one in low for one in PHANTOMS):
+        return True
+    bare = low.strip(" .,!?¡¿…[]()*")
+    if bare in ALONE and seconds > 2.5:
+        return True   # one stock word out of seconds of sound: noise, not an answer
+    words = bare.split()
+    if len(words) >= 6 and len(set(words)) <= len(words) // 3:
+        return True   # the same few words again and again
+    return len(words) / max(seconds, 0.1) > 9.0   # more words than a mouth says in that time
+
 class Ear:
     """The microphone, open while Stellar listens: who speaks, when they stop, and what they said."""
 
@@ -189,6 +223,10 @@ class Ear:
             say({"ears": True})
         except Exception as error:
             say({"ears": False, "error": str(error).splitlines()[0][:200] if str(error) else "the ear could not be loaded"})
+
+    def expect(self, words):
+        """The names of this talk, "Raven, AccessRule": the recogniser leans towards them."""
+        self.words = " ".join(str(words).split())[:600]
 
     def listen(self, on, barge, silence):
         self.auto = barge == "auto"
@@ -276,8 +314,45 @@ class Ear:
             if self.on and os.environ.get("STELLAR_LIVE_MIC"):
                 self.on = False   # (a test's microphone ends with its file)
 
+    def read(self, sound, final):
+        """The words in a piece of sound and their language. Two passes: a quick one for what is shown
+        while the person speaks, a careful one (a wider search, the talk's names, the talk's language)
+        for the turn that is sent."""
+        tongue = getattr(self, "tongue", None)
+        if final and tongue and len(sound) / RATE >= 2.0:
+            # The talk's language holds for short turns, and gives way only to a long one that is
+            # clearly in the other: a person who speaks both changes when they like.
+            try:
+                other, sure, _ = self.model.detect_language(sound)
+                if other != tongue and other in TONGUES and sure >= 0.9:
+                    tongue = self.tongue = other
+            except Exception:
+                pass
+        options = dict(condition_on_previous_text=False, vad_filter=False, language=tongue)
+        if final:
+            options.update(beam_size=5, hotwords=getattr(self, "words", "") or None)
+        else:
+            options.update(beam_size=1, without_timestamps=True)
+        pieces, info = self.model.transcribe(sound, **options)
+        pieces = list(pieces)
+        language = info.language
+        if not tongue and language not in TONGUES:
+            # It speaks English and Spanish: a sound taken for anything else is read as the likelier of the two.
+            odds = dict(info.all_language_probs or [])
+            language = max(TONGUES, key=lambda one: odds.get(one, 0.0))
+            pieces, info = self.model.transcribe(sound, **dict(options, language=language))
+            pieces = list(pieces)
+        kept = [piece for piece in pieces if sound_words(piece)]
+        text = " ".join(piece.text.strip() for piece in kept).strip()
+        if phantom(text, len(sound) / RATE):
+            text = ""
+        # The language of a talk is settled by its first clear turn: short turns ("sí", "ok, do it")
+        # are the ones a guess gets wrong, so they are read in it.
+        if final and not tongue and text and len(text.split()) >= 4 and info.language == language and info.language_probability >= 0.8:
+            self.tongue = language
+        return text, language
+
     def write(self):
-        junk = ("amara.org", "thanks for watching", "gracias por ver", "subtítulos")
         while True:
             number, final, sound, spoken = self.jobs.get()
             if not final and (number != self.newest or not self.jobs.empty()):
@@ -285,11 +360,7 @@ class Ear:
             text, language = "", ""
             if spoken >= 0.25:
                 try:
-                    pieces, info = self.model.transcribe(sound, beam_size=1, condition_on_previous_text=False, vad_filter=False)
-                    text = " ".join(piece.text.strip() for piece in pieces if piece.no_speech_prob < 0.6).strip()
-                    language = info.language
-                    if any(word in text.lower() for word in junk):
-                        text = ""
+                    text, language = self.read(sound, final)
                 except Exception as error:
                     say({"error": str(error)[:200]})
             if final:
@@ -324,6 +395,8 @@ def main():
             if order.get("quit"):   # the last sound of a talk: heard before leaving
                 time.sleep(0.75)
                 break
+        elif "words" in order:
+            ear.expect(order["words"])
         elif "listen" in order:
             ear.listen(order["listen"], order.get("barge", False), order.get("silence", 0.6))
         elif order.get("stop"):

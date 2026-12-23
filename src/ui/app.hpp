@@ -2336,6 +2336,8 @@ private:
     void live_dress_chat();                   // the lines under each answer give way to the talk, and come back after it
     bool live_click(const REvent* event);     // a click on the light stops the voice
     int live_dressed_ = -1;                   // the count of turns last hidden (-1: shown)
+    void live_words();                        // tells the ear the names of this project and of what was just said
+    std::string live_words_sent_;
     void live_connect();
     int live_turn() const;
     void setup_live();

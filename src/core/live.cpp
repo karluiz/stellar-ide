@@ -216,6 +216,61 @@ std::vector<std::string> LiveCutter::finish() {
     return out;
 }
 
+std::string live_vocabulary(const std::vector<std::string>& names, const std::vector<std::string>& texts, size_t limit) {
+    std::vector<std::string> list;
+    const auto add = [&](std::string word) {
+        while (!word.empty() && std::string(".,;:!?()[]{}<>\"'*_-/").find(word.back()) != std::string::npos) word.pop_back();
+        size_t start = 0;
+        while (start < word.size() && std::string("([{<\"'*_-./@#").find(word[start]) != std::string::npos) ++start;
+        word.erase(0, start);
+        if (const auto slash = word.find_last_of('/'); slash != std::string::npos) word.erase(0, slash + 1);   // a path: its file
+        if (word.size() < 3 || word.size() > 40 || list.size() >= limit) return;
+        const auto same = [&](const std::string& other) {
+            return other.size() == word.size() && std::equal(other.begin(), other.end(), word.begin(), [](char a, char b) { return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b)); });
+        };
+        if (std::none_of(list.begin(), list.end(), same)) list.push_back(word);
+    };
+    for (const auto& name : names) add(name);
+    // A name, in running text: it has a capital inside or after a small letter, a digit, an underscore,
+    // or a dot between letters (a file); or it stands between `code` marks.
+    const auto name_like = [](const std::string& word) {
+        bool lower = false, letter = false;
+        for (size_t i = 0; i < word.size(); ++i) {
+            const auto c = static_cast<unsigned char>(word[i]);
+            if (c >= 0x80) return false;   // plain words with accents are not names
+            if (std::isalpha(c)) letter = true;
+            if (std::isdigit(c) || c == '_') return letter || i + 1 < word.size();
+            if (std::isupper(c) && lower) return true;
+            if (c == '.' && i > 0 && i + 1 < word.size() && std::isalpha(static_cast<unsigned char>(word[i + 1])) && std::isalnum(static_cast<unsigned char>(word[i - 1]))) return true;
+            if (std::islower(c)) lower = true;
+        }
+        return false;
+    };
+    for (const auto& text : texts) {
+        bool code = false, fence = false;
+        std::string word;
+        const auto end = [&] {
+            if (!word.empty() && word.find("://") == std::string::npos && (code || name_like(word))) {
+                // (a word in code marks is a name when it has a letter: `ls`, `-la` and `42` are not worth the room)
+                if (std::any_of(word.begin(), word.end(), [](unsigned char c) { return std::isalpha(c); })) add(word);
+            }
+            word.clear();
+        };
+        for (size_t i = 0; i < text.size() && list.size() < limit; ++i) {
+            if (text.compare(i, 3, "```") == 0) { end(); fence = !fence; i += 2; continue; }
+            if (fence) continue;   // a block of code is not vocabulary: it is never spoken about word by word
+            const char c = text[i];
+            if (c == '`') { end(); code = !code; continue; }
+            if (std::isspace(static_cast<unsigned char>(c)) || c == ',' || c == '(' || c == ')' || c == '=' || c == '"') { end(); continue; }
+            word += c;
+        }
+        end();
+    }
+    std::string out;
+    for (const auto& word : list) out += (out.empty() ? "" : ", ") + word;
+    return out;
+}
+
 std::string live_guide() {
     return "\n\nLIVE TALK\n"
         "The user is talking with you by voice, and your answer is read aloud to them a sentence at a time. Answer the way you would speak: "
@@ -316,6 +371,8 @@ void Speaker::listen(bool on, int barge, double silence) {
     else order["barge"] = barge != 0;
     send(order.dump());
 }
+
+void Speaker::words(const std::string& vocabulary) { send(nlohmann::json{{"words", vocabulary}}.dump()); }
 
 void Speaker::chime(const std::string& name) { send(nlohmann::json{{"chime", name}}.dump()); }
 

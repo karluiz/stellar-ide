@@ -37,6 +37,10 @@ private:
 
 // What the agent is told while a talk is on: it is heard and not read, so it answers for the ear.
 std::string live_guide();
+// The words the ear should expect in this talk, "Raven, AccessRule, app_live.cpp": the names given (the
+// project, its agents), then the names found in what was said last, newest first (identifiers, files,
+// anything in `code` marks). At most `limit` of them: the recogniser takes a short list.
+std::string live_vocabulary(const std::vector<std::string>& names, const std::vector<std::string>& texts, size_t limit = 40);
 
 struct LiveEvent {
     // Ears: it can hear (id 1) or cannot (id 0, text says why). Voice: someone began to speak (id 1) or
@@ -67,6 +71,7 @@ public:
     // speaking stops it. silence: the seconds of quiet that end a turn.
     // barge -1: decided from where the sound goes (headphones or a headset: yes).
     void listen(bool on, int barge = -1, double silence = 0.6);
+    void words(const std::string& vocabulary);   // what the ear should expect (live_vocabulary)
     void chime(const std::string& name);   // "ready": the talk can begin
     // quit, with the sound that ends a talk first; it does not wait for the program to leave.
     void part();
