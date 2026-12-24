@@ -85,7 +85,8 @@ class Echo:
                 ctypes.CDLL("libc.so.6").prctl(1, signal.SIGTERM)
             except Exception:
                 pass
-        settings = ('{ library.name = aec/libspa-aec-webrtc '
+        # (its automatic gain is off: it raised what was left of the voice towards the level of a person)
+        settings = ('{ library.name = aec/libspa-aec-webrtc aec.args = { webrtc.gain_control = false } '
                     'source.props = { node.name = %s node.description = "Stellar Live microphone" } '
                     'sink.props = { node.name = %s node.description = "Stellar Live voice" } }' % (self.CLEAN, self.OUT))
         try:
@@ -134,6 +135,9 @@ class Voice:
         self.making = False
         self.through = None              # the echo canceller's output, while the ear hears through it (Ear.route)
         self.ended = 0.0                 # when the last sound stopped
+        self.texts = {}                  # the words of the sentences made into sound, by their number
+        self.said = collections.deque(maxlen=2)   # the sentence being said and the one before it
+        self.lang = ""                   # the language of the sentence being said
         self.lock = threading.Lock()
         want = os.environ.get("STELLAR_LIVE_DEVICE", "gpu")
         self.kokoro, self.on = None, "cpu"
@@ -159,6 +163,7 @@ class Voice:
             try:
                 voice, code = VOICES.get(lang or language(text), VOICES["en"])
                 audio, rate = self.kokoro.create(text, voice=voice, speed=float(os.environ.get("STELLAR_LIVE_SPEED", "1.0")), lang=code)
+                self.texts[ident] = (text, "es" if code.startswith("es") else "en" if code.startswith("en") else "")
                 self.ready.put((turn, ident, audio, rate))
             except Exception as error:
                 say({"error": str(error)[:200], "id": ident})
@@ -171,6 +176,8 @@ class Voice:
             if turn != self.turn and ident >= 0:
                 continue
             if ident >= 0:   # (a chime is not a sentence: nobody is told)
+                words, self.lang = self.texts.pop(ident, ("", ""))
+                self.said.append(words)
                 say({"speaking": ident})
             try:
                 custom = os.environ.get("STELLAR_LIVE_PLAYER")   # a test's stand-in for the speaker: raw sound on its input
@@ -248,6 +255,30 @@ def phantom(text, seconds):
         return True   # the same few words again and again
     return len(words) / max(seconds, 0.1) > 9.0   # more words than a mouth says in that time
 
+def plain_words(text):
+    """The words of a text to compare by: lower case, no accents or marks, none of one or two letters."""
+    import unicodedata
+    bare = "".join(c for c in unicodedata.normalize("NFD", text.lower()) if unicodedata.category(c) != "Mn")
+    return [word for word in re.findall(r"[a-zñ0-9]+", bare) if len(word) > 2]
+
+
+STOPS = {"basta", "stop", "espera", "esperate", "detente", "silencio", "callate", "suficiente", "enough", "wait", "quiet", "hold", "shut"}
+
+
+def someone_else(heard, said):
+    """Whether words heard while the voice speaks are a person's and not the voice's own, come back through
+    the microphone: half of them or more are not in what the voice is saying (a word heard a little wrong is still
+    the voice's), or one of them asks it to stop."""
+    import difflib
+    words, own = plain_words(heard), set(plain_words(said))
+    if not words:
+        return False
+    if any(word in STOPS and word not in own for word in words):
+        return True
+    new = [word for word in words if word not in own and not difflib.get_close_matches(word, own, n=1, cutoff=0.7)]
+    return len(new) * 2 >= len(words)   # (half: "está bien" over a voice that just said "esta" is still a person)
+
+
 class Ear:
     """The microphone, open while Stellar listens: who speaks, when they stop, and what they said."""
 
@@ -258,6 +289,7 @@ class Ear:
         self.auto = False
         self.echo = Echo()
         self.clean = False      # the microphone is the echo canceller's: on speakers, and it can hear over the voice
+        self.verdicts = {}      # a sound over the voice, by its number: True a person's, False the voice's own
         self.checked = 0.0
         self.silence = 0.6
         self.mic = None
@@ -325,6 +357,27 @@ class Ear:
         if changed and self.mic and self.mic.poll() is None:
             self.mic.kill()   # (the loop opens the other microphone)
 
+    def whose(self, number, sound):
+        """Reads a sound heard over the voice and says whose words they are (self.verdicts)."""
+        person, began = False, time.time()
+        try:
+            pieces, _ = self.model.transcribe(sound, beam_size=1, without_timestamps=True, condition_on_previous_text=False,
+                                              vad_filter=False, language=self.voice.lang or getattr(self, "tongue", None))
+            pieces = list(pieces)
+            text = " ".join(piece.text.strip() for piece in pieces if sound_words(piece)).strip()
+            person = bool(text) and not phantom(text, len(sound) / RATE) and someone_else(text, " ".join(self.voice.said))
+            # One word alone, read without much certainty, is what a scrap of the voice's own sound gives.
+            kept = [piece for piece in pieces if sound_words(piece)]
+            words = plain_words(text)
+            if person and len(words) < 2 and not any(word in STOPS for word in words) and min(piece.avg_logprob for piece in kept) < -0.45:
+                person = False
+            if os.environ.get("STELLAR_LIVE_DEBUG"):
+                say({"debug": "over the voice", "read": text, "person": person, "seconds": round(len(sound) / RATE, 2), "took": round(time.time() - began, 2)})
+        except Exception as error:
+            if os.environ.get("STELLAR_LIVE_DEBUG"):
+                say({"debug": "over the voice", "error": str(error)[:200]})
+        self.verdicts[number] = person
+
     def open(self):
         custom = os.environ.get("STELLAR_LIVE_MIC")   # a test's stand-in for the microphone: raw 16 kHz mono s16le on its output
         command = custom.split() if custom else ["parec", "--raw", "--format=s16le", f"--rate={RATE}", "--channels=1", "--latency-msec=30", "--client-name=Stellar"]
@@ -360,22 +413,34 @@ class Ear:
             self.h = np.zeros((1, 1, 128), dtype="float32")
             self.c = np.zeros((1, 1, 128), dtype="float32")
             self.tail = np.zeros(self.context, dtype="float32")
-            before = collections.deque(maxlen=12)   # what was heard just before the first word
+            before = collections.deque(maxlen=18)   # what was heard just before the first word
+            lately = collections.deque(maxlen=16)   # the last half second over the voice: (speech, loud speech)
             sound, speaking, run, quiet, loud, partial, hushed_until = [], False, 0, 0, 0, 0.0, 0.0
+            unsure, asked = False, False            # a sound over the voice that may be the voice's own: read before anyone is told
             while self.on:
                 raw = self.mic.stdout.read(FRAME * 2)
                 if len(raw) < FRAME * 2:
                     break
                 frame = np.frombuffer(raw, dtype="<i2").astype("float32") / 32768.0
                 likely = self.chance(frame) > 0.5
-                # Through the canceller a little of the voice is left, faint, and the detector does not weigh
-                # loudness: over the voice (and just after it, while the room still rings) only a sound as loud
-                # as someone speaking at the computer begins a turn, and at any time a sound far below a voice
-                # begins none. Measured: what is left of the voice stays under 0.015, a quiet room under 0.002.
-                if likely and self.clean and not speaking:
+                # Through the canceller a little of the voice is left, and the detector does not weigh loudness.
+                # Measured here: what is left of the voice is taken for speech in runs, but almost never loud
+                # (two frames above 0.02 in half a second at most); someone speaking over the voice is cut
+                # into by the canceller, so their loud frames come scattered, three to six in half a second
+                # and never ten in a row. So over the voice (and just after it, while the room still rings) a
+                # turn begins when half of the last half second was speech and three of its frames were loud.
+                # That only makes it likely: what is left of the voice passes it now and then, so the half second
+                # is read, and it is a person's when its words are not the voice's own (whose, someone_else).
+                # With the voice quiet, a sound far below a voice begins none (a quiet room stays under 0.002).
+                over = False
+                if self.clean and not speaking:
+                    level = float(np.sqrt(np.mean(frame * frame)))
                     over = self.voice.busy() or time.time() - self.voice.ended < 0.4
-                    if float(np.sqrt(np.mean(frame * frame))) < (0.02 if over else 0.004):
-                        likely = False
+                    if over:
+                        lately.append((likely, likely and level >= 0.02))
+                    else:
+                        lately.clear()
+                        likely = likely and level >= 0.004
                 # While its own voice sounds the ear is deaf, unless the person wears headphones (barge):
                 # then a longer run of speech is asked for before it counts.
                 talking = self.voice.busy()
@@ -391,15 +456,35 @@ class Ear:
                 if not speaking:
                     before.append(frame)
                     run = run + 1 if likely else 0
-                    if run >= (10 if talking else 4):
+                    begun = run >= (10 if talking else 4)
+                    if over:
+                        begun = sum(1 for heard, _ in lately if heard) >= 8 and sum(1 for _, loud in lately if loud) >= 3
+                    if begun:
+                        run = max(run, sum(1 for heard, _ in lately if heard))
+                        lately.clear()
                         speaking, sound, quiet, loud, partial = True, list(before), 0, run, time.time()
                         before.clear()
                         self.newest += 1
-                        say({"voice": True})
+                        unsure, asked = over, False
+                        if not unsure:
+                            say({"voice": True})
                     continue
                 sound.append(frame)
                 quiet = 0 if likely else quiet + 1
                 loud += 1 if likely else 0
+                if unsure:
+                    verdict = self.verdicts.pop(self.newest, None)
+                    if verdict:
+                        unsure, partial = False, time.time()
+                        say({"voice": True})   # a person: the voice gives way, and the turn goes on as any other
+                    elif verdict is False or len(sound) * FRAME / RATE > 6:
+                        speaking, unsure, run, sound = False, False, 0, []   # the voice's own words: nobody is told
+                        continue
+                    else:
+                        if not asked and len(sound) * FRAME / RATE >= 0.9:
+                            asked = True
+                            threading.Thread(target=self.whose, args=(self.newest, np.concatenate(sound)), daemon=True).start()
+                        continue
                 ended = quiet * FRAME / RATE >= self.silence or len(sound) * FRAME / RATE > 60
                 if ended:
                     speaking, run = False, 0
@@ -409,7 +494,7 @@ class Ear:
                 elif time.time() - partial > 0.8 and self.jobs.empty():
                     partial = time.time()
                     self.jobs.put((self.newest, False, np.concatenate(sound), loud * FRAME / RATE))
-            if speaking:
+            if speaking and not unsure:
                 say({"voice": False})
                 say({"heard": ""})
             if self.mic.poll() is None:
