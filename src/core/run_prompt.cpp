@@ -1,4 +1,5 @@
 #include "run_prompt.hpp"
+#include "composer.hpp"
 
 #include <sstream>
 
@@ -42,6 +43,10 @@ std::string compose_run_prompt(const RunPromptInput& input) {
 // whitespace, at most six words, capitalised, without trailing punctuation.
 std::string conversation_title(const std::string& prompt) {
     auto line = prompt.substr(0, prompt.find('\n'));
+    // (a pasted text's token is not a word of the title; a prompt that is only one is named for it)
+    const auto pasted = paste_tokens(line);
+    for (const int number : pasted) line = strip_paste_token(line, number);
+    if (!pasted.empty() && line.find_first_not_of(" \t\r") == std::string::npos) return "Pasted text";
     std::string collapsed;
     for (const char c : line) {
         const bool space = c == ' ' || c == '\t' || c == '\r';

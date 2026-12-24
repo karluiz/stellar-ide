@@ -633,6 +633,22 @@ bool App::create() {
         return R_TRUE;
     }, this);
     Rwidget_set_focusable(splash, R_TRUE);
+    // The opening is one scene in every theme: near-black, ivory and the score's gold. Its controls wear
+    // the scene's colours, not the theme's (a theme's raised grey or teal fill sat on the night like a
+    // sticker, and a light theme's muted ink could not be read on it). Skip is a hairline of gold that
+    // fills a little when pointed at.
+    for (const char* name : {"splash.skip", "splash.sound"}) {
+        const auto control = id(name);
+        Rwidget_set_color(control, R_COLOR_TEXT, 0.94f, 0.93f, 0.89f, 0.86f);
+        Rwidget_set_color(control, R_COLOR_CONTROL, 1.0f, 0.90f, 0.64f, 0.0f);
+        Rwidget_set_color(control, R_COLOR_CONTROL_HOVERED, 1.0f, 0.90f, 0.64f, 0.10f);
+        Rwidget_set_color(control, R_COLOR_CONTROL_PRESSED, 1.0f, 0.90f, 0.64f, 0.18f);
+        Rwidget_set_color(control, R_COLOR_FOCUS, 1.0f, 0.90f, 0.64f, 0.70f);
+    }
+    Rwidget_set_color(id("splash.skip"), R_COLOR_CONTROL_BORDER, 1.0f, 0.90f, 0.64f, 0.30f);
+    Rwidget_set_color(id("splash.sound.on"), R_COLOR_TEXT, 0.94f, 0.93f, 0.89f, 0.80f);
+    Rwidget_set_color(id("splash.sound.off"), R_COLOR_TEXT, 0.94f, 0.93f, 0.89f, 0.80f);
+    Rwidget_set_color(id("splash.sound.title"), R_COLOR_TEXT, 0.67f, 0.65f, 0.59f, 1.0f);
     // Pages cross-fade as the sidebar switches them (still under reduced motion).
     for (const char* switcher : {"center.tabs", "more.tabs"}) {
         const auto pages = id(switcher);
@@ -674,6 +690,7 @@ bool App::create() {
     setup_columns();
     setup_captain();
     setup_image_viewer();
+    setup_paste();
     setup_project();
     setup_notes();
     setup_browse();
@@ -1260,11 +1277,14 @@ struct SwitchClock {
     void step(const char* name) {
         const auto now = std::chrono::steady_clock::now();
         const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(now - last).count();
-        if (ms >= 5) steps += std::string(" ") + name + "=" + std::to_string(ms) + "ms";
+        if (ms >= 5 || std::getenv("STELLAR_IDE_SWITCH_LOG")) steps += std::string(" ") + name + "=" + std::to_string(ms) + "ms";
         last = now;
     }
     void finish(const std::filesystem::path& root) {
         const auto total = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
+        // STELLAR_IDE_SWITCH_LOG=1 writes every switch to stderr, whatever it took.
+        if (const char* always = std::getenv("STELLAR_IDE_SWITCH_LOG"); always && *always)
+            std::fprintf(stderr, "switch %s total=%lldms%s\n", root.string().c_str(), static_cast<long long>(total), steps.c_str());
         if (total < 250) return;
         const char* state = std::getenv("XDG_STATE_HOME");
         const char* home = std::getenv("HOME");
@@ -1633,6 +1653,7 @@ std::vector<App::ImageAttachment> App::sent_images(bool tesseract, const std::st
 
 void App::clear_transcript() {
     Rwidget_clear_children(id("transcript"));
+    sent_pastes_.clear();
     reaction_hosts_.clear();
     clear_quote();   // a quote belongs to the chat it was taken from
     rail_entries_.clear();
@@ -1892,6 +1913,9 @@ bool App::paste_image(bool tesseract) {
     if (!pixels || width <= 0 || height <= 0 || static_cast<std::uint64_t>(width) * static_cast<std::uint64_t>(height) > 40'000'000) {
         Rpixels_free(pixels);
         Rmemory_free(data);
+        // (some clipboard owners answer a request for a picture with the text they hold: that is a
+        // paste of text, not a picture that cannot be read)
+        if (const char* words = Rclipboard_get_text(); words && *words) return false;
         set_status("Clipboard image is not a supported PNG, JPEG, BMP, or TGA image");
         return true;
     }
@@ -3572,6 +3596,7 @@ void App::open_thread(const std::string& thread_id) {
     const auto thread = *saved;
     save_thread();
     reset_session();
+    switch_step("chat:reset");
     current_thread_id_ = thread.id;
     session_id_ = thread.session_id;
     transcript_text_ = thread.transcript;
@@ -3617,9 +3642,12 @@ void App::open_thread(const std::string& thread_id) {
     }
     Rcombo_box_set_selected(id("harness"), static_cast<int>(harness_));
     Rcombo_box_set_selected(id("settings.harness"), static_cast<int>(harness_));
+    switch_step("chat:state");
     clear_transcript();
+    switch_step("chat:clear");
     latest_close_index_ = static_cast<size_t>(-1);
     render_thread_messages(&thread);
+    switch_step("chat:render");
     // Message heights are only final after the next layout, so scroll to the end again then.
     // The chat opens at its end: the reader does not watch it scroll down from the top.
     transcript_follow_frames_ = 3;
@@ -3638,8 +3666,11 @@ void App::open_thread(const std::string& thread_id) {
         refresh_run_receipt();
         refresh_activity_panel();
     }
+    switch_step("chat:receipt+activity");
     refresh_threads();
+    switch_step("chat:thread-list");
     set_active_view(id("center.tabs"), 0);
+    switch_step("chat:view");
     if (!checkpoint_store_.checkpoints().empty() && checkpoint_store_.checkpoints().front().status == "interrupted") {
         for (auto it = thread_messages_.rbegin(); it != thread_messages_.rend(); ++it) {
             if (it->user) {
@@ -5181,6 +5212,15 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
             shown.erase(0, shown.find_first_not_of(" \t"));
         }
     }
+    // A long text pasted with the message stays folded: its capsule goes under the words.
+    std::vector<PastedBlock> pasted_texts;
+    if (user) shown = split_pasted_texts(shown, pasted_texts);
+    // (one pasted text needs no token to say which it is: its capsule is right under the words)
+    if (pasted_texts.size() == 1) {
+        shown = strip_paste_token(shown, pasted_texts.front().number);
+        const auto last = shown.find_last_not_of(" \t\r\n");
+        shown.erase(last == std::string::npos ? 0 : last + 1);
+    }
     auto body = Rwidget_add_child(box, Rlabel_create(shown.c_str()));
     // (only a message of yours that is a command alone has no words to show; an answer starts empty and fills in)
     if (user && shown != text && shown.find_first_not_of(" \t\r\n") == std::string::npos) Rwidget_set_visibility(body, R_COLLAPSED);
@@ -5275,6 +5315,7 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
             Rwidget_set_class(caption, "muted");
         }
     }
+    for (const auto& block : pasted_texts) add_sent_paste(box, block);
     // A chat being opened fades in whole; an answer arriving now rises into place.
     Rwidget_set_transition(card, !user && !rendering_thread_ ? R_TRANSITION_FLY_UP : R_TRANSITION_FADE, 0.0f);
     Rwidget_add_child(id("transcript"), card);
@@ -6320,7 +6361,9 @@ void App::restore_thread_run_close(const ThreadRunClose& close, size_t index) {
         if (const auto* checkpoint = checkpoint_store_.find(close.checkpoint_id)) {
             if (!checkpoint->changes.empty()) {
                 run_close_checkpoint_id_ = close.checkpoint_id;
-                open_checkpoint(close.checkpoint_id);
+                // (already the one open in Review, as it is right after its workspace opens: opening it
+                // again read and compared every changed file a second time)
+                if (selected_checkpoint_id_ != close.checkpoint_id || review_checkpoint_ != close.checkpoint_id) open_checkpoint(close.checkpoint_id);
             }
         }
     }
@@ -7513,6 +7556,8 @@ void App::start_run(bool queue) {
     auto& pasted = images_for(tesseract);
     // Mention chips show a file's short name; the agent reads every mention in full.
     std::string prompt = composer_index_.expand_mentions(Rtext_editor_get_text(active_composer));
+    // A long text that was pasted folded goes whole, under the words.
+    prompt = expand_pastes(tesseract, prompt);
     if (prompt.find_first_not_of(" \t\r\n") == std::string::npos) {
         set_status(tesseract ? "Describe the interface you want the agent to create" : "Write a task or attach an image first");
         Rwidget_focus(active_composer);
@@ -8449,6 +8494,8 @@ void App::pump() {
     }
     refresh_image_attachment(false);
     refresh_image_attachment(true);
+    refresh_paste_strip(false);
+    refresh_paste_strip(true);
     refresh_send_button(false);
     refresh_send_button(true);
     refresh_composers();
@@ -10266,6 +10313,7 @@ void App::open_workspace_path(const std::filesystem::path& path) {
         }
         switch_step("workflows");
         reset_session();
+        switch_step("reset");
         if (const auto* latest = thread_store_.latest()) open_thread(latest->id);
         switch_step("open-chat");
         load_encore();
@@ -12167,12 +12215,19 @@ int App::window_event(Rid window, const REvent* event, void* user) {
             app.set_status("Clipboard does not contain plain text or a supported image");
             return R_TRUE;
         }
+        // A long text folds into a capsule instead of filling the box; with Shift it is pasted as it is.
+        if (clipboard && !(event->modifiers & R_MOD_SHIFT) && (tesseract || Rwidget_is_focused(app.id("composer"))) &&
+            app.paste_text(tesseract, clipboard)) return R_TRUE;
+    }
+    if (event->key == R_KEY_Z && (event->modifiers & R_MOD_CTRL) && !(event->modifiers & (R_MOD_ALT | R_MOD_SUPER | R_MOD_SHIFT))) {
+        if (app.undo_paste_fold(Rwindow_get_focused_widget(app.window_))) return R_TRUE;
     }
     if (app.capture_shortcut(event)) return R_TRUE;
     if (event->key == R_KEY_TAB && !(event->modifiers & (R_MOD_CTRL | R_MOD_ALT | R_MOD_SUPER))) {
         app.overlay_tab_ = (event->modifiers & R_MOD_SHIFT) ? -1 : 1;
     }
     if (event->key == R_KEY_ESCAPE && app.close_image_viewer()) return R_TRUE;
+    if (event->key == R_KEY_ESCAPE && app.close_text_reader()) return R_TRUE;
     if (event->key == R_KEY_ESCAPE && app.dismiss_code_selection_bar()) return R_TRUE;
     if (event->key == R_KEY_ESCAPE && Rwidget_get_visibility(app.id("update.card")) == R_VISIBLE) return app.update_action("update.later") ? R_TRUE : R_FALSE;
     if (event->key == R_KEY_ESCAPE && Rwidget_get_visibility(app.id("run.setup")) == R_VISIBLE) {

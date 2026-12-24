@@ -4,9 +4,11 @@
 #include <array>
 #include <cctype>
 #include <cstdio>
+#include <mutex>
 #include <regex>
 #include <sstream>
 #include <sys/wait.h>
+#include <unordered_map>
 
 #include <nlohmann/json.hpp>
 
@@ -121,7 +123,29 @@ std::string tool_command(const std::string& input) {
     return {};
 }
 
-TestCounts parse_test_counts(const std::string& output) {
+namespace {
+
+// What a text says does not change, and reading it is dear: every line of a check's output is tried
+// against a dozen patterns, and a chat redraws the proof of each of its runs whenever it is opened
+// (changing workspace tab read them all again). So each answer is kept by the text it came from.
+template <typename Value, typename Read>
+Value remembered(const std::string& text, const Read& read) {
+    static std::mutex guard;
+    static std::unordered_map<std::string, Value> known;
+    static size_t held = 0;
+    {
+        const std::lock_guard lock(guard);
+        if (const auto found = known.find(text); found != known.end()) return found->second;
+    }
+    auto value = read(text);
+    const std::lock_guard lock(guard);
+    // (a bound on what is kept: past it, start again)
+    if (known.size() >= 512 || held + text.size() > 32u * 1024u * 1024u) known.clear(), held = 0;
+    if (known.emplace(text, value).second) held += text.size();
+    return value;
+}
+
+TestCounts count_tests(const std::string& output) {
     TestCounts total;
     const auto add = [&](int passed, int failed) {
         total.passed += std::max(0, passed);
@@ -177,7 +201,7 @@ TestCounts parse_test_counts(const std::string& output) {
     return total;
 }
 
-std::vector<std::string> failed_tests(const std::string& output) {
+std::vector<std::string> name_failed_tests(const std::string& output) {
     static const std::regex colour("\x1b\\[[0-9;]*m");
     static const std::regex ctest(R"(^\s*\d+ - (.+?) \((?:Failed|Timeout|SEGFAULT|Subprocess aborted|Not Run|Exit code.*|.*Exception.*)\).*$)");
     static const std::regex pytest(R"(^FAILED (\S+).*$)");
@@ -199,7 +223,7 @@ std::vector<std::string> failed_tests(const std::string& output) {
     return names;
 }
 
-std::string verification_suite(const std::string& command) {
+std::string suite_of(const std::string& command) {
     // What comes after a pipe or a redirection only shows the output differently.
     static const std::regex shown(R"(\s*[0-9&]?>+\s*&?\s*\S+)"), piped(R"(([^|])\|(?!\|).*)");
     static const std::regex how(R"(\s(-j\s*\d*|--parallel(=|\s+)?\d*|--output-on-failure|--progress|--verbose|--quiet|--extra-verbose|-V+|-v+|-q+|--color(=\S+)?|--no-tests=\S+|--stop-on-failure|--tb=\S+)(?=\s|$))");
@@ -212,6 +236,12 @@ std::string verification_suite(const std::string& command) {
     const auto first = words.find_first_not_of(' '), last = words.find_last_not_of(' ');
     return first == std::string::npos ? std::string{} : words.substr(first, last - first + 1);
 }
+
+} // namespace
+
+TestCounts parse_test_counts(const std::string& output) { return remembered<TestCounts>(output, count_tests); }
+std::vector<std::string> failed_tests(const std::string& output) { return remembered<std::vector<std::string>>(output, name_failed_tests); }
+std::string verification_suite(const std::string& command) { return remembered<std::string>(command, suite_of); }
 
 Proof prove(const std::vector<VerificationCheck>& checks) {
     // A command that only lists the tests proves nothing.

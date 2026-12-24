@@ -7,6 +7,9 @@
 #include <cstdlib>
 #include <fstream>
 #include <map>
+#include <sstream>
+#include <utility>
+#include <nlohmann/json.hpp>
 
 namespace stellar {
 namespace {
@@ -466,6 +469,395 @@ std::string strip_image_token(const std::string& text, int number) {
         result.erase(at, length);
     }
     return result;
+}
+
+namespace {
+
+std::vector<int> numbered_tokens(const std::string& text, const std::string& opening) {
+    std::vector<int> numbers;
+    for (size_t at = text.find(opening); at != std::string::npos; at = text.find(opening, at + 1)) {
+        size_t end = at + opening.size();
+        int number = 0;
+        size_t digits = 0;
+        while (end < text.size() && text[end] >= '0' && text[end] <= '9' && digits < 4) {
+            number = number * 10 + (text[end] - '0');
+            ++end;
+            ++digits;
+        }
+        if (digits == 0 || end >= text.size() || text[end] != ']') continue;
+        if (std::find(numbers.begin(), numbers.end(), number) == numbers.end()) numbers.push_back(number);
+    }
+    return numbers;
+}
+
+std::string grouped(size_t number) {
+    auto digits = std::to_string(number);
+    for (int at = static_cast<int>(digits.size()) - 3; at > 0; at -= 3) digits.insert(static_cast<size_t>(at), ",");
+    return digits;
+}
+
+std::string about_tokens(size_t tokens) {
+    if (tokens < 1000) return "about " + std::to_string(std::max<size_t>(10, (tokens + 5) / 10 * 10)) + " tokens";
+    if (tokens < 10'000) {
+        const auto tenths = (tokens + 50) / 100;
+        return "about " + std::to_string(tenths / 10) + "." + std::to_string(tenths % 10) + "k tokens";
+    }
+    return "about " + std::to_string((tokens + 500) / 1000) + "k tokens";
+}
+
+std::string counted_as(size_t count, const char* one, const char* many) { return grouped(count) + " " + (count == 1 ? one : many); }
+
+std::string strip_ends(const std::string& text) {
+    const auto from = text.find_first_not_of(" \t\r\n"), to = text.find_last_not_of(" \t\r\n");
+    return from == std::string::npos ? std::string{} : text.substr(from, to - from + 1);
+}
+
+// At most `most` bytes, cut between characters, with an ellipsis when something was left out.
+std::string clipped(const std::string& text, size_t most) {
+    if (text.size() <= most) return text;
+    size_t end = most;
+    while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0) == 0x80) --end;
+    return text.substr(0, end) + "…";
+}
+
+bool starts_with_word(const std::string& line, const char* word) {
+    const size_t length = std::char_traits<char>::length(word);
+    return line.compare(0, length, word) == 0;
+}
+
+bool holds(const std::string& text, const char* what) { return text.find(what) != std::string::npos; }
+
+bool error_line(const std::string& line) {
+    for (const char* sign : {"ERROR", "Error:", "error:", " error ", "FATAL", "Exception", "Traceback (most recent call last)", "panic:", "FAILED", "CRITICAL"})
+        if (holds(line, sign)) return true;
+    return false;
+}
+
+bool warning_line(const std::string& line) {
+    for (const char* sign : {"WARN", "Warning:", "warning:", "DeprecationWarning"}) if (holds(line, sign)) return true;
+    return false;
+}
+
+// A line of a log: it starts with a time or a level, or it is a frame of a stack trace.
+bool log_line(const std::string& line) {
+    const auto at = line.find_first_not_of(" \t");
+    if (at == std::string::npos) return false;
+    const auto body = line.substr(at, 40);
+    if (starts_with_word(body, "at ") || starts_with_word(body, "File \"") || starts_with_word(body, "Traceback")) return true;
+    for (const char* level : {"INFO", "DEBUG", "WARN", "ERROR", "TRACE", "FATAL", "[info]", "[error]", "[warn]", "[debug]"})
+        if (holds(body, level)) return true;
+    // 2026-12-24T10:45:21 or 10:45:21 or [12/24/2026
+    int digits = 0, colons = 0;
+    for (size_t i = 0; i < body.size() && i < 24; ++i) {
+        if (body[i] >= '0' && body[i] <= '9') ++digits;
+        else if (body[i] == ':') ++colons;
+    }
+    return digits >= 6 && colons >= 2;
+}
+
+struct Language {
+    const char* name;
+    std::vector<const char*> signs;
+};
+
+// The language of a code, by what only it says; nothing when no sign is strong enough.
+std::string language_of(const std::vector<std::string>& lines) {
+    static const std::vector<Language> languages = {
+        {"Python", {"def ", "import ", "from ", "self.", "elif ", "print(", "    return ", "__name__"}},
+        {"TypeScript", {": string", ": number", "interface ", "export type ", "<T>", ": Promise<", "as const"}},
+        {"JavaScript", {"const ", "let ", "=> {", "function ", "require(", "console.log(", "export default", "module.exports"}},
+        {"C++", {"#include <", "std::", "::", "nullptr", "template <", "const auto"}},
+        {"C", {"#include \"", "#define ", "int main(", "printf(", "void *", "->"}},
+        {"Rust", {"fn ", "let mut ", "impl ", "pub fn ", "use std::", "match ", "-> Result<"}},
+        {"Go", {"func ", "package ", ":= ", "fmt.", "err != nil"}},
+        {"Java", {"public class ", "private ", "System.out", "import java.", "@Override", "public static void"}},
+        {"C#", {"using System", "namespace ", "public async ", "Console.Write", "{ get; set; }"}},
+        {"SQL", {"SELECT ", "FROM ", "WHERE ", "INSERT INTO", "CREATE TABLE", "JOIN "}},
+        {"Shell", {"#!/bin/", "echo ", "fi", "then", "$(", "set -e", "export "}},
+        {"HTML", {"<!doctype", "<!DOCTYPE", "<div", "</div>", "<html", "<span", "<script"}},
+        {"CSS", {"{", "px;", "margin:", "display:", "color:", "@media"}},
+        {"YAML", {"- name:", "apiVersion:", "kind:", "  - ", "version:"}},
+        {"GDScript", {"extends ", "func _", "var ", "@export", "@onready"}},
+    };
+    std::string best;
+    int most = 0;
+    for (const auto& language : languages) {
+        int score = 0;
+        for (const auto& line : lines) {
+            for (const char* sign : language.signs) if (holds(line, sign)) { ++score; break; }
+        }
+        // (a language is named by several of its signs, not by one word a sentence could hold)
+        int kinds = 0;
+        for (const char* sign : language.signs) {
+            if (std::any_of(lines.begin(), lines.end(), [&](const auto& line) { return holds(line, sign); })) ++kinds;
+        }
+        if (kinds < 2) continue;
+        score += kinds * 2;
+        if (score > most) most = score, best = language.name;
+    }
+    return best;
+}
+
+// A line of code: it ends as code does or begins with a word of a language.
+bool code_line(const std::string& line) {
+    const auto text = strip_ends(line);
+    if (text.empty()) return false;
+    const char last = text.back();
+    if (last == ';' || last == '{' || last == '}' || last == ')' || last == ',') return true;
+    if (last == ':' && (starts_with_word(text, "def ") || starts_with_word(text, "class ") || starts_with_word(text, "if ") ||
+                        starts_with_word(text, "for ") || starts_with_word(text, "else") || starts_with_word(text, "while ") ||
+                        starts_with_word(text, "try") || starts_with_word(text, "except") || starts_with_word(text, "with "))) return true;
+    for (const char* word : {"import ", "from ", "#include", "const ", "let ", "var ", "return ", "func ", "fn ", "public ", "private ", "//", "# ", "/*", "@", "</", "<"})
+        if (starts_with_word(text, word)) return word[0] != '#' || text.size() < 2 || text[1] != ' ' || !holds(text, " the ");
+    return holds(text, " = ") || holds(text, "->") || holds(text, "=>") || holds(text, "()");
+}
+
+// A line that names something in a code: a function, a class, what it brings in.
+bool naming_line(const std::string& line) {
+    const auto text = strip_ends(line);
+    for (const char* word : {"def ", "class ", "function ", "func ", "fn ", "pub fn ", "import ", "from ", "#include", "export ", "interface ", "struct ", "impl ", "public class ", "CREATE "})
+        if (starts_with_word(text, word)) return true;
+    return false;
+}
+
+std::string first_sentence(const std::string& text) {
+    auto words = strip_ends(text);
+    // (a heading's marks are not its words)
+    while (!words.empty() && (words.front() == '#' || words.front() == '>' || words.front() == '*' || words.front() == '-' || words.front() == ' ')) words.erase(0, 1);
+    const auto line_end = words.find('\n');
+    if (line_end != std::string::npos) words = words.substr(0, line_end);
+    for (size_t at = 0; at + 1 < words.size(); ++at) {
+        if ((words[at] == '.' || words[at] == '?' || words[at] == '!') && words[at + 1] == ' ' && at > 24) {
+            words = words.substr(0, at + 1);
+            break;
+        }
+    }
+    words = strip_ends(words);
+    if (words.size() <= 120) return words;
+    // (cut between words, not inside one)
+    const auto space = words.rfind(' ', 116);
+    words = words.substr(0, space == std::string::npos || space < 60 ? 116 : space);
+    while (!words.empty() && (words.back() == ':' || words.back() == ',' || words.back() == ';' || words.back() == ' ')) words.pop_back();
+    return words + "…";
+}
+
+std::string listed(const std::vector<std::string>& names) {
+    std::string words;
+    const size_t shown = std::min<size_t>(names.size(), 4);
+    for (size_t i = 0; i < shown; ++i) words += (i == 0 ? "" : i + 1 == shown && shown == names.size() ? " and " : ", ") + names[i];
+    if (names.size() > shown) words += " and " + std::to_string(names.size() - shown) + " more";
+    return words;
+}
+
+} // namespace
+
+std::string paste_token(int number) { return "[Pasted text #" + std::to_string(number) + "]"; }
+
+std::vector<int> paste_tokens(const std::string& text) { return numbered_tokens(text, "[Pasted text #"); }
+
+std::string strip_paste_token(const std::string& text, int number) {
+    const auto token = paste_token(number);
+    std::string result = text;
+    for (size_t at = result.find(token); at != std::string::npos; at = result.find(token, at)) {
+        const size_t length = token.size() + (at + token.size() < result.size() && result[at + token.size()] == ' ' ? 1 : 0);
+        result.erase(at, length);
+    }
+    return result;
+}
+
+bool folds_when_pasted(const std::string& text) {
+    if (text.size() >= 800) return true;
+    return std::count(text.begin(), text.end(), '\n') >= 11;
+}
+
+PastedSummary summarize_pasted(const std::string& text) {
+    PastedSummary summary;
+    std::vector<std::string> lines;
+    {
+        std::istringstream stream(text);
+        for (std::string line; std::getline(stream, line);) {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            lines.push_back(std::move(line));
+        }
+    }
+    summary.lines = lines.size();
+    bool inside = false;
+    for (const unsigned char c : text) {
+        const bool space = c == ' ' || c == '\n' || c == '\t' || c == '\r';
+        if (!space && !inside) ++summary.words;
+        inside = !space;
+    }
+    summary.tokens = (text.size() + 3) / 4;
+    const auto lines_and_tokens = counted_as(summary.lines, "line", "lines") + " · " + about_tokens(summary.tokens);
+
+    // Data: it reads whole as JSON.
+    const auto body = strip_ends(text);
+    if (!body.empty() && (body.front() == '{' || body.front() == '[') && (body.back() == '}' || body.back() == ']') && body.size() <= 8u * 1024u * 1024u) {
+        const auto data = nlohmann::json::parse(body, nullptr, false);
+        if (!data.is_discarded() && (data.is_array() || data.is_object())) {
+            summary.kind = PastedSummary::Kind::Data;
+            summary.title = "Pasted data · JSON";
+            const auto keys_of = [](const nlohmann::json& object) {
+                std::vector<std::string> keys;
+                for (auto it = object.begin(); it != object.end(); ++it) keys.push_back(clipped(it.key(), 24));
+                return keys;
+            };
+            if (data.is_array()) {
+                summary.size = counted_as(data.size(), "item", "items");
+                if (!data.empty() && data.front().is_object()) {
+                    const auto keys = keys_of(data.front());
+                    summary.size += " · " + counted_as(keys.size(), "field", "fields") + " each";
+                    summary.gist = "A list of objects with " + listed(keys) + ".";
+                } else if (!data.empty()) {
+                    summary.gist = std::string("A list of ") + (data.front().is_number() ? "numbers" : data.front().is_string() ? "texts" : "values") + ". The first is " + clipped(data.front().dump(), 60) + ".";
+                } else summary.gist = "An empty list.";
+            } else {
+                const auto keys = keys_of(data);
+                summary.size = counted_as(keys.size(), "key", "keys");
+                summary.gist = keys.empty() ? "An empty object." : "An object with " + listed(keys) + ".";
+            }
+            summary.size += " · " + about_tokens(summary.tokens);
+            return summary;
+        }
+    }
+
+    size_t full = 0, logs = 0, codes = 0, errors = 0, warnings = 0, first_error = 0;
+    for (size_t i = 0; i < lines.size(); ++i) {
+        const auto& line = lines[i];
+        if (strip_ends(line).empty()) continue;
+        ++full;
+        if (log_line(line)) ++logs;
+        if (code_line(line)) ++codes;
+        if (error_line(line)) {
+            if (errors++ == 0) first_error = i + 1;
+        } else if (warning_line(line)) ++warnings;
+    }
+    full = std::max<size_t>(full, 1);
+
+    // A log: most of its lines begin as a log's do, or it is a stack trace.
+    const bool trace = holds(text, "Traceback (most recent call last)") || (errors > 0 && logs * 3 >= full);
+    if (logs * 2 >= full || trace) {
+        summary.kind = PastedSummary::Kind::Log;
+        summary.title = trace && logs * 2 < full ? "Pasted log · a stack trace" : "Pasted log";
+        summary.size = lines_and_tokens;
+        if (errors > 0) {
+            // (of a Python trace the line that says what failed is its last)
+            size_t said = first_error;
+            if (holds(lines[first_error - 1], "Traceback")) {
+                for (size_t i = lines.size(); i > first_error; --i) if (!strip_ends(lines[i - 1]).empty()) { said = i; break; }
+            }
+            summary.gist = "First error at line " + std::to_string(said) + ": “" + clipped(strip_ends(lines[said - 1]), 96) + "”";
+            summary.note = counted_as(errors, "error", "errors") + (warnings > 0 ? " · " + counted_as(warnings, "warning", "warnings") : "");
+        } else {
+            summary.gist = "No error in it. It begins “" + clipped(strip_ends(lines.front()), 90) + "”";
+            if (warnings > 0) summary.note = counted_as(warnings, "warning", "warnings");
+        }
+        return summary;
+    }
+
+    // Code: most of its lines are code, and a language is named when its signs are there.
+    if (codes * 5 >= full * 3) {
+        summary.kind = PastedSummary::Kind::Code;
+        const auto language = language_of(lines);
+        summary.title = language.empty() ? "Pasted code" : "Pasted code · " + language;
+        summary.size = lines_and_tokens;
+        size_t functions = 0, classes = 0;
+        std::string first;
+        for (const auto& line : lines) {
+            const auto words = strip_ends(line);
+            if (words.empty()) continue;
+            if (first.empty()) first = words;
+            if (starts_with_word(words, "def ") || starts_with_word(words, "function ") || starts_with_word(words, "func ") || starts_with_word(words, "fn ") ||
+                starts_with_word(words, "pub fn ") || starts_with_word(words, "async def ") || starts_with_word(words, "async function ") || starts_with_word(words, "export function ")) ++functions;
+            else if (starts_with_word(words, "class ") || starts_with_word(words, "struct ") || starts_with_word(words, "interface ") || starts_with_word(words, "public class ") || starts_with_word(words, "export class ")) ++classes;
+        }
+        std::string parts;
+        if (classes > 0) parts = counted_as(classes, "class", "classes");
+        if (functions > 0) parts += (parts.empty() ? "" : ", ") + counted_as(functions, "function", "functions");
+        summary.gist = (parts.empty() ? "" : parts + ". ") + "Begins with “" + clipped(first, 80) + "”";
+        return summary;
+    }
+
+    summary.title = "Pasted text";
+    const bool markdown = std::count_if(lines.begin(), lines.end(), [](const auto& line) { return starts_with_word(line, "# ") || starts_with_word(line, "## ") || starts_with_word(line, "### "); }) >= 1;
+    if (markdown) summary.title += " · Markdown";
+    summary.size = counted_as(summary.words, "word", "words") + " · " + lines_and_tokens;
+    const auto opening = first_sentence(body);
+    summary.gist = opening.empty() ? std::string{} : "“" + opening + "”";
+    if (!body.empty() && body.back() == '?') summary.gist += (summary.gist.empty() ? "" : " ") + std::string("It ends on a question.");
+    return summary;
+}
+
+std::vector<PastedRow> pasted_miniature(const std::string& text, PastedSummary::Kind kind, size_t rows) {
+    std::vector<PastedRow> result;
+    std::istringstream stream(text);
+    const size_t width = kind == PastedSummary::Kind::Text ? 104 : 96;
+    std::string rest;   // what is left of a line of prose after the row it filled
+    for (std::string line; result.size() < rows && (!rest.empty() || std::getline(stream, line));) {
+        if (!rest.empty()) line = std::exchange(rest, {});
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        // A line of prose wraps as it would in the box: a row is filled, and the next takes the rest.
+        if (kind == PastedSummary::Kind::Text && line.size() > width) {
+            size_t cut = line.rfind(' ', width);
+            if (cut == std::string::npos || cut < width / 2) {
+                cut = width;
+                while (cut > 0 && (static_cast<unsigned char>(line[cut]) & 0xC0) == 0x80) --cut;
+            }
+            rest = line.substr(line.find_first_not_of(' ', cut) == std::string::npos ? line.size() : line.find_first_not_of(' ', cut));
+            line.erase(cut);
+        }
+        PastedRow row;
+        size_t indent = 0, at = 0;
+        for (; at < line.size() && (line[at] == ' ' || line[at] == '\t'); ++at) indent += line[at] == '\t' ? 4 : 1;
+        const size_t length = line.size() - at;
+        row.indent = std::min(0.5f, static_cast<float>(indent) / static_cast<float>(width));
+        row.length = length == 0 ? 0.0f : std::clamp(static_cast<float>(length) / static_cast<float>(width), 0.04f, 1.0f - row.indent);
+        if (kind == PastedSummary::Kind::Log) row.tone = error_line(line) ? 2 : warning_line(line) ? 3 : 0;
+        else if (kind == PastedSummary::Kind::Code) row.tone = naming_line(line) ? 1 : 0;
+        else if (kind == PastedSummary::Kind::Data) row.tone = holds(line, "\":") ? 1 : 0;
+        else row.tone = starts_with_word(line, "#") ? 1 : 0;
+        row.text = clipped(line.substr(at), 120);
+        result.push_back(std::move(row));
+    }
+    return result;
+}
+
+namespace {
+const std::string kPastedOpen = "<pasted-text number=\"";
+const std::string kPastedClose = "\n</pasted-text>";
+}
+
+std::string with_pasted_texts(const std::string& prompt, const std::vector<PastedBlock>& texts) {
+    std::string result = prompt;
+    for (const int number : paste_tokens(prompt)) {
+        const auto found = std::find_if(texts.begin(), texts.end(), [&](const auto& block) { return block.number == number; });
+        if (found == texts.end()) continue;
+        result += "\n\n" + kPastedOpen + std::to_string(number) + "\">\n" + found->text + kPastedClose;
+    }
+    return result;
+}
+
+std::string split_pasted_texts(const std::string& prompt, std::vector<PastedBlock>& texts) {
+    texts.clear();
+    const auto opening = "\n\n" + kPastedOpen;
+    const auto first = prompt.find(opening);
+    if (first == std::string::npos) return prompt;
+    for (size_t at = first; at != std::string::npos;) {
+        size_t from = at + opening.size();
+        PastedBlock block;
+        size_t digits = from;
+        while (digits < prompt.size() && prompt[digits] >= '0' && prompt[digits] <= '9' && digits - from < 4) block.number = block.number * 10 + (prompt[digits++] - '0');
+        if (digits == from || prompt.compare(digits, 3, "\">\n") != 0) return prompt;   // not one of ours: the prompt is shown as it is
+        const auto body = digits + 3;
+        const auto next = prompt.find(opening, body);
+        // (a text that holds the closing words itself ends at the last of them before the next text)
+        const auto close = prompt.rfind(kPastedClose, next == std::string::npos ? std::string::npos : next);
+        if (close == std::string::npos || close < body) return texts.clear(), prompt;
+        block.text = prompt.substr(body, close - body);
+        texts.push_back(std::move(block));
+        at = next;
+    }
+    return prompt.substr(0, first);
 }
 
 } // namespace stellar

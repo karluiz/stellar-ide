@@ -1217,6 +1217,37 @@ private:
     void remove_image(bool tesseract, int number);
     void clear_images();
     void refresh_image_attachment(bool tesseract);
+    // A long pasted text, folded (app_paste.cpp): its token is in the prompt and its capsule over the box.
+    struct PastedText {
+        int number = 0;   // the N of its [Pasted text #N] token in the prompt
+        std::string text;
+        PastedSummary summary;
+        std::vector<PastedRow> rows;   // its miniature
+        std::chrono::steady_clock::time_point born;
+        Rid thumb = R_INVALID_ID, size_label = R_INVALID_ID;
+        bool counting = false;   // its first figure is still counting up
+    };
+    std::array<std::vector<PastedText>, 2> composer_pastes_;   // the chat's composer, Tesseract's
+    std::array<std::string, 2> paste_strip_key_;
+    int pending_paste_action_ = -1;   // packed number*4 + unfold*2 + tesseract, applied from the frame callback
+    // Right after a fold, Ctrl+Z puts the text in the box: while the box still reads as the fold left it.
+    struct PasteUndo { std::string after; int number = 0; bool tesseract = false; bool valid = false; } paste_undo_;
+    struct PasteFold { int number = 0; std::chrono::steady_clock::time_point start; bool active = false; } paste_fold_;
+    // The pasted texts of the messages on screen: what their capsules draw and open.
+    struct SentPaste { std::string text; PastedSummary summary; std::vector<PastedRow> rows; };
+    std::vector<std::unique_ptr<SentPaste>> sent_pastes_;
+    std::vector<PastedText>& pastes_for(bool tesseract);
+    void setup_paste();
+    bool paste_text(bool tesseract, const std::string& text);
+    void remove_paste(bool tesseract, int number);
+    void unfold_paste(bool tesseract, int number);
+    bool undo_paste_fold(Rid editor);
+    std::string expand_pastes(bool tesseract, const std::string& prompt);
+    void refresh_paste_strip(bool tesseract);
+    void paint_paste_fold(Rid widget, RPainter* painter);
+    void add_sent_paste(Rid box, const PastedBlock& block);
+    void open_text_reader(const std::string& title, const std::string& size, const std::string& text);
+    bool close_text_reader();   // false when it is not open
     // The picture viewer (app_composer.cpp): a thumbnail in a composer or a picture in a message,
     // clicked, shows as large as the window allows.
     void setup_image_viewer();

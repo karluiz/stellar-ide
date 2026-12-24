@@ -86,4 +86,43 @@ std::vector<int> image_tokens(const std::string& text);
 // The text without that image's tokens, and without the single space that followed each.
 std::string strip_image_token(const std::string& text, int number);
 
+// A long pasted text is written in the prompt as "[Pasted text #2]": the box keeps the person's own
+// words, and the text travels whole under them when the prompt is sent (with_pasted_texts).
+std::string paste_token(int number);
+std::vector<int> paste_tokens(const std::string& text);
+std::string strip_paste_token(const std::string& text, int number);
+// Long enough to fold instead of flooding the box: 12 lines or 800 characters.
+bool folds_when_pasted(const std::string& text);
+
+// What a pasted text is, worked out from the text alone (no model is asked): its kind, how long it
+// is, and the one line worth knowing.
+struct PastedSummary {
+    enum class Kind { Text, Code, Log, Data };
+    Kind kind = Kind::Text;
+    std::string title;   // "Pasted text", "Pasted code · Python", "Pasted log", "Pasted data · JSON"
+    std::string size;    // "1,240 words · 96 lines · about 1.6k tokens"
+    std::string gist;    // its first sentence, its first error, the shape of its data
+    std::string note;    // "3 errors · 11 warnings", or nothing
+    size_t words = 0, lines = 0, tokens = 0;
+};
+PastedSummary summarize_pasted(const std::string& text);
+
+// One row of a pasted text's miniature: where the line starts and how far it runs (parts of the
+// width, 0 to 1), and what it is (0 words, 1 a line that names something, 2 an error, 3 a warning).
+struct PastedRow {
+    float indent = 0.0f, length = 0.0f;
+    int tone = 0;
+    std::string text;   // the line itself, at most 120 characters: read while the paste folds
+};
+std::vector<PastedRow> pasted_miniature(const std::string& text, PastedSummary::Kind kind, size_t rows);
+
+struct PastedBlock {
+    int number = 0;
+    std::string text;
+};
+// The prompt as the agent gets it: under the words, each text whose token they hold.
+std::string with_pasted_texts(const std::string& prompt, const std::vector<PastedBlock>& texts);
+// The words of such a prompt apart from the texts sent with it.
+std::string split_pasted_texts(const std::string& prompt, std::vector<PastedBlock>& texts);
+
 } // namespace stellar

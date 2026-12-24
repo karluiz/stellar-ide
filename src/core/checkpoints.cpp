@@ -607,13 +607,28 @@ CheckpointStore::Texts CheckpointStore::texts(const std::string& id, const std::
     return result;
 }
 
+// Lines `from` (from 0) to `from + count` of a text, with their line ends: what joining those of
+// split_lines gives, without making a string of every line of the file for each change named.
+static std::string lines_of(const std::string& text, size_t from, size_t count) {
+    size_t at = 0;
+    const auto skip = [&](size_t lines) {
+        for (; lines > 0 && at < text.size(); --lines) {
+            const auto end = text.find('\n', at);
+            at = end == std::string::npos ? text.size() : end + 1;
+        }
+    };
+    skip(from);
+    const auto start = at;
+    skip(count);
+    return text.substr(start, at - start);
+}
+
 std::string CheckpointStore::change_key(const std::string& relative, const Texts& texts, const ChangeSpan& span) {
-    const auto before = split_lines(texts.before), after = split_lines(texts.after);
     const auto from = first_line(span.right_line, span.right_count);
     // The line above tells apart two changes that say the same.
-    std::string said = relative + "\n" + (from > 0 && from <= after.size() ? after[from - 1] : "") + "\x01";
-    said += join_lines(slice(before, first_line(span.left_line, span.left_count), static_cast<size_t>(span.left_count))) + "\x01";
-    said += join_lines(slice(after, from, static_cast<size_t>(span.right_count)));
+    std::string said = relative + "\n" + (from > 0 ? lines_of(texts.after, from - 1, 1) : "") + "\x01";
+    said += lines_of(texts.before, first_line(span.left_line, span.left_count), static_cast<size_t>(span.left_count)) + "\x01";
+    said += lines_of(texts.after, from, static_cast<size_t>(span.right_count));
     std::uint64_t hash = 1469598103934665603ULL;
     for (const unsigned char c : said) hash = (hash ^ c) * 1099511628211ULL;
     char text[17];

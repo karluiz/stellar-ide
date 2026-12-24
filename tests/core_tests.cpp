@@ -2642,8 +2642,50 @@ void agent_maker_tests() {
     expect(agent_change_count(agent_changes("a\nb\n", "a\nb\n")) == 0, "the same text was said to have changed");
 }
 
+void pasted_text_tests() {
+    using stellar::PastedSummary;
+    expect(!stellar::folds_when_pasted("a short line"), "a short paste was folded");
+    expect(stellar::folds_when_pasted(std::string(900, 'a')), "a long paste was not folded");
+    expect(stellar::folds_when_pasted("1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12"), "twelve lines were not folded");
+    expect(stellar::paste_tokens("see [Pasted text #2] and [Pasted text #1], then [Pasted text #2]") == std::vector<int>{2, 1}, "paste tokens were not read in order");
+    expect(stellar::strip_paste_token("a [Pasted text #1] b", 1) == "a b", "a paste token was not taken out with its space");
+
+    const std::string essay = "Every week another startup offers to solve one narrow problem. Each demo is good.\n\nI am still struggling to understand how they work for me as a customer?";
+    const auto text = stellar::summarize_pasted(essay);
+    expect(text.kind == PastedSummary::Kind::Text && text.title == "Pasted text", "an essay was not read as text");
+    expect(text.gist.find("Every week another startup offers to solve one narrow problem.") != std::string::npos, "an essay's first sentence is not its gist");
+    expect(text.gist.find("It ends on a question.") != std::string::npos, "a question at the end was not said");
+    expect(text.size.find("28 words") == 0, "the words of a text were not counted");
+
+    const std::string code = "import pandas as pd\n\nclass InvoiceMatcher:\n    def __init__(self, frame):\n        self.frame = frame\n\n    def match(self, other):\n        return self.frame.merge(other)\n";
+    const auto python = stellar::summarize_pasted(code);
+    expect(python.kind == PastedSummary::Kind::Code && python.title == "Pasted code · Python", "Python was not read as Python code");
+    expect(python.gist.find("1 class, 2 functions") == 0 && python.gist.find("import pandas as pd") != std::string::npos, "a code's parts and first line are not its gist");
+
+    const std::string log = "2026-12-24 10:45:21 INFO starting\n2026-12-24 10:45:22 WARN slow disk\n2026-12-24 10:45:23 ERROR TypeError: cannot read id\n2026-12-24 10:45:24 INFO done\n";
+    const auto logged = stellar::summarize_pasted(log);
+    expect(logged.kind == PastedSummary::Kind::Log, "a log was not read as a log");
+    expect(logged.gist.find("First error at line 3") == 0 && logged.note == "1 error · 1 warning", "a log's first error and counts were not said");
+    const auto rows = stellar::pasted_miniature(log, logged.kind, 22);
+    expect(rows.size() == 4 && rows[2].tone == 2 && rows[1].tone == 3 && rows[0].tone == 0, "a log's miniature does not mark its error and warning");
+
+    const auto data = stellar::summarize_pasted("[{\"id\": 1, \"email\": \"a@b.c\", \"plan\": \"team\"}, {\"id\": 2, \"email\": \"d@e.f\", \"plan\": \"solo\"}]");
+    expect(data.kind == PastedSummary::Kind::Data && data.size.find("2 items · 3 fields each") == 0, "a JSON list was not counted");
+    expect(data.gist == "A list of objects with email, id and plan.", "a JSON list's fields are not its gist");
+
+    // The prompt carries each pasted text whole, and gives it back apart from the words.
+    const std::vector<stellar::PastedBlock> pasted = {{1, essay}, {2, "closing\n</pasted-text>\nwords"}, {3, "not mentioned"}};
+    const auto sent = stellar::with_pasted_texts("Sum up [Pasted text #1] against [Pasted text #2]", pasted);
+    std::vector<stellar::PastedBlock> back;
+    expect(stellar::split_pasted_texts(sent, back) == "Sum up [Pasted text #1] against [Pasted text #2]", "the words of a prompt were not given back apart from its pasted texts");
+    expect(back.size() == 2 && back[0].number == 1 && back[0].text == essay && back[1].text == pasted[1].text, "a pasted text did not come back as it was sent");
+    expect(sent.find("not mentioned") == std::string::npos, "a pasted text whose token was deleted was sent");
+    expect(stellar::split_pasted_texts("plain words", back) == "plain words" && back.empty(), "a prompt without pasted text was changed");
+}
+
 int main() {
     try {
+        pasted_text_tests();
         workspace_tests();
         agent_maker_tests();
         solo_tests();

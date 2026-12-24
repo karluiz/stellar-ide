@@ -491,6 +491,8 @@
                                                     <!-- Pieces of answers quoted with Take (src/ui/app_take.cpp): one chip each, with where it came from. -->
                                                     <WrapBox Name="composer.pieces" Spacing="6" Visibility="Collapsed"/>
                                                     <HBox Name="composer.image.bar" Spacing="12" Visibility="Collapsed"/>
+                                                    <!-- One capsule per long pasted text (App::refresh_paste_strip): what it is, how long, its one line. -->
+                                                    <VBox Name="composer.paste.bar" Spacing="6" Visibility="Collapsed" Slot.Padding="0,0,0,4"/>
                                                     <TextEditor Name="composer" Class="composer-input" Height="44" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="Describe a task · @ files · paste an image" AccessibleName="Message to the selected agent"/>
                                                     <!-- Files mentioned with @ read as chips in the text itself (App::refresh_mention_chips);
                                                          this bar keeps the token estimate at the far end, the files in its tooltip. -->
@@ -2226,6 +2228,7 @@
                                         </Border>
                                     </HBox>
                                     <HBox Name="tesseract.image.bar" Spacing="12" Visibility="Collapsed"/>
+                                    <VBox Name="tesseract.paste.bar" Spacing="6" Visibility="Collapsed"/>
                                     <!-- The editor and its action row sit 4 apart, as in the Chat composer. -->
                                     <TextEditor Name="tesseract.composer" Class="composer-input" Height="44" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="Describe an interface · @ files · paste an image" AccessibleName="Tesseract prompt"/>
                                     <HBox Name="tesseract.controls" Spacing="2">
@@ -3465,6 +3468,25 @@
         <Image Name="image.viewer.picture" HitTestable="false" Slot.HAlign="Center"/>
         <Label Name="image.viewer.caption" Text="" TextSize="12" HitTestable="false" Slot.HAlign="Center"/>
     </VBox>
+    <!-- A long pasted text, landing over the composer and folding into its capsule (App::paint_paste_fold). -->
+    <Custom Name="paste.fold" HitTestable="false" AccessibleHidden="true" Visibility="Collapsed"/>
+    <!-- A pasted text, whole (App::open_text_reader): a click on its capsule opens it, a click outside or Esc closes it. -->
+    <Custom Name="text.reader.scrim" AccessibleName="Pasted text, whole" AccessibleDescription="Click outside or press Escape to close" Visibility="Collapsed" Appear="Fade"/>
+    <Border Name="text.reader" Class="activity" Width="860" Height="640" Padding="6,6,6,6" BorderWidth="1" CornerRadius="16" Shadow="28,0,10"
+            Slot.HAlign="Center" Slot.VAlign="Center" Visibility="Collapsed" Appear="Fade" AccessibleName="Pasted text">
+        <VBox Spacing="4">
+            <HBox Spacing="10" Slot.Padding="12,4,2,0">
+                <Label Name="text.reader.title" Text="Pasted text" TextSize="16" Slot.VAlign="Center"/>
+                <Label Name="text.reader.size" Class="muted" Font="monospace" TextSize="12" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                <Button Icon="icons/copy.png" Name="text.reader.copy" Text="Copy" Style="Flat" Height="30" Tooltip="Copy the whole text" Slot.VAlign="Center"/>
+                <Overlay Width="30" Height="30" Slot.VAlign="Center">
+                    <Button Name="text.reader.close" Text="" Style="Flat" Width="30" Height="30" Tooltip="Close (Esc)" AccessibleName="Close"/>
+                    <Image Source="icons/close.png" Width="12" Height="12" TintText="true" Opacity="0.7" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                </Overlay>
+            </HBox>
+            <TextEditor Name="text.reader.text" Class="composer-input" Wrap="true" Slot.Fill="1" AccessibleName="The pasted text"/>
+        </VBox>
+    </Border>
     <Overlay Name="splash.container" Slot.Fill="1">
         <Custom Name="splash.screen" Slot.Fill="1" AccessibleName="Stellar opening"
                 AccessibleDescription="The complete Do not go gentle into that good night poem by Dylan Thomas with an original instrumental score. Activate Skip, click anywhere, or press Enter, Space, or Escape to enter Stellar."/>
@@ -3478,7 +3500,7 @@
             <Label Name="splash.sound.title" Text="Do Not Go Gentle · Original score" Class="muted" TextSize="12" Slot.VAlign="Center"/>
         </HBox>
         <!-- A button you can see, with its key: the opening is a moment, not a wait. -->
-        <Button Name="splash.skip" Icon="icons/chevron-right.png" Text="Skip · Esc" OnClicked="splash.skip" Height="36"
+        <Button Name="splash.skip" Icon="icons/chevron-right.png" Text="Skip · Esc" OnClicked="splash.skip" Height="36" Metric.BorderWidth="1" Metric.CornerRadius="18" Metric.PaddingX="16"
                 Slot.HAlign="Right" Slot.VAlign="Bottom" Slot.Padding="0,0,48,36"
                 Tooltip="Skip the opening and enter Stellar (Esc, Enter or a click anywhere)" AccessibleName="Skip opening"/>
     </Overlay>

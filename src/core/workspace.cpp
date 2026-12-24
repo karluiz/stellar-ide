@@ -101,7 +101,12 @@ std::string frontmatter_value(const std::string& content, const std::string& key
 std::string read_file(const fs::path& path) {
     std::ifstream input(path, std::ios::binary);
     if (!input) throw std::runtime_error("Cannot read " + path.string());
-    return {std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
+    // In blocks, not a character at a time: a checkpoint's pictures are megabytes, and Review reads
+    // every changed file of the task it opens.
+    std::string content;
+    char block[64 * 1024];
+    while (input.read(block, sizeof(block)) || input.gcount() > 0) content.append(block, static_cast<size_t>(input.gcount()));
+    return content;
 }
 
 void write_file(const fs::path& path, const std::string& content) {
