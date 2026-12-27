@@ -1140,7 +1140,7 @@ std::string App::close_checkpoint(size_t index) const {
         : stored_run_close_ ? stored_run_close_->checkpoint_id : std::string{};
 }
 
-void App::add_proof(Rid turn, const ThreadRunClose& close, size_t index, bool latest, bool inert) {
+void App::add_proof(Rid turn, const ThreadRunClose& close, size_t index, bool latest, bool inert, Rid head, Rid spacer) {
     const auto* checkpoint = checkpoint_store_.find(close.checkpoint_id);
     if (!checkpoint) return;
     const auto proof = prove(checkpoint->checks);
@@ -1153,12 +1153,26 @@ void App::add_proof(Rid turn, const ThreadRunClose& close, size_t index, bool la
     const auto content = Rwindow_get_content(window_);
     // A line of the run's debrief, under its first: no ground of its own, the danger's tint only when
     // something failed.
-    const auto strip = Rwidget_add_child(turn, Rwidget_create(R_WIDGET_BORDER));
-    Rwidget_set_color_role(strip, R_COLOR_PANEL, proof.ok() ? R_COLOR_WINDOW : R_COLOR_DANGER, proof.ok() ? 0.0f : 0.08f);
-    Rborder_set_corner_radius(strip, 10, 10, 10, 10);
-    Rborder_set_padding(strip, proof.ok() ? 2 : 12, 0, proof.ok() ? 0 : 6, 0);
-    Rwidget_set_size(strip, -1.0f, 36.0f);
-    const auto row = Rwidget_add_child(strip, Rwidget_create(R_WIDGET_HBOX));
+    // Checks that passed say it on the debrief's first line, after "Finished in…", where the chat is wide
+    // enough for both: one line for a run that went well. A failure, or code nobody built, keeps a line
+    // of its own.
+    float tx = 0, ty = 0, room = 0, th = 0;
+    Rwidget_get_rect(id("transcript"), &tx, &ty, &room, &th);
+    const bool beside = Rwidget_is_valid(head) && proof.any() && proof.ok() && !unproven && room >= 720.0f;
+    Rid row = R_INVALID_ID;
+    if (beside) {
+        if (Rwidget_is_valid(spacer)) Rwidget_set_visibility(spacer, R_COLLAPSED);
+        row = Rwidget_add_child(head, Rwidget_create(R_WIDGET_HBOX));
+        Rslot_set_fill(row, 1.0f);
+        Rslot_set_padding(row, 12, 0, 0, 0);
+    } else {
+        const auto strip = Rwidget_add_child(turn, Rwidget_create(R_WIDGET_BORDER));
+        Rwidget_set_color_role(strip, R_COLOR_PANEL, proof.ok() ? R_COLOR_WINDOW : R_COLOR_DANGER, proof.ok() ? 0.0f : 0.08f);
+        Rborder_set_corner_radius(strip, 10, 10, 10, 10);
+        Rborder_set_padding(strip, proof.ok() ? 2 : 12, 0, proof.ok() ? 0 : 6, 0);
+        Rwidget_set_size(strip, -1.0f, 36.0f);
+        row = Rwidget_add_child(strip, Rwidget_create(R_WIDGET_HBOX));
+    }
     Rpanel_set_spacing(row, 6);
     Rslot_set_valign(row, R_VALIGN_CENTER);
     Rwidget_set_accessible_name(row, "Checks of this run");

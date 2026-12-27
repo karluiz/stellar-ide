@@ -10,35 +10,23 @@ const std::string& web_client_page() {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="dark light">
+<meta name="color-scheme" content="dark">
 <title>Stellar</title>
 <style>
-  /* Tokens: one spacing scale, one type scale, two weights, HSL ramps, and roles that the light
-     theme overrides. Components reference roles only. Values match DESIGN.md's desktop scales. */
+  /* Tokens: one spacing scale, one type scale, two weights, and colour roles. Components reference
+     roles only. Values match DESIGN.md's desktop scales. */
   :root {
     --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 32px;
     --text-xs: 12px; --text-sm: 14px; --text-md: 16px; --text-lg: 18px; --text-xl: 24px;
     --weight: 400; --weight-strong: 600;
     --radius: 10px; --radius-control: 8px; --control: 40px; --control-sm: 32px;
-    --grey-900: hsl(150, 12%, 5%); --grey-800: hsl(150, 11%, 8%); --grey-700: hsl(150, 10%, 11%); --grey-600: hsl(150, 9%, 16%);
-    --grey-500: hsl(150, 7%, 24%); --grey-400: hsl(150, 6%, 46%); --grey-300: hsl(150, 6%, 64%); --grey-200: hsl(150, 8%, 82%);
-    --grey-100: hsl(150, 12%, 93%); --grey-50: hsl(150, 14%, 97%);
-    --green-600: hsl(146, 52%, 34%); --green-500: hsl(146, 42%, 58%); --green-100: hsl(146, 60%, 8%);
-    --red-600: hsl(0, 62%, 46%); --red-400: hsl(0, 80%, 70%);
-    /* roles, dark by default */
-    --ground: var(--grey-900); --surface: var(--grey-800); --surface-raised: var(--grey-700); --border: var(--grey-600);
-    --border-control: var(--grey-500); --text: var(--grey-100); --text-2: var(--grey-300); --text-3: hsl(150, 6%, 58%);
-    --action: var(--green-500); --action-text: var(--green-100); --danger: var(--red-400);
+    /* roles: Stellar's neutral black and its accent, the same as the desktop's default theme (DESIGN.md) */
+    --ground: #000000; --surface: #090909; --surface-raised: #151515; --border: #252525;
+    --border-control: #343432; --text: #F2F2F0; --text-2: #A3A39F; --text-3: #92928E;
+    --action: #E8794A; --action-text: #101010; --danger: #F07575; --success: #65C18C; --warning: #E5B567;
+    --tint: #15110E; --tint-border: #4B3022;
     --shadow-1: 0 1px 3px hsla(0, 0%, 0%, .3); --shadow-2: 0 10px 24px hsla(0, 0%, 0%, .35);
-    font: var(--weight) var(--text-md)/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color-scheme: dark;
-  }
-  @media (prefers-color-scheme: light) {
-    :root {
-      --ground: var(--grey-50); --surface: hsl(0, 0%, 100%); --surface-raised: var(--grey-100); --border: var(--grey-200);
-      --border-control: var(--grey-400); --text: var(--grey-900); --text-2: hsl(150, 7%, 32%); --text-3: hsl(150, 6%, 38%);
-      --action: var(--green-600); --action-text: hsl(0, 0%, 100%); --danger: var(--red-600);
-      --shadow-1: 0 1px 3px hsla(0, 0%, 0%, .12); --shadow-2: 0 10px 24px hsla(0, 0%, 0%, .14); color-scheme: light;
-    }
+    font: var(--weight) var(--text-md)/1.5 Figtree, Inter, system-ui, -apple-system, "Segoe UI", sans-serif; color-scheme: dark;
   }
   * { box-sizing: border-box; }
   html, body { overflow-x: hidden; }
@@ -89,6 +77,14 @@ const std::string& web_client_page() {
          font: var(--weight) var(--text-md)/1.4 system-ui, -apple-system, sans-serif; color: var(--text); }
   .row:hover, .row.on { background: var(--surface-raised); }
   .row .title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .goal .fold { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .22s cubic-bezier(.2, .8, .2, 1), opacity .18s ease; }
+  .goal .fold > .inner { overflow: hidden; min-height: 0; }
+  .goal.folded .fold { grid-template-rows: 0fr; opacity: 0; }
+  .goal .top .arrow { flex: none; width: 44px; height: 44px; margin: -10px -10px -10px 0; padding: 0; display: grid; place-items: center; }
+  .goal .top .arrow::before { content: ""; width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform .22s cubic-bezier(.2, .8, .2, 1); }
+  .goal.folded .top .arrow::before { transform: translateX(-2px) rotate(-45deg); }
+  @media (prefers-reduced-motion: reduce) { .goal .fold, .goal .top .arrow::before { transition: none; } }
+  .row .forged { flex: none; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--action); box-shadow: 0 0 0 3px var(--tint-border); }
   .row .detail { font-size: var(--text-xs); color: var(--text-2); }
 
   /* Conversation. */
@@ -106,12 +102,63 @@ const std::string& web_client_page() {
   .card .head { display: flex; gap: var(--space-2); align-items: baseline; min-height: 24px; }
   .card .head + .head { margin-top: var(--space-1); }
   .card .head .grow { flex: 1; font-size: var(--text-xs); }
+  .card .head .name { flex: 1; min-width: 0; }
   .card .section { margin-top: 0; }
   .card .msg { margin: var(--space-2) 0 0; font-size: var(--text-sm); }
   .gate { border-color: var(--action); box-shadow: var(--shadow-1); }
   .gate strong { font-weight: var(--weight-strong); }
   .actions { display: flex; gap: var(--space-2); justify-content: flex-end; margin-top: var(--space-3); }
   .bar { display: flex; justify-content: space-between; align-items: center; }
+
+  /* Automata: its state, what waits for the person, the goals, the log. */
+  .hero { background: var(--tint); border: 1px solid var(--tint-border); border-radius: 14px; padding: var(--space-4); margin: 0 0 var(--space-2); }
+  .hero.off { background: var(--surface); border-color: var(--border); }
+  .hero .state { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-xl); font-weight: var(--weight-strong); line-height: 1.2; }
+  .hero .what { margin: var(--space-1) 0 0; color: var(--text-2); font-size: var(--text-sm); }
+  .hero .figures { display: flex; justify-content: space-between; margin-top: var(--space-4); font-size: var(--text-sm); color: var(--text-2); }
+  .meter { height: 4px; border-radius: 2px; background: var(--border); margin-top: var(--space-2); overflow: hidden; }
+  .meter span { display: block; height: 100%; border-radius: 2px; background: var(--action); }
+  .wide { display: flex; gap: var(--space-2); margin-top: var(--space-4); }
+  .wide button { flex: 1; height: 44px; font-size: var(--text-sm); }
+  .wish { display: flex; gap: var(--space-2); align-items: flex-end; margin: var(--space-3) 0 var(--space-2); }
+  .wish textarea { min-height: 44px; border-radius: var(--radius); }
+  .wish button { height: 44px; flex: none; }
+  .section.warn { color: var(--warning); } .section.ok { color: var(--success); }
+  .hint { margin: calc(-1 * var(--space-2)) 0 var(--space-3); color: var(--text-2); font-size: var(--text-xs); }
+  .item { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-1); width: 100%; height: auto; text-align: left;
+          background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-3) var(--space-4);
+          margin: 0 0 var(--space-2); font: inherit; font-size: var(--text-sm); font-weight: var(--weight); line-height: 1.45; color: var(--text); }
+  .item:hover { background: var(--surface-raised); }
+  .item .name { font-size: var(--text-md); font-weight: var(--weight-strong); }
+  .item .meta { color: var(--text-2); font-size: var(--text-xs); }
+  .goal { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-3) var(--space-4); margin: 0 0 var(--space-2); }
+  .goal.quiet { opacity: .6; }
+  .goal .top { display: flex; gap: var(--space-3); align-items: baseline; }
+  .goal .top strong { flex: 1; min-width: 0; font-weight: var(--weight-strong); }
+  .goal .top span { font-size: var(--text-xs); color: var(--text-2); white-space: nowrap; }
+  .goal .purpose { margin: var(--space-1) 0 0; color: var(--text); font-size: var(--text-base, 15px); line-height: 1.4; }
+  .goal .feels { margin: var(--space-2) 0 0; color: var(--text-2); font-size: var(--text-sm); line-height: 1.4; }
+  .goal .feels b { color: var(--action); font-weight: var(--weight-strong); }
+  .goal .part { margin: var(--space-3) 0 var(--space-1); color: var(--text-2); font-size: var(--text-xs); letter-spacing: .06em; }
+  .goal .text small { display: block; color: var(--text-2); font-size: var(--text-xs); }
+  .goal .foot { display: flex; gap: var(--space-3); align-items: center; color: var(--text-2); font-size: var(--text-xs); }
+  .goal .foot span { flex: 1; min-width: 0; }
+  .goal .foot button { flex: none; min-height: 36px; }
+  .goal .when { margin: var(--space-1) 0 0; color: var(--text-2); font-size: var(--text-sm); }
+  .goal .meter { margin: var(--space-3) 0 var(--space-1); }
+  .step { display: flex; gap: var(--space-3); align-items: baseline; margin-top: var(--space-2); font-size: var(--text-sm); }
+  .step .text { flex: 1; min-width: 0; } .step.done .text { color: var(--text-2); }
+  .step .tag { font-size: var(--text-xs); color: var(--text-2); white-space: nowrap; }
+  .step .tag.review { color: var(--action); } .step .tag.needs { color: var(--warning); }
+  .mark { width: 9px; height: 9px; border-radius: 5px; flex: none; box-shadow: inset 0 0 0 1px var(--text-3); position: relative; top: 0; align-self: center; }
+  .mark.done { background: var(--success); box-shadow: none; }
+  .mark.review { box-shadow: inset 0 0 0 2px var(--action); }
+  .mark.needs { background: var(--warning); box-shadow: none; border-radius: 2px; }
+  .mark.live { background: var(--action); box-shadow: none; }
+  .mark.sleep { box-shadow: inset 0 0 0 2px var(--text-3); }
+  .logline { display: flex; gap: var(--space-3); padding: var(--space-2) 0; border-top: 1px solid var(--border); font-size: var(--text-sm); color: var(--text-2); }
+  .logline:first-of-type { border-top: 0; }
+  .logline time { flex: none; width: 34px; font: var(--text-xs)/1.7 ui-monospace, monospace; color: var(--text-3); }
 
   /* Status dot: colour plus shape (hollow while waiting or ready), so colour is never the only cue. */
   .dot { width: 8px; height: 8px; border-radius: 4px; display: inline-block; flex: none; align-self: center; background: var(--text-3); }
@@ -143,7 +190,7 @@ const std::string& web_client_page() {
 <body>
 <header><h1 id="server">Stellar</h1><span class="state" id="state">Connecting…</span></header>
 <div class="banner" id="banner" hidden></div>
-<nav><button class="tab flat" id="tab-chats" aria-selected="true">Chats</button><button class="tab flat" id="tab-missions" aria-selected="false">Missions</button><button class="tab flat" id="tab-files" aria-selected="false">Files</button></nav>
+<nav><button class="tab flat" id="tab-chats" aria-selected="true">Chats</button><button class="tab flat" id="tab-automata" aria-selected="false">Automata</button><button class="tab flat" id="tab-missions" aria-selected="false">Missions</button><button class="tab flat" id="tab-files" aria-selected="false">Files</button></nav>
 <main id="main"></main>
 <footer id="composer" hidden>
   <div class="inner">
@@ -187,7 +234,7 @@ $("server").textContent = localStorage.getItem("stellar.name") || "Stellar";
 
 let socket = null, nextId = 0, pending = new Map(), retry = 1000;
 let filePath = "", fileEntries = null, fileText = null, activity = [], query = "";
-let view = startView === "files" ? "files" : startView === "missions" || pendingMission ? "missions" : "chats", threads = [], missions = null, thread = null, threadId = "", missionPath = "", streamed = "", running = false;
+let view = startView === "files" ? "files" : startView === "automata" ? "automata" : startView === "missions" || pendingMission ? "missions" : "chats", threads = [], missions = null, automata = null, thread = null, threadId = "", missionPath = "", streamed = "", running = false;
 
 function banner(text, error) { const b = $("banner"); b.hidden = !text; b.textContent = text || ""; b.className = "banner" + (error ? " error" : ""); }
 function toast(text, open) {
@@ -219,7 +266,7 @@ function connect() {
   socket.onopen = async () => {
     retry = 1000; banner(""); $("state").textContent = "Connected";
     try { const hello = await call("hello"); $("state").textContent = hello.workspace_name; } catch (e) {}
-    refreshThreads(); await refreshMissions();
+    refreshThreads(); refreshAutomata(); await refreshMissions();
     if (pendingChat) { openThread(pendingChat); pendingChat = ""; }
     else if (pendingMission) { openMission(pendingMission); pendingMission = ""; }
     else if (threadId) openThread(threadId, false);
@@ -244,6 +291,14 @@ function connect() {
 function notification(method, p) {
   if (method === "thread.changed") refreshThreads();
   else if (method === "missions.changed") { missions = p; if (view === "missions") render(); }
+  else if (method === "automata.changed") {
+    // What one of them made or wants to say since the last look is worth a word, wherever you are.
+    const before = automata && automata.items ? automata.items.length : 0;
+    // (not while a wish is being typed: drawing the page again would take the keyboard away)
+    automata = p; if (view === "automata" && !(document.activeElement && document.activeElement.closest(".wish"))) render();
+    const last = p.items && p.items.length > before ? p.items[p.items.length - 1] : null;
+    if (last) toast(last.state === "ready" ? last.name + " made: " + last.step : last.state === "tell" ? last.name + " tells you: " + last.reason : last.name + " could not finish: " + last.step, () => { view = "automata"; thread = null; render(); });
+  }
   else if (method === "mission.notify") toast(p.title + " · " + (p.text || "").split("\n")[0], () => openMission(p.key));
   else if (method === "turn.ended") {
     if (p.thread_id === threadId) { running = false; openThread(threadId, false); }
@@ -273,6 +328,11 @@ function notification(method, p) {
 }
 
 async function refreshThreads() { try { threads = await call("threads.list"); if (view === "chats" && !thread) render(); } catch (e) {} }
+async function refreshAutomata() {
+  try { automata = await call("automata.get"); }
+  catch (e) { if (e.message !== "Disconnected") automata = { unavailable: e.message }; }
+  if (view === "automata") render();
+}
 async function refreshMissions() {
   try { missions = await call("missions.list"); }
   catch (e) { if (e.message !== "Disconnected") missions = { unavailable: e.message }; }
@@ -313,7 +373,8 @@ function renderStream() {
 function render() {
   const main = $("main"); main.replaceChildren();
   $("tab-chats").setAttribute("aria-selected", view === "chats"); $("tab-missions").setAttribute("aria-selected", view === "missions");
-  $("tab-files").setAttribute("aria-selected", view === "files");
+  $("tab-files").setAttribute("aria-selected", view === "files"); $("tab-automata").setAttribute("aria-selected", view === "automata");
+  if (view === "automata") { $("composer").hidden = true; return renderAutomata(main); }
   if (view === "files") { $("composer").hidden = true; return renderFiles(main); }
   $("composer").hidden = !(view === "chats");
   $("stop").hidden = !running; $("send").disabled = running;
@@ -337,7 +398,10 @@ function renderThreads(main) {
     if (!threads.length) rows.append(el("p", "muted", "No chats on this server yet · write one below."));
     else if (!shown.length) rows.append(el("p", "muted", "No chat matches “" + query + "”."));
     for (const t of shown) {
-      const row = el("button", "row"); row.append(el("span", "title", t.title), el("span", "detail", t.running ? "running" : t.failed ? "failed" : age(t.updated_at)));
+      const row = el("button", "row");
+      // (a talk with the forge of Automata wears its sign, apart from the usual chats)
+      if (t.agent === "automata") { const sign = el("span", "forged"); sign.title = "A talk with the forge of Automata"; row.append(sign); }
+      row.append(el("span", "title", t.title), el("span", "detail", t.running ? "running" : t.failed ? "failed" : age(t.updated_at)));
       row.onclick = () => openThread(t.id); rows.append(row);
     }
   }
@@ -405,6 +469,166 @@ function renderFiles(main) {
   }
 }
 
+let wishDraft = "";   // a goal being typed, kept while the page is drawn again
+const sayDraft = {};  // what is being typed to each of them, by its folder's name
+
+// Automata: who lives in this workspace. Their state, a way to ask for one more, what waits for you,
+// then each of them: its purpose, how it feels, the goals it set itself, its journal.
+function renderAutomata(main) {
+  const a = automata;
+  if (!a) { main.append(el("p", "muted", "Loading…")); return; }
+  if (a.unavailable) { main.append(el("div", "section", "AUTOMATA"), el("p", "muted", a.unavailable)); return; }
+  const say = (method, params) => call(method, params).then((s) => { automata = s; render(); }).catch((e) => toast(e.message));
+  const money = (n) => "$" + n.toFixed(2);
+  const now = Date.now() / 1000;
+  const until = (at) => { const s = at - now; return s <= 0 ? "any moment" : s < 3600 ? "in " + Math.max(1, Math.round(s / 60)) + "m" : s < 86400 ? "in " + Math.round(s / 3600) + "h" : "in " + Math.round(s / 86400) + "d"; };
+  const all = a.automatons || [], many = all.length !== 1, w = a.working;
+
+  const hero = el("div", "hero" + (a.on || w ? "" : " off")), state = el("div", "state");
+  state.append(el("span", "mark " + (w ? "live" : a.on ? "sleep" : "")), el("span", "", w && w.kind === "birth" ? "Someone is being born"
+    : !all.length ? "No one lives here yet" : !a.on ? "Asleep" : w ? w.name + (w.kind === "beat" ? " is thinking" : " is working") : a.stopped ? "Resting" : "All is quiet"));
+  hero.append(state);
+  const what = w && w.kind === "birth" ? "A name and a purpose are being given to who you asked for."
+    : !all.length ? "Say who you need, below. They are born in this workspace, and it is their home."
+    : !a.on ? (many ? "Their hearts do not beat until you wake them." : "Its heart does not beat until you wake it.")
+    : !a.here ? "Their hearts beat in " + (a.holder || "another Stellar") + " on this computer."
+    : w ? (w.kind === "beat" ? "Its heart is beating: it looks at its home and decides what to do."
+          : w.kind === "check" ? "It said done. Stellar runs its own check on it: " + w.step
+          : w.kind === "read" ? "A second reader, who sees the change and not its author's words: " + w.step : w.step)
+    : a.stopped || "Each one wakes at its own heartbeat, or when its home changes.";
+  hero.append(el("p", "what", what));
+  const beats = all.reduce((n, o) => n + (o.beats_today || 0), 0);
+  const free = all.reduce((n, o) => n + (o.skipped_today || 0), 0);
+  const figures = el("div", "figures"); figures.append(el("span", "", beats + (beats === 1 ? " heartbeat today" : " heartbeats today") + (free ? " · " + free + (free === 1 ? " wake cost nothing" : " wakes cost nothing") : "")), el("span", "", money(a.spent_today) + " of " + money(a.day_limit_usd)));
+  const meter = el("div", "meter"), fill = el("span"); fill.style.width = Math.min(100, a.day_limit_usd ? 100 * a.spent_today / a.day_limit_usd : 0) + "%"; meter.append(fill);
+  hero.append(figures, meter);
+  { // Before a pull request opens: what Stellar runs, and the Captain in shadow against what the person did.
+    const c = a.captain || {};
+    hero.append(el("p", "hint", (a.check ? "Before a pull request opens, Stellar runs " + a.check + " on the change and a second reader reads it." : "Before a pull request opens a second reader reads the change. No check is set: set one at the computer.")
+      + (c.judged ? " The Captain, in shadow, decided as you did " + c.agreed + " of " + c.judged + (c.judged === 1 ? " time." : " times.") : "")));
+    const mind = (m, e) => (m ? m[0].toUpperCase() + m.slice(1) : "the harness's own model") + (e ? (e === "xhigh" ? " at its highest effort" : " at " + e + " effort") : "");
+    hero.append(el("p", "hint", "Steps think with " + mind(a.model, a.effort) + ". Glances with " + mind(a.beat_model, a.beat_effort) + ". Their minds are chosen at the computer."));
+  }
+  const wide = el("div", "wide");
+  if (w) {
+    const open = el("button", "", "Watch it"), stop = el("button", "danger", "Stop");
+    open.onclick = () => openThread(w.thread); stop.onclick = () => say("automata.stop");
+    wide.append(open, stop);
+  } else if (a.on && all.length) { const wake = el("button", "", "Heartbeat now"); wake.onclick = () => say("automata.wake"); wide.append(wake); }
+  const toggle = el("button", a.on ? "" : "primary", a.on ? (many ? "Put them to sleep" : "Put it to sleep") : (many ? "Wake them" : "Wake it")); toggle.onclick = () => say("automata.set", { on: !a.on });
+  wide.append(toggle); hero.append(wide); main.append(hero);
+
+  // Who you need, in loose words, typed or dictated with the keyboard's microphone: they are born from them.
+  const add = el("div", "wish"), words = document.createElement("textarea"), send = el("button", "primary", "Bring to life");
+  words.placeholder = "Say who you need, in your own words"; words.rows = 2; words.value = wishDraft;
+  words.setAttribute("aria-label", "Who you need, in your own words");
+  words.oninput = () => { wishDraft = words.value; words.style.height = "auto"; words.style.height = Math.min(words.scrollHeight, 160) + "px"; };
+  send.onclick = () => {
+    const text = words.value.trim();
+    if (!text) { words.focus(); return; }
+    send.disabled = true;
+    call("automata.goal", { text }).then((s) => { wishDraft = ""; automata = s; render(); toast("They are being born"); })
+      .catch((e) => { send.disabled = false; toast(e.message); });
+  };
+  add.append(words, send); main.append(add);
+  for (const wish of a.wishes || []) {
+    const row = el("div", "logline"); row.append(el("time", "", "…"), el("span", "", "Being born: " + wish)); main.append(row);
+  }
+
+  const waiting = (ready, title, cls, hint) => {
+    const items = a.items.filter((i) => (i.state === "ready") === ready);
+    if (!items.length) return;
+    main.append(el("div", "section " + cls, title), el("p", "hint", hint));
+    for (const i of items) {
+      const item = el("button", "item"); item.onclick = () => openThread(i.thread);
+      item.append(el("span", "name", i.state === "tell" ? i.name + " tells you" : ready && i.pull_request ? i.name + " opened a pull request: " + (i.title || i.step) : ready ? i.name + " made: " + i.step : i.name + " could not finish: " + i.step));
+      item.append(el("span", "", ready ? i.proof : i.reason));
+      if (i.state === "tell" && i.captain_line) {
+        item.append(el("span", "meta", (i.captain === "answer" ? "Captain, in shadow, would answer: " : "Captain, in shadow: only you can answer this · ") + i.captain_line));
+        if (i.captain === "answer") {
+          const send = el("a", "", "Send its answer"); send.href = "#"; send.setAttribute("role", "button");
+          send.onclick = (e) => { e.preventDefault(); e.stopPropagation(); call("automata.say", { slug: i.who, text: i.captain_line }).then((s) => { automata = s; render(); toast(i.name + " is listening"); }).catch((x) => toast(x.message)); };
+          item.append(send);
+        }
+      }
+      if (ready) {
+        item.append(el("span", "meta", i.check ? "Stellar ran " + i.check + " · it passed" : "Stellar ran nothing: no check is set"));
+        if (i.reader) item.append(el("span", "meta", "Second reader: " + i.reader.replace(/^.*my words: /, "")));
+        if (i.captain) item.append(el("span", "meta", "Captain, in shadow: would " + (i.captain === "merge" ? "merge it" : "close it") + (i.captain_line ? " · " + i.captain_line : "")));
+      }
+      if (ready && i.pull_request) { const pull = el("a", "", "Open pull request"); pull.href = i.pull_request; pull.target = "_blank"; pull.rel = "noopener"; pull.onclick = (e) => e.stopPropagation(); item.append(pull); }
+      item.append(el("span", "meta", (ready ? i.files + (i.files === 1 ? " file" : " files") + ", +" + i.added + " −" + i.removed + " · " : "") + age(i.at) + " · " + money(i.cost_usd)));
+      main.append(item);
+    }
+  };
+  waiting(false, "THEY NEED YOU", "warn", "What only you can decide or do. Tap one to read what it thought.");
+  waiting(true, "READY TO REVIEW", "ok", "Each is a pull request in its own name: merge it or close it there. Tap one to read what it did.");
+
+  main.append(el("div", "section", "THEY LIVE HERE"));
+  if (!all.length) main.append(el("p", "muted", "No one yet. Say who you need, above, or talk to the forge at the computer."));
+  for (const o of all) {
+    const quiet = o.doing === "asleep" || o.doing === "tired";
+    const card = el("div", "goal" + (quiet ? " quiet" : "")), top = el("div", "top");
+    top.append(el("strong", "", o.name), el("span", "", o.doing === "tired" ? "out of energy" : o.doing));
+    card.append(top);
+    if (o.purpose) card.append(el("p", "purpose", "“" + o.purpose + "”"));
+    if (o.feeling) { const f = el("p", "feels"); f.append(el("b", "", "Feels " + o.feeling), document.createTextNode(o.feeling_line ? "  " + o.feeling_line : "")); card.append(f); }
+    if (o.strain) { const f = el("p", "feels"); f.append(el("b", "", "Stellar sees"), document.createTextNode("  " + o.strain)); card.append(f); }
+    if (o.goals.length) card.append(el("div", "part", "ITS OWN GOALS"));
+    for (const g of o.goals) {
+      const row = el("div", "step"), text = el("span", "text", g.text);
+      if (g.because) text.append(el("small", "", "because " + g.because));
+      row.append(el("span", "mark " + (quiet ? "" : "live")), text); card.append(row);
+    }
+    if (!o.goals.length && !o.asleep) card.append(el("p", "when", o.last_beat ? "It has set itself no goal yet." : "It sets its own goals at its first heartbeat."));
+    const last = o.journal[o.journal.length - 1];
+    if (last) card.append(el("div", "part", "ITS JOURNAL"), el("p", "when", last.when.slice(5) + "  " + last.text));
+    const bar = el("div", "meter"), part = el("span"); part.style.width = Math.min(100, o.energy_usd ? 100 * o.spent_today / o.energy_usd : 0) + "%"; bar.append(part); card.append(bar);
+    const foot = el("div", "foot"), rest = el("button", "flat", o.asleep ? "Wake it" : "Put to sleep");
+    foot.append(el("span", "", "Energy " + money(o.spent_today) + " of " + money(o.energy_usd) + (o.last_beat ? " · heart beat " + (age(o.last_beat) === "now" ? "just now" : age(o.last_beat) + " ago") : "") + (!o.asleep && a.on && o.last_beat && o.next_beat ? " · next " + until(o.next_beat) : "")), rest);
+    rest.onclick = () => say("automata.sleep", { slug: o.slug, asleep: !o.asleep });
+    card.append(foot);
+    // The card folds to its head and the talk with it: all between goes into a part that closes.
+    {
+      const fold = el("div", "fold"), inner = el("div", "inner"), arrow = el("button", "flat arrow");
+      while (top.nextSibling) inner.append(top.nextSibling);
+      fold.append(inner); card.append(fold);
+      const set = (folded) => {
+        card.classList.toggle("folded", folded);
+        arrow.setAttribute("aria-expanded", String(!folded));
+        arrow.setAttribute("aria-label", (folded ? "Unfold " : "Fold ") + o.name);
+        inner.inert = folded;
+      };
+      arrow.onclick = () => {
+        const folded = !card.classList.contains("folded");
+        if (folded) localStorage.setItem("stellar.folded." + o.slug, "1"); else localStorage.removeItem("stellar.folded." + o.slug);
+        set(folded);
+      };
+      top.append(arrow); set(!!localStorage.getItem("stellar.folded." + o.slug));
+    }
+    // What you two said last, and the line where you speak to it.
+    for (const t of (o.talk || []).slice(-2)) { const row = el("p", "when"); row.append(el("b", "", t.you ? "You  " : o.name + "  "), document.createTextNode(t.text)); card.append(row); }
+    if (o.hearing) card.append(el("p", "feels", o.name + " is listening…"));
+    const speak = el("form", "wish"), told = document.createElement("textarea"), send = el("button", "primary", "Say");
+    told.placeholder = "Say something to " + o.name + "…"; told.rows = 1; told.value = sayDraft[o.slug] || ""; told.setAttribute("aria-label", "Say something to " + o.name);
+    told.oninput = () => { sayDraft[o.slug] = told.value; };
+    speak.onsubmit = (e) => {
+      e.preventDefault(); const text = told.value.trim(); if (!text) return;
+      call("automata.say", { slug: o.slug, text }).then((s) => { delete sayDraft[o.slug]; told.blur(); automata = s; render(); toast(o.name + " is listening"); }).catch((x) => toast(x.message));
+    };
+    told.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); speak.requestSubmit(); } };
+    speak.append(told, send); card.append(speak);
+    main.append(card);
+  }
+
+  if (a.log.length) {
+    main.append(el("div", "section", "WHAT HAPPENED"));
+    const log = el("div", "goal");
+    for (const l of a.log.slice(0, 20)) { const row = el("div", "logline"); row.append(el("time", "", age(l.at)), el("span", "", l.text)); log.append(row); }
+    main.append(log);
+  }
+}
+
 function renderMissions(main) {
   main.append(el("div", "section", "MISSIONS"));
   if (!missions) { main.append(el("p", "muted", "Loading…")); return; }
@@ -451,6 +675,7 @@ function renderMission(main) {
 }
 
 $("tab-chats").onclick = () => { view = "chats"; render(); };
+$("tab-automata").onclick = () => { view = "automata"; refreshAutomata(); render(); };
 $("tab-missions").onclick = () => { view = "missions"; refreshMissions(); render(); };
 $("tab-files").onclick = () => { view = "files"; render(); };
 $("prompt").oninput = (e) => { e.target.style.height = "auto"; e.target.style.height = Math.min(e.target.scrollHeight, 160) + "px"; };

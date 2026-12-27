@@ -521,7 +521,7 @@ void GitMissionStore::apply(const std::string& id) {
 // One commit, with `parent` as its parent, of the parent's tree plus the patch. Made on a scratch
 // index, so no checkout and no index of the user's is touched. Empty when the patch changes nothing.
 std::string GitMissionStore::commit_of(const GitMission& mission, const fs::path& repo, const std::string& parent,
-                                       const std::string& patch_file, const std::string& conflict) const {
+                                       const std::string& patch_file, const std::string& conflict, const LandWords& words) const {
     const auto index = scratch(mission, "index");
     const auto git = "GIT_INDEX_FILE=" + shell_quote(index.string()) + " " + git_in(repo);
     std::error_code ignored;
@@ -534,8 +534,12 @@ std::string GitMissionStore::commit_of(const GitMission& mission, const fs::path
         fs::remove(index, ignored);
         if (trimmed(tree.output) == trimmed(run(git_in(repo) + "rev-parse " + shell_quote(parent + "^{tree}")).output)) return {};
         const bool sign = trimmed(run(git_in(repo) + "config --get --type=bool commit.gpgsign").output) == "true";
-        const auto commit = run(git_in(repo) + "commit-tree " + (sign ? "-S " : "") + trimmed(tree.output) + " -p " +
-            shell_quote(parent) + " -m " + shell_quote(mission.title));
+        // (in someone's name, they are the author; whoever git is configured for commits it, and signs it)
+        const auto author = words.author_name.empty() ? std::string()
+            : "GIT_AUTHOR_NAME=" + shell_quote(words.author_name) + " GIT_AUTHOR_EMAIL=" + shell_quote(words.author_email) + " ";
+        const auto message = (words.title.empty() ? mission.title : words.title) + (words.body.empty() ? std::string() : "\n\n" + words.body);
+        const auto commit = run(author + git_in(repo) + "commit-tree " + (sign ? "-S " : "") + trimmed(tree.output) + " -p " +
+            shell_quote(parent) + " -m " + shell_quote(message));
         require_success(commit, "Could not make the commit");
         // With signing on, gpg may talk before the hash: the hash is the last line.
         const auto said = trimmed(commit.output);
@@ -594,7 +598,7 @@ LandResult GitMissionStore::land_commit(const std::string& id) {
     return {"commit", base, tip, commit, {}, {}};
 }
 
-LandResult GitMissionStore::land_pull_request(const std::string& id) {
+LandResult GitMissionStore::land_pull_request(const std::string& id, const LandWords& words) {
     auto* mission = find(id);
     if (!mission) throw std::runtime_error("Task not found");
     if (mission->status == "applied" || mission->status == "landed") throw std::runtime_error("This worktree has already landed");
@@ -606,7 +610,7 @@ LandResult GitMissionStore::land_pull_request(const std::string& id) {
     if (difference.empty()) throw std::runtime_error("This worktree holds nothing to land");
     const auto patch_path = scratch(*mission, "mission.patch");
     write_file(patch_path, difference);
-    const auto commit = commit_of(*mission, repo, mission->base_head, patch_path.string(), "Could not turn this worktree's changes into a commit");
+    const auto commit = commit_of(*mission, repo, mission->base_head, patch_path.string(), "Could not turn this worktree's changes into a commit", words);
     std::error_code ignored;
     fs::remove(patch_path, ignored);
     if (commit.empty()) throw std::runtime_error("This worktree holds nothing to land");
@@ -618,8 +622,8 @@ LandResult GitMissionStore::land_pull_request(const std::string& id) {
     if (result.url.empty()) {
         const auto in_repo = "cd " + shell_quote(repo.string()) + " && ";
         const auto opened = run(in_repo + "gh pr create --base " + shell_quote(mission->base_branch) + " --head " +
-            shell_quote(mission->branch) + " --title " + shell_quote(mission->title) + " --body " +
-            shell_quote("From the Stellar worktree " + mission->id + "."));
+            shell_quote(mission->branch) + " --title " + shell_quote(words.title.empty() ? mission->title : words.title) + " --body " +
+            shell_quote(words.body.empty() ? "From the Stellar worktree " + mission->id + "." : words.body));
         const auto said = trimmed(opened.output);
         const auto at = said.rfind("https://");
         if (at != std::string::npos) {

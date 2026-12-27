@@ -259,6 +259,7 @@ void App::voice_paint() {
 
 void App::voice_begin(VoiceFor what, Rid field, std::string place) {
     voice_pending_.clear();
+    automata_voice_slug_.clear();   // (set again by an automaton's own microphone, once this has begun)
     // The Captain listens in its own panel: it opens for the question, and its bar shows the wave.
     // (Beginning a space there, the field holds the sentence of the space, so the words are written.)
     if (voice_own_ && !voice_local_.has_model()) return voice_offer_model();
@@ -545,6 +546,12 @@ void App::voice_heard(const std::string& text) {
     if (to == VoiceTo::Stellar) what = VoiceFor::Order;
     else if (to == VoiceTo::Captain) what = VoiceFor::Captain;
     if (what == VoiceFor::Order) return voice_order(words);
+    // Said into an automaton's microphone: it is said to it, with nothing to press.
+    if (what == VoiceFor::Text && !automata_voice_slug_.empty()) {
+        Rwidget_set_visibility(id("voice.pill"), R_COLLAPSED);
+        const auto slug = std::exchange(automata_voice_slug_, std::string());
+        return say_to_automaton(slug, automata_voice_name_, words);
+    }
     if (what == VoiceFor::Captain && !(captain_open() && project_view())) {
         if (!captain_open()) open_captain();
         encore_pending_.push_back([this, words] { ask_captain(words); });

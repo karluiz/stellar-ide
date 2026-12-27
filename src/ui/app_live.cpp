@@ -6,6 +6,7 @@
 // while it is still being written, by Stellar's voice (a program beside Stellar, src/core/live.hpp).
 // Speaking again, sending, or Esc stops the voice; the answer stays whole in the chat.
 #include "app.hpp"
+#include "../core/automata.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -75,8 +76,10 @@ void App::live_begin() {
     live_hearing_.clear();
     live_ear_note_.clear();
     live_painted_.clear();
-    set_active_view(id("center.tabs"), 0);
-    Rwidget_focus(id("composer"));
+    if (live_to_.empty()) {   // (a talk with an automaton stays where it was begun)
+        set_active_view(id("center.tabs"), 0);
+        Rwidget_focus(id("composer"));
+    }
     live_connected_ = false;
     set_status("");
     refresh_live();
@@ -85,6 +88,10 @@ void App::live_begin() {
 void App::live_end(const std::string& why) {
     if (!live_on_) return;
     live_on_ = false;
+    live_to_.clear();
+    live_to_name_.clear();
+    automata_shown_.clear();
+    automaton_talk_shown_.clear();
     live_speaker_.part();   // (with the sound that ends a talk)
     live_lines_.clear();
     live_speaking_ = live_waiting_ = 0;
@@ -94,6 +101,45 @@ void App::live_end(const std::string& why) {
     // The composer's line is its own again (refresh_send_button writes it only when the run's state changes).
     Rtext_editor_set_placeholder(id("composer"), !harness_plain(harness_) ? "Describe a task · @ files · / skills · paste an image" : "Describe a task · @ files · paste an image");
     refresh_send_button(false);
+}
+
+// A talk with one of the automatons: begun from its line, ended there or as any talk is. What the
+// person says is said to it; its answer, when it comes, is spoken.
+void App::live_with_automaton(const std::string& slug, const std::string& name) {
+    const bool same = live_on_ && live_to_ == slug;
+    if (live_on_) live_end();
+    if (same) return;
+    live_to_ = slug;
+    live_to_name_ = name;
+    live_to_seen_ = static_cast<std::int64_t>(std::time(nullptr));
+    live_begin();
+    if (!live_on_) {
+        live_to_.clear();
+        live_to_name_.clear();
+        return;
+    }
+    set_status("Talking with " + name + " · speak, and it answers aloud");
+    automata_shown_.clear();
+    automaton_talk_shown_.clear();
+}
+
+// Its newest answer, not yet spoken, is said. (Looked for once a second: it is a small file.)
+void App::pump_live_automaton() {
+    if (!live_on_ || live_to_.empty()) return;
+    const auto now = std::chrono::steady_clock::now();
+    if (now - live_to_looked_ < std::chrono::seconds(1)) return;
+    live_to_looked_ = now;
+    std::error_code error;
+    if (!std::filesystem::exists(workspace_.root() / ".stellar" / "automata" / live_to_ / "self.md", error)) return live_end("Live ended · " + live_to_name_ + " no longer lives here");
+    const auto lines = Automata(workspace_.root()).talk_lines(live_to_, 1);
+    if (lines.empty() || lines.back().you || lines.back().at <= live_to_seen_) return;
+    live_to_seen_ = lines.back().at;
+    live_quiet_ = false;
+    live_cutter_.reset();
+    auto sentences = live_cutter_.feed(lines.back().text);
+    for (auto& last : live_cutter_.finish()) sentences.push_back(std::move(last));
+    live_cutter_.reset();
+    if (!sentences.empty()) live_say(std::move(sentences));
 }
 
 void App::live_listen() {
@@ -110,6 +156,11 @@ void App::live_heard(const std::string& words) {
     std::string rest;
     const auto to = voice_addressed(words, rest);
     if (to == VoiceTo::Stellar) return voice_order(rest);
+    // In a talk with an automaton, what is said is said to it.
+    if (!live_to_.empty() && to != VoiceTo::Captain && !captain_open()) {
+        live_quiet_ = false;
+        return say_to_automaton(live_to_, live_to_name_, words);
+    }
     // "Captain, ..." asks the Captain, and so does anything said while its panel is open.
     if (to == VoiceTo::Captain || captain_open()) {
         live_hush();
@@ -218,12 +269,14 @@ void App::pump_live() {
             return live_end("Live ended · the voice stopped");
         }
     }
+    pump_live_automaton();
+    if (!live_on_) return;
     // A voice whose ear never answers (an older one, or one that cannot load it) still talks: by the key.
     if (!live_connected_ && live_ready_ && std::chrono::steady_clock::now() - live_started_ > std::chrono::seconds(40)) live_connect();
     // The talk follows the chat in view: another chat's answer is not read over this one.
     // (A new chat has no name until its first message: getting one is not a change of chat.)
     if (current_thread_id_ != live_thread_) {
-        const bool moved = !live_thread_.empty();
+        const bool moved = !live_thread_.empty() && live_to_.empty();
         live_thread_ = current_thread_id_;
         if (moved) live_hush();
     }
@@ -327,13 +380,14 @@ void App::refresh_live() {
         const auto said = live_lines_.find(live_speaking_);
         if (said != live_lines_.end()) line = said->second;
         else {
-            line = (lead_agent_.empty() ? std::string("Stellar") : lead_agent_) + " is speaking…";
+            line = (!live_to_.empty() ? live_to_name_ : lead_agent_.empty() ? std::string("Stellar") : lead_agent_) + " is speaking…";
             line[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(line[0])));
         }
     }
     else if (turn == 3) line = "Working… you can keep talking";
     else if (live_hold_) line = "Muted · the talk is kept";
     else line = live_ears_ ? "Listening…" : voice_key_text("voice.dictate") + " to talk";
+    if (!live_to_.empty() && (turn == 0 || turn == 3)) line = live_ears_ ? "Talking with " + live_to_name_ + " · just speak" : "Talking with " + live_to_name_ + " · " + voice_key_text("voice.dictate") + " to talk";
     const auto clock = clock_text(std::chrono::steady_clock::now() - live_started_);
     const auto painted = line + "\n" + std::to_string(turn) + (live_hold_ ? "h" : "") + clock;
     if (painted == live_painted_) return;

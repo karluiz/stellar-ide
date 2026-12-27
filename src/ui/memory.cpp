@@ -1,4 +1,5 @@
 #include "memory.hpp"
+#include <string_view>
 #include "platform.hpp"
 
 #include <algorithm>
@@ -167,7 +168,11 @@ void centered_text(RPainter* painter, float x, float y, const std::string& text,
 
 bool canvas_uses_glass(Rid widget) {
     const auto content = Rwindow_get_content(Rwidget_get_window(widget));
-    return color(content, R_COLOR_PANEL).a < 0.04f && color(content, R_COLOR_WINDOW).a < 0.04f;
+    if (color(content, R_COLOR_PANEL).a < 0.04f && color(content, R_COLOR_WINDOW).a < 0.04f) return true;
+    // A Glass theme keeps its base's opaque colours on the window and clears them by class, so the
+    // colours alone no longer tell: the theme's name does.
+    const char* theme = Rtheme_get_name();
+    return theme && std::string_view(theme).find("Glass") != std::string_view::npos;
 }
 
 CanvasPalette canvas_palette(Rid widget, bool glass) {
@@ -175,12 +180,16 @@ CanvasPalette canvas_palette(Rid widget, bool glass) {
     const auto accent = color(widget, R_COLOR_ACCENT);
     const auto border = color(widget, R_COLOR_BORDER);
     // A light surface is barely darkened, or the canvas reads as a grey slab on a white window; on glass
-    // the ground sits clearly below the tinted surface around it, as the editors do.
+    // the ground is taken down to the level of the wallpaper under the page's header and of the sidebar
+    // beside it, so the canvas is part of the page and not a lighter slab set into it.
     const bool light = surface.r * 0.2126f + surface.g * 0.7152f + surface.b * 0.0722f > 0.5f;
     const float tint = glass ? 0.14f : light ? 0.04f : 0.08f;
     const float ground_dark = glass ? 0.45f : light ? 0.03f : 0.15f;
     const auto tinted = mix(surface, accent, tint);
-    const auto ground = mix(tinted, Color{0.0f, 0.0f, 0.0f, 1.0f}, ground_dark);
+    // (On glass that level is near black with a little of the world's accent in it, which is what the
+    // wallpapers are made of; measured against the header and the sidebar in each Glass theme.)
+    const auto ground = glass ? mix(Color{0.04f, 0.04f, 0.04f, 1.0f}, accent, 0.07f)
+                              : mix(tinted, Color{0.0f, 0.0f, 0.0f, 1.0f}, ground_dark);
     const auto card = mix(mix(surface, accent, tint * 0.9f), Color{1.0f, 1.0f, 1.0f, 1.0f}, glass ? 0.04f : 0.07f);
     const auto card_border = mix(border, accent, glass ? 0.38f : 0.14f);
     const auto core = mix(ground, Color{0.0f, 0.0f, 0.0f, 1.0f}, 0.58f);

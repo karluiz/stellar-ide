@@ -195,6 +195,12 @@
                             <Label Text="Missions" Slot.VAlign="Center"/>
                         </HBox>
                     </Button>
+                    <Button Class="instant-hover" Name="nav.automata" Height="32" Metric.PaddingX="8" OnClicked="nav.automata" Tooltip="The forge: make automatas that work while you are away">
+                        <HBox Spacing="8" HitTestable="false" Slot.HAlign="Left" Slot.VAlign="Center">
+                            <Custom Name="nav.automata.icon" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                            <Label Text="Automata" Slot.VAlign="Center"/>
+                        </HBox>
+                    </Button>
                     <Button Class="instant-hover" Name="nav.compare" Height="32" Metric.PaddingX="8" OnClicked="nav.compare" Tooltip="Run one task through two agents and keep the better result">
                         <HBox Spacing="8" HitTestable="false" Slot.HAlign="Left" Slot.VAlign="Center">
                             <Custom Name="nav.compare.icon" Width="16" Height="16" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
@@ -338,6 +344,10 @@
                                 <!-- The light of a talk (App::paint_live_glow): it rises from behind the composer, green while you speak, in the accent while the voice does, amber while it works. -->
                                 <Custom Name="live.glow" HitTestable="false" AccessibleHidden="true" Visibility="Collapsed"/>
                                 <VBox Name="chat.pane">
+                                    <!-- The talk with Automata is a place of its own: it has the page header every place has. -->
+                                    <VBox Name="automata.header" Visibility="Collapsed">
+                                        <PageHeader Place="automata.head" Title="Automata" Subtitle="The forge. Say who you need and they are born here, with a purpose. This workspace is their home: they set their own goals and decide when to act. Nothing lands without you."/>
+                                    </VBox>
                                     <Border Name="encore.header.band" Padding="0" BorderWidth="0" Visibility="Collapsed">
                                         <!-- The tab painter (App::paint_encore_glue) lies under the header. -->
                                         <Overlay Name="encore.header.stage">
@@ -687,6 +697,64 @@
                                     <Label Name="browse.problem.more" Class="muted" TextSize="13" Slot.VAlign="Center"/>
                                     <Button Icon="icons/tool.png" Name="browse.fix" Text="Ask for a fix" OnClicked="browse.fix" Tooltip="Put what went wrong in the chat" Slot.VAlign="Center"/>
                                 </HBox>
+                            </VBox>
+                        </Border>
+                        <!-- Automata (src/ui/app_automata.cpp): beside a chat with the forge, everyone who lives in this
+                             workspace: how each feels, its own goals and journal, what waits for the person, and the switch. -->
+                        <Border Name="automata.pane" Class="activity" Padding="16,14,16,12" BorderWidth="1" CornerRadius="14" Slot.Fill="0.62" Slot.Padding="0,12,12,12" MinWidth="380" Visibility="Collapsed" AccessibleName="Your automatas: who they are and what they did">
+                            <VBox Spacing="12">
+                                <!-- Who is here: a light that breathes while they are awake, how many there are, and a way to make one more. -->
+                                <HBox Spacing="12">
+                                    <Custom Name="automata.light" Width="44" Height="44" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                    <VBox Spacing="2" Slot.Fill="1" Slot.VAlign="Center">
+                                        <Label Text="They live here" Class="title display" TextSize="20" Ellipsis="true"/>
+                                        <Label Name="automata.count" Text="No one lives here yet" Class="muted" TextSize="13" Ellipsis="true"/>
+                                    </VBox>
+                                    <Button Name="automata.toggle" Text="Wake them" Height="32" Style="Primary" OnClicked="automata.toggle" Tooltip="Awake, each one's heart beats at its own time: it looks at its home and decides for itself what to do" Slot.VAlign="Center"/>
+                                    <Button Icon="icons/plus.png" Name="automata.new" Text="New" Height="32" OnClicked="automata.new" Tooltip="Bring another one to life: a new talk with the forge" AccessibleName="Bring a new automaton to life" Slot.VAlign="Center"/>
+                                </HBox>
+                                <!-- What is happening now, in a line of its own: no card. Each one's card below holds its own actions. -->
+                                <HBox Name="automata.hero" Spacing="10">
+                                    <VBox Spacing="2" Slot.Fill="1" Slot.VAlign="Center">
+                                        <Label Name="automata.state" Text="Asleep" Class="title" TextSize="15" Ellipsis="true"/>
+                                        <Label Name="automata.summary" Text="Their hearts do not beat until you wake them." Class="muted" TextSize="13" Wrap="true"/>
+                                    </VBox>
+                                    <Button Name="automata.stop" Text="Stop this" Height="32" Class="quiet danger" OnClicked="automata.stop" Tooltip="Stop what is under way; a change half made is discarded" Slot.VAlign="Center" Visibility="Collapsed"/>
+                                </HBox>
+                                <ScrollBox Slot.Fill="1">
+                                <VBox Spacing="12">
+                                    <VBox Name="automata.goals" Spacing="8"/>
+                                    <VBox Name="automata.rows" Spacing="8"/>
+                                    <Border Class="section-header" Padding="16" BorderWidth="0" CornerRadius="14">
+                                        <VBox Name="automata.minds" Spacing="12"/>
+                                    </Border>
+                                    <Border Class="section-header" Padding="16" BorderWidth="0" CornerRadius="14">
+                                        <VBox Spacing="10">
+                                            <Label Text="BEFORE A PULL REQUEST OPENS" Class="section" TextSize="12"/>
+                                            <Label Text="Saying done is not enough. Stellar runs this command on the change itself, and a second reader reads the change, not its author's words. What fails either goes back to its author." Class="muted" TextSize="12" Wrap="true"/>
+                                            <TextInput Name="automata.check" Height="34" Placeholder="The command that proves a change: your build, your tests" OnCommitted="automata.check" Tooltip="Run in the change's worktree, for a quarter of an hour at most. It passes when it exits with 0. Enter saves it" AccessibleName="The command Stellar runs on every change"/>
+                                            <Label Name="automata.captain" Class="muted" TextSize="12" Wrap="true"/>
+                                        </VBox>
+                                    </Border>
+                                    <Border Class="section-header" Padding="16" BorderWidth="0" CornerRadius="14">
+                                        <VBox Spacing="12">
+                                            <Label Text="TODAY, ALL OF THEM" Class="section" TextSize="12"/>
+                                            <HBox Spacing="8">
+                                                <Label Name="automata.today" Text="No heartbeat yet today" Slot.Fill="1"/>
+                                                <Label Name="automata.spent" Text="$0.00 of $20.00"/>
+                                            </HBox>
+                                            <HBox Name="automata.meter" Height="4" Spacing="0" AccessibleHidden="true"/>
+                                            <HBox Spacing="8">
+                                                <Image Source="icons/credits.png" Width="15" Height="15" TintText="true" Opacity="0.75" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                                <Label Text="All of them spend a day, at most" Class="muted" TextSize="13" Slot.Fill="1" Slot.VAlign="Center"/>
+                                                <ComboBox Name="automata.limit" Items="$5|$10|$20|$40|$65" Selected="2" Width="150" OnChanged="automata.limits" AccessibleName="Spending a day, at most" Slot.VAlign="Center"/>
+                                            </HBox>
+                                            <Label Name="automata.runner" Class="muted" TextSize="12" Wrap="true"/>
+                                            <Button Name="automata.service" Text="Run it in the background" OnClicked="automata.service" Tooltip="Share this project from login, with Stellar closed: the service that works on the goals" Slot.HAlign="Left" Visibility="Collapsed"/>
+                                        </VBox>
+                                    </Border>
+                                </VBox>
+</ScrollBox>
                             </VBox>
                         </Border>
                         <!-- Watch (src/ui/app_watch.cpp): the code of a run beside its chat, live, then step by step. -->
@@ -1524,8 +1592,19 @@
                                             <VBox Slot.Fill="1" Spacing="4">
                                                 <Label Text="Share this computer"/>
                                                 <Label Name="share.status" Text="Let your other devices run chats in this workspace, over your Tailscale tailnet." Class="muted" TextSize="12" Wrap="true"/>
+                                                <!-- Which Tailscale network this computer is in, and a warning when other people's devices are in it. -->
+                                                <Label Name="share.network" Class="muted" TextSize="12" Wrap="true" Visibility="Collapsed"/>
+                                                <Label Name="share.network.warning" TextSize="12" Wrap="true" Visibility="Collapsed"/>
                                             </VBox>
                                             <Button Icon="icons/nav-remote.png" Name="share.toggle" Text="Share over Tailscale" OnClicked="share.toggle" Tooltip="Serve this workspace to paired devices on your tailnet" Slot.VAlign="Center"/>
+                                        </HBox>
+                                        <!-- A login service that shares with Stellar closed (the one serve installs). -->
+                                        <HBox Spacing="16">
+                                            <VBox Slot.Fill="1" Spacing="4">
+                                                <Label Text="Keep sharing when Stellar is closed"/>
+                                                <Label Name="share.service.status" Class="muted" TextSize="12" Wrap="true"/>
+                                            </VBox>
+                                            <Button Name="share.service" Text="Keep it on" OnClicked="share.service" Tooltip="Share this project from login, with the screen off and Stellar closed" Slot.VAlign="Center"/>
                                         </HBox>
                                         <!-- Paired devices: each has its own secret, so one can be unpaired alone. -->
                                         <VBox Name="share.devices" Spacing="2"/>
@@ -1989,6 +2068,93 @@
                                 </HBox>
                             </VBox>
                             </Switcher>
+                        </HBox>
+                    </VBox>
+                    <!-- One automaton's own page (src/ui/app_automata.cpp): who it is and what it was given, as fields, and its
+                         three files as Markdown text. -->
+                    <VBox Class="workspace" Slot.Title="Automaton">
+                        <PageHeader Place="automaton" Title="Automaton" Subtitle="Who it is, what it can use, and its own files. What you change here it reads at its next heartbeat." Wrap="false"/>
+                        <HBox Slot.Fill="1" Slot.Padding="16,0,16,16" Spacing="16">
+                            <Border Name="automaton.card" Class="activity" Padding="18,16,18,16" BorderWidth="1" CornerRadius="14" Slot.Fill="1" MinWidth="380">
+                                <VBox Spacing="10">
+                                    <HBox Spacing="10">
+                                        <Overlay Width="30" Height="30" Slot.VAlign="Center">
+                                            <Button Name="automaton.back" Text="" Width="30" Height="30" Style="Flat" OnClicked="nav.automata" Tooltip="Back to Automata" AccessibleName="Back to Automata"/>
+                                            <Image Source="icons/chevron-left.png" Width="16" Height="16" TintText="true" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                        </Overlay>
+                                        <Overlay Width="84" Height="84" Slot.VAlign="Center">
+                                            <Button Name="automaton.face.open" Text="" Width="84" Height="84" Style="Flat" OnClicked="automaton.face.open" Tooltip="Change its portrait" AccessibleName="Change its face"/>
+                                            <Custom Name="automaton.mark" Width="76" Height="76" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/>
+                                        </Overlay>
+                                        <Label Name="automaton.name" Text="" Class="title display" TextSize="22" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                                        <Label Name="automaton.doing" Text="" Class="section" TextSize="11" Slot.VAlign="Center"/>
+                                    </HBox>
+                                    <VBox Name="automaton.talk" Spacing="6" AccessibleName="What you two said, and the line where you speak to it"/>
+                                    <ScrollBox Slot.Fill="1">
+                                        <VBox Spacing="8">
+                                            <HBox Spacing="7">
+                                                <Image Source="icons/spark.png" Width="13" Height="13" TintText="true" Opacity="0.7" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                                <Label Text="PURPOSE" Class="section" TextSize="11" Slot.VAlign="Center"/>
+                                            </HBox>
+                                            <Border Class="composer" Padding="10,8,10,8" BorderWidth="1" CornerRadius="12">
+                                                <TextEditor Name="automaton.purpose" Class="composer-input" Height="44" Wrap="true" AutoPairs="false" Metric.FontSize="15" Placeholder="What it lives for, in its own voice and one sentence. Example: I keep main green." AccessibleName="Its purpose"/>
+                                            </Border>
+                                            <HBox Spacing="7" Slot.Padding="0,6,0,0">
+                                                <Image Source="icons/quote.png" Width="13" Height="13" TintText="true" Opacity="0.7" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                                <Label Text="WHY YOU WANTED IT" Class="section" TextSize="11" Slot.VAlign="Center"/>
+                                            </HBox>
+                                            <Border Class="composer" Padding="10,8,10,8" BorderWidth="1" CornerRadius="12">
+                                                <TextEditor Name="automaton.why" Class="composer-input" Height="44" Wrap="true" AutoPairs="false" Metric.FontSize="15" Placeholder="Why you want it, in your terms. Example: red mornings cost me the first hour." AccessibleName="Why you wanted it"/>
+                                            </Border>
+                                            <HBox Spacing="7" Slot.Padding="0,6,0,0">
+                                                <Image Source="icons/lock.png" Width="13" Height="13" TintText="true" Opacity="0.7" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                                <Label Text="NEVER" Class="section" TextSize="11" Slot.VAlign="Center"/>
+                                            </HBox>
+                                            <Border Class="composer" Padding="10,8,10,8" BorderWidth="1" CornerRadius="12">
+                                                <TextEditor Name="automaton.never" Class="composer-input" Height="44" Wrap="true" AutoPairs="false" Metric.FontSize="15" Placeholder="What it must not touch. Example: the renderer, or anything outside src/." AccessibleName="What it must never touch"/>
+                                            </Border>
+                                            <HBox Spacing="7" Slot.Padding="0,6,0,0">
+                                                <Image Source="icons/note-add.png" Width="13" Height="13" TintText="true" Opacity="0.7" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                                <Label Text="NOTES FOR IT" Class="section" TextSize="11" Slot.VAlign="Center"/>
+                                            </HBox>
+                                            <Border Class="composer" Padding="10,8,10,8" BorderWidth="1" CornerRadius="12">
+                                                <TextEditor Name="automaton.notes" Class="composer-input" Height="92" Wrap="true" AutoPairs="false" Metric.FontSize="15" Placeholder="What it should know, as you would tell a new teammate" AccessibleName="Notes for it"/>
+                                            </Border>
+                                            <HBox Spacing="7" Slot.Padding="0,6,0,0">
+                                                <Image Source="icons/skill.png" Width="13" Height="13" TintText="true" Opacity="0.7" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                                <Label Text="SKILLS IT HAS" Class="section" TextSize="11" Slot.VAlign="Center"/>
+                                            </HBox>
+                                            <VBox Name="automaton.skills" Spacing="6" AccessibleName="The workspace's skills it was given"/>
+                                            <HBox Spacing="8" Slot.Padding="0,6,0,0">
+                                                <Image Source="icons/credits.png" Width="15" Height="15" TintText="true" Opacity="0.75" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                                <Label Text="Energy for a day" Class="muted" TextSize="13" Slot.Fill="1" Slot.VAlign="Center"/>
+                                                <ComboBox Name="automaton.energy" Items="$1|$2|$3|$5|$8|$10|$15|$20|$30|$50" Selected="3" Width="150" AccessibleName="Its energy for a day" Slot.VAlign="Center"/>
+                                            </HBox>
+                                            <HBox Spacing="7" Slot.Padding="0,10,0,0">
+                                                <Image Source="icons/live.png" Width="13" Height="13" TintText="true" Opacity="0.7" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                                <Label Text="ITS HEARTBEATS" Class="section" TextSize="11" Slot.VAlign="Center"/>
+                                            </HBox>
+                                            <VBox Name="automaton.beats" Spacing="2" AccessibleName="Its heartbeats and steps; each opens the turn"/>
+                                        </VBox>
+                                    </ScrollBox>
+                                    <HBox Spacing="8">
+                                        <Label Name="automaton.form.note" Text="" Class="muted" TextSize="12" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                                        <Button Icon="icons/check.png" Name="automaton.form.save" Text="Save" Style="Primary" Height="34" OnClicked="automaton.form.save" Tooltip="Write these to its self.md; it reads them at its next heartbeat" Slot.VAlign="Center"/>
+                                    </HBox>
+                                </VBox>
+                            </Border>
+                            <VBox Name="automaton.files" Slot.Fill="1.25" Spacing="8">
+                                <HBox Spacing="6">
+                                    <Button Icon="icons/spark.png" Name="automaton.file.self" Text="Who it is" OnClicked="automaton.file.self" Tooltip="self.md: its name, purpose, what it was given, and your notes" Slot.VAlign="Center"/>
+                                    <Button Icon="icons/compass.png" Name="automaton.file.goals" Text="Its goals" OnClicked="automaton.file.goals" Tooltip="goals.md: the goals it set itself. It rewrites them at a heartbeat" Slot.VAlign="Center"/>
+                                    <Button Icon="icons/write.png" Name="automaton.file.journal" Text="Its journal" OnClicked="automaton.file.journal" Tooltip="journal.md: what it did and thought, its memory" Slot.VAlign="Center"/>
+                                    <Label Name="automaton.file.note" Text="" Class="muted" TextSize="12" Ellipsis="true" Slot.Fill="1" Slot.VAlign="Center"/>
+                                    <Button Icon="icons/check.png" Name="automaton.file.save" Text="Save text" Height="34" OnClicked="automaton.file.save" Tooltip="Write the text to the file" Slot.VAlign="Center"/>
+                                </HBox>
+                                <Border Name="automaton.text.box" Class="composer" Padding="14,12,14,12" BorderWidth="1" CornerRadius="14" Slot.Fill="1">
+                                    <TextEditor Name="automaton.text" Class="composer-input" Markdown="true" Wrap="true" AutoPairs="false" Placeholder="Nothing written here yet" AccessibleName="The file as Markdown text"/>
+                                </Border>
+                            </VBox>
                         </HBox>
                     </VBox>
                     </Switcher>

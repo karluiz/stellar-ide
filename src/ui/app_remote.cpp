@@ -4,6 +4,7 @@
 
 #include "controls.hpp"
 #include "tailscale.hpp"
+#include "update.hpp"
 #include "wake.hpp"
 
 #include <atomic>
@@ -132,14 +133,15 @@ bool App::remote_action(const std::string& name) {
         else work_on("share.toggle", "Starting…", [this] { toggle_share(); });   // it asks Tailscale
     }
     else if (name == "share.copy" || name == "share.copy.web") {
-        if (share_ && !share_->link.token.empty()) {
+        if (!pair_link_.token.empty()) {
             const bool web = name == "share.copy.web";
-            Rclipboard_set_text((web ? web_link(share_->link) : pairing_link(share_->link)).c_str());
+            Rclipboard_set_text((web ? web_link(pair_link_) : pairing_link(pair_link_)).c_str());
             set_status(web ? "Web link copied · open it in a browser on the device, over your tailnet"
                            : "App link copied · paste it in Stellar on the other computer, under Remote");
         }
     }
     else if (name == "share.pair") share_pair_device();
+    else if (name == "share.service") work_on("share.service", "Working…", [this] { toggle_share_service(); });
     else return false;
     return true;
 }
@@ -809,8 +811,13 @@ void App::toggle_share() {
     if (share_) {
         if (share_->timer != R_INVALID_ID) Rtimer_destroy(share_->timer);
         share_.reset();
+        pair_link_ = {};
         set_status("Stopped sharing this computer");
         refresh_share();
+        return;
+    }
+    if (share_service_installed()) {
+        set_status("This computer is already shared, with Stellar open or closed · turn that off to share from the app alone");
         return;
     }
     const auto status = tailscale_status();
@@ -851,44 +858,113 @@ void App::toggle_share() {
 }
 
 void App::share_pair_device() {
-    if (!share_) return;
+    if (!share_ && !share_service_installed()) return;
     const auto name = written(Rtext_input_get_text(id("share.device.name")));
     DeviceRegistry registry;
     const auto device = registry.pair(name.empty() ? "Device" : name);
-    share_->link.token = device.token;
-    share_->link.name = share_->server.options().name;
+    if (share_) {
+        pair_link_ = share_->link;
+        pair_link_.name = share_->server.options().name;
+    } else {
+        // The login service is the one sharing: it listens on the registry's port, at this computer's tailnet name.
+        const auto status = tailscale_status();
+        pair_link_ = {status.host_name, tailscale_address(status), registry.port(), ""};
+    }
+    pair_link_.token = device.token;
     Rtext_input_set_text(id("share.device.name"), "");
     Rlabel_set_text(id("share.link.title"), ("Links for " + device.name + " · each works for this device only").c_str());
-    Rtext_input_set_text(id("share.link"), pairing_link(share_->link).c_str());
-    share_->devices_shown.clear();
+    Rtext_input_set_text(id("share.link"), pairing_link(pair_link_).c_str());
+    share_devices_shown_.clear();
     set_status("Paired " + device.name + " · copy its link to the device");
     refresh_share();
 }
 
+// Whether a login service shares this workspace: its definition is on disk (serve --install-service).
+bool App::share_service_installed() const {
+#ifdef __APPLE__
+    constexpr bool macos = true;
+#else
+    constexpr bool macos = false;
+#endif
+    std::error_code error;
+    return std::filesystem::exists(service_definition({}, workspace_.root(), macos).file, error);
+}
+
+// Installs or removes the login service through Stellar's own command line, which knows how on each system.
+void App::toggle_share_service() {
+    const bool installed = share_service_installed();
+    if (!installed) {
+        const auto status = tailscale_status();
+        if (!status.running || status.ipv4.empty()) {
+            set_status(status.message.empty() ? "Tailscale is not connected" : status.message);
+            return;
+        }
+        if (share_) toggle_share();   // the service listens on the same port
+    }
+    const auto quoted = [](const std::string& text) {
+        std::string out = "'";
+        for (const char c : text) out += c == '\'' ? std::string("'\\''") : std::string(1, c);
+        return out + "'";
+    };
+    const auto command = quoted(launch_path(default_update_options(), current_executable()).string()) + " serve --workspace " +
+        quoted(workspace_.root().string()) + (installed ? " --uninstall-service" : " --tailscale --install-service") + " >/dev/null 2>&1";
+    const bool worked = std::system(command.c_str()) == 0;
+    if (installed) pair_link_ = {};
+    set_status(!worked ? "Could not " + std::string(installed ? "remove" : "start") + " the login service"
+               : installed ? "This computer is shared only while Stellar shares it"
+                           : workspace_.name() + " stays shared with Stellar closed · it starts again at login");
+    share_devices_shown_.clear();
+    refresh_share();
+    refresh_share_service();
+}
+
+void App::refresh_share_service() {
+    const bool installed = share_service_installed();
+    Rbutton_set_text(id("share.service"), installed ? "Turn off" : "Keep it on");
+    Rlabel_set_text(id("share.service.status"), installed
+        ? "On. A service of your login shares this project with the screen off and Stellar closed, and runs its schedules and Automata. It starts again at login."
+        : "Off. Your devices reach this project only while Stellar is open and sharing.");
+}
+
+void App::refresh_share_network() {
+    const auto status = tailscale_status();
+    const auto line = tailscale_network_line(status);
+    const auto warning = tailscale_network_warning(status);
+    Rlabel_set_text(id("share.network"), line.c_str());
+    Rwidget_set_visibility(id("share.network"), line.empty() ? R_COLLAPSED : R_VISIBLE);
+    Rlabel_set_text(id("share.network.warning"), warning.c_str());
+    Rwidget_set_color_role(id("share.network.warning"), R_COLOR_TEXT, R_COLOR_WARNING, 1.0f);
+    Rwidget_set_visibility(id("share.network.warning"), warning.empty() ? R_COLLAPSED : R_VISIBLE);
+}
+
 void App::refresh_share() {
     const bool sharing = share_ != nullptr;
+    const bool service = !sharing && share_service_installed();
     Rbutton_set_text(id("share.toggle"), sharing ? "Stop sharing" : "Share over Tailscale");
-    Rwidget_set_visibility(id("share.link.row"), sharing && !share_->link.token.empty() ? R_VISIBLE : R_COLLAPSED);
-    Rwidget_set_visibility(id("share.pair.row"), sharing ? R_VISIBLE : R_COLLAPSED);
-    if (!sharing) {
+    Rwidget_set_enabled(id("share.toggle"), service ? R_FALSE : R_TRUE);
+    Rwidget_set_visibility(id("share.link.row"), (sharing || service) && !pair_link_.token.empty() ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("share.pair.row"), sharing || service ? R_VISIBLE : R_COLLAPSED);
+    if (!sharing && !service) {
         Rwidget_clear_children(id("share.devices"));
+        share_devices_shown_.clear();
         Rlabel_set_text(id("share.status"), "Let your other devices run chats and missions in this workspace, over your Tailscale tailnet.");
         return;
     }
-    const auto clients = share_->server.clients();
-    const auto text = "Sharing " + workspace_.name() + " as " + share_->link.host + " · " +
+    const auto clients = sharing ? share_->server.clients() : 0;
+    const auto text = service ? "Shared with Stellar open or closed (below). Pair your devices here."
+        : "Sharing " + workspace_.name() + " as " + share_->link.host + " · " +
         (clients == 0 ? std::string("no device connected") : std::to_string(clients) + (clients == 1 ? " device connected" : " devices connected"));
     if (const char* current = Rlabel_get_text(id("share.status")); !current || text != current) Rlabel_set_text(id("share.status"), text.c_str());
     // The paired devices, read again at most once a second: pairing from the command line shows up too.
     static auto next_read = std::chrono::steady_clock::time_point{};
-    if (std::chrono::steady_clock::now() < next_read && !share_->devices_shown.empty()) return;
+    if (std::chrono::steady_clock::now() < next_read && !share_devices_shown_.empty()) return;
     next_read = std::chrono::steady_clock::now() + std::chrono::seconds(1);
     DeviceRegistry registry;
     registry.load();
     std::string key;
     for (const auto& device : registry.devices()) key += device.name + "#" + std::to_string(device.last_seen) + ";";
-    if (key == share_->devices_shown && !key.empty()) return;
-    share_->devices_shown = key.empty() ? " " : key;
+    if (key == share_devices_shown_ && !key.empty()) return;
+    share_devices_shown_ = key.empty() ? " " : key;
     const auto rows = id("share.devices");
     Rwidget_clear_children(rows);
     for (const auto& device : registry.devices()) {
@@ -912,7 +988,7 @@ void App::refresh_share() {
             const auto device = tag.substr(tag.find(':') + 1);
             DeviceRegistry registry;
             if (registry.unpair(device)) app.set_status("Unpaired " + device + " · its connection closes within seconds");
-            if (app.share_) app.share_->devices_shown.clear();
+            app.share_devices_shown_.clear();
             app.refresh_share();
         }, this);
     }

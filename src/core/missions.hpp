@@ -59,6 +59,14 @@ struct LandResult {
     std::string note;     // pr: why there is no url
 };
 
+// The words of a landing made in someone's name: an automaton's pull request is its own.
+struct LandWords {
+    std::string title;          // empty: the worktree's title
+    std::string body;           // the commit's body and the pull request's description
+    std::string author_name;    // empty: whoever git is configured for
+    std::string author_email;
+};
+
 struct WorktreeStats {
     int files = 0;
     int added = 0;
@@ -106,7 +114,7 @@ public:
     LandResult land_commit(const std::string& id);
     // Pushes what is left to land as one commit on the worktree's branch at origin and opens a
     // pull request against the base with gh. The worktree stays, to take the review's changes.
-    LandResult land_pull_request(const std::string& id);
+    LandResult land_pull_request(const std::string& id, const LandWords& words = {});
     // What does not add up: a record without its checkout, a checkout in .stellar/wt without a
     // record. One line each, for a person.
     std::vector<std::string> strays() const;
@@ -126,7 +134,7 @@ private:
     std::string patch(const std::string& id) const;
     std::string remaining_patch(const std::string& id);
     std::string commit_of(const GitMission& mission, const std::filesystem::path& repo, const std::string& parent,
-                          const std::string& patch_file, const std::string& conflict) const;
+                          const std::string& patch_file, const std::string& conflict, const LandWords& words = {}) const;
     void save(const GitMission& mission) const;
 };
 

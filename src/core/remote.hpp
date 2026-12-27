@@ -30,11 +30,16 @@
 //   missions.list                          → {workflows[], active, runs[], scheduler{here, holder}}
 //   mission.start  {path, input?}          → {run_id}
 //   mission.stop / mission.approve {approved} / mission.resume {run_id}
+//   automata.get                           → {on, working, stopped, goals[], items[], log[], steps_today, spent_today, here, …}
+//   automata.set {on} / automata.wake / automata.stop → the same (limits change at the computer)
+//   automata.goal {text}                   → the same; an agent writes the loose words as a goal in the intent
+//   automata.say {slug, text}              → the same; the person speaks to one of them, and it answers at once (automatons[].talk)
 // Notifications (server → client):
 //   turn.event     {thread_id, kind, text, name, detail, tool_id, is_error, cost_usd}
 //   thread.changed {thread_id}
 //   turn.ended     {thread_id}
 //   missions.changed {same as missions.list}
+//   automata.changed {same as automata.get}
 //   mission.notify {title, text, error, key}   (a run needs approval, failed, or finished)
 namespace stellar {
 

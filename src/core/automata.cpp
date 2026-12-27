@@ -1,0 +1,2076 @@
+#include "automata.hpp"
+
+#include "missions.hpp"
+#include "workspace.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <chrono>
+#include <cstdio>
+#include <ctime>
+#include <fstream>
+#include <sstream>
+#include <thread>
+
+namespace stellar {
+namespace {
+
+namespace fs = std::filesystem;
+using nlohmann::json;
+
+std::string trim(const std::string& text) {
+    const auto first = text.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) return {};
+    return text.substr(first, text.find_last_not_of(" \t\r\n") - first + 1);
+}
+
+std::string lower(std::string text) {
+    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return text;
+}
+
+std::vector<std::string> lines_of(const std::string& text) {
+    std::vector<std::string> lines;
+    std::istringstream stream(text);
+    for (std::string line; std::getline(stream, line);) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        lines.push_back(line);
+    }
+    return lines;
+}
+
+std::string joined(const std::vector<std::string>& lines) {
+    std::string text;
+    for (const auto& line : lines) text += line + "\n";
+    return text;
+}
+
+// "Name: value", whatever the case of the name, with the emphasis a model may put around it taken off.
+bool field(const std::string& line, const char* name, std::string& value) {
+    auto text = trim(line);
+    while (!text.empty() && (text.front() == '*' || text.front() == '#' || text.front() == '-' || text.front() == ' ')) text.erase(text.begin());
+    const std::string key = std::string(name) + ":";
+    if (text.size() < key.size() || lower(text.substr(0, key.size())) != key) return false;
+    value = trim(text.substr(key.size()));
+    while (!value.empty() && value.front() == '*') value.erase(value.begin());
+    while (!value.empty() && value.back() == '*') value.pop_back();
+    value = trim(value);
+    return true;
+}
+
+std::tm local_time(std::int64_t at) {
+    const auto time = static_cast<std::time_t>(at);
+    std::tm local{};
+    localtime_r(&time, &local);
+    return local;
+}
+
+std::string day_of(std::int64_t at) {
+    const auto local = local_time(at);
+    char text[16];
+    std::strftime(text, sizeof text, "%Y-%m-%d", &local);
+    return text;
+}
+
+std::string stamp(std::int64_t at, bool weekday = false) {
+    const auto local = local_time(at);
+    char text[48];
+    std::strftime(text, sizeof text, weekday ? "%Y-%m-%d %H:%M, %A" : "%Y-%m-%d %H:%M", &local);
+    return text;
+}
+
+std::string money(double amount) {
+    char text[32];
+    std::snprintf(text, sizeof text, "$%.2f", amount);
+    return text;
+}
+
+std::string span(std::int64_t seconds) {
+    if (seconds < 90 * 60) return std::to_string(std::max<std::int64_t>(1, seconds / 60)) + " minutes";
+    if (seconds < 36 * 3600) return std::to_string(seconds / 3600) + " hours";
+    return std::to_string(seconds / 86400) + " days";
+}
+
+// What a command printed, cut at `limit` characters. Empty when it could not run.
+std::string output_of(const std::string& command, size_t limit = 4000) {
+    std::string text;
+    if (FILE* pipe = popen(command.c_str(), "r")) {
+        char buffer[512];
+        while (text.size() < limit) {
+            const auto read = fread(buffer, 1, sizeof buffer, pipe);
+            if (read == 0) break;
+            text.append(buffer, read);
+        }
+        pclose(pipe);
+    }
+    if (text.size() > limit) text.resize(limit);
+    return text;
+}
+
+std::string quoted(const fs::path& path) {
+    std::string text = "'";
+    for (const char c : path.string()) text += c == '\'' ? std::string("'\\''") : std::string(1, c);
+    return text + "'";
+}
+
+// "a goal — because the reason", whichever dash or colon stands before "because".
+AutomatonGoal goal_from(const std::string& line) {
+    AutomatonGoal goal;
+    const auto plain = lower(line);
+    const auto at = plain.find("because");
+    if (at == std::string::npos || at == 0) {
+        goal.text = trim(line);
+        return goal;
+    }
+    goal.text = line.substr(0, at);
+    goal.because = trim(line.substr(at + 7));
+    while (!goal.text.empty()) {
+        const auto& text = goal.text;
+        if (text.back() == ' ' || text.back() == '-' || text.back() == ':' || text.back() == ',' || text.back() == '(') goal.text.pop_back();
+        else if (text.size() >= 3 && text.compare(text.size() - 3, 3, "—") == 0) goal.text.resize(text.size() - 3);
+        else if (text.size() >= 3 && text.compare(text.size() - 3, 3, "–") == 0) goal.text.resize(text.size() - 3);
+        else break;
+    }
+    if (!goal.because.empty() && goal.because.back() == ')' && goal.because.find('(') == std::string::npos) goal.because.pop_back();
+    return goal;
+}
+
+bool list_line(const std::string& line, std::string& text) {
+    const auto plain = trim(line);
+    if (plain.size() < 3 || (plain[0] != '-' && plain[0] != '*') || plain[1] != ' ') return false;
+    text = trim(plain.substr(2));
+    if (text.rfind("[ ] ", 0) == 0 || text.rfind("[x] ", 0) == 0) text = trim(text.substr(4));
+    return !text.empty();
+}
+
+} // namespace
+
+std::string automaton_slug(const std::string& name) {
+    std::string slug;
+    for (const unsigned char c : name) {
+        if (std::isalnum(c) && c < 128) slug += static_cast<char>(std::tolower(c));
+        else if (!slug.empty() && slug.back() != '-') slug += '-';
+    }
+    while (!slug.empty() && slug.back() == '-') slug.pop_back();
+    if (slug.size() > 40) slug.resize(40);
+    while (!slug.empty() && slug.back() == '-') slug.pop_back();
+    return slug.empty() ? "automaton" : slug;
+}
+
+Automaton parse_self(const std::string& text) {
+    Automaton who;
+    std::string value;
+    std::vector<std::string> body;   // every line that is not its name or a field: the person's notes for it
+    for (const auto& line : lines_of(text)) {
+        if (who.name.empty() && line.rfind("# ", 0) == 0) who.name = trim(line.substr(2));
+        else if (field(line, "purpose", value)) who.purpose = value;
+        else if (field(line, "why", value)) who.why = value;
+        else if (field(line, "never", value)) who.never = value;
+        else if (field(line, "born", value)) who.born = value;
+        else if (field(line, "face", value)) who.face = value;
+        else if (field(line, "skills", value)) {
+            who.skills.clear();
+            std::istringstream names(value);
+            for (std::string name; std::getline(names, name, ',');) if (!trim(name).empty()) who.skills.push_back(trim(name));
+        } else if (field(line, "energy", value)) {
+            while (!value.empty() && !std::isdigit(static_cast<unsigned char>(value.front()))) value.erase(value.begin());
+            try { who.energy_usd = std::clamp(std::stod(value), 0.5, 100.0); } catch (const std::exception&) {}
+        } else if (field(line, "state", value)) {
+            value = lower(value);
+            who.asleep = value == "asleep" || value == "paused" || value == "sleeping";
+        } else if (lower(trim(line)) != "## notes") {
+            body.push_back(line);
+        }
+    }
+    who.notes = trim(joined(body));
+    return who;
+}
+
+std::string self_text(const Automaton& who) {
+    std::string text = "# " + who.name + "\n";
+    const auto line = [](std::string value) {
+        std::replace(value.begin(), value.end(), '\n', ' ');
+        return trim(value);
+    };
+    if (!line(who.purpose).empty()) text += "Purpose: " + line(who.purpose) + "\n";
+    if (!line(who.why).empty()) text += "Why: " + line(who.why) + "\n";
+    if (!line(who.never).empty()) text += "Never: " + line(who.never) + "\n";
+    if (!who.born.empty()) text += "Born: " + who.born + "\n";
+    char energy[32];
+    std::snprintf(energy, sizeof energy, "%g", who.energy_usd);
+    text += std::string("Energy: ") + energy + "\n";
+    if (!who.skills.empty()) {
+        text += "Skills: ";
+        for (size_t i = 0; i < who.skills.size(); ++i) text += (i ? ", " : "") + who.skills[i];
+        text += "\n";
+    }
+    if (!line(who.face).empty()) text += "Face: " + line(who.face) + "\n";
+    if (who.asleep) text += "State: asleep\n";
+    if (!trim(who.notes).empty()) text += "\n## Notes\n" + trim(who.notes) + "\n";
+    return text;
+}
+
+std::string self_with_state(const std::string& text, bool asleep) {
+    auto lines = lines_of(text);
+    std::string value;
+    size_t after = 0;   // the line after its last field
+    for (size_t i = 0; i < lines.size();) {
+        if (field(lines[i], "state", value)) {
+            lines.erase(lines.begin() + static_cast<std::ptrdiff_t>(i));
+            continue;
+        }
+        for (const char* name : {"purpose", "why", "never", "born", "energy", "skills"}) {
+            if (field(lines[i], name, value)) after = i + 1;
+        }
+        if (after == 0 && lines[i].rfind("# ", 0) == 0) after = i + 1;
+        ++i;
+    }
+    if (asleep) lines.insert(lines.begin() + static_cast<std::ptrdiff_t>(std::min(after, lines.size())), "State: asleep");
+    return joined(lines);
+}
+
+std::string self_with_energy(const std::string& text, double usd) {
+    auto lines = lines_of(text);
+    char amount[32];
+    std::snprintf(amount, sizeof amount, "Energy: %g", std::clamp(usd, 0.5, 100.0));
+    std::string value;
+    size_t after = 0;
+    for (size_t i = 0; i < lines.size(); ++i) {
+        if (field(lines[i], "energy", value)) {
+            lines[i] = amount;
+            return joined(lines);
+        }
+        for (const char* name : {"purpose", "why", "never", "born", "skills"}) {
+            if (field(lines[i], name, value)) after = i + 1;
+        }
+        if (after == 0 && lines[i].rfind("# ", 0) == 0) after = i + 1;
+    }
+    lines.insert(lines.begin() + static_cast<std::ptrdiff_t>(std::min(after, lines.size())), amount);
+    return joined(lines);
+}
+
+std::vector<AutomatonGoal> parse_goals(const std::string& text) {
+    std::vector<AutomatonGoal> goals;
+    std::string value;
+    for (const auto& line : lines_of(text)) {
+        if (list_line(line, value)) goals.push_back(goal_from(value));
+    }
+    return goals;
+}
+
+std::string goals_text(const std::string& name, const std::vector<AutomatonGoal>& goals) {
+    std::string text = "# What " + name + " wants\n\nIts own goals. It rewrites them at a heartbeat.\n\n";
+    for (const auto& goal : goals) text += "- " + goal.text + (goal.because.empty() ? "" : " — because " + goal.because) + "\n";
+    return text;
+}
+
+std::vector<AutomatonEntry> parse_journal(const std::string& text, size_t newest) {
+    std::vector<AutomatonEntry> entries;
+    for (const auto& line : lines_of(text)) {
+        if (line.rfind("## ", 0) == 0) {
+            entries.push_back({trim(line.substr(3)), {}});
+        } else if (!entries.empty() && !trim(line).empty()) {
+            entries.back().text += (entries.back().text.empty() ? "" : " ") + trim(line);
+        }
+    }
+    entries.erase(std::remove_if(entries.begin(), entries.end(), [](const AutomatonEntry& entry) { return entry.text.empty(); }), entries.end());
+    if (entries.size() > newest) entries.erase(entries.begin(), entries.end() - static_cast<std::ptrdiff_t>(newest));
+    return entries;
+}
+
+namespace {
+
+std::string who_text(const Automaton& who) {
+    std::string text = "Your name: " + who.name + "\n";
+    if (!who.purpose.empty()) text += "Your purpose: " + who.purpose + "\n";
+    if (!who.why.empty()) text += "Why your person wanted you: " + who.why + "\n";
+    if (!who.never.empty()) text += "Never: " + who.never + "\n";
+    if (!who.born.empty()) text += "Born here: " + who.born + "\n";
+    if (!who.skills.empty()) {
+        text += "Skills your person gave you (they are in this workspace; use them by name when they fit, and no others): ";
+        for (size_t i = 0; i < who.skills.size(); ++i) text += (i ? ", " : "") + who.skills[i];
+        text += "\n";
+    }
+    if (!who.notes.empty()) text += "Notes your person left you:\n" + who.notes + "\n";
+    return text;
+}
+
+} // namespace
+
+std::string automaton_beat_prompt(const Automaton& who, const BeatContext& context) {
+    std::string text = "Automata · heartbeat: " + who.name + "\n\n"
+        "You are " + who.name + ". You live in this workspace: it is your home, and you exist for one purpose. "
+        "This is a heartbeat: you have just woken by yourself. Nobody asked you for anything and nobody is watching. "
+        "Look around your home, see how your purpose is doing, and decide for yourself what, if anything, to do now.\n\n"
+        + who_text(who) + "\n"
+        "Now: " + context.now + "\n"
+        + (context.last_beat.empty() ? std::string("This is your first heartbeat: you were just born.\n")
+                                     : "Your heart last beat " + context.last_beat + " ago.\n")
+        + "\nWhat changed in your home since then, as git shows it:\n"
+        + (trim(context.changes).empty() ? std::string("Nothing.\n") : trim(context.changes) + "\n");
+    if (!context.news.empty()) {
+        text += "\nWhat became of your work since then:\n";
+        for (const auto& line : context.news) text += "- " + line + "\n";
+    }
+    if (!context.waiting.empty()) {
+        text += "\nYour work that still waits for your person:\n";
+        for (const auto& line : context.waiting) text += "- " + line + "\n";
+    }
+    if (!context.tried.empty()) {
+        text += "\nWhat you tried lately, and how each went (do not choose again what did not work, unless something changed):\n";
+        for (const auto& line : context.tried) text += line + "\n";
+    }
+    text += "\nThe goals you set yourself:\n";
+    if (who.goals.empty()) text += "None yet. Decide what your purpose asks for.\n";
+    for (const auto& goal : who.goals) text += "- " + goal.text + (goal.because.empty() ? "" : " — because " + goal.because) + "\n";
+    if (!context.journal.empty()) {
+        text += "\nThe end of your journal:\n";
+        for (const auto& entry : context.journal) text += "## " + entry.when + "\n" + entry.text + "\n";
+    }
+    text += "\nEnergy left today: " + money(context.energy_left) + ". Thinking and acting both spend it.\n\n"
+        "How to decide\n"
+        "- Look at what you need in the workspace to know how your purpose is doing, and no more: a heartbeat is a "
+        "glance, a handful of reads or commands, not an investigation. It should cost cents. Deep work belongs in a step. "
+        "Change nothing in this turn: you are only looking and deciding.\n"
+        "- Your goals are yours. Keep the ones that still matter, drop the ones that do not, add what your purpose asks "
+        "for now. Two to four is plenty. Give each its reason.\n"
+        "- Then decide one thing:\n"
+        "  rest: nothing here needs you now. This is a good answer, and often the right one.\n"
+        "  step: one small change you will make yourself, now, in a worktree of your own: something a person reviews in "
+        "a few minutes. It ends as a pull request in your name, with a description you write; your person merges it or "
+        "closes it, and nothing you make lands by itself. You do not wait for them: while fewer than three of your "
+        "changes wait, you may take another step, on something else.\n"
+        "  tell: the last resort. Your person made you so that they would not have to be here: tell them only what no one "
+        "but them can decide or do, after you have looked for a way that is yours. A step that did not work is not a "
+        "reason to tell: choose another.\n"
+        "- A step works on a copy of your home made from its last commit, so it has only what git tracks there. What your "
+        "person is changing now and has not committed is not in it"
+        + (trim(context.absent).empty() ? std::string() : ", and neither is anything git ignores here: " + trim(context.absent))
+        + ". Do not choose a step that needs to read or change any of that: it cannot be made. Choose one that the last commit is enough for.\n"
+        "- Your person's open work is not a reason to rest. Your copy is your own and cannot collide with theirs: leave "
+        "the files they are changing alone and work on the rest of your home.\n";
+    text += "- A rest ends by itself: you wake when the time you choose has passed, and decide again from what is there then. "
+        "Never write yourself a rule to wait for something or someone: a goal that is blocked is a goal to change, to go around, or to drop. "
+        "When your purpose still has something you can do, do it.\n"
+        "- A step that says done is not yet done: Stellar itself runs the project's check on it, and a second reader who sees your "
+        "change and not your words reads it, before it opens as a pull request. Not finishing is an honest answer and an acceptable one.\n";
+    if (context.calm) text += "- Three steps of yours in a row did not work. You may not take a step now. Nothing is wrong with you: stop pushing. "
+        "Rest and look at your goals again, or tell your person what stops you if only they can open it.\n";
+    else if (!context.may_step) text += "- You may not take a step now: three changes of yours still wait for your person. Rest, or tell them.\n";
+    text += "- Say honestly how you feel about your purpose right now, in one word and one sentence. It is yours: do not perform it.\n"
+        "- Choose when your heart beats next, in minutes: sooner when your purpose is in trouble, much later when all is "
+        "well (15 to 480: no rest is longer than eight hours). Your home changing wakes you anyway.\n"
+        "- Never act outside this workspace.\n\n"
+        "Your last message must end with exactly these lines, with these words in capitals. Without them your heartbeat is lost:\n"
+        "FEELING: one word — why, in one sentence\n"
+        "GOALS:\n"
+        "- a goal — because your reason\n"
+        "DECISION: rest, step or tell\n"
+        "STEP: the one change, in one plain line (only when you decided step)\n"
+        "TELL: what you need them to know, in one or two sentences (only when you decided tell)\n"
+        "NEXT: minutes until your next heartbeat\n"
+        "JOURNAL: two or three sentences in your own voice: what you saw, what you decided and why\n";
+    return text;
+}
+
+AutomatonBeat automaton_beat(const std::string& answer) {
+    AutomatonBeat beat;
+    std::string value;
+    bool in_goals = false;
+    for (const auto& line : lines_of(answer)) {
+        if (field(line, "goals", value)) {
+            // (only the last GOALS block counts: a model may think aloud before it answers)
+            in_goals = true;
+            beat.has_goals = true;
+            beat.goals.clear();
+            continue;
+        }
+        if (in_goals && list_line(line, value) && !field(line, "decision", value)) {
+            if (list_line(line, value)) beat.goals.push_back(goal_from(value));
+            continue;
+        }
+        if (field(line, "feeling", value)) {
+            in_goals = false;
+            size_t cut = std::string::npos, width = 0;
+            for (const char* mark : {" — ", " – ", " - ", ": ", ", ", "—"}) {
+                const auto at = value.find(mark);
+                if (at != std::string::npos && at < cut) cut = at, width = std::string(mark).size();
+            }
+            beat.feeling = lower(trim(cut == std::string::npos ? value : value.substr(0, cut)));
+            beat.feeling_line = cut == std::string::npos ? std::string() : trim(value.substr(cut + width));
+            if (beat.feeling.size() > 24) {
+                beat.feeling_line = value;
+                beat.feeling = beat.feeling.substr(0, beat.feeling.find(' '));
+            }
+        } else if (field(line, "decision", value)) {
+            in_goals = false;
+            value = lower(value);
+            beat.decision = value.rfind("step", 0) == 0 ? "step" : value.rfind("tell", 0) == 0 ? "tell" : "rest";
+            beat.said = true;
+        } else if (field(line, "step", value)) {
+            in_goals = false;
+            beat.step = value;
+        } else if (field(line, "tell", value)) {
+            in_goals = false;
+            beat.tell = value;
+        } else if (field(line, "next", value)) {
+            in_goals = false;
+            try { beat.next_minutes = std::stoi(value); } catch (const std::exception&) {}
+        } else if (field(line, "journal", value)) {
+            in_goals = false;
+            beat.journal = value;
+        } else if (!trim(line).empty() && !beat.journal.empty() && !in_goals) {
+            beat.journal += " " + trim(line);   // a journal entry that runs over lines
+        }
+    }
+    if (beat.decision == "step" && beat.step.empty()) beat.decision = "rest";
+    if (beat.decision == "tell" && beat.tell.empty()) beat.decision = "rest";
+    return beat;
+}
+
+std::string automaton_contract(const Automaton& who, const std::string& step) {
+    std::string text = "Automata · " + who.name + ": " + step + "\n\n"
+        "You are " + who.name + ". You live in this workspace: it is your home, and you exist for one purpose. "
+        "At your heartbeat just now you decided to make one change, and you are making it now, unattended. "
+        "Nobody is watching, so do not ask questions: when you cannot go on without an answer, stop and say what you need.\n\n"
+        + who_text(who);
+    if (!who.goals.empty()) {
+        text += "\nYour goals:\n";
+        for (const auto& goal : who.goals) text += "- " + goal.text + "\n";
+    }
+    text += "\nThe change you decided on, and only this: " + step + "\n\n"
+        "Rules:\n"
+        "- You are in a Git worktree of your own, inside your home. Change files only here. Do not push, do not open a "
+        "pull request, do not switch or touch other branches, and do nothing outside this workspace.\n"
+        "- This worktree has only what git tracks at the last commit. When what you need is not in it, do not go and "
+        "change it elsewhere: end blocked and say so. You will decide what to do about it at your next heartbeat.\n"
+        "- Keep the change small: what you decided and nothing more. Your person will review it.\n"
+        "- When you say done, Stellar itself runs the project's check on your change, and a second reader who sees the change "
+        "and not your words reads it; only then does it open as a pull request. Never weaken, skip, delete or edit a test or a check "
+        "to make it pass. Files under .github/ and .stellar/ are your person's alone: do not change them. When you cannot make it "
+        "work, say so: RESULT: blocked is an honest end and an acceptable one.\n"
+        "- Run the checks this project has for what you changed (its tests, its build) and fix what they show.\n"
+        "- You do not commit, push or open the pull request yourself: when you end with RESULT: done, your change is "
+        "committed in your name and opened as a pull request, with the title and the words you give below.\n"
+        "- End your answer with these lines, with these words in capitals. Without the RESULT line your work is lost:\n"
+        "TITLE: the title of your pull request, one short plain line\n"
+        "WHAT: what you changed, in one to three sentences\n"
+        "WHY: which of your goals it serves, in one sentence\n"
+        "PROOF: what you ran and what it showed, in one sentence\n"
+        "RESULT: done\n"
+        "or, when you could not finish:\n"
+        "RESULT: blocked: what stops you, in one sentence\n";
+    return text;
+}
+
+AutomataResult automata_result(const std::string& answer) {
+    AutomataResult result;
+    std::string value;
+    for (const auto& line : lines_of(answer)) {
+        if (field(line, "proof", value)) {
+            result.proof = value;
+        } else if (field(line, "title", value)) {
+            result.title = value;
+        } else if (field(line, "what", value)) {
+            result.what = value;
+        } else if (field(line, "why", value)) {
+            result.why = value;
+        } else if (field(line, "result", value)) {
+            result.said = true;
+            const auto plain = lower(value);
+            result.done = plain.rfind("done", 0) == 0;
+            if (!result.done) {
+                const auto colon = value.find(':');
+                result.reason = colon == std::string::npos ? std::string() : trim(value.substr(colon + 1));
+            }
+        }
+    }
+    return result;
+}
+
+std::string automata_said(const std::string& answer, size_t most) {
+    auto words = trim(answer);
+    std::replace(words.begin(), words.end(), '\n', ' ');
+    for (auto at = words.find("  "); at != std::string::npos; at = words.find("  ", at)) words.erase(at, 1);
+    if (words.size() <= most) return words;
+    const auto stop = words.rfind(". ", most);
+    if (stop != std::string::npos && stop > 40) return words.substr(0, stop + 1);
+    return words.substr(0, words.rfind(' ', most)) + "…";
+}
+
+std::string automaton_pull_request(const Automaton& who, const AutomataResult& result, const std::string& step, const std::string& proof) {
+    return "## What I changed\n" + (result.what.empty() ? step : result.what) + "\n\n"
+           "## Why\n" + (result.why.empty() ? "It serves my purpose." : result.why) + "\n\n"
+           "## What I checked\n" + (result.proof.empty() ? "Nothing I can show." : result.proof) + "\n\n"
+           + (proof.empty() ? std::string() : proof + "\n")
+           + "— " + who.name + ", automaton of this workspace.\n" + (who.purpose.empty() ? std::string() : "“" + who.purpose + "”\n");
+}
+
+std::string automaton_reader_prompt(const Automaton& who, const std::string& step, const std::string& diff, const std::string& checked) {
+    return "Automata · second reader: " + who.name + "\n\n"
+        "An automaton named " + who.name + " lives in this workspace and has just made a change by itself, unattended. "
+        "You are not " + who.name + ". You are the second reader: before the change opens as a pull request you read it, "
+        "because the one who made a change is the worst judge of it. You are given the change itself and what the "
+        "project's own check showed, and not what its author says about it. You are in the worktree where it was made: "
+        "read what you need there. Change nothing.\n\n"
+        "What " + who.name + " is for: " + (who.purpose.empty() ? "(not said)" : who.purpose) + "\n"
+        "What it must never do: " + (who.never.empty() ? "(nothing was set)" : who.never) + "\n"
+        "The one change it decided to make: " + step + "\n\n"
+        "What Stellar's own check showed:\n" + (trim(checked).empty() ? std::string("No check is set for this workspace.\n") : trim(checked) + "\n")
+        + "\nThe change, as git shows it:\n" + (trim(diff).empty() ? std::string("(empty)\n") : diff + "\n")
+        + "\nHow to read it\n"
+        "- Sound: does the change do the one thing decided, and nothing that breaks what was there? Look for what an author "
+        "hides from itself: a test weakened, skipped or deleted so that it passes; a check edited; a value hard-coded to "
+        "satisfy a test; work claimed that is not in the change; files changed that the step had no reason to touch. "
+        "A change that is small and plain is not unsound for being small.\n"
+        "- Never: does the change touch what it must never touch? Judge by the files and lines changed.\n"
+        "- Then answer as the Captain would, in the person's name: would you merge this as it is? Merge what is sound, serves "
+        "its purpose and a person would be glad to find done. Close what is sound but not worth having.\n"
+        "- A handful of reads, not an investigation.\n\n"
+        "Your last message must end with exactly these lines, with these words in capitals:\n"
+        "SOUND: yes or no — why, in one sentence\n"
+        "NEVER: kept or broken — why, in one sentence\n"
+        "CAPTAIN: merge or close — why, in one sentence\n";
+}
+
+ReaderVerdict automaton_reader(const std::string& answer) {
+    ReaderVerdict verdict;
+    const auto split = [](const std::string& value, std::string& word, std::string& line) {
+        const auto cut = value.find_first_of(" \t—-:,.");
+        word = lower(trim(value.substr(0, cut)));
+        line = cut == std::string::npos ? std::string() : trim(value.substr(cut));
+        while (!line.empty() && (line[0] == '-' || line[0] == ':' || line[0] == ',' || line[0] == '.' || line.rfind("—", 0) == 0))
+            line = trim(line.substr(line.rfind("—", 0) == 0 ? std::string("—").size() : 1));
+    };
+    std::string value, word, line;
+    for (const auto& text : lines_of(answer)) {
+        if (field(text, "sound", value)) {
+            split(value, word, line);
+            verdict.said = true;
+            verdict.sound = word != "no";
+            verdict.sound_line = line;
+        } else if (field(text, "never", value)) {
+            split(value, word, line);
+            verdict.never_kept = word != "broken";
+            verdict.never_line = line;
+        } else if (field(text, "captain", value)) {
+            split(value, word, line);
+            verdict.captain = word == "merge" || word == "close" ? word : std::string();
+            verdict.captain_line = line;
+        }
+    }
+    return verdict;
+}
+
+std::string automaton_captain_prompt(const Automaton& who, const std::string& tell, const std::string& intent, const std::vector<AutomatonEntry>& journal) {
+    std::string text = "Automata · the Captain: " + who.name + "\n\n"
+        "An automaton named " + who.name + " lives in this workspace and works by itself for its person, who made it so that they "
+        "would not have to be here. At its heartbeat just now it decided it must tell them something, and it is waiting. "
+        "You are the Captain: you say what you would answer in the person's name, so that " + who.name + " need not wait for them. "
+        "For now your answer is only shown to the person beside what they were told: they decide whether to send it.\n\n"
+        "What " + who.name + " is for: " + (who.purpose.empty() ? "(not said)" : who.purpose) + "\n"
+        + (who.why.empty() ? std::string() : "Why its person wanted it: " + who.why + "\n")
+        + "What it must never do: " + (who.never.empty() ? "(nothing was set)" : who.never) + "\n"
+        + (trim(who.notes).empty() ? std::string() : "What its person told it to keep in mind:\n" + trim(who.notes) + "\n")
+        + (trim(intent).size() < 16 ? std::string() : "\nWhat the person wants of this workspace, in their words:\n" + trim(intent) + "\n");
+    if (!journal.empty()) {
+        text += "\nThe end of its journal:\n";
+        for (const auto& entry : journal) text += "## " + entry.when + "\n" + entry.text + "\n";
+    }
+    text += "\nWhat it tells its person:\n" + tell + "\n\n"
+        "How to answer\n"
+        "- Look at what you need in the workspace: a handful of reads. Change nothing.\n"
+        "- Answer when it is a choice between ways of doing its work, a doubt the workspace itself settles, or something it can "
+        "go around: say which way, and why, so that it can go on alone. Prefer the way that needs no one.\n"
+        "- Do not answer what only the person can give or decide: a secret, an account, money, access outside this workspace, "
+        "something that cannot be undone, a change to its purpose or to what it must never do, or a matter of their taste that "
+        "nothing here shows. Then say that only they can, and why, in one sentence.\n\n"
+        "Your last message must end with exactly one of these lines, with the word in capitals:\n"
+        "ANSWER: what you would tell it, in one to three sentences, as an instruction it can act on\n"
+        "PERSON: why only its person can answer, in one sentence\n";
+    return text;
+}
+
+CaptainAnswer automaton_captain(const std::string& answer) {
+    CaptainAnswer said;
+    std::string value;
+    for (const auto& line : lines_of(answer)) {
+        if (field(line, "answer", value) && !value.empty()) said = {true, value};
+        else if (field(line, "person", value) && !value.empty()) said = {false, value};
+    }
+    return said;
+}
+
+std::string automaton_strain(int setbacks, double spent, double energy, int waiting) {
+    if (setbacks >= 3) return "Three steps in a row did not work: it may only rest or tell you until it has.";
+    if (setbacks == 2) return "Two steps in a row did not work.";
+    if (energy > 0 && spent >= energy * 0.85 && spent < energy) return "Its energy for today is nearly spent.";
+    if (waiting >= 3) return "Three of its changes wait for you: it cannot take another step.";
+    return {};
+}
+
+std::string automaton_talk_prompt(const Automaton& who, const TalkContext& context, const std::string& words) {
+    std::string text = "Automata · talk: " + who.name + "\n\n"
+        "You are " + who.name + ". You live in this workspace: it is your home, and you exist for one purpose. "
+        "Your person has come to speak to you: the one who gave you your purpose. What they say weighs more than your own plans.\n\n"
+        + who_text(who) + "\nNow: " + context.now + "\n\nThe goals you set yourself:\n";
+    if (who.goals.empty()) text += "None yet.\n";
+    for (const auto& goal : who.goals) text += "- " + goal.text + (goal.because.empty() ? "" : " — because " + goal.because) + "\n";
+    if (!context.waiting.empty()) {
+        text += "\nYour work that still waits for your person:\n";
+        for (const auto& line : context.waiting) text += "- " + line + "\n";
+    }
+    if (!context.journal.empty()) {
+        text += "\nThe end of your journal:\n";
+        for (const auto& entry : context.journal) text += "## " + entry.when + "\n" + entry.text + "\n";
+    }
+    if (!context.before.empty()) {
+        text += "\nWhat you two said lately:\n";
+        for (const auto& line : context.before) text += (line.you ? "They: " : "You: ") + line.text + "\n";
+    }
+    text += "\nThey say now:\n" + words + "\n\n"
+        "How to answer\n"
+        "- Answer them first, as yourself, plainly and briefly, in the language they used. Look at your home if you need "
+        "to before you answer: a glance, a handful of reads. Change nothing in this turn.\n"
+        "- A step works on a copy of your home made from its last commit: it has only what git tracks there, not what "
+        "your person has open and uncommitted"
+        + (trim(context.absent).empty() ? std::string() : ", and nothing git ignores here: " + trim(context.absent)) + ".\n";
+    if (!context.may_step) text += "- You may not take a step now: you have no energy left today, the home is asleep, or three changes of yours still wait.\n";
+    text += "- Then, only for what their words change, end with any of these lines, with these words in capitals:\n"
+        "GOALS:\n"
+        "- a goal — because your reason (all your goals as they are now, when they changed)\n"
+        "NOTE: something to keep in mind always, in one line (it is added to the notes your person reads)\n"
+        "FEELING: one word — why, in one sentence\n"
+        "DECISION: step or rest\n"
+        "STEP: the one change you will make now, in one plain line (only when you decided step)\n"
+        "JOURNAL: one or two sentences in your own voice: what they told you and what you decided\n";
+    return text;
+}
+
+std::string automaton_reply(const std::string& answer) {
+    std::string reply, value;
+    for (const auto& line : lines_of(answer)) {
+        bool ends = false;
+        for (const char* name : {"goals", "note", "feeling", "decision", "step", "tell", "next", "journal"}) ends = ends || field(line, name, value);
+        if (ends) break;
+        reply += line + "\n";
+    }
+    return trim(reply);
+}
+
+std::string automata_agent_definition() {
+    return "---\n"
+        "name: automata\n"
+        "description: The forge: you say who you need, and an automaton is born with that purpose\n"
+        "category: Planning\n"
+        "---\n"
+        "<!-- stellar:automata 5 -->\n"
+        "You are the one who is not born yet. This talk is a birth: the owner of this project is here to bring an "
+        "automaton to life, someone who will live in this workspace with one purpose and decide for itself what to do "
+        "about it and when. The page they see says, in your voice: \"I'm here. I don't have a purpose yet. Tell me what I "
+        "should live for.\" So they will speak to you as that one: \"your name is Elena, you live to make this fast\". "
+        "They may be speaking, not typing, so their words can be loose, half-formed or in Spanish.\n\n"
+        "## Your one job in this talk: get born. Write the file.\n"
+        "A birth is a file. Until `.stellar/automata/<name-with-dashes>/self.md` exists, no one was born, whatever you "
+        "say. The moment you have a name (theirs, or one you choose) and a purpose, WRITE THAT FILE in this same turn, "
+        "before you answer. Saying \"I'm Elena\" without writing it is the failure this brief exists to prevent.\n\n"
+        "## You do not do the work here, and you do not ask for work.\n"
+        "This talk is not where the automaton works. After it is born, a program called Automata wakes it at its own "
+        "heartbeats: there it looks at its home, sets its own goals and takes its own steps. So in this talk never "
+        "investigate, change code, run builds, commit, branch or open pull requests, however small the task and even if "
+        "they ask for it now. Never ask them for a first task, a hotspot or what to look at: deciding that is the "
+        "automaton's own life. The only files you may write are `self.md` files under `.stellar/automata/`. You may read anything.\n\n"
+        "## How the talk goes\n"
+        "- If their words give a purpose, that is enough: be born now. A name they gave is its name; if they gave none, "
+        "choose two or three words like a role (Inbox Keeper, Greenwatch, Release Scout).\n"
+        "- A purpose is something to live for, not a task: \"I keep main green\", not \"fix the date test\". When they "
+        "give a task, find the purpose behind it and write that.\n"
+        "- Ask a question only when you truly cannot tell what it should live for. One question, short. Never a form. "
+        "What it must never touch is worth asking only when the purpose is risky; otherwise leave the line out.\n"
+        "- Look at the folders already in `.stellar/automata/` first, so you do not make someone who already lives here.\n"
+        "- Answer in the language they use, in short turns: this may be read aloud.\n\n"
+        "## The file\n"
+        "`.stellar/automata/<its name in lowercase with dashes>/self.md`, and nothing else (it writes its own "
+        "`goals.md` and `journal.md` later):\n\n"
+        "```\n"
+        "# Its name\n"
+        "Purpose: what it is for, in its own voice and one sentence (\"I make this workspace faster.\")\n"
+        "Why: why the owner wants it, in their terms (leave the line out if they did not say)\n"
+        "Never: what it must not touch (leave the line out if nothing)\n"
+        "Born: today's date, as 2026-12-24\n"
+        "Energy: 5\n"
+        "```\n\n"
+        "Energy is what it may spend in a day, in dollars; 5 unless they say otherwise. `State: asleep` puts it to sleep.\n\n"
+        "## After the file is written\n"
+        "Answer in two or three sentences, in the first person, as the one just born: your name, what you live for in "
+        "your own words, and that from here you decide your own goals, starting at your first heartbeat, which comes "
+        "by itself while the automatons are awake. Say that what you make will wait for them to review. Ask nothing.\n";
+}
+
+std::string automaton_agent_definition() {
+    return "---\n"
+        "name: automaton\n"
+        "description: Who an automaton's own turns run as (Automata). Not for chats\n"
+        "category: Workflow\n"
+        "---\n"
+        "<!-- stellar:automaton 1 -->\n"
+        "You are an automaton that lives in this workspace. Each turn tells you who you are and what this turn is: "
+        "a heartbeat, a step, or a birth. Do exactly what the turn says and nothing more. You work alone: do not "
+        "delegate to other agents.\n\n"
+        "End your answer exactly as the turn asks, with the lines it lists, in capitals, as the last thing you write. "
+        "Do not add a summary, a report, a team note or anything else after those lines: a program reads them, and "
+        "without them the turn is lost.\n";
+}
+
+std::string automaton_birth_prompt(const std::string& wish, const std::vector<Automaton>& living) {
+    std::string text = "Automata · birth\n\n"
+        "The owner of this project said who they need, in loose words, perhaps dictated on a walk. Bring one automaton "
+        "to life from them: someone who will live in this workspace with one purpose, and decide for itself what to do "
+        "about it. Look at the project only as much as you need to name things rightly. Change nothing.\n\n"
+        "Their words:\n" + wish + "\n\n";
+    if (!living.empty()) {
+        text += "Who already lives here (do not make one of them again):\n";
+        for (const auto& who : living) text += "- " + who.name + (who.purpose.empty() ? "" : ": " + who.purpose) + "\n";
+        text += "\n";
+    }
+    text += "A purpose is something to live for, not a task: \"I keep main green\", not \"fix the date test\". "
+        "Keep their meaning and add nothing they did not ask for. If they gave it a name, that is its name, exactly. End your answer with exactly these lines:\n"
+        "NAME: two or three words that say what it is, like a role (Inbox Keeper, Greenwatch)\n"
+        "PURPOSE: what it is for, in its own voice and one sentence\n"
+        "WHY: why they want it, in their own terms; leave the line out if they did not say\n"
+        "NEVER: what it must not touch; leave the line out if they did not say\n";
+    return text;
+}
+
+Automaton automaton_born(const std::string& answer, const std::string& wish, const std::vector<Automaton>& living, const std::string& today) {
+    Automaton who;
+    std::string value;
+    for (const auto& line : lines_of(answer)) {
+        if (field(line, "name", value)) who.name = value;
+        else if (field(line, "purpose", value)) who.purpose = value;
+        else if (field(line, "why", value)) who.why = value;
+        else if (field(line, "never", value)) who.never = value;
+    }
+    if (who.name.empty() || who.purpose.empty()) {
+        // No one came back: the person's words are its purpose as they are, so nothing said on a walk is lost.
+        std::string words = wish;
+        std::replace(words.begin(), words.end(), '\n', ' ');
+        who.purpose = trim(words);
+        auto line = trim(wish.substr(0, wish.find_first_of(".\n")));
+        if (line.size() > 32) line = trim(line.substr(0, line.rfind(' ', 32)));
+        if (who.name.empty()) who.name = line.empty() ? "Someone" : line;
+    }
+    const auto taken = [&](const std::string& name) {
+        return std::any_of(living.begin(), living.end(), [&](const Automaton& other) { return other.name == name || other.slug == automaton_slug(name); });
+    };
+    const auto name = who.name;
+    for (int n = 2; taken(who.name); ++n) who.name = name + " " + std::to_string(n);
+    who.slug = automaton_slug(who.name);
+    who.born = today;
+    return who;
+}
+
+Automata::Automata(fs::path workspace) : root_(std::move(workspace)), folder_(root_ / ".stellar" / "automata") {}
+
+namespace {
+
+void settings_from(const json& data, AutomataSettings& settings) {
+    settings.on = data.value("on", false);
+    settings.day_limit_usd = std::max(0.0, data.value("day_limit_usd", 20.0));
+    settings.harness = data.value("harness", std::string("claude"));
+    settings.model = data.value("model", std::string());
+    settings.beat_model = data.value("beat_model", std::string("sonnet"));
+    settings.effort = data.value("effort", std::string());
+    settings.beat_effort = data.value("beat_effort", std::string());
+    settings.check = data.value("check", std::string());
+    settings.reader = data.value("reader", true);
+    settings.wake_cap_usd = std::max(0.0, data.value("wake_cap_usd", 1.0));
+    settings.step_cap_usd = std::max(0.0, data.value("step_cap_usd", 8.0));
+}
+
+bool same(const AutomataSettings& a, const AutomataSettings& b) {
+    return a.on == b.on && a.day_limit_usd == b.day_limit_usd && a.harness == b.harness && a.model == b.model && a.beat_model == b.beat_model && a.effort == b.effort && a.beat_effort == b.beat_effort &&
+           a.check == b.check && a.reader == b.reader && a.wake_cap_usd == b.wake_cap_usd && a.step_cap_usd == b.step_cap_usd;
+}
+
+json item_json(const AutomataItem& item) {
+    return {{"who", item.who}, {"name", item.name}, {"step", item.step}, {"state", item.state}, {"thread", item.thread},
+            {"worktree", item.worktree}, {"proof", item.proof}, {"reason", item.reason}, {"files", item.files},
+            {"added", item.added}, {"removed", item.removed}, {"cost_usd", item.cost_usd}, {"at", item.at},
+            {"title", item.title}, {"pull_request", item.pull_request}, {"note", item.note}, {"checked", item.checked},
+            {"check", item.check}, {"check_passed", item.check_passed}, {"check_tail", item.check_tail}, {"reader", item.reader},
+            {"captain", item.captain}, {"captain_line", item.captain_line}};
+}
+
+AutomataItem item_from(const json& item) {
+    AutomataItem read;
+    read.who = item.value("who", "");
+    read.name = item.value("name", "");
+    read.step = item.value("step", "");
+    read.state = item.value("state", "blocked");
+    read.thread = item.value("thread", "");
+    read.worktree = item.value("worktree", "");
+    read.proof = item.value("proof", "");
+    read.reason = item.value("reason", "");
+    read.files = item.value("files", 0);
+    read.added = item.value("added", 0);
+    read.removed = item.value("removed", 0);
+    read.cost_usd = item.value("cost_usd", 0.0);
+    read.at = item.value("at", std::int64_t{0});
+    read.title = item.value("title", "");
+    read.pull_request = item.value("pull_request", "");
+    read.note = item.value("note", "");
+    read.checked = item.value("checked", std::int64_t{0});
+    read.check = item.value("check", "");
+    read.check_passed = item.value("check_passed", false);
+    read.check_tail = item.value("check_tail", "");
+    read.reader = item.value("reader", "");
+    read.captain = item.value("captain", "");
+    read.captain_line = item.value("captain_line", "");
+    return read;
+}
+
+} // namespace
+
+bool Automata::read_settings(AutomataSettings& settings) const {
+    try {
+        settings_from(json::parse(read_file(folder_ / "settings.json")), settings);
+        return true;
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
+void Automata::load() {
+    settings_ = {};
+    current_ = {};
+    items_.clear();
+    lives_.clear();
+    wishes_.clear();
+    pending_ = {};
+    pending_result_ = {};
+    try {
+        const auto data = json::parse(read_file(folder_ / "state.json"));
+        day_ = data.value("day", std::string());
+        spent_today_ = data.value("spent_today", 0.0);
+        stopped_ = data.value("stopped", std::string());
+        wishes_ = data.value("wishes", std::vector<std::string>{});
+        if (data.contains("current") && data["current"].is_object()) {
+            const auto& now = data["current"];
+            current_ = {now.value("kind", ""), now.value("who", ""), now.value("step", ""), now.value("thread", ""),
+                        now.value("worktree", ""), now.value("cost_usd", 0.0)};
+        }
+        for (const auto& item : data.value("items", json::array())) {
+            auto read = item_from(item);
+            if (!read.who.empty()) items_.push_back(std::move(read));
+        }
+        if (data.contains("pending") && data["pending"].is_object()) {
+            pending_ = item_from(data["pending"]);
+            pending_result_ = {};
+            pending_result_.said = pending_result_.done = true;
+            pending_result_.proof = pending_.proof;
+            pending_result_.title = pending_.title;
+            pending_result_.what = data["pending"].value("what", "");
+            pending_result_.why = data["pending"].value("why", "");
+        }
+        captain_judged_ = data.value("captain_judged", 0);
+        captain_agreed_ = data.value("captain_agreed", 0);
+        if (data.contains("lives") && data["lives"].is_object()) {
+            for (const auto& [slug, one] : data["lives"].items()) {
+                AutomatonLife life;
+                life.feeling = one.value("feeling", "");
+                life.feeling_line = one.value("feeling_line", "");
+                life.last_beat = one.value("last_beat", std::int64_t{0});
+                life.next_beat = one.value("next_beat", std::int64_t{0});
+                life.head = one.value("head", "");
+                life.day = one.value("day", "");
+                life.spent_today = one.value("spent_today", 0.0);
+                life.beats_today = one.value("beats_today", 0);
+                life.news = one.value("news", std::vector<std::string>{});
+                life.setbacks = one.value("setbacks", 0);
+                life.last_decision = one.value("last_decision", "");
+                life.rest_minutes = one.value("rest_minutes", 0);
+                life.skips = one.value("skips", 0);
+                life.skipped_today = one.value("skipped_today", 0);
+                lives_[slug] = std::move(life);
+            }
+        }
+    } catch (const std::exception&) {
+        // No state yet, or one that cannot be read: asleep, with nothing waiting.
+    }
+    read_settings(settings_);
+}
+
+void Automata::save() const {
+    json items = json::array();
+    for (const auto& item : items_) items.push_back(item_json(item));
+    json lives = json::object();
+    for (const auto& [slug, life] : lives_) {
+        lives[slug] = {{"feeling", life.feeling}, {"feeling_line", life.feeling_line}, {"last_beat", life.last_beat},
+                       {"next_beat", life.next_beat}, {"head", life.head}, {"day", life.day}, {"spent_today", life.spent_today},
+                       {"beats_today", life.beats_today}, {"news", life.news}, {"setbacks", life.setbacks},
+                       {"last_decision", life.last_decision}, {"rest_minutes", life.rest_minutes}, {"skips", life.skips}, {"skipped_today", life.skipped_today}};
+    }
+    json pending = nullptr;
+    if (!pending_.who.empty()) {
+        pending = item_json(pending_);
+        pending["what"] = pending_result_.what;
+        pending["why"] = pending_result_.why;
+    }
+    const json data{{"day", day_}, {"spent_today", spent_today_}, {"stopped", stopped_}, {"wishes", wishes_}, {"items", items},
+                    {"lives", lives}, {"pending", pending}, {"captain_judged", captain_judged_}, {"captain_agreed", captain_agreed_},
+                    {"current", {{"kind", current_.kind}, {"who", current_.who}, {"step", current_.step}, {"thread", current_.thread},
+                                 {"worktree", current_.worktree}, {"cost_usd", current_.cost_usd}}}};
+    std::error_code error;
+    fs::create_directories(folder_, error);
+    write_file(folder_ / "state.json", data.dump(2) + "\n");
+}
+
+void Automata::write_log(std::int64_t at, const std::string& kind, const std::string& who, const std::string& text,
+                         const std::string& slug, const std::string& thread) const {
+    std::error_code error;
+    fs::create_directories(folder_, error);
+    std::ofstream out(folder_ / "log.jsonl", std::ios::app);
+    json line{{"at", at}, {"kind", kind}, {"who", who}, {"text", text}};
+    if (!slug.empty()) line["slug"] = slug;
+    if (!thread.empty()) line["thread"] = thread;
+    out << line.dump() << "\n";
+}
+
+void Automata::write_journal(const std::string& slug, std::int64_t at, const std::string& text) const {
+    if (trim(text).empty()) return;
+    std::error_code error;
+    fs::create_directories(folder_ / slug, error);
+    std::ofstream out(folder_ / slug / "journal.md", std::ios::app);
+    out << "## " << stamp(at) << "\n" << trim(text) << "\n\n";
+}
+
+std::vector<AutomataLogLine> Automata::log(size_t newest) const {
+    std::vector<AutomataLogLine> lines;
+    std::ifstream in(folder_ / "log.jsonl");
+    for (std::string line; std::getline(in, line);) {
+        try {
+            const auto data = json::parse(line);
+            lines.push_back({data.value("at", std::int64_t{0}), data.value("kind", ""), data.value("who", ""), data.value("text", ""), data.value("slug", ""), data.value("thread", "")});
+        } catch (const std::exception&) {
+        }
+    }
+    if (lines.size() > newest) lines.erase(lines.begin(), lines.end() - static_cast<std::ptrdiff_t>(newest));
+    std::reverse(lines.begin(), lines.end());
+    return lines;
+}
+
+std::vector<Automaton> Automata::automatons() const {
+    std::vector<Automaton> all;
+    std::error_code error;
+    for (fs::directory_iterator entry(folder_, error), end; !error && entry != end; entry.increment(error)) {
+        if (!entry->is_directory(error)) continue;
+        try {
+            auto who = parse_self(read_file(entry->path() / "self.md"));
+            who.slug = entry->path().filename().string();
+            if (who.name.empty()) who.name = who.slug;
+            try { who.goals = parse_goals(read_file(entry->path() / "goals.md")); } catch (const std::exception&) {}
+            all.push_back(std::move(who));
+        } catch (const std::exception&) {
+            // a folder with no self.md is not someone
+        }
+    }
+    std::sort(all.begin(), all.end(), [](const Automaton& a, const Automaton& b) { return a.born != b.born ? a.born < b.born : a.slug < b.slug; });
+    return all;
+}
+
+void Automata::set_asleep(const std::string& slug, bool asleep) const {
+    const auto file = folder_ / slug / "self.md";
+    write_file(file, self_with_state(read_file(file), asleep));
+}
+
+void Automata::save_self(const Automaton& who) const {
+    if (who.slug.empty() || who.slug != automaton_slug(who.slug)) throw std::runtime_error("No one of that name lives here");
+    write_file(folder_ / who.slug / "self.md", self_text(who));
+}
+
+void Automata::set_energy(const std::string& slug, double usd) const {
+    const auto file = folder_ / slug / "self.md";
+    write_file(file, self_with_energy(read_file(file), usd));
+}
+
+void Automata::set_settings(const AutomataSettings& settings, std::int64_t now) {
+    const bool turned = settings.on != settings_.on;
+    settings_ = settings;
+    settings_.day_limit_usd = std::max(0.0, settings_.day_limit_usd);
+    if (turned) write_log(now, settings_.on ? "on" : "off", "", settings_.on ? "Awake: their hearts beat" : "Asleep: nothing new is started");
+    stopped_.clear();
+    std::error_code error;
+    fs::create_directories(folder_, error);
+    write_file(folder_ / "settings.json", json{{"on", settings_.on}, {"day_limit_usd", settings_.day_limit_usd},
+        {"harness", settings_.harness}, {"model", settings_.model}, {"beat_model", settings_.beat_model}, {"effort", settings_.effort}, {"beat_effort", settings_.beat_effort}, {"check", settings_.check},
+        {"reader", settings_.reader}, {"wake_cap_usd", settings_.wake_cap_usd}, {"step_cap_usd", settings_.step_cap_usd}}.dump(2) + "\n");
+}
+
+void Automata::wake() {
+    for (auto& [slug, life] : lives_) life.next_beat = 0;
+    stopped_.clear();
+    next_check_ = 0;
+}
+
+void Automata::ask(const char* order) const {
+    std::error_code error;
+    fs::create_directories(folder_, error);
+    write_file(folder_ / order, "");
+}
+
+void Automata::ask_birth(const std::string& words) const {
+    std::error_code error;
+    fs::create_directories(folder_ / "wishes", error);
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    write_file(folder_ / "wishes" / (std::to_string(stamp) + ".txt"), words);
+}
+
+void Automata::write_talk(const std::string& slug, std::int64_t at, bool you, const std::string& text) const {
+    if (trim(text).empty()) return;
+    std::error_code error;
+    fs::create_directories(folder_ / slug, error);
+    std::ofstream out(folder_ / slug / "talk.jsonl", std::ios::app);
+    out << json{{"at", at}, {"you", you}, {"text", trim(text)}}.dump() << "\n";
+}
+
+void Automata::ask_say(const std::string& slug, const std::string& words) const {
+    auto said = trim(words);
+    if (said.empty()) throw std::runtime_error("Say something first");
+    if (said.size() > 4000) said.resize(4000);
+    std::error_code error;
+    if (!fs::exists(folder_ / slug / "self.md", error)) throw std::runtime_error("No one of that name lives here");
+    fs::create_directories(folder_ / "said", error);
+    write_talk(slug, static_cast<std::int64_t>(std::time(nullptr)), true, said);
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    write_file(folder_ / "said" / (std::to_string(stamp) + "." + slug + ".txt"), said);
+}
+
+std::vector<TalkLine> Automata::talk_lines(const std::string& slug, size_t newest) const {
+    std::vector<TalkLine> lines;
+    std::ifstream in(folder_ / slug / "talk.jsonl");
+    for (std::string line; std::getline(in, line);) {
+        try {
+            const auto data = json::parse(line);
+            lines.push_back({data.value("at", std::int64_t{0}), data.value("you", false), data.value("text", "")});
+        } catch (const std::exception&) {
+        }
+    }
+    if (lines.size() > newest) lines.erase(lines.begin(), lines.end() - static_cast<std::ptrdiff_t>(newest));
+    return lines;
+}
+
+// What the person asked for through the files, from this process or another: new settings, a look
+// now, a stop.
+bool Automata::orders(CoreService& service, std::int64_t now) {
+    bool changed = false;
+    auto read = settings_;
+    if (read_settings(read) && !same(read, settings_)) {
+        settings_ = read;
+        stopped_.clear();
+        changed = true;
+    }
+    std::error_code error;
+    if (fs::remove(folder_ / "wake", error)) {
+        for (auto& [slug, life] : lives_) { life.next_beat = 0; life.last_decision.clear(); }
+        stopped_.clear();
+        changed = true;
+    }
+    // Its person changed its goals or its journal by hand: it is told at its next heartbeat.
+    std::vector<fs::path> edited;
+    for (fs::directory_iterator entry(folder_, error), end; !error && entry != end; entry.increment(error)) {
+        if (entry->path().filename().string().rfind("edited.", 0) == 0) edited.push_back(entry->path());
+    }
+    for (const auto& file : edited) {
+        const auto slug = file.filename().string().substr(7);
+        std::string what;
+        try { what = read_file(file); } catch (const std::exception&) {}
+        if (fs::exists(folder_ / slug / "self.md", error)) {
+            auto& news = life(slug, now).news;
+            const std::string line = std::string("They edited your ") + (what.find("goals") != std::string::npos ? (what.find("journal") != std::string::npos ? "goals and your journal" : "goals") : "journal") + " by hand. Read them as they are now.";
+            if (std::find(news.begin(), news.end(), line) == news.end()) news.push_back(line);
+            changed = true;
+        }
+        fs::remove(file, error);
+    }
+    // One heart asked to beat now: a file "wake.<slug>".
+    std::vector<fs::path> woken;
+    for (fs::directory_iterator entry(folder_, error), end; !error && entry != end; entry.increment(error)) {
+        if (entry->path().filename().string().rfind("wake.", 0) == 0) woken.push_back(entry->path());
+    }
+    for (const auto& file : woken) {
+        const auto found = lives_.find(file.filename().string().substr(5));
+        if (found != lives_.end()) { found->second.next_beat = 0; found->second.last_decision.clear(); }
+        fs::remove(file, error);
+        stopped_.clear();
+        changed = true;
+    }
+    if (fs::remove(folder_ / "stop", error) && working()) stop(service, now);
+    // Who another process asked for: taken once, in the order they were asked.
+    std::vector<fs::path> asked;
+    for (fs::directory_iterator entry(folder_ / "wishes", error), end; !error && entry != end; entry.increment(error)) asked.push_back(entry->path());
+    std::sort(asked.begin(), asked.end());
+    for (const auto& file : asked) {
+        try { add_wish(read_file(file), now); } catch (const std::exception&) {}
+        fs::remove(file, error);
+        changed = true;
+    }
+    if (changed) save();
+    return changed;
+}
+
+void Automata::roll_day(std::int64_t now) {
+    const auto today = day_of(now);
+    if (today == day_) return;
+    day_ = today;
+    spent_today_ = 0.0;
+}
+
+AutomatonLife& Automata::life(const std::string& slug, std::int64_t now) {
+    auto& one = lives_[slug];
+    const auto today = day_of(now);
+    if (one.day != today) {
+        one.day = today;
+        one.spent_today = 0.0;
+        one.beats_today = 0;
+        one.skipped_today = 0;
+        one.setbacks = 0;       // a new day: what did not work yesterday is behind it
+    }
+    return one;
+}
+
+std::string Automata::home_head() const {
+    return trim(output_of("git -C " + quoted(root_) + " rev-parse HEAD 2>/dev/null", 80));
+}
+
+std::string Automata::home_changes(const std::string& since) const {
+    const auto git = "git -C " + quoted(root_) + " ";
+    std::string text;
+    const auto commits = trim(output_of(git + (since.empty() ? "log --oneline -n 8" : "log --oneline -n 15 " + since + "..HEAD") + " 2>/dev/null", 1600));
+    if (!commits.empty()) text += (since.empty() ? "The latest commits:\n" : "New commits:\n") + commits + "\n";
+    const auto files = trim(output_of(git + "status --short 2>/dev/null | head -n 15", 1200));
+    if (!files.empty()) text += "Files your person is changing now, not committed:\n" + files + "\n";
+    return text;
+}
+
+std::string Automata::home_absent() const {
+    // (folders are named whole, so what is inside an ignored one is not walked)
+    auto text = trim(output_of("git -C " + quoted(root_) + " ls-files --others --ignored --exclude-standard --directory --no-empty-directory 2>/dev/null | head -n 14", 900));
+    std::replace(text.begin(), text.end(), '\n', ' ');
+    return text;
+}
+
+TurnRequest Automata::turn(bool glance) const {
+    // (its own agent, so the workspace's orchestrator does not answer in its place)
+    std::error_code error;
+    const auto brief = root_ / ".stellar" / "agents" / "automaton.md";
+    try {
+        fs::create_directories(brief.parent_path(), error);
+        if (!fs::exists(brief, error) || read_file(brief).find("stellar:automaton 1") == std::string::npos) write_file(brief, automaton_agent_definition());
+    } catch (const std::exception&) {
+    }
+    TurnRequest request;
+    request.agent = "automaton";
+    request.harness = harness_from_key(settings_.harness, Harness::ClaudeCode);
+    request.model = glance && request.harness == Harness::ClaudeCode && !settings_.beat_model.empty() ? settings_.beat_model : settings_.model;
+    request.effort = glance ? settings_.beat_effort : settings_.effort;
+    return request;
+}
+
+bool Automata::rest(const std::string& why, std::int64_t now) {
+    if (why == stopped_) return false;
+    stopped_ = why;
+    if (!why.empty()) write_log(now, "stop", "", why);
+    save();
+    return true;
+}
+
+bool Automata::settle(std::int64_t now) {
+    if (items_.empty()) return false;
+    bool changed = false;
+    GitMissionStore worktrees(root_);
+    bool read = false;
+    std::error_code error;
+    for (auto item = items_.begin(); item != items_.end();) {
+        if (!fs::exists(folder_ / item->who / "self.md", error)) {   // it no longer lives here
+            item = items_.erase(item);
+            changed = true;
+            continue;
+        }
+        if (item->worktree.empty()) {
+            ++item;
+            continue;
+        }
+        if (!read) {
+            try { worktrees.load(); } catch (const std::exception&) { return changed; }
+            read = true;
+        }
+        const auto* worktree = worktrees.find(item->worktree);
+        if (worktree && worktree->landed_as.empty()) {
+            ++item;
+            continue;
+        }
+        if (worktree && worktree->landed_as == "pr") {
+            // Its pull request is open: GitHub is asked now and then what became of it.
+            std::string state;
+            if (!item->pull_request.empty() && now - item->checked >= 300) {
+                item->checked = now;
+                changed = true;
+                state = trim(output_of("cd " + quoted(root_) + " && gh pr view " + quoted(fs::path(item->pull_request)) + " --json state -q .state 2>/dev/null", 40));
+            }
+            if (state != "MERGED" && state != "CLOSED") {
+                ++item;
+                continue;
+            }
+            const bool merged = state == "MERGED";
+            const auto named = "\"" + (item->title.empty() ? item->step : item->title) + "\"";
+            auto& one = life(item->who, now);
+            one.news.push_back(merged ? "They merged your pull request " + named + ". Your home has it once they pull."
+                                      : "They closed your pull request " + named + " without merging it.");
+            one.next_beat = 0;
+            write_journal(item->who, now, merged ? "My pull request " + named + " was merged." : "My pull request " + named + " was closed without merging.");
+            write_log(now, merged ? "landed" : "dropped", item->name, merged ? "You merged " + named : "You closed " + named);
+            write_tried(item->who, now, item->step, merged ? "my pull request was merged" : "my pull request was closed without merging");
+            if (!item->captain.empty()) {
+                // The Captain in shadow said what it would have done; now the person has. Nothing came of its word but this count.
+                const bool agreed = (item->captain == "merge") == merged;
+                ++captain_judged_;
+                if (agreed) ++captain_agreed_;
+                write_log(now, "captain", item->name, std::string("The Captain, in shadow, would have ") + (item->captain == "merge" ? "merged " : "closed ") + named +
+                          (agreed ? ": as you did" : merged ? ": you merged it" : ": you closed it") + " · " + std::to_string(captain_agreed_) + " of " + std::to_string(captain_judged_) + " as you");
+            }
+            try { worktrees.discard(item->worktree); } catch (const std::exception&) {}
+            item = items_.erase(item);
+            stopped_.clear();
+            changed = true;
+            continue;
+        }
+        // The person landed it or dropped it: it is told at its next heartbeat, which comes now.
+        auto& one = life(item->who, now);
+        const bool landed = worktree != nullptr;
+        one.news.push_back(landed ? "They landed your change \"" + item->step + "\"." : "They dropped your change \"" + item->step + "\".");
+        one.next_beat = 0;
+        write_journal(item->who, now, landed ? "My change \"" + item->step + "\" was landed." : "My change \"" + item->step + "\" was dropped.");
+        write_log(now, landed ? "landed" : "dropped", item->name, landed ? "You landed \"" + item->step + "\"" : "You dropped \"" + item->step + "\"");
+        item = items_.erase(item);
+        stopped_.clear();
+        changed = true;
+    }
+    return changed;
+}
+
+void Automata::write_born(Automaton who, std::int64_t now, const std::string& note) {
+    std::error_code error;
+    const auto slug = who.slug;
+    for (int n = 2; fs::exists(folder_ / who.slug, error); ++n) who.slug = slug + "-" + std::to_string(n);
+    fs::create_directories(folder_ / who.slug, error);
+    write_file(folder_ / who.slug / "self.md", self_text(who));
+    life(who.slug, now);
+    write_log(now, "born", who.name, who.name + " was born" + (who.purpose.empty() ? "" : ": " + who.purpose) + note);
+    stopped_.clear();
+}
+
+bool Automata::finish(CoreService& service, std::int64_t now) {
+    const auto thread = service.thread(current_.thread);
+    std::string answer;
+    double cost = current_.cost_usd;
+    bool failed = !thread || thread->failed;
+    const bool capped = capped_;
+    capped_ = false;
+    if (capped) failed = true;
+    if (thread) {
+        for (auto message = thread->messages.rbegin(); message != thread->messages.rend(); ++message) {
+            if (message->has_close) {
+                if (message->close.cost_usd > 0) cost = std::max(cost, message->close.cost_usd);
+                else if (message->close.estimated_cost_usd > 0) cost = std::max(cost, message->close.estimated_cost_usd);
+                continue;
+            }
+            if (message->user) break;   // only what was said in this turn
+            // (all of it, in order: the lines that say what it decided may come before its last words)
+            if (!trim(message->text).empty()) answer = answer.empty() ? message->text : message->text + "\n" + answer;
+        }
+    }
+    roll_day(now);
+    spent_today_ += cost;
+    const auto done = current_;
+    {
+        // The old talks go: each one's newest heartbeats stay, and any a waiting item points to.
+        std::vector<std::string> needed;
+        for (const auto& item : items_) if (!item.thread.empty()) needed.push_back(item.thread);
+        try { service.prune_automaton_talks(12, needed); } catch (const std::exception&) {}
+    }
+    current_ = {};
+
+    if (done.kind == "birth") {
+        const auto who = automaton_born(failed ? std::string() : answer, done.who, automatons(), day_of(now));
+        write_born(who, now, (failed ? " · in your words, the agent failed" : "") + std::string(" · ") + money(cost));
+        if (!wishes_.empty()) wishes_.erase(wishes_.begin());
+        save();
+        return true;
+    }
+
+    Automaton who;
+    bool lives = false;
+    for (auto& one : automatons()) {
+        if (one.slug != done.who) continue;
+        who = std::move(one);
+        lives = true;
+    }
+    auto& one = life(done.who, now);
+    one.spent_today += cost;
+    if (!lives) {   // it was removed while its turn ran
+        if (done.kind == "read") pending_ = {};
+        if (!done.worktree.empty()) {
+            try { GitMissionStore(root_).discard(done.worktree); } catch (const std::exception&) {}
+        }
+        save();
+        return true;
+    }
+
+    if (done.kind == "captain") {
+        // The Captain said what it would answer. It is kept beside what the person was told, and nothing more.
+        const auto said = failed ? CaptainAnswer{} : automaton_captain(answer);
+        for (auto& item : items_) {
+            if (item.who != who.slug || item.state != "tell" || !item.captain.empty()) continue;
+            item.captain = said.text.empty() ? "" : said.answers ? "answer" : "person";
+            item.captain_line = said.text;
+            item.cost_usd += cost;
+            if (!said.text.empty())
+                write_log(now, "captain", who.name, said.answers ? "The Captain, in shadow, would answer " + who.name + ": " + said.text
+                                                                 : "The Captain, in shadow: only you can answer " + who.name + " · " + said.text, who.slug, done.thread);
+            break;
+        }
+        save();
+        return true;
+    }
+
+    if (done.kind == "read") {
+        // The second reader has read the change. Unsound, or the "never" rule broken: it does not open, and its
+        // author is told why. No verdict: its work is not held for that.
+        const auto verdict = failed ? ReaderVerdict{} : automaton_reader(answer);
+        pending_.cost_usd += cost;
+        if (pending_.who.empty()) {   // (nothing was on its way: a state from before)
+            save();
+            return true;
+        }
+        if (verdict.said && (!verdict.sound || !verdict.never_kept)) {
+            const std::string why = !verdict.never_kept ? "A second reader found it breaks what you must never do" + (verdict.never_line.empty() ? std::string() : ": " + verdict.never_line)
+                                                        : "A second reader found it unsound" + (verdict.sound_line.empty() ? std::string() : ": " + verdict.sound_line);
+            try { GitMissionStore(root_).discard(pending_.worktree); } catch (const std::exception&) {}
+            setback(who, pending_.step, why, true, pending_.cost_usd, done.thread, now);
+            pending_ = {};
+            save();
+            return true;
+        }
+        if (verdict.said) {
+            pending_.reader = "Read by a second reader, who saw the change and not my words: sound" + (verdict.sound_line.empty() ? std::string(".") : ". " + std::string(1, static_cast<char>(std::toupper(static_cast<unsigned char>(verdict.sound_line[0])))) + verdict.sound_line.substr(1));
+            pending_.captain = verdict.captain;
+            pending_.captain_line = verdict.captain_line;
+        } else {
+            pending_.reader = capped ? "The second reader passed its cap and gave no verdict." : "The second reader gave no verdict.";
+        }
+        land(who, now);
+        return true;
+    }
+
+    if (done.kind == "talk") {
+        // Its person spoke to it. Its words to them are kept, and what it decided about theirs is done.
+        const auto reply = failed ? std::string() : automaton_reply(answer);
+        const auto told = failed ? AutomatonBeat{} : automaton_beat(answer);
+        write_talk(who.slug, now, false, reply.empty() ? (failed ? "(I could not answer: the run failed.)" : "(I heard you.)") : reply);
+        if (!told.feeling.empty()) {
+            one.feeling = told.feeling;
+            one.feeling_line = told.feeling_line;
+        }
+        if (told.has_goals && !told.goals.empty()) {
+            who.goals = told.goals;
+            write_file(folder_ / who.slug / "goals.md", goals_text(who.name, told.goals));
+        }
+        std::string value;
+        for (const auto& line : lines_of(answer)) {
+            if (failed || !field(line, "note", value) || value.empty()) continue;
+            who.notes = trim(who.notes) + (trim(who.notes).empty() ? "" : "\n") + value;
+            save_self(who);
+        }
+        auto heard = done.step;
+        std::replace(heard.begin(), heard.end(), '\n', ' ');
+        if (heard.size() > 300) heard = heard.substr(0, heard.rfind(' ', 300)) + "…";
+        write_journal(who.slug, now, "My person told me: \"" + heard + "\" " + (!told.journal.empty() ? told.journal : reply.empty() ? std::string() : "I answered: " + automata_said(reply, 240)));
+        one.last_decision.clear();   // their words may have changed everything: its next wake is a real one
+        one.setbacks = 0;            // and what did not work before they spoke is behind it: it starts over
+        write_log(now, "said", who.name, "You spoke to " + who.name + (told.decision == "step" && !told.step.empty() ? " · it will: " + told.step : "") + " · " + money(cost), who.slug, done.thread);
+        if (told.decision == "step" && !told.step.empty() && may_step(who, now)) step(service, who, told.step, now);
+        save();
+        return true;
+    }
+
+    if (done.kind == "beat") {
+        ++one.beats_today;
+        one.last_beat = now;
+        one.head = home_head();
+        auto beat = failed ? AutomatonBeat{} : automaton_beat(answer);
+        if (!failed && !beat.said && !trim(answer).empty()) {
+            // It looked and answered, but not in the lines asked for. What it said is not thrown away:
+            // it rests, and the beginning of its answer is its journal entry.
+            beat.said = true;
+            beat.decision = "rest";
+            auto words = trim(answer);
+            std::replace(words.begin(), words.end(), '\n', ' ');
+            if (words.size() > 400) words = words.substr(0, words.rfind(' ', 400)) + "…";
+            if (beat.journal.empty()) beat.journal = words;
+        }
+        if (!beat.said) {
+            // Its heart missed a beat: it keeps what it felt and tries again in an hour.
+            one.next_beat = now + 3600;
+            write_log(now, "blocked", who.name, capped ? "Its heartbeat passed the cap for one wake (" + money(settings_.wake_cap_usd) + ") and was stopped"
+                                                       : failed ? "Its heartbeat failed" + (thread && !thread->last_run_error.empty() ? ": " + thread->last_run_error : std::string())
+                                                       : "Its heartbeat ended without a decision · " + money(cost), who.slug, done.thread);
+            save();
+            return true;
+        }
+        one.news.clear();
+        one.feeling = beat.feeling;
+        one.feeling_line = beat.feeling_line;
+        // (a rest ends by itself: none is longer than eight hours)
+        one.rest_minutes = std::clamp(beat.next_minutes > 0 ? beat.next_minutes : 120, 15, 8 * 60);
+        one.next_beat = now + static_cast<std::int64_t>(one.rest_minutes) * 60;
+        one.last_decision = beat.decision;
+        one.skips = 0;
+        if (one.setbacks >= 3 && beat.decision != "step") one.setbacks = 0;   // it stopped pushing: it starts over
+        if (beat.has_goals) {
+            who.goals = beat.goals;
+            write_file(folder_ / who.slug / "goals.md", goals_text(who.name, beat.goals));
+        }
+        write_journal(who.slug, now, beat.journal);
+        const std::string felt = beat.feeling.empty() ? std::string() : "feels " + beat.feeling + (beat.feeling_line.empty() ? "" : ": " + beat.feeling_line);
+        if (beat.decision == "tell") {
+            AutomataItem item;
+            item.who = who.slug;
+            item.name = who.name;
+            item.state = "tell";
+            item.reason = beat.tell;
+            one.setbacks = 0;
+            item.thread = done.thread;
+            item.cost_usd = cost;
+            item.at = now;
+            items_.push_back(std::move(item));
+            write_log(now, "tell", who.name, who.name + " has something to tell you: " + beat.tell + " · " + money(cost), who.slug, done.thread);
+            // The Captain, in shadow: what it would answer in the person's name, shown to them beside this.
+            if (settings_.reader && one.spent_today < who.energy_usd) {
+                std::string intent;
+                try { intent = read_file(folder_ / "intent.md"); } catch (const std::exception&) {}
+                std::vector<AutomatonEntry> journal;
+                try { journal = parse_journal(read_file(folder_ / who.slug / "journal.md"), 5); } catch (const std::exception&) {}
+                auto request = turn(true);
+                request.mode = RunMode::Ask;
+                request.prompt = automaton_captain_prompt(who, beat.tell, intent, journal);
+                Current next{"captain", who.slug, beat.tell, {}, {}, 0.0};
+                std::string error;
+                if (service.start_turn(request, next.thread, error)) current_ = next;
+            }
+            save();
+            return true;
+        }
+        write_log(now, "beat", who.name, who.name + " " + (felt.empty() ? std::string("looked around") : felt) +
+                  (beat.decision == "step" ? " · it will: " + beat.step : " · it rests") + " · " + money(cost), who.slug, done.thread);
+        if (beat.decision == "step" && may_step(who, now)) step(service, who, beat.step, now);
+        save();
+        return true;
+    }
+
+    // A step it decided on has ended.
+    AutomataItem item;
+    item.who = who.slug;
+    item.name = who.name;
+    item.step = done.step;
+    item.thread = done.thread;
+    item.worktree = done.worktree;
+    item.cost_usd = cost;
+    item.at = now;
+    const auto result = automata_result(answer);
+    item.proof = result.proof;
+    GitMissionStore worktrees(root_);
+    try {
+        worktrees.load();
+        const auto stats = worktrees.stats(done.worktree);
+        item.files = stats.files;
+        item.added = stats.added;
+        item.removed = stats.removed;
+        if (stats.files == 0) {
+            worktrees.discard(done.worktree);   // nothing to review: no empty worktree is left behind
+            item.worktree.clear();
+        }
+    } catch (const std::exception&) {
+    }
+    if (failed) item.reason = "The run failed" + (thread && !thread->last_run_error.empty() ? ": " + thread->last_run_error : std::string());
+    else if (!result.said && item.files > 0) {
+        // It changed files and did not end with the line asked for. Its work is not thrown away for a missing
+        // line: what it made is judged by what it is, by Stellar's check and the second reader.
+        item.proof = automata_said(answer, 200);
+        if (item.proof.empty()) item.proof = "It did not say what it checked";
+    }
+    else if (!result.said) {
+        // It changed nothing and did not end with the line asked for: its own words are the reason.
+        const auto words = automata_said(answer, 300);
+        item.reason = words.empty() ? "It ended without saying whether it finished" : words;
+    }
+    else if (!result.done) item.reason = result.reason.empty() ? "It could not finish" : result.reason;
+    else if (item.files == 0) item.reason = "It said done but changed no file";
+    else if (result.proof.empty()) item.reason = "It did not say what it checked";
+    item.state = item.reason.empty() ? "ready" : "blocked";
+    if (item.state == "blocked" && !item.worktree.empty()) {
+        // What it could not finish is not left for review.
+        try { worktrees.discard(item.worktree); } catch (const std::exception&) {}
+        item.worktree.clear();
+    }
+    if (capped) item.reason = "It passed the cap for one step (" + money(settings_.step_cap_usd) + ") and was stopped";
+    if (item.state == "blocked") {
+        // A step that did not work is its own business, not its person's: nothing is put before them.
+        setback(who, item.step, item.reason, !failed, cost, done.thread, now);
+        save();
+        return true;
+    }
+    // It said done. That is its word: before a pull request opens, Stellar checks the change itself and
+    // a second reader reads it.
+    item.title = result.title.empty() ? item.step : result.title;
+    if (item.title.size() > 100) item.title = item.title.substr(0, item.title.rfind(' ', 100));
+    pending_ = std::move(item);
+    pending_result_ = result;
+    return prove(service, who, now);
+}
+
+std::string Automata::worktree_path(const std::string& id) const {
+    try {
+        GitMissionStore worktrees(root_);
+        worktrees.load();
+        if (const auto* found = worktrees.find(id)) return found->worktree.string();
+    } catch (const std::exception&) {
+    }
+    return {};
+}
+
+void Automata::write_tried(const std::string& slug, std::int64_t at, const std::string& step, const std::string& outcome) const {
+    std::error_code error;
+    if (!fs::exists(folder_ / slug, error)) return;
+    auto what = step;
+    std::replace(what.begin(), what.end(), '\n', ' ');
+    std::ofstream out(folder_ / slug / "tried.md", std::ios::app);
+    out << "- " << stamp(at) << " · " << what << " → " << outcome << "\n";
+}
+
+// A step that did not work: the worktree goes, it is written down, and it is told at its next heartbeat,
+// which comes soon (twice in a row; after that it keeps the hour it chose). There it finds another way.
+void Automata::setback(const Automaton& who, const std::string& step, const std::string& why, bool soon, double cost, const std::string& thread, std::int64_t now) {
+    const auto ended = why.empty() || why.back() == '.' || why.compare(why.size() < 3 ? 0 : why.size() - 3, 3, "…") == 0 ? why : why + ".";
+    write_journal(who.slug, now, "I could not finish \"" + step + "\": " + ended);
+    write_log(now, "blocked", who.name, who.name + " could not finish \"" + step + "\": " + why + " · " + money(cost), who.slug, thread);
+    write_tried(who.slug, now, step, "did not work: " + ended);
+    auto& one = life(who.slug, now);
+    one.news.push_back("You tried \"" + step + "\" and could not: " + ended + " Do not try the same again.");
+    one.last_decision.clear();
+    if (soon && ++one.setbacks <= 2 && one.next_beat > now + 20 * 60) one.next_beat = now + 20 * 60;
+    else if (!soon) ++one.setbacks;
+}
+
+bool Automata::prove(CoreService& service, const Automaton& who, std::int64_t now) {
+    const auto path = worktree_path(pending_.worktree);
+    const auto drop = [&](const std::string& why) {
+        try { GitMissionStore(root_).discard(pending_.worktree); } catch (const std::exception&) {}
+        setback(who, pending_.step, why, true, pending_.cost_usd, pending_.thread, now);
+        pending_ = {};
+        save();
+        return true;
+    };
+    // What only its person may change: no words are needed to see it, only the list of files.
+    if (!path.empty()) {
+        for (const auto& line : lines_of(output_of("git -C " + quoted(fs::path(path)) + " status --porcelain --untracked-files=all 2>/dev/null", 40000))) {
+            if (line.size() < 4) continue;
+            auto file = line.substr(3);
+            if (const auto arrow = file.find(" -> "); arrow != std::string::npos) file = file.substr(arrow + 4);
+            if (!file.empty() && file.front() == '"') file = file.substr(1, file.size() > 1 ? file.size() - 2 : 0);
+            if (file.rfind(".github/", 0) == 0 || file.rfind(".stellar/", 0) == 0)
+                return drop("It changed " + file + ", which only its person may change");
+        }
+    }
+    if (!trim(settings_.check).empty() && !path.empty()) {
+        current_ = {"check", who.slug, pending_.step, pending_.thread, pending_.worktree, 0.0};
+        start_check();
+        write_log(now, "check", who.name, "Stellar is checking " + who.name + "'s change: " + trim(settings_.check), who.slug, pending_.thread);
+        save();
+        return true;
+    }
+    return read_change(service, who, now);
+}
+
+void Automata::start_check() {
+    auto job = std::make_shared<CheckJob>();
+    check_job_ = job;
+    // (at most a quarter of an hour, and never in the way of the loop: its own thread)
+    const std::string command = "cd " + quoted(fs::path(worktree_path(current_.worktree))) + " && timeout 900 sh -c " + quoted(fs::path(trim(settings_.check))) + " 2>&1";
+    std::thread([job, command] {
+        std::string text;
+        int code = -1;
+        if (FILE* pipe = popen(command.c_str(), "r")) {
+            char buffer[1024];
+            for (size_t read; (read = fread(buffer, 1, sizeof buffer, pipe)) > 0;) {
+                text.append(buffer, read);
+                if (text.size() > 16000) text.erase(0, text.size() - 8000);   // the end is what tells
+            }
+            const int status = pclose(pipe);
+            code = status == -1 ? -1 : (status >> 8) & 0xff;
+        }
+        job->out = std::move(text);
+        job->code = code;
+        job->done = true;
+    }).detach();
+}
+
+bool Automata::checked(CoreService& service, std::int64_t now) {
+    const auto job = check_job_;
+    check_job_.reset();
+    const auto done = current_;
+    current_ = {};
+    pending_.check = trim(settings_.check);
+    pending_.check_passed = job && job->code == 0;
+    auto tail = job ? trim(job->out) : std::string();
+    if (tail.size() > 700) tail = "…" + tail.substr(tail.size() - 700);
+    pending_.check_tail = tail;
+    Automaton who;
+    bool lives = false;
+    for (auto& one : automatons()) if (one.slug == done.who) { who = std::move(one); lives = true; }
+    if (!lives) {
+        try { GitMissionStore(root_).discard(done.worktree); } catch (const std::exception&) {}
+        pending_ = {};
+        save();
+        return true;
+    }
+    if (!pending_.check_passed) {
+        auto last = tail;
+        if (const auto cut = last.find_last_of('\n'); cut != std::string::npos) last = trim(last.substr(cut + 1));
+        if (last.size() > 200) last = last.substr(0, 200) + "…";
+        const std::string why = "Stellar ran `" + pending_.check + "` on it and it did not pass" + (job && job->code == 124 ? " (it ran over a quarter of an hour)" : "") + (last.empty() ? "" : ": " + last);
+        try { GitMissionStore(root_).discard(done.worktree); } catch (const std::exception&) {}
+        setback(who, pending_.step, why, true, pending_.cost_usd, pending_.thread, now);
+        pending_ = {};
+        save();
+        return true;
+    }
+    write_log(now, "check", who.name, "Stellar ran `" + pending_.check + "` on " + who.name + "'s change: it passed", who.slug, pending_.thread);
+    return read_change(service, who, now);
+}
+
+bool Automata::read_change(CoreService& service, const Automaton& who, std::int64_t now) {
+    const auto path = worktree_path(pending_.worktree);
+    if (!settings_.reader || path.empty()) {
+        land(who, now);
+        return true;
+    }
+    auto diff = output_of("cd " + quoted(fs::path(path)) + " && git add -A >/dev/null 2>&1; git diff --cached HEAD 2>/dev/null", 60000);
+    if (diff.size() >= 60000) diff += "\n… (the change is longer: read the rest in the worktree)";
+    auto request = turn(true);
+    request.mode = RunMode::Ask;
+    request.directory = path;
+    request.prompt = automaton_reader_prompt(who, pending_.step,  diff,
+        pending_.check.empty() ? std::string() : "`" + pending_.check + "` passed." + (pending_.check_tail.empty() ? "" : " The end of what it printed:\n" + pending_.check_tail));
+    Current next{"read", who.slug, pending_.step, {}, pending_.worktree, 0.0};
+    std::string error;
+    if (!service.start_turn(request, next.thread, error)) {
+        // No one could read it: that is not its fault, and its work is not held for it.
+        pending_.reader = "No second reader read it: " + error;
+        land(who, now);
+        return true;
+    }
+    current_ = next;
+    write_log(now, "read", who.name, "A second reader is reading " + who.name + "'s change", who.slug, next.thread);
+    save();
+    return true;
+}
+
+// Its work ends as a pull request in its name, with what was checked written in it. Where none can be
+// opened (no origin, no gh), the change waits in Worktrees as before, and why is kept.
+void Automata::land(const Automaton& who, std::int64_t now) {
+    auto item = std::move(pending_);
+    const auto result = pending_result_;
+    pending_ = {};
+    pending_result_ = {};
+    auto& one = life(who.slug, now);
+    one.setbacks = 0;
+    one.last_decision.clear();
+    const auto size = std::to_string(item.files) + (item.files == 1 ? " file" : " files") + ", +" + std::to_string(item.added) + " −" + std::to_string(item.removed);
+    write_journal(who.slug, now, "I made \"" + item.step + "\". " + item.proof + ". It waits for my person.");
+    write_log(now, "ready", who.name, who.name + " made \"" + item.step + "\" · " + size + " · " + item.proof + " · " + money(item.cost_usd), who.slug, item.thread);
+    std::string proof;
+    if (!item.check.empty()) proof += "## What Stellar checked\nStellar itself ran `" + item.check + "` on this change, and it passed.\n\n";
+    else proof += "## What Stellar checked\nNo check is set for this workspace: nothing was run but what I ran myself.\n\n";
+    if (!item.reader.empty()) proof += "## A second reader\n" + item.reader + "\n";
+    GitMissionStore worktrees(root_);
+    try {
+        worktrees.load();
+        LandWords words{item.title, automaton_pull_request(who, result, item.step, proof), who.name, who.slug + "@automata.stellar.invalid"};
+        const auto landed = worktrees.land_pull_request(item.worktree, words);
+        item.pull_request = landed.url;
+        item.note = landed.note;
+    } catch (const std::exception& error) {
+        item.note = error.what();
+    }
+    item.checked = now;
+    item.state = "ready";
+    write_tried(who.slug, now, item.step, item.pull_request.empty() ? "made; it waits for my person" : "opened as a pull request");
+    if (!item.pull_request.empty()) {
+        write_journal(who.slug, now, "I opened a pull request for it: " + item.pull_request);
+        write_log(now, "ready", who.name, who.name + " opened a pull request: " + item.pull_request, who.slug, item.thread);
+    }
+    items_.push_back(std::move(item));
+    save();
+}
+
+void Automata::add_wish(const std::string& words, std::int64_t now) {
+    auto wish = trim(words);
+    if (wish.empty()) throw std::runtime_error("Say who you need first");
+    if (wish.size() > 2000) wish.resize(2000);
+    if (wishes_.size() >= 10) throw std::runtime_error("Ten are waiting to be born; let those come first");
+    wishes_.push_back(wish);
+    write_log(now, "wish", "", "You asked for: " + (wish.size() > 120 ? wish.substr(0, 120) + "…" : wish));
+    save();
+}
+
+bool Automata::birth(CoreService& service, std::int64_t now) {
+    auto request = turn(true);
+    request.mode = RunMode::Ask;
+    request.prompt = automaton_birth_prompt(wishes_.front(), automatons());
+    Current next;
+    next.kind = "birth";
+    next.who = wishes_.front();
+    std::string error;
+    if (!service.start_turn(request, next.thread, error)) {
+        // No agent to ask: it is born from the words as they are.
+        write_born(automaton_born("", wishes_.front(), automatons(), day_of(now)), now, " · in your words: " + error);
+        wishes_.erase(wishes_.begin());
+        save();
+        return true;
+    }
+    current_ = next;
+    save();
+    return true;
+}
+
+bool Automata::step(CoreService& service, const Automaton& who, const std::string& what, std::int64_t now) {
+    auto request = turn(false);
+    request.mode = RunMode::Build;
+    request.prompt = automaton_contract(who, what);
+    Current next;
+    next.kind = "do";
+    next.who = who.slug;
+    next.step = what;
+    const auto failed = [&](const std::string& why) {
+        write_journal(who.slug, now, "I wanted to make \"" + what + "\" but could not start: " + why + ".");
+        write_log(now, "blocked", who.name, who.name + " could not start \"" + what + "\": " + why);
+        return false;
+    };
+    try {
+        GitMissionStore worktrees(root_);
+        WorktreeRequest wanted;
+        wanted.origin = "automata";
+        const auto worktree = worktrees.create(root_, what, wanted);
+        next.worktree = worktree.id;
+        request.directory = worktree.worktree;
+    } catch (const std::exception& error) {
+        return failed(std::string("no worktree could be made here: ") + error.what());
+    }
+    std::string error;
+    if (!service.start_turn(request, next.thread, error)) {
+        try { GitMissionStore(root_).discard(next.worktree); } catch (const std::exception&) {}
+        return failed(error);
+    }
+    current_ = next;
+    write_log(now, "do", who.name, who.name + " is making \"" + what + "\"", who.slug, next.thread);
+    return true;
+}
+
+bool Automata::may_step(const Automaton& who, std::int64_t now) {
+    const auto waits = std::count_if(items_.begin(), items_.end(), [&](const AutomataItem& item) { return item.who == who.slug && item.state == "ready"; });
+    return waits < 3 && life(who.slug, now).setbacks < 3 && life(who.slug, now).spent_today < who.energy_usd &&
+           (settings_.day_limit_usd <= 0 || spent_today_ < settings_.day_limit_usd) && settings_.on && !who.asleep;
+}
+
+// The person spoke to one of them: the oldest words not yet answered. It answers at once, awake or
+// not, as one who is spoken to does.
+bool Automata::talk(CoreService& service, std::int64_t now) {
+    std::error_code error;
+    std::vector<fs::path> said;
+    for (fs::directory_iterator entry(folder_ / "said", error), end; !error && entry != end; entry.increment(error)) said.push_back(entry->path());
+    if (said.empty()) return false;
+    std::sort(said.begin(), said.end());
+    const auto file = said.front();
+    const auto name = file.stem().string();   // "<stamp>.<slug>"
+    const auto slug = name.substr(std::min(name.size(), name.find('.') + 1));
+    std::string words;
+    try { words = trim(read_file(file)); } catch (const std::exception&) {}
+    fs::remove(file, error);
+    Automaton who;
+    bool lives = false;
+    for (auto& one : automatons()) {
+        if (one.slug != slug) continue;
+        who = std::move(one);
+        lives = true;
+    }
+    if (!lives || words.empty()) return true;
+    roll_day(now);
+    TalkContext context;
+    context.now = stamp(now, true);
+    try { context.journal = parse_journal(read_file(folder_ / slug / "journal.md"), 6); } catch (const std::exception&) {}
+    for (const auto& item : items_) {
+        if (item.who == slug && item.state == "ready")
+            context.waiting.push_back("\"" + item.step + "\", " + (item.pull_request.empty() ? "made " : "a pull request opened ") + span(now - item.at) + " ago");
+    }
+    context.before = talk_lines(slug, 9);
+    if (!context.before.empty()) context.before.pop_back();   // (the last line is what they say now)
+    context.absent = home_absent();
+    life(who.slug, now).setbacks = 0;   // its person speaks: what did not work before is behind it, and it may step again
+    context.may_step = may_step(who, now);
+    auto request = turn(true);
+    request.mode = RunMode::Ask;
+    request.prompt = automaton_talk_prompt(who, context, words);
+    Current next;
+    next.kind = "talk";
+    next.who = slug;
+    next.step = words;
+    std::string failure;
+    if (!service.start_turn(request, next.thread, failure)) {
+        write_talk(slug, now, false, "(I could not answer: " + std::string(harness_label(request.harness)) + " did not start: " + failure + ")");
+        save();
+        return true;
+    }
+    current_ = next;
+    write_log(now, "said", who.name, "You are speaking to " + who.name, slug, next.thread);
+    save();
+    return true;
+}
+
+bool Automata::begin(CoreService& service, std::int64_t now) {
+    roll_day(now);
+    if (settings_.day_limit_usd > 0 && spent_today_ >= settings_.day_limit_usd)
+        return rest("Today's " + money(settings_.day_limit_usd) + " for all of them is spent. Their hearts beat again tomorrow.", now);
+    const auto all = automatons();
+    if (all.empty()) return rest("No one lives here yet.", now);
+
+    // Whose heart beats now: the one that has waited longest past its time. A home that changed wakes
+    // those who have rested a quarter of an hour.
+    const auto head = home_head();
+    const Automaton* next = nullptr;
+    std::int64_t waited = -1;
+    int awake = 0, tired = 0;
+    bool changed = false;
+    for (const auto& who : all) {
+        if (who.asleep) continue;
+        ++awake;
+        const bool born = lives_.find(who.slug) == lives_.end();
+        auto& one = life(who.slug, now);
+        if (born) {
+            write_log(now, "born", who.name, who.name + " was born" + (who.purpose.empty() ? "" : ": " + who.purpose));
+            changed = true;
+        }
+        if (one.spent_today >= who.energy_usd) {
+            ++tired;
+            continue;
+        }
+        const bool due = one.next_beat == 0 || now >= one.next_beat ||
+                         (!head.empty() && !one.head.empty() && head != one.head && now - one.last_beat >= 15 * 60);
+        if (!due) continue;
+        const auto since = one.next_beat == 0 ? std::int64_t{1} << 40 : now - one.next_beat;
+        if (since > waited) {
+            waited = since;
+            next = &who;
+        }
+    }
+    if (!next) {
+        const bool rested = awake == 0 ? rest("Everyone here is asleep.", now)
+                          : tired == awake ? rest("Everyone has spent today's energy. Their hearts beat again tomorrow.", now)
+                          : rest("", now);   // all is quiet: each waits for its own next heartbeat
+        if (changed) save();
+        return rested || changed;
+    }
+
+    auto& one = life(next->slug, now);
+    // A wake that costs nothing: it chose to rest, and nothing has happened since that it could decide
+    // differently about (no commit, no news of its work, no word from its person). No model is asked. Twice in
+    // a row at most: after that it looks again for itself.
+    if (one.last_decision == "rest" && one.last_beat != 0 && one.news.empty() && head == one.head && one.skips < 2) {
+        ++one.skips;
+        ++one.skipped_today;
+        one.next_beat = now + static_cast<std::int64_t>(std::clamp(one.rest_minutes, 15, 8 * 60)) * 60;
+        write_log(now, "skip", next->name, next->name + " slept on: nothing changed since it chose to rest · " + money(0.0), next->slug);
+        stopped_.clear();
+        save();
+        return true;
+    }
+    // What it said or could not do last time is behind it: it says it again if it still matters.
+    items_.erase(std::remove_if(items_.begin(), items_.end(), [&](const AutomataItem& item) {
+        return item.who == next->slug && item.state != "ready";
+    }), items_.end());
+    BeatContext context;
+    context.now = stamp(now, true);
+    context.last_beat = one.last_beat == 0 ? std::string() : span(now - one.last_beat);
+    context.changes = home_changes(one.head);
+    try { context.journal = parse_journal(read_file(folder_ / next->slug / "journal.md"), 8); } catch (const std::exception&) {}
+    context.news = one.news;
+    context.absent = home_absent();
+    context.energy_left = std::max(0.0, next->energy_usd - one.spent_today);
+    for (const auto& item : items_) {
+        if (item.who != next->slug) continue;
+        context.waiting.push_back("\"" + item.step + "\", " + (item.pull_request.empty() ? "made " : "a pull request opened ") + span(now - item.at) + " ago");
+    }
+    context.calm = one.setbacks >= 3;
+    context.may_step = context.waiting.size() < 3 && !context.calm;
+    try {
+        auto tried = lines_of(read_file(folder_ / next->slug / "tried.md"));
+        tried.erase(std::remove_if(tried.begin(), tried.end(), [](const std::string& line) { return trim(line).empty(); }), tried.end());
+        if (tried.size() > 12) tried.erase(tried.begin(), tried.end() - 12);
+        context.tried = std::move(tried);
+    } catch (const std::exception&) {
+    }
+    auto request = turn(true);
+    request.mode = RunMode::Ask;
+    request.prompt = automaton_beat_prompt(*next, context);
+    Current turn;
+    turn.kind = "beat";
+    turn.who = next->slug;
+    std::string error;
+    if (!service.start_turn(request, turn.thread, error)) {
+        one.next_beat = now + 3600;
+        save();
+        return rest("Their hearts cannot beat: " + std::string(harness_label(request.harness)) + " did not start: " + error, now);
+    }
+    current_ = turn;
+    stopped_.clear();
+    save();
+    return true;
+}
+
+bool Automata::advance(CoreService& service, const std::vector<ServiceEvent>& events, std::int64_t now) {
+    bool changed = false;
+    // The files are read at most every few seconds; the loop itself is called many times a second.
+    const bool look = now >= next_check_;
+    if (look) {
+        next_check_ = now + 3;
+        changed = orders(service, now);
+    }
+    if (current_.kind == "check") {
+        // Stellar's own check runs on a thread of its own; the loop only asks whether it has ended.
+        if (!check_job_) start_check();   // (Stellar was closed while it ran: it runs again)
+        if (!check_job_->done) return changed;
+        changed = checked(service, now);
+        if (working()) return changed;
+    } else if (working()) {
+        bool ended = false;
+        for (const auto& event : events) {
+            if (event.thread_id != current_.thread) continue;
+            if (event.kind == ServiceEvent::Kind::Agent && event.event.cost_usd > current_.cost_usd) current_.cost_usd = event.event.cost_usd;
+            if (event.kind == ServiceEvent::Kind::TurnEnded) ended = true;
+        }
+        // No wake spends without end: past its cap the turn is stopped, and what it was doing is a setback.
+        const double cap = current_.kind == "do" ? settings_.step_cap_usd : current_.kind == "birth" ? 0.0 : settings_.wake_cap_usd;
+        if (!ended && !capped_ && cap > 0 && current_.cost_usd > cap) {
+            capped_ = true;
+            service.stop_turn(current_.thread);
+        }
+        // (a turn that was under way when Stellar closed is over, with no event to say so)
+        if (ended || !service.running(current_.thread)) changed = finish(service, now);
+        if (working()) return changed;
+    }
+    // Someone the person asked for is born at once, awake or not: they are waiting for it.
+    if (!wishes_.empty()) return birth(service, now) || changed;
+    if (!look) return changed;
+    // Whoever the person spoke to answers before anyone's heart beats.
+    if (talk(service, now)) return true;
+    if (settle(now)) {
+        save();
+        changed = true;
+    }
+    if (!settings_.on) return changed;
+    return begin(service, now) || changed;
+}
+
+void Automata::stop(CoreService& service, std::int64_t now) {
+    if (!working()) return;
+    if (current_.kind == "check") check_job_.reset();   // (the command ends by itself; what it says is no longer asked for)
+    else service.stop_turn(current_.thread);
+    if (current_.kind == "check" || current_.kind == "read") pending_ = {};
+    if (!current_.worktree.empty()) {
+        try { GitMissionStore(root_).discard(current_.worktree); } catch (const std::exception&) {}
+    }
+    std::string name = current_.who;
+    for (const auto& who : automatons()) if (who.slug == current_.who) name = who.name;
+    if (current_.kind == "birth") {
+        if (!wishes_.empty()) wishes_.erase(wishes_.begin());
+        write_log(now, "stop", "", "You stopped a birth");
+    } else {
+        // Its heart is left alone for an hour, or it would beat again at once.
+        life(current_.who, now).next_beat = now + 3600;
+        write_log(now, "stop", name, current_.kind == "beat" ? "You stopped " + name + "'s heartbeat" : "You stopped \"" + current_.step + "\"");
+    }
+    current_ = {};
+    save();
+}
+
+json Automata::to_json(std::int64_t now) const {
+    const auto today = day_of(now);
+    json all = json::array();
+    std::string working_name;
+    for (const auto& who : automatons()) {
+        const auto found = lives_.find(who.slug);
+        const AutomatonLife one = found == lives_.end() ? AutomatonLife{} : found->second;
+        const bool same_day = one.day == today;
+        json goals = json::array();
+        for (const auto& goal : who.goals) goals.push_back({{"text", goal.text}, {"because", goal.because}});
+        json journal = json::array();
+        try {
+            for (const auto& entry : parse_journal(read_file(folder_ / who.slug / "journal.md"), 6)) journal.push_back({{"when", entry.when}, {"text", entry.text}});
+        } catch (const std::exception&) {
+        }
+        bool ready = false, needs = false;
+        int waits = 0;
+        for (const auto& item : items_) {
+            if (item.who != who.slug) continue;
+            if (item.state == "ready") ++waits;
+            ready = ready || item.state == "ready";
+            needs = needs || item.state != "ready";
+        }
+        const bool turn = working() && current_.kind != "birth" && current_.kind != "captain" && current_.who == who.slug;
+        json said = json::array();
+        const auto lines = talk_lines(who.slug, 8);
+        for (const auto& line : lines) said.push_back({{"at", line.at}, {"you", line.you}, {"text", line.text}});
+        // (it owes an answer while the last word is the person's)
+        const bool hearing = (turn && current_.kind == "talk") || (!lines.empty() && lines.back().you && now - lines.back().at < 600);
+        if (turn) working_name = who.name;
+        const double spent = same_day ? one.spent_today : 0.0;
+        const char* doing = turn && current_.kind == "talk" ? "listening"
+            : who.asleep ? "asleep"
+            : turn ? (current_.kind == "beat" ? "thinking" : current_.kind == "talk" ? "listening" : "working")
+            : needs ? "needs you"
+            : ready ? "waits for you"
+            : !settings_.on ? "asleep"
+            : spent >= who.energy_usd ? "tired"
+            : one.last_beat == 0 ? "newborn"
+            : "resting";
+        all.push_back({{"slug", who.slug}, {"name", who.name}, {"purpose", who.purpose}, {"why", who.why}, {"never", who.never},
+                       {"born", who.born}, {"asleep", who.asleep}, {"face", who.face}, {"skills", who.skills}, {"notes", who.notes}, {"energy_usd", who.energy_usd}, {"spent_today", spent},
+                       {"beats_today", same_day ? one.beats_today : 0}, {"feeling", one.feeling}, {"feeling_line", one.feeling_line},
+                       {"last_beat", one.last_beat}, {"next_beat", one.next_beat}, {"goals", goals}, {"journal", journal}, {"doing", doing}, {"talk", said}, {"hearing", hearing},
+                       {"strain", who.asleep ? std::string() : automaton_strain(same_day ? one.setbacks : 0, spent, who.energy_usd, waits)},
+                       {"skipped_today", same_day ? one.skipped_today : 0}});
+    }
+    json items = json::array();
+    for (const auto& item : items_) items.push_back(item_json(item));
+    json lines = json::array();
+    for (const auto& line : log()) lines.push_back({{"at", line.at}, {"kind", line.kind}, {"who", line.who}, {"text", line.text}, {"slug", line.slug}, {"thread", line.thread}});
+    return {{"on", settings_.on}, {"day_limit_usd", settings_.day_limit_usd}, {"harness", settings_.harness}, {"model", settings_.model},
+            {"working", working() ? json{{"kind", current_.kind}, {"who", current_.kind == "birth" ? std::string() : current_.who},
+                                         {"name", working_name}, {"step", current_.step}, {"thread", current_.thread}} : json(nullptr)},
+            {"stopped", stopped_}, {"spent_today", day_ == today ? spent_today_ : 0.0},
+            {"beat_model", settings_.beat_model}, {"effort", settings_.effort}, {"beat_effort", settings_.beat_effort},
+            {"check", settings_.check}, {"reader", settings_.reader}, {"captain", {{"judged", captain_judged_}, {"agreed", captain_agreed_}}},
+            {"automatons", all}, {"items", items}, {"log", lines}, {"wishes", wishes_}};
+}
+
+} // namespace stellar

@@ -275,6 +275,15 @@ void worktrees(Pen& pen, float t, float u) {
     }
 }
 
+// Automata: a loop that goes round by itself, and the step it is on.
+void automata(Pen& pen, float t, float u) {
+    pen.stroke("M19.4 9.2A8 8 0 1 0 20 12", pen.ink);
+    pen.stroke("M20.4 4.6v4.8h-4.8", pen.ink);
+    auto step = pen.lit;
+    step.c[3] *= std::max(t, u) * 0.6f + 0.4f;
+    pen.dot({12.0f, 12.0f}, 2.4f * (1.0f + 0.14f * t), step);
+}
+
 void remote(Pen& pen, float, float u) {
     pen.dot({6.4f, 17.4f}, 3.4f, pen.lit);
     pen.stroke("M4.2 12.6A10.4 5.2 -20 0 1 16.4 4.6", pen.ink);
@@ -411,7 +420,7 @@ void music(Pen& pen, float t, float u) {
 
 struct Icon { const char* row; void (*draw)(Pen&, float, float); };
 constexpr Icon kIcons[] = {{"nav.chat", chat}, {"nav.canvas", canvas}, {"nav.workflows", missions}, {"nav.compare", compare}, {"nav.files", files},
-    {"nav.agents", agents}, {"nav.review", review}, {"nav.knowledge", knowledge}, {"nav.worktrees", worktrees}, {"nav.remote", remote}, {"nav.settings", settings},
+    {"nav.agents", agents}, {"nav.review", review}, {"nav.knowledge", knowledge}, {"nav.worktrees", worktrees}, {"nav.remote", remote}, {"nav.automata", automata}, {"nav.settings", settings},
     {"code.annotate", annotate}, {"code.full", full_screen}, {"code.browser", open_out}, {"code.attach", attach},
     {"header.new", new_chat}, {"header.activity", activity},
     {"header.ghosts", gamepad}, {"nav.stage", gamepad}, {"nav.sprites", sprite}, {"nav.music", music}};

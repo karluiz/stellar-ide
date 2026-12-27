@@ -83,6 +83,13 @@ struct ConversationThread {
     std::string last_run_error; // set when failed is true and the run ended with an error message
 };
 
+// A talk an automaton had with itself (Automata: a heartbeat, a step, a birth). It lives on that
+// automaton's page, where each heartbeat has a link to it, and not among the person's chats. The title
+// is how those were named before they had an agent of their own.
+inline bool automaton_talk(const ConversationThread& thread) {
+    return thread.agent == "automaton" || thread.title.rfind("Automata \xC2\xB7 ", 0) == 0;
+}
+
 // The lead ends its last message with "For the team: …", a summary for teammates who were not
 // watching. Removes that section from `text` and returns it; returns "" and leaves `text` alone
 // when there is none.
@@ -101,6 +108,9 @@ public:
     void load();
     void save() const;
     void upsert(ConversationThread thread);
+    // Takes chats away for good. Their ids are kept in the file ("removed"), so another process that
+    // still holds one of them (the desktop app beside the background service) does not write it back.
+    void remove(const std::vector<std::string>& ids);
     ConversationThread* find(const std::string& id);
     const ConversationThread* find(const std::string& id) const;
     const ConversationThread* latest() const;
@@ -109,6 +119,7 @@ public:
 private:
     std::filesystem::path path_;
     std::vector<ConversationThread> threads_;
+    std::vector<std::string> removed_;   // the ids taken away, the newest last
 };
 
 } // namespace stellar

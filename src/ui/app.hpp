@@ -379,6 +379,64 @@ private:
     Rid chat_empty_title_ = R_INVALID_ID;   // the empty chat's question
     Rid chat_empty_after_ = R_INVALID_ID;   // the spacer under it, so it sits above the middle
     Rid chat_empty_examples_ = R_INVALID_ID;
+    bool chat_empty_automata_ = false;      // the empty chat on screen is Automata's (app_automata.cpp)
+    bool automata_pane_open_ = false;       // a light was pressed: the pane is beside the awakening
+    std::string automata_lights_;           // what the lights above the composer were drawn from
+    bool automata_light_ready_ = false;
+    std::vector<std::tuple<Rid, int, int>> automaton_face_options_;   // each choice's drawing, its part (colour, head, eyes, wears) and which one
+    Rid automaton_face_popup_ = R_INVALID_ID, automaton_face_box_ = R_INVALID_ID;   // the picker: a popup under its face
+    void open_automaton_faces();
+    void refresh_automaton_faces();             // which choices are the chosen ones
+    bool automata_log_open_ = false;            // "What happened" is shown; folded until asked for
+    std::set<std::string> automata_unfolded_;   // whose journal is shown whole on its card
+    std::set<std::string> automata_asked_;  // the talks whose words were already handed to a birth
+    void automata_birth_from_talk();
+    // One automaton's own page: its fields and its files as text.
+    static constexpr int kAutomatonView = 7;
+    std::string automaton_slug_;            // whose page it is
+    int automaton_file_ = 0;                // 0 self.md, 1 goals.md, 2 journal.md
+    std::string automaton_form_base_;       // the fields as last taken from its file
+    std::string automaton_text_base_;       // the text as last taken from the file, or written
+    std::string automaton_text_of_;         // which file the editor holds
+    std::set<std::string> automaton_skills_;
+    std::string automaton_skills_shown_;
+    std::string automaton_beats_shown_;
+    bool automaton_arrives_ = false;        // the page was just opened: its parts come in
+    std::string automaton_toggled_;         // the skill just pressed, to answer the press
+    bool automata_cards_arrive_ = false;    // the pane was just shown: its cards come in
+    void open_automaton_page(const std::string& slug);
+    void refresh_automaton_page();
+    std::string automaton_form() const;
+    Rid automata_mark(Rid parent, std::intptr_t seed, RColorRole role, int mood = 1);   // seed 0: the place of one not born
+    // In the list of chats, a talk with the forge wears the portrait of the automaton it is about (the
+    // ring of one not born when none is told apart), so it reads apart from the usual chats.
+    Rid automaton_chat_sign(Rid parent, const ConversationThread& thread);
+    // A card folds to its head (portrait, name, what it is doing) and the talk with it.
+    std::set<std::string> automata_folded_;
+    std::filesystem::path automata_folded_of_;
+    std::set<std::string>& automata_folded();
+    void fold_automaton(const std::string& slug);
+    // Their minds: which model thinks and how hard, for a step and for a glance. Each is a switch whose
+    // thumb slides to the chosen one, its leading edge ahead of its trailing one.
+    struct MindSwitch {
+        std::vector<std::string> values;
+        std::vector<Rid> buttons;
+        Rid thumb = R_INVALID_ID;
+        bool bars = false;      // the effort: bars that fill, and none chosen is the harness's own
+        int chosen = 0;
+        RSpring left{}, right{};
+        std::vector<RSpring> hover;
+    };
+    std::map<std::string, MindSwitch> automata_minds_;
+    void fill_automata_minds(const struct AutomataSettings& settings);
+    void choose_mind(const std::string& key, int index);
+    static void paint_mind_switch(Rid widget, RPainter* painter, float width, float height, void* user);
+    struct AutomatonFold { bool fold = true; float from = 0; std::chrono::steady_clock::time_point began; };
+    std::map<std::string, AutomatonFold> automata_folds_;   // those moving now
+    void pump_automata_folds();
+    static void paint_automaton_mark(Rid widget, RPainter* painter, float width, float height, void* user);
+    void show_automata_empty();
+    void refresh_automata_empty();
     void show_chat_empty();
     void hide_chat_empty();
     void refresh_chat_empty();
@@ -2598,7 +2656,7 @@ private:
     void setup_fold_buttons();
     // The sidebar's icons, each with its one move (nav_icons.cpp).
     struct NavIcon { Rid row = R_INVALID_ID; int which = 0; RSpring spring{}; bool filled = false; };
-    std::array<NavIcon, 21> nav_icons_;
+    std::array<NavIcon, 22> nav_icons_;
     RSpring captain_mark_hover_{};   // the header compass, pointed at (app_captain.cpp)
     void setup_nav_icons();
     // Endurance's icon in the header: a ship that docks and lights when it is turned on, and coasts
@@ -2706,7 +2764,8 @@ private:
     void send_review_comments();
     bool send_words(const std::string& prompt);
     void fix_failed_check(const std::string& checkpoint);
-    void add_proof(Rid turn, const ThreadRunClose& close, size_t index, bool latest, bool inert);
+    // `head` and its `spacer`: the debrief's first line. Checks that passed go on it, where there is room.
+    void add_proof(Rid turn, const ThreadRunClose& close, size_t index, bool latest, bool inert, Rid head = R_INVALID_ID, Rid spacer = R_INVALID_ID);
     std::string close_checkpoint(size_t index) const;
     std::string review_thread(const std::string& checkpoint) const;   // the chat that ran the task
     int review_row_change(int row) const;                              // -1: not part of a change
@@ -2824,6 +2883,30 @@ private:
 
     // Remote (app_remote.cpp): chats on a paired Stellar server, and this computer's share.
     static constexpr int kRemoteView = 6;  // the Remote destination in more.tabs
+    // Automata (app_automata.cpp): who lives in this workspace, and what their hearts did in the background service.
+    bool automata_action(const std::string& name);
+    void open_automata_view();
+    void refresh_automata();
+    void pump_automata();
+    std::string automata_shown_;         // what the page was drawn from
+    // Speaking to one of them: what is being typed to each (the pane is drawn again under the typing,
+    // and gives it back), when a key was last pressed, and what its own page last showed of the talk.
+    std::map<std::string, std::string> automata_say_draft_;
+    std::int64_t automata_say_at_ = 0;
+    std::string automaton_talk_shown_;
+    void say_to_automaton(const std::string& slug, const std::string& name, const std::string& words);
+    // Speaking to one aloud. The microphone on its line: what is heard is said to it, with nothing to
+    // press. Live with it: a talk, hands-free, where what the person says goes to it and its answer is
+    // spoken (live_to_ is whose talk it is; empty: the talk is with the chat).
+    std::string automata_voice_slug_, automata_voice_name_;
+    std::string live_to_, live_to_name_;
+    std::int64_t live_to_seen_ = 0;          // the time of its last answer already spoken
+    std::chrono::steady_clock::time_point live_to_looked_{};
+    void live_with_automaton(const std::string& slug, const std::string& name);
+    void pump_live_automaton();
+    Rid automaton_say_input(Rid parent, const std::string& slug, const std::string& name);
+    void fill_automaton_talk(Rid box, const nlohmann::json& said, const std::string& name, bool hearing, size_t newest);
+    bool automata_loading_ = false;      // the pickers are being set, not chosen
     // This computer's share: a Server for the open workspace, served on its own thread.
     struct Share {
         Server server;
@@ -2883,6 +2966,12 @@ private:
     void pump_remote();
     void toggle_share();
     void refresh_share();
+    bool share_service_installed() const;
+    void toggle_share_service();   // keep sharing with Stellar closed: a login service
+    void refresh_share_service();
+    RemoteServer pair_link_;       // the device paired last, whose links are on screen
+    std::string share_devices_shown_;   // what the device list was drawn from
+    void refresh_share_network();  // which Tailscale network this computer is in, and who else is
     void share_pair_device();
     std::string remote_chip_shown_;
 

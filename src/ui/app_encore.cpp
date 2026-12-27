@@ -213,7 +213,7 @@ void App::leave_encore() {
     if (back.empty() || in_endurance(back) || !thread_store_.find(back)) {
         back.clear();
         for (const auto& thread : thread_store_.threads()) {
-            if (!thread.archived && !in_endurance(thread.id)) { back = thread.id; break; }
+            if (!thread.archived && !in_endurance(thread.id) && !automaton_talk(thread)) { back = thread.id; break; }
         }
     }
     encore_.on = false;

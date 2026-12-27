@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "automata.hpp"
 #include "antigravity.hpp"
 #include "empty_signs.hpp"
 #include "controls.hpp"
@@ -436,6 +437,7 @@ const std::vector<PaletteCommand>& palette_commands() {
         {"Memory Universe", "Inspect reviewed run memories", "memory.open", "nav-knowledge", "Go to"},
         {"Design canvas", "Create and refine interfaces with the agent", "tesseract.open", "nav-canvas", "Go to"},
         {"Compare runs", "Run one task through two agents and keep the better result", "nav.compare", "nav-compare", "Go to"},
+        {"Automata", "Who lives in this workspace, each with a purpose and a life of its own", "nav.automata", "nav-workflows", "Go to"},
         {"Remote servers", "Chats and missions on a paired Stellar server", "nav.remote", "nav-remote", "Remote"},
         {"Share this computer over Tailscale", "Serve this workspace to your paired devices, or stop", "share.toggle", "nav-remote", "Remote"},
         {"Pair a device", "Name a device and copy its link (sharing first)", "nav.settings", "nav-settings", "Remote"},
@@ -559,8 +561,10 @@ bool App::create() {
         "endurance.run.open", "endurance.run.select", "endurance.run.stop", "endurance.run.resume", "endurance.approval.accept", "endurance.approval.reject", "endurance.log.toggle",
         "encore.toggle", "encore.group.new", "encore.selection.open", "encore.selection.stack", "encore.rename",
         "encore.focus.1", "encore.focus.2", "encore.focus.3", "encore.focus.4",
+        "automaton.form.save", "automaton.face.open", "automaton.file.save", "automaton.file.self", "automaton.file.goals", "automaton.file.journal",
+        "nav.automata", "automata.toggle", "automata.limits", "automata.check", "automata.wake", "automata.stop", "automata.service", "automata.new",
         "nav.remote", "remote.server", "remote.connect", "remote.forget", "remote.pair", "remote.new", "remote.send", "remote.stop",
-        "share.toggle", "share.copy", "share.copy.web", "share.pair", "settings.pair",
+        "share.toggle", "share.copy", "share.copy.web", "share.pair", "share.service", "settings.pair",
         "update.open", "update.later", "update.restart", "update.check", "update.notes", "settings.updates",
         "remote.archive", "remote.chip", "remote.files", "remote.files.up", "remote.mission.run", "remote.mission.stop", "remote.mission.approve", "remote.mission.reject"
     };
@@ -849,12 +853,12 @@ bool App::create() {
     }, this);
     // The left navigation reads as a list: Up and Down move between destinations as Tab does, and
     // Enter or Space opens the focused one (the button's own behaviour).
-    for (const char* name : {"nav.chat", "nav.workflows", "nav.compare", "nav.worktrees", "nav.canvas", "nav.files", "nav.review", "nav.knowledge", "nav.agents", "nav.remote"}) {
+    for (const char* name : {"nav.chat", "nav.workflows", "nav.automata", "nav.compare", "nav.worktrees", "nav.canvas", "nav.files", "nav.review", "nav.knowledge", "nav.agents", "nav.remote"}) {
         Rwidget_set_event_callback(id(name), [](Rid button, const REvent* event, void* user) -> int {
             if (event->type != R_EVENT_KEY_DOWN || (event->key != R_KEY_DOWN && event->key != R_KEY_UP)) return R_FALSE;
             if (event->modifiers & (R_MOD_CTRL | R_MOD_ALT | R_MOD_SUPER | R_MOD_SHIFT)) return R_FALSE;
             auto& app = *static_cast<App*>(user);
-            static const char* order[] = {"nav.chat", "nav.workflows", "nav.compare", "nav.worktrees", "nav.canvas", "nav.files", "nav.review", "nav.knowledge", "nav.agents", "nav.remote"};
+            static const char* order[] = {"nav.chat", "nav.workflows", "nav.automata", "nav.compare", "nav.worktrees", "nav.canvas", "nav.files", "nav.review", "nav.knowledge", "nav.agents", "nav.remote"};
             const int count = static_cast<int>(std::size(order));
             int at = 0;
             while (at < count && app.id(order[at]) != button) ++at;
@@ -1676,6 +1680,9 @@ void App::clear_transcript() {
 // fills the composer; nothing is sent. add_message removes it as soon as the chat has a message.
 void App::show_chat_empty() {
     hide_chat_empty();
+    // A talk with Automata does not open as a chat does: it is met, not asked a question about a folder.
+    chat_empty_automata_ = lead_agent_ == "automata" && !solo_.solo;
+    if (chat_empty_automata_) return show_automata_empty();
     chat_empty_spacer_ = Rwidget_add_child(id("transcript"), Rwidget_create(R_WIDGET_SPACER));
     Rslot_set_fill(chat_empty_spacer_, 1.0f);
     // The world's planet, a question, who answers, then the examples as rows: in the composer's own
@@ -1734,6 +1741,7 @@ void App::hide_chat_empty() {
     if (Rwidget_is_valid(chat_empty_)) Rwidget_destroy(chat_empty_);
     if (Rwidget_is_valid(chat_empty_spacer_)) Rwidget_destroy(chat_empty_spacer_);
     if (Rwidget_is_valid(chat_empty_after_)) Rwidget_destroy(chat_empty_after_);
+    if (Rwidget_is_valid(chat_empty_examples_)) Rwidget_destroy(chat_empty_examples_);   // (Automata's lights stand outside chat_empty_)
     chat_empty_ = chat_empty_spacer_ = chat_empty_after_ = chat_empty_title_ = chat_empty_line_ = chat_empty_examples_ = R_INVALID_ID;
 }
 
@@ -1741,6 +1749,8 @@ void App::hide_chat_empty() {
 // change nothing, so they neither promise a change nor suggest one.
 void App::refresh_chat_empty() {
     if (!Rwidget_is_valid(chat_empty_)) return;
+    if ((lead_agent_ == "automata" && !solo_.solo) != chat_empty_automata_) return show_chat_empty();   // it changed hands
+    if (chat_empty_automata_) return refresh_automata_empty();
     // The planet follows the theme on screen.
     const auto planet = Rwidget_get_child(chat_empty_, 0);
     Rwidget_set_user_handle(planet, reinterpret_cast<void*>(static_cast<intptr_t>(theme_index_ + 1)));
@@ -3135,6 +3145,8 @@ void App::refresh_threads() {
         if (thread.archived != show_archived_) continue;
         // Chats in Endurance live there (its section lists them), not in Recent chats.
         if (in_endurance(thread.id)) continue;
+        // An automaton's own talks live on its page (Automata), each heartbeat with a link to its talk.
+        if (automaton_talk(thread)) continue;
         if (!query.empty() && lowercase(thread.title).find(query) == std::string::npos) continue;
         const auto row = thread_rows_.size();
         thread_rows_.push_back(thread.id);
@@ -3197,7 +3209,8 @@ void App::refresh_threads() {
         Rwidget_set_hit_testable(text, R_FALSE);
         Rslot_set_halign(text, R_HALIGN_FILL);
         Rslot_set_valign(text, R_VALIGN_CENTER);
-        const auto title = Rwidget_add_child(text, Rlabel_create(shortened(thread.title, 26).c_str()));
+        const bool forged = automaton_chat_sign(text, thread) != R_INVALID_ID;
+        const auto title = Rwidget_add_child(text, Rlabel_create(shortened(thread.title, forged ? 23 : 26).c_str()));
         Rslot_set_fill(title, 1);
         Rwidget_set_hit_testable(title, R_FALSE);
         // A working chat carries a small moon in orbit (paint_row_orbit); one that just landed, a check.
@@ -3234,7 +3247,7 @@ void App::refresh_threads() {
         Rwidget_set_hit_testable(age, R_FALSE);
         Rslot_set_valign(age, R_VALIGN_CENTER);
         Rwidget_set_tooltip(open, thread.title.c_str());
-        Rwidget_set_accessible_name(open, (thread.title + ", " + suffix).c_str());
+        Rwidget_set_accessible_name(open, (thread.title + (forged ? ", a talk with the forge of Automata, " : ", ") + suffix).c_str());
         Rwidget_set_user_handle(open, handle(row));
         Rbutton_set_clicked_callback(open, [](Rid button, void* user) {
             auto& app = *static_cast<App*>(user);
@@ -4439,6 +4452,9 @@ void App::open_settings() {
     Rwidget_set_enabled(id("settings.harness"), !lead_process_->running() && !wiki_process_->running());
     refresh_zoom_controls();
     refresh_voice_settings();
+    refresh_share_network();
+    refresh_share_service();
+    refresh_share();
     set_active_view(id("more.tabs"), 1);
     set_active_view(id("center.tabs"), 3);
     Rwidget_focus(id("settings.close"));
@@ -4958,19 +4974,21 @@ void App::refresh_navigation() {
     else if (center == 2) selected = "workflows";
     else if (center == 4) selected = "review";
     else if (center == 1) selected = "files";
+    if (center == 0 && lead_agent_ == "automata") selected = "automata";
     if (center == 3) {
         if (more == 0) selected = "agents";
         else if (more == 1) selected = "settings";
         else if (more == 2 || more == 4) selected = "knowledge";  // Memory Universe opens from Knowledge
         else if (more == 3) selected = "worktrees";
         else if (more == kRemoteView) selected = "remote";
+        else if (more == kAutomatonView) selected = "automata";
         // (more == 5, the crew map, belongs to the chat it maps)
     }
 
     const auto content = Rwindow_get_content(window_);
     // The destination you are on is a soft tint with full-strength text; the others are quieter
     // (the theme's secondary text, which clears 4.5:1), so the work in the centre leads.
-    static const char* names[] = {"chat", "canvas", "workflows", "compare", "files", "agents", "review", "knowledge", "worktrees", "remote", "settings", "stage", "sprites", "music", "levels", "story", "ship"};
+    static const char* names[] = {"chat", "canvas", "workflows", "compare", "files", "agents", "review", "knowledge", "worktrees", "remote", "automata", "settings", "stage", "sprites", "music", "levels", "story", "ship"};
     for (const auto* name : names) {
         const auto button = id((std::string("nav.") + name).c_str());
         const bool active = selected == name;
@@ -5917,14 +5935,27 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
     Rpanel_set_spacing(head, 8);
     Rwidget_set_size(head, -1.0f, 40.0f);
     Rslot_set_padding(head, 2, 0, 0, 0);
-    {
+    if (close.stopped) {
         const auto state = Rwidget_add_child(head, Rwidget_create(R_WIDGET_IMAGE));
-        Rwidget_set_size(state, 15.0f, 15.0f);
+        Rwidget_set_size(state, 16.0f, 16.0f);
         Rwidget_set_accessible_hidden(state, R_TRUE);
         Rslot_set_valign(state, R_VALIGN_CENTER);
         Rslot_set_padding(state, 0, 0, 2, 0);
-        if (const auto texture = icon_texture(close.stopped ? "stop" : "check"); Rtexture_is_valid(texture)) Rimage_set_texture(state, texture);
-        Rimage_set_tint_role(state, close.stopped ? R_COLOR_WARNING : R_COLOR_SUCCESS, 1.0f);
+        if (const auto texture = icon_texture("stop"); Rtexture_is_valid(texture)) Rimage_set_texture(state, texture);
+        Rimage_set_tint_role(state, R_COLOR_WARNING, 1.0f);
+    } else {
+        // The same tick, drawn the same way and at the same size, as the checks' beside it ("Build passed").
+        const auto state = Rwidget_add_child(head, Rwidget_create(R_WIDGET_CUSTOM));
+        Rwidget_set_size(state, 16.0f, 16.0f);
+        Rwidget_set_hit_testable(state, R_FALSE);
+        Rwidget_set_accessible_hidden(state, R_TRUE);
+        Rslot_set_valign(state, R_VALIGN_CENTER);
+        Rslot_set_padding(state, 0, 0, 2, 0);
+        Rcustom_set_paint_callback(state, [](Rid widget, RPainter* painter, float width, float height, void*) {
+            float c[4];
+            Rwidget_get_color(widget, R_COLOR_SUCCESS, &c[0], &c[1], &c[2], &c[3]);
+            paint_check(painter, width * 0.5f, height * 0.5f, 17.0f, 1.0f, c, 1.0f);
+        }, nullptr);
     }
     // Every figure on the first line, in one run: time and steps, errors, cost, then the tokens.
     widgets.figures = small_label(head, "", 13, nullptr);
@@ -5946,12 +5977,13 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
         Rlabel_set_font(number, Rfont_get_monospace());
         *slot = chip;
     }
-    Rslot_set_fill(Rwidget_add_child(head, Rwidget_create(R_WIDGET_SPACER)), 1);
+    const auto head_spacer = Rwidget_add_child(head, Rwidget_create(R_WIDGET_SPACER));
+    Rslot_set_fill(head_spacer, 1);
     // In a narrow place the token figures go first, then the cost, then the time and steps.
     fit_row(head, {{widgets.input, widgets.output, widgets.cache}, {widgets.cost}, {widgets.figures}});
 
     if (!inert) add_local_cards(deck, index, latest);
-    add_proof(deck, close, index, latest, inert);
+    add_proof(deck, close, index, latest, inert, head, head_spacer);
     // The second line: the lenses at its start, the footer's signs at its end.
     const auto lenses = Rwidget_add_child(deck, Rwidget_create(R_WIDGET_HBOX));
     Rpanel_set_spacing(lenses, 4);
@@ -6991,7 +7023,8 @@ void App::update_run_timer() {
     displayed_elapsed_seconds_ = seconds;
     const auto duration = clock_text(seconds);
     Rlabel_set_text(id("run.timing"), duration.c_str());
-    Rwidget_set_visibility(id("run.timing"), seconds > 0 || running ? R_VISIBLE : R_COLLAPSED);
+    // (whether the clock shows is refresh_composers' to say, each frame: showing it here too made it
+    // come and go under a run whose composer strip already carries it)
     if (running) {
         Rlabel_set_text(id("activity.action"), (current_action_ + (seconds > 0 ? " · " + duration : "")).c_str());
     }
@@ -8483,6 +8516,7 @@ void App::pump() {
     refresh_files_tools();
     platform::run_deferred_accessibility_actions();
     pump_remote();
+    pump_automata();
     pump_update();
     // Resizing the window can fold or unfold the tab strip.
     // Rebuilding the strip waits for a tab being dragged, unless the tabs themselves changed.
@@ -12606,6 +12640,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "mission.git.init") app.initialize_git(false);
     else if (name == "nav.settings") app.open_settings();
     else if (app.remote_action(name)) {}
+    else if (app.automata_action(name)) {}
     else if (app.update_action(name)) {}
     else if (name == "activity.open") {
         if (app.right_sidebar_visible_ && app.active_view(app.id("right.tabs")) == 0) app.set_sidebar_visibility(false, false);

@@ -60,12 +60,10 @@ std::string interface_address() {
 
 } // namespace
 
-TailscaleStatus tailscale_status() {
+TailscaleStatus tailscale_status_from(const std::string& output) {
     TailscaleStatus status;
-    const auto command = tailscale_command();
-    status.installed = !command.empty();
-    if (status.installed) {
-        const auto output = run("'" + command + "' status --json 2>/dev/null");
+    status.installed = true;
+    {
         try {
             const auto data = nlohmann::json::parse(output);
             const auto state = data.value("BackendState", "");
@@ -84,6 +82,23 @@ TailscaleStatus tailscale_status() {
                     }
                 }
             }
+            if (data.contains("CurrentTailnet") && data["CurrentTailnet"].is_object()) status.tailnet = data["CurrentTailnet"].value("Name", "");
+            // Whose devices are in the network: this account's, or someone else's (a tagged device has no person).
+            const auto user_of = [](const nlohmann::json& node) {
+                return node.contains("UserID") && node["UserID"].is_number_integer() ? node["UserID"].get<long long>() : 0LL;
+            };
+            const auto self_user = data.contains("Self") && data["Self"].is_object() ? user_of(data["Self"]) : 0LL;
+            if (self_user && data.contains("User") && data["User"].is_object()) {
+                const auto found = data["User"].find(std::to_string(self_user));
+                if (found != data["User"].end() && found->is_object()) status.login = found->value("LoginName", "");
+            }
+            if (data.contains("Peer") && data["Peer"].is_object()) {
+                for (const auto& peer : data["Peer"]) {
+                    if (!peer.is_object()) continue;
+                    if (self_user && user_of(peer) == self_user) ++status.own_devices;
+                    else ++status.other_devices;
+                }
+            }
             if (!status.running) {
                 status.message = state == "NeedsLogin" ? "Tailscale is installed but signed out · sign in to join your tailnet"
                     : state == "Stopped" ? "Tailscale is stopped · turn it on to share over your tailnet"
@@ -93,6 +108,13 @@ TailscaleStatus tailscale_status() {
             status.message = "Tailscale did not answer · is its service running?";
         }
     }
+    return status;
+}
+
+TailscaleStatus tailscale_status() {
+    TailscaleStatus status;
+    const auto command = tailscale_command();
+    if (!command.empty()) status = tailscale_status_from(run("'" + command + "' status --json 2>/dev/null"));
     if (status.ipv4.empty() || !status.running) {
         if (const auto address = interface_address(); !address.empty()) {
             status.running = true;
@@ -102,6 +124,24 @@ TailscaleStatus tailscale_status() {
     }
     if (!status.installed && !status.running) status.message = "Tailscale is not installed · get it at tailscale.com to share over your tailnet";
     return status;
+}
+
+std::string tailscale_network_line(const TailscaleStatus& status) {
+    if (!status.running || status.tailnet.empty()) return {};
+    auto line = "This computer is in the Tailscale network " + status.tailnet;
+    if (!status.login.empty() && status.login != status.tailnet) line += ", signed in as " + status.login;
+    line += status.own_devices == 0 ? ". None of your other devices is in it."
+        : status.own_devices == 1 ? ". One of your other devices is in it."
+        : ". " + std::to_string(status.own_devices) + " of your other devices are in it.";
+    return line;
+}
+
+std::string tailscale_network_warning(const TailscaleStatus& status) {
+    if (!status.running || status.other_devices == 0) return {};
+    return (status.other_devices == 1 ? std::string("One device in this network belongs to someone else, and it")
+                                      : std::to_string(status.other_devices) + " devices in this network belong to other people, and they") +
+        " can reach this computer's address; without a pairing link nothing answers. For a network of your own, in a terminal: "
+        "sudo tailscale login, then tailscale switch --list.";
 }
 
 std::string tailscale_address(const TailscaleStatus& status) {

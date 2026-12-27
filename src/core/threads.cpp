@@ -159,12 +159,16 @@ ThreadStore::ThreadStore(std::filesystem::path workspace)
 
 void ThreadStore::load() {
     threads_.clear();
+    removed_.clear();
     std::error_code error;
     if (!std::filesystem::is_regular_file(path_, error)) return;
     const auto data = nlohmann::json::parse(read_file(path_));
+    if (data.contains("removed") && data["removed"].is_array())
+        for (const auto& id : data["removed"]) if (id.is_string()) removed_.push_back(id.get<std::string>());
     for (const auto& item : data.at("threads")) {
         ConversationThread thread;
         thread.id = item.at("id").get<std::string>();
+        if (std::find(removed_.begin(), removed_.end(), thread.id) != removed_.end()) continue;
         thread.title = item.at("title").get<std::string>();
         thread.session_id = item.value("session_id", "");
         thread.transcript = item.value("transcript", "");
@@ -234,6 +238,7 @@ void ThreadStore::save() const {
     // Another process may share this workspace's chats (a `stellar-ide serve` running here, or a
     // second window): keep the chats it added since this store loaded, and its version of a chat
     // it changed more recently than this one did.
+    std::vector<std::string> gone = removed_;
     std::error_code missing;
     if (std::filesystem::is_regular_file(path_, missing)) {
         try {
@@ -249,11 +254,29 @@ void ThreadStore::save() const {
                     data["threads"][found->second] = item;
                 }
             }
+            // What either process took away stays away.
+            if (disk.contains("removed") && disk["removed"].is_array())
+                for (const auto& id : disk["removed"])
+                    if (id.is_string() && std::find(gone.begin(), gone.end(), id.get<std::string>()) == gone.end()) gone.insert(gone.begin(), id.get<std::string>());
         } catch (const std::exception&) {
             // An unreadable file is replaced, as before.
         }
     }
+    if (!gone.empty()) {
+        if (gone.size() > 600) gone.erase(gone.begin(), gone.end() - 600);
+        auto kept = nlohmann::json::array();
+        for (auto& item : data["threads"]) if (std::find(gone.begin(), gone.end(), item["id"].get<std::string>()) == gone.end()) kept.push_back(std::move(item));
+        data["threads"] = std::move(kept);
+        data["removed"] = gone;
+    }
     write_file(path_, data.dump(2) + "\n");
+}
+
+void ThreadStore::remove(const std::vector<std::string>& ids) {
+    for (const auto& id : ids) {
+        threads_.erase(std::remove_if(threads_.begin(), threads_.end(), [&](const auto& thread) { return thread.id == id; }), threads_.end());
+        if (std::find(removed_.begin(), removed_.end(), id) == removed_.end()) removed_.push_back(id);
+    }
 }
 
 void ThreadStore::upsert(ConversationThread thread) {

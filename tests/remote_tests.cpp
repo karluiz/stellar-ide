@@ -3,6 +3,7 @@
 #include "endurance.hpp"
 #include "remote.hpp"
 #include "scheduler_lock.hpp"
+#include "tailscale.hpp"
 #include "websocket.hpp"
 #include "web_client.hpp"
 
@@ -111,6 +112,13 @@ void server_tests(const std::filesystem::path& root) {
     expect(client.connect(remote, error), "the client could not pair");
     auto hello = client.wait(client.call("hello"), 3000);
     expect(hello && hello->error.empty() && hello->result.value("name", "") == "Test server", "hello did not answer");
+    // Automata is off until someone turns it on; a device may do that, and nothing else of its settings.
+    auto automata = client.wait(client.call("automata.get"), 3000);
+    expect(automata && automata->error.empty() && !automata->result.value("on", true) && automata->result["automatons"].empty(), "automata starts off, with no goal");
+    automata = client.wait(client.call("automata.set", {{"on", true}, {"day_limit_usd", 999.0}}), 3000);
+    expect(automata && automata->result.value("on", false) && automata->result.value("day_limit_usd", 0.0) == 20.0, "a device turns it on but cannot raise its limit");
+    automata = client.wait(client.call("automata.set", {{"on", false}}), 3000);
+    expect(automata && !automata->result.value("on", true), "and off again");
 
     auto started = client.wait(client.call("turn.start", {{"prompt", "Greet the remote user"}, {"mode", "ask"}, {"harness", "claude"}}), 3000);
     expect(started && started->error.empty(), "a remote turn did not start");
@@ -533,6 +541,25 @@ void link_and_service_tests() {
            linux_unit.content.find("Restart=on-failure") != std::string::npos, "the systemd unit is incomplete");
 }
 
+void tailscale_network_tests() {
+    // A network that is someone else's: one device of this account's, two of other people (one tagged).
+    const auto shared = stellar::tailscale_status_from(R"({"BackendState":"Running",
+        "CurrentTailnet":{"Name":"owner@example.com"},
+        "Self":{"HostName":"box","DNSName":"box.tail1.ts.net.","UserID":7,"TailscaleIPs":["100.64.0.1"]},
+        "User":{"7":{"LoginName":"me@example.org"},"9":{"LoginName":"owner@example.com"}},
+        "Peer":{"a":{"UserID":7},"b":{"UserID":9},"c":{"UserID":0}}})");
+    expect(shared.running && shared.tailnet == "owner@example.com" && shared.login == "me@example.org", "the network and the account are read");
+    expect(shared.own_devices == 1 && shared.other_devices == 2, "devices are counted by whose they are");
+    expect(stellar::tailscale_network_line(shared).find("signed in as me@example.org") != std::string::npos, "the line names the account");
+    expect(stellar::tailscale_network_warning(shared).find("2 devices") != std::string::npos, "other people's devices are warned about");
+    // A network of one's own: nothing to warn about, and the account is not said twice.
+    const auto own = stellar::tailscale_status_from(R"({"BackendState":"Running","CurrentTailnet":{"Name":"me@example.org"},
+        "Self":{"UserID":7,"TailscaleIPs":["100.64.0.1"]},"User":{"7":{"LoginName":"me@example.org"}},"Peer":{"a":{"UserID":7},"b":{"UserID":7}}})");
+    expect(stellar::tailscale_network_warning(own).empty(), "a network of one's own has no warning");
+    expect(stellar::tailscale_network_line(own).find("signed in") == std::string::npos && own.own_devices == 2, "one's own network is said once");
+    expect(stellar::tailscale_network_line(stellar::tailscale_status_from("not json")).empty(), "no network, no line");
+}
+
 } // namespace
 
 int main() {
@@ -549,6 +576,7 @@ int main() {
         liveness_tests(root);
         midstream_tests(root);
         link_and_service_tests();
+        tailscale_network_tests();
         std::filesystem::remove_all(root);
         std::cout << "All remote tests passed\n";
         return 0;

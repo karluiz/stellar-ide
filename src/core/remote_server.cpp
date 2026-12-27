@@ -1,5 +1,7 @@
 #include "remote_internal.hpp"
 
+#include "automata.hpp"
+
 namespace stellar {
 
 using namespace remote_detail;
@@ -20,6 +22,9 @@ struct Server::Impl {
     std::unique_ptr<CheckpointStore> checkpoints;
     std::unique_ptr<GitMissionStore> worktrees;
     std::unique_ptr<EnduranceController> missions;
+    // The goals of the workspace and the loop that works on them, when this server runs its missions.
+    std::unique_ptr<Automata> automata;
+    std::unique_ptr<SchedulerLock> automata_lock;   // one Stellar runs the automatons, whoever fires the schedules
     std::unique_ptr<EnduranceStore> mission_store;
     std::unique_ptr<SchedulerLock> scheduler_lock;
     std::vector<EnduranceWorkflow> workflows;
@@ -196,6 +201,40 @@ struct Server::Impl {
             if (!service->archive(id, params.value("archived", true))) throw std::runtime_error("No chat " + id);
             return {{"archived", params.value("archived", true)}};
         }
+        if (method.rfind("automata.", 0) == 0) {
+            if (!automata) throw std::runtime_error("Automata runs in the Stellar app on this computer, not on this share");
+            const auto now = static_cast<std::int64_t>(std::time(nullptr));
+            // A device may turn it on and off, wake it, stop the step under way and say a new goal.
+            // Goals are edited and limits changed at the computer, where everything can be read first.
+            if (method == "automata.set") {
+                auto settings = automata->settings();
+                settings.on = params.value("on", settings.on);
+                automata->set_settings(settings, now);
+            } else if (method == "automata.goal") {
+                if (!automata_lock || !automata_lock->held()) throw std::runtime_error("Another Stellar on this computer runs the automatons; ask for one there");
+                automata->add_wish(params.value("text", std::string()), now);
+            } else if (method == "automata.sleep") {
+                // One of them, put to sleep or woken: its own file says so.
+                const auto slug = automaton_slug(params.value("slug", std::string()));
+                if (slug != params.value("slug", std::string())) throw std::runtime_error("No one of that name lives here");
+                try { automata->set_asleep(slug, params.value("asleep", true)); }
+                catch (const std::exception&) { throw std::runtime_error("No one of that name lives here"); }
+            } else if (method == "automata.say") {
+                // The person speaks to one of them: it answers at once, awake or not.
+                const auto slug = automaton_slug(params.value("slug", std::string()));
+                if (slug != params.value("slug", std::string())) throw std::runtime_error("No one of that name lives here");
+                automata->ask_say(slug, params.value("text", std::string()));
+            } else if (method == "automata.wake") {
+                automata->wake();
+            } else if (method == "automata.stop") {
+                automata->stop(*service, now);
+            } else if (method != "automata.get") {
+                throw std::runtime_error("Unknown method: " + method);
+            }
+            auto state = automata_state(now);
+            if (method != "automata.get") broadcast("automata.changed", state);
+            return state;
+        }
         if (method.rfind("mission", 0) == 0 && !missions) throw std::runtime_error("This server does not run missions");
         if (method == "missions.list") return missions_state();
         if (method == "mission.start") {
@@ -268,6 +307,14 @@ struct Server::Impl {
         for (std::size_t i = 0; i < history.size() && i < 8; ++i) runs.push_back(run_summary(history[i]));
         return {{"workflows", list}, {"active", missions->active_run() ? run_summary(*missions->active_run()) : json(nullptr)},
                 {"runs", runs}, {"scheduler", {{"here", scheduler_lock->held()}, {"holder", scheduler_lock->held() ? "" : scheduler_lock->holder()}}}};
+    }
+
+    // What a client shows of Automata, and whether this server is the one doing its work.
+    json automata_state(std::int64_t now) {
+        auto state = automata->to_json(now);
+        state["here"] = automata_lock && automata_lock->held();
+        state["holder"] = automata_lock ? automata_lock->holder() : std::string();
+        return state;
     }
 
     void tick_missions() {
@@ -371,7 +418,13 @@ struct Server::Impl {
         });
         client_count = clients.size();
         if (missions) tick_missions();
-        for (const auto& event : owned_service ? service->poll() : std::exchange(published, {})) {
+        const auto events = owned_service ? service->poll() : std::exchange(published, {});
+        // One Stellar works on the goals. The lock is its own: the app, open, fires the schedules and this still works.
+        if (automata && automata_lock && automata_lock->try_acquire()) {
+            const auto now = static_cast<std::int64_t>(std::time(nullptr));
+            if (automata->advance(*service, events, now)) broadcast("automata.changed", automata_state(now));
+        }
+        for (const auto& event : events) {
             if (event.kind == ServiceEvent::Kind::ThreadChanged) {
                 broadcast("thread.changed", {{"thread_id", event.thread_id}});
             } else if (event.kind == ServiceEvent::Kind::TurnEnded) {
@@ -416,6 +469,11 @@ bool Server::start(const ServerOptions& options, std::string& error, CoreService
         impl_->service = impl_->owned_service.get();
     }
     if (options.missions) impl_->start_missions(std::filesystem::absolute(options.workspace));
+    if (options.missions && impl_->owned_service) {
+        impl_->automata = std::make_unique<Automata>(std::filesystem::absolute(options.workspace));
+        impl_->automata->load();
+        impl_->automata_lock = std::make_unique<SchedulerLock>(std::filesystem::absolute(options.workspace), "the background service on " + impl_->options.name, "automata.lock");
+    }
     return true;
 }
 

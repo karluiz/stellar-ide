@@ -98,7 +98,7 @@ void HostedRun::set_thread(const std::string& thread_id) { service_.hosted_[key_
 std::vector<ConversationThread> CoreService::threads() {
     store_.load();
     std::vector<ConversationThread> result;
-    for (const auto& thread : store_.threads()) if (!thread.archived) result.push_back(thread);
+    for (const auto& thread : store_.threads()) if (!thread.archived && !automaton_talk(thread)) result.push_back(thread);
     std::stable_sort(result.begin(), result.end(), [](const auto& a, const auto& b) { return a.updated_at > b.updated_at; });
     return result;
 }
@@ -171,7 +171,7 @@ bool CoreService::start_turn(const TurnRequest& request, std::string& thread_id,
     store_.save();
 
     RunOptions options;
-    options.working_directory = workspace_.root();
+    options.working_directory = request.directory.empty() ? workspace_.root() : request.directory;
     options.read_only = request.mode != RunMode::Build;
     options.web = space_reads_web(workspace_.root());
     options.harness = request.harness;
@@ -229,6 +229,30 @@ bool CoreService::archive(const std::string& thread_id, bool archived) {
     const bool done = update(thread_id, [&](ConversationThread& thread) { thread.archived = archived; });
     if (done) pending_.push_back({ServiceEvent::Kind::ThreadChanged, thread_id, {}, true});
     return done;
+}
+
+int CoreService::prune_automaton_talks(std::size_t keep, const std::vector<std::string>& needed) {
+    store_.load();
+    std::vector<const ConversationThread*> talks;
+    for (const auto& thread : store_.threads())
+        if (thread.title.rfind("Automata \xC2\xB7 heartbeat", 0) == 0 || thread.title.rfind("Automata \xC2\xB7 birth", 0) == 0) talks.push_back(&thread);
+    std::sort(talks.begin(), talks.end(), [](const auto* a, const auto* b) { return a->updated_at > b->updated_at; });
+    std::map<std::string, std::size_t> seen;   // by whose it is: the first line of what it was asked
+    std::vector<std::string> old;
+    for (const auto* talk : talks) {
+        std::string whose = talk->title;
+        for (const auto& message : talk->messages) {
+            if (!message.user) continue;
+            whose = message.text.substr(0, message.text.find('\n'));
+            break;
+        }
+        if (++seen[whose] <= keep || running(talk->id) || std::find(needed.begin(), needed.end(), talk->id) != needed.end()) continue;
+        old.push_back(talk->id);
+    }
+    if (old.empty()) return 0;
+    store_.remove(old);
+    store_.save();
+    return static_cast<int>(old.size());
 }
 
 bool CoreService::running(const std::string& thread_id) const {

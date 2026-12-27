@@ -12,7 +12,8 @@ namespace stellar {
 class SchedulerLock {
 public:
     // `who` is written into the lock for the other processes to read ("Stellar on laptop").
-    SchedulerLock(std::filesystem::path workspace_root, std::string who);
+    // `file` names the lock in .stellar/: the schedules' by default, "automata.lock" for the one that works on the goals.
+    SchedulerLock(std::filesystem::path workspace_root, std::string who, std::string file = "scheduler.lock");
     ~SchedulerLock();
     SchedulerLock(const SchedulerLock&) = delete;
     SchedulerLock& operator=(const SchedulerLock&) = delete;
@@ -28,6 +29,7 @@ public:
 
 private:
     std::filesystem::path path_;
+    std::string file_;
     std::string who_;
     int fd_ = -1;
 };

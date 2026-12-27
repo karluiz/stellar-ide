@@ -9,8 +9,8 @@
 
 namespace stellar {
 
-SchedulerLock::SchedulerLock(std::filesystem::path workspace_root, std::string who)
-    : path_(workspace_root / ".stellar" / "scheduler.lock"), who_(std::move(who)) {}
+SchedulerLock::SchedulerLock(std::filesystem::path workspace_root, std::string who, std::string file)
+    : path_(workspace_root / ".stellar" / file), file_(std::move(file)), who_(std::move(who)) {}
 
 SchedulerLock::~SchedulerLock() { release(); }
 
@@ -49,7 +49,7 @@ std::string SchedulerLock::holder() const {
 
 void SchedulerLock::rebind(std::filesystem::path workspace_root) {
     release();
-    path_ = workspace_root / ".stellar" / "scheduler.lock";
+    path_ = workspace_root / ".stellar" / file_;
 }
 
 } // namespace stellar

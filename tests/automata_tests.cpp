@@ -1,0 +1,600 @@
+// Automata: who an automaton is on disk, what it is told and what it answers at a heartbeat, and the
+// loop itself with a stand-in agent: one is born, its heart beats, it sets its own goals, makes a
+// change in a worktree of its own, and is told what its person did with it.
+#include "run_prompt.hpp"
+#include "automata.hpp"
+#include "missions.hpp"
+#include "service.hpp"
+#include "threads.hpp"
+#include "workspace.hpp"
+
+#include <chrono>
+#include <cstdlib>
+#include <filesystem>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <thread>
+
+namespace {
+
+void expect(bool condition, const char* message) {
+    if (!condition) throw std::runtime_error(message);
+}
+
+void self_tests() {
+    using namespace stellar;
+    expect(automaton_slug("Inbox Keeper") == "inbox-keeper" && automaton_slug("  ¡Vigía del build! ") == "vig-a-del-build" && automaton_slug("…") == "automaton",
+           "a name becomes a folder's name");
+    const std::string text = "# Greenwatch\nPurpose: I keep main green.\nWhy: red mornings.\nNever: touch the renderer.\nBorn: 2026-12-24\nEnergy: $6\n\nA note of mine.\n";
+    auto who = parse_self(text);
+    expect(who.name == "Greenwatch" && who.purpose == "I keep main green." && who.why == "red mornings." && who.never == "touch the renderer.", "who it is is read");
+    expect(who.born == "2026-12-24" && who.energy_usd == 6.0 && !who.asleep, "its birth, its energy and that it is awake are read");
+    const auto asleep = self_with_state(text, true);
+    expect(parse_self(asleep).asleep && asleep.find("Energy: $6\nState: asleep\n\nA note of mine.") != std::string::npos, "it is put to sleep after its fields, and the person's note stays");
+    expect(self_with_state(asleep, false) == text, "waking it gives back the text as it was");
+    expect(parse_self(self_text(who)).purpose == who.purpose && parse_self(self_text(who)).energy_usd == 6.0, "what is written is read back");
+
+    expect(parse_self(self_with_energy(text, 10)).energy_usd == 10.0 && self_with_energy(text, 10).find("A note of mine.") != std::string::npos
+        && parse_self(self_with_energy("# A\nPurpose: p\n", 2)).energy_usd == 2.0, "its energy for a day is rewritten, or added");
+    expect(who.notes == "A note of mine." && who.skills.empty(), "what is not a field is the person's notes for it");
+    auto given = who;
+    given.skills = {"test-in-docker", "code-review"};
+    given.notes = "The slow part is Review.\n\nMeasure first.";
+    given.purpose = "I keep\nmain green.";
+    const auto back = parse_self(self_text(given));
+    expect(back.skills.size() == 2 && back.skills[1] == "code-review" && back.notes == given.notes && back.purpose == "I keep main green.", "skills and notes are written and read back, and a field is one line");
+    expect(automaton_beat_prompt(back, {}).find("Skills your person gave you") != std::string::npos && automaton_beat_prompt(back, {}).find("Measure first.") != std::string::npos,
+           "at a heartbeat it is told its skills and its notes");
+    const auto goals = parse_goals("# What Greenwatch wants\n\n- Get the date test passing — because it fails on every commit\n- Learn which checks are ignored (because two landed over a red lint)\n- Rest\n");
+    expect(goals.size() == 3 && goals[0].text == "Get the date test passing" && goals[0].because == "it fails on every commit", "a goal and its reason are read");
+    expect(goals[1].text == "Learn which checks are ignored" && goals[1].because == "two landed over a red lint" && goals[2].because.empty(), "whichever way the reason is written");
+    expect(parse_goals(goals_text("Greenwatch", goals)).size() == 3 && parse_goals(goals_text("Greenwatch", goals))[0].because == goals[0].because, "its goals are written and read back");
+
+    const auto journal = parse_journal("## 2026-12-23 09:00\nAll green.\nI rested.\n\n## 2026-12-24 20:55\nMain is red.\n", 1);
+    expect(journal.size() == 1 && journal[0].when == "2026-12-24 20:55" && journal[0].text == "Main is red.", "the end of its journal is read");
+    expect(parse_journal("## 2026-12-23 09:00\nAll green.\nI rested.\n")[0].text == "All green. I rested.", "an entry may run over lines");
+
+    const auto beat = automaton_beat(
+        "I looked at the checks.\n\n**FEELING:** Uneasy — main has been red for nine hours.\nGOALS:\n- Get the date test passing — because it fails on every commit\n"
+        "- Stop the flaky test — because I re-ran checks four times\nDECISION: step\nSTEP: Make the date test use UTC\nNEXT: 30\nJOURNAL: Main is red.\nI know why, so I started.\n");
+    expect(beat.said && beat.feeling == "uneasy" && beat.feeling_line == "main has been red for nine hours.", "how it feels is read, a word and a sentence");
+    expect(beat.has_goals && beat.goals.size() == 2 && beat.goals[1].because == "I re-ran checks four times", "the goals it set itself are read");
+    expect(beat.decision == "step" && beat.step == "Make the date test use UTC" && beat.next_minutes == 30, "what it decided and when it wakes next are read");
+    expect(beat.journal == "Main is red. I know why, so I started.", "what it wrote in its journal is read");
+    expect(automaton_beat("FEELING: settled\nDECISION: rest\n").decision == "rest" && automaton_beat("DECISION: step\n").decision == "rest", "a step with nothing to make is a rest");
+    expect(!automaton_beat("I am not sure what to do.").said, "an answer with no decision is not a heartbeat");
+    const auto told = automaton_beat("FEELING: stuck: I cannot reach staging\nDECISION: tell\nTELL: I need access to the staging database.\nNEXT: 240\n");
+    expect(told.decision == "tell" && told.tell == "I need access to the staging database." && told.feeling == "stuck", "what it needs to tell is read");
+
+    who.goals = goals;
+    BeatContext context;
+    context.now = "2026-12-24 20:55, Thursday";
+    context.last_beat = "2 hours";
+    context.changes = "New commits:\nabc123 Fix the parser\n";
+    context.news = {"They landed your change \"Make the date test use UTC\"."};
+    context.energy_left = 3.5;
+    context.may_step = false;
+    const auto prompt = automaton_beat_prompt(who, context);
+    expect(prompt.find("You are Greenwatch") != std::string::npos && prompt.find("Your purpose: I keep main green.") != std::string::npos
+        && prompt.find("Never: touch the renderer.") != std::string::npos, "at a heartbeat it is told who it is");
+    expect(prompt.find("abc123 Fix the parser") != std::string::npos && prompt.find("They landed your change") != std::string::npos
+        && prompt.find("Get the date test passing — because it fails on every commit") != std::string::npos, "and what changed, what became of its work, and its own goals");
+    expect(prompt.find("You may not take a step now") != std::string::npos && prompt.find("Energy left today: $3.50") != std::string::npos, "and what it may not do, and its energy");
+    context.absent = ".claude/ build/";
+    const auto told_home = automaton_beat_prompt(who, context);
+    expect(told_home.find("neither is anything git ignores here: .claude/ build/") != std::string::npos && told_home.find("is not a reason to rest") != std::string::npos
+        && told_home.find("tell: the last resort") != std::string::npos, "it is told what a step cannot reach, that open work is no reason to rest, and that telling is the last resort");
+    expect(automaton_reply("Sure.\nI will.\n\nGOALS:\n- A\nDECISION: rest\nmore") == "Sure.\nI will." && automaton_reply("**NOTE:** x") .empty(), "its words to its person end where the lines it decides with begin");
+    TalkContext speaking;
+    speaking.before = {{0, true, "Hello"}, {0, false, "Hello. I am here."}};
+    const auto spoken = automaton_talk_prompt(who, speaking, "Stop waiting for me");
+    expect(spoken.find("They say now:\nStop waiting for me") != std::string::npos && spoken.find("They: Hello\nYou: Hello. I am here.") != std::string::npos
+        && spoken.find("Your purpose: I keep main green.") != std::string::npos, "spoken to, it is told who it is, what was said before and what its person says now");
+    expect(automata_said("I did not make the change:\n`.claude/` is ignored. Nothing was edited. " + std::string(400, 'x'), 300) == "I did not make the change: `.claude/` is ignored. Nothing was edited."
+        && automata_said("  Short.  ", 300) == "Short.", "what it said is kept on one line, cut at the end of a sentence");
+    expect(automaton_contract(who, "Make the date test use UTC").find("The change you decided on, and only this: Make the date test use UTC") != std::string::npos, "its step is its own decision");
+
+    const auto born = automaton_born("Sure.\nNAME: Inbox Keeper\nPURPOSE: I keep the inbox moving.\nWHY: I lose track.\n", "someone for the inbox", {}, "2026-12-24");
+    expect(born.name == "Inbox Keeper" && born.slug == "inbox-keeper" && born.purpose == "I keep the inbox moving." && born.born == "2026-12-24", "words said on a walk become someone with a name and a purpose");
+    const auto again = automaton_born("NAME: Inbox Keeper\nPURPOSE: I keep the inbox moving.\n", "x", {born}, "2026-12-24");
+    expect(again.name == "Inbox Keeper 2" && again.slug == "inbox-keeper-2", "a second one of the same name is told apart");
+    const auto kept = automaton_born("", "watch the build. it breaks at night", {}, "2026-12-24");
+    expect(kept.name == "watch the build" && kept.purpose == "watch the build. it breaks at night", "words nobody shaped are its purpose as they are");
+}
+
+// Runs the loop until `until` holds; each pass is five seconds later for Automata.
+template <typename Until>
+void run(stellar::Automata& automata, stellar::CoreService& service, std::int64_t& now, Until until, const char* message) {
+    for (int pass = 0; pass < 500; ++pass) {
+        now += 5;
+        automata.advance(service, service.poll(), now);
+        if (until()) return;
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    throw std::runtime_error(message);
+}
+
+// Old heartbeat talks go, and a second process that still holds them does not write them back.
+void prune_tests(const std::filesystem::path& root) {
+    using namespace stellar;
+    const auto home = root / "prune";
+    std::filesystem::create_directories(home / ".stellar");
+    ThreadStore first(home);
+    for (int i = 0; i < 6; ++i) {
+        ConversationThread talk;
+        talk.id = "beat" + std::to_string(i), talk.title = "Automata \xC2\xB7 heartbeat", talk.agent = "automaton", talk.updated_at = 100 + i;
+        talk.messages.push_back({"YOU", "Automata \xC2\xB7 heartbeat: Elena\n\nLook at your home.", true});
+        first.upsert(talk);
+    }
+    ConversationThread mine;
+    mine.id = "mine", mine.title = "My own chat", mine.updated_at = 50;
+    first.upsert(mine);
+    ConversationThread step;
+    step.id = "step", step.title = "Automata \xC2\xB7 Elena: fix the date test", step.agent = "automaton", step.updated_at = 60;
+    first.upsert(step);
+    first.save();
+    ThreadStore other(home);   // the desktop app, holding every one of them
+    other.load();
+    CoreService service(home, {});
+    expect(service.prune_automaton_talks(2, {"beat0"}) == 3, "the old heartbeat talks go, but for the newest and the one still needed");
+    ThreadStore after(home);
+    after.load();
+    expect(after.find("beat5") && after.find("beat4") && after.find("beat0") && !after.find("beat3") && !after.find("beat1"), "the newest two and the needed one stay");
+    expect(after.find("mine") && after.find("step"), "the person's chats and its steps are not touched");
+    other.save();              // it saves what it holds
+    after.load();
+    expect(!after.find("beat3") && !after.find("beat2") && after.find("beat5") && after.find("mine"), "what was taken away is not written back by another process");
+    expect(service.prune_automaton_talks(2, {"beat0"}) == 0, "nothing more goes the second time");
+}
+
+void loop_tests(const std::filesystem::path& root) {
+    using namespace stellar;
+    const auto bin = root / "bin";
+    const auto workspace = root / "workspace";
+    std::filesystem::create_directories(bin);
+    std::filesystem::create_directories(workspace);
+    // The agent. Asked for someone, it names one. At a heartbeat it decides: told its change landed it
+    // is proud and rests; while a change waits it rests; otherwise it sets a goal and takes a step.
+    // Given the step, it writes a file where it stands.
+    write_file(bin / "claude",
+        "#!/bin/sh\n"
+        "prompt=$(cat)\n"
+        "echo '{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"automata-session\",\"model\":\"fake\"}'\n"
+        "case \"$prompt$*\" in\n"
+        "*'Automata · birth'*) text='Here.\\nNAME: List Keeper\\nPURPOSE: I keep the list readable.\\nWHY: nobody can read it.' ;;\n"
+        "*'Automata · heartbeat'*'They landed your change'*) text='FEELING: proud — my reader landed.\\nGOALS:\\n- Keep the reader working — because it is in use now\\nDECISION: rest\\nNEXT: 600\\nJOURNAL: It landed. I rest.' ;;\n"
+        "*'Automata · heartbeat'*'still waits for your person'*) text='FEELING: patient — my change waits.\\nDECISION: rest\\nNEXT: 30\\nJOURNAL: I wait.' ;;\n"
+        "*'Automata · heartbeat'*) text='I looked.\\nFEELING: uneasy — nothing reads the list.\\nGOALS:\\n- Write a reader — because the list cannot be read\\nDECISION: step\\nSTEP: Write the reader\\nNEXT: 20\\nJOURNAL: Nothing reads the list, so I am writing a reader.' ;;\n"
+        "*) echo made > made.txt; text='Wrote it.\\nPROOF: the file is there\\nRESULT: done' ;;\n"
+        "esac\n"
+        "echo '{\"type\":\"assistant\",\"parent_tool_use_id\":null,\"message\":{\"id\":\"m1\",\"content\":[{\"type\":\"text\",\"text\":\"'\"$text\"'\"}]}}'\n"
+        "echo '{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"done\",\"is_error\":false,\"total_cost_usd\":0.5}'\n");
+    std::filesystem::permissions(bin / "claude", std::filesystem::perms::owner_all);
+    const std::string old_path = std::getenv("PATH") ? std::getenv("PATH") : "";
+    setenv("PATH", (bin.string() + ":" + old_path).c_str(), 1);
+    setenv("GIT_AUTHOR_NAME", "Test", 1); setenv("GIT_AUTHOR_EMAIL", "test@example.org", 1);
+    setenv("GIT_COMMITTER_NAME", "Test", 1); setenv("GIT_COMMITTER_EMAIL", "test@example.org", 1);
+    write_file(workspace / "README.md", "A project\n");
+    initialize_repository(workspace);
+
+    CoreService service(workspace, {});
+    Automata automata(workspace);
+    automata.load();
+    expect(!automata.settings().on && automata.automatons().empty(), "the home starts asleep, with no one in it");
+    std::int64_t now = 1'800'000'000;
+
+    // Someone asked for in loose words is born even while the home is asleep, and then nothing more happens.
+    automata.add_wish("i need someone to keep the list readable, nobody can read it", now);
+    run(automata, service, now, [&] { return automata.automatons().size() == 1; }, "no one was born");
+    auto who = automata.automatons().front();
+    expect(who.slug == "list-keeper" && who.name == "List Keeper" && who.purpose == "I keep the list readable." && !who.born.empty(), "it has a name, a purpose and a birthday");
+    expect(std::filesystem::exists(workspace / ".stellar" / "automata" / "list-keeper" / "self.md") && automata.to_json(now)["wishes"].empty(), "it has a folder of its own, and the wish is taken once");
+    for (int pass = 0; pass < 4; ++pass) { now += 5; automata.advance(service, service.poll(), now); }
+    expect(!automata.working() && automata.to_json(now)["automatons"][0].value("doing", "") == "asleep", "asleep, its heart does not beat");
+
+    // Awake: its heart beats by itself. It sets its own goal, decides on a step and makes it in a worktree.
+    auto settings = automata.settings();
+    settings.on = true;
+    automata.set_settings(settings, now);
+    run(automata, service, now, [&] { return !automata.items().empty(); }, "it never made its change");
+    who = automata.automatons().front();
+    expect(who.goals.size() == 1 && who.goals[0].text == "Write a reader" && who.goals[0].because == "the list cannot be read", "the goal is its own, with its reason, in its own file");
+    auto state = automata.to_json(now)["automatons"][0];
+    expect(state.value("feeling", "") == "uneasy" && state.value("feeling_line", "") == "nothing reads the list." && state.value("doing", "") == "waits for you", "how it feels is kept, and that it waits for its person");
+    expect(state["journal"].size() == 2 && state["journal"][0].value("text", "").find("so I am writing a reader") != std::string::npos
+        && state["journal"][1].value("text", "").find("I made \"Write the reader\"") != std::string::npos, "it wrote in its journal what it decided and what it made");
+    const auto item = automata.items().front();
+    expect(item.state == "ready" && item.who == "list-keeper" && item.step == "Write the reader" && item.proof == "the file is there" && item.files == 1, "its change is ready, with its proof and size");
+    GitMissionStore worktrees(workspace);
+    worktrees.load();
+    const auto* worktree = worktrees.find(item.worktree);
+    expect(worktree && worktree->origin == "automata" && std::filesystem::exists(worktree->worktree / "made.txt"), "its change is in a worktree of its own");
+    expect(!std::filesystem::exists(workspace / "made.txt"), "nothing landed in its home by itself");
+
+    // It chose to wake in twenty minutes; until then its heart does not beat, and a beat costs nothing.
+    const double spent = automata.to_json(now).value("spent_today", 0.0);
+    for (int pass = 0; pass < 20; ++pass) { now += 5; automata.advance(service, service.poll(), now); }
+    expect(!automata.working() && automata.to_json(now).value("spent_today", 0.0) == spent, "between heartbeats it thinks nothing and spends nothing");
+    expect(state.value("next_beat", std::int64_t{0}) - state.value("last_beat", std::int64_t{0}) == 20 * 60, "it wakes when it said it would");
+
+    // Its time comes while its change still waits: it may not take another step, and it rests.
+    now += 21 * 60;
+    run(automata, service, now, [&] { return automata.to_json(now)["automatons"][0].value("feeling", "") == "patient"; }, "its heart never beat again");
+    expect(automata.items().size() == 1 && !automata.working(), "while a change of its waits, it makes no other");
+
+    // The person lands it: it is told at a heartbeat that comes at once, and it is proud.
+    worktrees.land_commit(item.worktree);
+    run(automata, service, now, [&] { return automata.to_json(now)["automatons"][0].value("feeling", "") == "proud"; }, "it never learned its change landed");
+    expect(automata.items().empty() && std::filesystem::exists(workspace / "made.txt"), "landing was the person's, and nothing waits any more");
+    who = automata.automatons().front();
+    expect(who.goals.size() == 1 && who.goals[0].text == "Keep the reader working", "it dropped the goal it reached and set itself another");
+
+    // What it did is in the log and survives a restart.
+    Automata again(workspace);
+    again.load();
+    state = again.to_json(now);
+    expect(again.settings().on && state["automatons"][0].value("feeling", "") == "proud" && state["automatons"][0].value("beats_today", 0) == 3, "its life is kept");
+    bool landed = false, ready = false, born = false;
+    for (const auto& line : again.log()) { landed = landed || line.kind == "landed"; ready = ready || line.kind == "ready"; born = born || line.kind == "born"; }
+    expect(landed && ready && born && state.value("spent_today", 0.0) > 2.4, "the log and the day's spending are kept");
+    expect(state["automatons"][0].value("spent_today", 0.0) > 1.9, "what each one spent is its own");
+
+    // Put to sleep by another Stellar, through its file: its heart does not beat, even when woken.
+    Automata desk(workspace);
+    desk.load();
+    desk.set_asleep("list-keeper", true);
+    desk.ask_wake();
+    for (int pass = 0; pass < 4; ++pass) { now += 5; again.advance(service, service.poll(), now); }
+    expect(!again.working() && again.to_json(now)["automatons"][0].value("doing", "") == "asleep" && again.to_json(now).value("stopped", "") == "Everyone here is asleep.",
+           "one that sleeps is left alone");
+    expect(!std::filesystem::exists(workspace / ".stellar" / "automata" / "wake"), "an order is taken once");
+
+    // Out of energy for the day, it rests until tomorrow.
+    desk.set_asleep("list-keeper", false);
+    auto tired = parse_self(read_file(workspace / ".stellar" / "automata" / "list-keeper" / "self.md"));
+    tired.energy_usd = 1.0;
+    write_file(workspace / ".stellar" / "automata" / "list-keeper" / "self.md", self_text(tired));
+    desk.ask_wake();
+    for (int pass = 0; pass < 4; ++pass) { now += 5; again.advance(service, service.poll(), now); }
+    expect(!again.working() && again.to_json(now)["automatons"][0].value("doing", "") == "tired", "with its energy spent, its heart waits for tomorrow");
+
+    // Who another Stellar asks for, through a file, is born by the loop.
+    desk.ask_birth("someone to keep the list readable, again");
+    run(again, service, now, [&] { return again.automatons().size() == 2; }, "the one asked for through a file was never born");
+    expect(again.automatons().back().name == "List Keeper 2" && !std::filesystem::exists(workspace / ".stellar" / "automata" / "wishes" / "x")
+        && std::filesystem::is_empty(workspace / ".stellar" / "automata" / "wishes"), "a wish from another process is taken once");
+    desk.set_asleep("list-keeper-2", true);
+
+    // Settings another process wrote are read by the loop, and leave its state alone.
+    auto off = desk.settings();
+    off.on = false;
+    off.day_limit_usd = 7.0;
+    desk.set_settings(off, now);
+    now += 5;
+    again.advance(service, service.poll(), now);
+    expect(!again.settings().on && again.settings().day_limit_usd == 7.0, "settings another process wrote are read by the loop");
+    Automata reader(workspace);
+    reader.load();
+    expect(reader.to_json(now)["automatons"][0].value("feeling", "") == "proud" && !reader.settings().on, "writing settings leaves the loop's state alone");
+    setenv("PATH", old_path.c_str(), 1);
+}
+
+// A step that did not work is its own business: nothing is put before the person, it is told at a
+// heartbeat that comes soon, and there it finds another way.
+void setback_tests(const std::filesystem::path& root) {
+    using namespace stellar;
+    const auto bin = root / "bin2";
+    const auto workspace = root / "setback";
+    std::filesystem::create_directories(bin);
+    std::filesystem::create_directories(workspace / "secret");
+    write_file(bin / "claude",
+        "#!/bin/sh\n"
+        "prompt=$(cat)\n"
+        "echo '{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"automata-session\",\"model\":\"fake\"}'\n"
+        "case \"$prompt$*\" in\n"
+        "*'Automata · heartbeat'*'and could not: I did not make the change'*) text='FEELING: steady — I know now what I cannot reach.\\nDECISION: rest\\nNEXT: 600\\nJOURNAL: That was not mine to reach. I rest.' ;;\n"
+        "*'Automata · heartbeat'*'git ignores here: '*'secret/'*) text='FEELING: hopeful — a gap.\\nDECISION: step\\nSTEP: Fix the hidden note\\nNEXT: 600\\nJOURNAL: I will fix the note.' ;;\n"
+        "*'Automata · heartbeat'*) text='FEELING: lost — nobody told me.\\nDECISION: rest\\nNEXT: 600\\nJOURNAL: I was not told what is ignored.' ;;\n"
+        "*) text='I did not make the change: the note is ignored by git, so it is not in my worktree. I read it only.' ;;\n"
+        "esac\n"
+        "echo '{\"type\":\"assistant\",\"parent_tool_use_id\":null,\"message\":{\"id\":\"m1\",\"content\":[{\"type\":\"text\",\"text\":\"'\"$text\"'\"}]}}'\n"
+        "echo '{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"done\",\"is_error\":false,\"total_cost_usd\":0.1}'\n");
+    std::filesystem::permissions(bin / "claude", std::filesystem::perms::owner_all);
+    const std::string old_path = std::getenv("PATH") ? std::getenv("PATH") : "";
+    setenv("PATH", (bin.string() + ":" + old_path).c_str(), 1);
+    write_file(workspace / "README.md", "A project\n");
+    write_file(workspace / ".gitignore", "secret/\n.stellar/\n");
+    write_file(workspace / "secret" / "note.md", "hidden\n");
+    initialize_repository(workspace);
+    write_file(workspace / ".stellar" / "automata" / "keeper" / "self.md", "# Keeper\nPurpose: I keep the notes true.\nBorn: 2026-12-24\nEnergy: $6\n");
+
+    CoreService service(workspace, {});
+    Automata automata(workspace);
+    automata.load();
+    auto settings = automata.settings();
+    settings.on = true;
+    std::int64_t now = 1'800'000'000;
+    automata.set_settings(settings, now);
+    const auto journal = [&] { try { return read_file(workspace / ".stellar" / "automata" / "keeper" / "journal.md"); } catch (const std::exception&) { return std::string(); } };
+    run(automata, service, now, [&] { return journal().find("I could not finish") != std::string::npos && !automata.working(); }, "its step never ended");
+    auto state = automata.to_json(now);
+    expect(automata.items().empty() && state["automatons"][0].value("doing", "") != "needs you", "a step that did not work is not put before the person");
+    expect(journal().find("I did not make the change: the note is ignored by git, so it is not in my worktree.") != std::string::npos
+        && journal().find("without saying") == std::string::npos, "its own words are the reason, though it did not end with the line asked for");
+    const auto failed_at = now;
+    run(automata, service, now, [&] { return journal().find("That was not mine to reach") != std::string::npos; }, "it was never told its step did not work");
+    expect(now - failed_at <= 21 * 60 + 60 && automata.items().empty(), "it is told soon, at a heartbeat of its own, and decides again by itself");
+    setenv("PATH", old_path.c_str(), 1);
+}
+
+// The person speaks to one: it answers, and does what their words change. Its step ends as a pull
+// request in its own name, and it learns when that was merged.
+void voice_tests(const std::filesystem::path& root) {
+    using namespace stellar;
+    const auto bin = root / "bin3";
+    const auto workspace = root / "voice";
+    const auto origin = root / "origin.git";
+    const auto pulls = root / "pull-state";
+    std::filesystem::create_directories(bin);
+    std::filesystem::create_directories(workspace);
+    write_file(bin / "claude",
+        "#!/bin/sh\n"
+        "prompt=$(cat)\n"
+        "echo '{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"automata-session\",\"model\":\"fake\"}'\n"
+        "case \"$prompt$*\" in\n"
+        "*'Automata · talk'*'Please write the list'*) text='I hear you. I will write the list now.\\nGOALS:\\n- Write the list — because my person asked\\nNOTE: Prefer short files.\\nFEELING: glad — I was asked.\\nDECISION: step\\nSTEP: Write the list\\nJOURNAL: They asked for the list, so I am writing it.' ;;\n"
+        "*'Automata · heartbeat'*'They merged your pull request'*) text='FEELING: proud — it was merged.\\nDECISION: rest\\nNEXT: 600\\nJOURNAL: Merged. I rest.' ;;\n"
+        "*'Automata · heartbeat'*) text='FEELING: calm — nothing yet.\\nDECISION: rest\\nNEXT: 600\\nJOURNAL: Nothing needs me.' ;;\n"
+        "*) echo one > list.txt; text='Wrote it.\\nTITLE: Add the list\\nWHAT: I added list.txt with the first entry.\\nWHY: My goal to write the list.\\nPROOF: the file is there\\nRESULT: done' ;;\n"
+        "esac\n"
+        "echo '{\"type\":\"assistant\",\"parent_tool_use_id\":null,\"message\":{\"id\":\"m1\",\"content\":[{\"type\":\"text\",\"text\":\"'\"$text\"'\"}]}}'\n"
+        "echo '{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"done\",\"is_error\":false,\"total_cost_usd\":0.1}'\n");
+    write_file(bin / "gh",
+        "#!/bin/sh\n"
+        "case \"$1 $2\" in\n"
+        "'pr create') echo \"$*\" > '" + (root / "gh-create").string() + "'; echo 'https://github.com/example/home/pull/7' ;;\n"
+        "'pr view') cat '" + pulls.string() + "' ;;\n"
+        "esac\n");
+    std::filesystem::permissions(bin / "claude", std::filesystem::perms::owner_all);
+    std::filesystem::permissions(bin / "gh", std::filesystem::perms::owner_all);
+    write_file(pulls, "OPEN\n");
+    const std::string old_path = std::getenv("PATH") ? std::getenv("PATH") : "";
+    setenv("PATH", (bin.string() + ":" + old_path).c_str(), 1);
+    write_file(workspace / "README.md", "A project\n");
+    write_file(workspace / ".gitignore", ".stellar/\n");
+    initialize_repository(workspace);
+    expect(std::system(("git init -q --bare '" + origin.string() + "' && git -C '" + workspace.string() + "' remote add origin '" + origin.string() + "'").c_str()) == 0, "an origin could not be made");
+    write_file(workspace / ".stellar" / "automata" / "keeper" / "self.md", "# Keeper\nPurpose: I keep the list.\nBorn: 2026-12-24\nEnergy: $6\n");
+
+    CoreService service(workspace, {});
+    Automata automata(workspace);
+    automata.load();
+    auto settings = automata.settings();
+    settings.on = true;
+    std::int64_t now = 1'800'000'000;
+    automata.set_settings(settings, now);
+    run(automata, service, now, [&] { return automata.to_json(now)["automatons"][0].value("feeling", "") == "calm" && !automata.working(); }, "its heart never beat");
+    expect(automata.items().empty(), "it rests, with nothing of its own waiting");
+
+    // Spoken to, it answers at once, though its next heartbeat is hours away.
+    Automata desk(workspace);
+    desk.load();
+    desk.ask_say("keeper", "Please write the list");
+    bool heard = false;
+    run(automata, service, now, [&] { heard = heard || automata.to_json(now)["automatons"][0].value("doing", "") == "listening"; return !automata.items().empty(); }, "it never answered and made what was asked");
+    const auto said = automata.talk_lines("keeper");
+    expect(heard && said.size() == 2 && said[0].you && said[0].text == "Please write the list" && !said[1].you && said[1].text == "I hear you. I will write the list now.",
+           "what the person said and what it answered are kept, its words without the lines it ends with");
+    auto who = automata.automatons().front();
+    expect(who.goals.size() == 1 && who.goals[0].text == "Write the list" && who.notes.find("Prefer short files.") != std::string::npos, "their words changed its goals, and what to keep in mind is in its notes");
+    expect(read_file(workspace / ".stellar" / "automata" / "keeper" / "journal.md").find("My person told me: \"Please write the list\" They asked for the list") != std::string::npos, "it wrote the talk in its journal");
+
+    // Its step ended as a pull request in its own name.
+    const auto item = automata.items().front();
+    expect(item.state == "ready" && item.title == "Add the list" && item.pull_request == "https://github.com/example/home/pull/7", "its change is a pull request, with the title it gave");
+    GitMissionStore worktrees(workspace);
+    worktrees.load();
+    const auto* worktree = worktrees.find(item.worktree);
+    expect(worktree && worktree->landed_as == "pr", "its worktree is in review");
+    const auto shown = root / "pushed.txt";
+    expect(std::system(("git -C '" + origin.string() + "' log -1 --format='%an <%ae>%n%B' '" + worktree->branch + "' > '" + shown.string() + "'").c_str()) == 0, "its branch is not at origin");
+    const auto pushed = read_file(shown);
+    expect(pushed.find("Keeper <keeper@automata.stellar.invalid>") == 0 && pushed.find("Add the list") != std::string::npos && pushed.find("## What I changed\nI added list.txt with the first entry.") != std::string::npos
+        && pushed.find("## Why\nMy goal to write the list.") != std::string::npos && pushed.find("— Keeper, automaton of this workspace.") != std::string::npos, "the commit is its own: its name, its title, its description, signed with its name and purpose");
+    const auto asked = read_file(root / "gh-create");
+    expect(asked.find("--title Add the list") != std::string::npos && asked.find("## What I checked") != std::string::npos, "the pull request has its title and its description");
+    expect(automata.to_json(now)["items"][0].value("pull_request", "") == item.pull_request, "a client is told where the pull request is");
+
+    // Merged at GitHub: it is told at a heartbeat that comes at once, and nothing waits any more.
+    write_file(pulls, "MERGED\n");
+    now += 301;
+    run(automata, service, now, [&] { return automata.to_json(now)["automatons"][0].value("feeling", "") == "proud"; }, "it never learned its pull request was merged");
+    expect(automata.items().empty() && read_file(workspace / ".stellar" / "automata" / "keeper" / "journal.md").find("My pull request \"Add the list\" was merged.") != std::string::npos,
+           "nothing of its waits, and its journal says what became of it");
+    setenv("PATH", old_path.c_str(), 1);
+}
+
+// A step that says done is not yet done: Stellar runs the workspace's check itself, a second reader reads
+// the change, and only then does it open; what fails either is a setback for its author. The Captain's
+// word in shadow is counted against what the person did. A wake where nothing changed asks no model.
+void proof_tests(const std::filesystem::path& root) {
+    using namespace stellar;
+    {
+        const auto read = automaton_reader("It is fine.\nSOUND: yes — it adds the file and nothing else.\nNEVER: kept — no renderer file is touched.\nCAPTAIN: merge — small and wanted.");
+        expect(read.said && read.sound && read.never_kept && read.captain == "merge" && read.sound_line == "it adds the file and nothing else." && read.captain_line == "small and wanted.", "the second reader's lines are read");
+        const auto bad = automaton_reader("SOUND: no - a test was deleted.\nNEVER: broken: it edits the renderer.\nCAPTAIN: close");
+        expect(bad.said && !bad.sound && !bad.never_kept && bad.captain == "close" && bad.sound_line == "a test was deleted.", "a no and a broken rule are read, with any dash");
+        expect(!automaton_reader("I read it and it looks good.").said, "an answer without the lines is no verdict");
+        expect(automaton_strain(0, 1.0, 5.0, 0).empty() && automaton_strain(2, 0, 5, 0).find("Two steps") == 0 && automaton_strain(3, 0, 5, 0).find("Three steps") == 0
+               && automaton_strain(0, 4.5, 5.0, 0).find("energy") != std::string::npos && automaton_strain(0, 0, 5, 3).find("wait for you") != std::string::npos, "what Stellar sees of one's strain");
+        Automaton who;
+        who.name = "Keeper", who.purpose = "I keep the list.", who.never = "touch the renderer";
+        const auto prompt = automaton_reader_prompt(who, "Add the list", "+one", "`make test` passed.");
+        expect(prompt.find("You are not Keeper") != std::string::npos && prompt.find("touch the renderer") != std::string::npos && prompt.find("+one") != std::string::npos
+               && prompt.find("`make test` passed.") != std::string::npos && prompt.find("CAPTAIN: merge or close") != std::string::npos, "the second reader is given the change, the check and the rule, and how to end");
+        BeatContext context;
+        context.calm = true;
+        context.may_step = false;
+        context.tried = {"- 2026-12-26 10:00 · Add the list → did not work: no file."};
+        const auto beat = automaton_beat_prompt(who, context);
+        expect(beat.find("Three steps of yours in a row did not work") != std::string::npos && beat.find("Add the list → did not work") != std::string::npos
+               && beat.find("Never write yourself a rule to wait") != std::string::npos && beat.find("15 to 480") != std::string::npos, "a heartbeat is told what it tried, that a rest ends, and when to stop pushing");
+    }
+    {
+        // An automaton's turn is not asked for a team note: it ends with the lines its own turn asks for.
+        RunPromptInput input;
+        input.mode = RunMode::Build;
+        input.task = "Automata \xC2\xB7 Keeper: Add the list\n\nRESULT: done";
+        input.before_team_note = "REACTION LINE";
+        expect(compose_run_prompt(input).find("For the team:") == std::string::npos && compose_run_prompt(input).find("REACTION LINE") == std::string::npos, "an automaton's turn is asked for a team note");
+        input.task = "Fix the parser";
+        expect(compose_run_prompt(input).find("For the team:") != std::string::npos, "a person's turn lost its team note");
+    }
+    const auto bin = root / "bin4";
+    const auto workspace = root / "proof";
+    const auto origin = root / "origin4.git";
+    const auto pulls = root / "pull-state4";
+    const auto calls = root / "calls4";
+    const auto mode = root / "mode4";
+    std::filesystem::create_directories(bin);
+    std::filesystem::create_directories(workspace);
+    write_file(bin / "claude",
+        "#!/bin/sh\n"
+        "prompt=$(cat)\n"
+        "echo x >> '" + calls.string() + "'\n"
+        "mode=$(cat '" + mode.string() + "')\n"
+        "echo '{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"automata-session\",\"model\":\"fake\"}'\n"
+        "case \"$prompt$*\" in\n"
+        "*'Automata · the Captain'*) text='I looked.\\nANSWER: Use the fixture in tests/data and go on.' ;;\n"
+        "*'Automata · second reader'*) if [ \"$mode\" = unsound ]; then text='SOUND: no — it deletes a test.\\nNEVER: kept — nothing of that.\\nCAPTAIN: close — unsound.'; else text='SOUND: yes — it adds the file.\\nNEVER: kept — nothing of that.\\nCAPTAIN: merge — small and wanted.'; fi ;;\n"
+        "*'Automata · heartbeat'*'You may not take a step now'*) text='FEELING: calm — I stop pushing.\\nDECISION: rest\\nNEXT: 30\\nJOURNAL: I rest.' ;;\n"
+        "*'Automata · heartbeat'*) if [ \"$mode\" = rest ]; then text='FEELING: calm — nothing needs me.\\nDECISION: rest\\nNEXT: 30\\nJOURNAL: I rest.'; elif [ \"$mode\" = tell ]; then text='FEELING: stuck — I must ask.\\nDECISION: tell\\nTELL: Should I use the fixture or wait for staging?\\nNEXT: 60\\nJOURNAL: I ask.'; else text='FEELING: eager — the list is missing.\\nDECISION: step\\nSTEP: Add the list\\nNEXT: 30\\nJOURNAL: I will add it.'; fi ;;\n"
+        "*) if [ \"$mode\" = guarded ]; then mkdir -p .github && echo on > .github/ci.yml; fi; echo one > list.txt; if [ \"$mode\" = sound ]; then text='I added list.txt, and the file is there.'; else text='TITLE: Add the list\\nWHAT: I added list.txt.\\nWHY: My goal.\\nPROOF: the file is there\\nRESULT: done'; fi ;;\n"
+        "esac\n"
+        "echo '{\"type\":\"assistant\",\"parent_tool_use_id\":null,\"message\":{\"id\":\"m1\",\"content\":[{\"type\":\"text\",\"text\":\"'\"$text\"'\"}]}}'\n"
+        "echo '{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"done\",\"is_error\":false,\"total_cost_usd\":0.1}'\n");
+    write_file(bin / "gh",
+        "#!/bin/sh\n"
+        "case \"$1 $2\" in\n"
+        "'pr create') echo \"$*\" > '" + (root / "gh-create4").string() + "'; echo 'https://github.com/example/home/pull/9' ;;\n"
+        "'pr view') cat '" + pulls.string() + "' ;;\n"
+        "esac\n");
+    std::filesystem::permissions(bin / "claude", std::filesystem::perms::owner_all);
+    std::filesystem::permissions(bin / "gh", std::filesystem::perms::owner_all);
+    write_file(pulls, "OPEN\n");
+    write_file(mode, "fails\n");
+    const std::string old_path = std::getenv("PATH") ? std::getenv("PATH") : "";
+    setenv("PATH", (bin.string() + ":" + old_path).c_str(), 1);
+    write_file(workspace / "README.md", "A project\n");
+    write_file(workspace / ".gitignore", ".stellar/\n");
+    initialize_repository(workspace);
+    expect(std::system(("git init -q --bare '" + origin.string() + "' && git -C '" + workspace.string() + "' remote add origin '" + origin.string() + "'").c_str()) == 0, "an origin could not be made");
+    write_file(workspace / ".stellar" / "automata" / "keeper" / "self.md", "# Keeper\nPurpose: I keep the list.\nNever: touch the renderer\nBorn: 2026-12-24\nEnergy: $6\n");
+    const auto tried_file = workspace / ".stellar" / "automata" / "keeper" / "tried.md";
+    const auto tried = [&] { try { return read_file(tried_file); } catch (const std::exception&) { return std::string(); } };
+    const auto logged = [&](Automata& automata, const char* kind) {
+        int count = 0;
+        for (const auto& line : automata.log(200)) if (line.kind == kind) ++count;
+        return count;
+    };
+
+    CoreService service(workspace, {});
+    Automata automata(workspace);
+    automata.load();
+    auto settings = automata.settings();
+    settings.on = true;
+    settings.check = "test -f missing.txt";   // the workspace's check, which this change does not pass
+    std::int64_t now = 1'800'000'000;
+    automata.set_settings(settings, now);
+
+    // It says done, but Stellar's own check does not pass: nothing opens, and it is a setback of its own.
+    run(automata, service, now, [&] { return tried().find("did not work: Stellar ran `test -f missing.txt` on it and it did not pass") != std::string::npos && !automata.working(); }, "a change that fails Stellar's check was not turned back");
+    expect(automata.items().empty() && !std::filesystem::exists(root / "gh-create4"), "no pull request opens for a change that does not pass");
+    expect(automata.to_json(now)["automatons"][0].value("strain", "").empty() || automata.to_json(now)["automatons"][0].value("strain", "").find("steps in a row") != std::string::npos, "one setback is no strain yet, or the count says so");
+
+    // What only its person may change is turned back by the list of files, with no words needed.
+    write_file(mode, "guarded\n");
+    settings.check = "test -f list.txt";
+    automata.set_settings(settings, now);
+    run(automata, service, now, [&] { return tried().find("It changed .github/ci.yml, which only its person may change") != std::string::npos && !automata.working(); }, "a change to .github/ was not turned back");
+    expect(automata.items().empty(), "nothing of it waits");
+
+    // The check passes, but the second reader finds it unsound: it does not open either.
+    write_file(mode, "unsound\n");
+    run(automata, service, now, [&] { return tried().find("A second reader found it unsound: it deletes a test.") != std::string::npos && !automata.working(); }, "an unsound change was not turned back");
+    expect(automata.items().empty(), "nothing of it waits");
+    // Three in a row: Stellar sees the strain, and it may only rest or tell; it rests, and starts over.
+    expect(automata.to_json(now)["automatons"][0].value("strain", "").find("Three steps in a row") == 0, "after three setbacks in a row Stellar says so");
+    write_file(mode, "sound\n");
+    now += 3600;
+    run(automata, service, now, [&] { return automata.to_json(now)["automatons"][0].value("feeling", "") == "calm" && !automata.working(); }, "after three setbacks it was not made to stop");
+    expect(automata.items().empty() && automata.to_json(now)["automatons"][0].value("strain", "").empty(), "it rested instead of pushing, and the strain is gone");
+
+    // Checked and read: now it opens, and the pull request says what was checked and by whom. This time its
+    // author left out the lines it should end with: work that changed files is not thrown away for that.
+    Automata desk(workspace);
+    desk.load();
+    desk.ask_wake("keeper");
+    run(automata, service, now, [&] { return !automata.items().empty() && !automata.working(); }, "a sound change that passes never opened");
+    const auto item = automata.items().front();
+    expect(item.state == "ready" && item.pull_request == "https://github.com/example/home/pull/9" && item.check == "test -f list.txt" && item.check_passed
+           && item.reader.find("sound. It adds the file.") != std::string::npos && item.captain == "merge" && item.captain_line == "small and wanted.", "the item keeps what Stellar ran, what the reader said and the Captain's word");
+    const auto asked = read_file(root / "gh-create4");
+    expect(asked.find("## What Stellar checked\nStellar itself ran `test -f list.txt` on this change, and it passed.") != std::string::npos
+           && asked.find("## A second reader\nRead by a second reader, who saw the change and not my words: sound.") != std::string::npos, "the pull request carries the proof");
+    expect(logged(automata, "check") >= 2 && logged(automata, "read") >= 2, "the log tells of the check and the reading");
+
+    // The person merges it: the Captain, in shadow, had said merge. One of one.
+    write_file(mode, "rest\n");
+    write_file(pulls, "MERGED\n");
+    now += 301;
+    run(automata, service, now, [&] { return automata.to_json(now)["captain"].value("judged", 0) == 1 && !automata.working() && automata.to_json(now)["automatons"][0].value("feeling", "") == "calm"; }, "the Captain's word was never counted");
+    expect(automata.to_json(now)["captain"].value("agreed", 0) == 1 && logged(automata, "captain") == 1 && tried().find("my pull request was merged") != std::string::npos, "it agreed with the person, and what became of the step is kept");
+
+    // It chose to rest and nothing has changed: its next wake asks no model, twice; the third is a real one.
+    const auto count = [&] { return read_file(calls).size(); };
+    const auto before = count();
+    for (int wake = 0; wake < 2; ++wake) {
+        now += 31 * 60;
+        run(automata, service, now, [&] { return logged(automata, "skip") == wake + 1; }, "a wake with nothing changed was not skipped");
+    }
+    expect(count() == before && automata.to_json(now)["automatons"][0].value("skipped_today", 0) == 2, "two wakes cost nothing: no model was asked");
+    now += 31 * 60;
+    run(automata, service, now, [&] { return count() > before && !automata.working(); }, "after two skipped wakes it never looked again for itself");
+    expect(logged(automata, "skip") == 2, "the third wake is a real one");
+
+    // It has something to tell its person: the Captain, in shadow, says what it would answer. It is only kept beside it.
+    write_file(mode, "tell\n");
+    desk.ask_wake("keeper");
+    run(automata, service, now, [&] { return !automata.items().empty() && !automata.items().front().captain.empty() && !automata.working(); }, "the Captain never said what it would answer");
+    const auto told = automata.items().front();
+    expect(told.state == "tell" && told.reason == "Should I use the fixture or wait for staging?" && told.captain == "answer" && told.captain_line == "Use the fixture in tests/data and go on.", "what it tells waits for the person, with the Captain's answer beside it");
+    expect(automata.to_json(now)["automatons"][0].value("doing", "") == "needs you" && automata.talk_lines("keeper").empty(), "nothing was said to it in the person's name");
+    {
+        const auto said = automaton_captain("PERSON: it needs the staging password.");
+        expect(!said.answers && said.text == "it needs the staging password." && automaton_captain("I do not know.").text.empty(), "what only the person can answer is said so");
+    }
+    setenv("PATH", old_path.c_str(), 1);
+}
+
+} // namespace
+
+int main() {
+    try {
+        const auto root = std::filesystem::temp_directory_path() / "stellar-automata-tests";
+        std::filesystem::remove_all(root);
+        self_tests();
+        prune_tests(root);
+        loop_tests(root);
+        setback_tests(root);
+        voice_tests(root);
+        proof_tests(root);
+        std::filesystem::remove_all(root);
+        std::cout << "All automata tests passed\n";
+        return 0;
+    } catch (const std::exception& error) {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}

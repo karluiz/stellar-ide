@@ -26,8 +26,12 @@ std::string compose_run_prompt(const RunPromptInput& input) {
         prompt += "\nRELEVANT GRAPH CONTEXT (with provenance and inference):\n" + knowledge;
     }
     // Stellar splits this section off the answer and shows it under the turn (take_team_note).
-    prompt += input.before_team_note;
-    prompt +=
+    // An automaton's own turn has no team to tell and ends with the lines its turn asks for (RESULT, DECISION,
+    // SOUND…): asked to end with a team note as well, it wrote the note and left those lines out, and work it
+    // had finished was counted as not done.
+    const bool automaton = input.task.rfind("Automata \xC2\xB7 ", 0) == 0;
+    if (!automaton) prompt += input.before_team_note;
+    if (!automaton) prompt +=
         "\nEnd your final message with a paragraph on its own line that starts with `For the team:` followed by two or three plain sentences, in the user's language, for teammates who were not watching: what the human orchestrator asked for and where (workspace, files, branch), and what you did and verified. Do not repeat this section anywhere else.\n";
     if (!input.prior_conversation.empty()) {
         constexpr size_t limit = 24000;

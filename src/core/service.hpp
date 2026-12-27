@@ -25,6 +25,8 @@ struct TurnRequest {
     std::string model;
     std::string effort;
     std::string agent;  // the lead agent's name; empty: the workspace's orchestrator
+    // Where the agent works when it is not the workspace itself: a worktree of it (Automata's steps).
+    std::filesystem::path directory;
 };
 
 // What the service reports while turns run.
@@ -88,6 +90,10 @@ public:
     bool stop_turn(const std::string& thread_id);
     // Archives a chat (or brings it back): it leaves threads() but stays in the workspace.
     bool archive(const std::string& thread_id, bool archived);
+    // Takes away the old talks automatons had with themselves at a heartbeat or a birth: of each one's,
+    // the newest `keep` stay, and so does any that runs or is named in `needed`. Their steps stay.
+    // Returns how many went.
+    int prune_automaton_talks(std::size_t keep, const std::vector<std::string>& needed);
     bool running(const std::string& thread_id) const;
     std::vector<std::string> running_threads() const;
 
