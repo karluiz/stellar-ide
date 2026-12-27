@@ -178,6 +178,7 @@ bool CoreService::start_turn(const TurnRequest& request, std::string& thread_id,
     options.session_id = thread.session_id;
     options.model = request.model;
     options.effort = request.effort;
+    options.wrap = request.wrap;
     options.knowledge_binary = knowledge_binary_;
     if (lead) {
         options.agent = lead->name;

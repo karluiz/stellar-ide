@@ -216,6 +216,18 @@ void App::refresh_agent_card(bool force) {
         Rimage_set_tint_text(glyph, R_TRUE);
         return glyph;
     };
+    // A sign of the library, drawn: it makes its move while its button is pointed at. One the library does not
+    // have stays its picture.
+    const auto sign_on = [&](Rid button, const std::string& name, float size, bool accent, const std::string& key) {
+        if (!moving_icon_known(name)) return glyph_on(button, icon_texture(name), size, accent);
+        const auto drawn = Rwidget_add_child(button, Rwidget_create(R_WIDGET_CUSTOM));
+        Rwidget_set_size(drawn, size, size);
+        Rslot_set_halign(drawn, R_HALIGN_CENTER);
+        Rslot_set_valign(drawn, R_VALIGN_CENTER);
+        bind_moving_icon(drawn, button, key, name.c_str());
+        moving_icons_[key].accent = accent;
+        return drawn;
+    };
     const auto escape = [](Rid, const REvent* event, void* user) -> int {
         auto& app = *static_cast<App*>(user);
         if (event->type != R_EVENT_KEY_DOWN || event->key != R_KEY_ESCAPE || !app.agent_icons_open_) return R_FALSE;
@@ -242,7 +254,7 @@ void App::refresh_agent_card(bool force) {
         auto& app = *static_cast<App*>(user);
         app.encore_pending_.push_back([&app] { app.open_agent_icons(!app.agent_icons_open_); });
     }, this);
-    glyph_on(sign_box, agent_sign(shown), 30.0f, true);
+    sign_on(sign_box, agent_sign_name(shown), 30.0f, true, "agent.sign");
     // A small pencil on its corner says it can be changed.
     const auto badge = Rwidget_add_child(sign_frame, Rwidget_create(R_WIDGET_BORDER));
     Rwidget_set_size(badge, 24.0f, 24.0f);
@@ -304,7 +316,7 @@ void App::refresh_agent_card(bool force) {
                 const auto at = reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(sender));
                 app.encore_pending_.push_back([&app, at] { app.pick_agent_icon(agent_icons()[at].name); });
             }, this);
-            glyph_on(tile, icon_texture(one.name), 22.0f, chosen);
+            sign_on(tile, one.name, 22.0f, chosen, "agent.icon:" + std::to_string(i));
         }
         if (!shown.icon.empty()) {
             const auto back = Rwidget_add_child(rows, controls::button(category.empty() && !orchestrator ? "Back to the plain one" : "Back to the one of its kind", controls::Button::Flat));
@@ -348,13 +360,36 @@ void App::refresh_agent_card(bool force) {
     // Instructions, as they read. The block itself opens Source at them: under the pointer it gets a
     // faint ground and a pencil in its corner, so it says it can be edited without a line of its own.
     section("Instructions");
+    // The mark Stellar leaves in a definition it keeps itself ("<!-- stellar:automaton 1 -->") is not prose:
+    // it is said as what it means, and the instructions read without it.
+    std::string body_text = definition.body;
+    if (const auto from = body_text.find("<!-- stellar:"); from != std::string::npos) {
+        if (const auto to = body_text.find("-->", from); to != std::string::npos) {
+            std::istringstream mark(body_text.substr(from + 13, to - from - 13));
+            std::string what, version;
+            mark >> what >> version;
+            body_text.erase(from, to + 3 - from);
+            while (from < body_text.size() && (body_text[from] == '\n' || body_text[from] == ' ')) body_text.erase(from, 1);
+            const auto kept = Rwidget_add_child(root, Rwidget_create(R_WIDGET_HBOX));
+            Rpanel_set_spacing(kept, 10);
+            Rslot_set_padding(kept, 0, 0, 0, 12);
+            const auto tag = chip(kept, "Kept by Stellar · version " + (version.empty() ? std::string("1") : version), icon_texture("lock"), definition.body_line);
+            Rwidget_set_tooltip(tag, "Stellar wrote this definition for Automata and writes it again when a newer version of the app has a newer one. What you change here lasts until then.");
+            const auto why = Rwidget_add_child(kept, Rlabel_create(what == "automata" ? "The talk in which an automaton is born. Opened from Automata, not chosen for a chat."
+                                                                   : what == "automaton" ? "Who an automaton's own turns run as. Not chosen for a chat."
+                                                                   : "A part of Stellar, not chosen for a chat."));
+            Rwidget_set_class(why, "muted");
+            Rlabel_set_text_size(why, 13);
+            Rslot_set_valign(why, R_VALIGN_CENTER);
+        }
+    }
     const auto frame = Rwidget_add_child(root, Rwidget_create(R_WIDGET_OVERLAY));
     Rslot_set_padding(frame, -10, 0, -10, 0);
     const auto box = Rwidget_add_child(frame, Rwidget_create(R_WIDGET_BORDER));
     Rborder_set_padding(box, 10, 8, 34, 8);
     Rborder_set_corner_radius(box, 8, 8, 8, 8);
     Rwidget_set_color_role(box, R_COLOR_PANEL, R_COLOR_CONTROL_HOVERED, 0.0f);
-    const auto body = Rwidget_add_child(box, Rlabel_create(definition.body.empty() ? "No instructions yet" : definition.body.c_str()));
+    const auto body = Rwidget_add_child(box, Rlabel_create(definition.body.empty() ? "No instructions yet" : body_text.c_str()));
     Rlabel_set_markdown(body, definition.body.empty() ? R_FALSE : R_TRUE);
     Rlabel_set_wrap(body, R_TRUE);
     Rlabel_set_text_size(body, 14);

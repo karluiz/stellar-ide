@@ -690,7 +690,7 @@ void App::remote_open_mission(const std::string& requested) {
     Rwidget_set_visibility(id("remote.mission.stop"), running ? R_VISIBLE : R_COLLAPSED);
     controls::rested(id("remote.mission.run"));
     const bool can_launch = !running && !other_active && remote_client_.connected();
-    Rwidget_set_enabled(id("remote.mission.run"), can_launch);
+    controls::primary_live(id("remote.mission.run"), can_launch);
     Rbutton_set_style(id("remote.mission.run"), can_launch ? R_BUTTON_PRIMARY : R_BUTTON_FLAT);
     const auto approval = run.is_object() ? run.value("approval", json()) : json();
     Rwidget_set_visibility(id("remote.approval"), approval.is_object() ? R_VISIBLE : R_COLLAPSED);

@@ -849,11 +849,13 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
         Rslot_set_halign(face, R_HALIGN_CENTER);
         Rslot_set_valign(face, R_VALIGN_CENTER);
         Rslot_set_padding(face, 8, 0, 8, 0);
-        const auto mark = Rwidget_add_child(face, Rwidget_create(R_WIDGET_IMAGE));
-        Rwidget_set_size(mark, 12.0f, 12.0f);
-        if (const auto texture = icon_texture(solo_.folders.count(place.shown()) ? "files" : "mark-star"); Rtexture_is_valid(texture)) Rimage_set_texture(mark, texture);
-        Rimage_set_tint_text(mark, R_TRUE);
+        const auto mark = Rwidget_add_child(face, Rwidget_create(R_WIDGET_CUSTOM));
+        Rwidget_set_size(mark, 15.0f, 15.0f);
         Rslot_set_valign(mark, R_VALIGN_CENTER);
+        const bool in_folder = solo_.folders.count(place.shown()) != 0;
+        const auto key = "solo.where." + std::to_string(slot);
+        bind_moving_icon(mark, where, key, in_folder ? "files" : "scratch");
+        moving_icons_[key].accent = !in_folder;
         const auto words = Rwidget_add_child(face, Rlabel_create(solo_where(place.shown()).c_str()));
         Rlabel_set_text_size(words, 12);
         Rslot_set_valign(words, R_VALIGN_CENTER);
@@ -1914,7 +1916,7 @@ void App::toggle_thread_selection(const std::string& thread) {
 void App::refresh_thread_selection() {
     const auto count = encore_thread_selection_.size();
     Rwidget_set_visibility(id("threads.selection"), count > 0 ? R_VISIBLE : R_COLLAPSED);
-    Rlabel_set_text(id("threads.selection.count"), (std::to_string(count) + " selected").c_str());
+    Rlabel_set_text(id("threads.selection.count"), (std::to_string(count) + (count == 1 ? " chat selected" : " chats selected")).c_str());
 }
 
 bool App::thread_selected(const std::string& thread) const {

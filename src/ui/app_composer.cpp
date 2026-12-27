@@ -562,7 +562,10 @@ void App::refresh_composers() {
         // (the capsule's light says Running, and its green says Complete: the word is for the rest)
         // On Chat, while the composer's strip carries the state and the clock, the capsule keeps only the
         // chat's name: the news is said once, where the person is looking.
-        const bool strip_says = active_view(id("center.tabs")) == 0 && Rwidget_get_visibility(id("composer.strip")) == R_VISIBLE;
+        // (the strip is shown further down, a frame after its run begins: the run itself says it is coming,
+        // so the clock does not show here for that one frame)
+        const bool strip_says = active_view(id("center.tabs")) == 0 &&
+                                (Rwidget_get_visibility(id("composer.strip")) == R_VISIBLE || (!run_tesseract_ && (lead_process_->running() || wiki_process_->running())));
         const bool shown = !strip_says && text != "READY" && text != "RUNNING" && text != "DEMO · ACTIVE" && text != "COMPLETE";
         if ((Rwidget_get_visibility(state) == R_VISIBLE) != shown) Rwidget_set_visibility(state, shown ? R_VISIBLE : R_COLLAPSED);
         const auto title = id("run.title");
@@ -635,8 +638,8 @@ void App::refresh_composers() {
         auto& shown = send_paint_["endurance.launch"];
         if (Rwidget_is_valid(launch) && shown != key) {
             shown = key;
-            Rbutton_set_text(launch, flying ? "Stop" : "Launch");
-            Rbutton_set_icon(launch, icon_texture(flying ? "stop" : "launch"), 0.0f);
+            wear_icon("endurance.launch", flying ? "stop" : "launch", true);
+            Rwidget_set_accessible_name(launch, flying ? "Stop the mission" : "Launch mission");
             Rbutton_set_style(launch, flying ? R_BUTTON_DEFAULT : R_BUTTON_PRIMARY);
             Rwidget_set_class(launch, flying ? "danger" : "");
             Rwidget_set_enabled(launch, flying || current_endurance_workflow() ? R_TRUE : R_FALSE);

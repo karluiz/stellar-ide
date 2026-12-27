@@ -27,6 +27,8 @@ struct TurnRequest {
     std::string agent;  // the lead agent's name; empty: the workspace's orchestrator
     // Where the agent works when it is not the workspace itself: a worktree of it (Automata's steps).
     std::filesystem::path directory;
+    // What the harness is started inside (a sandbox), put before its command; empty: as the person.
+    std::vector<std::string> wrap;
 };
 
 // What the service reports while turns run.

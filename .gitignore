@@ -19,3 +19,7 @@ previews/
 
 # Staged knowledge proposals carry chat transcripts; they stay on this machine.
 wiki/graph-proposals.jsonl
+
+# What a workspace knows is not the code: research and notes stay on this machine until the store holds them.
+reports/
+research_notes/

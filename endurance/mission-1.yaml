@@ -14,7 +14,7 @@ steps:
     type: agent
     agent: orchestrator
     mode: ask
-    position: [49, -26]
+    position: [60, 70]
     prompt: "Investigate this task and report the relevant implementation context:\n${{ inputs.task }}"
   - id: review
     type: agent
@@ -22,19 +22,19 @@ steps:
     harness: claude
     mode: review
     needs: [research]
-    position: [296, 61]
+    position: [310, 70]
     prompt: "Review the proposed approach and identify material risks:\n${{ steps.research.output }}"
   - id: approval
     type: approval
     needs: [review]
-    position: [552, 3]
+    position: [560, 70]
     prompt: Approve implementation after reviewing the research and risks.
   - id: implement
     type: agent
     agent: orchestrator
     mode: build
     needs: [approval]
-    position: [799, 16]
+    position: [810, 70]
     prompt: "Implement the approved task:\n${{ inputs.task }}\n\nResearch:\n${{ steps.research.output }}\n\nReview:\n${{ steps.review.output }}"
   - id: verify
     type: agent
@@ -42,5 +42,5 @@ steps:
     harness: claude
     mode: review
     needs: [implement]
-    position: [1018, -60]
+    position: [1060, 70]
     prompt: "Review the implementation and verification evidence:\n${{ steps.implement.output }}"

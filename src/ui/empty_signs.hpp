@@ -22,6 +22,8 @@ struct SceneView {
 // coming home for isolated tasks). Kinds: files, runs, worktrees, mission, knowledge, notes, remote,
 // review, proposal, compare, alerts, lost, orbit.
 void paint_empty_sign(const char* kind, Rid widget, RPainter* painter, float width, float height, const SceneView& view);
+// Automata's heart alone, as a mark beside a title: gathered already, beating when `awake`.
+void paint_heart_mark(Rid widget, RPainter* painter, float width, float height, const SceneView& view, bool awake);
 
 // A moon on its ring around the world of an empty chat: the far half before the world is drawn, the
 // near half (`front`) after it.

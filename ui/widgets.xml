@@ -29,6 +29,14 @@
 		</HBox>
 	</Widget>
 	<!--
+	  A button that is only a sign (DESIGN.md, "The icon button"): {Place} is the button and {Place}.icon the
+	  sign, drawn in code and moving once under the pointer. What it wears is named in kWorn (src/ui/nav_icons.cpp),
+	  from the library there (kMoving). It always has a Tip and a Label: a sign alone is never the only name.
+	-->
+	<Widget Name="IconButton" Place="icon" Action="" Tip="" Label="" Size="32" Round="16" Glyph="18" Style="Flat" Look="">
+		<Button Name="{Place}" Width="{Size}" Height="{Size}" Metric.PaddingX="0" Metric.PaddingY="0" Metric.CornerRadius="{Round}" OnClicked="{Action}" Style="{Style}" Class="{Look}" Tooltip="{Tip}" AccessibleName="{Label}" Slot.VAlign="Center"><Custom Name="{Place}.icon" Width="{Glyph}" Height="{Glyph}" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Center" Slot.VAlign="Center"/></Button>
+	</Widget>
+	<!--
 	  A page's name and the one line under it (DESIGN.md, Page headers): {Place}.title, and
 	  {Place}.summary unless SubtitleName says otherwise. Mono sets the line as a path; an editor
 	  that names its open file passes Size="18".

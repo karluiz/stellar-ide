@@ -157,6 +157,13 @@ std::string automaton_slug(const std::string& name) {
     return slug.empty() ? "automaton" : slug;
 }
 
+std::string self_with_line(const std::string& text, const char* name_of, const std::string& line);
+
+static std::string mind_line(const std::string& harness, const std::string& model, const std::string& effort, const std::string& beat_model, const std::string& beat_effort) {
+    const auto part = [](const std::string& value) { return value.empty() ? std::string("-") : value; };
+    return "Mind: " + harness + " | " + part(model) + " | " + part(effort) + " | " + part(beat_model) + " | " + part(beat_effort);
+}
+
 Automaton parse_self(const std::string& text) {
     Automaton who;
     std::string value;
@@ -168,6 +175,15 @@ Automaton parse_self(const std::string& text) {
         else if (field(line, "never", value)) who.never = value;
         else if (field(line, "born", value)) who.born = value;
         else if (field(line, "face", value)) who.face = value;
+        else if (field(line, "mind", value)) {
+            // "Mind: kimi | model | effort | glance model | glance effort"; "-" is none.
+            std::vector<std::string> parts;
+            std::istringstream words(value);
+            for (std::string part; std::getline(words, part, '|');) parts.push_back(trim(part) == "-" ? std::string() : trim(part));
+            parts.resize(5);
+            if (harness_known(lower(parts[0]))) who.harness = lower(parts[0]), who.model = parts[1], who.effort = parts[2], who.beat_model = parts[3], who.beat_effort = parts[4];
+        }
+        else if (field(line, "sandbox", value)) who.sandbox = lower(value) == "open" || lower(value) == "fenced" || lower(value) == "sealed" ? lower(value) : std::string();
         else if (field(line, "skills", value)) {
             who.skills.clear();
             std::istringstream names(value);
@@ -205,6 +221,8 @@ std::string self_text(const Automaton& who) {
         text += "\n";
     }
     if (!line(who.face).empty()) text += "Face: " + line(who.face) + "\n";
+    if (!who.sandbox.empty()) text += "Sandbox: " + who.sandbox + "\n";
+    if (!who.harness.empty()) text += mind_line(who.harness, who.model, who.effort, who.beat_model, who.beat_effort) + "\n";
     if (who.asleep) text += "State: asleep\n";
     if (!trim(who.notes).empty()) text += "\n## Notes\n" + trim(who.notes) + "\n";
     return text;
@@ -246,6 +264,30 @@ std::string self_with_energy(const std::string& text, double usd) {
         if (after == 0 && lines[i].rfind("# ", 0) == 0) after = i + 1;
     }
     lines.insert(lines.begin() + static_cast<std::ptrdiff_t>(std::min(after, lines.size())), amount);
+    return joined(lines);
+}
+
+std::string self_with_sandbox(const std::string& text, const std::string& key) {
+    return self_with_line(text, "sandbox", key == "open" || key == "fenced" || key == "sealed" ? "Sandbox: " + key : std::string());
+}
+
+// A field of self.md written again in its place among the fields, or taken away when `line` is empty.
+std::string self_with_line(const std::string& text, const char* name_of, const std::string& line) {
+    auto lines = lines_of(text);
+    std::string value;
+    size_t after = 0;
+    for (size_t i = 0; i < lines.size();) {
+        if (field(lines[i], name_of, value)) {
+            lines.erase(lines.begin() + static_cast<std::ptrdiff_t>(i));
+            continue;
+        }
+        for (const char* name : {"purpose", "why", "never", "born", "energy", "skills", "face", "sandbox", "mind"}) {
+            if (field(lines[i], name, value)) after = i + 1;
+        }
+        if (after == 0 && lines[i].rfind("# ", 0) == 0) after = i + 1;
+        ++i;
+    }
+    if (!line.empty()) lines.insert(lines.begin() + static_cast<std::ptrdiff_t>(std::min(after, lines.size())), line);
     return joined(lines);
 }
 
@@ -783,6 +825,11 @@ void settings_from(const json& data, AutomataSettings& settings) {
     settings.effort = data.value("effort", std::string());
     settings.beat_effort = data.value("beat_effort", std::string());
     settings.check = data.value("check", std::string());
+    settings.sandbox = sandbox_key(sandbox_from_key(data.value("sandbox", std::string("fenced")), Sandbox::Fenced));
+    settings.image = data.value("image", std::string());
+    if (data.contains("writable") && data["writable"].is_array()) {
+        for (const auto& path : data["writable"]) if (path.is_string()) settings.writable.push_back(path.get<std::string>());
+    }
     settings.reader = data.value("reader", true);
     settings.wake_cap_usd = std::max(0.0, data.value("wake_cap_usd", 1.0));
     settings.step_cap_usd = std::max(0.0, data.value("step_cap_usd", 8.0));
@@ -790,7 +837,7 @@ void settings_from(const json& data, AutomataSettings& settings) {
 
 bool same(const AutomataSettings& a, const AutomataSettings& b) {
     return a.on == b.on && a.day_limit_usd == b.day_limit_usd && a.harness == b.harness && a.model == b.model && a.beat_model == b.beat_model && a.effort == b.effort && a.beat_effort == b.beat_effort &&
-           a.check == b.check && a.reader == b.reader && a.wake_cap_usd == b.wake_cap_usd && a.step_cap_usd == b.step_cap_usd;
+           a.sandbox == b.sandbox && a.image == b.image && a.writable == b.writable && a.check == b.check && a.reader == b.reader && a.wake_cap_usd == b.wake_cap_usd && a.step_cap_usd == b.step_cap_usd;
 }
 
 json item_json(const AutomataItem& item) {
@@ -798,7 +845,7 @@ json item_json(const AutomataItem& item) {
             {"worktree", item.worktree}, {"proof", item.proof}, {"reason", item.reason}, {"files", item.files},
             {"added", item.added}, {"removed", item.removed}, {"cost_usd", item.cost_usd}, {"at", item.at},
             {"title", item.title}, {"pull_request", item.pull_request}, {"note", item.note}, {"checked", item.checked},
-            {"check", item.check}, {"check_passed", item.check_passed}, {"check_tail", item.check_tail}, {"reader", item.reader},
+            {"sandbox", item.sandbox}, {"check", item.check}, {"check_passed", item.check_passed}, {"check_tail", item.check_tail}, {"reader", item.reader},
             {"captain", item.captain}, {"captain_line", item.captain_line}};
 }
 
@@ -822,6 +869,7 @@ AutomataItem item_from(const json& item) {
     read.note = item.value("note", "");
     read.checked = item.value("checked", std::int64_t{0});
     read.check = item.value("check", "");
+    read.sandbox = item.value("sandbox", "");
     read.check_passed = item.value("check_passed", false);
     read.check_tail = item.value("check_tail", "");
     read.reader = item.value("reader", "");
@@ -994,6 +1042,28 @@ void Automata::set_energy(const std::string& slug, double usd) const {
     write_file(file, self_with_energy(read_file(file), usd));
 }
 
+void Automata::set_sandbox(const std::string& slug, const std::string& key) const {
+    const auto file = folder_ / slug / "self.md";
+    write_file(file, self_with_sandbox(read_file(file), key));
+}
+
+void Automata::set_mind(const std::string& slug, const std::string& harness, const std::string& model, const std::string& effort, const std::string& beat_model, const std::string& beat_effort) const {
+    const auto file = folder_ / slug / "self.md";
+    write_file(file, self_with_line(read_file(file), "mind", harness_known(harness) ? mind_line(harness, model, effort, beat_model, beat_effort) : std::string()));
+}
+
+SandboxPlan Automata::fence(const Automaton& who, const fs::path& directory, const fs::path& writable) const {
+    SandboxAsk ask;
+    ask.level = sandbox_from_key(who.sandbox, sandbox_from_key(settings_.sandbox, Sandbox::Fenced));
+    ask.root = root_;
+    ask.directory = directory.empty() ? root_ : directory;
+    ask.writable = writable;
+    ask.image = trim(settings_.image);
+    ask.harness = who.harness.empty() ? settings_.harness : who.harness;
+    for (const auto& path : settings_.writable) ask.also_writable.emplace_back(path);
+    return sandbox_plan(ask);
+}
+
 void Automata::set_settings(const AutomataSettings& settings, std::int64_t now) {
     const bool turned = settings.on != settings_.on;
     settings_ = settings;
@@ -1004,7 +1074,7 @@ void Automata::set_settings(const AutomataSettings& settings, std::int64_t now) 
     fs::create_directories(folder_, error);
     write_file(folder_ / "settings.json", json{{"on", settings_.on}, {"day_limit_usd", settings_.day_limit_usd},
         {"harness", settings_.harness}, {"model", settings_.model}, {"beat_model", settings_.beat_model}, {"effort", settings_.effort}, {"beat_effort", settings_.beat_effort}, {"check", settings_.check},
-        {"reader", settings_.reader}, {"wake_cap_usd", settings_.wake_cap_usd}, {"step_cap_usd", settings_.step_cap_usd}}.dump(2) + "\n");
+        {"sandbox", settings_.sandbox}, {"image", settings_.image}, {"writable", settings_.writable}, {"reader", settings_.reader}, {"wake_cap_usd", settings_.wake_cap_usd}, {"step_cap_usd", settings_.step_cap_usd}}.dump(2) + "\n");
 }
 
 void Automata::wake() {
@@ -1160,7 +1230,7 @@ std::string Automata::home_absent() const {
     return text;
 }
 
-TurnRequest Automata::turn(bool glance) const {
+TurnRequest Automata::turn(bool glance, const Automaton* who) const {
     // (its own agent, so the workspace's orchestrator does not answer in its place)
     std::error_code error;
     const auto brief = root_ / ".stellar" / "agents" / "automaton.md";
@@ -1171,9 +1241,13 @@ TurnRequest Automata::turn(bool glance) const {
     }
     TurnRequest request;
     request.agent = "automaton";
-    request.harness = harness_from_key(settings_.harness, Harness::ClaudeCode);
-    request.model = glance && request.harness == Harness::ClaudeCode && !settings_.beat_model.empty() ? settings_.beat_model : settings_.model;
-    request.effort = glance ? settings_.beat_effort : settings_.effort;
+    // Its own mind when its person gave it one; the workspace's default for the others, and for the second reader and the Captain.
+    const bool own = who && harness_known(who->harness);
+    const auto& model = own ? who->model : settings_.model;
+    const auto& beat_model = own ? who->beat_model : settings_.beat_model;
+    request.harness = harness_from_key(own ? who->harness : settings_.harness, Harness::ClaudeCode);
+    request.model = glance && !beat_model.empty() ? beat_model : model;
+    request.effort = glance ? (own ? who->beat_effort : settings_.beat_effort) : (own ? who->effort : settings_.effort);
     return request;
 }
 
@@ -1464,6 +1538,7 @@ bool Automata::finish(CoreService& service, std::int64_t now) {
                 auto request = turn(true);
                 request.mode = RunMode::Ask;
                 request.prompt = automaton_captain_prompt(who, beat.tell, intent, journal);
+                request.wrap = fence(who).wrap;
                 Current next{"captain", who.slug, beat.tell, {}, {}, 0.0};
                 std::string error;
                 if (service.start_turn(request, next.thread, error)) current_ = next;
@@ -1484,6 +1559,7 @@ bool Automata::finish(CoreService& service, std::int64_t now) {
     item.name = who.name;
     item.step = done.step;
     item.thread = done.thread;
+    item.sandbox = sandbox_key(fence(who).level);
     item.worktree = done.worktree;
     item.cost_usd = cost;
     item.at = now;
@@ -1606,7 +1682,11 @@ void Automata::start_check() {
     auto job = std::make_shared<CheckJob>();
     check_job_ = job;
     // (at most a quarter of an hour, and never in the way of the loop: its own thread)
-    const std::string command = "cd " + quoted(fs::path(worktree_path(current_.worktree))) + " && timeout 900 sh -c " + quoted(fs::path(trim(settings_.check))) + " 2>&1";
+    // (inside the same walls as the step that made the change: what it wrote is not run on the person's machine in the open)
+    const fs::path where = worktree_path(current_.worktree);
+    Automaton who;
+    for (const auto& one : automatons()) if (one.slug == current_.who) who = one;
+    const std::string command = "cd " + quoted(where) + " && timeout 900 " + sandbox_shell(fence(who, where, where).wrap) + "sh -c " + quoted(fs::path(trim(settings_.check))) + " 2>&1";
     std::thread([job, command] {
         std::string text;
         int code = -1;
@@ -1670,6 +1750,7 @@ bool Automata::read_change(CoreService& service, const Automaton& who, std::int6
     auto request = turn(true);
     request.mode = RunMode::Ask;
     request.directory = path;
+    request.wrap = fence(who, path).wrap;   // (it reads: nothing is its to change)
     request.prompt = automaton_reader_prompt(who, pending_.step,  diff,
         pending_.check.empty() ? std::string() : "`" + pending_.check + "` passed." + (pending_.check_tail.empty() ? "" : " The end of what it printed:\n" + pending_.check_tail));
     Current next{"read", who.slug, pending_.step, {}, pending_.worktree, 0.0};
@@ -1700,6 +1781,9 @@ void Automata::land(const Automaton& who, std::int64_t now) {
     write_journal(who.slug, now, "I made \"" + item.step + "\". " + item.proof + ". It waits for my person.");
     write_log(now, "ready", who.name, who.name + " made \"" + item.step + "\" · " + size + " · " + item.proof + " · " + money(item.cost_usd), who.slug, item.thread);
     std::string proof;
+    if (item.sandbox == "fenced") proof += "## Where it was made\nInside a fence on my person's machine: I could change this worktree and nothing else, and their keys and tokens were not there.\n\n";
+    else if (item.sandbox == "sealed") proof += "## Where it was made\nSealed in a container: I saw the workspace and this worktree, and nothing else of my person's machine.\n\n";
+    else if (item.sandbox == "open") proof += "## Where it was made\nIn the open, on my person's machine: they chose that for me.\n\n";
     if (!item.check.empty()) proof += "## What Stellar checked\nStellar itself ran `" + item.check + "` on this change, and it passed.\n\n";
     else proof += "## What Stellar checked\nNo check is set for this workspace: nothing was run but what I ran myself.\n\n";
     if (!item.reader.empty()) proof += "## A second reader\n" + item.reader + "\n";
@@ -1738,6 +1822,7 @@ bool Automata::birth(CoreService& service, std::int64_t now) {
     auto request = turn(true);
     request.mode = RunMode::Ask;
     request.prompt = automaton_birth_prompt(wishes_.front(), automatons());
+    request.wrap = fence(Automaton{}).wrap;
     Current next;
     next.kind = "birth";
     next.who = wishes_.front();
@@ -1755,7 +1840,7 @@ bool Automata::birth(CoreService& service, std::int64_t now) {
 }
 
 bool Automata::step(CoreService& service, const Automaton& who, const std::string& what, std::int64_t now) {
-    auto request = turn(false);
+    auto request = turn(false, &who);
     request.mode = RunMode::Build;
     request.prompt = automaton_contract(who, what);
     Current next;
@@ -1774,6 +1859,7 @@ bool Automata::step(CoreService& service, const Automaton& who, const std::strin
         const auto worktree = worktrees.create(root_, what, wanted);
         next.worktree = worktree.id;
         request.directory = worktree.worktree;
+        request.wrap = fence(who, worktree.worktree, worktree.worktree).wrap;
     } catch (const std::exception& error) {
         return failed(std::string("no worktree could be made here: ") + error.what());
     }
@@ -1828,9 +1914,10 @@ bool Automata::talk(CoreService& service, std::int64_t now) {
     context.absent = home_absent();
     life(who.slug, now).setbacks = 0;   // its person speaks: what did not work before is behind it, and it may step again
     context.may_step = may_step(who, now);
-    auto request = turn(true);
+    auto request = turn(true, &who);
     request.mode = RunMode::Ask;
     request.prompt = automaton_talk_prompt(who, context, words);
+    request.wrap = fence(who).wrap;
     Current next;
     next.kind = "talk";
     next.who = slug;
@@ -1929,9 +2016,10 @@ bool Automata::begin(CoreService& service, std::int64_t now) {
         context.tried = std::move(tried);
     } catch (const std::exception&) {
     }
-    auto request = turn(true);
+    auto request = turn(true, &*next);
     request.mode = RunMode::Ask;
     request.prompt = automaton_beat_prompt(*next, context);
+    request.wrap = fence(*next).wrap;
     Current turn;
     turn.kind = "beat";
     turn.who = next->slug;
@@ -2044,6 +2132,11 @@ json Automata::to_json(std::int64_t now) const {
         const bool hearing = (turn && current_.kind == "talk") || (!lines.empty() && lines.back().you && now - lines.back().at < 600);
         if (turn) working_name = who.name;
         const double spent = same_day ? one.spent_today : 0.0;
+        // What one of its steps has cost, on average: how its stamina is told in steps.
+        double step_cost = 0.0;
+        int steps_counted = 0;
+        for (const auto& item : items_) if (item.who == who.slug && item.cost_usd > 0.0) { step_cost += item.cost_usd; ++steps_counted; }
+        if (steps_counted > 0) step_cost /= steps_counted;
         const char* doing = turn && current_.kind == "talk" ? "listening"
             : who.asleep ? "asleep"
             : turn ? (current_.kind == "beat" ? "thinking" : current_.kind == "talk" ? "listening" : "working")
@@ -2054,7 +2147,10 @@ json Automata::to_json(std::int64_t now) const {
             : one.last_beat == 0 ? "newborn"
             : "resting";
         all.push_back({{"slug", who.slug}, {"name", who.name}, {"purpose", who.purpose}, {"why", who.why}, {"never", who.never},
-                       {"born", who.born}, {"asleep", who.asleep}, {"face", who.face}, {"skills", who.skills}, {"notes", who.notes}, {"energy_usd", who.energy_usd}, {"spent_today", spent},
+                       {"born", who.born}, {"asleep", who.asleep}, {"face", who.face}, {"skills", who.skills}, {"notes", who.notes}, {"sandbox", sandbox_key(sandbox_from_key(who.sandbox, sandbox_from_key(settings_.sandbox, Sandbox::Fenced)))},
+                       {"own_mind", !who.harness.empty()}, {"harness", who.harness.empty() ? settings_.harness : who.harness}, {"model", who.harness.empty() ? settings_.model : who.model}, {"effort", who.harness.empty() ? settings_.effort : who.effort},
+                       {"beat_model", who.harness.empty() ? settings_.beat_model : who.beat_model}, {"beat_effort", who.harness.empty() ? settings_.beat_effort : who.beat_effort},
+                       {"sandbox_real", sandbox_key(fence(who).level)}, {"sandbox_note", fence(who).note}, {"energy_usd", who.energy_usd}, {"spent_today", spent}, {"step_cost", step_cost},
                        {"beats_today", same_day ? one.beats_today : 0}, {"feeling", one.feeling}, {"feeling_line", one.feeling_line},
                        {"last_beat", one.last_beat}, {"next_beat", one.next_beat}, {"goals", goals}, {"journal", journal}, {"doing", doing}, {"talk", said}, {"hearing", hearing},
                        {"strain", who.asleep ? std::string() : automaton_strain(same_day ? one.setbacks : 0, spent, who.energy_usd, waits)},
@@ -2069,7 +2165,7 @@ json Automata::to_json(std::int64_t now) const {
                                          {"name", working_name}, {"step", current_.step}, {"thread", current_.thread}} : json(nullptr)},
             {"stopped", stopped_}, {"spent_today", day_ == today ? spent_today_ : 0.0},
             {"beat_model", settings_.beat_model}, {"effort", settings_.effort}, {"beat_effort", settings_.beat_effort},
-            {"check", settings_.check}, {"reader", settings_.reader}, {"captain", {{"judged", captain_judged_}, {"agreed", captain_agreed_}}},
+            {"sandbox", settings_.sandbox}, {"image", settings_.image}, {"can_fence", sandbox_can_fence()}, {"can_seal", sandbox_can_seal()}, {"check", settings_.check}, {"reader", settings_.reader}, {"captain", {{"judged", captain_judged_}, {"agreed", captain_agreed_}}},
             {"automatons", all}, {"items", items}, {"log", lines}, {"wishes", wishes_}};
 }
 

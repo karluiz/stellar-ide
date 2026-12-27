@@ -133,11 +133,12 @@ struct Pen {
     Dot pivot[2];        // up to two turns, the inner first
     float angle[2] = {0.0f, 0.0f};
     Dot shift;           // a slide, before the turns
+    Dot origin{0.0f, 0.0f};   // where the icon's corner is in its widget, in pixels
 
     Dot at(Dot p) const {
         p = {p.x + shift.x, p.y + shift.y};
         for (int i = 0; i < 2; ++i) if (angle[i] != 0.0f) p = turned(p, pivot[i], angle[i]);
-        return {p.x * scale, p.y * scale};
+        return {p.x * scale + origin.x, p.y * scale + origin.y};
     }
     void line(Dot a, Dot b, const Ink& c, float width = 1.8f) const {
         const auto p = at(a), q = at(b);
@@ -418,6 +419,46 @@ void music(Pen& pen, float t, float u) {
     }
 }
 
+// The heartbeat asked for now: a mechanical heart. It swells once as it is pointed at, and the cog in it turns and stays lit.
+void beat(Pen& pen, float t, float) {
+    const float swell = 0.10f * std::sin(kPi * t);
+    auto heart = pen;
+    heart.scale = pen.scale * (1.0f + swell);
+    heart.shift = {12.0f / (1.0f + swell) - 12.0f, 12.0f / (1.0f + swell) - 12.0f};
+    heart.stroke("M12 7.9A4.4 4.4 0 0 0 3.7 10.4L12 20L20.3 10.4A4.4 4.4 0 0 0 12 7.9", pen.ink);
+    // The cog: a ring and six teeth, a sixth of a turn at a time.
+    const Dot hub{12.0f, 12.3f};
+    heart.ring(hub, 1.7f, pen.lit);
+    for (int i = 0; i < 6; ++i) {
+        const float a = (static_cast<float>(i) / 6.0f + t / 6.0f) * 2.0f * kPi;
+        heart.line({hub.x + 2.3f * std::cos(a), hub.y + 2.3f * std::sin(a)}, {hub.x + 3.3f * std::cos(a), hub.y + 3.3f * std::sin(a)}, pen.lit, 1.5f);
+    }
+}
+
+// A pull request: the branch that turns back reaches the line it came from, and the commit there lights.
+void pull_request(Pen& pen, float t, float u) {
+    pen.ring({6.4f, 5.8f}, 2.4f, pen.ink);
+    pen.ring({6.4f, 18.2f}, 2.4f, pen.ink);
+    pen.stroke("M6.4 8.2V15.8", pen.ink);
+    pen.dot({17.6f, 18.2f}, 2.4f, pen.lit);
+    pen.stroke("M17.6 15.2V8.8A3 3 0 0 0 14.6 5.8", pen.ink);
+    pen.line({14.6f, 5.8f}, {12.0f - 1.6f * t, 5.8f}, pen.ink);
+    auto head = pen;
+    head.shift = {-1.6f * t, 0.0f};
+    head.stroke("M14.2 3.2 11.6 5.8 14.2 8.4", pen.ink);
+    pen.dot({6.4f, 5.8f}, 1.3f * u, pen.lit);
+}
+
+// The terminal: the prompt steps forward and the line is typed again.
+void terminal(Pen& pen, float t, float u) {
+    pen.stroke("M6 4.5H18A3 3 0 0 1 21 7.5V16.5A3 3 0 0 1 18 19.5H6A3 3 0 0 1 3 16.5V7.5A3 3 0 0 1 6 4.5", pen.ink);
+    auto prompt = pen;
+    prompt.shift = {1.2f * t, 0.0f};
+    prompt.stroke("M7.4 9.6 10.4 12.2 7.4 14.8", pen.lit);
+    const float typed = 4.0f * std::clamp(1.0f - t * 2.2f, 0.0f, 1.0f) + 4.0f * u;
+    if (typed > 0.05f) pen.line({12.6f + 1.2f * t, 15.0f}, {12.6f + 1.2f * t + std::min(typed, 4.0f), 15.0f}, pen.ink);
+}
+
 struct Icon { const char* row; void (*draw)(Pen&, float, float); };
 constexpr Icon kIcons[] = {{"nav.chat", chat}, {"nav.canvas", canvas}, {"nav.workflows", missions}, {"nav.compare", compare}, {"nav.files", files},
     {"nav.agents", agents}, {"nav.review", review}, {"nav.knowledge", knowledge}, {"nav.worktrees", worktrees}, {"nav.remote", remote}, {"nav.automata", automata}, {"nav.settings", settings},
@@ -425,7 +466,577 @@ constexpr Icon kIcons[] = {{"nav.chat", chat}, {"nav.canvas", canvas}, {"nav.wor
     {"header.new", new_chat}, {"header.activity", activity},
     {"header.ghosts", gamepad}, {"nav.stage", gamepad}, {"nav.sprites", sprite}, {"nav.music", music}};
 
+// ---- The library's plain actions (DESIGN.md, "The icon button"): each makes one move under the pointer.
+void sleep_icon(Pen& pen, float t, float u) {
+    auto moon = pen;                 // the moon lies back, and its sleep rises from it
+    moon.pivot[0] = {12.0f, 12.0f};
+    moon.angle[0] = -14.0f * t;
+    moon.stroke("M18.6 14.4A7.6 7.6 0 1 1 9.4 5.2A6.2 6.2 0 0 0 18.6 14.4Z", pen.ink);
+    auto z = pen;
+    z.shift = {0.6f * t, -1.4f * t};
+    z.stroke("M15.2 3.8H19L15.2 8H19", pen.lit);
+    if (u > 0.05f) pen.dot({20.6f, 2.6f - 0.8f * u}, 0.9f * u, pen.lit);
+}
+
+void wake_icon(Pen& pen, float t, float) {
+    pen.ring({12.0f, 12.0f}, 3.7f, pen.ink);   // the sun's rays reach out and turn a step
+    pen.dot({12.0f, 12.0f}, 1.2f + 1.3f * t, pen.lit);
+    for (int i = 0; i < 8; ++i) {
+        const float a = (45.0f * i + 22.5f * t) * kPi / 180.0f, from = 6.4f, to = 8.2f + 1.3f * t;
+        pen.line({12.0f + from * std::cos(a), 12.0f + from * std::sin(a)}, {12.0f + to * std::cos(a), 12.0f + to * std::sin(a)}, i % 2 == 0 ? pen.lit : pen.ink);
+    }
+}
+
+void plus_icon(Pen& pen, float t, float) {
+    auto cross = pen;                // the cross makes a quarter turn round what is being made
+    cross.pivot[0] = {12.0f, 12.0f};
+    cross.angle[0] = 90.0f * t;
+    const float gap = 2.6f * t;
+    for (const float side : {-1.0f, 1.0f}) {
+        cross.line({12.0f, 12.0f + side * (gap + 0.01f)}, {12.0f, 12.0f + side * 7.4f}, pen.ink, 2.0f);
+        cross.line({12.0f + side * (gap + 0.01f), 12.0f}, {12.0f + side * 7.4f, 12.0f}, pen.ink, 2.0f);
+    }
+    pen.dot({12.0f, 12.0f}, 1.9f * t, pen.lit);
+}
+
+void retry_icon(Pen& pen, float t, float) {
+    auto arc = pen;                  // it goes round once more
+    arc.pivot[0] = {12.0f, 12.0f};
+    arc.angle[0] = 180.0f * t;
+    arc.stroke("M19.5 12A7.5 7.5 0 1 1 17.3 6.7M17.6 2.6V6.9H13.3", pen.ink);
+    pen.dot({12.0f, 12.0f}, 2.0f, pen.lit);
+}
+
+void watch_icon(Pen& pen, float t, float) {
+    pen.stroke("M2.8 12A10.6 10.6 0 0 1 21.2 12A10.6 10.6 0 0 1 2.8 12Z", pen.ink);
+    pen.dot({12.0f - 2.4f + 4.8f * t, 12.0f}, 2.6f, pen.lit);   // the eye looks across
+}
+
+void undo_icon(Pen& pen, float t, float) {
+    auto back = pen;                 // it goes back a step
+    back.shift = {-1.6f * t, 0.0f};
+    back.stroke("M8.6 5.4L4 10L8.6 14.6M4 10H14A5.2 5.2 0 0 1 14 20.4H10.4", pen.ink);
+    pen.dot({17.6f - 1.6f * t, 15.2f}, 1.6f * t, pen.lit);
+}
+
+void keep_icon(Pen& pen, float t, float) {
+    pen.line({4.6f, 12.6f}, {9.6f, 17.6f}, pen.lit, 2.0f);   // the tick is drawn through
+    const float far = 0.62f + 0.38f * t;
+    pen.line({9.6f, 17.6f}, {9.6f + 10.0f * far, 17.6f - 11.2f * far}, pen.lit, 2.0f);
+    if (t > 0.05f) pen.dot({19.6f, 6.4f}, 1.3f * t, pen.lit);
+}
+
+void trash_icon(Pen& pen, float t, float) {
+    pen.stroke("M6.4 8.8L7.3 18.8A2 2 0 0 0 9.3 20.6H14.7A2 2 0 0 0 16.7 18.8L17.6 8.8", pen.ink);
+    auto lid = pen;                  // the lid lifts
+    lid.pivot[0] = {19.6f, 6.4f};
+    lid.angle[0] = 20.0f * t;
+    lid.stroke("M4.4 6.4H19.6M9.4 6.4V4.2H14.6V6.4", pen.ink);
+    pen.dot({12.0f, 14.4f}, 1.7f, pen.lit);
+}
+
+void copy_icon(Pen& pen, float t, float) {
+    pen.stroke("M15.2 9.2H19.4V19.4H9.2V15.2", pen.ink);
+    auto front = pen;                // the copy comes off the first
+    front.shift = {-0.9f * t, -0.9f * t};
+    front.stroke("M4.8 4.8H14.8V14.8H4.8Z", pen.ink);
+    front.dot({9.8f, 9.8f}, 1.8f, pen.lit);
+}
+
+void close_icon(Pen& pen, float t, float) {
+    auto cross = pen;
+    cross.pivot[0] = {12.0f, 12.0f};
+    cross.angle[0] = 90.0f * t;
+    cross.line({6.2f, 6.2f}, {17.8f, 17.8f}, pen.ink, 2.0f);
+    cross.line({17.8f, 6.2f}, {6.2f, 17.8f}, pen.ink, 2.0f);
+    pen.dot({12.0f, 12.0f}, 1.6f * t, pen.lit);
+}
+
+void search_icon(Pen& pen, float t, float) {
+    auto lens = pen;                 // the lens goes over what it looks for
+    lens.shift = {1.6f * t, 1.0f * t};
+    lens.ring({10.4f, 10.4f}, 5.9f, pen.ink);
+    lens.line({14.8f, 14.8f}, {19.6f, 19.6f}, pen.ink, 2.0f);
+    pen.dot({12.0f, 11.4f}, 1.8f, pen.lit);
+}
+
+// ---- The signs an agent can wear (agent_icons(), src/core/workspace.cpp): the picture of ui/icons of the same
+// name, drawn, with one move. What is filled in the picture is the part in the accent here.
+std::vector<Dot> oval(Dot c, float rx, float ry, int steps = 20) {
+    std::vector<Dot> out;
+    for (int i = 0; i < steps; ++i) { const float a = 2.0f * kPi * i / steps; out.push_back({c.x + rx * std::cos(a), c.y + ry * std::sin(a)}); }
+    return out;
+}
+std::vector<Dot> box(Dot c, float w, float h) { return {{c.x - w / 2, c.y - h / 2}, {c.x + w / 2, c.y - h / 2}, {c.x + w / 2, c.y + h / 2}, {c.x - w / 2, c.y + h / 2}}; }
+Ink faded(Ink c, float a) { c.c[3] *= std::clamp(a, 0.0f, 1.0f); return c; }
+
+void sign_team(Pen& pen, float t, float) {
+    auto other = pen;                // the one behind steps out
+    other.shift = {1.7f * t, -0.4f * t};
+    other.stroke("M13.5 4.78A4.2 4.2 0 1 1 15.83 12.18M18.6 14.6C20.2 15.2 21.3 16.4 21.6 18", pen.ink);
+    pen.ring({9.2f, 10.6f}, 5.0f, pen.ink);
+    pen.line({7.0f, 11.2f}, {11.4f, 9.6f}, pen.lit, 3.2f);
+    pen.stroke("M2.6 21.4C3.2 19 5.8 17.4 9.2 17.4C12.6 17.4 15.2 19 15.8 21.4", pen.ink);
+}
+
+void sign_compass(Pen& pen, float t, float) {
+    pen.ring({12.0f, 12.0f}, 7.0f, pen.ink);
+    pen.stroke("M12 2.2V4.2M12 19.8V21.8M2.2 12H4.2M19.8 12H21.8", pen.ink);
+    auto needle = pen;               // the needle swings and settles
+    needle.pivot[0] = {12.0f, 12.0f};
+    needle.angle[0] = 45.0f * t;
+    needle.solid({{12, 7.6f}, {13.2f, 10.8f}, {16.4f, 12}, {13.2f, 13.2f}, {12, 16.4f}, {10.8f, 13.2f}, {7.6f, 12}, {10.8f, 10.8f}}, {12, 12}, 0.6f, pen.lit);
+}
+
+void sign_launch(Pen& pen, float t, float) {
+    pen.dot({5.8f, 18.2f}, 2.6f - 0.5f * t, pen.lit);
+    auto way = pen;                  // it leaves
+    way.shift = {1.8f * t, -1.2f * t};
+    way.stroke("M6.6 12.6C8 8.4 12 5.8 19 5.4M14.6 2.6L19.2 5.4L16 9.8", pen.ink);
+}
+
+void sign_worlds(Pen& pen, float t, float) {
+    pen.ring({10.0f, 13.6f}, 6.9f, pen.ink);
+    pen.stroke("M12.6 7.4C14.6 11 14 16 11 19.4", pen.ink);
+    auto moon = pen;                 // the moon goes along its orbit
+    moon.pivot[0] = {10.0f, 13.6f};
+    moon.angle[0] = 46.0f * t;
+    moon.dot({19.2f, 5.2f}, 2.4f, pen.lit);
+}
+
+void sign_station(Pen& pen, float t, float) {
+    auto ring = pen;                 // the four on the ring move a quarter round
+    ring.pivot[0] = {12.0f, 12.0f};
+    ring.angle[0] = -20.0f;
+    ring.stroke("M3.4 12A8.6 5.6 0 1 0 20.6 12A8.6 5.6 0 1 0 3.4 12", pen.ink);
+    for (int i = 0; i < 4; ++i) {
+        const float a = (90.0f * i + 90.0f * t) * kPi / 180.0f;
+        ring.dot({12.0f + 8.6f * std::cos(a), 12.0f + 5.6f * std::sin(a)}, 2.4f, pen.lit);
+    }
+}
+
+void sign_build(Pen& pen, float t, float) {
+    pen.stroke("M14.6 6.6A7.4 7.4 0 1 0 14.6 17.4", pen.ink);
+    auto part = pen;                 // the part turns into its place
+    part.pivot[0] = {16.2f, 12.0f};
+    part.angle[0] = -20.0f + 65.0f * t;
+    part.shift = {-1.3f * t, 0.0f};
+    part.solid(box({16.2f, 12.0f}, 5.0f, 5.0f), {16.2f, 12.0f}, 1.0f, pen.lit);
+    pen.line({21.4f, 10.2f}, {21.4f, 13.8f}, pen.ink, 1.5f);
+}
+
+void sign_code(Pen& pen, float t, float) {
+    auto left = pen, right = pen;    // the brackets open round what is written
+    left.shift = {-1.3f * t, 0.0f};
+    right.shift = {1.3f * t, 0.0f};
+    left.stroke("M7.6 6.6L2.8 12L7.6 17.4", pen.ink);
+    right.stroke("M16.4 6.6L21.2 12L16.4 17.4", pen.ink);
+    pen.dot({12.0f, 12.0f}, 2.1f + 0.9f * t, pen.lit);
+}
+
+void sign_tool(Pen& pen, float t, float) {
+    auto wrench = pen;               // the wrench gives a turn
+    wrench.pivot[0] = {12.0f, 12.0f};
+    wrench.angle[0] = -26.0f * t;
+    wrench.stroke("M14.7 6.3a4 4 0 0 0-5-5L12 3.6 9.6 6 7.3 3.7a4 4 0 0 0 5 5L4 17a2.1 2.1 0 0 0 3 3l8.3-8.3a4 4 0 0 0 5-5L18 9l-2.4-2.4L18 4.3a4 4 0 0 0-3.3 2z", pen.ink);
+    wrench.dot({5.5f, 18.5f}, 1.2f * t, pen.lit);
+}
+
+void sign_design(Pen& pen, float t, float) {
+    pen.dot({3.2f + 1.2f * t, 15.4f - 0.3f * t}, 1.9f, pen.lit);   // light goes in, and comes out wider
+    pen.line({5.8f + 1.0f * t, 14.6f - 0.3f * t}, {9.4f, 13.6f}, pen.ink);
+    pen.stroke("M13 4.4L19.4 17.4H6.6Z", pen.ink);
+    pen.line({17.2f, 11.8f}, {21.4f + 1.2f * t, 10.0f - 0.9f * t}, pen.lit);
+    pen.line({18.4f, 14.6f}, {21.6f + 1.2f * t, 14.6f + 0.6f * t}, pen.lit);
+}
+
+void sign_data(Pen& pen, float t, float) {
+    auto stack = pen;                // the top record lifts off
+    stack.pivot[0] = {12.0f, 12.0f};
+    stack.angle[0] = -20.0f;
+    stack.stroke("M4.4 12A7.6 2.8 0 0 0 19.6 12M4.4 17.4A7.6 2.8 0 0 0 19.6 17.4", pen.ink);
+    stack.shift = {0.0f, -1.9f * t};
+    stack.solid(oval({12.0f, 6.6f}, 7.2f, 2.4f), {12.0f, 6.6f}, 0.8f, pen.lit);
+}
+
+void sign_sheet(Pen& pen, float t, float) {
+    pen.stroke("M5.2 4.4H18.8A1.8 1.8 0 0 1 20.6 6.2V17.8A1.8 1.8 0 0 1 18.8 19.6H5.2A1.8 1.8 0 0 1 3.4 17.8V6.2A1.8 1.8 0 0 1 5.2 4.4ZM3.4 9.4H20.6M9.4 4.4V19.6", pen.ink);
+    pen.dot({15.0f, 12.3f + 4.4f * t}, 2.0f, pen.lit);   // the cell in hand goes to the next row
+}
+
+void sign_quality(Pen& pen, float t, float) {
+    pen.ring({12.0f, 12.0f}, 7.6f, pen.ink);
+    for (int i = 0; i < 4; ++i) {    // the sights close on it
+        const float a = kPi * 0.5f * i, in = 7.2f - 1.4f * t, out = 10.2f - 1.4f * t;
+        pen.line({12.0f + in * std::cos(a), 12.0f + in * std::sin(a)}, {12.0f + out * std::cos(a), 12.0f + out * std::sin(a)}, pen.ink);
+    }
+    const float k = 1.0f + 0.3f * t;
+    pen.solid({{12, 12 - 3.8f * k}, {12 + 0.9f * k, 12 - 0.9f * k}, {12 + 3.8f * k, 12}, {12 + 0.9f * k, 12 + 0.9f * k}, {12, 12 + 3.8f * k}, {12 - 0.9f * k, 12 + 0.9f * k}, {12 - 3.8f * k, 12}, {12 - 0.9f * k, 12 - 0.9f * k}}, {12, 12}, 0.5f, pen.lit);
+}
+
+void sign_security(Pen& pen, float t, float) {
+    pen.stroke("M12 2.6L19.6 5.6V11.2C19.6 15.8 16.4 19.6 12 21.4C7.6 19.6 4.4 15.8 4.4 11.2V5.6Z", pen.ink);
+    pen.dot({12.0f, 11.6f}, 3.0f - 0.7f * t, pen.lit);   // what it guards is ringed
+    if (t > 0.03f) pen.ring({12.0f, 11.6f}, 2.6f + 2.2f * t, faded(pen.lit, t));
+}
+
+void sign_decision(Pen& pen, float t, float) {
+    pen.stroke("M12 3.6V20.4M7.6 20.4H16.4", pen.ink);
+    const Dot left = turned({4.6f, 7.8f}, {12.0f, 6.7f}, 13.0f * t), right = turned({19.4f, 5.6f}, {12.0f, 6.7f}, 13.0f * t);
+    pen.line(left, right, pen.ink);  // the side that weighs more goes down
+    pen.ring({left.x + 0.2f, left.y + 4.6f}, 2.4f, pen.ink);
+    pen.dot({right.x - 0.2f, right.y + 4.6f}, 2.6f, pen.lit);
+}
+
+void sign_research(Pen& pen, float t, float) {
+    auto dish = pen;                 // the dish turns to another part of the sky
+    dish.pivot[0] = {12.0f, 12.0f};
+    dish.angle[0] = -20.0f + 32.0f * t;
+    dish.stroke("M3.6 7.2A8.4 8.4 0 0 0 20.4 7.2ZM12 7.2V2.6", pen.ink);
+    dish.dot({12.0f, 2.4f}, 1.7f, pen.lit);
+    pen.stroke("M11.4 16.6L9 21.6H15.4", pen.ink);
+}
+
+void sign_papers(Pen& pen, float t, float) {
+    auto top = pen, low = pen;       // the top sheet is taken up
+    top.shift = {0.0f, -1.7f * t};
+    low.shift = {0.0f, 0.8f * t};
+    top.stroke("M12 3.4L20 7.2L12 11L4 7.2Z", pen.lit);
+    pen.stroke("M4 12L12 15.8L20 12", pen.ink);
+    low.stroke("M4 16.8L12 20.6L20 16.8", pen.ink);
+}
+
+void sign_watch(Pen& pen, float t, float) {
+    pen.stroke("M16.3 4.9A8.4 8.4 0 1 0 19.4 8.6", pen.ink);
+    pen.line({12.0f, 12.0f}, {15.4f, 14.2f}, pen.ink);
+    pen.line({12.0f, 12.0f}, turned({12.0f, 7.4f}, {12.0f, 12.0f}, 90.0f * t), pen.ink);   // time passes
+    pen.dot({19.6f, 4.4f}, 2.0f + 0.5f * t, pen.lit);
+}
+
+void sign_news(Pen& pen, float t, float) {
+    const float k = 1.0f + 0.28f * t;   // the pulse beats higher
+    pen.line({3.0f, 12.0f}, {6.6f, 12.0f}, pen.ink);
+    pen.line({6.6f, 12.0f}, {8.8f, 12.0f - 6.2f * k}, pen.ink);
+    pen.line({8.8f, 12.0f - 6.2f * k}, {13.4f, 12.0f + 6.2f * k}, pen.ink);
+    pen.line({13.4f, 12.0f + 6.2f * k}, {15.6f, 12.0f}, pen.ink);
+    pen.line({15.6f, 12.0f}, {17.6f, 12.0f}, pen.ink);
+    pen.dot({20.0f, 12.0f}, 1.9f + 0.7f * t, pen.lit);
+}
+
+void sign_writing(Pen& pen, float t, float) {
+    pen.stroke("M2.6 18.8C5.2 18.6 6.2 15.4 8.6 15.4C11 15.4 11.4 18.2 13.8 17.8C15.8 17.4 16.4 14.2 17.4 11.8", pen.ink);
+    pen.dot({18.8f + 0.9f * t, 8.4f - 1.3f * t}, 2.6f, pen.lit);     // the nib goes on, and the line under it grows
+    pen.line({3.0f, 21.4f}, {12.0f + 5.5f * t, 21.4f}, pen.ink, 1.5f);
+}
+
+void sign_report(Pen& pen, float t, float) {
+    pen.stroke("M6 3H14.2L18 6.8V21H6Z", pen.ink);
+    pen.line({9.4f, 12.4f}, {14.6f, 12.4f}, pen.lit);                // one more line is written
+    pen.line({9.4f, 16.4f}, {9.4f + 5.2f * (0.45f + 0.55f * t), 16.4f}, pen.lit);
+    if (t > 0.03f) pen.line({9.4f, 8.4f}, {9.4f + 2.6f * t, 8.4f}, faded(pen.lit, t));
+}
+
+void sign_talk(Pen& pen, float t, float) {
+    pen.stroke("M3 4.5H21V16H3ZM12 16V20.6M7.8 20.6H16.2", pen.ink);
+    pen.dot({12.0f, 10.2f}, 2.0f, pen.lit);                          // what is shown reaches the room
+    if (t > 0.03f) pen.ring({12.0f, 10.2f}, 2.2f + 2.4f * t, faded(pen.lit, 1.0f - 0.5f * t));
+}
+
+void sign_picture(Pen& pen, float t, float) {
+    pen.stroke("M5.4 4.4H18.6A2.4 2.4 0 0 1 21 6.8V17.2A2.4 2.4 0 0 1 18.6 19.6H5.4A2.4 2.4 0 0 1 3 17.2V6.8A2.4 2.4 0 0 1 5.4 4.4ZM4 17.6L9 12.4L12.8 15.8L15.6 13.4L20 17.6", pen.ink);
+    pen.dot({16.0f, 9.0f - 1.3f * t}, 1.8f + 0.5f * t, pen.lit);     // the sun rises
+}
+
+void sign_operations(Pen& pen, float t, float) {
+    auto craft = pen;                // the craft levels out and opens its panels
+    craft.pivot[0] = {12.0f, 12.0f};
+    craft.angle[0] = -20.0f + 20.0f * t;
+    craft.solid(box({12.0f, 12.0f}, 4.2f, 4.2f), {12.0f, 12.0f}, 0.9f, pen.lit);
+    craft.stroke("M12 9.6V6.4", pen.ink);
+    const float out = 1.2f * t;
+    craft.stroke("M7.4 12H9.6M14.4 12H16.6", pen.ink);
+    auto wing = craft;
+    wing.shift = {-out, 0.0f};
+    wing.stroke("M2.4 10H7.4V14H2.4Z", pen.ink);
+    wing.shift = {out, 0.0f};
+    wing.stroke("M16.6 10H21.6V14H16.6Z", pen.ink);
+}
+
+void sign_workflow(Pen& pen, float t, float) {
+    auto way = pen;                  // what is done is carried to the next
+    way.pivot[0] = {12.0f, 12.0f};
+    way.angle[0] = -20.0f;
+    way.stroke("M3 15.2A9 6 0 0 1 17.6 8.2M14.6 6.4L17.6 8.2L16.4 11.4", pen.ink);
+    auto load = pen;
+    load.pivot[0] = {18.4f, 16.9f};
+    load.angle[0] = -20.0f;
+    load.shift = {-1.8f * t, -1.0f * t};
+    load.solid(box({18.4f, 16.9f}, 5.6f, 4.6f), {18.4f, 16.9f}, 1.0f, pen.lit);
+}
+
+void stop_icon(Pen& pen, float t, float) {
+    const float k = 13.0f - 2.0f * t;   // it closes in
+    pen.solid(box({12.0f, 12.0f}, k, k), {12.0f, 12.0f}, 2.0f, pen.lit);
+}
+
+void more_icon(Pen& pen, float t, float) {
+    for (int i = 0; i < 3; ++i) {    // the three rise one after another
+        const float at = std::clamp(t * 1.6f - 0.3f * i, 0.0f, 1.0f);
+        pen.dot({5.5f + 6.5f * i, 12.0f - 2.6f * std::sin(at * kPi)}, 1.7f, i == 1 ? pen.lit : pen.ink);
+    }
+}
+
+void sync_icon(Pen& pen, float t, float) {
+    auto round = pen;                // the two arrows go half round
+    round.pivot[0] = {12.0f, 12.0f};
+    round.angle[0] = 180.0f * t;
+    round.stroke("M19.4 9.4A7.8 7.8 0 0 0 5.4 8M19.8 4.6V9.6H14.8", pen.ink);
+    round.stroke("M4.6 14.6A7.8 7.8 0 0 0 18.6 16M4.2 19.4V14.4H9.2", pen.lit);
+}
+
+void commit_icon(Pen& pen, float t, float) {
+    pen.line({2.6f, 12.0f}, {7.6f, 12.0f}, pen.ink);                 // the commit is made on the line
+    pen.line({16.4f, 12.0f}, {21.4f, 12.0f}, pen.ink);
+    pen.ring({12.0f, 12.0f}, 4.4f, pen.ink);
+    if (t > 0.03f) pen.dot({12.0f, 12.0f}, 2.6f * t, pen.lit);
+}
+
+void note_add_icon(Pen& pen, float t, float) {
+    pen.stroke("M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h9M13 3v5h5M13 3l5 5v4", pen.ink);
+    auto plus = pen;                 // the plus turns a quarter as the new page is taken
+    plus.pivot[0] = {18.5f, 18.0f};
+    plus.angle[0] = 90.0f * t;
+    plus.line({18.5f, 14.6f}, {18.5f, 21.4f}, pen.lit, 2.0f);
+    plus.line({15.1f, 18.0f}, {21.9f, 18.0f}, pen.lit, 2.0f);
+}
+
+void guide_icon(Pen& pen, float t, float) {
+    pen.stroke("M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6", pen.ink);
+    pen.line({8.0f, 13.0f}, {16.0f, 13.0f}, pen.lit);                 // the page is read: a line more
+    pen.line({8.0f, 17.0f}, {13.0f + 3.0f * t, 17.0f}, pen.lit);
+}
+
+void skill_icon(Pen& pen, float t, float) {
+    auto spark = pen;                // the spark turns and a small one lights beside it
+    spark.pivot[0] = {11.0f, 13.0f};
+    spark.angle[0] = 45.0f * t;
+    const float k = 1.0f + 0.12f * t;
+    spark.solid({{11, 13 - 8 * k}, {12.6f, 11.4f}, {11 + 8 * k, 13}, {12.6f, 14.6f}, {11, 13 + 8 * k}, {9.4f, 14.6f}, {11 - 8 * k, 13}, {9.4f, 11.4f}}, {11, 13}, 0.5f, pen.lit);
+    if (t > 0.03f) pen.solid({{19.5f, 2.6f}, {20.2f, 4.8f}, {22.4f, 5.5f}, {20.2f, 6.2f}, {19.5f, 8.4f}, {18.8f, 6.2f}, {16.6f, 5.5f}, {18.8f, 4.8f}}, {19.5f, 5.5f}, 0.4f, faded(pen.lit, t));
+}
+
+// The Scratch: a place with no walls yet (four corners, no sides) and the spark of what starts in it.
+void scratch_icon(Pen& pen, float t, float) {
+    auto corners = pen;              // the corners give way as the spark grows
+    for (int i = 0; i < 4; ++i) {
+        const float sx = i % 2 ? 1.0f : -1.0f, sy = i / 2 ? 1.0f : -1.0f, o = 0.9f * t;
+        const Dot c{12.0f + sx * (8.6f + o), 12.0f + sy * (8.6f + o)};
+        corners.line({c.x - sx * 3.6f, c.y}, c, pen.ink);
+        corners.line(c, {c.x, c.y - sy * 3.6f}, pen.ink);
+    }
+    auto spark = pen;
+    spark.pivot[0] = {12.0f, 12.0f};
+    spark.angle[0] = 45.0f * t;
+    const float k = 6.4f + 1.0f * t, w = 1.7f;
+    spark.solid({{12, 12 - k}, {12 + w, 12 - w}, {12 + k, 12}, {12 + w, 12 + w}, {12, 12 + k}, {12 - w, 12 + w}, {12 - k, 12}, {12 - w, 12 - w}}, {12, 12}, 0.5f, pen.lit);
+}
+
+void export_icon(Pen& pen, float t, float) {
+    pen.stroke("M4 14.5V18.5A1.8 1.8 0 0 0 5.8 20.3H18.2A1.8 1.8 0 0 0 20 18.5V14.5", pen.ink);
+    auto arrow = pen;                // what was made goes out
+    arrow.shift = {0.0f, -2.0f * t};
+    arrow.stroke("M12 15.5V5.2M7.8 9.2L12 5L16.2 9.2", pen.lit);
+}
+
+// Icons made in code, where a button is: the same family, the same one move under the pointer.
+// This is the library: every drawn icon by its name, for an IconButton (ui/widgets.xml) or App::moving_face.
+struct Moving { const char* kind; void (*draw)(Pen&, float, float); };
+constexpr Moving kMoving[] = {{"beat", beat}, {"open-out", open_out}, {"pull-request", pull_request}, {"terminal", terminal},
+    {"sleep", sleep_icon}, {"wake", wake_icon}, {"plus", plus_icon}, {"retry", retry_icon}, {"watch", watch_icon}, {"undo", undo_icon},
+    {"keep", keep_icon}, {"trash", trash_icon}, {"copy", copy_icon}, {"close", close_icon}, {"search", search_icon},
+    {"annotate", annotate}, {"full-screen", full_screen}, {"attach", attach}, {"settings", settings}, {"chat", chat}, {"new-chat", new_chat},
+    {"activity", activity}, {"review", review}, {"files", files}, {"agents", agents}, {"knowledge", knowledge}, {"worktrees", worktrees},
+    {"compare", compare}, {"missions", missions}, {"canvas", canvas}, {"remote", remote}, {"automata", automata}, {"gamepad", gamepad}, {"sprite", sprite}, {"music", music}, {"guide", guide_icon}, {"scratch", scratch_icon}, {"note-add", note_add_icon}, {"sync", sync_icon}, {"commit", commit_icon}, {"stop", stop_icon}, {"more", more_icon}, {"schedule", sign_watch}, {"skill", skill_icon}, {"export", export_icon},
+    // An agent's signs, by the names of agent_icons().
+    {"nav-agents", agents}, {"team", sign_team}, {"compass", sign_compass}, {"launch", sign_launch}, {"worlds", sign_worlds}, {"nav-knowledge", knowledge},
+    {"encore", sign_station}, {"kind-build", sign_build}, {"space-code", sign_code}, {"tool", sign_tool}, {"nav-canvas", canvas}, {"kind-design", sign_design},
+    {"kind-data", sign_data}, {"space-sheet", sign_sheet}, {"nav-worktrees", worktrees}, {"kind-quality", sign_quality}, {"nav-review", review},
+    {"kind-security", sign_security}, {"space-decision", sign_decision}, {"kind-research", sign_research}, {"space-papers", sign_papers},
+    {"space-look", sign_watch}, {"space-news", sign_news}, {"kind-writing", sign_writing}, {"space-report", sign_report}, {"space-talk", sign_talk},
+    {"space-picture", sign_picture}, {"kind-operations", sign_operations}, {"kind-workflow", sign_workflow}, {"nav-workflows", missions}, {"nav-remote", remote}};
+
+// The IconButtons of ui/main.xml and what each wears (a button whose sign changes is bound again where it changes).
+struct Worn { const char* place; const char* kind; };
+constexpr Worn kWorn[] = {{"automata.toggle", "sleep"}, {"automata.new", "plus"}, {"mission.review", "retry"}, {"mission.sync", "sync"}, {"mission.enter", "open-out"}, {"mission.land", "commit"}, {"mission.apply", "keep"}, {"mission.discard", "trash"}, {"mission.apply_hunk", "keep"}, {"notes.add", "note-add"}, {"alerts.clear", "trash"}, {"activity.review.code", "review"}, {"activity.review.knowledge", "review"}, {"proposal.more", "guide"}, {"proposal.source", "space-code"}, {"proposal.discard.all", "trash"}, {"automaton.file.save", "keep"}, {"close.endurance.recurrence.toggle", "close"}, {"close.agent.docs.toggle", "close"}, {"close.agent.captain.toggle", "close"}, {"theme.gallery.close", "close"}, {"close.solo.panel", "close"}, {"agent.docs.toggle", "guide"}, {"agent.skills.attach", "skill"}, {"agent.captain.toggle", "compass"}, {"tesseract.export", "export"}, {"tesseract.pages", "space-papers"}, {"tesseract.page.new", "plus"}, {"endurance.recurrence.toggle", "schedule"}, {"endurance.launch", "launch"}, {"endurance.more", "more"}};
+
+void paint_icon(Rid row, RSpring& spring, void (*draw)(Pen&, float, float), RPainter* painter, float width, bool filled = false, bool accent_ink = false) {
+    if (!Rwidget_is_valid(row)) return;
+    const bool wanted = Rwidget_is_hovered(row) || Rwidget_is_focus_visible(row);
+    const float t = std::clamp(Rdraw_spring(painter, &spring, wanted ? 1.0f : 0.0f, R_MOTION_SMOOTH), 0.0f, 1.0f);
+    Pen pen{painter, width / 24.0f, {}, {}, {}};
+    Ink accent{};
+    Rwidget_get_color(row, R_COLOR_TEXT, &pen.ink.c[0], &pen.ink.c[1], &pen.ink.c[2], &pen.ink.c[3]);
+    Rwidget_get_color(row, R_COLOR_ACCENT, &accent.c[0], &accent.c[1], &accent.c[2], &accent.c[3]);
+    // (on a filled button both are the colour that reads on the accent)
+    if (filled) Rwidget_get_color(row, R_COLOR_ACCENT_TEXT, &pen.ink.c[0], &pen.ink.c[1], &pen.ink.c[2], &pen.ink.c[3]);
+    pen.lit = filled ? pen.ink : mix(pen.ink, accent, t);
+    // (a sign that is the chosen one, or stands on an accent tint, is in the accent whole)
+    if (accent_ink) pen.ink = pen.lit = accent;
+    const float pose = Raccessibility_get_reduce_motion() ? 0.0f : t;
+    draw(pen, pose, std::clamp((pose - 0.35f) / 0.65f, 0.0f, 1.0f));
+}
+
 } // namespace
+
+// A drawn icon for a custom widget that answers `row` (the button it stands in). `key` names it across
+// rebuilds of the place it is in, so a move under way is not cut when the place is drawn again.
+void App::bind_moving_icon(Rid custom, Rid row, const std::string& key, const char* kind) {
+    auto& icon = moving_icons_[key];
+    icon.row = row;
+    icon.which = 0;
+    for (size_t i = 0; i < std::size(kMoving); ++i) if (std::string_view(kMoving[i].kind) == kind) icon.which = static_cast<int>(i);
+    Rwidget_set_hit_testable(custom, R_FALSE);
+    Rwidget_set_accessible_hidden(custom, R_TRUE);
+    Rcustom_set_paint_callback(custom, [](Rid, RPainter* painter, float width, float, void* user) {
+        auto& icon = *static_cast<NavIcon*>(user);
+        paint_icon(icon.row, icon.spring, kMoving[icon.which].draw, painter, width, icon.filled, icon.accent);
+    }, &icon);
+    Rwidget_invalidate(custom);
+}
+
+bool App::moving_icon_known(const std::string& kind) const {
+    for (const auto& one : kMoving) if (kind == one.kind) return true;
+    return false;
+}
+
+// ---- Tabs with signs ---------------------------------------------------------------------------------
+namespace {
+constexpr float kTabSign = 16.0f, kTabSignGap = 7.0f;
+float text_wide(float size, const std::string& text) {
+    float w = 0.0f, h = 0.0f;
+    Rfont_measure_text(R_INVALID_ID, size, text.c_str(), &w, &h);
+    return w;
+}
+}
+
+void App::dress_tabs(const char* name, std::initializer_list<std::pair<const char*, const char*>> tabs) {
+    auto& dress = tab_dress_[name];
+    dress.tabs = id(name);
+    dress.layer = id((std::string(name) + ".icons").c_str());
+    if (!Rwidget_is_valid(dress.tabs) || !Rwidget_is_valid(dress.layer)) return;
+    // Room for the sign: as many spaces before the words as the sign and its gap are wide.
+    const float size = Rwidget_get_metric(dress.tabs, R_METRIC_FONT_SIZE);
+    dress.pad.clear();
+    while (dress.pad.size() < 24 && text_wide(size, "x" + dress.pad + "x") - text_wide(size, "xx") < kTabSign + kTabSignGap) dress.pad += ' ';
+    int index = 0;
+    for (const auto& [title, kind] : tabs) {
+        int which = 0;
+        for (size_t i = 0; i < std::size(kMoving); ++i) if (std::string_view(kMoving[i].kind) == kind) which = static_cast<int>(i);
+        dress.which.push_back(which);
+        dress.titles.push_back(title);
+        dress.springs.push_back({});
+        Rtab_view_set_tab_title(dress.tabs, Rtab_view_get_tab(dress.tabs, index), (dress.pad + title).c_str());
+        ++index;
+    }
+    Rwidget_set_user_handle(dress.layer, &dress);
+    Rcustom_set_paint_callback(dress.layer, [](Rid layer, RPainter* painter, float, float, void*) {
+        auto& dress = *static_cast<App::TabDress*>(Rwidget_get_user_handle(layer));
+        const float size = Rwidget_get_metric(dress.tabs, R_METRIC_FONT_SIZE), padding = Rwidget_get_metric(dress.tabs, R_METRIC_PADDING_X);
+        const float bar = Rwidget_get_metric(dress.tabs, R_METRIC_CONTROL_HEIGHT) + 2.0f;
+        const int open = Rtab_view_get_active(dress.tabs);
+        Ink text{}, accent{};
+        Rwidget_get_color(dress.tabs, R_COLOR_TEXT, &text.c[0], &text.c[1], &text.c[2], &text.c[3]);
+        Rwidget_get_color(dress.tabs, R_COLOR_ACCENT, &accent.c[0], &accent.c[1], &accent.c[2], &accent.c[3]);
+        float x = 0.0f;
+        for (size_t i = 0; i < dress.titles.size(); ++i) {
+            // (as Raven's bar measures a tab: its words, the padding at both sides, and four)
+            const float wide = text_wide(size, dress.pad + dress.titles[i]) + padding * 2.0f + 4.0f;
+            const float t = std::clamp(Rdraw_spring(painter, &dress.springs[i], static_cast<int>(i) == dress.hot ? 1.0f : 0.0f, R_MOTION_SMOOTH), 0.0f, 1.0f);
+            Pen pen{painter, kTabSign / 24.0f, {}, {}, {}};
+            pen.origin = {std::round(x + padding + 2.0f), std::round((bar - kTabSign) * 0.5f)};
+            pen.ink = text;
+            if (static_cast<int>(i) != open) pen.ink.c[3] *= 0.7f;   // (the words of a tab that is not open are dimmer too)
+            pen.lit = mix(pen.ink, accent, t);
+            const float pose = Raccessibility_get_reduce_motion() ? 0.0f : t;
+            kMoving[dress.which[i]].draw(pen, pose, std::clamp((pose - 0.35f) / 0.65f, 0.0f, 1.0f));
+            x += wide;
+        }
+    }, this);
+}
+
+// A tab's words changed (a count after them): the room for its sign stays.
+void App::set_tab_title(const char* name, int index, const std::string& title) {
+    const auto found = tab_dress_.find(name);
+    const auto tabs = id(name);
+    if (found == tab_dress_.end() || index < 0 || index >= static_cast<int>(found->second.titles.size())) {
+        Rtab_view_set_tab_title(tabs, Rtab_view_get_tab(tabs, index), title.c_str());
+        return;
+    }
+    if (found->second.titles[index] == title) return;
+    found->second.titles[index] = title;
+    Rtab_view_set_tab_title(tabs, Rtab_view_get_tab(tabs, index), (found->second.pad + title).c_str());
+    Rwidget_invalidate(found->second.layer);
+}
+
+// Each frame: which tab the pointer is over, so its sign makes its move; the open tab's sign follows the bar.
+void App::tick_tab_icons() {
+    float mx = 0.0f, my = 0.0f;
+    Rwindow_get_mouse_position(window_, &mx, &my);
+    for (auto& [name, dress] : tab_dress_) {
+        if (!Rwidget_is_valid(dress.tabs) || !Rwidget_is_valid(dress.layer)) continue;
+        float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+        Rwidget_get_rect(dress.tabs, &x, &y, &w, &h);
+        const float size = Rwidget_get_metric(dress.tabs, R_METRIC_FONT_SIZE), padding = Rwidget_get_metric(dress.tabs, R_METRIC_PADDING_X);
+        const float bar = Rwidget_get_metric(dress.tabs, R_METRIC_CONTROL_HEIGHT) + 2.0f;
+        int hot = -1;
+        if (w > 0.0f && my >= y && my < y + bar && Rwidget_is_hovered(dress.tabs)) {
+            float at = x;
+            for (size_t i = 0; i < dress.titles.size(); ++i) {
+                const float wide = text_wide(size, dress.pad + dress.titles[i]) + padding * 2.0f + 4.0f;
+                if (mx >= at && mx < at + wide) hot = static_cast<int>(i);
+                at += wide;
+            }
+        }
+        const int open = Rtab_view_get_active(dress.tabs);
+        static std::map<std::string, int> opened;
+        if (hot != dress.hot || opened[name] != open) {
+            dress.hot = hot;
+            opened[name] = open;
+            Rwidget_invalidate(dress.layer);
+        }
+    }
+}
+
+// Every IconButton of the layout gets its drawn sign.
+void App::bind_icon_buttons() {
+    for (const auto& worn : kWorn) wear_icon(worn.place, worn.kind);
+}
+
+// An IconButton's sign, by the name of the place it was given: {Place} is the button and {Place}.icon its sign.
+void App::wear_icon(const std::string& place, const char* kind, bool filled) {
+    const auto button = id(place.c_str()), sign = id((place + ".icon").c_str());
+    if (!Rwidget_is_valid(button) || !Rwidget_is_valid(sign)) return;
+    bind_moving_icon(sign, button, place, kind);
+    moving_icons_[place].filled = filled;
+}
+
+// The face of a button made in code: its drawn icon, then its words (none for an icon alone).
+void App::moving_face(Rid button, const std::string& key, const char* kind, const std::string& words, float size) {
+    const auto face = Rwidget_add_child(button, Rwidget_create(R_WIDGET_HBOX));
+    Rpanel_set_spacing(face, 8);
+    Rwidget_set_hit_testable(face, R_FALSE);
+    Rslot_set_halign(face, R_HALIGN_CENTER);
+    Rslot_set_valign(face, R_VALIGN_CENTER);
+    const auto custom = Rwidget_add_child(face, Rwidget_create(R_WIDGET_CUSTOM));
+    Rwidget_set_size(custom, size, size);
+    Rslot_set_valign(custom, R_VALIGN_CENTER);
+    bind_moving_icon(custom, button, key, kind);
+    if (words.empty()) return;
+    const auto label = Rwidget_add_child(face, Rwidget_create(R_WIDGET_LABEL));
+    Rlabel_set_text(label, words.c_str());
+    Rwidget_set_hit_testable(label, R_FALSE);
+    Rslot_set_valign(label, R_VALIGN_CENTER);
+}
 
 void App::setup_nav_icons() {
     static_assert(std::size(kIcons) == std::tuple_size_v<decltype(nav_icons_)>);

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "terminal.hpp"
 #include "music.hpp"
 #include "milestone.hpp"
 #include "ship.hpp"
@@ -64,6 +65,7 @@
 
 #include <array>
 #include <atomic>
+#include <mutex>
 #include <thread>
 #include <chrono>
 #include <future>
@@ -91,6 +93,8 @@ void paint_row_orbit(Rid widget, RPainter* painter, float width, float height); 
 // folder, its installed copy otherwise.
 std::filesystem::path ui_dir();
 
+// A mind: the harness that thinks, and its model and effort for a step and for a glance.
+struct MindValues { std::string harness, model, effort, beat_model, beat_effort; };
 // The models and efforts each harness offers, and how they read in a list.
 std::vector<std::string> harness_models(Harness harness);
 std::vector<std::string> harness_model_labels(Harness harness);
@@ -129,6 +133,19 @@ public:
     // Writes the selected root frame (or every frame) as React + Tailwind to .stellar/exports,
     // copies it to the clipboard, and opens it in the code editor.
     void export_tesseract_react();
+    // The canvas's pages (app_canvas_pages.cpp): the open one is .stellar/tesseract.json, the others wait in .stellar/canvas.
+    std::vector<std::string> canvas_pages_;
+    std::string canvas_page_;
+    Rid canvas_menu_ = R_INVALID_ID;
+    void load_canvas_pages();
+    void save_canvas_pages();
+    bool canvas_pages_free();
+    bool canvas_name_free(const std::string& name, const std::string& except);
+    void show_canvas_page(const std::string& name);
+    void open_canvas_pages();
+    void new_canvas_page();
+    void rename_canvas_page();
+    void delete_canvas_page();
     void start_tesseract_with_prompt(const std::string& prompt);
     void start_endurance_with_task(const std::string& task);
     // `stellar FOLDER` from a terminal: its tab, and this window in front. "" only brings it forward.
@@ -279,6 +296,7 @@ private:
     void open_workspace_menu();
     bool capturing_shortcut_ = false;
     std::vector<std::string> notification_rows_;
+    std::string notification_pick_;   // the alert open under its row, by id
     bool recovery_save_pending_ = false;
     std::chrono::steady_clock::time_point recovery_save_due_;
     std::string active_mission_id_;
@@ -379,6 +397,13 @@ private:
     Rid chat_empty_title_ = R_INVALID_ID;   // the empty chat's question
     Rid chat_empty_after_ = R_INVALID_ID;   // the spacer under it, so it sits above the middle
     Rid chat_empty_examples_ = R_INVALID_ID;
+    float chat_empty_room_[2] = {0.0f, 0.0f};   // the room the empty chat was laid out for
+    // Worktrees: the files and hunks of the one chosen, and what is open among them (App::show_mission_pick).
+    std::vector<DiffFile> mission_files_;
+    std::string mission_pick_file_, mission_pick_hunk_;
+    std::vector<std::pair<std::string, std::string>> mission_pick_rows_;
+    void show_mission_pick();
+    std::string chat_empty_left_;           // the chat the first starter picks up again, when there is one
     bool chat_empty_automata_ = false;      // the empty chat on screen is Automata's (app_automata.cpp)
     bool automata_pane_open_ = false;       // a light was pressed: the pane is beside the awakening
     std::string automata_lights_;           // what the lights above the composer were drawn from
@@ -388,6 +413,35 @@ private:
     void open_automaton_faces();
     void refresh_automaton_faces();             // which choices are the chosen ones
     bool automata_log_open_ = false;            // "What happened" is shown; folded until asked for
+    std::string automata_one_;                  // whose own place is open in the pane; empty: everyone, a line each
+    std::string automata_tab_ = "talk";         // what of it is shown there: "talk", "goals", "journal" or "own" (what is its person's to set)
+    bool automata_setup_ = false;               // "How they run" is open in place of everyone
+    void show_automata_place();
+    bool automata_review_wide_ = false;         // a pull request's page took the chat's room; given back when it closes
+    bool automata_pane_folded_ = false;         // the pane is folded to a rail at the window's edge
+    // A pull request decided from its card: armed by a first press, done by `gh` beside the app at the second.
+    struct PullRequestResult { std::string address; bool merge = false, worked = false; std::string said; };
+    std::map<std::string, std::chrono::steady_clock::time_point> automata_pr_armed_;
+    std::set<std::string> automata_pr_busy_;
+    std::map<std::string, std::string> automata_pr_done_;   // "Merged" or "Closed", until its author learns
+    std::mutex automata_pr_mutex_;
+    std::vector<PullRequestResult> automata_pr_results_;
+    void decide_pull_request(const std::string& tag);
+    void automaton_status_pill(Rid parent, const std::string& doing, const std::string& word);
+    std::string automaton_status_shown_;        // what the capsule on its own page was drawn from
+    std::chrono::steady_clock::time_point automata_pane_leaving_{};   // set while the folded pane slides away
+    // An automaton's stamina as a cell: how many of its twelve cells are its day, and how much of it is spent.
+    struct Stamina { int cells = 1; float spent = 0.0f; int home_cells = 12; bool setter = false; double step_cost = 0.0; };
+    std::map<std::string, Stamina> stamina_;          // by slug, and slug + "/read" for the one on its card
+    void place_stamina(double energy, bool set);        // the setter in an automaton's place: made once, then set from the file
+    double place_energy() const;
+    std::string stamina_pending_;                      // "slug\nname" of the one being set, written once the hand rests
+    std::chrono::steady_clock::time_point stamina_changed_{};
+    float automata_one_fit_ = -1.0f;            // the height one's own card was last given
+    std::map<std::string, bool> automata_item_open_;   // the changes and words its person folded or opened themselves
+    void fold_automata_item(const std::string& key);
+    RSpring automata_gear_turn_{};
+    static void paint_automata_gear(Rid widget, RPainter* painter, float width, float height, void* user);
     std::set<std::string> automata_unfolded_;   // whose journal is shown whole on its card
     std::set<std::string> automata_asked_;  // the talks whose words were already handed to a birth
     void automata_birth_from_talk();
@@ -395,6 +449,7 @@ private:
     static constexpr int kAutomatonView = 7;
     std::string automaton_slug_;            // whose page it is
     int automaton_file_ = 0;                // 0 self.md, 1 goals.md, 2 journal.md
+    bool automaton_chat_ = true;            // the talk with it is shown where its files are
     std::string automaton_form_base_;       // the fields as last taken from its file
     std::string automaton_text_base_;       // the text as last taken from the file, or written
     std::string automaton_text_of_;         // which file the editor holds
@@ -428,7 +483,8 @@ private:
         std::vector<RSpring> hover;
     };
     std::map<std::string, MindSwitch> automata_minds_;
-    void fill_automata_minds(const struct AutomataSettings& settings);
+    std::map<std::string, std::string> automata_minds_harness_;   // what each mind's lines were last made for, by whose it is
+    void fill_minds(Rid box, const std::string& scope, const MindValues& now, bool own);
     void choose_mind(const std::string& key, int index);
     static void paint_mind_switch(Rid widget, RPainter* painter, float width, float height, void* user);
     struct AutomatonFold { bool fold = true; float from = 0; std::chrono::steady_clock::time_point began; };
@@ -696,6 +752,10 @@ private:
     std::unique_ptr<HostedRun> wiki_process_ = std::make_unique<HostedRun>(*core_);
     Harness harness_ = Harness::ClaudeCode;
     std::string lead_agent_;            // who Chat talks to; chosen in the composer
+    std::string working_lead_;          // the last one that was not Automata's forge: who work goes back to
+    void bind_icon_buttons();           // every IconButton of the layout gets its drawn sign (nav_icons.cpp)
+    void wear_icon(const std::string& place, const char* kind, bool filled = false);
+    bool leave_forge();                 // out of the forge's talk, back to the agent that works (false: it is working)
     // The agent picker's rows, in order, and the agent each one names ("" for Manage agents…).
     std::vector<Rid> agent_picker_rows_;
     std::vector<std::string> lead_agent_menu_names_;
@@ -1303,7 +1363,7 @@ private:
     std::string expand_pastes(bool tesseract, const std::string& prompt);
     void refresh_paste_strip(bool tesseract);
     void paint_paste_fold(Rid widget, RPainter* painter);
-    void add_sent_paste(Rid box, const PastedBlock& block);
+    void add_sent_paste(Rid box, const PastedBlock& block, bool whole_message = false);   // (whole_message: a long message folded, not a paste)
     void open_text_reader(const std::string& title, const std::string& size, const std::string& text);
     bool close_text_reader();   // false when it is not open
     // The picture viewer (app_composer.cpp): a thumbnail in a composer or a picture in a message,
@@ -1329,6 +1389,7 @@ private:
     void erase_recall();
     void open_palette(PaletteMode mode);
     void close_palette();
+    void tick_card_veil();
     void palette_changed();
     void refresh_palette();
     void add_palette_row(const std::string& name, const std::string& detail, const std::string& trailing, const std::string& full,
@@ -1892,6 +1953,10 @@ private:
     // The browser beside the chat (app_browse.cpp).
     struct BrowsePlace {
         bool open = false, project = false;                        // project: what the project's own command shows
+        struct Page { std::string address, title; };
+        std::vector<Page> pages;                                   // every page kept open here; one is shown at a time
+        int at = -1;                                               // which of them the browser shows
+        bool behind = false;                                       // open, but the chat has its room: the status bar brings it back
         std::string address;
         std::vector<std::pair<std::string, std::string>> been;     // address and title, the newest first
     };
@@ -1929,6 +1994,10 @@ private:
     int browse_width_ = 0;                                         // the room's, a tablet's, a phone's
     bool browse_pop_ = false, browse_pop_aside_ = false, browse_wide_ = false, browse_full_ = false, browse_marking_ = false, browse_list_ = true, browse_working_ = false;
     BrowsePlace& browse_place();
+    void open_pages_popup();                       // the pages kept open, from the status bar: go to one, close one
+    void close_page(int index);
+    Rid pages_popup_ = R_INVALID_ID;
+    std::vector<std::function<void()>> pages_calls_;
     bool browse_open() const;
     Served* served_on(int port);
     void browse(const std::string& address);
@@ -1976,6 +2045,8 @@ private:
     bool stage_action(const std::string& name);
     // What a run wants remembered, as cards (app_proposal.cpp).
     void build_proposal_cards();
+    bool proposal_pick_note_ = true, proposal_said_open_ = false;   // which waits open at the right, and whether the run's words are whole
+    size_t proposal_pick_ = 0;
     void skip_proposal_item(bool note, size_t index);
     void show_proposal_source(bool on);
     // A run hands back to the person (app_handback.cpp): what it asks, why it failed, its last steps while it works.
@@ -2310,6 +2381,23 @@ private:
     void send_browse_line();
     void setup_browse();
     bool browse_action(const std::string& name);
+    // The terminal drawer (app_terminal.cpp): shells of the person's own, raised from the status bar.
+    struct Shell { std::unique_ptr<Terminal> terminal; std::string name, root; };
+    std::vector<Shell> shells_;
+    int shell_at_ = -1;
+    bool terminal_open_ = false, terminal_focused_ = false;
+    std::string terminal_shown_;                   // what the tabs and the capsule were last drawn from
+    float terminal_cell_w_ = 0.0f, terminal_cell_h_ = 0.0f;
+    Rid terminal_font_ = R_INVALID_ID, terminal_bold_ = R_INVALID_ID, terminal_italic_ = R_INVALID_ID, terminal_bold_italic_ = R_INVALID_ID;   // the system's own monospace, which carries a prompt's signs
+    void setup_terminal();
+    void pump_terminal();
+    void refresh_terminal();
+    bool terminal_action(const std::string& name);
+    bool terminal_key(const REvent* event);
+    void open_shell(const std::string& directory);
+    void close_shell(int index);
+    void show_terminal(bool open);
+    static void paint_terminal(Rid widget, RPainter* painter, float width, float height, void* user);
     void browse_workspace_changed();
     void pump_browse();
     std::string notes_page_colours() const;
@@ -2655,10 +2743,22 @@ private:
     FoldState folds_[3];
     void setup_fold_buttons();
     // The sidebar's icons, each with its one move (nav_icons.cpp).
-    struct NavIcon { Rid row = R_INVALID_ID; int which = 0; RSpring spring{}; bool filled = false; };
+    struct NavIcon { Rid row = R_INVALID_ID; int which = 0; RSpring spring{}; bool filled = false; bool accent = false; };
     std::array<NavIcon, 22> nav_icons_;
     RSpring captain_mark_hover_{};   // the header compass, pointed at (app_captain.cpp)
     void setup_nav_icons();
+    std::map<std::string, NavIcon> moving_icons_;   // drawn icons of buttons made in code, by the button's name
+    void bind_moving_icon(Rid custom, Rid row, const std::string& key, const char* kind);
+    bool moving_icon_known(const std::string& kind) const;
+    // Tabs wear a moving sign before their words (nav_icons.cpp). Raven's tab bar draws words only, so the
+    // title is given room at its left and the signs are drawn in a layer over the bar, where the bar puts each tab.
+    struct TabDress { Rid tabs = R_INVALID_ID, layer = R_INVALID_ID; std::string pad; std::vector<int> which; std::vector<std::string> titles; std::vector<RSpring> springs; int hot = -1; };
+    std::map<std::string, TabDress> tab_dress_;
+    void dress_tabs(const char* name, std::initializer_list<std::pair<const char*, const char*>> tabs);   // {title, sign}
+    void set_tab_title(const char* name, int index, const std::string& title);
+    void tick_tab_icons();
+    std::string agent_sign_name(const AgentDefinition& agent) const;   // the name of the sign agent_sign() gives
+    void moving_face(Rid button, const std::string& key, const char* kind, const std::string& words, float size);
     // Endurance's icon in the header: a ship that docks and lights when it is turned on, and coasts
     // down when it is turned off (nav_icons.cpp).
     struct ShipTrack {

@@ -154,7 +154,7 @@ void App::set_review_mode(bool split) {
     Rdiff_view_set_mode(id("review.diff"), split && both ? R_DIFF_VIEW_SPLIT : R_DIFF_VIEW_UNIFIED);
     Rwidget_set_enabled(id("review.mode.split"), both || review_file_.empty() ? R_TRUE : R_FALSE);
     // (a choice of one is no choice: the two buttons leave the row)
-    Rwidget_set_visibility(id("review.mode"), both || review_file_.empty() ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("review.mode"), both ? R_VISIBLE : R_COLLAPSED);   // (nor with no file at all)
     if (!both && !review_file_.empty()) {
         controls::set_segment(id("review.mode.split"), false);
         controls::set_segment(id("review.mode.unified"), true);
@@ -248,14 +248,26 @@ void App::show_review_file(const std::string& path, int change) {
     review_changes_.clear();
     review_rows_.clear();
     review_change_ = -1;
-    std::string message;
+    std::string message, title;
+    bool ran = false;
     if (!checkpoint) {
     } else if (checkpoint->changes.empty()) {
-        message = checkpoint->status == "restored" ? "Every change of this task has been undone." : "This task changed no files. What it ran is under Checks.";
+        const bool undone = checkpoint->status == "restored";
+        ran = !undone && !check_rows_.empty();
+        title = undone ? "Everything was undone" : "No files changed";
+        message = undone ? "Every change of this task has been put back as it was."
+            : ran ? "This task changed no files. What it built and tested is under Checks." : "This task changed no files and ran no build or test.";
     } else {
         review_texts_ = checkpoint_store_.texts(checkpoint->id, path);
-        if (review_texts_.binary) message = "This file is not text, so there is no diff to show. Undo everything puts it back.";
+        if (review_texts_.binary) { title = "No diff for this file"; message = "This file is not text, so there is no diff to show. Undo everything puts it back."; }
     }
+    Rlabel_set_text(id("review.message.title"), title.c_str());
+    Rwidget_set_visibility(id("review.message.checks"), ran ? R_VISIBLE : R_COLLAPSED);
+    // With no file there is nothing to step through, to lay out in two ways or to open: those leave too.
+    const bool files = checkpoint && !checkpoint->changes.empty();
+    for (const char* name : {"review.previous.box", "review.next.box", "checkpoint.open", "review.position", "review.keys"})
+        Rwidget_set_visibility(id(name), files ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("review.mode"), files && !review_narrow_ ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("review.message"), message.empty() ? R_COLLAPSED : R_VISIBLE);
     Rwidget_set_visibility(diff, message.empty() ? R_VISIBLE : R_COLLAPSED);
     Rlabel_set_text(id("review.message.text"), message.c_str());
@@ -501,7 +513,7 @@ void App::refresh_review_head() {
     // One file and no comment waiting: a list of one row says nothing the line over the diff does not, so the
     // diff takes its width. Checks always have their list.
     // A task that ran no check has no list either.
-    const bool alone = checkpoint && (part == 0 ? checkpoint->changes.size() == 1 && Rwidget_get_visibility(id("review.comments")) != R_VISIBLE : check_rows_.empty());
+    const bool alone = checkpoint && (part == 0 ? checkpoint->changes.size() <= 1 && Rwidget_get_visibility(id("review.comments")) != R_VISIBLE : check_rows_.empty());
     if ((Rwidget_get_visibility(id("review.side")) != R_VISIBLE) != alone) {
         Rwidget_set_visibility(id("review.side"), alone ? R_COLLAPSED : R_VISIBLE);
         review_rows_.clear();   // (the diff has another width: its lines wrap elsewhere)
@@ -526,7 +538,7 @@ void App::refresh_review_head() {
         review_narrow_ = narrow;
         refresh_review_files();
         // No half of this room holds a line of code: one column, and its name in place of the choice.
-        Rwidget_set_visibility(id("review.mode"), narrow ? R_COLLAPSED : R_VISIBLE);
+        Rwidget_set_visibility(id("review.mode"), narrow || !checkpoint || checkpoint->changes.empty() ? R_COLLAPSED : R_VISIBLE);
         Rlabel_set_text(id("review.file.path"), (narrow ? std::filesystem::path(review_file_).filename().string() : review_file_).c_str());
         set_review_mode(!narrow && review_view_ != "unified");
         review_fit_width_ = -1.0f;
@@ -570,7 +582,7 @@ void App::refresh_review_head() {
         if (undone) {}
         else if (review_all_ > 0) add(review_left_ == 0 ? "all " + std::to_string(review_all_) + (review_all_ == 1 ? " change" : " changes") + " reviewed"
                                                         : std::to_string(review_left_) + (review_left_ == 1 ? " change" : " changes") + " to decide");
-        add(std::to_string(checkpoint->changes.size()) + (checkpoint->changes.size() == 1 ? " file" : " files"));
+        add(checkpoint->changes.empty() ? std::string("no files changed") : std::to_string(checkpoint->changes.size()) + (checkpoint->changes.size() == 1 ? " file" : " files"));
         if (checkpoint->status == "partially-restored") add("partly undone");
         else if (checkpoint->status == "stopped") add("the run was stopped");
         else if (checkpoint->status == "error" || checkpoint->status == "start-error") add("the run ended with an error");
@@ -588,9 +600,8 @@ void App::refresh_review_head() {
         Rbutton_set_text(id(name), words.c_str());
     };
     // the page's two tabs say what is left to decide in each
-    const auto tabs = id("review.tabs");
-    Rtab_view_set_tab_title(tabs, Rtab_view_get_tab(tabs, 0), (checkpoint && review_left_ > 0 && !undone ? "Code changes · " + std::to_string(checkpoint->changes.size()) + (checkpoint->changes.size() == 1 ? " file" : " files") : std::string("Code changes")).c_str());
-    Rtab_view_set_tab_title(tabs, Rtab_view_get_tab(tabs, 1), (knowledge > 0 ? "Proposals · " + std::to_string(knowledge) : std::string("Proposals")).c_str());
+    set_tab_title("review.tabs", 0, (checkpoint && review_left_ > 0 && !undone ? "Code changes · " + std::to_string(checkpoint->changes.size()) + (checkpoint->changes.size() == 1 ? " file" : " files") : std::string("Code changes")).c_str());
+    set_tab_title("review.tabs", 1, knowledge > 0 ? "Proposals · " + std::to_string(knowledge) : std::string("Proposals"));
     segment("review.part.changes", part == 0, "Changes");
     segment("review.part.checks", part == 1, failed > 0 && !undone ? "Checks · " + std::to_string(failed) + " failed" : "Checks");
     if (!checkpoint) return;

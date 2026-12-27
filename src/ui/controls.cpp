@@ -122,6 +122,34 @@ void choose_row(Rid row, bool chosen) {
     Rwidget_set_class(row, chosen ? "row-chosen" : "row");
 }
 
+void paint_scrim(Rid widget, RPainter* painter, float width, float height, void*) {
+    float c[4];
+    Rwidget_get_color(widget, R_COLOR_WINDOW, &c[0], &c[1], &c[2], &c[3]);
+    const bool light = c[0] + c[1] + c[2] > 1.5f;
+    Rdraw_glass(painter, 0, 0, width, height, 0, light ? c[0] * 0.55f : c[0] * 0.25f, light ? c[1] * 0.55f : c[1] * 0.25f, light ? c[2] * 0.58f : c[2] * 0.25f, light ? 0.22f : 0.30f);
+}
+
+void primary_live(Rid button, bool live) {
+    if (!Rwidget_is_valid(button)) return;
+    Rwidget_set_enabled(button, live ? R_TRUE : R_FALSE);
+    Rbutton_set_style(button, live ? R_BUTTON_PRIMARY : R_BUTTON_FLAT);
+    Rwidget_set_metric(button, R_METRIC_BORDER_WIDTH, live ? 0.0f : 1.0f);
+    Rwidget_set_color_role(button, R_COLOR_CONTROL_BORDER, R_COLOR_BORDER, live ? 0.0f : 1.0f);
+    // (quiet, and still read: the placeholder's ink, not the disabled one over a tint)
+    if (live) Rwidget_set_color_role(button, R_COLOR_TEXT_DISABLED, R_COLOR_TEXT_DISABLED, 1.0f);
+    else Rwidget_set_color_role(button, R_COLOR_TEXT_DISABLED, R_COLOR_TEXT_PLACEHOLDER, 1.0f);
+}
+
+void danger(Rid button) {
+    if (!Rwidget_is_valid(button)) return;
+    Rwidget_set_color_role(button, R_COLOR_TEXT, R_COLOR_DANGER, 1.0f);
+    Rwidget_set_color_role(button, R_COLOR_CONTROL, R_COLOR_DANGER, 0.0f);
+    Rwidget_set_color_role(button, R_COLOR_CONTROL_HOVERED, R_COLOR_DANGER, 0.14f);
+    Rwidget_set_color_role(button, R_COLOR_CONTROL_PRESSED, R_COLOR_DANGER, 0.24f);
+    Rwidget_set_color_role(button, R_COLOR_CONTROL_BORDER, R_COLOR_DANGER, 0.45f);
+    Rwidget_set_metric(button, R_METRIC_BORDER_WIDTH, 1.0f);
+}
+
 Rid row_button(float height, float padding, bool chosen) {
     const auto row = Rbutton_create("");
     choose_row(row, chosen);

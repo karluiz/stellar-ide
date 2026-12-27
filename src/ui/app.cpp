@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "review.hpp"
 #include "automata.hpp"
 #include "antigravity.hpp"
 #include "empty_signs.hpp"
@@ -54,10 +55,7 @@ std::filesystem::path ui_dir() {
 
 // A button is the primary action only while it can act (a Save with something to save, an Add with
 // something picked); otherwise it is a plain statement, not a dimmed call to action.
-static void set_primary_live(Rid button, bool live) {
-    Rwidget_set_enabled(button, live ? R_TRUE : R_FALSE);
-    Rbutton_set_style(button, live ? R_BUTTON_PRIMARY : R_BUTTON_FLAT);
-}
+static void set_primary_live(Rid button, bool live) { controls::primary_live(button, live); }
 
 namespace {
 
@@ -528,7 +526,7 @@ bool App::create() {
         "code.annotate", "notes.add", "notes.now", "notes.cancel", "notes.retype",
         "project.new", "project.clone", "project.import", "project.plain", "project.enter", "project.chat", "project.run", "project.close", "project.full", "project.browser", "project.make",
         "project.next.start", "project.next.change", "project.next.aside", "project.show", "project.annotate", "nav.more",
-        "browse.open", "browse.back", "browse.forward", "browse.reload", "browse.full", "browse.tablet", "browse.phone", "browse.note", "browse.wide", "browse.close",
+        "browse.open", "browse.back", "browse.forward", "browse.reload", "browse.full", "browse.tablet", "browse.phone", "browse.note", "browse.wide", "browse.swap", "terminal.toggle", "terminal.new", "browse.close",
         "browse.keep", "browse.ask", "browse.fix", "browse.note.add", "browse.note.cancel", "browse.line.send",
         "browse.feel", "feel.ask", "studio.fix.1", "studio.fix.2", "studio.fix.3", "stage.builds.show", "stage.builds.fold", "ghosts.open", "ghosts.close", "ghosts.again", "ghosts.pause", "ghosts.all", "studio.guide.toggle", "studio.side", "studio.tab.ghosts", "studio.tab.look", "studio.tab.balance", "studio.tab.content", "nav.stage", "nav.music", "music.add", "music.outside", "music.lock", "music.credits", "music.skill", "music.delete", "music.send", "music.play", "music.map.fill", "music.mix.play", "stage.milestone.move", "stage.decisions", "nav.levels", "nav.story", "nav.ship", "place.send", "stage.builds.beside", "stage.builds.play", "stage.builds.latest", "stage.builds.review", "stage.builds.close", "stage.crash", "nav.sprites", "sprites.new", "sprites.import", "sprites.tool.draw", "sprites.tool.erase", "sprites.tool.pick", "sprites.tool.fill", "sprites.tool.line", "sprites.tool.rect", "sprites.tool.move", "sprites.tool.select", "sprites.mirror", "sprites.flip", "sprites.onion", "sprites.beside", "sprites.undo", "sprites.play", "sprites.text", "sprites.skill", "sprites.delete", "sprites.send", "stage.review", "stage.point", "stage.feel", "studio.call.go", "studio.call.aside", "trouble.command", "trouble.copy", "proposal.source", "stage.restart", "stage.stop", "stage.more", "stage.outside", "stage.start", "stage.make", "stage.send",
         "verification.fix", "watch.open", "watch.close", "watch.live", "watch.play", "watch.review", "watch.continue", "watch.back",
@@ -552,17 +550,17 @@ bool App::create() {
         "theme.edmunds", "theme.edmunds.dark", "theme.edmunds.glass", "theme.gargantua", "theme.gargantua.light", "theme.gargantua.glass",
         "theme.browser", "theme.gallery.close", "theme.gallery.previous", "theme.gallery.next",
         "theme.gallery.dark", "theme.gallery.light", "theme.gallery.glass", "memory.open", "memory.fit", "memory.center", "memory.closer", "memory.farther", "memory.forget", "memory.conflict", "memory.play", "splash.skip", "splash.sound",
-        "tesseract.open", "tesseract.export", "tesseract.fit", "tesseract.replay", "tesseract.variations", "tesseract.import", "tesseract.zoom.in", "tesseract.zoom.out", "tesseract.zoom.reset", "tesseract.selection.clear", "composer.quote.clear",
+        "tesseract.open", "tesseract.export", "tesseract.pages", "tesseract.page.new", "tesseract.fit", "tesseract.replay", "tesseract.variations", "tesseract.import", "tesseract.zoom.in", "tesseract.zoom.out", "tesseract.zoom.reset", "tesseract.selection.clear", "composer.quote.clear",
         "endurance.open", "endurance.yaml.show", "endurance.step.first", "endurance.workflow", "endurance.new", "endurance.duplicate", "endurance.validate", "endurance.more", "endurance.run", "endurance.view",
         "endurance.recurrence.toggle", "endurance.schedule.enabled", "endurance.schedule.day", "endurance.schedule.time", "endurance.schedule.cron",
         "endurance.schedule.kind.at", "endurance.schedule.kind.hourly", "endurance.schedule.kind.rule", "endurance.schedule.zone.local", "endurance.schedule.zone.utc",
         "endurance.schedule.overlap.skip", "endurance.schedule.overlap.queue", "endurance.schedule.missed.skip", "endurance.schedule.missed.once",
         "endurance.graph.fit", "endurance.graph.zoom.in", "endurance.graph.zoom.out", "endurance.graph.zoom.reset", "endurance.graph.layout", "endurance.step.add", "endurance.step.duplicate", "endurance.step.delete", "endurance.step.changed",
         "endurance.run.open", "endurance.run.select", "endurance.run.stop", "endurance.run.resume", "endurance.approval.accept", "endurance.approval.reject", "endurance.log.toggle",
-        "encore.toggle", "encore.group.new", "encore.selection.open", "encore.selection.stack", "encore.rename",
+        "encore.toggle", "encore.group.new", "encore.selection.open", "encore.selection.stack", "encore.selection.clear", "encore.rename",
         "encore.focus.1", "encore.focus.2", "encore.focus.3", "encore.focus.4",
-        "automaton.form.save", "automaton.face.open", "automaton.file.save", "automaton.file.self", "automaton.file.goals", "automaton.file.journal",
-        "nav.automata", "automata.toggle", "automata.limits", "automata.check", "automata.wake", "automata.stop", "automata.service", "automata.new",
+        "automaton.form.save", "automaton.face.open", "automaton.file.save", "automaton.tab",
+        "nav.automata", "automata.toggle", "automata.limits", "automata.check", "automata.image", "automata.gear", "automata.fold", "automata.unfold", "automata.wake", "automata.stop", "automata.service", "automata.new",
         "nav.remote", "remote.server", "remote.connect", "remote.forget", "remote.pair", "remote.new", "remote.send", "remote.stop",
         "share.toggle", "share.copy", "share.copy.web", "share.pair", "share.service", "settings.pair",
         "update.open", "update.later", "update.restart", "update.check", "update.notes", "settings.updates",
@@ -602,6 +600,7 @@ bool App::create() {
     update_interface_density();
 
     Rwindow_set_event_hook(window_, window_event, this);
+    setup_terminal();
     setup_voice();
     setup_agent_maker();
     setup_solo();
@@ -619,8 +618,6 @@ bool App::create() {
     Rlist_view_set_selection_changed_callback(id("wiki"), list_selection, this);
     Rlist_view_set_selection_changed_callback(id("knowledge.results"), list_selection, this);
     setup_knowledge_kinds();
-    Rlist_view_set_selection_changed_callback(id("mission.list"), list_selection, this);
-    Rlist_view_set_selection_changed_callback(id("alerts.list"), list_selection, this);
     Rtree_view_set_selection_changed_callback(id("workspace.files"), file_tree_selected, this);
     Rtree_view_set_context_callback(id("workspace.files"), file_tree_context, this);
     Rtree_view_set_drag_type(id("workspace.files"), "stellar/file");
@@ -685,6 +682,21 @@ bool App::create() {
     setup_light();
     setup_fold_buttons();
     setup_nav_icons();
+    bind_icon_buttons();
+    // (on a primary's fill the sign is in the fill's ink)
+    wear_icon("activity.review.code", "review", true);
+    wear_icon("activity.review.knowledge", "review", true);
+    // What takes something away wears the danger colour one way, in every theme (controls::danger).
+    for (const char* name : {"run.stop", "automata.stop", "endurance.run.stop", "agent.delete", "knowledge.forget", "remote.forget", "remote.stop",
+                             "remote.mission.stop", "checkpoint.restore", "compare.task.stop", "compare.discard", "proposal.discard.all", "alerts.clear", "sprites.delete", "music.delete", "recall.erase"})
+        controls::danger(id(name));
+    // Every tab bar wears signs (DESIGN.md, Tabs): the page's words, each with the sign of what it shows.
+    dress_tabs("endurance.views", {{"Flight plan", "missions"}, {"YAML", "space-code"}, {"Flights", "launch"}});
+    dress_tabs("agents.views", {{"Definition", "guide"}, {"Agent marketplace", "team"}, {"Skills", "skill"}});
+    dress_tabs("knowledge.tabs", {{"Records", "knowledge"}, {"Notes", "space-report"}});
+    dress_tabs("wiki.tabs", {{"Edit", "annotate"}, {"Preview", "watch"}});
+    dress_tabs("automaton.tabs", {{"Chat", "chat"}, {"Who it is", "skill"}, {"Its goals", "compass"}, {"Its journal", "space-report"}});
+    dress_tabs("review.tabs", {{"Code changes", "space-code"}, {"Proposals", "knowledge"}});
     setup_endurance_icon();
     setup_run_orbit();
     setup_note_actions();
@@ -721,6 +733,14 @@ bool App::create() {
         const auto sign = id((std::string("sign.") + kind).c_str());
         if (!Rwidget_is_valid(sign)) continue;
         Rwidget_set_user_handle(sign, const_cast<char*>(kind));
+        Rcustom_set_paint_callback(sign, [](Rid widget, RPainter* painter, float width, float height, void* user) {
+            paint_empty_sign(static_cast<const char*>(Rwidget_get_user_handle(widget)), widget, painter, width, height, static_cast<App*>(user)->scene_view(widget));
+        }, this);
+    }
+    // (Compare before its first run plays the same scene as Compare without Git: two ships round one star)
+    // (and a task that changed no file plays Review's own scene where its diff would be)
+    for (const char* twin : {"sign.versus", "sign.nochange"}) if (const auto sign = id(twin); Rwidget_is_valid(sign)) {
+        Rwidget_set_user_handle(sign, const_cast<char*>(std::string_view(twin) == "sign.nochange" ? "review" : "compare"));
         Rcustom_set_paint_callback(sign, [](Rid widget, RPainter* painter, float width, float height, void* user) {
             paint_empty_sign(static_cast<const char*>(Rwidget_get_user_handle(widget)), widget, painter, width, height, static_cast<App*>(user)->scene_view(widget));
         }, this);
@@ -802,10 +822,10 @@ bool App::create() {
     // A narrow window: the header's actions keep their glyphs and drop their words, then the
     // chat's title goes; the composer's setup chip keeps its harness mark, then Recall goes; a
     // flight strip drops the action, then the clock.
-    // Narrower still, the tabs would run under the actions: the mark and the light switch go (the
+    // Narrower still, the tabs would run under the actions: the light switch goes (the
     // theme is in the status line), then Activity and New chat (both are in the palette and on keys).
     fit_row(id("app.header"), {{id("captain.word"), id("encore.toggle.label"), id("header.new.label"), id("header.activity.label")}, {id("run.title")},
-                               {id("header.mark"), Rwidget_get_parent(id("appearance.toggle"))}, {id("header.activity")}, {id("header.new")}});
+                               {Rwidget_get_parent(id("appearance.toggle"))}, {id("header.activity")}, {id("header.new")}});
     fit_row(id("composer.controls"), {{run_setup_summary_}, {Rwidget_get_parent(id("recall.open"))}});
     tesseract_set_display_font(display_font());
     // The status line: short of room the zoom chips keep their sign, then the theme its planet.
@@ -1050,6 +1070,7 @@ bool App::create() {
         tell_moved_folders();
         load_endurance();
         tesseract_.open(workspace_.root() / ".stellar" / "tesseract.json");
+        load_canvas_pages();
         refresh_tesseract_chrome();
         apply_profile();
         // Tabs from the last session come back beside the workspace this launch asked for.
@@ -1683,57 +1704,60 @@ void App::show_chat_empty() {
     // A talk with Automata does not open as a chat does: it is met, not asked a question about a folder.
     chat_empty_automata_ = lead_agent_ == "automata" && !solo_.solo;
     if (chat_empty_automata_) return show_automata_empty();
+    // Like every empty page (DESIGN.md, "Empty states: the map"): a scene, a title at 22, one line at 14 and
+    // what can be done, as one group above the middle of the room over the composer. Chat's scene is its
+    // own by rule: the world of the theme on screen, turning, with its moon.
     chat_empty_spacer_ = Rwidget_add_child(id("transcript"), Rwidget_create(R_WIDGET_SPACER));
-    Rslot_set_fill(chat_empty_spacer_, 1.0f);
-    // The world's planet, a question, who answers, then the examples as rows: in the composer's own
-    // column (same left edge), 24 above it.
+    Rslot_set_fill(chat_empty_spacer_, 0.38f);
     chat_empty_ = Rwidget_add_child(id("transcript"), Rwidget_create(R_WIDGET_VBOX));
     Rpanel_set_spacing(chat_empty_, 4);
-    Rslot_set_padding(chat_empty_, 4, 0, 4, 0);  // the transcript's own end gap puts it 24 above the composer
+    Rslot_set_padding(chat_empty_, 4, 0, 4, 0);
+    float room_x = 0.0f, room_y = 0.0f, room_w = 0.0f, room_h = 0.0f;
+    Rwidget_get_rect(id("transcript.scroll"), &room_x, &room_y, &room_w, &room_h);
+    chat_empty_room_[0] = room_w;
+    chat_empty_room_[1] = room_h;
+    const float wide = room_w > 8.0f ? std::clamp(room_w - 24.0f, 200.0f, 500.0f) : 500.0f;
+    const float radius = 58.0f;   // (refresh_chat_empty gives it the room the words and the starters leave)
     const auto planet = Rwidget_add_child(chat_empty_, Rwidget_create(R_WIDGET_CUSTOM));
-    // The world stands flush with the words under it; its moon's ring reaches past them.
-    Rwidget_set_size(planet, 190.0f, 92.0f);
+    Rwidget_set_size(planet, wide, std::round(radius * 3.5f));
     Rwidget_set_hit_testable(planet, R_FALSE);
     Rwidget_set_accessible_hidden(planet, R_TRUE);
-    Rslot_set_padding(planet, -38, 0, 0, 14);
-    Rslot_set_halign(planet, R_HALIGN_LEFT);
+    Rslot_set_padding(planet, 0, 0, 0, 10);
+    Rslot_set_halign(planet, R_HALIGN_CENTER);
     Rwidget_set_user_handle(planet, reinterpret_cast<void*>(static_cast<intptr_t>(theme_index_ + 1)));
     Rcustom_set_paint_callback(planet, [](Rid widget, RPainter* painter, float width, float height, void* user) {
         auto& app = *static_cast<App*>(user);
         const auto view = app.scene_view(widget);
-        constexpr float kRadius = 29.0f;
-        // Its orbit reaches 38 left of the words; in a narrow place (Endurance) there is less room
-        // than that before the place's edge, so the world moves right just enough to be whole.
-        float px = 0.0f, py = 0.0f, pw = 0.0f, ph = 0.0f, tx = 0.0f, ty = 0.0f, tw = 0.0f, th = 0.0f;
-        Rwidget_get_rect(widget, &px, &py, &pw, &ph);
-        Rwidget_get_rect(app.id("transcript.scroll"), &tx, &ty, &tw, &th);
-        const float room = tw > 0.0f ? std::max(0.0f, tx + 6.0f - px) : 0.0f;
-        const float x = 38.0f + kRadius + std::min(room, 38.0f), y = height * 0.5f;
-        static_cast<void>(width);
-        paint_moon(widget, painter, x, y, kRadius, view, false);
-        app.theme_gallery_.paint_planet_only(widget, painter, x, y, kRadius, view.still ? 0.0f : view.time);
-        paint_moon(widget, painter, x, y, kRadius, view, true);
+        const float world = height / 3.5f, x = width * 0.5f, y = height * 0.5f;
+        paint_moon(widget, painter, x, y, world, view, false);
+        app.theme_gallery_.paint_planet_only(widget, painter, x, y, world, view.still ? 0.0f : view.time);
+        paint_moon(widget, painter, x, y, world, view, true);
     }, this);
-    chat_empty_title_ = Rwidget_add_child(chat_empty_, Rlabel_create(""));
-    Rlabel_set_text_size(chat_empty_title_, 26.0f);
-    Rwidget_set_class(chat_empty_title_, "title display");
+    const auto words = [&](float size, const char* cls) {
+        const auto made = Rwidget_add_child(chat_empty_, Rlabel_create(""));
+        Rlabel_set_text_size(made, size);
+        Rwidget_set_class(made, cls);
+        Rlabel_set_wrap(made, R_TRUE);
+        Rlabel_set_text_align(made, R_TEXT_ALIGN_CENTER);
+        Rslot_set_halign(made, R_HALIGN_FILL);
+        return made;
+    };
+    chat_empty_title_ = words(22.0f, "title display");
     Rlabel_set_font(chat_empty_title_, display_font());
-    Rlabel_set_wrap(chat_empty_title_, R_TRUE);
-    chat_empty_line_ = Rwidget_add_child(chat_empty_, Rlabel_create(""));
-    Rwidget_set_class(chat_empty_line_, "muted");
-    Rlabel_set_wrap(chat_empty_line_, R_TRUE);
-    Rslot_set_padding(chat_empty_line_, 0, 0, 0, first_run_ ? 6 : 16);
+    chat_empty_line_ = words(14.0f, "muted");
     if (first_run_) {
         // The first question a careful developer asks, answered before it is asked (first run only).
-        const auto privacy = Rwidget_add_child(chat_empty_, Rlabel_create(
-            "Stellar sends your words to a coding agent on this computer. Nothing leaves it unless that agent does."));
-        Rwidget_set_class(privacy, "muted");
-        Rlabel_set_text_size(privacy, 12.0f);
-        Rlabel_set_wrap(privacy, R_TRUE);
-        Rslot_set_padding(privacy, 0, 0, 0, 16);
+        const auto privacy = words(12.0f, "muted");
+        Rlabel_set_text(privacy, "Stellar sends your words to a coding agent on this computer. Nothing leaves it unless that agent does.");
+        Rslot_set_padding(privacy, 0, 4, 0, 0);
     }
-    chat_empty_examples_ = Rwidget_add_child(chat_empty_, Rwidget_create(R_WIDGET_VBOX));
-    Rpanel_set_spacing(chat_empty_examples_, 8);
+    // The starters: cards in a row, which go to a second row or a column where the room is narrow.
+    chat_empty_examples_ = Rwidget_add_child(chat_empty_, Rwidget_create(R_WIDGET_WRAP_BOX));
+    Rpanel_set_spacing(chat_empty_examples_, 12);
+    Rslot_set_halign(chat_empty_examples_, R_HALIGN_CENTER);
+    Rslot_set_padding(chat_empty_examples_, 0, 18, 0, 0);
+    chat_empty_after_ = Rwidget_add_child(id("transcript"), Rwidget_create(R_WIDGET_SPACER));
+    Rslot_set_fill(chat_empty_after_, 0.62f);
     refresh_chat_empty();
 }
 
@@ -1795,57 +1819,113 @@ void App::refresh_chat_empty() {
     Rlabel_set_text(chat_empty_title_, title.c_str());
     Rlabel_set_text(chat_empty_line_, line.c_str());
 
-    static const char* build[] = {
-        "Explain how this workspace is organised and where its main entry points are.",
-        "Add a test for the least-covered part of the code, then run the test suite.",
-        "Review the most recent changes and list any bugs or risks you find.",
+    // A starter: its sign (drawn, moving under the pointer), what it is for, and the words it puts in the composer.
+    struct Starter { const char *sign, *name, *words; };
+    static const Starter build[] = {
+        {"search", "Understand", "Explain how this workspace is organised and where its main entry points are."},
+        {"annotate", "Change", "Add a test for the least-covered part of the code, then run the test suite."},
+        {"keep", "Check", "Review the most recent changes and list any bugs or risks you find."},
     };
-    static const char* ask[] = {
-        "Explain how this workspace is organised and where its main entry points are.",
-        "Which files would I need to touch to add a new feature, and why?",
-        "How do I build this project and run its tests?",
+    static const Starter ask[] = {
+        {"search", "Understand", "Explain how this workspace is organised and where its main entry points are."},
+        {"files", "Where to touch", "Which files would I need to touch to add a new feature, and why?"},
+        {"terminal", "Build and test", "How do I build this project and run its tests?"},
     };
-    static const char* review[] = {
-        "Review the most recent changes and list any bugs or risks you find.",
-        "Find error handling that is missing or swallowed, with file and line.",
-        "Which parts of the code have no tests?",
+    static const Starter review[] = {
+        {"review", "Recent changes", "Review the most recent changes and list any bugs or risks you find."},
+        {"watch", "Error handling", "Find error handling that is missing or swallowed, with file and line."},
+        {"keep", "Missing tests", "Which parts of the code have no tests?"},
     };
     // A game's own next things, in the words of someone who plays it.
-    static const char* game[] = {
-        "Play the game and tell me the one thing that would make it more fun.",
-        "Make the first minute clearer for someone who has never played it.",
-        "Add a surprise I would want to show a friend.",
+    static const Starter game[] = {
+        {"gamepad", "Play it", "Play the game and tell me the one thing that would make it more fun."},
+        {"watch", "The first minute", "Make the first minute clearer for someone who has never played it."},
+        {"plus", "A surprise", "Add a surprise I would want to show a friend."},
     };
-    static const char* places[] = {"Open a folder on this computer", "Make something new", "Clone a repository"};
+    static const Starter places[] = {
+        {"files", "Open a folder", "Work in a folder that is already on this computer."},
+        {"plus", "Make something new", "Say what you want to make, and Stellar sets the space up."},
+        {"copy", "Clone a repository", "Bring a repository here from its address."},
+    };
     const auto* examples = start ? places : run_mode_ == RunMode::Build ? (project_store_.game ? game : build) : run_mode_ == RunMode::Ask ? ask : review;
+    // The first card knows the person: the newest chat here whose last run failed, or that was left with
+    // a message unanswered, in the last week. It opens that chat.
+    const ConversationThread* left = nullptr;
+    if (!start && !solo_.solo) {
+        const auto now = static_cast<std::int64_t>(std::time(nullptr));
+        for (const auto& thread : thread_store_.threads()) {
+            if (thread.archived || thread.settled || thread.id == current_thread_id_ || built_in_agent(thread.agent) || automaton_talk(thread) || thread.messages.empty()) continue;
+            if (now - thread.updated_at > 7 * 86400) continue;
+            if (!thread.failed && thread.messages.back().role != "YOU") continue;
+            if (!left || thread.updated_at > left->updated_at) left = &thread;
+        }
+    }
+    chat_empty_left_ = left ? left->id : std::string();
+    const std::string left_words = left ? "\xE2\x80\x9C" + shortened(left->title, 34) + "\xE2\x80\x9D " + (left->failed ? "ended in an error " : "was left unanswered ") + time_ago(left->updated_at) + ". Open it and go on." : std::string();
+    const int count = left ? 4 : 3;
+    float room_x = 0.0f, room_y = 0.0f, room_w = 0.0f, room_h = 0.0f;
+    Rwidget_get_rect(id("transcript.scroll"), &room_x, &room_y, &room_w, &room_h);
+    const float room = room_w > 8.0f ? room_w - 24.0f : 760.0f;
+    // As many in a row as the room holds, all of one width; a narrow chat gets them in a column.
+    const int across = room >= count * 172.0f + (count - 1) * 12.0f ? count : room >= 2 * 200.0f + 12.0f ? 2 : 1;
+    const float width = across == 1 ? std::min(room, 420.0f) : std::min(236.0f, std::floor((std::min(room, 760.0f) - (across - 1) * 12.0f) / across));
+    const float tall = across == 1 ? 76.0f : width < 200.0f ? 122.0f : 104.0f;
+    {   // A short room keeps the words and the starters: the world shrinks first, and leaves when there is none for it.
+        const int rows = (count + across - 1) / across;
+        const float left_over = room_h > 8.0f ? room_h - (across == 1 ? 215.0f : 170.0f) - (first_run_ ? 30.0f : 0.0f) - rows * (tall + 12.0f) : 400.0f;
+        const float world = std::min({58.0f, std::clamp(room, 200.0f, 500.0f) * 0.116f, left_over / 3.5f});
+        const auto planet = Rwidget_get_child(chat_empty_, 0);
+        Rwidget_set_visibility(planet, world >= 20.0f ? R_VISIBLE : R_COLLAPSED);
+        if (world >= 20.0f) Rwidget_set_size(planet, std::clamp(room, 200.0f, 500.0f), std::round(world * 3.5f));
+    }
+    Rwidget_set_max_size(chat_empty_examples_, across * width + (across - 1) * 12.0f + 1.0f, -1.0f);
     Rwidget_clear_children(chat_empty_examples_);
-    for (int index = 0; index < 3; ++index) {
-        // As wide as its words and filled at rest: it can be pressed before it is pointed at, and
-        // still weighs less than the composer under it.
-        const auto row = Rwidget_add_child(chat_empty_examples_, controls::button("", controls::Button::Quiet));
-        Rwidget_set_size(row, -1.0f, -1.0f);   // (two lines in a narrow chat)
-        Rwidget_set_min_size(row, -1.0f, 36.0f);
-        Rwidget_set_metric(row, R_METRIC_PADDING_Y, 8.0f);
-        Rwidget_set_metric(row, R_METRIC_CORNER_RADIUS, 10.0f);
-        Rslot_set_halign(row, R_HALIGN_LEFT);
-        Rwidget_set_tooltip_beside(row, R_TRUE);
-        Rwidget_set_tooltip(row, start ? "" : "Put this in the message box without sending");
-        Rwidget_set_accessible_name(row, start ? examples[index] : (std::string("Example task: ") + examples[index]).c_str());
-        const auto text = Rwidget_add_child(row, Rlabel_create(examples[index]));
+    for (int index = left ? -1 : 0; index < 3; ++index) {
+        const Starter one = index < 0 ? Starter{"retry", "Pick it up", left_words.c_str()} : examples[index];
+        const auto card = Rwidget_add_child(chat_empty_examples_, controls::button("", controls::Button::Quiet));
+        Rwidget_set_size(card, width, tall);
+        Rwidget_set_metric(card, R_METRIC_PADDING_X, 14.0f);
+        Rwidget_set_metric(card, R_METRIC_PADDING_Y, 12.0f);
+        Rwidget_set_metric(card, R_METRIC_CORNER_RADIUS, 12.0f);
+        Rwidget_set_tooltip(card, index < 0 ? "Open that chat" : start ? "" : "Put this in the message box without sending");
+        Rwidget_set_accessible_name(card, (std::string(one.name) + ": " + one.words).c_str());
+        const auto lines = Rwidget_add_child(card, Rwidget_create(R_WIDGET_VBOX));
+        Rpanel_set_spacing(lines, 6);
+        Rwidget_set_hit_testable(lines, R_FALSE);
+        Rslot_set_halign(lines, R_HALIGN_FILL);
+        Rslot_set_valign(lines, R_VALIGN_TOP);
+        const auto head = Rwidget_add_child(lines, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(head, 8);
+        const auto sign = Rwidget_add_child(head, Rwidget_create(R_WIDGET_CUSTOM));
+        Rwidget_set_size(sign, 18.0f, 18.0f);
+        Rslot_set_valign(sign, R_VALIGN_CENTER);
+        bind_moving_icon(sign, card, "starter:" + std::to_string(index), one.sign);
+        const auto name = Rwidget_add_child(head, Rlabel_create(one.name));
+        Rlabel_set_text_size(name, 14);
+        Rlabel_set_ellipsis(name, R_TRUE);
+        Rslot_set_fill(name, 1);
+        Rslot_set_valign(name, R_VALIGN_CENTER);
+        if (index < 0) colour_label(name, R_COLOR_ACCENT);   // (the one that is about this person's own work)
+        const auto text = Rwidget_add_child(lines, Rlabel_create(one.words));
+        Rlabel_set_text_size(text, 12.5f);
+        Rwidget_set_class(text, "muted");
         Rlabel_set_wrap(text, R_TRUE);
-        Rlabel_set_hug(text, R_TRUE);
-        Rwidget_set_hit_testable(text, R_FALSE);
-        Rslot_set_halign(text, R_HALIGN_LEFT);
-        Rslot_set_valign(text, R_VALIGN_CENTER);
-        Rwidget_set_user_handle(row, const_cast<char*>(examples[index]));
-        Rbutton_set_clicked_callback(row, [](Rid clicked, void* user) {
+        Rwidget_set_user_handle(card, reinterpret_cast<void*>(static_cast<intptr_t>(index + 1)));
+        Rbutton_set_clicked_callback(card, [](Rid clicked, void* user) {
             auto& app = *static_cast<App*>(user);
-            const auto* words = static_cast<const char*>(Rwidget_get_user_handle(clicked));
-            for (int place = 0; place < 3; ++place) if (words == places[place]) {
-                app.encore_pending_.push_back([&app, place] { place == 0 ? app.open_workspace() : place == 1 ? app.begin_project() : app.begin_clone(); });
+            const int index = static_cast<int>(reinterpret_cast<intptr_t>(Rwidget_get_user_handle(clicked))) - 1;
+            if (index < 0) {
+                const auto chat = app.chat_empty_left_;
+                if (!chat.empty()) app.encore_pending_.push_back([&app, chat] { app.open_thread(chat); });
                 return;
             }
-            app.draft_prompt(words);
+            const bool start = app.workspace_.root() == SessionStore::normalize(SessionStore::start_place());
+            if (start) {
+                app.encore_pending_.push_back([&app, index] { index == 0 ? app.open_workspace() : index == 1 ? app.begin_project() : app.begin_clone(); });
+                return;
+            }
+            const auto* examples = app.run_mode_ == RunMode::Build ? (app.project_store_.game ? game : build) : app.run_mode_ == RunMode::Ask ? ask : review;
+            app.draft_prompt(examples[index].words);
         }, this);
     }
 }
@@ -2273,7 +2353,7 @@ void App::close_palette() {
         case 0: Rwidget_focus(id("agent.editor")); break;
         case 1: Rwidget_focus(id("settings.close")); break;
         case 2: Rwidget_focus(id("memory.canvas")); break;
-        case 3: Rwidget_focus(id("mission.list")); break;
+        case 3: Rwidget_focus(id("mission.cards.scroll")); break;
         case 4: Rwidget_focus(id(knowledge_records_.empty() ? "knowledge.search" : "knowledge.results")); break;
         }
         break;
@@ -2833,13 +2913,31 @@ const AgentDefinition* App::lead_agent() const {
     if (named != agents_.end()) return &*named;
     const auto leader = std::find_if(agents_.begin(), agents_.end(), [](const auto& agent) { return agent.orchestrator; });
     if (leader != agents_.end()) return &*leader;
-    return agents_.empty() ? nullptr : &agents_.front();
+    // (never one of Stellar's own: the forge and an automaton's turns are not who a chat falls to)
+    const auto own = std::find_if(agents_.begin(), agents_.end(), [](const auto& agent) { return !built_in_agent(agent.name); });
+    return own != agents_.end() ? &*own : nullptr;
+}
+
+// The forge is a talk of Automata's, not the agent of this workspace: going anywhere else to work gives the
+// composer back to the agent that works. Its talk stays in the list of chats.
+bool App::leave_forge() {
+    if (lead_agent_ != "automata") return true;
+    if (lead_process_->running() || wiki_process_->running()) return false;
+    new_thread();
+    lead_agent_ = working_lead_;
+    session_id_.clear();
+    refresh_lead_agent();
+    save_profile();
+    refresh_chat_empty();
+    set_status("");
+    return true;
 }
 
 // The composer names who the chat is with; the name opens the menu of agents.
 void App::refresh_lead_agent() {
     const auto* lead = lead_agent();
     lead_agent_ = lead ? lead->name : std::string();
+    if (!lead_agent_.empty() && !built_in_agent(lead_agent_)) working_lead_ = lead_agent_;
     const auto picker = id("lead.agent");
     // In a game the lead is the studio's creative director, and is called that.
     const bool director = lead && lead->orchestrator && project_store_.game && !studio_role(lead->name);
@@ -2946,7 +3044,7 @@ void App::open_lead_agent_menu(Rid sender) {
     };
     for (const bool orchestrators : {true, false}) {
         for (const auto& agent : agents_) {
-            if (agent.orchestrator != orchestrators) continue;
+            if (agent.orchestrator != orchestrators || built_in_agent(agent.name)) continue;
             add_row(agent.name, agent.orchestrator ? "Leads a team" : nullptr, agent.name == lead_agent_,
                     agent_sign(agent));
         }
@@ -3054,11 +3152,13 @@ void App::refresh_lists() {
     agent_rows_.clear();
     note_rows_.clear();
     Rlist_view_clear_items(id("agents"));
-    for (int i = 0; i < static_cast<int>(agents_.size()); ++i) {
+    // The person's own first; the two Stellar keeps for Automata stand last, and say whose they are.
+    for (const bool kept : {false, true}) for (int i = 0; i < static_cast<int>(agents_.size()); ++i) {
         const auto& agent = agents_[i];
+        if (built_in_agent(agent.name) != kept) continue;
         if (!agent_query.empty() && lowercase(agent.name + " " + agent.description).find(agent_query) == std::string::npos) continue;
         agent_rows_.push_back(i);
-        Rlist_view_add_item(id("agents"), agent.name.c_str());
+        Rlist_view_add_item(id("agents"), kept ? (agent.name + "  ·  Stellar's").c_str() : agent.name.c_str());
     }
     Rlabel_set_text(id("agents.empty"), agents_.empty() ? "No agent definitions yet." : "No agent definitions match your search.");
     Rwidget_set_visibility(id("agents.empty"), agent_rows_.empty() ? R_VISIBLE : R_COLLAPSED);
@@ -3093,6 +3193,12 @@ Rid App::agent_sign(const AgentDefinition& agent) {
     if (!agent.icon.empty()) return icon_texture(agent.icon);
     const auto kind = agent_kind_icon(agent.orchestrator, agent.category);
     return Rtexture_is_valid(kind) ? kind : icon_texture("nav-agents");
+}
+
+std::string App::agent_sign_name(const AgentDefinition& agent) const {
+    if (!agent.icon.empty()) return agent.icon;
+    if (agent.orchestrator) return "team";
+    return agent.category.empty() ? std::string("nav-agents") : "kind-" + lowercase(agent.category);
 }
 
 Rid App::icon_texture(const std::string& name) {
@@ -4473,7 +4579,7 @@ void App::close_settings() {
     else if (destination == 5) Rwidget_focus(id("tesseract.composer"));
     else if (destination == 3 && settings_return_more_tab_ == 0) Rwidget_focus(id("agent.editor"));
     else if (destination == 3 && settings_return_more_tab_ == 2) Rwidget_focus(id("memory.canvas"));
-    else if (destination == 3 && settings_return_more_tab_ == 3) Rwidget_focus(id("mission.list"));
+    else if (destination == 3 && settings_return_more_tab_ == 3) Rwidget_focus(id("mission.cards.scroll"));
     set_status("Settings closed");
 }
 
@@ -4651,7 +4757,8 @@ void App::load_profile() {
     session_.editor_zoom = editor_zoom_;
     theme_index_ = profile.theme;
     harness_ = harness_at(profile.harness);
-    lead_agent_ = profile.lead_agent;
+    lead_agent_ = built_in_agent(profile.lead_agent) ? std::string() : profile.lead_agent;   // (a forge left open is not the agent of the workspace)
+    working_lead_ = lead_agent_;
     run_mode_ = static_cast<RunMode>(profile.run_mode);
     left_sidebar_visible_ = profile.left_sidebar;
     live_headphones_ = profile.live_headphones;
@@ -4733,7 +4840,7 @@ void App::save_profile() {
     }
     profile.theme = theme_index_;
     profile.harness = static_cast<int>(harness_);
-    profile.lead_agent = lead_agent_;
+    profile.lead_agent = built_in_agent(lead_agent_) ? working_lead_ : lead_agent_;
     profile.run_mode = static_cast<int>(run_mode_);
     profile.live_headphones = live_headphones_;
     profile.left_sidebar = left_sidebar_visible_ || narrow_folded_;   // (folded for a narrow window is not the user's choice)
@@ -5239,6 +5346,26 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
         const auto last = shown.find_last_not_of(" \t\r\n");
         shown.erase(last == std::string::npos ? 0 : last + 1);
     }
+    // A very long message folds the same way, pasted or not (an automaton's brief with a diff in it, a log typed
+    // in): its first lines stay as words and the whole of it goes into a capsule that opens to read and copy. A
+    // bubble of thousands of words is slow to lay out on every scroll, and a diff set as prose reads as nothing.
+    bool folded_whole = false;
+    if (user && (shown.size() > 1800 || std::count(shown.begin(), shown.end(), '\n') > 28)) {
+        const auto whole = shown;
+        // (the head ends on a paragraph when it can, so a diff's or a log's first lines are not set as prose)
+        size_t cut = shown.rfind("\n\n", 420);
+        if (cut == std::string::npos || cut < 80) cut = shown.rfind('\n', 420);
+        if (cut == std::string::npos || cut < 120) cut = shown.rfind(' ', 420);
+        if (cut == std::string::npos || cut < 120) cut = 420;
+        while (cut > 0 && (static_cast<unsigned char>(shown[cut]) & 0xC0) == 0x80) --cut;
+        shown.erase(cut);
+        shown.erase(shown.find_last_not_of(" \t\r\n") + 1);
+        shown += "…";
+        int number = 0;
+        for (const auto& block : pasted_texts) number = std::max(number, block.number);
+        pasted_texts.insert(pasted_texts.begin(), PastedBlock{number + 1, whole});
+        folded_whole = true;
+    }
     auto body = Rwidget_add_child(box, Rlabel_create(shown.c_str()));
     // (only a message of yours that is a command alone has no words to show; an answer starts empty and fills in)
     if (user && shown != text && shown.find_first_not_of(" \t\r\n") == std::string::npos) Rwidget_set_visibility(body, R_COLLAPSED);
@@ -5333,7 +5460,7 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
             Rwidget_set_class(caption, "muted");
         }
     }
-    for (const auto& block : pasted_texts) add_sent_paste(box, block);
+    for (size_t i = 0; i < pasted_texts.size(); ++i) add_sent_paste(box, pasted_texts[i], folded_whole && i == 0);
     // A chat being opened fades in whole; an answer arriving now rises into place.
     Rwidget_set_transition(card, !user && !rendering_thread_ ? R_TRANSITION_FLY_UP : R_TRANSITION_FADE, 0.0f);
     Rwidget_add_child(id("transcript"), card);
@@ -7194,46 +7321,145 @@ void App::notify_event(const std::string& title, const std::string& body, bool e
 }
 
 void App::refresh_notifications() {
-    const auto previous = Rlist_view_get_selected(id("alerts.list"));
-    const auto previous_id = previous >= 0 && previous < static_cast<int>(notification_rows_.size()) ? notification_rows_[previous] : std::string{};
+    const auto rows = id("alerts.rows");
+    Rwidget_clear_children(rows);
     notification_rows_.clear();
-    Rlist_view_clear_items(id("alerts.list"));
-    int selected = -1;
     const auto& entries = notification_store_.entries();
+    Rwidget_set_visibility(id("alerts.actions"), entries.empty() ? R_COLLAPSED : R_VISIBLE);
+    Rwidget_set_visibility(id("alerts.scroll"), entries.empty() ? R_COLLAPSED : R_VISIBLE);
+    Rwidget_set_visibility(id("alerts.quiet"), entries.empty() ? R_VISIBLE : R_COLLAPSED);
+    if (entries.empty()) return;
+    const auto failed = static_cast<size_t>(std::count_if(entries.begin(), entries.end(), [](const auto& one) { return one.error; }));
+    Rlabel_set_text(id("alerts.count"), (counted(entries.size(), "alert") + (failed ? " · " + std::to_string(failed) + " failed" : "")).c_str());
+    // The day an alert came on, counted back from today.
+    const auto day_of = [](std::int64_t when) {
+        const std::time_t at = static_cast<std::time_t>(when);
+        std::tm local{};
+        localtime_r(&at, &local);
+        return local.tm_year * 366 + local.tm_yday;
+    };
+    const int today = day_of(std::time(nullptr));
+    // Its sign says what kind of thing happened; what failed wears the danger colour.
+    const auto sign_of = [](const NotificationEntry& one) -> const char* {
+        if (one.kind == "knowledge") return "knowledge";
+        if (one.kind == "verification") return "review";
+        if (one.kind == "mission") return one.action == "endurance" ? "missions" : "worktrees";
+        if (one.kind == "chat") return "chat";
+        if (one.kind == "project") return "worlds";
+        if (one.kind == "autosave") return "files";
+        if (one.kind == "compare" || one.action == "compare") return "compare";
+        if (one.title.find("Froze") != std::string::npos || one.title.find("Restarted") != std::string::npos || one.title.find("Memory") != std::string::npos) return "retry";
+        return one.error ? "close" : "keep";
+    };
+    int last_day = -1;
     for (auto entry = entries.rbegin(); entry != entries.rend(); ++entry) {
-        if (entry->id == previous_id) selected = static_cast<int>(notification_rows_.size());
+        const int index = static_cast<int>(notification_rows_.size());
         notification_rows_.push_back(entry->id);
-        // "Stellar · " repeats on every event and the kind repeats the title; rows show what happened
-        // and when, and the body appears in the detail below once selected.
+        if (const int back = today - day_of(entry->created_at); back != last_day && (last_day < 2 || back < 2)) {
+            const auto heading = Rwidget_add_child(rows, Rlabel_create(back <= 0 ? "Today" : back == 1 ? "Yesterday" : "Earlier"));
+            Rwidget_set_class(heading, "section");
+            Rlabel_set_text_size(heading, 11);
+            Rslot_set_padding(heading, 4, last_day < 0 ? 0 : 12, 0, 4);
+            last_day = std::max(back, 0);
+        }
+        // "Stellar · " repeats on every one of them.
         auto title = entry->title;
         if (title.rfind("Stellar · ", 0) == 0) title.erase(0, std::string("Stellar · ").size());
-        const auto age = relative_age(entry->created_at);
-        Rlist_view_add_item(id("alerts.list"), (shortened(title, 34) + (age.empty() ? "" : " · " + age)).c_str());
-    }
-    Rwidget_set_visibility(id("alerts.actions"), entries.empty() ? R_COLLAPSED : R_VISIBLE);
-    for (const char* part : {"alerts.list", "alerts.details"}) Rwidget_set_visibility(id(part), entries.empty() ? R_COLLAPSED : R_VISIBLE);
-    Rwidget_set_visibility(id("alerts.quiet"), entries.empty() ? R_VISIBLE : R_COLLAPSED);
-    if (selected >= 0) Rlist_view_set_selected(id("alerts.list"), selected);
-    else {
-        Rlist_view_set_selected(id("alerts.list"), -1);
-        set_action_enabled("alerts.open", false);
-        Rlabel_set_text(id("alerts.detail"), "Select an event to inspect it and open its destination.");
+        const bool chosen = entry->id == notification_pick_;
+        // (the open one says its words whole below, so its row keeps to the title)
+        const auto first_line = chosen ? std::string() : entry->body.substr(0, entry->body.find('\n'));
+        const auto row = Rwidget_add_child(rows, controls::row_button(first_line.empty() ? 44.0f : 52.0f, 8.0f, chosen));
+        Rwidget_set_metric(row, R_METRIC_CORNER_RADIUS, 10.0f);
+        Rwidget_set_accessible_name(row, (title + (entry->error ? ", failed" : "") + ". " + first_line).c_str());
+        const auto face = Rwidget_add_child(row, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(face, 10.0f);
+        Rwidget_set_hit_testable(face, R_FALSE);
+        Rslot_set_halign(face, R_HALIGN_FILL);
+        Rslot_set_valign(face, R_VALIGN_CENTER);
+        const auto tile = Rwidget_add_child(face, Rwidget_create(R_WIDGET_BORDER));
+        Rwidget_set_size(tile, 30.0f, 30.0f);
+        Rborder_set_corner_radius(tile, 9, 9, 9, 9);
+        Rwidget_set_color_role(tile, R_COLOR_PANEL, entry->error ? R_COLOR_DANGER : R_COLOR_TEXT, entry->error ? 0.16f : 0.06f);
+        Rslot_set_valign(tile, R_VALIGN_CENTER);
+        const auto sign = Rwidget_add_child(tile, Rwidget_create(R_WIDGET_CUSTOM));
+        Rwidget_set_size(sign, 17.0f, 17.0f);
+        Rslot_set_halign(sign, R_HALIGN_CENTER);
+        Rslot_set_valign(sign, R_VALIGN_CENTER);
+        bind_moving_icon(sign, row, "alerts.row." + std::to_string(index), sign_of(*entry));
+        const auto words = Rwidget_add_child(face, Rwidget_create(R_WIDGET_VBOX));
+        Rpanel_set_spacing(words, 1.0f);
+        Rslot_set_fill(words, 1);
+        Rslot_set_valign(words, R_VALIGN_CENTER);
+        const auto name = Rwidget_add_child(words, Rlabel_create(title.c_str()));
+        Rlabel_set_text_size(name, 13.5f);
+        Rlabel_set_ellipsis(name, R_TRUE);
+        if (entry->error) colour_label(name, R_COLOR_DANGER);
+        if (!first_line.empty()) {
+            const auto said = Rwidget_add_child(words, Rlabel_create(first_line.c_str()));
+            Rwidget_set_class(said, "muted");
+            Rlabel_set_text_size(said, 12);
+            Rlabel_set_ellipsis(said, R_TRUE);
+        }
+        const auto age = Rwidget_add_child(face, Rlabel_create(relative_age(entry->created_at).c_str()));
+        Rwidget_set_class(age, "muted");
+        Rlabel_set_text_size(age, 12);
+        Rslot_set_valign(age, R_VALIGN_CENTER);
+        Rwidget_set_user_handle(row, reinterpret_cast<void*>(static_cast<std::uintptr_t>(index)));
+        Rbutton_set_clicked_callback(row, [](Rid sender, void* user) {
+            auto& app = *static_cast<App*>(user);
+            const int at = static_cast<int>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(sender)));
+            app.encore_pending_.push_back([&app, at] { app.select_notification(at); });
+        }, this);
+        if (!chosen) continue;
+        // The one pressed, whole: its words, when it came, and where it leads.
+        const auto open = Rwidget_add_child(rows, Rwidget_create(R_WIDGET_BORDER));
+        Rborder_set_padding(open, 48, 4, 10, 10);
+        Rborder_set_background(open, 0.0f, 0.0f, 0.0f, 0.0f);
+        Rborder_set_outline(open, 0, 0.0f, 0.0f, 0.0f, 0.0f);
+        Rslot_set_halign(open, R_HALIGN_FILL);
+        const auto column = Rwidget_add_child(open, Rwidget_create(R_WIDGET_VBOX));
+        Rpanel_set_spacing(column, 8.0f);
+        if (!entry->body.empty()) {
+            const auto body = Rwidget_add_child(column, Rlabel_create(entry->body.c_str()));
+            Rlabel_set_text_size(body, 13);
+            Rlabel_set_wrap(body, R_TRUE);
+        }
+        const auto foot = Rwidget_add_child(column, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(foot, 8.0f);
+        char stamp[32] = "";
+        const std::time_t at = static_cast<std::time_t>(entry->created_at);
+        std::tm local{};
+        localtime_r(&at, &local);
+        std::strftime(stamp, sizeof stamp, "%d %b · %H:%M", &local);
+        const auto when = Rwidget_add_child(foot, Rlabel_create((std::string(stamp) + (entry->error ? " · failed" : "")).c_str()));
+        Rwidget_set_class(when, "muted");
+        Rlabel_set_text_size(when, 12);
+        Rslot_set_fill(when, 1);
+        Rslot_set_valign(when, R_VALIGN_CENTER);
+        if (!entry->action.empty()) {
+            const auto go = Rwidget_add_child(foot, controls::button("", controls::Button::Secondary));
+            Rwidget_set_size(go, -1.0f, 28.0f);
+            moving_face(go, "alerts.go", "open-out", "Open", 15.0f);
+            Rwidget_set_tooltip(go, "Open: go to what this alert is about");
+            Rwidget_set_accessible_name(go, ("Open " + title).c_str());
+            Rbutton_set_clicked_callback(go, [](Rid, void* user) {
+                auto& app = *static_cast<App*>(user);
+                app.encore_pending_.push_back([&app] { app.open_notification(); });
+            }, this);
+        }
     }
 }
 
+// A press opens an alert under its row; a press on the open one folds it.
 void App::select_notification(int index) {
     if (index < 0 || index >= static_cast<int>(notification_rows_.size())) return;
-    const auto entry = notification_store_.find(notification_rows_[index]);
-    if (!entry) return;
-    const auto detail = entry->title + "\n\n" + entry->kind + (entry->error ? " · failed" : " · recorded") + "\n\n" + entry->body;
-    Rlabel_set_text(id("alerts.detail"), detail.c_str());
-    set_action_enabled("alerts.open", !entry->action.empty());
+    notification_pick_ = notification_pick_ == notification_rows_[index] ? std::string() : notification_rows_[index];
+    refresh_notifications();
 }
 
 void App::open_notification() {
-    const auto index = Rlist_view_get_selected(id("alerts.list"));
-    if (index < 0 || index >= static_cast<int>(notification_rows_.size())) return;
-    const auto entry = notification_store_.find(notification_rows_[index]);
+    if (notification_pick_.empty()) return;
+    const auto entry = notification_store_.find(notification_pick_);
     if (!entry || entry->action.empty()) return;
     if (entry->action == "verification" && !entry->target.empty()) {
         open_checkpoint(entry->target);
@@ -8486,7 +8712,19 @@ void App::advance_scenes() {
     scene_mouse_y_ = y;
     const bool painted = std::exchange(scene_painted_, false);
     // A scene takes the room its page can spare: the words under it always show.
-    if (painted) for (const char* kind : {"files", "runs", "worktrees", "mission", "knowledge", "notes", "remote", "review", "proposal", "compare"}) {
+    tick_tab_icons();
+    tick_card_veil();
+    // An empty chat is laid out for its room: another room (a pane opened, the window resized), another layout.
+    if (Rwidget_is_valid(chat_empty_) && !chat_empty_automata_) {
+        float cx = 0.0f, cy = 0.0f, cw = 0.0f, ch = 0.0f;
+        Rwidget_get_rect(id("transcript.scroll"), &cx, &cy, &cw, &ch);
+        if (cw > 8.0f && (std::abs(cw - chat_empty_room_[0]) > 2.0f || std::abs(ch - chat_empty_room_[1]) > 2.0f)) {
+            chat_empty_room_[0] = cw;
+            chat_empty_room_[1] = ch;
+            refresh_chat_empty();
+        }
+    }
+    if (painted) for (const char* kind : {"files", "runs", "worktrees", "mission", "knowledge", "notes", "remote", "review", "proposal", "compare", "versus", "nochange"}) {
         const auto sign = id((std::string("sign.") + kind).c_str());
         float px, py, pw = 0.0f, ph = 0.0f, sx, sy, sw = 0.0f, sh = 0.0f;
         Rwidget_get_rect(sign, &sx, &sy, &sw, &sh);
@@ -8517,6 +8755,7 @@ void App::pump() {
     platform::run_deferred_accessibility_actions();
     pump_remote();
     pump_automata();
+    pump_terminal();
     pump_update();
     // Resizing the window can fold or unfold the tab strip.
     // Rebuilding the strip waits for a tab being dragged, unless the tabs themselves changed.
@@ -9214,21 +9453,35 @@ void App::open_checkpoint(const std::string& checkpoint_id) {
         const bool failed = check.status == VerificationStatus::Failed, running = check.status == VerificationStatus::Running;
         auto kind = check.kind.empty() ? std::string("check") : check.kind;
         kind[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(kind[0])));
-        const auto row = Rwidget_add_child(id("verification.results"), controls::list_row(window_, kind, shortened(check.command, 60), false));
-        const auto line = Rwidget_get_child(row, 0);
-        Rlabel_set_ellipsis(Rwidget_get_child(line, 0), R_FALSE);
-        Rslot_set_auto(Rwidget_get_child(line, 0));
-        if (const auto command = Rwidget_get_child(line, 1); Rwidget_is_valid(command)) {
-            Rlabel_set_ellipsis(command, R_TRUE);
-            Rslot_set_fill(command, 1);
-        }
-        const auto sign = Rlabel_create(running ? "…" : failed ? "✕" : "✓");
+        // Two lines a row: what it is and how it ended, then its command, small, as far as the column goes.
+        const auto row = Rwidget_add_child(id("verification.results"), controls::row_button(50.0f, 10.0f, false));
+        const auto lines = Rwidget_add_child(row, Rwidget_create(R_WIDGET_VBOX));
+        Rpanel_set_spacing(lines, 2);
+        Rwidget_set_hit_testable(lines, R_FALSE);
+        Rslot_set_halign(lines, R_HALIGN_FILL);
+        Rslot_set_valign(lines, R_VALIGN_CENTER);
+        const auto line = Rwidget_add_child(lines, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(line, 8);
+        const auto role = running ? R_COLOR_ACCENT : failed ? R_COLOR_DANGER : R_COLOR_SUCCESS;
+        const auto sign = Rwidget_add_child(line, Rlabel_create(running ? "…" : failed ? "✕" : "✓"));
         Rlabel_set_text_size(sign, 14);
         Rwidget_set_size(sign, 16.0f, -1.0f);
-        Rwidget_set_hit_testable(sign, R_FALSE);
         Rslot_set_valign(sign, R_VALIGN_CENTER);
-        colour_label(sign, running ? R_COLOR_ACCENT : failed ? R_COLOR_DANGER : R_COLOR_SUCCESS);
-        Rwidget_insert_child(line, sign, 0);
+        colour_label(sign, role);
+        const auto name = Rwidget_add_child(line, Rlabel_create(kind.c_str()));
+        Rlabel_set_text_size(name, 14);
+        Rslot_set_fill(name, 1);
+        Rslot_set_valign(name, R_VALIGN_CENTER);
+        const auto ended = Rwidget_add_child(line, Rlabel_create(running ? "Running" : failed ? "Failed" : "Passed"));
+        Rlabel_set_text_size(ended, 12);
+        Rslot_set_valign(ended, R_VALIGN_CENTER);
+        colour_label(ended, role);
+        const auto command = Rwidget_add_child(lines, Rlabel_create(check.command.c_str()));
+        Rlabel_set_font(command, Rfont_get_monospace());
+        Rlabel_set_text_size(command, 11);
+        Rwidget_set_class(command, "muted");
+        Rlabel_set_ellipsis(command, R_TRUE);
+        Rslot_set_padding(command, 24, 0, 0, 0);
         Rwidget_set_tooltip(row, check.command.c_str());
         Rwidget_set_accessible_name(row, (kind + (running ? ", running, " : failed ? ", failed, " : ", passed, ") + check.command).c_str());
         Rwidget_set_user_handle(row, reinterpret_cast<void*>(static_cast<std::uintptr_t>(i)));
@@ -9267,6 +9520,40 @@ void App::open_verification(int index) {
     const bool failed = check.status == VerificationStatus::Failed, running = check.status == VerificationStatus::Running;
     Rlabel_set_text(id("verification.command"), check.command.c_str());
     Rwidget_set_tooltip(id("verification.command"), check.command.c_str());
+    {
+        auto kind = check.kind.empty() ? std::string("check") : check.kind;
+        kind[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(kind[0])));
+        Rlabel_set_text(id("verification.kind"), kind.c_str());
+    }
+    // Its sign: a ring in the colour of how it ended, with a tick, a cross, or a turning arc while it runs.
+    const auto mark = id("verification.sign");
+    Rwidget_set_user_handle(mark, reinterpret_cast<void*>(static_cast<intptr_t>(running ? 2 : failed ? 1 : 0)));
+    Rcustom_set_paint_callback(mark, [](Rid widget, RPainter* painter, float width, float height, void* user) {
+        auto& app = *static_cast<App*>(user);
+        const auto state = static_cast<int>(reinterpret_cast<intptr_t>(Rwidget_get_user_handle(widget)));
+        float r, g, b, a;
+        Rwidget_get_color(widget, state == 2 ? R_COLOR_ACCENT : state == 1 ? R_COLOR_DANGER : R_COLOR_SUCCESS, &r, &g, &b, &a);
+        const float cx = width * 0.5f, cy = height * 0.5f, radius = std::min(width, height) * 0.5f - 1.5f;
+        Rdraw_circle(painter, cx, cy, radius + 1.5f, r, g, b, 0.16f);
+        const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        const float turn = state == 2 ? static_cast<float>(std::fmod(seconds, 1.2) / 1.2) * 6.2831853f : 0.0f;
+        const float sweep = state == 2 ? 4.4f : 6.2831853f;
+        for (int i = 0; i < 40; ++i) {
+            const float from = turn + sweep * i / 40.0f, to = turn + sweep * (i + 1) / 40.0f;
+            Rdraw_line(painter, cx + radius * std::cos(from), cy + radius * std::sin(from), cx + radius * std::cos(to), cy + radius * std::sin(to), 1.6f, r, g, b, 1.0f);
+        }
+        if (state == 0) {
+            Rdraw_line(painter, cx - 4.6f, cy + 0.4f, cx - 1.2f, cy + 3.8f, 1.9f, r, g, b, 1.0f);
+            Rdraw_line(painter, cx - 1.2f, cy + 3.8f, cx + 5.0f, cy - 3.6f, 1.9f, r, g, b, 1.0f);
+        } else if (state == 1) {
+            Rdraw_line(painter, cx - 3.8f, cy - 3.8f, cx + 3.8f, cy + 3.8f, 1.9f, r, g, b, 1.0f);
+            Rdraw_line(painter, cx + 3.8f, cy - 3.8f, cx - 3.8f, cy + 3.8f, 1.9f, r, g, b, 1.0f);
+        } else {
+            Rwidget_invalidate(widget);
+        }
+        static_cast<void>(app);
+    }, this);
+    Rwidget_invalidate(mark);
     Rlabel_set_text(id("verification.run_state"), running ? "Running…" : failed ? "Failed" : "Passed");
     colour_label(id("verification.run_state"), running ? R_COLOR_ACCENT : failed ? R_COLOR_DANGER : R_COLOR_SUCCESS);
     Rtext_editor_set_text(id("verification.detail"), check.output.empty() ? "It printed nothing." : check.output.c_str());
@@ -9496,9 +9783,7 @@ bool App::workspace_tabs_collapsed() const {
 
 // The strip is rebuilt from the frame callback (see pump), never from inside a tab's own click.
 void App::refresh_workspace_tabs() {
-    workspace_tabs_dirty_ = false;
     solo_tab_shown_.clear();
-    refresh_solo_tab();
     const auto strip = id("workspace.tabs");
     if (!Rwidget_is_valid(strip)) return;
     Rwidget_clear_children(strip);
@@ -9511,6 +9796,9 @@ void App::refresh_workspace_tabs() {
         if (solo_.solo && solo_pinned(workspace_.root())) workspace_glue_.cell = solo_cell;
         else workspace_glue_.others.emplace_back(solo_cell, id("solo.tab"));
     }
+    // (after the open tab's shape is decided, so the solo tab's own check agrees with it)
+    refresh_solo_tab();
+    workspace_tabs_dirty_ = false;
     const float first_width = workspace_first_.width;
     workspace_first_ = {};
     workspace_drag_ = {};
@@ -10306,6 +10594,7 @@ void App::open_workspace_path(const std::filesystem::path& path) {
         seed_recall();
         switch_step("recall");
         tesseract_.open(workspace_.root() / ".stellar" / "tesseract.json");
+        load_canvas_pages();
         Rwidget_invalidate(id("tesseract.canvas"));
         refresh_tesseract_chrome();
         switch_step("tesseract");
@@ -10384,17 +10673,85 @@ void App::refresh_missions() {
         Rlabel_set_text(id("mission.summary"), "Each one is a checkout of its own in .stellar/wt, cut from a branch and landed back on it when you say.");
     }
 
-    Rlist_view_clear_items(id("mission.list"));
+    // The worktrees as cards, grouped by what they wait for: those to read first, those that have landed last.
+    const auto cards = id("mission.cards");
+    Rwidget_clear_children(cards);
     mission_rows_.clear();
-    int selected = -1;
-    for (const auto& mission : mission_store_.missions()) {
-        if (mission.id == selected_mission_id_) selected = static_cast<int>(mission_rows_.size());
-        mission_rows_.push_back(mission.id);
-        const int behind = worktree_landed(mission) ? 0 : mission_store_.behind(mission.id);
-        Rlist_view_add_item(id("mission.list"), (worktree_words(mission) + " · " + worktree_label(mission) +
-            (behind > 0 ? " · behind " + std::to_string(behind) : std::string())).c_str());
+    const auto capsule = [&](Rid parent, const std::string& words, RColorRole role) {
+        const auto pill = Rwidget_add_child(parent, Rwidget_create(R_WIDGET_BORDER));
+        Rborder_set_padding(pill, 8, 2, 8, 2);
+        Rborder_set_corner_radius(pill, 9, 9, 9, 9);
+        Rborder_set_outline(pill, 0, 0, 0, 0, 0);
+        Rwidget_set_color_role(pill, R_COLOR_PANEL, role, 0.16f);
+        Rwidget_set_hit_testable(pill, R_FALSE);
+        Rslot_set_valign(pill, R_VALIGN_CENTER);
+        const auto text = Rwidget_add_child(pill, Rlabel_create(words.c_str()));
+        Rlabel_set_text_size(text, 11.5f);
+        colour_label(text, role);
+        return pill;
+    };
+    const auto state_role = [](const std::string& words) {
+        return words == "in review" ? R_COLOR_ACCENT : words == "ready" ? R_COLOR_SUCCESS : words == "running" ? R_COLOR_ACCENT
+             : words == "partly applied" ? R_COLOR_WARNING : R_COLOR_TEXT_PLACEHOLDER;
+    };
+    static const std::pair<const char*, const char*> groups[] = {{"running", "Working"}, {"in review", "In review"}, {"partly applied", "Partly applied"}, {"ready", "Ready to land"}, {"landed", "Landed"}};
+    // With none chosen the first to read is open: the page never stands with an empty half.
+    if (!mission_store_.find(selected_mission_id_) && !lead_process_->running() && !wiki_process_->running()) {
+        selected_mission_id_.clear();
+        for (const auto& [state, heading] : groups) {
+            for (const auto& mission : mission_store_.missions())
+                if (selected_mission_id_.empty() && worktree_words(mission) == state) selected_mission_id_ = mission.id;
+        }
     }
-    Rlist_view_set_selected(id("mission.list"), selected);
+    for (const auto& [state, heading] : groups) {
+        int count = 0;
+        for (const auto& mission : mission_store_.missions()) if (worktree_words(mission) == state) ++count;
+        if (count == 0) continue;
+        const auto title = Rwidget_add_child(cards, Rlabel_create((std::string(heading) + " · " + std::to_string(count)).c_str()));
+        Rwidget_set_class(title, "section");
+        Rslot_set_padding(title, 4, mission_rows_.empty() ? 0 : 12, 0, 4);
+        for (const auto& mission : mission_store_.missions()) {
+            if (worktree_words(mission) != state) continue;
+            const bool chosen = mission.id == selected_mission_id_;
+            const int behind = worktree_landed(mission) ? 0 : mission_store_.behind(mission.id);
+            const auto card = Rwidget_add_child(cards, controls::row_button(72.0f, 12.0f, chosen));
+            Rwidget_set_metric(card, R_METRIC_CORNER_RADIUS, 12.0f);
+            Rwidget_set_tooltip(card, mission.title.c_str());
+            Rwidget_set_accessible_name(card, (mission.title + ", " + state + ", " + worktree_label(mission) + (behind > 0 ? ", behind " + std::to_string(behind) : std::string())).c_str());
+            const auto lines = Rwidget_add_child(card, Rwidget_create(R_WIDGET_VBOX));
+            Rpanel_set_spacing(lines, 3);
+            Rwidget_set_hit_testable(lines, R_FALSE);
+            Rslot_set_halign(lines, R_HALIGN_FILL);
+            Rslot_set_valign(lines, R_VALIGN_CENTER);
+            const auto top = Rwidget_add_child(lines, Rwidget_create(R_WIDGET_HBOX));
+            Rpanel_set_spacing(top, 6);
+            capsule(top, state, state_role(state));
+            if (behind > 0) capsule(top, "behind " + std::to_string(behind), R_COLOR_WARNING);
+            const auto gap = Rwidget_add_child(top, Rwidget_create(R_WIDGET_SPACER));
+            Rslot_set_fill(gap, 1.0f);
+            const auto age = Rwidget_add_child(top, Rlabel_create(time_ago(mission.applied_at > 0 ? mission.applied_at : mission.created_at).c_str()));
+            Rlabel_set_text_size(age, 11.5f);
+            Rwidget_set_class(age, "muted");
+            Rslot_set_valign(age, R_VALIGN_CENTER);
+            const auto name = Rwidget_add_child(lines, Rlabel_create(mission.title.empty() ? mission.id.c_str() : mission.title.c_str()));
+            Rlabel_set_text_size(name, 14);
+            Rlabel_set_ellipsis(name, R_TRUE);
+            const auto where = Rwidget_add_child(lines, Rlabel_create(worktree_label(mission).c_str()));
+            Rlabel_set_font(where, Rfont_get_monospace());
+            Rlabel_set_text_size(where, 11);
+            Rwidget_set_class(where, "muted");
+            Rlabel_set_ellipsis(where, R_TRUE);
+            Rwidget_set_user_handle(card, reinterpret_cast<void*>(static_cast<std::uintptr_t>(mission_rows_.size())));
+            mission_rows_.push_back(mission.id);
+            Rbutton_set_clicked_callback(card, [](Rid clicked, void* user) {
+                auto& app = *static_cast<App*>(user);
+                const auto at = static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(clicked)));
+                if (app.loading_missions_ || at >= app.mission_rows_.size()) return;
+                // (reading it builds these cards again: after this press has ended)
+                app.encore_pending_.push_back([&app, chosen = app.mission_rows_[at]] { app.review_mission(chosen); });
+            }, this);
+        }
+    }
     const bool running = lead_process_->running() || wiki_process_->running();
     const auto* mission = mission_store_.find(selected_mission_id_);
     // Without a repository nothing here can work: one empty state replaces the form and the list.
@@ -10402,17 +10759,35 @@ void App::refresh_missions() {
     Rwidget_set_visibility(id("mission.nogit"), has_repository ? R_COLLAPSED : R_VISIBLE);
     // Inside a task nothing can be created, so the form goes instead of sitting there disabled.
     Rwidget_set_visibility(id("mission.form"), has_repository && active_mission_id_.empty() ? R_VISIBLE : R_COLLAPSED);
-    // The list is as tall as its tasks, up to four rows; a fixed height left a blank band above the diff.
-    const float mission_row = Rwidget_get_metric(id("mission.list"), R_METRIC_ROW_HEIGHT);
-    Rwidget_set_size(id("mission.list"), -1.0f,
-                     mission_row * static_cast<float>(std::clamp<std::size_t>(mission_rows_.size(), 1, 4)) + 8.0f);
     if (has_repository) Rwidget_set_visibility(id("mission.nogit.error"), R_COLLAPSED);
     if (!has_repository) mission = nullptr;
     Rwidget_set_visibility(id("mission.empty"), mission || !has_repository || !mission_rows_.empty() ? R_COLLAPSED : R_VISIBLE);
     Rwidget_set_visibility(id("mission.selection"), mission || !has_repository || mission_rows_.empty() ? R_COLLAPSED : R_VISIBLE);
-    // With a list and nothing chosen, nothing else fills the page: the spacer keeps the composer at the foot.
-    Rwidget_set_visibility(id("mission.fill"), mission || !has_repository || mission_rows_.empty() ? R_COLLAPSED : R_VISIBLE);
-    Rwidget_set_visibility(id("mission.list"), mission_rows_.empty() || !has_repository ? R_COLLAPSED : R_VISIBLE);
+    Rwidget_set_visibility(id("mission.columns"), mission_rows_.empty() || !has_repository ? R_COLLAPSED : R_VISIBLE);
+    Rwidget_set_visibility(id("mission.detail"), mission ? R_VISIBLE : R_COLLAPSED);
+    // The one chosen: its state and its name in the head, and one quiet line about it.
+    Rwidget_clear_children(id("mission.head.state"));
+    if (mission) {
+        const auto words = worktree_words(*mission);
+        capsule(id("mission.head.state"), words, state_role(words));
+        Rlabel_set_text(id("mission.head.title"), (mission->title.empty() ? mission->id : mission->title).c_str());
+        Rwidget_set_tooltip(id("mission.head.title"), mission->title.c_str());
+        const int behind_now = worktree_landed(*mission) ? 0 : mission_store_.behind(mission->id);
+        int added = 0, removed = 0;
+        for (const auto& file : mission_files_) for (const auto& hunk : file.hunks) {
+            std::istringstream body(hunk.body);
+            for (std::string line; std::getline(body, line);) { if (!line.empty() && line[0] == '+') ++added; else if (!line.empty() && line[0] == '-') ++removed; }
+        }
+        const auto from = mission->origin == "chat" ? "from a chat" : mission->origin == "compare" ? "from Compare" : mission->origin == "mission" ? "from a mission" : mission->origin == "page" ? "made here" : "";
+        std::string meta = worktree_label(*mission);
+        if (*from) meta += std::string(" · ") + from;
+        meta += " · " + time_ago(mission->created_at);
+        if (!mission->base_branch.empty() && !worktree_landed(*mission))
+            meta += behind_now > 0 ? " · " + std::to_string(behind_now) + (behind_now == 1 ? " commit" : " commits") + " behind " + mission->base_branch : " · up to date with " + mission->base_branch;
+        if (!mission_files_.empty()) meta += " · " + std::to_string(mission_files_.size()) + (mission_files_.size() == 1 ? " file" : " files") + " +" + std::to_string(added) + " \xE2\x88\x92" + std::to_string(removed);
+        Rlabel_set_text(id("mission.head.meta"), meta.c_str());
+        Rwidget_set_tooltip(id("mission.head.meta"), meta.c_str());
+    }
     // A task can be selected without Review (creating one, returning from one), so its diff is read
     // here once nothing is running, and again after every run since the run may have changed it.
     if (running || !mission) mission_diff_loaded_.clear();
@@ -10435,18 +10810,15 @@ void App::refresh_missions() {
     Rwidget_set_enabled(id("mission.land"), changes && !running);
     Rwidget_set_enabled(id("mission.sync"), !running);
     if (named_base) {
-        Rbutton_set_text(id("mission.land"), ("Commit to " + shortened(mission->base_branch, 24)).c_str());
-        Rwidget_set_tooltip(id("mission.land"), ("Land every change as one commit on " + mission->base_branch +
+        Rwidget_set_tooltip(id("mission.land"), ("Commit to " + mission->base_branch + ": land every change as one commit on it" +
             (apply_here ? " · the files here follow it" : " · the files checked out here stay as they are")).c_str());
-        Rbutton_set_text(id("mission.sync"), ("Sync with " + shortened(mission->base_branch, 24)).c_str());
-        Rwidget_set_tooltip(id("mission.sync"), (mission->base_branch + " has " + std::to_string(behind) +
+        Rwidget_set_tooltip(id("mission.sync"), ("Sync with " + mission->base_branch + ": it has " + std::to_string(behind) +
             (behind == 1 ? " commit" : " commits") + " this worktree does not · replay it on them").c_str());
     }
-    Rwidget_set_tooltip(id("mission.apply"), apply_here || !mission ? "Bring every change of this worktree to the files here, uncommitted"
-        : ("This worktree lands on " + mission->base_branch + ", which is not checked out here · commit to it instead").c_str());
-    Rwidget_set_visibility(id("mission.hunks.row"), changes ? R_VISIBLE : R_COLLAPSED);
-    Rwidget_set_visibility(id("mission.actions.row"), mission ? R_VISIBLE : R_COLLAPSED);
-    Rwidget_set_visibility(id("mission.diff"), mission ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_tooltip(id("mission.apply"), apply_here || !mission ? "Apply to workspace: bring every change of this worktree to the files here, uncommitted"
+        : ("Apply to workspace: this worktree lands on " + mission->base_branch + ", which is not checked out here · commit to it instead").c_str());
+    Rwidget_set_visibility(id("mission.apply_hunk"), changes && !mission_pick_hunk_.empty() ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("mission.files.scroll"), mission_files_.empty() ? R_COLLAPSED : R_VISIBLE);
     Rwidget_set_enabled(id("mission.repo"), active_mission_id_.empty() && !repositories_.empty());
     Rwidget_set_enabled(id("mission.title"), active_mission_id_.empty() && !repositories_.empty());
     // An empty drop-down offers nothing to choose.
@@ -10454,6 +10826,7 @@ void App::refresh_missions() {
     mission_create_ready_ = active_mission_id_.empty() && !repositories_.empty() && !running && run_mode_ == RunMode::Build;
     Rwidget_set_enabled(id("mission.review"), mission && !running);
     set_primary_live(id("mission.apply"), changes && !running && apply_here);
+    wear_icon("mission.apply", "keep", changes && !running && apply_here);   // (on the primary's fill its tick is in the fill's ink)
     Rwidget_set_enabled(id("mission.apply_hunk"), changes && !running && apply_here);
     Rwidget_set_enabled(id("mission.discard"), mission && !running);
     // A task left with Return can be entered again while it still has work to apply.
@@ -10461,7 +10834,7 @@ void App::refresh_missions() {
     Rwidget_set_enabled(id("mission.enter"), mission && !worktree_landed(*mission) && !running && active_mission_id_.empty());
     if (!mission) {
         Rtext_editor_set_text(id("mission.diff"), "");
-        Rcombo_box_clear_items(id("mission.hunks"));
+        mission_files_.clear();
         mission_hunk_ids_.clear();
     }
     loading_missions_ = false;
@@ -10572,16 +10945,112 @@ void App::create_mission(const std::string& command_line) {
 // Fills the diff and the hunk picker for one task. Throws what the store throws.
 void App::load_mission_diff(const std::string& mission_id) {
     mission_diff_loaded_ = mission_id;
-    Rtext_editor_set_text(id("mission.diff"), mission_store_.diff(mission_id).c_str());
-    Rcombo_box_clear_items(id("mission.hunks"));
+    mission_files_ = mission_store_.hunks(mission_id);
     mission_hunk_ids_.clear();
-    for (const auto& file : mission_store_.hunks(mission_id)) {
+    for (const auto& file : mission_files_) for (const auto& hunk : file.hunks) mission_hunk_ids_.push_back(hunk.id);
+    // The file that was open stays open when the same worktree is read again; else the first.
+    bool kept = false;
+    for (const auto& file : mission_files_) kept |= file.path == mission_pick_file_;
+    if (!kept) mission_pick_file_ = mission_files_.empty() ? std::string() : mission_files_.front().path;
+    if (std::find(mission_hunk_ids_.begin(), mission_hunk_ids_.end(), mission_pick_hunk_) == mission_hunk_ids_.end()) mission_pick_hunk_.clear();
+    show_mission_pick();
+}
+
+// The files of the worktree chosen and, under the one open, its hunks; beside them the diff of what is chosen
+// there only: a file, or one hunk of it, which can then be brought alone.
+void App::show_mission_pick() {
+    const auto list = id("mission.files");
+    Rwidget_clear_children(list);
+    const auto count = [](const DiffFile& file, const std::string& only) {
+        std::pair<int, int> lines{0, 0};
         for (const auto& hunk : file.hunks) {
-            mission_hunk_ids_.push_back(hunk.id);
-            Rcombo_box_add_item(id("mission.hunks"), hunk_label(hunk).c_str());
+            if (!only.empty() && hunk.id != only) continue;
+            std::istringstream body(hunk.body);
+            for (std::string line; std::getline(body, line);) { if (!line.empty() && line[0] == '+') ++lines.first; else if (!line.empty() && line[0] == '-') ++lines.second; }
         }
+        return lines;
+    };
+    const auto numbers = [&](Rid row, std::pair<int, int> lines) {
+        const auto add = [&](const std::string& words, RColorRole role) {
+            const auto label = Rwidget_add_child(row, Rlabel_create(words.c_str()));
+            Rlabel_set_font(label, Rfont_get_monospace());
+            Rlabel_set_text_size(label, 11);
+            colour_label(label, role);
+            Rslot_set_valign(label, R_VALIGN_CENTER);
+        };
+        if (lines.first > 0) add("+" + std::to_string(lines.first), R_COLOR_SUCCESS);
+        if (lines.second > 0) add("\xE2\x88\x92" + std::to_string(lines.second), R_COLOR_DANGER);
+    };
+    const auto title = Rwidget_add_child(list, Rlabel_create(("Files · " + std::to_string(mission_files_.size())).c_str()));
+    Rwidget_set_class(title, "section");
+    Rslot_set_padding(title, 4, 0, 0, 4);
+    std::string shown, text;
+    mission_pick_rows_.clear();
+    for (const auto& file : mission_files_) {
+        const bool open = file.path == mission_pick_file_;
+        const auto pick = [&](const std::string& path, const std::string& hunk, float height, bool chosen) {
+            const auto row = Rwidget_add_child(list, controls::row_button(height, 8.0f, chosen));
+            Rwidget_set_user_handle(row, reinterpret_cast<void*>(static_cast<std::uintptr_t>(mission_pick_rows_.size())));
+            mission_pick_rows_.push_back({path, hunk});
+            Rbutton_set_clicked_callback(row, [](Rid clicked, void* user) {
+                auto& app = *static_cast<App*>(user);
+                const auto at = static_cast<size_t>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(clicked)));
+                if (at >= app.mission_pick_rows_.size()) return;
+                app.encore_pending_.push_back([&app, chosen = app.mission_pick_rows_[at]] {
+                    app.mission_pick_file_ = chosen.first;
+                    app.mission_pick_hunk_ = chosen.second;
+                    app.show_mission_pick();
+                    app.refresh_missions();
+                });
+            }, this);
+            const auto line = Rwidget_add_child(row, Rwidget_create(R_WIDGET_HBOX));
+            Rpanel_set_spacing(line, 6);
+            Rwidget_set_hit_testable(line, R_FALSE);
+            Rslot_set_halign(line, R_HALIGN_FILL);
+            Rslot_set_valign(line, R_VALIGN_CENTER);
+            return line;
+        };
+        const std::filesystem::path path(file.path);
+        const auto row = pick(file.path, "", 34.0f, open && mission_pick_hunk_.empty());
+        const auto icon = Rwidget_add_child(row, Rwidget_create(R_WIDGET_IMAGE));
+        Rwidget_set_size(icon, 15.0f, 15.0f);
+        Rimage_set_texture(icon, file_type_icon(file.path, false));
+        Rslot_set_valign(icon, R_VALIGN_CENTER);
+        const auto name = Rwidget_add_child(row, Rlabel_create(path.filename().string().c_str()));
+        Rlabel_set_text_size(name, 13);
+        Rlabel_set_ellipsis(name, R_TRUE);
+        Rslot_set_fill(name, 1);
+        Rslot_set_valign(name, R_VALIGN_CENTER);
+        Rwidget_set_tooltip(Rwidget_get_parent(row), file.path.c_str());
+        numbers(row, count(file, ""));
+        if (!open) continue;
+        shown = file.path;
+        for (const auto& hunk : file.hunks) {
+            const bool this_one = hunk.id == mission_pick_hunk_;
+            if (mission_pick_hunk_.empty() || this_one) text += hunk.header + "\n" + hunk.body + (hunk.body.empty() || hunk.body.back() == '\n' ? "" : "\n");
+            if (this_one) shown = file.path + " · " + hunk.header;
+            if (file.hunks.size() < 2) continue;   // (one hunk is the file)
+            const auto line = pick(file.path, hunk.id, 28.0f, this_one);
+            Rslot_set_padding(Rwidget_get_parent(line), 20, 0, 0, 0);
+            // "@@ -243,12 +243,12 @@ what it is in": the place, then the words after it.
+            std::string where = hunk.header;
+            const auto close = where.find("@@", 2);
+            const std::string in = close == std::string::npos ? std::string() : where.substr(std::min(where.size(), where.find_first_not_of(' ', close + 2)));
+            if (const auto plus = where.find('+'); plus != std::string::npos) where = "line " + where.substr(plus + 1, where.find_first_of(", @", plus + 1) - plus - 1);
+            const auto label = Rwidget_add_child(line, Rlabel_create((in.empty() ? where : where + " · " + in).c_str()));
+            Rlabel_set_text_size(label, 12);
+            Rwidget_set_class(label, "muted");
+            Rlabel_set_ellipsis(label, R_TRUE);
+            Rslot_set_fill(label, 1);
+            Rslot_set_valign(label, R_VALIGN_CENTER);
+            numbers(line, count(file, hunk.id));
+        }
+        // (a file of one hunk: choosing the file is choosing the hunk, so it can be brought alone)
+        if (file.hunks.size() == 1) mission_pick_hunk_ = file.hunks.front().id;
     }
-    Rcombo_box_set_selected(id("mission.hunks"), mission_hunk_ids_.empty() ? -1 : 0);
+    Rlabel_set_text(id("mission.shown"), mission_files_.empty() ? "No changes left in this worktree" : shown.c_str());
+    Rwidget_set_tooltip(id("mission.shown"), shown.c_str());
+    Rtext_editor_set_text(id("mission.diff"), text.c_str());
 }
 
 void App::review_mission(const std::string& mission_id) {
@@ -10644,12 +11113,11 @@ void App::apply_mission_hunk() {
         set_status("Finish active work before applying a hunk");
         return;
     }
-    const auto index = Rcombo_box_get_selected(id("mission.hunks"));
-    if (selected_mission_id_.empty() || index < 0 || index >= static_cast<int>(mission_hunk_ids_.size())) {
-        set_status("Select a hunk to apply");
+    if (selected_mission_id_.empty() || std::find(mission_hunk_ids_.begin(), mission_hunk_ids_.end(), mission_pick_hunk_) == mission_hunk_ids_.end()) {
+        set_status("Choose a hunk at the left to apply");
         return;
     }
-    const auto hunk_id = mission_hunk_ids_[index];
+    const auto hunk_id = mission_pick_hunk_;
     if (!confirm("Apply this hunk?", "Apply only this hunk to the workspace? Conflicts will stop the apply.", "Apply hunk", false)) return;
     work_on("mission.apply_hunk", "Applying…", [this, hunk_id] {
         try {
@@ -11876,7 +12344,8 @@ void App::refresh_tesseract_chrome() {
         if (std::string_view(hint) != Rlabel_get_text(id("tesseract.hint"))) Rlabel_set_text(id("tesseract.hint"), hint);
     }
     const auto frames_shown = tesseract_.roots().size();
-    const auto summary = frames_shown == 0 ? std::string("No frames yet") : counted(frames_shown, "frame");
+    // (with more than one page, the line says which is open)
+    const auto summary = (canvas_pages_.size() > 1 ? canvas_page_ + " · " : std::string()) + (frames_shown == 0 ? std::string("No frames yet") : counted(frames_shown, "frame"));
     if (summary != Rlabel_get_text(id("tesseract.summary"))) Rlabel_set_text(id("tesseract.summary"), summary.c_str());
     // Zoom, Fit and Export act on frames: with none they wait, disabled, instead of doing nothing.
     {
@@ -12091,7 +12560,6 @@ void App::render_proposal() {
         Rwidget_clear_children(id("proposal.cards"));
         return;
     }
-    Rlabel_set_text(id("proposal.current.title"), proposal_->summary.c_str());
     // Two views of the same proposal: cards, what will be remembered and why, each of which can be left
     // out; and as written, the file diffs and graph operations exactly as they will be stored.
     std::string differences;
@@ -12198,6 +12666,7 @@ void App::zoom_interface(float amount) {
 int App::window_event(Rid window, const REvent* event, void* user) {
     (void)window;
     if ((event->type == R_EVENT_KEY_DOWN || event->type == R_EVENT_KEY_UP) && static_cast<App*>(user)->voice_key(event)) return R_TRUE;
+    if (static_cast<App*>(user)->terminal_key(event)) return R_TRUE;   // (a focused terminal takes the keys before any widget)
     if (static_cast<App*>(user)->drag_panes(event) || static_cast<App*>(user)->drag_column(event)) return R_TRUE;
     // The mouse's side buttons (and a three-finger swipe, which Raven reports as them) go back and forward.
     if (event->type == R_EVENT_MOUSE_DOWN && (event->button == R_MOUSE_X1 || event->button == R_MOUSE_X2)) {
@@ -12353,12 +12822,18 @@ void App::action(Rid sender, const char* action_name, void* user) {
     if (app.project_action(name)) return;
     if (app.notes_action(name)) return;
     if (app.browse_action(name)) return;
+    if (app.terminal_action(name)) return;
     if (name == "run.send" && app.active_view(app.id("center.tabs")) == 4) app.send_review_comments();   // Review's own Ctrl+Enter
     else if (name == "run.send") app.start_run();
     else if (name == "encore.toggle") app.toggle_encore();
     else if (name == "encore.group.new") app.encore_new_group();
     else if (name == "encore.selection.open") app.encore_open_selection(false);
     else if (name == "encore.selection.stack") app.encore_open_selection(true);
+    else if (name == "encore.selection.clear") {
+        app.encore_thread_selection_.clear();
+        app.refresh_thread_selection();
+        app.threads_dirty_ = true;
+    }
     else if (name == "encore.rename") {
         if (app.encore_.on) {
             app.encore_renaming_ = app.ensure_current_thread();
@@ -12567,10 +13042,11 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "recall.pin") app.toggle_recall_pin();
     else if (name == "recall.erase") app.erase_recall();
     else if (name == "nav.chat") {
+        app.leave_forge();
         app.set_active_view(app.id("center.tabs"), 0);
         Rwidget_focus(app.id("composer"));
     }
-    else if (name == "nav.canvas") app.open_tesseract();
+    else if (name == "nav.canvas") { app.leave_forge(); app.open_tesseract(); }
     else if (name == "nav.workflows") app.open_endurance();
     else if (name == "nav.compare") app.open_compare();
     else if (name == "compare.start") app.start_compare();
@@ -12627,6 +13103,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     }
     else if (name == "nav.knowledge") app.open_knowledge_view();
     else if (name == "nav.worktrees") {
+        app.leave_forge();
         app.set_sidebar_visibility(false, false);
         app.refresh_missions();
         app.set_active_view(app.id("more.tabs"), 3);
@@ -12663,6 +13140,8 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "memory.forget") app.forget_memory();
     else if (name == "tesseract.open") app.open_tesseract();
     else if (name == "tesseract.export") app.export_tesseract_react();
+    else if (name == "tesseract.pages") app.open_canvas_pages();
+    else if (name == "tesseract.page.new") app.new_canvas_page();
     else if (name == "tesseract.variations") {
         const auto* chosen = app.tesseract_.root(app.tesseract_.selected_id());
         if (!chosen && app.tesseract_.roots().size() == 1) chosen = &app.tesseract_.roots().front();
@@ -12904,18 +13383,12 @@ void App::list_selection(Rid list, int index, void* user) {
     if (list == app.id("agents")) {
         if (index >= 0 && index < static_cast<int>(app.agent_rows_.size())) app.open_agent(app.agent_rows_[index]);
     } else if (list == app.id("knowledge.results")) app.open_knowledge(index);
-    else if (list == app.id("alerts.list")) app.select_notification(index);
     else if (list == app.id("recall.results")) {
         const bool valid = index >= 0 && index < static_cast<int>(app.recall_rows_.size());
         Rwidget_set_enabled(app.id("recall.pin"), valid);
         Rwidget_set_enabled(app.id("recall.erase"), valid);
         const auto* prompt = valid ? app.recall_store_.find(app.recall_rows_[index]) : nullptr;
         Rbutton_set_text(app.id("recall.pin"), prompt && prompt->pinned ? "Unpin" : "Pin");
-    }
-    else if (list == app.id("mission.list")) {
-        if (!app.loading_missions_ && index >= 0 && index < static_cast<int>(app.mission_rows_.size())) {
-            app.review_mission(app.mission_rows_[index]);
-        }
     }
     else if (list == app.id("wiki")) {
         if (index < 0 || index >= static_cast<int>(app.note_rows_.size())) return;

@@ -1,4 +1,5 @@
 #include "antigravity.hpp"
+#include "terminal.hpp"
 #include "codex.hpp"
 #include "live.hpp"
 #include "solo.hpp"
@@ -37,6 +38,7 @@
 #include "insignia.hpp"
 #include "commands.hpp"
 
+#include <csignal>
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -2683,8 +2685,93 @@ void pasted_text_tests() {
     expect(stellar::split_pasted_texts("plain words", back) == "plain words" && back.empty(), "a prompt without pasted text was changed");
 }
 
+// The terminal: what a shell prints is understood as a grid, and a real shell answers.
+// Stop is pressed by someone who is waiting: an agent that does not leave when asked, and whose
+// children hold its output open, is still stopped within a moment.
+void stop_tests() {
+    const auto root = std::filesystem::temp_directory_path() / ("stellar-stop-" + std::to_string(getpid()));
+    std::filesystem::create_directories(root / "bin");
+    std::filesystem::create_directories(root / "work");
+    {
+        std::ofstream agent(root / "bin" / "claude");
+        agent << "#!/bin/sh\ntrap '' TERM\nsetsid sleep 30 &\necho $! > $0.child\nwhile true; do sleep 1; done\n";
+    }
+    std::filesystem::permissions(root / "bin" / "claude", std::filesystem::perms::owner_all);
+    const std::string old_path = std::getenv("PATH") ? std::getenv("PATH") : "";
+    setenv("PATH", ((root / "bin").string() + ":" + old_path).c_str(), 1);
+    stellar::RunOptions options;
+    options.working_directory = root / "work";
+    options.prompt = "hello";
+    stellar::ClaudeProcess process;
+    std::string error;
+    expect(process.start(options, error), "the agent that will not leave did not start");
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    const auto before = std::chrono::steady_clock::now();
+    process.stop();
+    const auto took = std::chrono::duration<double>(std::chrono::steady_clock::now() - before).count();
+    expect(took < 2.0, ("stopping an agent that ignores the request took " + std::to_string(took) + " s").c_str());
+    expect(!process.running(), "a stopped agent still counts as running");
+    setenv("PATH", old_path.c_str(), 1);
+    {   // (the child it left behind, by its own id and no other)
+        std::ifstream left(root / "bin" / "claude.child");
+        long child = 0;
+        if (left >> child && child > 1) kill(static_cast<pid_t>(child), SIGKILL);
+    }
+    std::error_code ignored;
+    std::filesystem::remove_all(root, ignored);
+}
+
+void terminal_tests() {
+    using stellar::Terminal;
+    Terminal grid;
+    grid.resize(20, 4);
+    const auto say = [&](const std::string& bytes) { grid.feed(bytes.data(), bytes.size()); };
+    say("hello\r\nworld");
+    expect(grid.text(0) == "hello" && grid.text(1) == "world", "letters and line ends land on their rows");
+    expect(grid.cursor_row() == 1 && grid.cursor_column() == 5, "the cursor follows what was written");
+    say("\r\x1b[Kbye");
+    expect(grid.text(1) == "bye", "a carriage return and erase-to-end rewrite the line (a progress line)");
+    say("\x1b[31mred\x1b[0m");
+    expect(grid.line(1)[3].ink == 1 && grid.line(1)[2].ink == -1, "a colour holds for the letters after it, and no further back");
+    say("\x1b[38;2;10;20;30mx\x1b[0m");
+    expect(grid.line(1)[6].ink == (0x1000000 | (10 << 16) | (20 << 8) | 30), "a colour said whole is kept whole");
+    say("\r\n3\r\n4\r\n5");
+    expect(grid.lines() == 5 && grid.text(0) == "hello" && grid.text(4) == "5", "a line that scrolls off the top is kept above the screen");
+    say("\x1b[1;1Htop");
+    expect(grid.text(1).rfind("top", 0) == 0, "the cursor goes where it is sent on the screen, not into what scrolled away");
+    say("\x1b[2J\x1b[H\xc3\xa9\xe2\x9c\x93");
+    expect(grid.text(1) == "\xc3\xa9\xe2\x9c\x93", "letters of several bytes are one cell each");
+    say("\x1b[?1049h\x1b[Hfull");
+    say("\x1b[?1049l");
+    expect(grid.text(1) == "\xc3\xa9\xe2\x9c\x93", "what a full-screen program showed is gone when it ends, and what was there is back");
+    say("\x1b]0;where\x07");
+    expect(grid.title() == "where", "the shell's name for its window is kept");
+    say("\x1b[2J\x1b[H\x1b[3mi\x1b[23mn");
+    expect(grid.line(1)[0].italic && !grid.line(1)[1].italic, "italic holds for the letters it covers");
+    grid.resize(10, 2);
+    expect(grid.columns() == 10 && grid.rows() == 2 && grid.lines() >= 2, "a smaller grid keeps its lines");
+#if defined(__unix__) || defined(__APPLE__)
+    Terminal shell;
+    expect(shell.start("/tmp", 80, 10), "a shell starts in a folder");
+    shell.send("echo stel\"\"lar-$((6*7))\r");
+    bool answered = false;
+    for (int i = 0; i < 300 && !answered; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        shell.pump();
+        for (int at = 0; at < shell.lines(); ++at) if (shell.text(at) == "stellar-42") answered = true;
+    }
+    expect(answered, "the shell runs what is typed and what it prints is read");
+    shell.send("exit\r");
+    bool ended = false;
+    for (int i = 0; i < 300 && !ended; ++i) { std::this_thread::sleep_for(std::chrono::milliseconds(10)); shell.pump(); ended = !shell.alive(); }
+    expect(ended, "exit ends the shell");
+#endif
+}
+
 int main() {
     try {
+        terminal_tests();
+    stop_tests();
         pasted_text_tests();
         workspace_tests();
         agent_maker_tests();

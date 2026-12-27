@@ -574,6 +574,7 @@ function renderAutomata(main) {
     if (o.purpose) card.append(el("p", "purpose", "“" + o.purpose + "”"));
     if (o.feeling) { const f = el("p", "feels"); f.append(el("b", "", "Feels " + o.feeling), document.createTextNode(o.feeling_line ? "  " + o.feeling_line : "")); card.append(f); }
     if (o.strain) { const f = el("p", "feels"); f.append(el("b", "", "Stellar sees"), document.createTextNode("  " + o.strain)); card.append(f); }
+    if (o.sandbox_real) { const f = el("p", "feels"); f.append(el("b", "", "Works"), document.createTextNode("  " + (o.sandbox_real === "open" ? "in the open, on your machine" : o.sandbox_real === "sealed" ? "sealed in a container" : "fenced: its worktree and nothing else") + (o.sandbox_note ? " · " + o.sandbox_note : ""))); card.append(f); }
     if (o.goals.length) card.append(el("div", "part", "ITS OWN GOALS"));
     for (const g of o.goals) {
       const row = el("div", "step"), text = el("span", "text", g.text);

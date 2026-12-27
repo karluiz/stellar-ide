@@ -381,10 +381,12 @@ void App::paint_paste_fold(Rid widget, RPainter* painter) {
 }
 
 // A pasted text of a message that was sent: its capsule, small, under the words. A click reads it.
-void App::add_sent_paste(Rid box, const PastedBlock& block) {
+void App::add_sent_paste(Rid box, const PastedBlock& block, bool whole_message) {
     auto sent = std::make_unique<SentPaste>();
     sent->text = block.text;
     sent->summary = summarize_pasted(block.text);
+    // (a long message folded was not pasted: it is named for what it is)
+    if (whole_message) sent->summary.title = "The whole message";
     sent->rows = pasted_miniature(block.text, sent->summary.kind, kRows);
     const auto button = Rwidget_add_child(box, Rwidget_create(R_WIDGET_BUTTON));
     Rbutton_set_text(button, "");
@@ -394,8 +396,8 @@ void App::add_sent_paste(Rid box, const PastedBlock& block) {
     Rwidget_set_metric(button, R_METRIC_CORNER_RADIUS, 10.0f);
     Rwidget_set_color_role(button, R_COLOR_CONTROL, R_COLOR_TEXT, 0.06f);
     Rslot_set_halign(button, R_HALIGN_LEFT);
-    Rwidget_set_tooltip(button, "Read the whole text");
-    Rwidget_set_accessible_name(button, (paste_token(block.number) + ": " + sent->summary.title + ", " + sent->summary.size).c_str());
+    Rwidget_set_tooltip(button, whole_message ? "Read the whole message" : "Read the whole text");
+    Rwidget_set_accessible_name(button, ((whole_message ? std::string("Folded") : paste_token(block.number)) + ": " + sent->summary.title + ", " + sent->summary.size).c_str());
     const auto row = Rwidget_add_child(button, Rwidget_create(R_WIDGET_HBOX));
     Rwidget_set_hit_testable(row, R_FALSE);
     Rpanel_set_spacing(row, 12);
@@ -444,8 +446,19 @@ void App::open_text_reader(const std::string& title, const std::string& size, co
     Rlabel_set_text(id("text.reader.title"), title.c_str());
     Rlabel_set_text(id("text.reader.size"), size.c_str());
     // Code, a log and data are read in the fixed-width face, as they were written; prose in the interface's.
-    const bool fixed = summarize_pasted(text).kind != PastedSummary::Kind::Text;
-    Rtext_editor_set_font(id("text.reader.text"), fixed ? Rfont_get_monospace() : Rfont_get_default(), fixed ? 13.0f : 15.0f);
+    const auto summary = summarize_pasted(text);
+    const bool has_diff = text.rfind("diff --git ", 0) == 0 || text.find("\ndiff --git ") != std::string::npos || text.find("\n@@ -") != std::string::npos;
+    const bool fixed = has_diff || summary.kind != PastedSummary::Kind::Text;
+    // What it is is also how it is coloured: a change as a diff (added and removed lines in their colours, the
+    // words around it plain), code and data in their language (the name after the dot in "Pasted code · C++").
+    std::string language;
+    if (has_diff) language = "Diff";
+    else if (summary.kind == PastedSummary::Kind::Code || summary.kind == PastedSummary::Kind::Data) {
+        if (const auto dot = summary.title.find(" · "); dot != std::string::npos) language = summary.title.substr(dot + std::string(" · ").size());
+    }
+    Rtext_editor_set_language(id("text.reader.text"), language.empty() ? nullptr : language.c_str());
+    const auto prose = Rfont_is_valid(Rtheme_get_font()) ? Rtheme_get_font() : Rfont_get_default();
+    Rtext_editor_set_font(id("text.reader.text"), fixed ? Rfont_get_monospace() : prose, fixed ? 13.0f : 15.0f);
     Rtext_editor_set_text(id("text.reader.text"), text.c_str());
     Rtext_editor_set_cursor(id("text.reader.text"), 0, 0);
     Rwidget_set_visibility(id("text.reader.scrim"), R_VISIBLE);

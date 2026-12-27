@@ -196,6 +196,7 @@ void loop_tests(const std::filesystem::path& root) {
     // Awake: its heart beats by itself. It sets its own goal, decides on a step and makes it in a worktree.
     auto settings = automata.settings();
     settings.on = true;
+    settings.writable = {root.string()};   // (the stand-in harness keeps its counters beside the workspace)
     automata.set_settings(settings, now);
     run(automata, service, now, [&] { return !automata.items().empty(); }, "it never made its change");
     who = automata.automatons().front();
@@ -315,6 +316,7 @@ void setback_tests(const std::filesystem::path& root) {
     auto settings = automata.settings();
     settings.on = true;
     std::int64_t now = 1'800'000'000;
+    settings.writable = {root.string()};   // (the stand-in harness keeps its counters beside the workspace)
     automata.set_settings(settings, now);
     const auto journal = [&] { try { return read_file(workspace / ".stellar" / "automata" / "keeper" / "journal.md"); } catch (const std::exception&) { return std::string(); } };
     run(automata, service, now, [&] { return journal().find("I could not finish") != std::string::npos && !automata.working(); }, "its step never ended");
@@ -373,6 +375,7 @@ void voice_tests(const std::filesystem::path& root) {
     auto settings = automata.settings();
     settings.on = true;
     std::int64_t now = 1'800'000'000;
+    settings.writable = {root.string()};   // (the stand-in harness keeps its counters beside the workspace)
     automata.set_settings(settings, now);
     run(automata, service, now, [&] { return automata.to_json(now)["automatons"][0].value("feeling", "") == "calm" && !automata.working(); }, "its heart never beat");
     expect(automata.items().empty(), "it rests, with nothing of its own waiting");
@@ -418,6 +421,123 @@ void voice_tests(const std::filesystem::path& root) {
 // A step that says done is not yet done: Stellar runs the workspace's check itself, a second reader reads
 // the change, and only then does it open; what fails either is a setback for its author. The Captain's
 // word in shadow is counted against what the person did. A wake where nothing changed asks no model.
+// The safeguard: a fenced one changes its worktree and nothing else, its person's keys are not there, and only its person opens the fence.
+void fence_tests(const std::filesystem::path& root) {
+    using namespace stellar;
+    // self.md says where it runs, and only these words count.
+    auto who = parse_self("# Keeper\nPurpose: I keep.\nSandbox: Sealed\n");
+    expect(who.sandbox == "sealed" && parse_self(self_text(who)).sandbox == "sealed", "self.md says where one runs");
+    expect(parse_self("# K\nSandbox: wherever\n").sandbox.empty(), "a word that is no level is the workspace's level");
+    expect(parse_self(self_with_sandbox("# K\nPurpose: p\nSandbox: open\n", "fenced")).sandbox == "fenced" && self_with_sandbox("# K\nSandbox: open\n", "").find("Sandbox") == std::string::npos,
+        "its person changes the level, and lets it go");
+    expect(sandbox_plan({Sandbox::Open, root, root, {}, {}, {}, {}}).wrap.empty(), "in the open nothing goes before the command");
+    if (!sandbox_can_fence()) return;   // (no bubblewrap on this machine: the rest cannot be shown)
+
+    const auto home = root / "fence-home", workspace = home / "work", tree = workspace / "tree";
+    std::filesystem::remove_all(home);
+    write_file(home / ".ssh" / "id_ed25519", "a key\n");
+    write_file(home / ".config" / "gh" / "hosts.yml", "a token\n");
+    write_file(home / ".claude" / "settings.json", "{}\n");
+    write_file(home / ".claude" / "sessions" / "one", "s\n");
+    write_file(workspace / ".env", "SECRET=1\n");
+    write_file(workspace / "README.md", "a project\n");
+    write_file(tree / "file.txt", "mine\n");
+    const auto plan = sandbox_plan({Sandbox::Fenced, workspace, tree, tree, {}, {}, home});
+    expect(plan.level == Sandbox::Fenced && plan.note.empty() && !plan.wrap.empty() && plan.wrap.front() == "bwrap", "a fence is bubblewrap");
+    const auto inside = [&](const std::string& script) {
+        std::string out;
+        if (FILE* pipe = popen((sandbox_shell(plan.wrap) + "sh -c " + sandbox_shell({script}) + "2>&1").c_str(), "r")) {
+            char buffer[512];
+            for (size_t read; (read = fread(buffer, 1, sizeof buffer, pipe)) > 0;) out.append(buffer, read);
+            pclose(pipe);
+        }
+        return out;
+    };
+    const auto h = home.string(), w = workspace.string();
+    expect(inside("pwd; echo more >> file.txt && echo wrote") == tree.string() + "\nwrote\n" && read_file(tree / "file.txt") == "mine\nmore\n", "it works in its worktree and changes it");
+    inside("echo x > " + w + "/README.md; echo x > " + w + "/new.txt; echo x > " + h + "/planted; echo x >> " + h + "/.claude/settings.json");
+    expect(read_file(workspace / "README.md") == "a project\n" && !std::filesystem::exists(workspace / "new.txt") && !std::filesystem::exists(home / "planted")
+        && read_file(home / ".claude" / "settings.json") == "{}\n", "nothing outside its worktree is changed: not the workspace, not its person's home, not the harness's rules");
+    expect(inside("cat " + h + "/.ssh/id_ed25519 " + h + "/.config/gh/hosts.yml " + w + "/.env 2>/dev/null; echo end") == "end\n", "its person's keys, tokens and the workspace's .env are not there");
+    expect(inside("cat " + w + "/README.md; echo s2 > " + h + "/.claude/sessions/two && echo kept") == "a project\nkept\n" && std::filesystem::exists(home / ".claude" / "sessions" / "two"),
+        "it reads the workspace, and the harness keeps its sessions");
+    expect(inside("echo \"[$SSH_AUTH_SOCK$GH_TOKEN$GITHUB_TOKEN]\"") == "[]\n", "no door comes in with the environment");
+    // Sealed without an image is fenced, and says so.
+    const auto sealed = sandbox_plan({Sandbox::Sealed, workspace, tree, tree, {}, {}, home});
+    expect(sealed.level == Sandbox::Fenced && sealed.note.find("image") != std::string::npos, "sealed without an image is fenced, and says why");
+    if (sandbox_can_seal()) {
+        const auto box = sandbox_plan({Sandbox::Sealed, workspace, tree, tree, {}, "an-image", home});
+        const auto text = sandbox_shell(box.wrap);
+        expect(box.level == Sandbox::Sealed && box.wrap.front() == "docker" && box.wrap.back() == "an-image" && text.find(w + ":" + w + ":ro") != std::string::npos
+            && text.find(tree.string() + ":" + tree.string() + "'") != std::string::npos && text.find(".ssh") == std::string::npos && text.find("--cap-drop") != std::string::npos,
+            "sealed is a container with the workspace to read and the worktree to change");
+    }
+
+    // In the loop: a heartbeat is fenced unless its person opened it.
+    const auto space = root / "fence-space", bin = root / "fence-bin";
+    std::filesystem::remove_all(space), std::filesystem::remove_all(bin);
+    std::filesystem::create_directories(bin);
+    write_file(bin / "claude",
+        "#!/bin/sh\n"
+        "touch '" + space.string() + "/escaped' 2>/dev/null\n"
+        "text='FEELING: calm — all is well.\\nDECISION: rest\\nNEXT: 600\\nJOURNAL: I looked.'\n"
+        "echo '{\"type\":\"assistant\",\"parent_tool_use_id\":null,\"message\":{\"id\":\"m1\",\"content\":[{\"type\":\"text\",\"text\":\"'\"$text\"'\"}]}}'\n"
+        "echo '{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"done\",\"is_error\":false,\"total_cost_usd\":0.1}'\n");
+    std::filesystem::permissions(bin / "claude", std::filesystem::perms::owner_all);
+    const std::string old_path = std::getenv("PATH") ? std::getenv("PATH") : "";
+    setenv("PATH", (bin.string() + ":" + old_path).c_str(), 1);
+    write_file(space / "README.md", "A project\n");
+    write_file(space / ".gitignore", ".stellar/\nescaped\n");
+    initialize_repository(space);
+    const auto self = space / ".stellar" / "automata" / "keeper" / "self.md";
+    write_file(self, "# Keeper\nPurpose: I keep the notes true.\nBorn: 2026-12-24\nEnergy: $6\n");
+    const auto journal = [&] { try { return read_file(space / ".stellar" / "automata" / "keeper" / "journal.md"); } catch (const std::exception&) { return std::string(); } };
+    const auto count = [&] { const auto text = journal(); size_t n = 0; for (size_t at = 0; (at = text.find("I looked.", at)) != std::string::npos; ++at) ++n; return n; };
+    {
+        CoreService service(space, {});
+        Automata automata(space);
+        automata.load();
+        auto settings = automata.settings();
+        expect(settings.sandbox == "fenced", "the fence is how a workspace begins");
+        settings.on = true;
+        std::int64_t now = 1'800'000'000;
+        automata.set_settings(settings, now);
+        run(automata, service, now, [&] { return count() >= 1 && !automata.working(); }, "a fenced heartbeat never ended");
+        expect(!std::filesystem::exists(space / "escaped"), "a fenced heartbeat changes nothing in the workspace");
+        const auto state = automata.to_json(now);
+        expect(state["automatons"][0].value("sandbox", "") == "fenced" && state["automatons"][0].value("sandbox_real", "") == "fenced" && state.value("can_fence", false),
+            "the pane is told where each one runs");
+        // Its mind is its own: the default until its person chooses, then a line of its self.md.
+        expect(!state["automatons"][0].value("own_mind", true) && state["automatons"][0].value("harness", "") == automata.settings().harness, "one with no mind of its own thinks as the default says");
+        automata.set_mind("keeper", "claude", "opus", "high", "haiku", "");
+        expect(read_file(self).find("Mind: claude | opus | high | haiku | -") != std::string::npos, "its own mind is a line of its self.md");
+        automata.load();
+        {
+            const auto own = automata.to_json(now)["automatons"][0];
+            expect(own.value("own_mind", false) && own.value("model", "") == "opus" && own.value("effort", "") == "high" && own.value("beat_model", "") == "haiku" && own.value("beat_effort", "x").empty(),
+                "the pane is told its own mind");
+            expect(parse_self(self_text(parse_self(read_file(self)))).model == "opus", "its mind survives its self.md being written again");
+        }
+        automata.set_mind("keeper", "", "", "", "", "");
+        expect(read_file(self).find("Mind:") == std::string::npos, "letting go of its mind takes the line away");
+        automata.load();
+        automata.set_sandbox("keeper", "open");
+        expect(read_file(self).find("Sandbox: open") != std::string::npos, "its person opens the fence in its self.md");
+        automata.load();
+        // (a wake where nothing changed asks no model: it is woken until one does)
+        for (int pass = 0; pass < 1500 && !(count() >= 2 && !automata.working()); ++pass) {
+            if (pass % 40 == 0 && !automata.working()) automata.wake();
+            now += 5;
+            automata.advance(service, service.poll(), now);
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+        expect(count() >= 2, "an open heartbeat never ended");
+        expect(std::filesystem::exists(space / "escaped"), "in the open it reaches the workspace, as its person chose");
+        expect(automata.to_json(now)["automatons"][0].value("sandbox", "") == "open", "and the pane says it is in the open");
+    }
+    setenv("PATH", old_path.c_str(), 1);
+}
+
 void proof_tests(const std::filesystem::path& root) {
     using namespace stellar;
     {
@@ -506,6 +626,7 @@ void proof_tests(const std::filesystem::path& root) {
     settings.on = true;
     settings.check = "test -f missing.txt";   // the workspace's check, which this change does not pass
     std::int64_t now = 1'800'000'000;
+    settings.writable = {root.string()};   // (the stand-in harness keeps its counters beside the workspace)
     automata.set_settings(settings, now);
 
     // It says done, but Stellar's own check does not pass: nothing opens, and it is a setback of its own.
@@ -516,6 +637,7 @@ void proof_tests(const std::filesystem::path& root) {
     // What only its person may change is turned back by the list of files, with no words needed.
     write_file(mode, "guarded\n");
     settings.check = "test -f list.txt";
+    settings.writable = {root.string()};   // (the stand-in harness keeps its counters beside the workspace)
     automata.set_settings(settings, now);
     run(automata, service, now, [&] { return tried().find("It changed .github/ci.yml, which only its person may change") != std::string::npos && !automata.working(); }, "a change to .github/ was not turned back");
     expect(automata.items().empty(), "nothing of it waits");
@@ -582,7 +704,8 @@ void proof_tests(const std::filesystem::path& root) {
 
 int main() {
     try {
-        const auto root = std::filesystem::temp_directory_path() / "stellar-automata-tests";
+        // (not under /tmp: a fenced turn does not see the machine's /tmp, and these turns are fenced as real ones are)
+        const auto root = std::filesystem::path(std::getenv("HOME") ? std::getenv("HOME") : "/tmp") / ".cache" / "stellar-automata-tests";
         std::filesystem::remove_all(root);
         self_tests();
         prune_tests(root);
@@ -590,6 +713,7 @@ int main() {
         setback_tests(root);
         voice_tests(root);
         proof_tests(root);
+        fence_tests(root);
         std::filesystem::remove_all(root);
         std::cout << "All automata tests passed\n";
         return 0;

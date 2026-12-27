@@ -27,6 +27,7 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
+#include <poll.h>
 #include <unistd.h>
 
 namespace stellar {
@@ -530,6 +531,18 @@ struct ClaudeProcess::Impl {
     std::deque<ClaudeEvent> events;
     std::thread worker;
     std::atomic<bool> running{false};
+    std::atomic<bool> stopping{false};   // the person asked it to stop: nothing more is read from it
+    // What the agent printed next, or 0 when it has ended or was asked to stop. A stopped agent's
+    // children can hold its output open long after it is gone; they are not waited for.
+    ssize_t read_some(int fd, char* into, size_t room) {
+        while (!stopping.load()) {
+            pollfd waiting{fd, POLLIN, 0};
+            const int ready = poll(&waiting, 1, 100);
+            if (ready < 0 && errno != EINTR) return -1;
+            if (ready > 0) return read(fd, into, room);
+        }
+        return 0;
+    }
     std::atomic<pid_t> pid{-1};
     // Antigravity: the agy of this run, which stays open for the next one when the run ends well.
     OpenAntigravity agy;
@@ -786,6 +799,7 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
         std::fprintf(stderr, "\n");
     }
 
+    if (!open_agy && !options.wrap.empty()) arguments.insert(arguments.begin(), options.wrap.begin(), options.wrap.end());
     const auto pid = open_agy ? open_agy->pid : fork();
     if (pid < 0) {
         error = std::strerror(errno);
@@ -889,6 +903,7 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
             for (int wait = 0; wait < 30; ++wait) {
                 siginfo_t gone{};
                 if (waitid(P_PID, static_cast<id_t>(pid), &gone, WEXITED | WNOHANG | WNOWAIT) != 0 || gone.si_pid == pid) break;
+                if (impl_->stopping.load()) break;
                 if (wait == 29) kill(pid, SIGTERM);
                 usleep(100'000);
             }
@@ -902,7 +917,7 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
             impl_->close_input();
         } else {
             while (true) {
-                const auto count = read(fd, chunk, sizeof(chunk));
+                const auto count = impl_->read_some(fd, chunk, sizeof(chunk));
                 if (count <= 0) break;
                 buffer.append(chunk, static_cast<size_t>(count));
                 size_t newline;
@@ -1011,7 +1026,7 @@ bool ClaudeProcess::run_acp(int output_fd, int input_fd, const RunOptions& optio
                 return true;
             }
             char chunk[8192];
-            const auto count = read(output_fd, chunk, sizeof(chunk));
+            const auto count = impl_->read_some(output_fd, chunk, sizeof(chunk));
             if (count <= 0) return false;
             buffer.append(chunk, static_cast<size_t>(count));
         }
@@ -1337,7 +1352,7 @@ bool ClaudeProcess::run_codex(int output_fd, const RunOptions& options, const st
                 continue;
             }
             char chunk[8192];
-            const auto count = read(output_fd, chunk, sizeof(chunk));
+            const auto count = impl_->read_some(output_fd, chunk, sizeof(chunk));
             if (count < 0 && errno == EINTR) continue;
             if (count <= 0) return false;
             buffer.append(chunk, static_cast<size_t>(count));
@@ -1481,11 +1496,22 @@ bool ClaudeProcess::run_codex(int output_fd, const RunOptions& options, const st
 void ClaudeProcess::stop() {
     // (taken, not read: an agy this run has just left open for the next one is no longer its own)
     const auto pid = impl_->pid.exchange(-1);
+    impl_->stopping = true;   // (also when it has ended by itself and something it started still holds its output)
     impl_->close_input();
     if (pid > 0 && impl_->running.exchange(false)) {
+        // Asked kindly first; an agent that is still there a second later is ended, with all it started.
+        // Stop is pressed by a person who is waiting: it never takes longer than that.
         if (kill(-pid, SIGTERM) != 0) kill(pid, SIGTERM);
+        bool gone = false;
+        for (int wait = 0; wait < 50 && !gone; ++wait) {
+            siginfo_t state{};
+            gone = waitid(P_PID, static_cast<id_t>(pid), &state, WEXITED | WNOHANG | WNOWAIT) != 0 || state.si_pid == pid;
+            if (!gone) usleep(20'000);
+        }
+        if (!gone && kill(-pid, SIGKILL) != 0) kill(pid, SIGKILL);
     }
     if (impl_->worker.joinable()) impl_->worker.join();
+    impl_->stopping = false;
     impl_->pid = -1;
 }
 

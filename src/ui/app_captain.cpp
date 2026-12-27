@@ -129,12 +129,17 @@ const char* state_words(const std::string& state) {
 
 void App::setup_captain() {
     const auto paint = [](const char* name, RPaintCallback callback, App* app) { Rcustom_set_paint_callback(app->id(name), callback, app); };
-    paint("captain.scrim", [](Rid widget, RPainter* painter, float width, float height, void*) {
-        // The theme's own ground, deep enough for the panel to stand clear of the page.
-        float c[4];
-        Rwidget_get_color(widget, R_COLOR_WINDOW, &c[0], &c[1], &c[2], &c[3]);
-        const bool light = c[0] + c[1] + c[2] > 1.5f;
-        Rdraw_rect(painter, 0, 0, width, height, 0, light ? c[0] * 0.55f : 0.0f, light ? c[1] * 0.55f : 0.0f, light ? c[2] * 0.58f : 0.0f, light ? 0.30f : 0.55f);
+    paint("captain.scrim", controls::paint_scrim, this);
+    // The cards that stand over the page share one veil of the same look; a press on it leaves the card.
+    paint("card.scrim", controls::paint_scrim, this);
+    Rwidget_set_event_callback(id("card.scrim"), [](Rid, const REvent* event, void* user) -> int {
+        auto& app = *static_cast<App*>(user);
+        if (event->type == R_EVENT_MOUSE_DOWN) app.encore_pending_.push_back([&app] {
+            app.close_palette();
+            app.close_recall();
+            app.close_solo_picker();
+        });
+        return event->type == R_EVENT_MOUSE_DOWN || event->type == R_EVENT_MOUSE_WHEEL ? R_TRUE : R_FALSE;
     }, this);
     Rwidget_set_event_callback(id("captain.scrim"), [](Rid, const REvent* event, void* user) -> int {
         if (event->type == R_EVENT_MOUSE_DOWN) static_cast<App*>(user)->close_captain();
@@ -2094,4 +2099,15 @@ void App::change_captain_settings(Rid sender) {
     save_profile();
 }
 
+} // namespace stellar
+
+namespace stellar {
+// The veil is there exactly while one of its cards is: they are opened and closed in many places, so it is
+// kept in step here, once a frame, and never set beside each of them.
+void App::tick_card_veil() {
+    bool any = false;
+    for (const char* card : {"command.palette", "recall.palette", "solo.new"}) any = any || Rwidget_get_visibility(id(card)) == R_VISIBLE;
+    const auto veil = id("card.scrim");
+    if ((Rwidget_get_visibility(veil) == R_VISIBLE) != any) Rwidget_set_visibility(veil, any ? R_VISIBLE : R_COLLAPSED);
+}
 } // namespace stellar

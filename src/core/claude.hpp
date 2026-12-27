@@ -112,6 +112,8 @@ struct RunOptions {
     bool read_only = false;
     bool web = false;          // may search and read the web (a space whose plan says so)
     bool wiki_schema = false;
+    // What the harness is started inside (a sandbox: sandbox.hpp), put before its command; empty: as the person.
+    std::vector<std::string> wrap;
 };
 
 class ClaudeProcess {

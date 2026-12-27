@@ -10,6 +10,11 @@
 
 namespace stellar {
 
+// The definitions Stellar writes and keeps itself (Automata): "automata" is the forge, the talk in which an
+// automaton is born, and "automaton" is who an automaton's own turns run as. They are parts of Automata, not
+// agents to pick for a chat: no chat falls to them, and no menu of agents offers them.
+inline bool built_in_agent(const std::string& name) { return name == "automata" || name == "automaton"; }
+
 struct AgentDefinition {
     std::string name;
     std::string description;

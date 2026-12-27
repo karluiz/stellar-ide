@@ -1104,8 +1104,9 @@ void App::show_endurance_schedule(const std::string& wrong) {
     set_label_danger(id("endurance.schedule.next"), !problem.empty());
     if (problem.empty()) Rwidget_set_class(id("endurance.schedule.next"), "muted");
     schedule_word_ = recurrence.enabled ? "Scheduled" : "Schedule";
-    Rbutton_set_text(id("endurance.recurrence.toggle"), missions_tight_ ? "" : schedule_word_.c_str());
-    Rwidget_set_tooltip(id("endurance.recurrence.toggle"), recurrence.enabled && next ? (words + " · next " + launch_words(next, now, recurrence.timezone)).c_str() : "When this mission launches itself");
+    // (an icon alone: one that is on is in the accent, and its tooltip says when it launches next)
+    moving_icons_["endurance.recurrence.toggle"].accent = recurrence.enabled;
+    Rwidget_set_tooltip(id("endurance.recurrence.toggle"), recurrence.enabled && next ? ("Scheduled · " + words + " · next " + launch_words(next, now, recurrence.timezone)).c_str() : "Schedule: when this mission launches itself");
     Rwidget_invalidate(id("endurance.schedule.week"));
 }
 

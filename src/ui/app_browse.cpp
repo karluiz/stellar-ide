@@ -137,9 +137,14 @@ void App::browse(const std::string& address) {
         keep_chat_end();
         place.open = true;
     }
+    place.behind = false;
     set_active_view(id("center.tabs"), 0);
     refresh_navigation();
     if (!address.empty()) {
+        // Kept with the others that are open: a page already here is gone back to, a new one joins them.
+        place.at = -1;
+        for (std::size_t i = 0; i < place.pages.size(); ++i) if (place.pages[i].address == address) place.at = static_cast<int>(i);
+        if (place.at < 0) { place.pages.push_back({address, ""}); place.at = static_cast<int>(place.pages.size()) - 1; }
         place.address = address;
         place.project = false;
         browse_loaded_.clear();
@@ -161,10 +166,15 @@ void App::browse(const std::string& address) {
 }
 
 void App::close_browse() {
+    // With others kept open, closing this one shows the one beside it.
+    if (auto& place = browse_place(); place.open && place.pages.size() > 1 && place.at >= 0 && place.at < static_cast<int>(place.pages.size())) return close_page(place.at);
+    browse_place().pages.clear();
+    browse_place().at = -1;
     set_browse_full(false);
     set_browse_wide(false);
     set_browse_marking(false);
     browse_place().open = false;
+    browse_place().behind = false;
     drop_browse_web();
     keep_chat_end();
     refresh_browse();
@@ -187,6 +197,18 @@ void App::make_browse_web() {
     Rslot_set_valign(browse_web_, R_VALIGN_FILL);
     Rwidget_set_accessible_name(browse_web_, "The page");
     Rweb_view_add_start_script(browse_web_, kProblems);
+    // The page's scroll bars are Stellar's: thin, round, no arrows, a grey that reads on a light page and
+    // on a dark one. A constructed sheet, so a page's content policy has no say over it.
+    Rweb_view_add_start_script(browse_web_, R"JS((() => { try {
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(`
+            ::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+            ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+            ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+            ::-webkit-scrollbar-thumb { background: rgba(128,128,128,.42); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; min-height: 36px; }
+            ::-webkit-scrollbar-thumb:hover { background: rgba(128,128,128,.72); border: 2px solid transparent; background-clip: padding-box; }`);
+        document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    } catch (e) {} })())JS");
     Rweb_view_set_event_callback(browse_web_, [](Rid, RWebEvent event, void* user) { static_cast<App*>(user)->browse_event(event); }, this);
     Rweb_view_set_message_callback(browse_web_, [](Rid, const char* said, void* user) {
         auto& app = *static_cast<App*>(user);
@@ -206,11 +228,15 @@ void App::browse_event(int event) {
         clear_browse_mark();
     } else if (event == R_WEB_EVENT_NAVIGATED) {
         const std::string now = Rweb_view_get_url(browse_web_);
-        if (now.rfind("http://", 0) == 0 || now.rfind("https://", 0) == 0 || now.rfind("file://", 0) == 0) place.address = browse_loaded_ = now;
+        if (now.rfind("http://", 0) == 0 || now.rfind("https://", 0) == 0 || now.rfind("file://", 0) == 0) {
+            place.address = browse_loaded_ = now;
+            if (place.at >= 0 && place.at < static_cast<int>(place.pages.size())) place.pages[place.at].address = now;
+        }
     } else if (event == R_WEB_EVENT_LOADED || event == R_WEB_EVENT_TITLE) {
         const std::string title = cut(trimmed(Rweb_view_get_title(browse_web_) ? Rweb_view_get_title(browse_web_) : ""), 120);
         const auto words = address_words(place.address, workspace_.root());
         const auto name = title.empty() || title == place.address || title == words ? words : title;
+        if (place.at >= 0 && place.at < static_cast<int>(place.pages.size()) && place.pages[place.at].address == place.address) place.pages[place.at].title = name;
         if (const int port = local_port(place.address)) {
             if (!title.empty() && title != place.address) local_seen_[port].title = title;
         } else if (!place.address.empty() && browse_loaded_ == place.address) {
@@ -289,10 +315,48 @@ void App::refresh_browse() {
     const auto pane = id("browse.pane");
     auto& place = browse_place();
     refresh_local_cards();
-    const bool chat = !browse_wide_ || !place.open;
-    show(id("encore.grid"), chat);
-    if (place.open && ghosts_open()) close_ghosts();   // one pane beside the chat
-    grow_pane(browse_grow_, place.open);
+    const bool shown = place.open && !place.behind;
+    // The page and the chat swap in the same room: the one that leaves gives its width to the other as it goes.
+    const bool chat = !browse_wide_ || !shown;
+    const auto grid = id("encore.grid");
+    const bool motion = !Raccessibility_get_reduce_motion();
+    const bool chat_arrives = chat && Rwidget_get_visibility(grid) != R_VISIBLE;
+    show(grid, chat);
+    if (shown && ghosts_open()) close_ghosts();   // one pane beside the chat
+    // A swap changes no width while it moves: a page that is resized every frame lays itself out again every
+    // frame. Each is put at its size at once, and the one that arrives slides in, as a tab does.
+    const bool page_there = Rwidget_get_visibility(pane) == R_VISIBLE && browse_grow_.value >= 1.0f && browse_grow_.to;
+    if ((browse_wide_ && shown && !page_there) || (place.open && place.behind && Rwidget_get_visibility(pane) == R_VISIBLE)) {
+        browse_grow_.to = shown;
+        browse_grow_.value = browse_grow_.from = shown ? 1.0f : 0.0f;
+        Rslot_set_fill(pane, browse_grow_.fill);
+        Rwidget_set_min_size(pane, browse_grow_.min, -1.0f);
+        Rwidget_set_opacity(pane, 1.0f);
+        show(pane, shown);
+        if (shown && motion) Rwidget_play_transition(pane, R_TRANSITION_SLIDE_LEFT, 0.0f);
+    } else grow_pane(browse_grow_, shown);
+    if (chat_arrives && motion) Rwidget_play_transition(grid, R_TRANSITION_SLIDE_RIGHT, 0.0f);
+    // The status bar says a page is open, and swaps it with the chat.
+    {
+        const auto chip = id("status.page");
+        show(chip, place.open);
+        if (place.open) {
+            std::string words = place.address;
+            if (const auto cut = words.find("://"); cut != std::string::npos) words = words.substr(cut + 3);
+            if (const auto cut = words.find_first_of("?#"); cut != std::string::npos) words = words.substr(0, cut);
+            if (words.size() > 38) words = words.substr(0, 16) + "…" + words.substr(words.size() - 20);
+            if (words.empty()) words = "A page";
+            const bool many = place.pages.size() > 1;
+            if (many) words = std::to_string(place.pages.size()) + " pages · " + words;
+            set_label(id("status.page.label"), words);
+            const char* says = many ? "The pages open here: go to one, close one" : place.behind ? "The page is open behind the chat · bring it back" : "Put the page behind the chat";
+            Rwidget_set_tooltip(chip, says);
+            Rwidget_set_accessible_name(chip, says);
+            Rwidget_set_color_role(id("status.page.label"), R_COLOR_TEXT, place.behind ? R_COLOR_ACCENT : R_COLOR_TEXT, 1.0f);
+            Rwidget_set_opacity(id("status.page.dot"), place.behind ? 1.0f : 0.55f);
+        }
+    }
+    if (place.behind) return;
     if (!place.open) return;
     const int port = local_port(place.address);
     auto* seen = port ? &local_seen_[port] : nullptr;
@@ -1012,6 +1076,20 @@ bool App::browse_action(const std::string& name) {
     else if (name == "browse.note") { set_browse_marking(!browse_marking_); refresh_browse(); }
     else if (name == "browse.note.add") encore_pending_.push_back([this] { add_browse_note(); });
     else if (name == "browse.note.cancel") encore_pending_.push_back([this] { close_browse_note(); });
+    else if (name == "browse.wide" && browse_wide_ && Rwidget_get_visibility(id("automata.pane")) == R_VISIBLE) {
+        // Beside the automata there is no room for three: the chat takes the page's place, and the status bar keeps the page.
+        browse_place().behind = true;
+        keep_chat_end();
+        refresh_browse();
+    }
+    else if (name == "browse.swap") {
+        auto& place = browse_place();
+        if (!place.open) return true;
+        if (place.pages.size() > 1) { encore_pending_.push_back([this] { open_pages_popup(); }); return true; }
+        place.behind = !place.behind;
+        if (place.behind) keep_chat_end();
+        refresh_browse();
+    }
     else if (name == "browse.wide") { set_browse_wide(!browse_wide_); refresh_browse(); }
     else if (name == "browse.close") encore_pending_.push_back([this] { close_browse(); });
     else if (name == "browse.keep") encore_pending_.push_back([this] { keep_running(); });
@@ -1069,6 +1147,111 @@ void App::pump_browse() {
         Rweb_view_reload(browse_web_);
     // What was started for a workspace ends with its tab.
     served_.erase(std::remove_if(served_.begin(), served_.end(), [&](const auto& one) { return one->root != workspace_.root() && session_.find(one->root) < 0; }), served_.end());
+}
+
+// ---- The pages kept open ---------------------------------------------------------------------------
+
+void App::close_page(int index) {
+    auto& place = browse_place();
+    if (index < 0 || index >= static_cast<int>(place.pages.size())) return;
+    const bool shown = index == place.at;
+    place.pages.erase(place.pages.begin() + index);
+    if (place.pages.empty()) { place.at = -1; return close_browse(); }
+    if (!shown) {
+        if (index < place.at) --place.at;
+        return refresh_browse();
+    }
+    const bool behind = place.behind;
+    const auto next = place.pages[std::min(index, static_cast<int>(place.pages.size()) - 1)].address;
+    browse(next);
+    if (behind) { browse_place().behind = true; refresh_browse(); }   // (closed from the list while the chat has the room: it keeps it)
+}
+
+void App::open_pages_popup() {
+    auto& place = browse_place();
+    if (Rwidget_is_valid(pages_popup_) && Rpopup_is_open(pages_popup_)) return Rpopup_close(pages_popup_, 0);
+    if (place.pages.empty()) return;
+    pages_popup_ = Rwidget_create(R_WIDGET_BORDER);
+    Rborder_set_corner_radius(pages_popup_, 14, 14, 14, 14);
+    Rborder_set_padding(pages_popup_, 8, 8, 8, 8);
+    Rborder_set_shadow(pages_popup_, 28.0f, 0.0f, 10.0f);
+    Rwidget_set_color_role(pages_popup_, R_COLOR_PANEL, R_COLOR_WINDOW, 1.0f);
+    Rwidget_set_accessible_name(pages_popup_, "The pages open here");
+    const float width = 380.0f;
+    Rwidget_set_size(pages_popup_, width, -1.0f);
+    const auto rows = Rwidget_add_child(pages_popup_, Rwidget_create(R_WIDGET_VBOX));
+    Rpanel_set_spacing(rows, 2);
+    pages_calls_.clear();
+    const auto press = [&](Rid button, std::function<void()> work) {
+        pages_calls_.push_back(std::move(work));
+        Rwidget_set_user_handle(button, reinterpret_cast<void*>(pages_calls_.size()));
+        Rbutton_set_clicked_callback(button, [](Rid sender, void* user) {
+            auto& app = *static_cast<App*>(user);
+            const auto at = reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(sender));
+            if (at == 0 || at > app.pages_calls_.size()) return;
+            const auto work = app.pages_calls_[at - 1];
+            app.encore_pending_.push_back([&app, work] {
+                if (Rwidget_is_valid(app.pages_popup_) && Rpopup_is_open(app.pages_popup_)) Rpopup_close(app.pages_popup_, 0);
+                work();
+            });
+            Rwindow_request_redraw(app.window_);
+        }, this);
+    };
+    for (int i = 0; i < static_cast<int>(place.pages.size()); ++i) {
+        const auto& page = place.pages[i];
+        const bool here = i == place.at;
+        std::string words = page.address;
+        if (const auto cut = words.find("://"); cut != std::string::npos) words = words.substr(cut + 3);
+        if (words.size() > 44) words = words.substr(0, 18) + "…" + words.substr(words.size() - 24);
+        std::string title = page.title.empty() ? words : page.title;
+        if (title.size() > 46) title = title.substr(0, 45) + "…";
+        const auto row = Rwidget_add_child(rows, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(row, 4);
+        const auto stack = Rwidget_add_child(row, Rwidget_create(R_WIDGET_OVERLAY));
+        Rslot_set_fill(stack, 1.0f);
+        const auto go = Rwidget_add_child(stack, controls::row_button(46.0f, 10.0f));
+        Rwidget_set_accessible_name(go, ((here ? "Shown now: " : "Show: ") + title + ", " + words).c_str());
+        Rwidget_set_tooltip(go, here && !place.behind ? "Shown now" : "Show this page");
+        press(go, [this, address = page.address] { browse(address); if (browse_place().open && !browse_wide_ && Rwidget_get_visibility(id("automata.pane")) == R_VISIBLE) { set_browse_wide(true); automata_review_wide_ = true; refresh_browse(); } });
+        const auto inner = Rwidget_add_child(stack, Rwidget_create(R_WIDGET_VBOX));
+        Rwidget_set_hit_testable(inner, R_FALSE);
+        Rpanel_set_spacing(inner, 1);
+        Rslot_set_padding(inner, 12, 5, 8, 5);
+        Rslot_set_valign(inner, R_VALIGN_CENTER);
+        const auto name = Rwidget_add_child(inner, Rwidget_create(R_WIDGET_LABEL));
+        Rlabel_set_text(name, title.c_str());
+        Rlabel_set_text_size(name, 13.0f);
+        if (here) Rwidget_set_color_role(name, R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
+        if (!page.title.empty()) {
+            const auto where = Rwidget_add_child(inner, Rwidget_create(R_WIDGET_LABEL));
+            Rlabel_set_text(where, words.c_str());
+            Rlabel_set_text_size(where, 11.5f);
+            Rwidget_set_class(where, "muted");
+        }
+        const auto shut = Rwidget_add_child(row, controls::button("", controls::Button::Flat));
+        if (const auto sign = icon_texture("close"); sign != R_INVALID_ID) Rbutton_set_icon(shut, sign, 11.0f);
+        Rwidget_set_size(shut, 30.0f, 30.0f);
+        Rwidget_set_metric(shut, R_METRIC_CORNER_RADIUS, 15.0f);
+        Rwidget_set_metric(shut, R_METRIC_PADDING_X, 0.0f);
+        Rslot_set_valign(shut, R_VALIGN_CENTER);
+        Rwidget_set_tooltip(shut, "Close this page");
+        Rwidget_set_accessible_name(shut, ("Close " + title).c_str());
+        press(shut, [this, i] { close_page(i); if (browse_place().pages.size() > 1) open_pages_popup(); });
+    }
+    const auto foot = Rwidget_add_child(rows, Rwidget_create(R_WIDGET_HBOX));
+    Rpanel_set_spacing(foot, 6);
+    Rslot_set_padding(foot, 4, 6, 0, 0);
+    const auto swap = Rwidget_add_child(foot, controls::button(place.behind ? "Show the page" : "Show the chat", controls::Button::Flat));
+    if (const auto sign = icon_texture(place.behind ? "page-screen" : "nav-chat"); sign != R_INVALID_ID) Rbutton_set_icon(swap, sign, 13.0f);
+    press(swap, [this] { auto& place = browse_place(); place.behind = !place.behind; if (place.behind) keep_chat_end(); refresh_browse(); });
+    Rslot_set_fill(Rwidget_add_child(foot, Rwidget_create(R_WIDGET_SPACER)), 1.0f);
+    const auto all = Rwidget_add_child(foot, controls::button("Close all", controls::Button::Flat));
+    press(all, [this] { browse_place().pages.clear(); browse_place().at = -1; close_browse(); });
+    // Over the chip, its right edge on the chip's.
+    float x = 0, y = 0, w = 0, h = 0;
+    Rwidget_get_rect(id("status.page"), &x, &y, &w, &h);
+    const float tall = 16.0f + static_cast<float>(place.pages.size()) * 48.0f + 44.0f;
+    Rpopup_open(window_, pages_popup_, std::max(8.0f, x + w - width), std::max(8.0f, y - tall - 8.0f), nullptr, nullptr);
 }
 
 } // namespace stellar

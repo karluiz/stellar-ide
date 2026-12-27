@@ -70,6 +70,8 @@ touching them are in `third-party/README.md`.
 | `full-screen` | Full screen (HTML preview) | Two corners open around a planet |
 | `page-screen`, `page-tablet`, `page-phone` | Width of a page (the browser beside the chat) | The plain outline of each device, at its own proportions |
 | `open-out` | Open in browser | A window with its planet, and the way out of it |
+| `pull-request` | A pull request (Automata: open it in the browser) | Two commits on one line, and a third whose branch turns back towards them |
+| `terminal` | The terminal (status bar: raise or lower its drawer) | A window with a prompt and a line being typed |
 | `alert` | A status that needs a look (the Stage's health rows, Review's "Nothing was built or tested") | A plain warning triangle with its mark: a small sign, beside `check` and `close` |
 | `more` | What an answer can do when its line has no room (an Endurance pane's Copy, Fork, Quote and Save note) | Three small bodies in a row: a sign, not a picture |
 | `attach` | Attach the open file | A clip holding a body |

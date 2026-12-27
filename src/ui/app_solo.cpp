@@ -124,12 +124,16 @@ void App::solo_jump() {
 void App::refresh_solo_tab() {
     const auto today = SessionStore::normalize(solo_today(solo_home(), std::time(nullptr)));
     const bool open = session_.find(today) >= 0;
-    const bool here = solo_.solo && SessionStore::normalize(workspace_.root()) == today;
+    const bool here = solo_.solo && solo_pinned(workspace_.root());   // (the very test the strip uses for the open tab's shape)
     int chats = 0;
     if (here) if (const auto* group = encore_.active_group()) for (const auto& slot : group->slots) chats += static_cast<int>(slot.threads.size());
     auto* background = here || !open ? nullptr : detached_run(today);
     const int state = !background ? 0 : run_asks(*background) || background->finished ? 2 : 1;
     const auto shown = std::to_string(open) + std::to_string(here) + ":" + std::to_string(chats) + ":" + std::to_string(state);
+    // The folder shape under the open tab is set when the strip is built (refresh_workspace_tabs). If solo
+    // became the open one after that (at startup the strip is built before the session is known to be solo),
+    // the strip is built again, so the open tab is never left without its shape.
+    if (const auto solo_cell = id("solo.tab.cell"); here != (workspace_glue_.cell == solo_cell)) workspace_tabs_dirty_ = true;
     if (shown == solo_tab_shown_) return;
     solo_tab_shown_ = shown;
     // Styled as refresh_workspace_tabs styles a tab: the open one whole, the others a step back,
@@ -142,7 +146,9 @@ void App::refresh_solo_tab() {
     Rwidget_set_color(tab, R_COLOR_CONTROL_PRESSED, 0.0f, 0.0f, 0.0f, 0.0f);
     Rwidget_set_metric(tab, R_METRIC_PADDING_X, 8.0f);
     Rwidget_set_opacity(tab, here ? 1.0f : 0.72f);
-    Rimage_set_tint_role(id("solo.tab.mark"), here ? R_COLOR_ACCENT : R_COLOR_TEXT, 1.0f);
+    // (the Scratch's sign, drawn: it moves under the pointer and is in the accent while solo is open)
+    if (!moving_icons_.count("solo.tab.mark")) bind_moving_icon(id("solo.tab.mark"), tab, "solo.tab.mark", "scratch");
+    moving_icons_["solo.tab.mark"].accent = here;
     Rlabel_set_text(id("solo.tab.count"), std::to_string(chats).c_str());
     Rwidget_set_visibility(id("solo.tab.count"), here && chats > 0 ? R_VISIBLE : R_COLLAPSED);
     const auto dot = id("solo.tab.dot");
@@ -234,11 +240,19 @@ void App::render_solo_picker() {
         Rpanel_set_spacing(face, 10.0f);
         Rslot_set_valign(face, R_VALIGN_CENTER);
         Rslot_set_padding(face, 10, 0, 10, 0);
-        const auto icon = Rwidget_add_child(face, Rwidget_create(R_WIDGET_IMAGE));
-        if (const auto texture = icon_texture(scratch ? "mark-star" : "files"); Rtexture_is_valid(texture)) Rimage_set_texture(icon, texture);
-        Rwidget_set_size(icon, 16.0f, 16.0f);
-        Rimage_set_tint_text(icon, R_TRUE);
+        // Its sign on a tile, drawn and moving under the pointer: the Scratch's own in the accent, a folder's quiet.
+        const auto tile = Rwidget_add_child(face, Rwidget_create(R_WIDGET_BORDER));
+        Rwidget_set_size(tile, 34.0f, 34.0f);
+        Rborder_set_corner_radius(tile, 10, 10, 10, 10);
+        Rwidget_set_color_role(tile, R_COLOR_PANEL, scratch ? R_COLOR_ACCENT : R_COLOR_TEXT, scratch ? 0.16f : 0.06f);
+        Rslot_set_valign(tile, R_VALIGN_CENTER);
+        const auto icon = Rwidget_add_child(tile, Rwidget_create(R_WIDGET_CUSTOM));
+        Rwidget_set_size(icon, 20.0f, 20.0f);
+        Rslot_set_halign(icon, R_HALIGN_CENTER);
         Rslot_set_valign(icon, R_VALIGN_CENTER);
+        const auto key = "solo.pick." + std::to_string(index);
+        bind_moving_icon(icon, row, key, scratch ? "scratch" : "files");
+        moving_icons_[key].accent = scratch;
         const auto words = Rwidget_add_child(face, Rwidget_create(R_WIDGET_VBOX));
         Rpanel_set_spacing(words, 1.0f);
         Rslot_set_valign(words, R_VALIGN_CENTER);

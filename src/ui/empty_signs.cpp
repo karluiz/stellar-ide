@@ -48,15 +48,16 @@ struct Stage {
     Ink accent, text, ground;
     float yaw, pitch;    // where the pointer leans the view
     bool light;
+    float bold = 1.0f;   // a scene drawn small keeps lines that can be seen
 
     float x(float v) const { return ox + v * s; }
     float y(float v) const { return oy + v * s; }
     void line(Point a, Point b, float w, Ink c) const {
-        if (c.a > 0.004f) Rdraw_line(painter, x(a.x), y(a.y), x(b.x), y(b.y), w * s, c.r, c.g, c.b, c.a);
+        if (c.a > 0.004f) Rdraw_line(painter, x(a.x), y(a.y), x(b.x), y(b.y), w * s * bold, c.r, c.g, c.b, c.a);
     }
     void dot(Point p, float radius, Ink c) const {
         // (a line's round end: Raven sets shapes on whole pixels, and a slow one would tremble)
-        if (c.a > 0.004f && radius > 0.05f) Rdraw_line(painter, x(p.x) - 0.01f, y(p.y), x(p.x) + 0.01f, y(p.y), radius * 2.0f * s, c.r, c.g, c.b, c.a);
+        if (c.a > 0.004f && radius > 0.05f) Rdraw_line(painter, x(p.x) - 0.01f, y(p.y), x(p.x) + 0.01f, y(p.y), radius * 2.0f * s * bold, c.r, c.g, c.b, c.a);
     }
     void glow(Point p, float radius, Ink c, float strength) const {
         const float a = c.a * strength * (light ? 0.55f : 1.0f);
@@ -136,63 +137,125 @@ struct Stage {
     }
 };
 
-// ---- Review: a module comes in, docks, and is inspected all around.
+// ---- Review: a task leaves its changes, and each is decided in its turn: one is kept, one is put back as it
+// was, one gets a comment that goes to its author and comes back written again; what is kept becomes one commit.
 void review_scene(const Stage& g, float time) {
-    constexpr float T = 10.0f;
-    const float t = std::fmod(time, T), here = presence(t, T, 0.7f, 0.8f);
-    const Point hub{214, 95};
-    const Ink line = fade(g.text, 0.75f), faint = fade(g.text, 0.34f);
-    const float docked = 5.0f;
-    const float flash = t > docked ? std::exp(-(t - docked) * 2.2f) : 0.0f;
+    constexpr float T = 13.2f, kLeft = 104.0f, kMark = 93.0f;
+    const float t = std::fmod(time, T), here = presence(t, T, 0.7f, 0.9f);
+    const Point ship{44, 95}, home{322, 95};
+    const float white = g.light ? 0.1f : 1.0f;
+    const Ink other = mix(g.text, {white, white, white, 1.0f}, 0.5f);
+    enum Fate { Keep, Undo, Comment };
+    struct Change { float y, length; Fate fate; float reached, decided, left; };
+    static const Change changes[] = {
+        {39, 96, Keep, 3.0f, 3.4f, 3.7f}, {67, 70, Undo, 4.0f, 4.4f, 4.75f}, {95, 110, Comment, 5.2f, 8.3f, 8.6f},
+        {123, 58, Keep, 8.9f, 9.1f, 9.35f}, {151, 84, Keep, 9.6f, 9.8f, 10.05f},
+    };
+    constexpr int kChanges = 5;
 
-    // The station: an outer ring turning one way, its spokes the other.
-    g.glow(hub, 70.0f, g.accent, 0.10f + 0.35f * flash);
-    g.ring(hub, 52, 1.2f, faint);
-    for (int i = 0; i < 48; ++i) {
-        const float a = kTau * i / 48.0f + time * 0.06f, inner = i % 4 == 0 ? 46.0f : 49.0f;
-        g.line({hub.x + inner * std::cos(a), hub.y + inner * std::sin(a)}, {hub.x + 52 * std::cos(a), hub.y + 52 * std::sin(a)}, 1.0f, i % 4 == 0 ? line : faint);
-    }
-    g.ring(hub, 36, 1.6f, line);
-    for (int i = 0; i < 3; ++i) {
-        const float a = -time * 0.10f + kTau * i / 3.0f;
-        g.line({hub.x + 12 * std::cos(a), hub.y + 12 * std::sin(a)}, {hub.x + 36 * std::cos(a), hub.y + 36 * std::sin(a)}, 1.2f, faint);
-    }
-    // The way in: lights running towards the port.
+    // Where what is kept will land, waiting as an open ring; the margin the changes hang from.
+    const float landed = span(t, 11.3f, 12.6f);
+    if (t < 11.3f) g.ring(home, 6.0f, 1.0f, fade(g.text, 0.45f * here), time * 0.5f, time * 0.5f + kTau * 0.8f);
+    const float margin = smooth(span(t, 0.9f, 1.6f)) * (1.0f - smooth(span(t, 10.2f, 11.0f)));
+    for (int i = 0; i < 34; ++i) g.dot({kMark - 9.0f, 27.0f + 136.0f * i / 33.0f}, 0.6f, fade(g.text, 0.36f * margin * here));
+
+    // The task arrives and stays where its author can be asked.
+    const float arrive = span(t, 0.2f, 1.0f);
+    const Point task{-10.0f + (ship.x + 10.0f) * out_quint(arrive), ship.y};
+    if (arrive > 0.0f && arrive < 1.0f) g.trail([&](float ago) { return Point{task.x - ago * 34.0f, ship.y}; }, 1.0f, 14, 2.6f, fade(g.accent, here));
+    const float asked = span(t, 6.55f, 7.3f);
+    if (asked > 0.0f && asked < 1.0f) g.ring(ship, 8.0f + 20.0f * out_quint(asked), 1.3f, fade(g.accent, (1.0f - asked) * 0.85f * here));
+    if (arrive > 0.0f) g.star(task, 7.5f * (1.0f + 0.08f * std::sin(time * 2.2f) + 0.3f * std::sin(asked * kPi)), fade(mix(other, g.accent, 0.55f), here), 0.6f);
+
+    // The comment: said beside its line, carried to the author along a dotted way, answered by a spark coming back.
+    const float said = out_quint(span(t, 5.6f, 5.95f)) * (1.0f - smooth(span(t, 8.0f, 8.3f)));
+    const float going = span(t, 5.9f, 6.6f), coming = span(t, 6.9f, 7.4f), way = smooth(span(t, 5.8f, 6.1f)) * (1.0f - smooth(span(t, 7.4f, 7.9f)));
     for (int i = 0; i < 9; ++i) {
-        const float x = 28.0f + 14.0f * i, beat = std::fmod(time * 1.5f - i * 0.13f + 10.0f, 1.0f);
-        const float on = t < docked ? std::exp(-beat * 5.0f) : 0.0f;
-        for (const float side : {-13.0f, 13.0f}) g.dot({x, hub.y + side}, 0.9f + 0.7f * on, mix(faint, g.accent, on));
+        const float x = kMark - 14.0f - (kMark - 14.0f - ship.x - 12.0f) * i / 8.0f;
+        const float lit = unit(1.0f - std::abs(going * 10.0f - 1.0f - i) / 1.6f) * (going < 1.0f ? 1.0f : 0.0f);
+        g.dot({x, 95}, 0.8f + 0.9f * lit, fade(mix(g.text, g.accent, lit), (0.4f + 0.6f * lit) * way * here));
+    }
+    if (coming > 0.0f && coming < 1.0f) {
+        const auto at = [&](float v) { return Point{ship.x + 10.0f + (kLeft - ship.x - 10.0f) * in_out(unit(v)), 95}; };
+        g.trail([&](float ago) { return at(coming - ago); }, 0.3f, 12, 2.2f, fade(g.accent, here));
+        g.star(at(coming), 5.0f, fade(g.accent, here), 0.8f);
+    }
+    if (said > 0.0f) {
+        const Point bubble{232, 80};
+        g.glow(bubble, 22.0f, g.accent, 0.22f * said * here);
+        g.ring(bubble, 8.5f * said, 1.4f, fade(g.accent, said * here));
+        g.line({bubble.x - 5.5f * said, bubble.y + 6.5f * said}, {bubble.x - 9.0f * said, bubble.y + 12.0f * said}, 1.4f, fade(g.accent, said * here));
+        for (int i = 0; i < 3; ++i) g.dot({bubble.x - 3.6f + 3.6f * i, bubble.y}, 1.0f * said * (1.0f + 0.35f * std::sin(time * 5.0f - i * 0.9f)), fade(g.accent, said * here));
     }
 
-    // The module: fast, then slower and slower, with small corrections.
-    const float way = out_quint(span(t, 0.2f, docked));
-    const float x = -18.0f + (hub.x - 52.0f - 19.0f + 18.0f) * way;
-    const float sway = std::sin(t * 2.1f) * 5.0f * std::pow(1.0f - span(t, 0.2f, 4.2f), 2.0f);
-    const Point ship{x, hub.y + sway};
-    const Ink hull = fade(g.accent, here);
-    for (int i = 0; i < 26; ++i) {
-        const float life = std::fmod(t * 1.2f + hash(i) * 1.0f, 1.0f), push = (1.0f - way) + (t > 4.1f && t < docked ? 0.25f : 0.0f);
-        g.dot({ship.x - 17.0f - life * 34.0f * push, ship.y + (hash(i + 40) - 0.5f) * (3.0f + 9.0f * life)}, 1.5f * (1.0f - life), fade(g.accent, here * push * (1.0f - life) * 0.8f));
+    // The lens goes down the changes, one at a time.
+    float lens_y = changes[0].y;
+    for (int i = 0; i + 1 < kChanges; ++i) if (t > changes[i].left) lens_y = changes[i].y + (changes[i + 1].y - changes[i].y) * in_out(span(t, changes[i].left, changes[i + 1].reached));
+    const float lens = smooth(span(t, 2.5f, 3.0f)) * (1.0f - smooth(span(t, 10.0f, 10.4f)));
+    if (lens > 0.0f) {
+        g.glow({kMark, lens_y}, 20.0f, g.accent, 0.3f * lens * here);
+        g.ring({kMark, lens_y}, 7.5f, 1.5f, fade(g.accent, lens * here));
+        g.line({kMark + 5.4f, lens_y + 5.4f}, {kMark + 10.0f, lens_y + 10.0f}, 1.6f, fade(g.accent, lens * here));
     }
-    g.glow(ship, 26.0f, g.accent, 0.30f * here);
-    Rdraw_rect(g.painter, g.x(ship.x - 15), g.y(ship.y - 8), 26 * g.s, 16 * g.s, 4 * g.s, hull.r, hull.g, hull.b, hull.a);
-    Rdraw_rect(g.painter, g.x(ship.x + 11), g.y(ship.y - 4.5f), 6 * g.s, 9 * g.s, 1.5f * g.s, hull.r, hull.g, hull.b, hull.a * 0.75f);
-    for (int i = 0; i < 3; ++i) g.dot({ship.x - 9.0f + 6.5f * i, ship.y}, 1.5f, {g.ground.r, g.ground.g, g.ground.b, here * (0.6f + 0.4f * std::sin(time * 3.0f + i))});
 
-    // Docked: the ring answers, and the inspection goes round.
-    if (t > docked) {
-        const float wave = span(t, docked, docked + 1.6f);
-        g.ring(hub, 52 + 26 * out_quint(wave), 1.6f, fade(g.accent, (1.0f - wave) * 0.8f));
-        const float sweep = in_out(span(t, docked + 0.3f, docked + 2.5f));
-        g.ring(hub, 36, 2.6f, fade(g.accent, here), kPi, kPi + kTau * sweep);
-        if (sweep < 1.0f && sweep > 0.0f) g.star({hub.x + 36 * std::cos(kPi + kTau * sweep), hub.y + 36 * std::sin(kPi + kTau * sweep)}, 6.0f, g.accent, 0.8f);
-        const float first = smooth(span(t, docked + 2.5f, docked + 2.75f)), second = smooth(span(t, docked + 2.7f, docked + 3.05f));
-        const Point a{hub.x - 8, hub.y + 0.5f}, b{hub.x - 2.4f, hub.y + 6}, c{hub.x + 8.5f, hub.y - 6.5f};
-        if (first > 0) g.line(a, blend(a, b, first), 2.8f, fade(g.accent, here));
-        if (second > 0) g.line(b, blend(b, c, second), 2.8f, fade(g.accent, here));
-        if (second > 0) g.glow(hub, 30.0f, g.accent, 0.35f * second * here);
+    // The changes: handed over by the task, drawn as lines, then each to its fate.
+    for (int i = 0; i < kChanges; ++i) {
+        const auto& change = changes[i];
+        const float handed = span(t, 0.95f + 0.22f * i, 1.3f + 0.22f * i), drawn = smooth(span(t, 1.25f + 0.22f * i, 1.95f + 0.22f * i));
+        const Point start{kLeft, change.y};
+        if (handed > 0.0f && handed < 1.0f) g.dot(bezier(ship, {ship.x + 30, ship.y}, {kLeft - 34, change.y}, start, in_out(handed)), 1.6f, fade(g.accent, here));
+        if (drawn <= 0.0f) continue;
+        float length = change.length * drawn, alive = here;
+        const float decided = smooth(span(t, change.decided, change.decided + 0.35f));
+        if (change.fate == Comment) {   // written again: the old line goes, a shorter one comes
+            length = t < 7.4f ? length : t < 7.75f ? 110.0f - 82.0f * smooth(span(t, 7.4f, 7.75f)) : 28.0f + 50.0f * smooth(span(t, 7.75f, 8.2f));
+            const float again = span(t, 7.4f, 8.2f);
+            if (again > 0.0f && again < 1.0f) g.glow({kLeft + length, change.y}, 14.0f, g.accent, 0.5f * here);
+        }
+        if (change.fate == Undo) {      // put back: it draws itself in again, and what it was falls away as dust
+            length *= 1.0f - decided;
+            const float falling = span(t, change.decided, change.decided + 1.1f);
+            if (falling > 0.0f && falling < 1.0f) {
+                g.ring({kMark, change.y}, 7.5f + 12.0f * out_quint(falling), 1.1f, fade(other, (1.0f - falling) * 0.6f * here));
+                for (int k = 0; k < 14; ++k) g.dot({kLeft + change.length * hash(k + 5) - 16.0f * falling, change.y + 22.0f * falling * falling * (0.4f + hash(k + 19))}, 0.9f, fade(other, std::sin(falling * kPi) * 0.7f * here));
+            }
+        }
+        const bool kept = change.fate != Undo;
+        // What is kept gathers into the next commit.
+        const float gather = kept ? in_out(span(t, 10.2f + 0.09f * i, 11.2f + 0.09f * i)) : 0.0f;
+        if (gather >= 1.0f) continue;
+        const Point from = gather > 0.0f ? bezier(start, {start.x + 96, change.y}, {home.x - 70, home.y}, home, gather) : start;
+        length *= 1.0f - gather;
+        const Ink ink = kept ? mix(other, g.accent, decided) : other;
+        const float looked = unit(1.0f - std::abs(lens_y - change.y) / 9.0f) * lens;
+        if (gather <= 0.0f) g.dot({kMark, change.y}, 1.7f + 0.6f * looked, fade(mix(ink, g.accent, looked), alive * (change.fate == Undo ? (1.0f - 0.6f * decided) * (1.0f - smooth(span(t, 10.2f, 11.0f))) : 1.0f)));
+        if (length > 0.4f) g.line(from, {from.x + length, from.y}, 2.4f + 0.5f * decided * (kept ? 1.0f : 0.0f), fade(ink, (0.72f + 0.28f * decided) * alive));
+        if (gather > 0.0f) g.glow(from, 14.0f, g.accent, 0.5f * std::sin(gather * kPi) * here);
+        // Kept: a tick after it, and the lens answers once.
+        if (kept && decided > 0.0f && gather <= 0.0f) {
+            const float first = smooth(span(decided, 0.0f, 0.5f)), second = smooth(span(decided, 0.4f, 1.0f));
+            const Point at{kLeft + length + 12.0f, change.y};
+            const Point a{at.x - 3.6f, at.y + 0.3f}, b{at.x - 1.0f, at.y + 2.9f}, c{at.x + 4.0f, at.y - 3.0f};
+            g.line(a, blend(a, b, first), 1.6f, fade(g.accent, alive));
+            if (second > 0.0f) g.line(b, blend(b, c, second), 1.6f, fade(g.accent, alive));
+            const float wave = span(t, change.decided, change.decided + 0.7f);
+            if (wave > 0.0f && wave < 1.0f) g.ring({kMark, change.y}, 7.5f + 14.0f * out_quint(wave), 1.2f, fade(g.accent, (1.0f - wave) * 0.8f * here));
+        }
     }
-    if (t < docked + 2.4f) g.dot(hub, 3.0f + 0.6f * std::sin(time * 2.0f), fade(line, 1.0f - span(t, docked + 2.0f, docked + 2.4f)));
+
+    // The commit: a ring closes round it and a tick is drawn.
+    if (landed > 0.0f) {
+        const float wave = out_quint(span(landed, 0.0f, 0.7f));
+        g.glow(home, 34.0f + 20.0f * wave, g.accent, (0.55f - 0.25f * landed) * here);
+        g.ring(home, 10.0f + 30.0f * wave, 1.4f, fade(g.accent, (1.0f - wave) * 0.8f * here));
+        g.ring(home, 10.5f, 1.8f, fade(g.accent, here), -kPi * 0.5f, -kPi * 0.5f + kTau * smooth(span(landed, 0.0f, 0.45f)));
+        const float first = smooth(span(landed, 0.35f, 0.5f)), second = smooth(span(landed, 0.48f, 0.7f));
+        const Point a{home.x - 5.0f, home.y + 0.4f}, b{home.x - 1.3f, home.y + 4.0f}, c{home.x + 5.6f, home.y - 4.2f};
+        if (first > 0.0f) g.line(a, blend(a, b, first), 2.0f, fade(g.accent, here));
+        if (second > 0.0f) g.line(b, blend(b, c, second), 2.0f, fade(g.accent, here));
+    } else if (t > 10.2f) {
+        g.glow(home, 26.0f, g.accent, 0.4f * smooth(span(t, 10.6f, 11.3f)) * here);
+    }
 }
 
 // ---- Isolated tasks: a ship leaves the main line, works apart, and its commits come home.
@@ -479,114 +542,207 @@ void notes_scene(const Stage& g, float time) {
     g.star(pen, 8.5f, g.accent, 1.0f);
 }
 
-// ---- Compare: two ships, one star, the same flight.
+// ---- Compare: one task, two ships, the same commit. The task arrives at a commit of the main line
+// and parts in two; each ship flies its own lane and leaves its commits along it, one quicker than
+// the other. Then both are read side by side, commit against commit; the better lane lights, the
+// other falls to dust, and the one kept comes home to the main line as its next commit.
 void compare_scene(const Stage& g, float time) {
-    const Point sun{180, 95};
-    struct Racer { float tilt, roll, speed, start; bool mine; };
-    static const Racer racers[] = {{0.40f, -0.36f, 1.00f, 0.0f, true}, {0.40f, 0.36f, 0.94f, kPi, false}};
-    constexpr float kRadius = 128.0f;
-    const Ink other = mix(g.text, {g.light ? 0.1f : 1.0f, g.light ? 0.1f : 1.0f, g.light ? 0.1f : 1.0f, 1.0f}, 0.45f);
-    const auto place = [&](const Racer& r, float ago) {
-        // they lean into it: quicker near the star's front
-        const float a = r.start + (time * r.speed * 0.9f) - ago;
-        return g.orbit(sun, kRadius, a + 0.16f * std::sin(a), r.tilt, r.roll);
+    constexpr float T = 12.5f, kMain = 95.0f, kTop = 42.0f, kLow = 148.0f, kOut = 150.0f, kEnd = 240.0f;
+    const float t = std::fmod(time, T), here = presence(t, T, 0.7f, 0.9f);
+    const Point from{52, kMain}, home{318, kMain};
+    const Ink line = fade(g.text, 0.7f * here), faint = fade(g.text, 0.3f * here);
+    const Ink other = mix(g.text, {g.light ? 0.1f : 1.0f, g.light ? 0.1f : 1.0f, g.light ? 0.1f : 1.0f, 1.0f}, 0.5f);
+    const auto lane = [&](float level, float u) -> Point {
+        u = unit(u);
+        if (u < 0.4f) return bezier(from, {from.x + 52, kMain}, {kOut - 54, level}, {kOut, level}, u / 0.4f);
+        return {kOut + (kEnd - kOut) * (u - 0.4f) / 0.6f, level};
     };
-    const auto draw = [&](const Racer& r) {
-        const Ink c = r.mine ? g.accent : other;
-        g.trail([&](float ago) { return place(r, ago); }, 1.35f, 40, 3.4f, c);
-        const auto p = place(r, 0.0f);
-        const float near = unit(0.75f - p.z * 0.003f);
-        g.star(p, 8.5f * (0.65f + 0.5f * near), c, 0.9f);
-    };
-    for (const auto& r : racers) g.orbit_line(sun, kRadius, r.tilt, r.roll, 1.1f, fade(g.text, 0.34f), false);
-    for (const auto& r : racers) if (place(r, 0.0f).z > 0.0f) draw(r);
-    // The star: it breathes, and flares as either passes before it.
-    float flare = 0.0f;
-    for (const auto& r : racers) {
-        const auto p = place(r, 0.0f);
-        if (p.z < 0.0f) flare = std::max(flare, unit(1.0f - std::abs(p.x - sun.x) / 46.0f));
+    const auto back = [&](float v) { return bezier({kEnd, kTop}, {kEnd + 44, kTop}, {home.x - 44, kMain}, home, unit(v)); };
+    struct Side { float level, from, to; int commits; float at[4]; bool kept; };
+    static const Side sides[] = {{kTop, 1.0f, 4.3f, 4, {0.50f, 0.64f, 0.80f, 0.94f}, true}, {kLow, 1.0f, 5.1f, 3, {0.54f, 0.74f, 0.92f, 0.0f}, false}};
+
+    const float read = in_out(span(t, 5.4f, 7.2f)), reading = presence(t - 5.3f, 2.3f, 0.3f, 0.4f) * (t > 5.3f && t < 7.6f ? 1.0f : 0.0f);
+    const float chosen = smooth(span(t, 7.4f, 8.0f)), lost = smooth(span(t, 7.6f, 9.2f));
+    const float coming = in_out(span(t, 8.0f, 10.0f)), landed = span(t, 10.0f, 11.6f);
+
+    // The main line and what was there before; where the kept one will land waits as an empty ring.
+    g.line({6, kMain}, {354, kMain}, 1.4f, faint);
+    for (const float x : {14.0f, 32.0f}) g.dot({x, kMain}, 2.4f, fade(g.text, 0.5f * here));
+    if (landed > 0.0f) g.line(from, blend(from, home, smooth(landed * 2.0f)), 1.6f, fade(g.accent, 0.55f * here * (1.0f - 0.5f * smooth(span(landed, 0.5f, 1.0f)))));
+    if (t < 10.0f) g.ring(home, 6.0f, 1.0f, fade(g.text, 0.45f * here), time * 0.5f, time * 0.5f + kTau * 0.8f);
+    // The lanes as they are planned: a dotted way out for each, and the way home for the one that is kept.
+    for (const auto& side : sides) for (int i = 1; i < 44; ++i) g.dot(lane(side.level, i / 44.0f), 0.7f, fade(g.text, 0.34f * here * (side.kept ? 1.0f : 1.0f - lost)));
+    for (int i = 1; i < 22; ++i) g.dot(back(i / 22.0f), 0.7f, fade(g.text, 0.30f * here * chosen));
+
+    // The task comes down the main line and parts in two at the commit.
+    const float arrive = span(t, 0.2f, 1.0f);
+    if (arrive > 0.0f && arrive < 1.0f) {
+        const Point task{6.0f + (from.x - 6.0f) * out_quint(arrive), kMain};
+        g.trail([&](float ago) { return Point{task.x - ago * 34.0f, kMain}; }, 1.0f, 14, 2.6f, fade(g.accent, here));
+        g.star(task, 6.0f, fade(g.accent, here), 0.8f);
     }
-    const float breath = 1.0f + 0.05f * std::sin(time * 1.6f);
-    g.glow(sun, 62.0f, g.accent, 0.28f + 0.3f * flare);
-    for (int i = 0; i < 12; ++i) {
-        const float a = kTau * i / 12.0f + time * 0.15f, reach = (i % 2 ? 23.0f : 30.0f) * breath + 8.0f * flare;
-        g.line({sun.x + 17 * std::cos(a), sun.y + 17 * std::sin(a)}, {sun.x + reach * std::cos(a), sun.y + reach * std::sin(a)}, 1.3f, fade(g.accent, 0.35f + 0.5f * flare));
+    const float parted = span(t, 1.0f, 2.2f);
+    if (parted > 0.0f && parted < 1.0f) g.ring(from, 5.0f + 24.0f * out_quint(parted), 1.3f, fade(g.accent, (1.0f - parted) * 0.8f * here));
+    g.glow(from, 22.0f, g.accent, 0.25f * here);
+    g.dot(from, 3.6f, fade(mix(g.text, g.accent, 0.6f), here));
+
+    // Reading them side by side: a line goes along both lanes, and each commit is tied to the other lane as it is passed.
+    const float read_x = kOut + (kEnd - kOut) * read;
+    for (const auto& side : sides) for (int i = 0; i < side.commits; ++i) {
+        const float x = lane(side.level, side.at[i]).x;
+        const float tied = unit((read_x - x) / 6.0f) * (t > 5.4f ? 1.0f : 0.0f) * (1.0f - chosen);
+        if (tied <= 0.0f) continue;
+        for (int k = 0; k < 13; ++k) g.dot({x, kTop + (kLow - kTop) * (k + 0.5f) / 13.0f}, 0.6f, fade(g.text, 0.42f * tied * here));
     }
-    g.dot(sun, 12.5f * breath, g.accent);
-    g.dot({sun.x - 3.4f, sun.y - 3.4f}, 5.5f, fade({1, 1, 1, 1}, 0.28f));
-    for (const auto& r : racers) g.orbit_line(sun, kRadius, r.tilt, r.roll, 1.3f, fade(g.text, 0.5f), true);
-    for (const auto& r : racers) if (place(r, 0.0f).z <= 0.0f) draw(r);
+    if (reading > 0.0f) {
+        g.line({read_x, kTop - 9}, {read_x, kLow + 9}, 1.2f, fade(g.accent, 0.75f * reading * here));
+        g.glow({read_x, kMain}, 30.0f, g.accent, 0.16f * reading * here);
+        for (const float y : {kTop - 9.0f, kLow + 9.0f}) g.dot({read_x, y}, 1.8f, fade(g.accent, reading * here));
+    }
+
+    // Each ship: its lane as it is flown, its commits as it leaves them, itself.
+    for (const auto& side : sides) {
+        const float u = (0.35f * span(t, side.from, side.to) + 0.65f * in_out(span(t, side.from, side.to))) * (t >= side.from ? 1.0f : 0.0f);
+        const float alive = here * (side.kept ? 1.0f : 1.0f - lost);
+        const Ink ink = side.kept ? mix(other, g.accent, 0.35f + 0.65f * chosen) : other;
+        if (u > 0.0f) {
+            Point last = lane(side.level, 0.0f);
+            for (int i = 1; i <= 40; ++i) {
+                const Point next = lane(side.level, u * i / 40.0f);
+                g.line(last, next, side.kept ? 1.4f + 0.6f * chosen : 1.4f, fade(ink, 0.8f * alive));
+                last = next;
+            }
+        }
+        for (int i = 0; i < side.commits; ++i) {
+            const float made = unit((u - side.at[i]) * 14.0f);
+            if (made <= 0.0f) continue;
+            Point at = lane(side.level, side.at[i]);
+            if (!side.kept) { at.y += 34.0f * lost * lost * (0.6f + hash(i + 3)); at.x += (hash(i + 11) - 0.5f) * 26.0f * lost; }
+            const float passed = unit(1.0f - std::abs(read_x - at.x) / 9.0f) * reading;
+            g.dot(at, (2.6f + 1.2f * std::sin(made * kPi)) * (1.0f + 0.5f * passed), fade(mix(ink, g.accent, passed), alive));
+            if (made < 1.0f) g.ring(at, 3.0f + 9.0f * made, 1.0f, fade(ink, (1.0f - made) * 0.7f * alive));
+            if (side.kept && chosen > 0.0f) g.ring(at, 5.2f, 1.0f, fade(g.accent, 0.55f * chosen * here));
+        }
+        // Dust, where the one not kept was.
+        if (!side.kept && lost > 0.0f && lost < 1.0f) for (int i = 0; i < 16; ++i) {
+            const Point p = lane(side.level, 0.45f + 0.55f * hash(i + 20));
+            g.dot({p.x + (hash(i + 31) - 0.5f) * 30.0f * lost, p.y + 40.0f * lost * (0.3f + hash(i + 47))}, 0.9f, fade(other, std::sin(lost * kPi) * 0.7f * here));
+        }
+        if (u <= 0.0f) continue;
+        const bool goes_home = side.kept && t >= 8.0f;
+        const Point ship = goes_home ? back(coming) : lane(side.level, u);
+        if (goes_home && coming >= 1.0f) continue;   // (it is the new commit now)
+        if (goes_home) g.trail([&](float ago) { return back(coming - ago); }, 0.30f, 26, 3.0f, fade(g.accent, here));
+        else if (u < 1.0f) g.trail([&](float ago) { return lane(side.level, u - ago); }, 0.16f, 22, 3.0f, fade(ink, alive));
+        const float idle = u >= 1.0f && !goes_home ? 1.0f + 0.10f * std::sin(time * 2.4f + side.level) : 1.0f;
+        g.star(ship, 7.5f * idle * (side.kept ? 1.0f + 0.25f * chosen : 1.0f), fade(ink, alive), side.kept ? 0.6f + 0.4f * chosen : 0.5f * (1.0f - lost));
+    }
+    // The better one is chosen: its ship answers.
+    if (chosen > 0.0f && t < 8.4f) {
+        const float wave = span(t, 7.4f, 8.4f);
+        g.ring({kEnd, kTop}, 8.0f + 22.0f * out_quint(wave), 1.4f, fade(g.accent, (1.0f - wave) * 0.85f * here));
+    }
+    // Home: it becomes the main line's next commit.
+    if (landed > 0.0f) {
+        const float wave = out_quint(span(landed, 0.0f, 0.7f));
+        g.glow(home, 34.0f + 20.0f * wave, g.accent, (0.55f - 0.25f * landed) * here);
+        g.ring(home, 9.0f + 30.0f * wave, 1.4f, fade(g.accent, (1.0f - wave) * 0.8f * here));
+        g.ring(home, 9.5f, 1.8f, fade(g.accent, here), -kPi * 0.5f, -kPi * 0.5f + kTau * smooth(span(landed, 0.0f, 0.45f)));
+        const float first = smooth(span(landed, 0.35f, 0.5f)), second = smooth(span(landed, 0.48f, 0.7f));
+        const Point a{home.x - 4.6f, home.y + 0.4f}, b{home.x - 1.2f, home.y + 3.6f}, c{home.x + 5.0f, home.y - 3.8f};
+        if (first > 0.0f) g.line(a, blend(a, b, first), 2.0f, fade(g.accent, here));
+        if (second > 0.0f) g.line(b, blend(b, c, second), 2.0f, fade(g.accent, here));
+    }
+    static_cast<void>(line);
 }
 
 // ---- Remote: a dish follows a satellite across the sky and takes the signal.
 void remote_scene(const Stage& g, float time) {
-    constexpr float T = 10.0f;
-    const float t = std::fmod(time, T);
-    const Ink line = fade(g.text, 0.8f), faint = fade(g.text, 0.32f);
-    const Point dish{170, 141};
-    const auto sky = [&](float at) -> Point { const float a = kPi * (1.04f - 1.08f * at); return {180 + 196 * std::cos(a), 150 - 122 * std::sin(a)}; };
-    const float way = t / T;
-    const Point satellite = sky(way);
-    const float lock = smooth(span(t, 2.6f, 3.4f)) * (1.0f - smooth(span(t, 7.0f, 7.8f)));
+    // Two worlds: this computer and the other. The other sends its link across the dark, this one answers,
+    // a way is drawn from both ends and locked where they meet, and then work goes over and comes back.
+    constexpr float T = 13.0f, kR = 27.0f;
+    const float t = std::fmod(time, T), here = presence(t, T, 0.7f, 0.9f);
+    const Point near_world{58, 112}, far_world{302, 112};
+    const Point from{near_world.x + 21, near_world.y - 17}, to{far_world.x - 21, far_world.y - 17};
+    const auto way = [&](float u) { return bezier(from, {from.x + 52, 22}, {to.x - 52, 22}, to, unit(u)); };
+    const float paired = smooth(span(t, 6.3f, 7.0f)), awake = 0.32f + 0.68f * smooth(span(t, 6.6f, 8.4f));
 
-    // The ground: the limb of a world, lit from where the satellite is.
-    for (int i = 0; i < 72; ++i) {
-        const float a = -kPi / 2 + (i - 36) * 0.0125f, b = a + 0.0125f;
-        const Point p{180 + 420 * std::cos(a), 578 + 420 * std::sin(a)}, q{180 + 420 * std::cos(b), 578 + 420 * std::sin(b)};
-        const float lit = std::exp(-std::pow((p.x - satellite.x) / 80.0f, 2.0f));
-        g.line(p, q, 1.5f, fade(mix(line, g.accent, lit * 0.8f), std::sin(kPi * (i + 0.5f) / 72.0f)));
-    }
-    for (int i = 0; i < 60; i += 2) g.line(sky(i / 60.0f), sky((i + 0.9f) / 60.0f), 0.9f, fade(faint, 0.8f));
+    // The worlds. The far one sleeps until it is reached.
+    g.globe(near_world, kR, time * 0.10f, fade(g.text, 0.9f * here));
+    g.globe(far_world, kR, -time * 0.08f, fade(mix(g.text, g.accent, 0.55f * paired), awake * here));
+    g.dot({near_world.x, near_world.y + kR + 9}, 1.2f, fade(g.text, 0.5f * here));
+    for (int i = -1; i <= 1; ++i) g.dot({far_world.x + 5.0f * i, far_world.y + kR + 9}, 1.0f, fade(g.text, 0.35f * awake * here));
 
-    // The dish turns to it a little late, as a heavy thing does.
-    const Point aim = sky(std::max(0.0f, way - 0.015f));
-    const float a = std::atan2(aim.y - dish.y, aim.x - dish.x);
-    const float ux = std::cos(a), uy = std::sin(a);
-    const auto local = [&](float along, float across) -> Point { return {dish.x + ux * along - uy * across, dish.y + uy * along + ux * across}; };
-    g.line({dish.x, dish.y + 2}, {dish.x - 11, 160}, 1.8f, line);
-    g.line({dish.x, dish.y + 2}, {dish.x + 11, 160}, 1.8f, line);
-    g.line({dish.x - 7, 152}, {dish.x + 7, 152}, 1.2f, faint);
-    Point last = local(13, -23);
-    for (int i = 1; i <= 20; ++i) {
-        const float across = -23 + 46.0f * i / 20.0f;
-        const Point next = local(13.0f * (across / 23.0f) * (across / 23.0f), across);
-        g.line(last, next, 2.2f, line);
-        last = next;
+    // The far world shows where it is: a beacon, three times.
+    const float beacon = span(t, 1.0f, 2.6f);
+    if (beacon > 0.0f && beacon < 1.0f) {
+        const float beat = std::fmod(beacon * 3.0f, 1.0f);
+        g.ring(to, 3.0f + 16.0f * out_quint(beat), 1.3f, fade(g.accent, (1.0f - beat) * 0.85f * here));
+        g.dot(to, 2.2f, fade(g.accent, here));
     }
-    g.line(local(13, -23), local(13, 23), 1.0f, faint);
-    g.line(local(13, -23), local(24, 0), 1.0f, faint);
-    g.line(local(13, 23), local(24, 0), 1.0f, faint);
-    g.dot(local(24, 0), 2.4f + 1.2f * lock, mix(line, g.accent, lock));
-    g.glow(local(24, 0), 16.0f, g.accent, 0.6f * lock);
+    // Its link crosses over.
+    const float link = span(t, 2.3f, 4.0f);
+    if (link > 0.0f && link < 1.0f) {
+        const auto at = [&](float v) { return way(1.0f - in_out(unit(v))); };
+        g.trail([&](float ago) { return at(link - ago); }, 0.22f, 22, 2.6f, fade(g.accent, here));
+        g.star(at(link), 6.5f, fade(g.accent, here), 0.8f);
+    }
+    // This one takes it and answers.
+    const float taken = span(t, 4.0f, 5.0f);
+    if (taken > 0.0f && taken < 1.0f) g.ring(from, 4.0f + 22.0f * out_quint(taken), 1.4f, fade(g.accent, (1.0f - taken) * 0.85f * here));
 
-    // The signal: waves coming down the line of sight, closing on the horn.
-    const Point horn = local(24, 0);
-    const float far = std::hypot(satellite.x - horn.x, satellite.y - horn.y);
-    for (int i = 0; i < 5; ++i) {
-        const float down = std::fmod(time * 0.7f + i / 5.0f, 1.0f);
-        const Point centre = satellite;
-        const float radius = 10 + (far - 12) * down, open = 0.34f * (1.0f - down * 0.72f);
-        const float toward = std::atan2(horn.y - satellite.y, horn.x - satellite.x);
-        g.ring(centre, radius, 1.7f, fade(g.accent, lock * std::sin(down * kPi) * 0.9f), toward - open, toward + open);
+    // The way: dotted from both ends until the two meet, then one line.
+    const float reach = in_out(span(t, 4.4f, 6.2f)) * 0.5f;
+    if (reach > 0.0f) {
+        for (int i = 0; i <= 60; ++i) {
+            const float u = i / 60.0f, side = std::min(u, 1.0f - u);
+            if (side > reach) continue;
+            g.dot(way(u), 0.9f, fade(mix(g.text, g.accent, 0.5f), 0.75f * (1.0f - paired) * here));
+        }
+        for (const float u : {reach, 1.0f - reach}) if (reach < 0.5f) g.dot(way(u), 2.0f, fade(g.accent, here));
     }
-    if (lock > 0.0f) {
-        const float beat = turn(time, 1.43f);
-        g.ring(horn, 4 + 15 * out_quint(beat), 1.2f, fade(g.accent, lock * (1.0f - beat) * 0.8f));
+    if (paired > 0.0f) {
+        Point last = way(0.0f);
+        for (int i = 1; i <= 60; ++i) {
+            const Point next = way(i / 60.0f);
+            g.line(last, next, 1.7f, fade(g.accent, 0.8f * paired * here));
+            last = next;
+        }
+        for (const Point end : {from, to}) g.dot(end, 2.6f, fade(g.accent, paired * here));
     }
-
-    // The satellite: wings level with its path.
-    const Point ahead = sky(way + 0.01f);
-    const float b = std::atan2(ahead.y - satellite.y, ahead.x - satellite.x), cx = std::cos(b), cy = std::sin(b);
-    const auto part = [&](float along, float across) -> Point { return {satellite.x + cx * along - cy * across, satellite.y + cy * along + cx * across}; };
-    const float seen = presence(t, T, 0.6f, 0.6f);
-    const Ink body = fade(mix(g.text, g.accent, lock), seen);
-    g.glow(satellite, 20.0f, g.accent, (0.12f + 0.5f * lock) * seen);
-    for (const float side : {-1.0f, 1.0f}) {
-        for (int i = 0; i < 4; ++i) g.line(part(side * (7.0f + 3.6f * i), -4.4f), part(side * (7.0f + 3.6f * i), 4.4f), 2.7f, fade(body, 0.75f));
-        g.line(part(side * 3, 0), part(side * 7, 0), 1.4f, body);
+    // Where they meet: a ring closes round the join and a tick is drawn in it.
+    const Point join = way(0.5f);
+    const float met = span(t, 6.1f, 7.4f);
+    if (met > 0.0f) {
+        const float wave = out_quint(span(met, 0.0f, 0.7f));
+        g.glow(join, 26.0f + 14.0f * wave, g.accent, (0.5f - 0.2f * met) * here);
+        g.dot(join, 8.6f, {g.ground.r, g.ground.g, g.ground.b, here});
+        if (met < 1.0f) g.ring(join, 9.0f + 24.0f * wave, 1.3f, fade(g.accent, (1.0f - wave) * 0.8f * here));
+        g.ring(join, 8.6f, 1.7f, fade(g.accent, here), -kPi * 0.5f, -kPi * 0.5f + kTau * smooth(span(met, 0.0f, 0.45f)));
+        const float first = smooth(span(met, 0.35f, 0.5f)), second = smooth(span(met, 0.48f, 0.72f));
+        const Point a{join.x - 4.0f, join.y + 0.3f}, b{join.x - 1.1f, join.y + 3.2f}, c{join.x + 4.4f, join.y - 3.3f};
+        if (first > 0.0f) g.line(a, blend(a, b, first), 1.8f, fade(g.accent, here));
+        if (second > 0.0f) g.line(b, blend(b, c, second), 1.8f, fade(g.accent, here));
     }
-    for (int i = -2; i <= 2; ++i) g.line(part(i * 1.5f, -4), part(i * 1.5f, 4), 1.8f, body);
-    g.dot(part(0, 6.6f), 1.6f, fade(g.accent, seen * (std::fmod(time, 1.1f) < 0.18f ? 1.0f : 0.25f)));
+    // Work goes over; what it made comes back; the far world answers each arrival.
+    for (int i = 0; i < 3; ++i) {
+        const float out = span(t, 7.5f + 1.2f * i, 8.8f + 1.2f * i), back = span(t, 8.9f + 1.2f * i, 10.2f + 1.2f * i);
+        if (out > 0.0f && out < 1.0f) {
+            const auto at = [&](float v) { return way(in_out(unit(v))); };
+            g.trail([&](float ago) { return at(out - ago); }, 0.2f, 16, 2.2f, fade(g.accent, here));
+            g.dot(at(out), 2.6f, fade(g.accent, here));
+        }
+        const float arrived = span(t, 8.8f + 1.2f * i, 9.6f + 1.2f * i);
+        if (arrived > 0.0f && arrived < 1.0f) g.ring(far_world, kR + 3.0f + 14.0f * out_quint(arrived), 1.2f, fade(g.accent, (1.0f - arrived) * 0.7f * here));
+        if (back > 0.0f && back < 1.0f) {
+            const auto at = [&](float v) { return way(1.0f - in_out(unit(v))); };
+            g.trail([&](float ago) { return at(back - ago); }, 0.2f, 16, 2.0f, fade(g.text, 0.9f * here));
+            g.star(at(back), 4.6f, fade(mix(g.text, g.accent, 0.3f), here), 0.6f);
+        }
+        // (and what was made there stays, as a light on it)
+        const float made = smooth(span(t, 8.8f + 1.2f * i, 9.3f + 1.2f * i));
+        if (made > 0.0f) g.star({far_world.x - 11.0f + 11.0f * i, far_world.y - 6.0f + 7.0f * (i % 2)}, 4.2f * made, fade(g.accent, here), 0.7f);
+    }
 }
 
 // ---- Files: sheets turning in orbit; the one before you is the one to open.
@@ -856,13 +1012,122 @@ void lost_scene(const Stage& g, float time) {
     g.orbit_line(centre, 82, 0.34f, -0.16f, 1.2f, fade(g.text, 0.42f), true);
 }
 
+// ---- Automata: a heart of stars. They come out of the dark and gather into it, are joined, and it
+// beats: two strokes and a rest. With each beat the star at its middle flares, its works turn a notch,
+// and a light runs out along every line to the stars at its edge. Asleep it beats half as fast, dimly.
+constexpr int kRim = 16, kInner = 8;
+constexpr int kHeartStars = kRim + 2 * kInner + 2 + 4;
+struct Heart {
+    std::array<Point, kHeartStars> stars{};
+    struct Join { int a, b, level; };
+    std::vector<Join> joins;
+};
+const Heart& heart_shape() {
+    static const Heart heart = [] {
+        Heart h;
+        const auto curve = [](float t) {
+            const float sn = std::sin(t);
+            return Point{16.0f * sn * sn * sn, -(13.0f * std::cos(t) - 5.0f * std::cos(2 * t) - 2.0f * std::cos(3 * t) - std::cos(4 * t)) - 2.5f, 0.0f};
+        };
+        constexpr float k = 4.3f;
+        for (int i = 0; i < kRim; ++i) { const auto p = curve(kTau * (i + 0.5f) / kRim); h.stars[static_cast<size_t>(i)] = {p.x * k, p.y * k, 0.0f}; }
+        for (int side = 0; side < 2; ++side) for (int i = 0; i < kInner; ++i) {
+            const auto p = curve(kTau * (i + 0.5f) / kInner);
+            h.stars[static_cast<size_t>(kRim + side * kInner + i)] = {p.x * k * 0.56f, p.y * k * 0.56f - 3.0f, side == 0 ? -30.0f : 30.0f};
+        }
+        const int front = kRim + 2 * kInner, back = front + 1, vessel = back + 1;
+        h.stars[static_cast<size_t>(front)] = {0.0f, -4.0f, -44.0f};
+        h.stars[static_cast<size_t>(back)] = {0.0f, -4.0f, 44.0f};
+        // the great vessel: up from its crown and over
+        const Point arch[4] = {{6.0f, -52.0f, -6.0f}, {12.0f, -78.0f, -4.0f}, {34.0f, -86.0f, 4.0f}, {50.0f, -70.0f, 10.0f}};
+        for (int i = 0; i < 4; ++i) h.stars[static_cast<size_t>(vessel + i)] = arch[i];
+        for (int side = 0; side < 2; ++side) {
+            const int ring = kRim + side * kInner, middle = side == 0 ? front : back;
+            for (int i = 0; i < kInner; ++i) {
+                h.joins.push_back({middle, ring + i, 0});
+                h.joins.push_back({ring + i, ring + (i + 1) % kInner, 1});
+                h.joins.push_back({ring + i, 2 * i, 1});
+                h.joins.push_back({ring + i, 2 * i + 1, 1});
+            }
+        }
+        for (int i = 0; i < kRim; ++i) h.joins.push_back({i, (i + 1) % kRim, 2});
+        h.joins.push_back({kRim, vessel, 1});
+        for (int i = 0; i < 3; ++i) h.joins.push_back({vessel + i, vessel + i + 1, 2});
+        return h;
+    }();
+    return heart;
+}
+
+void heart_scene(const Stage& g, float time, bool awake) {
+    const auto& heart = heart_shape();
+    const Point centre{180, 104};
+    const float life = awake ? 1.0f : 0.55f;
+    const float phase = std::fmod(time * (awake ? 0.72f : 0.34f), 1.0f);
+    const auto stroke = [](float p, float at, float wide) { const float d = (p - at) / wide; return std::exp(-d * d); };
+    const float gathered = smooth(span(time, 1.6f, 2.6f));
+    const float pulse = (stroke(phase, 0.08f, 0.045f) + 0.6f * stroke(phase, 0.26f, 0.055f)) * gathered;
+    const float size = 1.0f + 0.075f * pulse * life;
+    const float yaw = 0.55f * std::sin(time * 0.33f) + 0.25f;
+    std::array<Point, kHeartStars> at{};
+    for (int i = 0; i < kHeartStars; ++i) {
+        const float go = in_out(span(time, hash(i) * 0.8f, 1.6f + hash(i) * 0.8f));
+        const Point from{(hash(i + 7) - 0.5f) * 460, (hash(i + 31) - 0.5f) * 240, (hash(i + 57) - 0.5f) * 260};
+        Point p = blend(from, heart.stars[static_cast<size_t>(i)], go);
+        p.y += std::sin(go * kPi) * 22.0f * (hash(i + 90) - 0.5f);
+        at[static_cast<size_t>(i)] = g.see({(p.x * std::cos(yaw) + p.z * std::sin(yaw)) * size, p.y * size, (-p.x * std::sin(yaw) + p.z * std::cos(yaw)) * size}, centre);
+    }
+    // Its lines, the far ones fainter; and the beat's light going out along them.
+    const float count = static_cast<float>(heart.joins.size());
+    for (size_t i = 0; i < heart.joins.size(); ++i) {
+        const auto& join = heart.joins[i];
+        const float drawn = smooth(span(time, 1.5f + 1.3f * static_cast<float>(i) / count, 2.0f + 1.3f * static_cast<float>(i) / count));
+        if (drawn <= 0.0f) continue;
+        const auto &a = at[static_cast<size_t>(join.a)], &b = at[static_cast<size_t>(join.b)];
+        const float near = unit(0.62f - (a.z + b.z) * 0.0045f);
+        g.line(a, blend(a, b, drawn), 1.1f, fade(g.text, (0.30f + 0.30f * near) * (0.75f + 0.25f * life)));
+        const float run = (phase - 0.08f) * 4.2f - static_cast<float>(join.level) * 0.8f;
+        if (drawn > 0.99f && run > 0.0f && run < 1.0f) {
+            g.line(blend(a, b, std::max(0.0f, run - 0.35f)), blend(a, b, run), 1.5f, fade(g.accent, std::sin(run * kPi) * 0.8f * life * near));
+            g.dot(blend(a, b, run), 1.6f, fade(g.accent, std::sin(run * kPi) * life));
+        }
+    }
+    // Its works, at the middle: two rings of teeth that turn against one another, a notch a beat.
+    const Point core = g.see({0.0f, -4.0f * size, 0.0f}, centre);
+    const float notch = (std::floor(time * (awake ? 0.72f : 0.34f)) + smooth(span(phase, 0.05f, 0.30f))) * kTau / 12.0f;
+    for (int ring = 0; ring < 2; ++ring) {
+        const float radius = (ring == 0 ? 17.0f : 26.0f) * size, way = ring == 0 ? 1.0f : -0.6f;
+        const int teeth = ring == 0 ? 12 : 18;
+        g.ring(core, radius, 1.0f, fade(g.text, 0.42f * gathered));
+        for (int i = 0; i < teeth; ++i) {
+            const float a = notch * way + kTau * static_cast<float>(i) / teeth;
+            g.line({core.x + radius * std::cos(a), core.y + radius * std::sin(a)}, {core.x + (radius + 3.2f) * std::cos(a), core.y + (radius + 3.2f) * std::sin(a)}, 1.2f, fade(g.text, 0.5f * gathered));
+        }
+    }
+    // What each beat says into the quiet.
+    for (int i = 0; i < 2; ++i) {
+        const float gone = std::fmod(phase - 0.08f - 0.18f * static_cast<float>(i) + 1.0f, 1.0f);
+        if (gone < 0.6f) g.ring(core, (10.0f + 150.0f * gone) * (i == 0 ? 1.0f : 0.8f), 1.0f, fade(g.accent, (1.0f - gone / 0.6f) * (1.0f - gone / 0.6f) * 0.45f * life * gathered));
+    }
+    for (int i = 0; i < kHeartStars; ++i) {
+        const auto& p = at[static_cast<size_t>(i)];
+        const float near = unit(0.68f - p.z * 0.005f), twinkle = 0.85f + 0.15f * std::sin(time * 1.9f + i * 1.3f);
+        const bool mine = i % 7 == 3;
+        g.star(p, (mine ? 5.6f : 3.8f) * (0.55f + 0.7f * near) * twinkle * (1.0f + 0.25f * pulse), fade(mine ? g.accent : mix(g.text, g.accent, 0.35f * pulse * life), (0.35f + 0.65f * near) * smooth(time / 0.8f)), mine ? 0.6f : 0.22f);
+    }
+    // The star at its middle: itself.
+    g.glow(core, 46.0f + 26.0f * pulse, g.accent, (0.30f + 0.45f * pulse) * life * smooth(time / 1.2f));
+    g.star(core, (10.0f + 5.5f * pulse) * (0.6f + 0.4f * gathered), fade(g.accent, smooth(time / 1.0f) * (0.7f + 0.3f * life)), 0.9f);
+}
+void automata_scene(const Stage& g, float time) { heart_scene(g, time, true); }
+void automata_asleep_scene(const Stage& g, float time) { heart_scene(g, time, false); }
+
 struct Scene { const char* kind; void (*paint)(const Stage&, float); float still; };
 // `still`: the moment that says it best, for those who asked for less motion.
 constexpr Scene kScenes[] = {
-    {"review", review_scene, 8.6f}, {"mission", mission_scene, 4.3f}, {"worktrees", worktrees_scene, 7.5f},
+    {"review", review_scene, 6.3f}, {"mission", mission_scene, 4.3f}, {"worktrees", worktrees_scene, 7.5f},
     {"knowledge", knowledge_scene, 4.9f}, {"proposal", proposal_scene, 6.4f}, {"notes", notes_scene, 7.9f},
-    {"compare", compare_scene, 1.3f}, {"remote", remote_scene, 4.4f}, {"files", files_scene, 0.6f},
-    {"runs", runs_scene, 4.6f}, {"alerts", alerts_scene, 2.45f}, {"lost", lost_scene, 1.6f}, {"orbit", orbit_scene, 2.0f},
+    {"compare", compare_scene, 6.5f}, {"remote", remote_scene, 9.4f}, {"files", files_scene, 0.6f},
+    {"runs", runs_scene, 4.6f}, {"automata", automata_scene, 3.63f}, {"automata.asleep", automata_asleep_scene, 3.63f}, {"alerts", alerts_scene, 2.45f}, {"lost", lost_scene, 1.6f}, {"orbit", orbit_scene, 2.0f},
 };
 
 Ink role(Rid widget, RColorRole which) {
@@ -898,6 +1163,16 @@ void paint_moon(Rid widget, RPainter* painter, float x, float y, float world, co
     stage.trail(place, 0.9f, 26, 2.2f, fade(stage.accent, 0.8f));
     stage.glow(moon, 13.0f, stage.accent, 0.6f);
     stage.dot(moon, 3.0f * (1.0f - moon.z * 0.0022f), stage.accent);
+}
+
+void paint_heart_mark(Rid widget, RPainter* painter, float width, float height, const SceneView& view, bool awake) {
+    auto stage = stage_for(widget, painter, view);
+    stage.s = std::min(width, height) / 168.0f;
+    stage.ox = width * 0.5f - 180.0f * stage.s;
+    stage.oy = height * 0.5f - 104.0f * stage.s;
+    stage.bold = 1.9f;
+    stage.yaw = stage.pitch = 0.0f;
+    heart_scene(stage, view.still ? 3.63f : view.time + 6.0f, awake);
 }
 
 void paint_empty_sign(const char* kind, Rid widget, RPainter* painter, float width, float height, const SceneView& view) {

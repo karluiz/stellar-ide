@@ -1,5 +1,6 @@
 #pragma once
 
+#include "sandbox.hpp"
 #include "service.hpp"
 
 #include <atomic>
@@ -44,6 +45,10 @@ struct Automaton {
     std::string born;       // the day, as 2026-12-24
     double energy_usd = 5.0;   // what it may spend in a day
     bool asleep = false;
+    // Its own mind, which only its person sets: the harness it thinks with, and the model and the effort for a step
+    // and for a glance. An empty harness: it has none of its own, and thinks as the workspace's default says.
+    std::string harness, model, effort, beat_model, beat_effort;
+    std::string sandbox;       // where its turns run: "open", "fenced" or "sealed" (sandbox.hpp); empty: as the workspace says. Only its person sets it.
     std::string face;          // how the person chose it to look ("rose round lashes ribbon": colour, head, eyes, what it wears); empty: from its name
     std::vector<std::string> skills;   // the workspace's skills the person gave it, by name
     std::string notes;         // what the person wants it to know, in their words: everything in self.md that is not a field
@@ -64,6 +69,7 @@ std::string self_text(const Automaton& who);
 std::string self_with_state(const std::string& text, bool asleep);
 // The same text with another energy for a day: its Energy line rewritten, or added after its fields.
 std::string self_with_energy(const std::string& text, double usd);
+std::string self_with_sandbox(const std::string& text, const std::string& key);
 // goals.md and back: "- the goal — because the reason".
 std::vector<AutomatonGoal> parse_goals(const std::string& text);
 std::string goals_text(const std::string& name, const std::vector<AutomatonGoal>& goals);
@@ -190,6 +196,7 @@ struct AutomataItem {
     std::string pull_request;   // where its pull request is, when one was opened
     std::string note;           // why there is no pull request, when there is none
     std::int64_t checked = 0;   // when its pull request was last asked about
+    std::string sandbox;        // where it was made: "open", "fenced" or "sealed"
     std::string check;          // the command Stellar itself ran on the change; empty: none is set
     bool check_passed = false;
     std::string check_tail;     // the end of what that command printed
@@ -218,6 +225,9 @@ struct AutomataSettings {
     std::string beat_model = "sonnet";   // for a heartbeat and a birth on Claude Code: a glance does not need the largest model; empty: as a step
     std::string effort;             // how hard a step thinks ("low", "medium", "high", "xhigh"); empty: the harness's own default
     std::string beat_effort;        // the same for a heartbeat, a talk, the second reader and the Captain
+    std::string sandbox = "fenced";  // where their turns run unless one's self.md says otherwise: the safeguard, on unless its person opens it
+    std::vector<std::string> writable;   // what else a fenced or sealed one may write besides its worktree (a build cache: "~/.cache/ccache")
+    std::string image;              // the Docker image a sealed one runs in (it must have the harness in it); empty: sealed is fenced
     std::string check;              // the command Stellar itself runs in a step's worktree before its pull request opens (the build, the tests); empty: none
     bool reader = true;             // a second reader reads each change before its pull request opens
     double wake_cap_usd = 1.0;      // the most one heartbeat, talk or reading may spend; 0: no cap
@@ -258,6 +268,12 @@ public:
     void set_asleep(const std::string& slug, bool asleep) const;
     // What one may spend in a day: its self.md is rewritten. Any process may.
     void set_energy(const std::string& slug, double usd) const;
+    // Where its turns run from its next one: "open", "fenced", "sealed", or empty for what the workspace says.
+    void set_sandbox(const std::string& slug, const std::string& key) const;
+    // Its own mind, written to its self.md; an empty harness takes it back to the workspace's default.
+    void set_mind(const std::string& slug, const std::string& harness, const std::string& model, const std::string& effort, const std::string& beat_model, const std::string& beat_effort) const;
+    // What one's turn is started inside, in `directory` (the workspace when empty), with `writable` the worktree it may change.
+    SandboxPlan fence(const Automaton& who, const std::filesystem::path& directory = {}, const std::filesystem::path& writable = {}) const;
     // One heart beats now, asked of whichever process runs the loop.
     void ask_wake(const std::string& slug) const { ask(("wake." + slug).c_str()); }
     // Every heart beats at the next advance(), whenever each wanted to wake.
@@ -348,7 +364,7 @@ private:
     void setback(const Automaton& who, const std::string& step, const std::string& why, bool soon, double cost, const std::string& thread, std::int64_t now);
     void write_tried(const std::string& slug, std::int64_t at, const std::string& step, const std::string& outcome) const;
     std::string worktree_path(const std::string& id) const;
-    TurnRequest turn(bool glance) const;                             // a turn as an automaton, on the harness and model of the settings
+    TurnRequest turn(bool glance, const Automaton* who = nullptr) const;   // (who: its own mind, when it has one)                             // a turn as an automaton, on the harness and model of the settings
 };
 
 } // namespace stellar

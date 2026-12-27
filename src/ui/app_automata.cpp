@@ -22,8 +22,9 @@ namespace stellar {
 namespace {
 
 constexpr double kLimits[] = {5.0, 10.0, 20.0, 40.0, 65.0};
-constexpr double kEnergies[] = {1.0, 2.0, 3.0, 5.0, 8.0, 10.0, 15.0, 20.0, 30.0, 50.0};
-constexpr int kLastEnergy = 9;
+// A day's stamina, a cell each (the twelve cells of the stamina control).
+constexpr double kEnergies[] = {5.0, 10.0, 15.0, 20.0, 25.0, 30.0, 50.0, 60.0, 75.0, 100.0, 125.0, 150.0};
+constexpr int kLastEnergy = 11;
 
 template <typename T, size_t N>
 int nearest(const T (&choices)[N], double value) {
@@ -42,6 +43,49 @@ std::string dollars(double amount) {
     char text[32];
     std::snprintf(text, sizeof(text), "$%.2f", amount);
     return text;
+}
+
+// Stamina in words: what a day of that many cells is called, and what it means in steps.
+const char* stamina_name(int cells) { return cells <= 2 ? "A stroll" : cells <= 6 ? "An errand" : cells <= 9 ? "A day\u2019s work" : "Tireless"; }
+std::string stamina_means(double energy, double step_cost) {
+    const bool guess = step_cost <= 0.0;
+    const int steps = std::max(1, static_cast<int>(std::floor(energy / (guess ? 3.5 : step_cost))));
+    return "about " + std::to_string(steps) + (steps == 1 ? " step" : " steps") + (guess ? " · a first guess" : " · from what its steps have cost");
+}
+// The cell itself: twelve cells in a case. Those of its day are lit, what it has spent of them is
+// grey from the left, the rest turn to the warning colour when little is left; a setter shows where
+// its edge is held, and a notch where the home's own limit for a day ends.
+template <class Look>   // (App::Stamina, which is the app's own)
+void paint_stamina(Rid widget, RPainter* painter, float width, float height, const Look& look) {
+    float tr = 1, tg = 1, tb = 1, ta = 1, ar = 1, ag = 1, ab = 1, aa = 1, wr = 1, wg = 1, wb = 1, wa = 1;
+    Rwidget_get_color(widget, R_COLOR_TEXT, &tr, &tg, &tb, &ta);
+    Rwidget_get_color(widget, R_COLOR_ACCENT, &ar, &ag, &ab, &aa);
+    Rwidget_get_color(widget, R_COLOR_WARNING, &wr, &wg, &wb, &wa);
+    constexpr int kCells = 12;
+    const float nub = std::max(4.0f, height * 0.16f), case_w = width - nub - 1.0f, top = look.setter ? 5.0f : 0.0f, case_h = height - 2.0f * top;
+    const float pad = std::max(2.5f, case_h * 0.12f), gap = std::max(2.0f, case_h * 0.09f), radius = case_h * 0.30f;
+    const float seg = (case_w - 2.0f * pad - gap * (kCells - 1)) / kCells, cell_h = case_h - 2.0f * pad;
+    Rdraw_rect(painter, 0, top, case_w, case_h, radius, tr, tg, tb, 0.05f);
+    Rdraw_rect_outline(painter, 0, top, case_w, case_h, radius, 1.0f, tr, tg, tb, 0.20f);
+    Rdraw_rect(painter, case_w + 1.0f, top + case_h * 0.5f - case_h * 0.2f, nub, case_h * 0.4f, nub * 0.4f, tr, tg, tb, 0.20f);
+    const bool low = !look.setter && look.spent >= 0.85f;
+    const float spent_cells = look.spent * static_cast<float>(look.cells);
+    for (int i = 0; i < kCells; ++i) {
+        const float x = pad + static_cast<float>(i) * (seg + gap), y = top + pad, r = std::min(cell_h * 0.28f, seg * 0.4f);
+        if (i >= look.cells) { Rdraw_rect(painter, x, y, seg, cell_h, r, tr, tg, tb, 0.07f); continue; }
+        const float gone = std::clamp(spent_cells - static_cast<float>(i), 0.0f, 1.0f);
+        if (gone < 1.0f) Rdraw_rect(painter, x, y, seg, cell_h, r, low ? wr : ar, low ? wg : ag, low ? wb : ab, 1.0f);
+        if (gone >= 1.0f) Rdraw_rect(painter, x, y, seg, cell_h, r, tr, tg, tb, 0.22f);
+        else if (gone > 0.0f) Rdraw_rect(painter, x, y, std::max(seg * gone, r * 2.0f), cell_h, r, tr * 0.45f, tg * 0.45f, tb * 0.45f, 1.0f);
+    }
+    if (!look.setter) return;
+    // (the home gives no more than this to all of them together)
+    if (look.home_cells < kCells) {
+        const float x = pad + static_cast<float>(look.home_cells) * (seg + gap) - gap * 0.5f;
+        Rdraw_line(painter, x, top - 4.0f, x, top + case_h + 4.0f, 1.0f, wr, wg, wb, 0.8f);
+    }
+    const float edge = pad + static_cast<float>(look.cells) * (seg + gap) - gap * 0.5f;
+    Rdraw_rect(painter, edge - 2.5f, 0.0f, 5.0f, height, 2.5f, tr, tg, tb, 1.0f);
 }
 
 Rid label(Rid parent, const std::string& text, float size, const char* cls = nullptr, bool wrap = true) {
@@ -238,6 +282,30 @@ bool App::automata_action(const std::string& name) {
                                                                                 : "Stellar runs it on every change before its pull request opens");
         automata_shown_.clear();
     }
+    else if (name == "automata.fold" || name == "automata.unfold") {
+        // Folded away: in the awakening the room is its alone again; beside a talk a rail stays at the edge.
+        const bool fold = name == "automata.fold";
+        if (fold && chat_empty_automata_ && Rwidget_is_valid(chat_empty_)) automata_pane_open_ = false;
+        else automata_pane_folded_ = fold;
+        // (it leaves as it came: towards the window's edge, fading)
+        if (fold && Raccessibility_get_reduce_motion() == 0 && Rwidget_get_visibility(id("automata.pane")) == R_VISIBLE) automata_pane_leaving_ = std::chrono::steady_clock::now();
+        pump_automata();
+    }
+    else if (name == "automata.gear") {
+        automata_setup_ = !automata_setup_;
+        show_automata_place();
+    }
+    else if (name == "automata.image") {
+        if (automata_loading_) return true;
+        Automata automata(workspace_.root());
+        automata.load();
+        auto settings = automata.settings();
+        const char* text = Rtext_input_get_text(id("automata.image"));
+        settings.image = text ? text : "";
+        automata.set_settings(settings, now);
+        set_status(settings.image.find_first_not_of(" \t") == std::string::npos ? "No image · a sealed one is fenced instead" : "A sealed one runs in a container made from " + settings.image);
+        automata_shown_.clear();
+    }
     else if (name == "automata.wake") {
         Automata(workspace_.root()).ask_wake();
         set_status("Their hearts beat now, one after the other");
@@ -260,12 +328,20 @@ bool App::automata_action(const std::string& name) {
             Rwidget_focus(id("composer"));
         }
     }
-    else if (name == "automaton.file.self" || name == "automaton.file.goals" || name == "automaton.file.journal") {
-        const int file = name == "automaton.file.self" ? 0 : name == "automaton.file.goals" ? 1 : 2;
-        if (file != automaton_file_ && std::string(Rtext_editor_get_text(id("automaton.text"))) != automaton_text_base_) {
+    else if (name == "automaton.tab") {
+        // 0 is the talk; 1 to 3 are its own files, which share one editor.
+        const int tab = active_view(id("automaton.tabs")), now = automaton_chat_ ? 0 : automaton_file_ + 1;
+        if (tab == now) return true;
+        if (tab == 0) {
+            automaton_chat_ = true;
+            refresh_automaton_page();
+            Rscroll_box_scroll_to_end(id("automaton.chat.scroll"));
+        } else if (!automaton_chat_ && std::string(Rtext_editor_get_text(id("automaton.text"))) != automaton_text_base_) {
             set_status("The text is not saved · save it first, or undo your changes");
+            set_active_view(id("automaton.tabs"), now);
         } else {
-            automaton_file_ = file;
+            automaton_file_ = tab - 1;
+            automaton_chat_ = false;
             refresh_automaton_page();
         }
     }
@@ -301,7 +377,7 @@ bool App::automata_action(const std::string& name) {
                 who.why = Rtext_editor_get_text(id("automaton.why"));
                 who.never = Rtext_editor_get_text(id("automaton.never"));
                 who.notes = Rtext_editor_get_text(id("automaton.notes"));
-                who.energy_usd = kEnergies[std::clamp(Rcombo_box_get_selected(id("automaton.energy")), 0, kLastEnergy)];
+                who.energy_usd = place_energy();
                 who.skills.assign(automaton_skills_.begin(), automaton_skills_.end());
                 if (flat(who.purpose).empty()) {
                     set_status("It needs a purpose: one sentence of what it is for");
@@ -348,7 +424,12 @@ void App::open_automata_view() {
         set_status(std::string("Could not prepare Automata: ") + failed.what());
         return;
     }
-    agents_ = workspace_.agents();
+    {   // (the forge's definition may be new in the folder: the one open in Agents stays the one open)
+        const std::string open = current_agent_ >= 0 && current_agent_ < static_cast<int>(agents_.size()) ? agents_[static_cast<size_t>(current_agent_)].name : std::string();
+        agents_ = workspace_.agents();
+        if (!open.empty()) for (int i = 0; i < static_cast<int>(agents_.size()); ++i) if (agents_[static_cast<size_t>(i)].name == open) current_agent_ = i;
+        refresh_lists();
+    }
     set_sidebar_visibility(false, false);
     set_active_view(id("center.tabs"), 0);
     // The talk it had last, if there is one.
@@ -378,11 +459,11 @@ void App::show_automata_empty() {
     chat_empty_ = Rwidget_add_child(id("transcript"), Rwidget_create(R_WIDGET_VBOX));
     Rpanel_set_spacing(chat_empty_, 6);
     const auto being = Rwidget_add_child(chat_empty_, Rwidget_create(R_WIDGET_CUSTOM));
-    Rwidget_set_size(being, 520.0f, 300.0f);
+    Rwidget_set_size(being, 500.0f, 264.0f);
     Rwidget_set_hit_testable(being, R_FALSE);
     Rwidget_set_accessible_hidden(being, R_TRUE);
     Rslot_set_halign(being, R_HALIGN_FILL);
-    Rslot_set_padding(being, 0, 0, 0, -34);   // its glow reaches under the words
+    Rslot_set_padding(being, 0, 0, 0, 0);
     Rcustom_set_paint_callback(being, [](Rid widget, RPainter* painter, float width, float height, void* user) {
         auto& app = *static_cast<App*>(user);
         const auto view = app.scene_view(widget);
@@ -392,32 +473,10 @@ void App::show_automata_empty() {
         const float cx = width * 0.5f, cy = height * 0.46f;
         const int state = static_cast<int>(reinterpret_cast<intptr_t>(Rwidget_get_user_handle(widget))) - 1;
         const bool awake = state >= 100;
-        const auto ring = [&](float radius, float alpha, float thickness) {
-            constexpr int kParts = 96;
-            for (int i = 0; i < kParts; ++i) {
-                const float u = 6.2831853f * static_cast<float>(i) / kParts, v = 6.2831853f * static_cast<float>(i + 1) / kParts;
-                Rdraw_line(painter, cx + radius * std::cos(u), cy + radius * std::sin(u), cx + radius * std::cos(v), cy + radius * std::sin(v), thickness, r, g, b, alpha);
-            }
-        };
-        // It arrives: over the first second and a half it comes out of the dark.
-        const float arrive = view.still ? 1.0f : std::clamp(t / 1.5f, 0.0f, 1.0f);
-        const float here = arrive * arrive * (3.0f - 2.0f * arrive);
-        // Its breath: slow while it sleeps, a living pace while it is awake.
-        const float breath = 0.5f + 0.5f * std::sin(t * (awake ? 1.5f : 0.75f));
-        // The room's only light is its own: a glow that fades into the dark around it.
-        for (int i = 14; i >= 1; --i) {
-            const float radius = 18.0f + 13.0f * static_cast<float>(i) + 6.0f * breath;
-            Rdraw_circle(painter, cx, cy, radius, r, g, b, here * (awake ? 0.013f : 0.008f));
-        }
-        // What it says into the quiet: rings that leave it and fade.
-        for (int i = 0; i < 4; ++i) {
-            const float phase = std::fmod(t * (awake ? 0.20f : 0.10f) + static_cast<float>(i) / 4.0f, 1.0f);
-            ring(26.0f + 96.0f * phase, here * (1.0f - phase) * (1.0f - phase) * (awake ? 0.42f : 0.20f), 1.2f);
-        }
-        // Itself.
-        Rdraw_circle(painter, cx, cy, 34.0f + 6.0f * breath, r, g, b, here * (0.07f + 0.05f * breath));
-        Rdraw_circle(painter, cx, cy, 21.0f + 3.0f * breath, r, g, b, here * 0.20f);
-        Rdraw_circle(painter, cx, cy, 11.0f + 1.0f * breath, r, g, b, here);
+        // Itself, as every empty page is: a scene in two inks (empty_signs.cpp). A heart of stars that
+        // gathers out of the dark and beats; asleep, half as fast.
+        (void)t; (void)r; (void)g; (void)b; (void)a; (void)cx; (void)cy;
+        paint_empty_sign(awake ? "automata" : "automata.asleep", widget, painter, width, height, view);
     }, this);
     const auto words = [&](float size, const char* cls) {
         const auto made = Rwidget_add_child(chat_empty_, Rlabel_create(""));
@@ -428,13 +487,13 @@ void App::show_automata_empty() {
         Rslot_set_halign(made, R_HALIGN_FILL);   // the whole column, its words in the middle
         return made;
     };
-    chat_empty_title_ = words(30.0f, "title display");
+    chat_empty_title_ = words(22.0f, "title display");   // (the sizes of every empty page: DESIGN.md, "Empty states: the map")
     Rlabel_set_font(chat_empty_title_, display_font());
-    chat_empty_line_ = words(15.0f, "muted");
+    chat_empty_line_ = words(14.0f, "muted");
     chat_empty_after_ = Rwidget_add_child(id("transcript"), Rwidget_create(R_WIDGET_SPACER));
     Rslot_set_fill(chat_empty_after_, 1.0f);
     // What it already lives for, just above the composer: a light and a name each.
-    chat_empty_examples_ = Rwidget_add_child(id("transcript"), Rwidget_create(R_WIDGET_WRAP_BOX));
+    chat_empty_examples_ = Rwidget_add_child(id("transcript"), Rwidget_create(R_WIDGET_VBOX));
     Rslot_set_halign(chat_empty_examples_, R_HALIGN_CENTER);
     Rslot_set_padding(chat_empty_examples_, 0, 0, 0, 6);
     automata_lights_.clear();
@@ -442,6 +501,19 @@ void App::show_automata_empty() {
 }
 
 // The one in the room is the one not born yet; those who already live here are the lights below.
+namespace {
+// How a state looks wherever it is shown: its sign and its colour, the same in every theme.
+struct StatusLook { const char* state; const char* sign; float r, g, b; };
+const StatusLook& status_look(const std::string& doing) {
+    static const StatusLook looks[] = {
+        {"thinking", "spark", 0.72f, 0.60f, 1.00f}, {"working", "run", 0.36f, 0.66f, 1.00f}, {"listening", "mic", 0.35f, 0.82f, 0.95f},
+        {"waits for you", "check", 0.36f, 0.84f, 0.52f}, {"needs you", "alert", 0.98f, 0.74f, 0.26f}, {"newborn", "mark-star", 1.00f, 0.58f, 0.78f},
+        {"tired", "credits", 0.90f, 0.58f, 0.38f}, {"asleep", "moon", 0.62f, 0.66f, 0.74f}, {"", "pause", 0.54f, 0.76f, 0.96f}};
+    for (const auto& one : looks) if (doing == one.state) return one;
+    return looks[8];
+}
+}  // namespace
+
 void App::refresh_automata_empty() {
     const auto now = static_cast<std::int64_t>(std::time(nullptr));
     Automata automata(workspace_.root());
@@ -463,32 +535,152 @@ void App::refresh_automata_empty() {
     // The lights: drawn again only when who lives here, or how they are, changed.
     std::string key;
     for (const auto& who : all) key += who.value("name", "") + "\n" + who.value("doing", "") + "\n" + who.value("feeling", "") + ";";
+    // As many side by side as the room holds, in centred rows. (A centred wrap box takes the width of one and stacks them.)
+    float room_x = 0, room_y = 0, room_w = 0, room_h = 0;
+    Rwidget_get_rect(id("transcript"), &room_x, &room_y, &room_w, &room_h);
+    const int per = std::clamp(static_cast<int>((room_w + 12.0f) / 216.0f), 1, 4);
+    key += "per " + std::to_string(per);
     if (key == automata_lights_ || !Rwidget_is_valid(chat_empty_examples_)) return;
+    // (they fly up when they first come or one changes, not when the room only got wider or narrower)
+    const bool lights_arrive = automata_lights_.substr(0, automata_lights_.rfind("per ")) != key.substr(0, key.rfind("per "));
     automata_lights_ = key;
     Rwidget_clear_children(chat_empty_examples_);
     if (all.empty()) return;
-    const auto head = label(chat_empty_examples_, "THEY LIVE HERE", 11, "section", false);
-    Rslot_set_valign(head, R_VALIGN_CENTER);
-    Rslot_set_padding(head, 0, 0, 10, 0);
+    // Each one is a capsule: its portrait, its name, and what it is doing in its own colour. A press opens its place.
+    Rpanel_set_spacing(chat_empty_examples_, 12);
+    FaceList names;
+    for (const auto& who : all) names.emplace_back(who.value("name", ""), who.value("face", ""));
+    int nth = 0;
+    Rid lights_row = R_INVALID_ID;
     for (const auto& who : all) {
-        const std::string doing = who.value("doing", ""), feeling = who.value("feeling", "");
+        const std::string doing = who.value("doing", ""), feeling = who.value("feeling", ""), slug = who.value("slug", "");
         const bool needs = doing == "needs you" || doing == "waits for you", asleep = doing == "asleep" || doing == "tired";
         std::string name = who.value("name", "");
-        if (name.size() > 30) name = name.substr(0, 29) + "…";
-        const auto light = Rwidget_add_child(chat_empty_examples_, controls::button(((needs ? "■  " : asleep ? "○  " : "●  ") + name).c_str(), controls::Button::Inline));
-        Rbutton_set_style(light, R_BUTTON_FLAT);
-        Rwidget_set_color_role(light, R_COLOR_TEXT, needs ? R_COLOR_WARNING : asleep ? R_COLOR_TEXT_DISABLED : R_COLOR_TEXT, 1.0f);
-        Rwidget_set_tooltip(light, ((needs ? "It " + doing : asleep ? std::string("Asleep") : feeling.empty() ? std::string("Awake") : "Feels " + feeling) + " · show who lives here").c_str());
-        Rbutton_set_clicked_callback(light, [](Rid, void* user) {
+        if (name.size() > 24) name = name.substr(0, 23) + "…";
+        const std::string does = needs ? doing : asleep ? std::string("asleep") : !doing.empty() ? doing : feeling.empty() ? std::string("resting") : feeling;
+        if (nth % per == 0) {
+            lights_row = Rwidget_add_child(chat_empty_examples_, Rwidget_create(R_WIDGET_HBOX));
+            Rpanel_set_spacing(lights_row, 12);
+            Rslot_set_halign(lights_row, R_HALIGN_CENTER);
+        }
+        const auto stack = Rwidget_add_child(lights_row, Rwidget_create(R_WIDGET_OVERLAY));
+        Rslot_set_valign(stack, R_VALIGN_CENTER);
+        if (Raccessibility_get_reduce_motion() == 0 && lights_arrive) Rwidget_play_transition(stack, R_TRANSITION_FLY_UP, 0.06f * static_cast<float>(nth));
+        ++nth;
+        // Its card is drawn in its state's colour: a faint wash and a fine edge, both stronger under the pointer.
+        const auto& look = status_look(doing);
+        Rwidget_set_min_size(stack, 204.0f, 60.0f);
+        const auto back = Rwidget_add_child(stack, Rwidget_create(R_WIDGET_CUSTOM));
+        Rwidget_set_name(back, ("automata.lightback:" + slug).c_str());
+        Rwidget_set_hit_testable(back, R_FALSE);
+        Rwidget_set_accessible_hidden(back, R_TRUE);
+        Rwidget_set_user_handle(back, const_cast<StatusLook*>(&look));
+        Rcustom_set_paint_callback(back, [](Rid widget, RPainter* painter, float width, float height, void* user) {
             auto& app = *static_cast<App*>(user);
+            const auto* look = static_cast<const StatusLook*>(Rwidget_get_user_handle(widget));
+            if (!look) return;
+            const std::string name = Rwidget_get_name(widget);
+            const auto press = app.id(("automata.light:" + name.substr(name.find(':') + 1)).c_str());
+            const bool over = Rwidget_is_valid(press) && Rwidget_is_hovered(press);
+            if (over) Rdraw_shadow(painter, 2, 4, width - 4, height - 4, 16, 18.0f, look->r, look->g, look->b, 0.28f);
+            Rdraw_rect(painter, 0, 0, width, height, 16, 0.5f, 0.55f, 0.62f, 0.10f);
+            Rdraw_rect(painter, 0, 0, width, height, 16, look->r, look->g, look->b, over ? 0.16f : 0.07f);
+            Rdraw_rect_outline(painter, 0.5f, 0.5f, width - 1, height - 1, 16, 1.0f, look->r, look->g, look->b, over ? 0.70f : 0.30f);
+        }, this);
+        const auto light = Rwidget_add_child(stack, controls::button("", controls::Button::Flat));
+        Rwidget_set_metric(light, R_METRIC_CORNER_RADIUS, 16.0f);
+        for (const auto role : {R_COLOR_CONTROL, R_COLOR_CONTROL_HOVERED, R_COLOR_CONTROL_PRESSED, R_COLOR_CONTROL_BORDER}) Rwidget_set_color(light, role, 0, 0, 0, 0);
+        Rwidget_set_name(light, ("automata.light:" + slug).c_str());
+        Rwidget_set_accessible_name(light, (name + ", " + does).c_str());
+        Rwidget_set_tooltip(light, ("Open " + name + ": your talk, its goals, its journal").c_str());
+        Rbutton_set_clicked_callback(light, [](Rid button, void* user) {
+            auto& app = *static_cast<App*>(user);
+            const std::string tag = Rwidget_get_name(button);
             app.automata_pane_open_ = true;
+            app.automata_pane_folded_ = false;
+            app.automata_one_ = tag.substr(tag.find(':') + 1);
+            app.automata_tab_ = "talk";
+            app.automata_shown_.clear();
             app.pump_automata();
         }, this);
+        const auto row = Rwidget_add_child(stack, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(row, 10);
+        Rwidget_set_hit_testable(row, R_FALSE);
+        Rslot_set_padding(row, 10, 8, 18, 8);
+        const auto mark = automata_mark(row, mark_seed(names, who.value("name", "")), asleep ? R_COLOR_TEXT_DISABLED : R_COLOR_ACCENT, mark_mood(doing, feeling));
+        Rwidget_set_size(mark, 44.0f, 44.0f);
+        Rslot_set_valign(mark, R_VALIGN_CENTER);
+        const auto words = Rwidget_add_child(row, Rwidget_create(R_WIDGET_VBOX));
+        Rpanel_set_spacing(words, 0);
+        Rslot_set_valign(words, R_VALIGN_CENTER);
+        Rpanel_set_spacing(words, 2);
+        Rslot_set_fill(words, 1);
+        Rlabel_set_ellipsis(label(words, name, 15, "title", false), R_TRUE);
+        const auto state_row = Rwidget_add_child(words, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(state_row, 5);
+        if (const auto sign = icon_texture(look.sign); sign != R_INVALID_ID) {
+            const auto image = Rwidget_add_child(state_row, Rwidget_create(R_WIDGET_IMAGE));
+            Rimage_set_texture(image, sign);
+            Rimage_set_tint_color(image, look.r, look.g, look.b, 1.0f);
+            Rwidget_set_size(image, 11.0f, 11.0f);
+            Rslot_set_valign(image, R_VALIGN_CENTER);
+        }
+        const auto state = label(state_row, does, 12, nullptr, false);
+        Rwidget_set_color(state, R_COLOR_TEXT, look.r, look.g, look.b, 1.0f);
+        Rslot_set_valign(state, R_VALIGN_CENTER);
     }
 }
 
 void App::pump_automata() {
     pump_automata_folds();
+    // A stamina that was being set is written once the hand has rested for half a second.
+    if (!stamina_pending_.empty() && std::chrono::steady_clock::now() - stamina_changed_ > std::chrono::milliseconds(550)) {
+        const std::string tag = std::exchange(stamina_pending_, {});
+        const auto cut = tag.find('\n');
+        const std::string slug = tag.substr(0, cut);
+        const double amount = kEnergies[std::clamp(stamina_[slug].cells, 1, 12) - 1];
+        try {
+            Automata(workspace_.root()).set_energy(slug, amount);
+            set_status(tag.substr(cut + 1) + ": " + stamina_name(stamina_[slug].cells) + " · up to " + dollars(amount) + " a day");
+        } catch (const std::exception& failed) {
+            set_status(std::string("Could not write its file: ") + failed.what());
+        }
+        automata_shown_.clear();
+    }
+    {
+        // What GitHub answered to a merge or a close asked from a card.
+        std::vector<PullRequestResult> results;
+        {
+            std::lock_guard<std::mutex> lock(automata_pr_mutex_);
+            results.swap(automata_pr_results_);
+        }
+        for (auto& result : results) {
+            automata_pr_busy_.erase(result.address);
+            while (!result.said.empty() && (result.said.back() == '\n' || result.said.back() == ' ')) result.said.pop_back();
+            if (const auto line = result.said.rfind('\n'); line != std::string::npos) result.said = result.said.substr(line + 1);
+            if (result.worked) automata_pr_done_[result.address] = result.merge ? "Merged" : "Closed";
+            set_status(result.worked ? (result.merge ? "Merged on GitHub · pull to have it here" : "Closed on GitHub without merging")
+                                     : std::string(result.merge ? "It was not merged · " : "It was not closed · ") + (result.said.empty() ? "gh did not answer" : result.said));
+            automata_shown_.clear();
+        }
+        // (a first press that was not followed lets go by itself)
+        if (!automata_pr_armed_.empty() && std::chrono::steady_clock::now() - automata_pr_armed_.begin()->second >= std::chrono::seconds(6)) {
+            automata_pr_armed_.clear();
+            automata_shown_.clear();
+        }
+    }
+    // The page a pull request was read in is closed: the chat has its room again.
+    if (automata_review_wide_ && !browse_place().open) {
+        automata_review_wide_ = false;
+        set_browse_wide(false);
+        refresh_browse();
+    }
+    // Beside a page that has the chat's room, the pane is wide enough to read and decide in.
+    {
+        static float pane_least = 0.0f;
+        const float least = browse_place().open && !browse_place().behind && browse_wide_ ? 500.0f : 380.0f;
+        if (least != pane_least) { pane_least = least; Rwidget_set_min_size(id("automata.pane"), least, -1.0f); Rslot_set_fill(id("automata.pane"), least > 400.0f ? 0.9f : 0.62f); Rwindow_request_redraw(window_); }
+    }
     const int center = active_view(id("center.tabs"));
     // The pane is beside every chat that is with the automata agent.
     const bool talk = center == 0 && lead_agent_ == "automata";
@@ -503,10 +695,28 @@ void App::pump_automata() {
     }
     // In the awakening the room is its alone: the pane comes with the conversation, or when a light is pressed.
     const bool room = talk && chat_empty_automata_ && Rwidget_is_valid(chat_empty_) && !automata_pane_open_;
-    const bool beside = talk && !room;
+    const bool beside = talk && !room && !automata_pane_folded_;
     const auto pane = id("automata.pane");
-    if ((Rwidget_get_visibility(pane) == R_VISIBLE) != beside) {
+    // Folded, it slides to the edge and fades before it is gone; the rail comes when it has left.
+    bool leaving = false;
+    if (automata_pane_leaving_ != std::chrono::steady_clock::time_point{}) {
+        const float at = std::min(1.0f, std::chrono::duration<float>(std::chrono::steady_clock::now() - automata_pane_leaving_).count() / 0.18f);
+        leaving = at < 1.0f && !beside && Rwidget_get_visibility(pane) == R_VISIBLE;
+        const float eased = at * at;   // (it gathers speed as it goes)
+        Rwidget_set_opacity(pane, leaving ? 1.0f - eased : 1.0f);
+        Rslot_set_padding(pane, leaving ? 56.0f * eased : 0.0f, 12, 12, 12);
+        if (leaving) Rwidget_invalidate(pane);
+        else automata_pane_leaving_ = {};
+    }
+    // (folded beside a talk: a narrow rail at the window's edge brings it back)
+    if (const auto rail = id("automata.rail"); (Rwidget_get_visibility(rail) == R_VISIBLE) != (talk && !room && automata_pane_folded_ && !leaving)) {
+        Rwidget_set_visibility(rail, talk && !room && automata_pane_folded_ && !leaving ? R_VISIBLE : R_COLLAPSED);
+        if (automata_pane_folded_ && Raccessibility_get_reduce_motion() == 0) Rwidget_play_transition(rail, R_TRANSITION_FADE, 0.0f);
+    }
+    if (!leaving && (Rwidget_get_visibility(pane) == R_VISIBLE) != beside) {
         Rwidget_set_visibility(pane, beside ? R_VISIBLE : R_COLLAPSED);
+        // It comes in from the window's edge.
+        if (beside && Raccessibility_get_reduce_motion() == 0) Rwidget_play_transition(pane, R_TRANSITION_FLY_LEFT, 0.0f);
         automata_shown_.clear();
         automata_cards_arrive_ = beside;
         refresh_navigation();
@@ -525,7 +735,8 @@ void App::pump_automata() {
     }
     static auto next = std::chrono::steady_clock::time_point{};
     const auto now = std::chrono::steady_clock::now();
-    if (now < next) return;
+    // (once a second; at once when a press asked for the pane to be drawn again: a tab, a fold, one of them opened)
+    if (now < next && !automata_shown_.empty()) return;
     next = now + std::chrono::seconds(1);
     automata_birth_from_talk();
     refresh_automata();
@@ -882,104 +1093,337 @@ void App::choose_mind(const std::string& key, int index) {
 
 // The section is made once; after that only what is chosen moves. Two lines and no more: for work and for
 // a glance, the harness's mark, the model as a switch, and the effort as four bars that fill.
-void App::fill_automata_minds(const AutomataSettings& settings) {
-    const auto box = id("automata.minds");
-    struct Kind { const char* key; std::vector<std::pair<const char*, const char*>> options; std::string now; };
-    const std::vector<std::pair<const char*, const char*>> efforts = {{"low", "Low"}, {"medium", "Medium"}, {"high", "High"}, {"xhigh", "Highest"}};
-    const std::vector<Kind> kinds = {
-        {"model", {{"", "Auto"}, {"sonnet", "Sonnet"}, {"opus", "Opus"}, {"fable", "Fable"}}, settings.model},
-        {"effort", efforts, settings.effort},
-        {"beat_model", {{"haiku", "Haiku"}, {"sonnet", "Sonnet"}, {"opus", "Opus"}, {"fable", "Fable"}}, settings.beat_model},
-        {"beat_effort", efforts, settings.beat_effort},
-    };
+namespace {
+// The mind a scope has now: the workspace's default ("" ), or one automaton's own (its slug), which is the default until its person chooses.
+MindValues mind_read(const Automata& automata, const std::string& scope, bool* own = nullptr) {
+    const auto& settings = automata.settings();
+    if (own) *own = false;
+    if (!scope.empty()) {
+        for (const auto& who : automata.automatons()) {
+            if (who.slug != scope || who.harness.empty()) continue;
+            if (own) *own = true;
+            return {who.harness, who.model, who.effort, who.beat_model, who.beat_effort};
+        }
+    }
+    return {settings.harness, settings.model, settings.effort, settings.beat_model, settings.beat_effort};
+}
+void mind_write(Automata& automata, const std::string& scope, const MindValues& mind) {
+    if (!scope.empty()) {
+        automata.set_mind(scope, mind.harness, mind.model, mind.effort, mind.beat_model, mind.beat_effort);
+        return;
+    }
+    auto settings = automata.settings();
+    settings.harness = mind.harness, settings.model = mind.model, settings.effort = mind.effort, settings.beat_model = mind.beat_model, settings.beat_effort = mind.beat_effort;
+    automata.set_settings(settings, static_cast<std::int64_t>(std::time(nullptr)));
+}
+std::string& mind_field(MindValues& mind, const std::string& kind) {
+    return kind == "model" ? mind.model : kind == "effort" ? mind.effort : kind == "beat_model" ? mind.beat_model : mind.beat_effort;
+}
+}  // namespace
+
+// A mind: the harness that thinks, by its mark, and the model and the effort for work and for a glance.
+// `scope` is whose it is: one automaton's slug, or empty for the workspace's default.
+void App::fill_minds(Rid box, const std::string& scope, const MindValues& now, bool own) {
+    const Harness harness = harness_from_key(now.harness, Harness::ClaudeCode);
+    const bool claude = harness == Harness::ClaudeCode;
+    static const char* const kKinds[] = {"model", "effort", "beat_model", "beat_effort"};
+    const auto key_of = [&](const char* kind) { return scope + "|" + kind; };
+    // (another harness has other models, and one's own mind another head: the lines are made again)
+    const std::string made_for = now.harness + (own ? "+" : "");
+    if (auto& was = automata_minds_harness_[scope]; was != made_for) {
+        was = made_for;
+        Rwidget_clear_children(box);
+    }
     if (Rwidget_get_child_count(box) == 0) {
-        automata_minds_.clear();
-        label(box, "THEIR MINDS", 12, "section", false);
-        const auto pressed = [](Rid button, void* user) {
-            auto& app = *static_cast<App*>(user);
-            const std::string tag = std::string(Rwidget_get_name(button)).substr(std::string("automata.mind:").size());
-            const auto cut = tag.find('\n');
-            const std::string key = tag.substr(0, cut);
-            int index = std::atoi(tag.substr(cut + 1).c_str());
-            const auto found = app.automata_minds_.find(key);
-            if (found == app.automata_minds_.end() || index < 0 || index >= static_cast<int>(found->second.values.size())) return;
-            // (an effort pressed again is let go: the harness decides by itself)
-            const bool effort = key.find("effort") != std::string::npos;
-            if (effort && index == found->second.chosen) index = -1;
-            Automata automata(app.workspace_.root());
-            automata.load();
-            auto settings = automata.settings();
-            const std::string value = index < 0 ? std::string() : found->second.values[static_cast<size_t>(index)];
-            (key == "model" ? settings.model : key == "effort" ? settings.effort : key == "beat_model" ? settings.beat_model : settings.beat_effort) = value;
-            automata.set_settings(settings, static_cast<std::int64_t>(std::time(nullptr)));
-            app.fill_automata_minds(settings);
-            const auto say = [](const std::string& model, const std::string& effort) {
-                return (model.empty() ? std::string("its own model") : std::string(1, static_cast<char>(std::toupper(static_cast<unsigned char>(model[0])))) + model.substr(1)) +
-                       (effort.empty() ? "" : effort == "xhigh" ? ", highest effort" : ", " + effort + " effort");
-            };
-            app.set_status(key.rfind("beat", 0) == 0 ? "Glances think with " + say(settings.beat_model, settings.beat_effort) : "Steps think with " + say(settings.model, settings.effort));
-        };
-        const auto line = [&](const char* title, const char* what, size_t first) {
-            const auto row = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
-            Rpanel_set_spacing(row, 10);
-            // Whose mind it is: the mark of the harness that runs them.
-            if (const auto mark = icon_texture(settings.harness == "claude" ? "br-claude" : "agents"); Rtexture_is_valid(mark)) {
-                const auto image = Rwidget_add_child(row, Rwidget_create(R_WIDGET_IMAGE));
-                Rimage_set_texture(image, mark);
-                Rwidget_set_size(image, 18.0f, 18.0f);
-                Rwidget_set_hit_testable(image, R_FALSE);
-                Rwidget_set_accessible_hidden(image, R_TRUE);
-                Rslot_set_valign(image, R_VALIGN_CENTER);
+        {
+            const auto head = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
+            Rpanel_set_spacing(head, 8);
+            Rslot_set_fill(label(head, scope.empty() ? "THE DEFAULT MIND" : "ITS MIND", scope.empty() ? 12 : 11, "section", false), 1);
+            if (!scope.empty() && own) {
+                const auto back = Rwidget_add_child(head, controls::button("Use the default", controls::Button::Inline));
+                Rwidget_set_metric(back, R_METRIC_FONT_SIZE, 12.0f);
+                Rwidget_set_name(back, ("automata.mind.default:" + scope).c_str());
+                Rwidget_set_tooltip(back, "Let go of its own mind: it thinks as the default says, in How they run");
+                Rbutton_set_clicked_callback(back, [](Rid button, void* user) {
+                    auto& app = *static_cast<App*>(user);
+                    const std::string scope = std::string(Rwidget_get_name(button)).substr(std::string("automata.mind.default:").size());
+                    try {
+                        Automata automata(app.workspace_.root());
+                        automata.load();
+                        automata.set_mind(scope, "", "", "", "", "");
+                        app.set_status("It thinks as the default says from its next turn");
+                    } catch (const std::exception& failed) {
+                        app.set_status(std::string("Could not write its file: ") + failed.what());
+                    }
+                    app.encore_pending_.push_back([&app] { app.automata_shown_.clear(); });
+                    Rwindow_request_redraw(app.window_);
+                }, this);
+            } else if (!scope.empty()) {
+                Rslot_set_valign(label(head, "the default, until you choose", 12, "muted", false), R_VALIGN_CENTER);
             }
-            const auto name = label(row, title, 13, nullptr, false);
-            Rwidget_set_size(name, 62.0f, -1.0f);
-            Rwidget_set_tooltip(name, what);
-            Rslot_set_valign(name, R_VALIGN_CENTER);
-            for (size_t k = first; k < first + 2; ++k) {
-                const auto& kind = kinds[k];
-                const bool effort = k != first;
-                auto& mind = automata_minds_[kind.key];
-                mind.bars = effort;
-                const auto stack = Rwidget_add_child(row, Rwidget_create(R_WIDGET_OVERLAY));
-                Rwidget_set_size(stack, effort ? 64.0f : -1.0f, 30.0f);
-                if (!effort) Rslot_set_fill(stack, 1);
-                Rslot_set_valign(stack, R_VALIGN_CENTER);
-                mind.thumb = Rwidget_add_child(stack, Rwidget_create(R_WIDGET_CUSTOM));
-                Rwidget_set_name(mind.thumb, (std::string("automata.mind.thumb:") + kind.key).c_str());
-                Rwidget_set_hit_testable(mind.thumb, R_FALSE);
-                Rwidget_set_accessible_hidden(mind.thumb, R_TRUE);
-                Rcustom_set_paint_callback(mind.thumb, &App::paint_mind_switch, this);
-                const auto parts = Rwidget_add_child(stack, Rwidget_create(R_WIDGET_HBOX));
-                Rpanel_set_spacing(parts, 0);
-                for (size_t i = 0; i < kind.options.size(); ++i) {
-                    mind.values.emplace_back(kind.options[i].first);
-                    const auto one = Rwidget_add_child(parts, controls::button(effort ? "" : kind.options[i].second, controls::Button::Flat));
-                    Rslot_set_fill(one, 1);
-                    Rwidget_set_size(one, -1.0f, 30.0f);
-                    Rwidget_set_metric(one, R_METRIC_FONT_SIZE, 12.5f);
-                    Rwidget_set_metric(one, R_METRIC_PADDING_X, 0.0f);
-                    // (the switch paints what is under the pointer and what is chosen: the button itself stays clear)
-                    for (const auto role : {R_COLOR_CONTROL, R_COLOR_CONTROL_HOVERED, R_COLOR_CONTROL_PRESSED, R_COLOR_CONTROL_BORDER}) Rwidget_set_color(one, role, 0, 0, 0, 0);
-                    Rwidget_set_name(one, (std::string("automata.mind:") + kind.key + "\n" + std::to_string(i)).c_str());
-                    Rwidget_set_accessible_name(one, (std::string(title) + (effort ? ", effort: " : ", model: ") + kind.options[i].second).c_str());
-                    Rwidget_set_tooltip(one, effort ? (std::string(kind.options[i].second) + " effort · press it again to let the harness decide").c_str()
-                                             : *kind.options[i].first == 0 ? "The harness's own model" : (std::string(what) + " thinks with " + kind.options[i].second).c_str());
-                    Rbutton_set_clicked_callback(one, pressed, this);
-                    mind.buttons.push_back(one);
+        }
+        if (scope.empty()) label(box, "For one that has no mind of its own yet, and for the second reader and the Captain. Each one's own mind is on its card, under Its own.", 12, "muted");
+        {
+            // Whose mind it is: the harnesses on this machine, each by its mark.
+            const auto on_path = [](const char* program) {
+                const char* path = std::getenv("PATH");
+                const std::string folders = path ? path : "";
+                std::error_code error;
+                for (size_t start = 0; start <= folders.size();) {
+                    const auto end = std::min(folders.find(':', start), folders.size());
+                    if (end > start && std::filesystem::exists(std::filesystem::path(folders.substr(start, end - start)) / program, error)) return true;
+                    start = end + 1;
                 }
-                mind.hover.assign(mind.values.size(), RSpring{});
-                mind.chosen = -2;
+                return false;
+            };
+            const auto row = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
+            Rpanel_set_spacing(row, 4);
+            for (const Harness one : kHarnesses) {
+                // (Antigravity keeps one process open for every turn, which no fence is put around: not offered here)
+                if (one == Harness::Antigravity) continue;
+                const bool chosen = one == harness;
+                if (!chosen && !on_path(harness_executable(one))) continue;
+                const auto stack = Rwidget_add_child(row, Rwidget_create(R_WIDGET_OVERLAY));
+                Rwidget_set_size(stack, 36.0f, 36.0f);
+                const auto press = Rwidget_add_child(stack, controls::button("", controls::Button::Flat));
+                Rwidget_set_size(press, 36.0f, 36.0f);
+                Rwidget_set_metric(press, R_METRIC_CORNER_RADIUS, 18.0f);
+                if (chosen) Rbutton_set_style(press, R_BUTTON_DEFAULT);
+                Rwidget_set_name(press, ("automata.harness:" + scope + "\n" + harness_key(one)).c_str());
+                Rwidget_set_accessible_name(press, (std::string("Think with ") + harness_label(one)).c_str());
+                Rwidget_set_accessible_checked(press, chosen ? R_TRUE : R_FALSE);
+                Rwidget_set_tooltip(press, chosen ? (std::string("Thinks with ") + harness_label(one)).c_str() : (std::string("Think with ") + harness_label(one) + " from the next turn").c_str());
+                Rbutton_set_clicked_callback(press, [](Rid button, void* user) {
+                    auto& app = *static_cast<App*>(user);
+                    const std::string tag = std::string(Rwidget_get_name(button)).substr(std::string("automata.harness:").size());
+                    const auto cut = tag.find('\n');
+                    const std::string scope = tag.substr(0, cut), key = tag.substr(cut + 1);
+                    try {
+                        Automata automata(app.workspace_.root());
+                        automata.load();
+                        bool own = false;
+                        auto mind = mind_read(automata, scope, &own);
+                        if (mind.harness == key && (own || scope.empty())) return;
+                        const Harness to = harness_from_key(key, Harness::ClaudeCode);
+                        if (mind.harness != key) {
+                            // (a model is one harness's own: the new one starts on its default, a glance on Claude Code with Sonnet)
+                            mind.harness = key;
+                            mind.model.clear();
+                            mind.beat_model = to == Harness::ClaudeCode ? "sonnet" : "";
+                            const auto efforts = harness_efforts(to);
+                            for (auto* effort : {&mind.effort, &mind.beat_effort}) if (std::find(efforts.begin(), efforts.end(), *effort) == efforts.end()) effort->clear();
+                        }
+                        mind_write(automata, scope, mind);
+                        app.set_status(std::string(scope.empty() ? "The default mind is " : "It thinks with ") + harness_label(to) + " from the next turn");
+                    } catch (const std::exception& failed) {
+                        app.set_status(std::string("Could not write it: ") + failed.what());
+                    }
+                    // (the lines are made again: not from inside this button's own press)
+                    app.encore_pending_.push_back([&app] { app.automata_shown_.clear(); });
+                    Rwindow_request_redraw(app.window_);
+                }, this);
+                if (const auto mark = harness_mark(one); Rtexture_is_valid(mark)) {
+                    const auto image = Rwidget_add_child(stack, Rwidget_create(R_WIDGET_IMAGE));
+                    Rimage_set_texture(image, mark);
+                    Rimage_set_tint_text(image, harness_mark_tinted(one) ? R_TRUE : R_FALSE);
+                    Rwidget_set_size(image, 18.0f, 18.0f);
+                    Rwidget_set_opacity(image, chosen ? 1.0f : 0.5f);
+                    Rwidget_set_hit_testable(image, R_FALSE);
+                    Rwidget_set_accessible_hidden(image, R_TRUE);
+                    Rslot_set_halign(image, R_HALIGN_CENTER);
+                    Rslot_set_valign(image, R_VALIGN_CENTER);
+                }
             }
-        };
-        line("Work", "A step: the change itself", 0);
-        line("Glance", "A heartbeat, a talk, the second reader and the Captain", 2);
+            const auto named = label(row, harness_label(harness), 13, nullptr, false);
+            Rslot_set_padding(named, 8, 0, 0, 0);
+            Rslot_set_valign(named, R_VALIGN_CENTER);
+        }
+        if (!claude) {
+            // Another harness's models are its own, and may be many: a list each, for work and for a glance.
+            const auto models = harness_model_labels(harness);
+            const auto efforts = harness_effort_labels(harness);
+            if (models.size() <= 1 && efforts.size() <= 1) {
+                label(box, std::string(harness_label(harness)) + " keeps its model and its effort to its own program: what you chose there is what it thinks with.", 12, "muted");
+            } else {
+                const auto changed = [](Rid combo, int index, void* user) {
+                    auto& app = *static_cast<App*>(user);
+                    if (app.automata_loading_) return;
+                    const std::string tag = std::string(Rwidget_get_name(combo)).substr(std::string("automata.mindbox:").size());
+                    const auto cut = tag.find('|');
+                    const std::string scope = tag.substr(0, cut), kind = tag.substr(cut + 1);
+                    try {
+                        Automata automata(app.workspace_.root());
+                        automata.load();
+                        auto mind = mind_read(automata, scope);
+                        const Harness harness = harness_from_key(mind.harness, Harness::ClaudeCode);
+                        const auto values = kind.find("effort") != std::string::npos ? harness_efforts(harness) : harness_models(harness);
+                        if (index < 0 || index >= static_cast<int>(values.size())) return;
+                        mind_field(mind, kind) = values[static_cast<size_t>(index)];
+                        mind_write(automata, scope, mind);
+                        app.set_status(kind.rfind("beat", 0) == 0 ? "Glances changed · from the next heartbeat" : "Steps changed · from the next step");
+                    } catch (const std::exception& failed) {
+                        app.set_status(std::string("Could not write it: ") + failed.what());
+                    }
+                    if (!scope.empty()) app.encore_pending_.push_back([&app] { app.automata_shown_.clear(); });
+                };
+                const auto line = [&](const char* title, const char* what, int first) {
+                    const auto row = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
+                    Rpanel_set_spacing(row, 10);
+                    const auto name = label(row, title, 13, nullptr, false);
+                    Rwidget_set_size(name, 62.0f, -1.0f);
+                    Rwidget_set_tooltip(name, what);
+                    Rslot_set_valign(name, R_VALIGN_CENTER);
+                    for (int k = first; k < first + 2; ++k) {
+                        const bool effort = k != first;
+                        const auto& words = effort ? efforts : models;
+                        if (words.size() <= 1) continue;
+                        const auto combo = Rwidget_add_child(row, Rwidget_create(R_WIDGET_COMBO_BOX));
+                        for (const auto& word : words) Rcombo_box_add_item(combo, (first == 2 && !effort && &word == &words.front() ? std::string("As for work") : word).c_str());
+                        Rwidget_set_size(combo, effort ? 132.0f : -1.0f, 30.0f);
+                        if (!effort) Rslot_set_fill(combo, 1);
+                        Rwidget_set_name(combo, ("automata.mindbox:" + key_of(kKinds[k])).c_str());
+                        Rwidget_set_accessible_name(combo, (std::string(title) + (effort ? ", effort" : ", model")).c_str());
+                        Rwidget_set_tooltip(combo, what);
+                        Rslot_set_valign(combo, R_VALIGN_CENTER);
+                        Rcombo_box_set_changed_callback(combo, changed, this);
+                    }
+                };
+                line("Work", "A step: the change itself", 0);
+                line("Glance", "A heartbeat and a talk", 2);
+            }
+        } else {
+            struct Kind { const char* kind; std::vector<std::pair<const char*, const char*>> options; };
+            const std::vector<std::pair<const char*, const char*>> efforts = {{"low", "Low"}, {"medium", "Medium"}, {"high", "High"}, {"xhigh", "Highest"}};
+            const std::vector<Kind> kinds = {
+                {"model", {{"", "Auto"}, {"sonnet", "Sonnet"}, {"opus", "Opus"}, {"fable", "Fable"}}}, {"effort", efforts},
+                {"beat_model", {{"haiku", "Haiku"}, {"sonnet", "Sonnet"}, {"opus", "Opus"}, {"fable", "Fable"}}}, {"beat_effort", efforts}};
+            const auto pressed = [](Rid button, void* user) {
+                auto& app = *static_cast<App*>(user);
+                const std::string tag = std::string(Rwidget_get_name(button)).substr(std::string("automata.mind:").size());
+                const auto cut = tag.find('\n');
+                const std::string key = tag.substr(0, cut);
+                int index = std::atoi(tag.substr(cut + 1).c_str());
+                const auto found = app.automata_minds_.find(key);
+                if (found == app.automata_minds_.end() || index < 0 || index >= static_cast<int>(found->second.values.size())) return;
+                const std::string scope = key.substr(0, key.find('|')), kind = key.substr(key.find('|') + 1);
+                // (an effort pressed again is let go: the harness decides by itself)
+                const bool effort = kind.find("effort") != std::string::npos;
+                if (effort && index == found->second.chosen) index = -1;
+                try {
+                    Automata automata(app.workspace_.root());
+                    automata.load();
+                    bool own = false;
+                    auto mind = mind_read(automata, scope, &own);
+                    mind_field(mind, kind) = index < 0 ? std::string() : found->second.values[static_cast<size_t>(index)];
+                    mind_write(automata, scope, mind);
+                    app.choose_mind(key, index);
+                    const auto say = [](const std::string& model, const std::string& effort) {
+                        return (model.empty() ? std::string("its own model") : std::string(1, static_cast<char>(std::toupper(static_cast<unsigned char>(model[0])))) + model.substr(1)) +
+                               (effort.empty() ? "" : effort == "xhigh" ? ", highest effort" : ", " + effort + " effort");
+                    };
+                    app.set_status(kind.rfind("beat", 0) == 0 ? "Glances think with " + say(mind.beat_model, mind.beat_effort) : "Steps think with " + say(mind.model, mind.effort));
+                    // (its first choice makes the mind its own: the head says so when the card is drawn again)
+                    if (!scope.empty() && !own) app.encore_pending_.push_back([&app] { app.automata_shown_.clear(); });
+                } catch (const std::exception& failed) {
+                    app.set_status(std::string("Could not write it: ") + failed.what());
+                }
+            };
+            const auto line = [&](const char* title, const char* what, size_t first) {
+                const auto row = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
+                Rpanel_set_spacing(row, 10);
+                const auto name = label(row, title, 13, nullptr, false);
+                Rwidget_set_size(name, 62.0f, -1.0f);
+                Rwidget_set_tooltip(name, what);
+                Rslot_set_valign(name, R_VALIGN_CENTER);
+                for (size_t k = first; k < first + 2; ++k) {
+                    const auto& kind = kinds[k];
+                    const bool effort = k != first;
+                    const std::string key = key_of(kind.kind);
+                    const bool made = automata_minds_.count(key) != 0;
+                    auto& mind = automata_minds_[key];
+                    mind.bars = effort;
+                    mind.values.clear();
+                    mind.buttons.clear();
+                    const auto stack = Rwidget_add_child(row, Rwidget_create(R_WIDGET_OVERLAY));
+                    Rwidget_set_size(stack, effort ? 64.0f : -1.0f, 30.0f);
+                    if (!effort) Rslot_set_fill(stack, 1);
+                    Rslot_set_valign(stack, R_VALIGN_CENTER);
+                    mind.thumb = Rwidget_add_child(stack, Rwidget_create(R_WIDGET_CUSTOM));
+                    Rwidget_set_name(mind.thumb, ("automata.mind.thumb:" + key).c_str());
+                    Rwidget_set_hit_testable(mind.thumb, R_FALSE);
+                    Rwidget_set_accessible_hidden(mind.thumb, R_TRUE);
+                    Rcustom_set_paint_callback(mind.thumb, &App::paint_mind_switch, this);
+                    const auto parts = Rwidget_add_child(stack, Rwidget_create(R_WIDGET_HBOX));
+                    Rpanel_set_spacing(parts, 0);
+                    for (size_t i = 0; i < kind.options.size(); ++i) {
+                        mind.values.emplace_back(kind.options[i].first);
+                        const auto one = Rwidget_add_child(parts, controls::button(effort ? "" : kind.options[i].second, controls::Button::Flat));
+                        Rslot_set_fill(one, 1);
+                        Rwidget_set_size(one, -1.0f, 30.0f);
+                        Rwidget_set_metric(one, R_METRIC_FONT_SIZE, 12.5f);
+                        Rwidget_set_metric(one, R_METRIC_PADDING_X, 0.0f);
+                        // (the switch paints what is under the pointer and what is chosen: the button itself stays clear)
+                        for (const auto role : {R_COLOR_CONTROL, R_COLOR_CONTROL_HOVERED, R_COLOR_CONTROL_PRESSED, R_COLOR_CONTROL_BORDER}) Rwidget_set_color(one, role, 0, 0, 0, 0);
+                        Rwidget_set_name(one, ("automata.mind:" + key + "\n" + std::to_string(i)).c_str());
+                        Rwidget_set_accessible_name(one, (std::string(title) + (effort ? ", effort: " : ", model: ") + kind.options[i].second).c_str());
+                        Rwidget_set_tooltip(one, effort ? (std::string(kind.options[i].second) + " effort · press it again to let the harness decide").c_str()
+                                                 : *kind.options[i].first == 0 ? "The harness's own model" : (std::string(what) + " thinks with " + kind.options[i].second).c_str());
+                        Rbutton_set_clicked_callback(one, pressed, this);
+                        mind.buttons.push_back(one);
+                    }
+                    if (!made) {
+                        mind.hover.assign(mind.values.size(), RSpring{});
+                        mind.chosen = -2;
+                    }
+                }
+            };
+            line("Work", "A step: the change itself", 0);
+            line("Glance", "A heartbeat and a talk", 2);
+        }
     }
-    for (const auto& kind : kinds) {
-        auto& mind = automata_minds_[kind.key];
+    const std::string values[] = {now.model, now.effort, now.beat_model, now.beat_effort};
+    if (!claude) {
+        const auto models = harness_models(harness), efforts = harness_efforts(harness);
+        const bool was = automata_loading_;
+        automata_loading_ = true;
+        for (int k = 0; k < 4; ++k) {
+            const auto combo = id(("automata.mindbox:" + key_of(kKinds[k])).c_str());
+            if (!Rwidget_is_valid(combo)) continue;
+            const auto& list = k % 2 ? efforts : models;
+            const auto found = std::find(list.begin(), list.end(), values[k]);
+            const int index = found == list.end() ? 0 : static_cast<int>(found - list.begin());
+            if (Rcombo_box_get_selected(combo) != index) Rcombo_box_set_selected(combo, index);
+        }
+        automata_loading_ = was;
+        return;
+    }
+    for (int k = 0; k < 4; ++k) {
+        const auto found = automata_minds_.find(key_of(kKinds[k]));
+        if (found == automata_minds_.end()) continue;
+        auto& mind = found->second;
         int index = mind.bars ? -1 : 0;
-        for (size_t i = 0; i < mind.values.size(); ++i) if (mind.values[i] == kind.now && !(mind.bars && kind.now.empty())) index = static_cast<int>(i);
-        if (index != mind.chosen) choose_mind(kind.key, index);
+        for (size_t i = 0; i < mind.values.size(); ++i) if (mind.values[i] == values[k] && !(mind.bars && values[k].empty())) index = static_cast<int>(i);
+        choose_mind(found->first, index);
     }
+}
+
+// The pane is one of three places at a time: everyone (a line each, and what needs the person), one of them, or how they run.
+void App::show_automata_place() {
+    const auto setup = id("automata.setup");
+    const bool was = Rwidget_get_visibility(setup) == R_VISIBLE;
+    const auto show = [](Rid widget, bool visible) { Rwidget_set_visibility(widget, visible ? R_VISIBLE : R_COLLAPSED); };
+    for (const char* name : {"automata.goals", "automata.rows", "automata.hero"}) show(id(name), !automata_setup_ && !(std::string(name) != "automata.goals" && !automata_one_.empty()));
+    show(setup, automata_setup_);
+    // (in one's own place the pane is its alone: who lives here, Sleep all and New belong to everyone)
+    show(id("automata.head"), automata_setup_ || automata_one_.empty());
+    if (const auto stack = id("automata.gear.box"); Rwidget_is_valid(stack) && Rwidget_get_child_count(stack) == 1) {
+        const auto gear = Rwidget_add_child(stack, Rwidget_create(R_WIDGET_CUSTOM));
+        Rwidget_set_hit_testable(gear, R_FALSE);
+        Rwidget_set_accessible_hidden(gear, R_TRUE);
+        Rcustom_set_paint_callback(gear, &App::paint_automata_gear, this);
+    }
+    Rwidget_set_accessible_checked(id("automata.gear"), automata_setup_ ? R_TRUE : R_FALSE);
+    if (was != automata_setup_ && Raccessibility_get_reduce_motion() == 0) Rwidget_play_transition(automata_setup_ ? setup : id("automata.goals"), R_TRANSITION_FLY_UP, 0.0f);
 }
 
 // Which cards are folded to their head and their talk: kept beside the automata, so it holds when the app is opened again.
@@ -1024,8 +1468,136 @@ void App::fold_automaton(const std::string& slug) {
     }
 }
 
+// What one is doing, as a capsule in the state's own colour with its sign: seen before it is read.
+void App::automaton_status_pill(Rid parent, const std::string& doing, const std::string& word) {
+    // A capsule in the state's own colour, with its sign: seen before it is read.
+    using Look = StatusLook;
+    const Look* look = &status_look(doing);
+    const auto pill = Rwidget_add_child(parent, Rwidget_create(R_WIDGET_OVERLAY));
+    Rslot_set_halign(pill, R_HALIGN_LEFT);
+    const auto back = Rwidget_add_child(pill, Rwidget_create(R_WIDGET_CUSTOM));
+    Rwidget_set_hit_testable(back, R_FALSE);
+    Rwidget_set_accessible_hidden(back, R_TRUE);
+    Rcustom_set_paint_callback(back, [](Rid, RPainter* painter, float width, float height, void* user) {
+        const auto* look = static_cast<const Look*>(user);
+        Rdraw_rect(painter, 0, 0, width, height, height / 2, look->r, look->g, look->b, 0.16f);
+    }, const_cast<Look*>(look));
+    const auto in = Rwidget_add_child(pill, Rwidget_create(R_WIDGET_HBOX));
+    Rpanel_set_spacing(in, 5);
+    Rslot_set_padding(in, 7, 3, 9, 3);
+    if (const auto sign = icon_texture(look->sign); sign != R_INVALID_ID) {
+        const auto image = Rwidget_add_child(in, Rwidget_create(R_WIDGET_IMAGE));
+        Rimage_set_texture(image, sign);
+        Rimage_set_tint_color(image, look->r, look->g, look->b, 1.0f);
+        Rwidget_set_size(image, 11.0f, 11.0f);
+        Rslot_set_valign(image, R_VALIGN_CENTER);
+    }
+    const auto chip = label(in, word, 10, "section", false);
+    Rwidget_set_color(chip, R_COLOR_TEXT, look->r, look->g, look->b, 1.0f);
+    Rslot_set_valign(chip, R_VALIGN_CENTER);
+}
+
+// A pull request of theirs, merged or closed from its card. The first press arms it and the second does it:
+// `gh` runs beside the app, as the person, and what it said comes back in pump_automata.
+void App::decide_pull_request(const std::string& tag) {
+    const auto cut = tag.find('\n');
+    const bool merge = tag.substr(0, cut) == "merge";
+    const std::string address = tag.substr(cut + 1);
+    if (address.empty() || automata_pr_busy_.count(address)) return;
+    const auto now = std::chrono::steady_clock::now();
+    const auto armed = automata_pr_armed_.find(tag);
+    if (armed == automata_pr_armed_.end() || now - armed->second >= std::chrono::seconds(6)) {
+        automata_pr_armed_.clear();
+        automata_pr_armed_[tag] = now;
+        set_status(merge ? "Press again to squash and merge it on GitHub, in your name" : "Press again to close it on GitHub without merging");
+        automata_shown_.clear();
+        return;
+    }
+    automata_pr_armed_.clear();
+    automata_pr_busy_.insert(address);
+    set_status(merge ? "Merging it on GitHub…" : "Closing it on GitHub…");
+    automata_shown_.clear();
+    const auto root = workspace_.root();
+    std::thread([this, root, address, merge] {
+        std::string said;
+        int status = -1;
+        const auto quoted = [](const std::string& text) {
+            std::string out = "'";
+            for (const char c : text) out += c == '\'' ? std::string("'\\''") : std::string(1, c);
+            return out + "'";
+        };
+        const std::string command = "cd " + quoted(root.string()) + " && timeout 90 gh pr " + (merge ? "merge --squash " : "close ") + quoted(address) + " 2>&1";
+        if (FILE* pipe = popen(command.c_str(), "r")) {
+            char line[512];
+            while (fgets(line, sizeof line, pipe)) said += line;
+            status = pclose(pipe);
+        }
+        std::lock_guard<std::mutex> lock(automata_pr_mutex_);
+        automata_pr_results_.push_back({address, merge, status == 0, said});
+    }).detach();
+}
+
+// A change or a word of theirs folds to its head the same way: the arrow turns at once and the body closes or opens.
+void App::fold_automata_item(const std::string& key) {
+    const auto arrow = id(("automata.arrow:" + key).c_str());
+    const auto frame = id(("automata.body:" + key).c_str());
+    if (!Rwidget_is_valid(frame)) return;
+    const bool shown = Rwidget_get_visibility(frame) == R_VISIBLE;
+    const auto moving = automata_folds_.find(key);
+    const bool fold = moving != automata_folds_.end() ? !moving->second.fold : shown;
+    automata_item_open_[key] = !fold;
+    if (Rwidget_is_valid(arrow)) if (const auto sign = icon_texture(fold ? "chevron-right" : "chevron"); sign != R_INVALID_ID) Rimage_set_texture(arrow, sign);
+    if (const auto press = id(("automata.item:" + key).c_str()); Rwidget_is_valid(press)) Rwidget_set_tooltip(press, fold ? "Show what it says of it, and what you can do" : "Fold to its title and its proof");
+    float width = 0, height = 0;
+    Rwidget_get_rect(frame, nullptr, nullptr, &width, &height);
+    auto& move = automata_folds_[key];
+    move.fold = fold;
+    move.from = shown ? height : 0.0f;
+    move.began = std::chrono::steady_clock::now();
+    if (!shown) {
+        Rwidget_set_max_size(frame, -1.0f, 0.0f);
+        Rwidget_set_opacity(frame, 0.0f);
+        Rwidget_set_visibility(frame, R_VISIBLE);
+    }
+}
+
+// How they run: a gear that turns a sixth of the way round when its place opens, and a little under the pointer.
+void App::paint_automata_gear(Rid widget, RPainter* painter, float width, float height, void* user) {
+    auto& app = *static_cast<App*>(user);
+    const auto press = Rwidget_get_child(Rwidget_get_parent(widget), 0);   // (the button it is drawn over)
+    const bool over = Rwidget_is_valid(press) && Rwidget_is_hovered(press);
+    const float to = (app.automata_setup_ ? 1.0f : 0.0f) + (over ? 0.25f : 0.0f);
+    float turn = to;
+    if (Raccessibility_get_reduce_motion() != 0) Rspring_set(&app.automata_gear_turn_, to);
+    else turn = Rdraw_spring(painter, &app.automata_gear_turn_, to, R_MOTION_BOUNCY);
+    float c[4];
+    Rtheme_get_color(app.automata_setup_ ? R_COLOR_ACCENT : R_COLOR_TEXT, &c[0], &c[1], &c[2], &c[3]);
+    const float alpha = app.automata_setup_ || over ? 1.0f : 0.72f;
+    const float x = width / 2, y = height / 2, angle = turn * 1.0471976f;
+    for (int i = 0; i < 8; ++i) {
+        const float a = angle + static_cast<float>(i) * 0.7853982f;
+        Rdraw_line(painter, x + std::cos(a) * 6.2f, y + std::sin(a) * 6.2f, x + std::cos(a) * 8.0f, y + std::sin(a) * 8.0f, 3.0f, c[0], c[1], c[2], alpha);
+    }
+    Rdraw_rect_outline(painter, x - 6.4f, y - 6.4f, 12.8f, 12.8f, 6.4f, 2.0f, c[0], c[1], c[2], alpha);
+    Rdraw_rect_outline(painter, x - 2.6f, y - 2.6f, 5.2f, 5.2f, 2.6f, 1.6f, c[0], c[1], c[2], alpha);
+}
+
 // The folds in motion, a step each frame.
 void App::pump_automata_folds() {
+    // One's own card reaches the foot of the pane, whatever stands over it.
+    if (const auto card = id("automata.one.card"); Rwidget_is_valid(card) && Rwidget_get_visibility(id("automata.pane")) == R_VISIBLE) {
+        const auto scroll = id("automata.scroll");
+        float sx = 0, sy = 0, sw = 0, sh = 0, cx = 0, cy = 0, cw = 0, ch = 0, ox = 0, oy = 0;
+        Rwidget_get_rect(scroll, &sx, &sy, &sw, &sh);
+        Rwidget_get_rect(card, &cx, &cy, &cw, &ch);
+        Rscroll_box_get_offset(scroll, &ox, &oy);
+        const float fit = std::max(0.0f, sy + sh - (cy + oy) - 2.0f);
+        if (sh > 1.0f && cw > 1.0f && std::abs(fit - automata_one_fit_) > 1.0f) {
+            automata_one_fit_ = fit;
+            Rwidget_set_min_size(card, 0.0f, fit);
+            Rwidget_invalidate(card);
+        }
+    }
     if (automata_folds_.empty()) return;
     const auto now = std::chrono::steady_clock::now();
     for (auto it = automata_folds_.begin(); it != automata_folds_.end();) {
@@ -1132,9 +1704,10 @@ void App::refresh_automata() {
     Rwidget_set_color_role(id("automata.state"), R_COLOR_TEXT, working || (settings.on && !all.empty()) ? R_COLOR_TEXT : R_COLOR_TEXT_PLACEHOLDER, 1.0f);
     // The switch for all of them is in the head; each one's own actions are in its card.
     const bool can_look = settings.on && !working && !runner.empty();
-    Rbutton_set_text(id("automata.toggle"), settings.on ? "Sleep all" : "Wake all");
-    Rwidget_set_tooltip(id("automata.toggle"), settings.on ? "No heart beats until you wake them; each keeps its goals and its journal" : "Awake, each one's heart beats at its own time: it looks at its home and decides for itself what to do");
-    Rbutton_set_style(id("automata.toggle"), settings.on ? R_BUTTON_DEFAULT : R_BUTTON_PRIMARY);
+    wear_icon("automata.toggle", settings.on ? "sleep" : "wake", !settings.on);
+    Rwidget_set_accessible_name(id("automata.toggle"), settings.on ? "Sleep all" : "Wake all");
+    Rwidget_set_tooltip(id("automata.toggle"), settings.on ? "Sleep all: no heart beats until you wake them; each keeps its goals and its journal" : "Wake all: awake, each one's heart beats at its own time: it looks at its home and decides for itself what to do");
+    Rbutton_set_style(id("automata.toggle"), settings.on ? R_BUTTON_FLAT : R_BUTTON_PRIMARY);
     Rwidget_set_visibility(id("automata.toggle"), settings.on || !all.empty() ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("automata.stop"), working ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("automata.hero"), all.empty() && !working ? R_COLLAPSED : R_VISIBLE);
@@ -1142,29 +1715,10 @@ void App::refresh_automata() {
     const auto light = id("automata.light");
     if (!automata_light_ready_) {
         automata_light_ready_ = true;
+        // The heart of Automata's empty page, small: it beats while they are awake and is slow and dim asleep.
         Rcustom_set_paint_callback(light, [](Rid widget, RPainter* painter, float width, float height, void* user) {
             auto& app = *static_cast<App*>(user);
-            const bool on = Rwidget_get_user_handle(widget) != nullptr;
-            const auto view = app.scene_view(widget);
-            const float breath = on && !view.still ? 0.5f + 0.5f * std::sin(view.time * 1.5f) : 0.3f;
-            float r = 1, g = 1, b = 1, a = 1;
-            Rwidget_get_color(widget, on ? R_COLOR_ACCENT : R_COLOR_TEXT_DISABLED, &r, &g, &b, &a);
-            const float cx = width * 0.5f, cy = height * 0.5f;
-            if (on && !view.still) {
-                // a ring leaves it and fades, once every few seconds: a pulse someone can see across the room
-                const float gone = std::fmod(view.time, 4.2f) / 2.4f;
-                if (gone < 1.0f) {
-                    const float radius = 8.0f + 13.0f * (1.0f - (1.0f - gone) * (1.0f - gone));
-                    constexpr int kRing = 40;
-                    for (int i = 0; i < kRing; ++i) {
-                        const float u = 6.2831853f * static_cast<float>(i) / kRing, v = 6.2831853f * static_cast<float>(i + 1) / kRing;
-                        Rdraw_line(painter, cx + radius * std::cos(u), cy + radius * std::sin(u), cx + radius * std::cos(v), cy + radius * std::sin(v), 1.2f, r, g, b, 0.55f * (1.0f - gone));
-                    }
-                }
-            }
-            Rdraw_circle(painter, cx, cy, 17.0f + 4.0f * breath, r, g, b, 0.07f + 0.05f * breath);
-            Rdraw_circle(painter, cx, cy, 11.0f + 2.0f * breath, r, g, b, 0.20f);
-            Rdraw_circle(painter, cx, cy, 5.5f + 0.8f * breath, r, g, b, on ? 1.0f : 0.7f);
+            paint_heart_mark(widget, painter, width, height, app.scene_view(widget), Rwidget_get_user_handle(widget) != nullptr);
         }, this);
     }
     Rwidget_set_user_handle(light, settings.on && awake > 0 ? this : nullptr);
@@ -1185,10 +1739,16 @@ void App::refresh_automata() {
         part(used, used >= 1.0f ? R_COLOR_WARNING : R_COLOR_ACCENT, 1.0f);
         part(1.0f - used, R_COLOR_TEXT, 0.14f);
     };
-    fill_automata_minds(settings);
+    fill_minds(id("automata.minds"), "", {settings.harness, settings.model, settings.effort, settings.beat_model, settings.beat_effort}, false);
     automata_loading_ = true;
     Rcombo_box_set_selected(id("automata.limit"), nearest(kLimits, settings.day_limit_usd));
     // (the command is the person's to type: it is not written over while they do)
+    if (!Rwidget_is_focused(id("automata.image"))) {
+        const char* shown = Rtext_input_get_text(id("automata.image"));
+        if (!shown || settings.image != shown) Rtext_input_set_text(id("automata.image"), settings.image.c_str());
+    }
+    Rlabel_set_text(id("automata.fence"), !sandbox_can_fence() ? "bubblewrap (bwrap) is not on this machine: they work in the open, as you do. Install it and each one is fenced."
+        : "Each one is fenced unless you open it on its card: it changes its own worktree and nothing else, and your keys and tokens are not there. A sealed one works in a container instead.");
     if (!Rwidget_is_focused(id("automata.check"))) {
         const char* shown = Rtext_input_get_text(id("automata.check"));
         if (!shown || settings.check != shown) Rtext_input_set_text(id("automata.check"), settings.check.c_str());
@@ -1230,50 +1790,204 @@ void App::refresh_automata() {
         label(box, "Say who you need in the talk: someone to keep a thing moving, to watch something, to find something out. "
                    "You give it a name and a purpose. Its goals, and when to act on them, are its own.", 13, "muted");
     }
+    {
+        bool lives = false;
+        for (const auto& who : all) lives = lives || who.value("slug", "") == automata_one_;
+        if (!lives) automata_one_.clear();
+    }
+    show_automata_place();
     // What waits for the person comes first: it is why they opened the pane.
-    const auto section = [&](const char* title, bool ready_ones, const char* hint) {
+    const auto section = [&](Rid parent, const char* title, bool ready_ones, const char* hint) {
         bool any = false;
+        const bool inside = parent != list;   // (in one's own card: under its Review tab)
+        int ready_count = 0;
+        for (const auto& item : automata.items()) ready_count += item.state == "ready" && (automata_one_.empty() || item.who == automata_one_);
         for (const auto& item : automata.items()) {
             const bool ready = item.state == "ready";
             if (ready != ready_ones) continue;
+            if (!automata_one_.empty() && item.who != automata_one_) continue;   // (in one's own place: what is its own)
             if (!any) {
-                const auto head = label(list, title, 12, "section", false);
+                const auto head = label(parent, title, 12, "section", false);
                 Rwidget_set_color_role(head, R_COLOR_TEXT, ready ? R_COLOR_SUCCESS : R_COLOR_WARNING, 1.0f);
-                label(list, hint, 12, "muted");
+                Rwidget_set_tooltip(head, hint);
                 any = true;
             }
             const bool tell = item.state == "tell";
-            const auto card = Rwidget_add_child(list, Rwidget_create(R_WIDGET_BORDER));
+            const bool pulled = ready && !item.pull_request.empty();
+            // Each folds to what it is and whether it is sound. One change alone, and what needs the person, start open; several changes start folded.
+            const std::string fold_key = "item:" + item.who + ":" + std::to_string(item.at);
+            const auto chosen = automata_item_open_.find(fold_key);
+            const bool open = chosen != automata_item_open_.end() ? chosen->second : (!ready || ready_count <= 1);
+            const auto card = Rwidget_add_child(parent, Rwidget_create(R_WIDGET_BORDER));
             Rwidget_set_class(card, "section-header");
             Rborder_set_corner_radius(card, 12, 12, 12, 12);
             Rborder_set_outline(card, 0, 0, 0, 0, 0);
-            Rborder_set_padding(card, 14, 12, 14, 12);
-            const auto box = Rwidget_add_child(card, Rwidget_create(R_WIDGET_VBOX));
+            Rborder_set_padding(card, 6, 6, 6, 6);
+            const auto whole_item = Rwidget_add_child(card, Rwidget_create(R_WIDGET_VBOX));
+            Rpanel_set_spacing(whole_item, 0);
+            const auto head_stack = Rwidget_add_child(whole_item, Rwidget_create(R_WIDGET_OVERLAY));
+            const auto press = Rwidget_add_child(head_stack, controls::button("", controls::Button::Flat));
+            Rwidget_set_metric(press, R_METRIC_CORNER_RADIUS, 8.0f);
+            // The button's own hover is a grey box inside the card's box, over the capsules. It is not drawn:
+            // a faint wash of the text's colour says the head can be pressed.
+            Rwidget_set_opacity(press, 0.0f);
+            const auto wash = Rwidget_add_child(head_stack, Rwidget_create(R_WIDGET_CUSTOM));
+            Rwidget_set_hit_testable(wash, R_FALSE);
+            Rwidget_set_accessible_hidden(wash, R_TRUE);
+            Rcustom_set_paint_callback(wash, [](Rid widget, RPainter* painter, float width, float height, void*) {
+                const auto press = Rwidget_get_child(Rwidget_get_parent(widget), 0);
+                if (!Rwidget_is_valid(press) || !Rwidget_is_hovered(press)) return;
+                float c[4];
+                Rtheme_get_color(R_COLOR_TEXT, &c[0], &c[1], &c[2], &c[3]);
+                Rdraw_rect(painter, 0, 0, width, height, 8.0f, c[0], c[1], c[2], 0.045f);
+            }, nullptr);
+            Rwidget_set_name(press, ("automata.item:" + fold_key).c_str());
+            Rwidget_set_accessible_name(press, ((open ? "Fold: " : "Unfold: ") + item.name + ", " + (item.title.empty() ? item.step : item.title)).c_str());
+            Rwidget_set_tooltip(press, open ? "Fold to its title and its proof" : "Show what it says of it, and what you can do");
+            Rbutton_set_clicked_callback(press, [](Rid button, void* user) {
+                auto& app = *static_cast<App*>(user);
+                const std::string tag = Rwidget_get_name(button);
+                app.fold_automata_item(tag.substr(std::string("automata.item:").size()));
+            }, this);
+            const auto head_row = Rwidget_add_child(head_stack, Rwidget_create(R_WIDGET_HBOX));
+            Rpanel_set_spacing(head_row, 8);
+            Rwidget_set_hit_testable(head_row, R_FALSE);
+            Rslot_set_padding(head_row, 8, 6, pulled ? 44 : 8, 6);
+            if (const auto sign = icon_texture(open ? "chevron" : "chevron-right"); sign != R_INVALID_ID) {
+                const auto arrow = Rwidget_add_child(head_row, Rwidget_create(R_WIDGET_IMAGE));
+                Rwidget_set_name(arrow, ("automata.arrow:" + fold_key).c_str());
+                Rimage_set_texture(arrow, sign);
+                Rimage_set_tint_text(arrow, R_TRUE);
+                Rwidget_set_size(arrow, 11.0f, 11.0f);
+                Rwidget_set_opacity(arrow, 0.6f);
+                Rslot_set_valign(arrow, R_VALIGN_TOP);
+                Rslot_set_padding(arrow, 0, 5, 0, 0);
+            }
+            const auto head = Rwidget_add_child(head_row, Rwidget_create(R_WIDGET_VBOX));
+            Rpanel_set_spacing(head, 4);
+            Rslot_set_fill(head, 1);
+            if (pulled) {
+                // Its pull request is one press away, folded or not.
+                const auto out = Rwidget_add_child(head_stack, controls::button("", controls::Button::Flat));
+                moving_face(out, "automata.out:" + item.pull_request, "pull-request", "", 17.0f);
+                Rwidget_set_size(out, 32.0f, 32.0f);
+                Rwidget_set_metric(out, R_METRIC_CORNER_RADIUS, 16.0f);
+                Rwidget_set_metric(out, R_METRIC_PADDING_X, 0.0f);
+                Rslot_set_halign(out, R_HALIGN_RIGHT);
+                Rslot_set_valign(out, R_VALIGN_CENTER);
+                Rslot_set_padding(out, 0, 0, 6, 0);
+                Rwidget_set_name(out, ("automata.out:" + item.pull_request).c_str());
+                Rwidget_set_accessible_name(out, ("Open the pull request of " + item.name).c_str());
+                Rwidget_set_tooltip(out, "Open its pull request here, in the browser beside the chat");
+                Rbutton_set_clicked_callback(out, [](Rid button, void* user) {
+                    auto& app = *static_cast<App*>(user);
+                    const std::string address = std::string(Rwidget_get_name(button)).substr(std::string("automata.out:").size());
+                    app.encore_pending_.push_back([&app, address] {
+                        // Reviewing: the page takes the chat's room and the pane stays whole beside it,
+                        // until the page is closed. Three columns leave none of them enough.
+                        app.browse(address);
+                        if (app.browse_place().open && !app.browse_wide_) {
+                            app.set_browse_wide(true);
+                            app.automata_review_wide_ = true;
+                            app.refresh_browse();
+                        }
+                    });
+                    Rwindow_request_redraw(app.window_);
+                }, this);
+            }
+            // (what folds is clipped by a frame whose height is what moves; the rows inside keep their own)
+            const auto frame = Rwidget_add_child(whole_item, Rwidget_create(R_WIDGET_VBOX));
+            Rwidget_set_name(frame, ("automata.body:" + fold_key).c_str());
+            Rwidget_set_clipping(frame, R_TRUE);
+            if (!open) Rwidget_set_visibility(frame, R_COLLAPSED);
+            const auto box = Rwidget_add_child(frame, Rwidget_create(R_WIDGET_VBOX));
             Rpanel_set_spacing(box, 4);
-            const bool pulled = ready && !item.pull_request.empty();
-            label(box, tell ? item.name + " tells you" : pulled ? item.name + " opened a pull request: " + (item.title.empty() ? item.step : item.title)
-                     : ready ? item.name + " made: " + item.step : item.name + " could not finish: " + item.step, 14);
-            if (ready && !pulled && !item.note.empty()) label(box, "No pull request: " + item.note, 12, "muted");
-            label(box, ready ? item.proof : item.reason, 13, tell ? nullptr : "muted");
+            Rslot_set_padding(box, 27, 4, 8, 8);
+            // (in its own card its name is not said again)
+            const std::string head_words = inside ? (tell ? std::string("It tells you") : pulled ? (item.title.empty() ? item.step : item.title) : ready ? "Made: " + item.step : "Could not finish: " + item.step)
+                     : tell ? item.name + " tells you" : pulled ? item.name + " opened a pull request: " + (item.title.empty() ? item.step : item.title)
+                     : ready ? item.name + " made: " + item.step : item.name + " could not finish: " + item.step;
+            // Every head is the same height: its title on one line, cut with an ellipsis, and one row of
+            // capsules. What was cut is said whole in what unfolds.
+            float list_x = 0, list_y = 0, list_w = 0, list_h = 0;
+            Rwidget_get_rect(id("automata.scroll"), &list_x, &list_y, &list_w, &list_h);
+            const float head_room = std::max(list_w - (inside ? 50.0f : 34.0f) - 12.0f - 27.0f - (pulled ? 44.0f : 8.0f), 140.0f);
+            {
+                const auto title_label = label(head, head_words, 14);
+                Rlabel_set_wrap(title_label, R_FALSE);
+                Rlabel_set_ellipsis(title_label, R_TRUE);
+                Rwidget_set_max_size(title_label, head_room, -1.0f);
+                float wide = 0, tall = 0;
+                Rfont_measure_text(Rfont_get_default(), 14.0f, head_words.c_str(), &wide, &tall);
+                if (wide > head_room) label(box, head_words, 13.5f);
+            }
             if (ready) {
-                // The proof that is not its own word: what Stellar ran, what the second reader said, the Captain's shadow.
-                const auto proved = [&](const std::string& who_says, const std::string& what, RColorRole role) {
-                    const auto row = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
-                    Rpanel_set_spacing(row, 8);
-                    const auto by = label(row, who_says, 11, "section", false);
-                    Rwidget_set_color_role(by, R_COLOR_TEXT, role, 1.0f);
-                    Rwidget_set_size(by, 96.0f, -1.0f);
-                    Rslot_set_fill(label(row, what, 12, "muted"), 1);
+                // The proof that is not its own word, in a line: what Stellar ran, what the second reader said, where it was made.
+                // Health is quiet (a tick); what is missing or wrong is said in words.
+                // Each is a capsule in its own colour, so one thing missing does not paint the rest as wrong;
+                // they wrap, and the Captain's word is the last of them, in its own colour.
+                static const StatusLook good{"", "check", 0.36f, 0.84f, 0.52f}, lacking{"", "alert", 0.98f, 0.74f, 0.26f},
+                                        plain{"", "", 0.62f, 0.66f, 0.74f}, captain{"", "compass", 0.54f, 0.76f, 0.96f};
+                const auto wrap = Rwidget_add_child(head, Rwidget_create(R_WIDGET_HBOX));
+                Rpanel_set_spacing(wrap, 6);
+                Rslot_set_padding(wrap, 0, 3, 0, 1);
+                std::vector<std::pair<std::string, const StatusLook*>> proofs;
+                const auto add = [&](const std::string& word, const StatusLook& look) { proofs.emplace_back(word, &look); };
+                const auto draw_chip = [&](const std::string& word, const StatusLook& look) {
+                    const auto pill = Rwidget_add_child(wrap, Rwidget_create(R_WIDGET_OVERLAY));
+                    const auto back = Rwidget_add_child(pill, Rwidget_create(R_WIDGET_CUSTOM));
+                    Rwidget_set_hit_testable(back, R_FALSE);
+                    Rwidget_set_accessible_hidden(back, R_TRUE);
+                    Rcustom_set_paint_callback(back, [](Rid, RPainter* painter, float width, float height, void* user) {
+                        const auto* look = static_cast<const StatusLook*>(user);
+                        Rdraw_rect(painter, 0, 0, width, height, height / 2, look->r, look->g, look->b, 0.13f);
+                    }, const_cast<StatusLook*>(&look));
+                    const auto in = Rwidget_add_child(pill, Rwidget_create(R_WIDGET_HBOX));
+                    Rpanel_set_spacing(in, 5);
+                    Rslot_set_padding(in, 8, 3, 9, 3);
+                    if (const auto sign = *look.sign ? icon_texture(look.sign) : R_INVALID_ID; sign != R_INVALID_ID) {
+                        const auto image = Rwidget_add_child(in, Rwidget_create(R_WIDGET_IMAGE));
+                        Rimage_set_texture(image, sign);
+                        Rimage_set_tint_color(image, look.r, look.g, look.b, 1.0f);
+                        Rwidget_set_size(image, 11.0f, 11.0f);
+                        Rslot_set_valign(image, R_VALIGN_CENTER);
+                    }
+                    const auto text = label(in, word, 11.5f, nullptr, false);
+                    Rwidget_set_color(text, R_COLOR_TEXT, look.r, look.g, look.b, 1.0f);
+                    Rslot_set_valign(text, R_VALIGN_CENTER);
                 };
-                if (!item.check.empty()) proved("STELLAR RAN", "`" + item.check + "` · it passed", R_COLOR_SUCCESS);
-                else proved("STELLAR RAN", "nothing: no check is set for this workspace", R_COLOR_WARNING);
+                if (!item.check.empty()) add("checked", good);
+                else add("no check set", lacking);
                 if (!item.reader.empty()) {
                     auto said = item.reader;
                     if (const auto cut = said.find("my words: "); cut != std::string::npos) said = said.substr(cut + 10);
-                    proved("SECOND READER", said, said.rfind("sound", 0) == 0 ? R_COLOR_SUCCESS : R_COLOR_WARNING);
+                    if (said.rfind("sound", 0) == 0) add("read", good);
+                    else { add("the reader objects", lacking); label(box, "The second reader: " + said, 13); }
                 }
-                if (!item.captain.empty()) proved("CAPTAIN", std::string("in shadow, would ") + (item.captain == "merge" ? "merge it" : "close it") + (item.captain_line.empty() ? "" : " · " + item.captain_line), R_COLOR_TEXT_DISABLED);
+                if (!item.captain.empty()) add(item.captain == "merge" ? "Captain would merge" : "Captain would close", item.captain == "merge" ? captain : lacking);
+                if (item.sandbox == "fenced" || item.sandbox == "sealed") add(item.sandbox, good);
+                else if (item.sandbox == "open") add("made in the open", plain);
+                // As many as the row holds; the rest are counted, and named in what unfolds.
+                float used = 0.0f;
+                std::size_t shown_chips = 0;
+                for (; shown_chips < proofs.size(); ++shown_chips) {
+                    float wide = 0, tall = 0;
+                    Rfont_measure_text(Rfont_get_default(), 11.5f, proofs[shown_chips].first.c_str(), &wide, &tall);
+                    const float chip = wide + 17.0f + (*proofs[shown_chips].second->sign ? 16.0f : 0.0f) + 6.0f;
+                    const bool last = shown_chips + 1 == proofs.size();
+                    if (shown_chips > 0 && used + chip + (last ? 0.0f : 30.0f) > head_room) break;
+                    used += chip;
+                }
+                for (std::size_t i = 0; i < shown_chips; ++i) draw_chip(proofs[i].first, *proofs[i].second);
+                if (shown_chips < proofs.size()) {
+                    std::string rest;
+                    for (std::size_t i = shown_chips; i < proofs.size(); ++i) rest += (rest.empty() ? "" : " · ") + proofs[i].first;
+                    draw_chip("+" + std::to_string(proofs.size() - shown_chips), plain);
+                    label(box, "Also: " + rest, 12, "muted");
+                }
             }
+            if (ready && !pulled && !item.note.empty()) label(box, "No pull request: " + item.note, 12, "muted");
+            label(box, ready ? item.proof : item.reason, 13, tell ? nullptr : "muted");
             label(box, (ready ? std::to_string(item.files) + (item.files == 1 ? " file, +" : " files, +") + std::to_string(item.added) + " −" + std::to_string(item.removed) + " · " : std::string()) +
                        ago(item.at, now) + " ago · " + dollars(item.cost_usd), 12, "muted");
             if (tell && !item.captain_line.empty()) {
@@ -1304,20 +2018,9 @@ void App::refresh_automata() {
                     });
                 }, this);
             }
-            if (pulled) {
-                const auto pull = Rwidget_add_child(actions, controls::button("Open pull request", controls::Button::Primary));
-                if (const auto sign = icon_texture("open-out"); sign != R_INVALID_ID) Rbutton_set_icon(pull, sign, 14.0f);
-                Rwidget_set_name(pull, ("automata.pull:" + item.pull_request).c_str());
-                Rwidget_set_tooltip(pull, "Open it in the browser, to merge it or close it. It learns which within minutes");
-                Rbutton_set_clicked_callback(pull, [](Rid button, void* user) {
-                    auto& app = *static_cast<App*>(user);
-                    const std::string address = std::string(Rwidget_get_name(button)).substr(std::string("automata.pull:").size());
-                    if (!Ropen_url(address.c_str())) app.set_status("No browser answered · " + address);
-                }, this);
-            }
-            const auto act = Rwidget_add_child(actions, controls::button(ready ? "Review" : "Read what it thought", controls::Button::Secondary));
+            const auto act = Rwidget_add_child(actions, controls::button(ready ? "See the diff" : "Read what it thought", controls::Button::Secondary));
             Rwidget_set_name(act, ((ready ? "automata.review:" : "automata.thread:") + (ready ? item.worktree : item.thread)).c_str());
-            Rwidget_set_tooltip(act, ready ? "Open its diff in Worktrees, to land or drop it" : "Open the turn where it decided this. It lets go of it at its next heartbeat, and says it again if it still matters");
+            Rwidget_set_tooltip(act, ready ? "Open its diff in Worktrees: every file it changed" : "Open the turn where it decided this. It lets go of it at its next heartbeat, and says it again if it still matters");
             Rbutton_set_clicked_callback(act, [](Rid button, void* user) {
                 auto& app = *static_cast<App*>(user);
                 const std::string tag = Rwidget_get_name(button);
@@ -1331,28 +2034,144 @@ void App::refresh_automata() {
                     app.open_thread(target);
                 }
             }, this);
+            if (pulled) {
+                // The person decides it from here: squash and merge, or close. Each is pressed twice, and GitHub does it in their name.
+                const auto done = automata_pr_done_.find(item.pull_request);
+                if (done != automata_pr_done_.end()) {
+                    const auto said = label(actions, done->second + " · " + item.name + " is told within minutes", 12, nullptr, false);
+                    Rwidget_set_color_role(said, R_COLOR_TEXT, R_COLOR_SUCCESS, 1.0f);
+                    Rslot_set_valign(said, R_VALIGN_CENTER);
+                } else for (const bool merge : {true, false}) {
+                    const std::string tag = std::string(merge ? "merge" : "close") + "\n" + item.pull_request;
+                    const bool busy = automata_pr_busy_.count(item.pull_request) > 0;
+                    const auto armed = automata_pr_armed_.find(tag);
+                    const bool again = !busy && armed != automata_pr_armed_.end() && std::chrono::steady_clock::now() - armed->second < std::chrono::seconds(6);
+                    const auto one = Rwidget_add_child(actions, controls::button(busy ? (merge ? "Working…" : "") : again ? (merge ? "Press again to merge" : "Press again to close") : merge ? "Squash and merge" : "Close",
+                                                                                 merge ? controls::Button::Primary : controls::Button::Inline));
+                    if (busy && !merge) Rwidget_set_visibility(one, R_COLLAPSED);
+                    if (busy) Rwidget_set_enabled(one, R_FALSE);
+                    if (!merge) Rwidget_set_color_role(one, R_COLOR_TEXT, again ? R_COLOR_WARNING : R_COLOR_TEXT, again ? 1.0f : 0.7f);
+                    Rwidget_set_name(one, ("automata.pr:" + tag).c_str());
+                    Rwidget_set_tooltip(one, merge ? "Its commits become one on the base branch, in your name on GitHub. Press twice" : "Close its pull request without merging. Press twice");
+                    Rbutton_set_clicked_callback(one, [](Rid button, void* user) {
+                        auto& app = *static_cast<App*>(user);
+                        const std::string tag = std::string(Rwidget_get_name(button)).substr(std::string("automata.pr:").size());
+                        app.encore_pending_.push_back([&app, tag] { app.decide_pull_request(tag); });
+                        Rwindow_request_redraw(app.window_);
+                    }, this);
+                }
+            }
         }
+        return any;
     };
-    section("THEY NEED YOU", false, "What only you can decide or do. What they could not do themselves, they work out at their next heartbeat.");
-    section("READY TO REVIEW", true, "Each is a pull request in its own name: merge it or close it there. Nothing lands by itself.");
+    // (with everyone, over their lines; in one's own place, under its Review tab)
+    if (automata_one_.empty()) {
+        section(list, "THEY NEED YOU", false, "What only you can decide or do. What they could not do themselves, they work out at their next heartbeat.");
+        section(list, "READY TO REVIEW", true, "Each is a pull request in its own name: merge it or close it there. Nothing lands by itself.");
+    }
 
     int arriving = 0, arriving_at = 0;
     FaceList names;
     for (const auto& who : all) names.emplace_back(who.value("name", ""), who.value("face", ""));
+    if (automata_one_.empty() && !all.empty()) {
+        const auto head = label(list, "EVERYONE", 12, "section", false);
+        Rslot_set_padding(head, 0, 6, 0, 0);
+    }
     for (const auto& who : all) {
         const std::string slug = who.value("slug", ""), called = who.value("name", "");
         const auto [word, role] = doing(who.value("doing", ""));
         const bool asleep = who.value("asleep", false);
         const bool dim = role == R_COLOR_TEXT_DISABLED;
+        if (automata_one_.empty()) {
+            // Everyone: a line each. Who it is and what it is doing, in a sentence; the rest is one press away.
+            const auto stack = Rwidget_add_child(list, Rwidget_create(R_WIDGET_OVERLAY));
+            if (automata_cards_arrive_) Rwidget_play_transition(stack, R_TRANSITION_FLY_UP, 0.05f * static_cast<float>(arriving++));
+            const auto press = Rwidget_add_child(stack, controls::button("", controls::Button::Flat));
+            Rwidget_set_metric(press, R_METRIC_CORNER_RADIUS, 12.0f);
+            Rwidget_set_name(press, ("automata.pick:" + slug).c_str());
+            Rwidget_set_accessible_name(press, ("Open " + called).c_str());
+            Rwidget_set_tooltip(press, ("Open " + called + ": your talk, its goals, its journal").c_str());
+            Rbutton_set_clicked_callback(press, [](Rid button, void* user) {
+                auto& app = *static_cast<App*>(user);
+                const std::string tag = Rwidget_get_name(button);
+                app.automata_one_ = tag.substr(tag.find(':') + 1);
+                app.automata_tab_ = "talk";
+                app.automata_cards_arrive_ = true;
+                app.automata_shown_.clear();
+                Rwindow_request_redraw(app.window_);
+            }, this);
+            const auto row = Rwidget_add_child(stack, Rwidget_create(R_WIDGET_HBOX));
+            Rpanel_set_spacing(row, 12);
+            Rwidget_set_hit_testable(row, R_FALSE);
+            Rslot_set_padding(row, 8, 6, 8, 6);
+            const auto mark = automata_mark(row, mark_seed(names, called), dim ? R_COLOR_TEXT_DISABLED : R_COLOR_ACCENT, mark_mood(who.value("doing", ""), who.value("feeling", "")));
+            Rwidget_set_size(mark, 44.0f, 44.0f);
+            Rslot_set_valign(mark, R_VALIGN_CENTER);
+            const auto words = Rwidget_add_child(row, Rwidget_create(R_WIDGET_VBOX));
+            Rpanel_set_spacing(words, 2);
+            Rslot_set_fill(words, 1);
+            Rslot_set_valign(words, R_VALIGN_CENTER);
+            Rlabel_set_ellipsis(label(words, called, 15, "title", false), R_TRUE);
+            std::string does = word;
+            for (size_t i = 1; i < does.size(); ++i) does[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(does[i])));
+            const auto next = who.value("next_beat", std::int64_t{0});
+            const std::string feeling = who.value("feeling", "");
+            if (!asleep && settings.on && next > now && who.value("doing", "").empty()) does += " · next " + until(next);
+            else if (!feeling.empty() && !dim) does += " · feels " + feeling;
+            const auto line = label(words, does, 13, nullptr, false);
+            Rlabel_set_ellipsis(line, R_TRUE);
+            Rwidget_set_color_role(line, R_COLOR_TEXT, role == R_COLOR_ACCENT ? R_COLOR_TEXT : role, role == R_COLOR_ACCENT || dim ? 0.62f : 1.0f);
+            if (const auto sign = icon_texture("chevron-right"); sign != R_INVALID_ID) {
+                const auto arrow = Rwidget_add_child(row, Rwidget_create(R_WIDGET_IMAGE));
+                Rimage_set_texture(arrow, sign);
+                Rimage_set_tint_text(arrow, R_TRUE);
+                Rwidget_set_size(arrow, 11.0f, 11.0f);
+                Rwidget_set_opacity(arrow, 0.5f);
+                Rslot_set_valign(arrow, R_VALIGN_CENTER);
+            }
+            continue;
+        }
+        if (slug != automata_one_) continue;
+        // One of them: the way back, then who it is, and one thing at a time under it.
+        {
+            const auto way = Rwidget_add_child(list, Rwidget_create(R_WIDGET_HBOX));
+            const auto back = Rwidget_add_child(way, controls::button("Everyone", controls::Button::Flat));
+            if (const auto sign = icon_texture("chevron-left"); sign != R_INVALID_ID) Rbutton_set_icon(back, sign, 11.0f);
+            Rwidget_set_size(back, -1.0f, 30.0f);
+            Rslot_set_fill(Rwidget_add_child(way, Rwidget_create(R_WIDGET_SPACER)), 1);
+            const auto fold = Rwidget_add_child(way, controls::button("", controls::Button::Flat));
+            if (const auto sign = icon_texture("chevron-right"); sign != R_INVALID_ID) Rbutton_set_icon(fold, sign, 11.0f);
+            Rwidget_set_size(fold, 30.0f, 30.0f);
+            Rwidget_set_metric(fold, R_METRIC_CORNER_RADIUS, 15.0f);
+            Rwidget_set_metric(fold, R_METRIC_PADDING_X, 0.0f);
+            Rwidget_set_tooltip(fold, "Fold this away");
+            Rwidget_set_accessible_name(fold, "Fold the pane away");
+            Rbutton_set_clicked_callback(fold, [](Rid, void* user) {
+                auto& app = *static_cast<App*>(user);
+                app.encore_pending_.push_back([&app] { app.automata_action("automata.fold"); });
+                Rwindow_request_redraw(app.window_);
+            }, this);
+            Rwidget_set_tooltip(back, "Back to everyone");
+            Rbutton_set_clicked_callback(back, [](Rid, void* user) {
+                auto& app = *static_cast<App*>(user);
+                app.automata_one_.clear();
+                app.automata_cards_arrive_ = true;
+                app.automata_shown_.clear();
+                Rwindow_request_redraw(app.window_);
+            }, this);
+        }
+        const std::string tab = automata_tab_;
         const auto card = Rwidget_add_child(list, Rwidget_create(R_WIDGET_BORDER));
-        Rwidget_set_class(card, "section-header");
-        Rborder_set_corner_radius(card, 14, 14, 14, 14);
+        // (no ground of its own: in its place it is the pane, and a box inside the pane's box said nothing)
+        Rwidget_set_color(card, R_COLOR_PANEL, 0.0f, 0.0f, 0.0f, 0.0f);
         Rborder_set_outline(card, 0, 0, 0, 0, 0);
-        Rborder_set_padding(card, 16, 14, 16, 14);
+        Rborder_set_padding(card, 6, 8, 6, 4);
+        Rwidget_set_name(card, "automata.one.card");   // (it takes the height the pane has left: pump_automata_folds)
+        automata_one_fit_ = -1.0f;
         if (automata_cards_arrive_) Rwidget_play_transition(card, R_TRANSITION_FLY_UP, 0.06f * static_cast<float>(arriving++));
         const auto whole_card = Rwidget_add_child(card, Rwidget_create(R_WIDGET_VBOX));
         Rpanel_set_spacing(whole_card, 10);
-        const bool folded = automata_folded().count(slug) != 0;
+        const bool folded = false;   // (its own place: nothing of it is folded away, one thing at a time is shown)
         // Its mark, its name, what it is doing.
         const auto head = Rwidget_add_child(whole_card, Rwidget_create(R_WIDGET_HBOX));
         Rpanel_set_spacing(head, 14);
@@ -1369,12 +2188,72 @@ void App::refresh_automata() {
         Rslot_set_valign(self, R_VALIGN_CENTER);
         const auto top = Rwidget_add_child(self, Rwidget_create(R_WIDGET_HBOX));
         Rpanel_set_spacing(top, 10);
-        Rslot_set_fill(label(top, called, 16, "title"), 1);
-        const auto chip = label(top, word, 11, "section", false);
-        Rwidget_set_color_role(chip, R_COLOR_TEXT, role, 1.0f);
-        Rslot_set_valign(chip, R_VALIGN_CENTER);
-        // The card folds to this head and the talk with it: who it is, what it is doing, and what you two say.
-        {
+        // What it is doing stands over its name, in its own colour.
+        const auto gear_here = [&] {
+            // How they run, from its own place: the gear, beside what is done with it.
+            const auto stack = Rwidget_add_child(top, Rwidget_create(R_WIDGET_OVERLAY));
+            Rwidget_set_size(stack, 32.0f, 32.0f);
+            Rslot_set_valign(stack, R_VALIGN_CENTER);
+            const auto press = Rwidget_add_child(stack, controls::button("", controls::Button::Flat));
+            Rwidget_set_size(press, 32.0f, 32.0f);
+            Rwidget_set_metric(press, R_METRIC_CORNER_RADIUS, 16.0f);
+            Rwidget_set_name(press, "automata.gear.one");
+            Rwidget_set_accessible_name(press, "How they run");
+            Rwidget_set_tooltip(press, "How they run: the check, where they work, what they spend");
+            Rbutton_set_clicked_callback(press, [](Rid, void* user) {
+                auto& app = *static_cast<App*>(user);
+                app.automata_setup_ = true;
+                app.show_automata_place();
+                Rwindow_request_redraw(app.window_);
+            }, this);
+            const auto gear = Rwidget_add_child(stack, Rwidget_create(R_WIDGET_CUSTOM));
+            Rwidget_set_hit_testable(gear, R_FALSE);
+            Rwidget_set_accessible_hidden(gear, R_TRUE);
+            Rcustom_set_paint_callback(gear, &App::paint_automata_gear, this);
+        };
+        const auto named = Rwidget_add_child(top, Rwidget_create(R_WIDGET_VBOX));
+        Rpanel_set_spacing(named, 4);
+        Rslot_set_fill(named, 1);
+        Rslot_set_valign(named, R_VALIGN_CENTER);
+        automaton_status_pill(named, who.value("doing", ""), word);
+        Rlabel_set_ellipsis(label(named, called, 16, "title", false), R_TRUE);
+        const auto tag = [&](const char* what) { return std::string("automata.") + what + ":" + slug + "\n" + called; };
+        // What is done with it most is beside its name: a heartbeat now, and its own page.
+        if (can_look && !asleep) {
+            // (an icon alone, as the gear beside it: its tooltip and its accessible name say what it does)
+            const auto beat = Rwidget_add_child(top, controls::button("", controls::Button::Flat));
+            Rwidget_set_name(beat, tag("beat").c_str());
+            Rwidget_set_size(beat, 34.0f, 34.0f);
+            Rwidget_set_metric(beat, R_METRIC_CORNER_RADIUS, 17.0f);
+            Rwidget_set_metric(beat, R_METRIC_PADDING_X, 0.0f);
+            moving_face(beat, "automata.beat:" + slug, "beat", "", 20.0f);
+            Rwidget_set_tooltip(beat, "Heartbeat now: it looks at its home and decides, without waiting");
+            Rwidget_set_accessible_name(beat, "Heartbeat now");
+            Rslot_set_valign(beat, R_VALIGN_CENTER);
+            Rbutton_set_clicked_callback(beat, [](Rid button, void* user) {
+                auto& app = *static_cast<App*>(user);
+                const std::string tag = std::string(Rwidget_get_name(button)).substr(std::string("automata.beat:").size());
+                const auto cut = tag.find('\n');
+                Automata(app.workspace_.root()).ask_wake(tag.substr(0, cut));
+                app.set_status(tag.substr(cut + 1) + "'s heart beats now");
+            }, this);
+        }
+        const auto open = Rwidget_add_child(top, controls::button("", controls::Button::Flat));
+        Rwidget_set_name(open, tag("open").c_str());
+        Rwidget_set_accessible_name(open, "Open its page");
+        Rwidget_set_size(open, 34.0f, 34.0f);
+        Rwidget_set_metric(open, R_METRIC_CORNER_RADIUS, 17.0f);
+        Rwidget_set_metric(open, R_METRIC_PADDING_X, 0.0f);
+        moving_face(open, "automata.open:" + slug, "open-out", "", 19.0f);
+        Rwidget_set_tooltip(open, "Its own page: who it is, its skills, its files");
+        Rslot_set_valign(open, R_VALIGN_CENTER);
+        Rbutton_set_clicked_callback(open, [](Rid button, void* user) {
+            auto& app = *static_cast<App*>(user);
+            const std::string tag = std::string(Rwidget_get_name(button)).substr(std::string("automata.open:").size());
+            app.open_automaton_page(tag.substr(0, tag.find('\n')));
+        }, this);
+        gear_here();
+        if (false) {
             const auto fold = Rwidget_add_child(top, controls::button("", controls::Button::Inline));
             Rbutton_set_style(fold, R_BUTTON_FLAT);
             Rwidget_set_size(fold, 26.0f, 26.0f);
@@ -1417,12 +2296,75 @@ void App::refresh_automata() {
             Rwidget_set_color_role(sees, R_COLOR_TEXT, R_COLOR_WARNING, 1.0f);
             Rslot_set_fill(label(row, strain, 13, "muted"), 1);
         }
+        // Its stamina, read at a glance: the cell of its day, emptied from the left by what it has spent.
+        {
+            const double day = std::max(0.01, who.value("energy_usd", 5.0)), gone = who.value("spent_today", 0.0), step_cost = who.value("step_cost", 0.0);
+            auto& look = stamina_[slug + "/read"];
+            look = {nearest(kEnergies, day) + 1, std::clamp(static_cast<float>(gone / day), 0.0f, 1.0f), 12, false, step_cost};
+            const auto row = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
+            Rpanel_set_spacing(row, 10);
+            const auto cell = Rwidget_add_child(row, Rwidget_create(R_WIDGET_CUSTOM));
+            Rwidget_set_size(cell, 132.0f, 14.0f);
+            Rwidget_set_hit_testable(cell, R_FALSE);
+            Rwidget_set_accessible_hidden(cell, R_TRUE);
+            Rslot_set_valign(cell, R_VALIGN_CENTER);
+            Rcustom_set_paint_callback(cell, [](Rid widget, RPainter* painter, float width, float height, void* user) {
+                paint_stamina(widget, painter, width, height, *static_cast<const Stamina*>(user));
+            }, &look);
+            const double left = std::max(0.0, day - gone);
+            const int steps = static_cast<int>(std::floor(left / (step_cost > 0.0 ? step_cost : 3.5)));
+            std::string words = gone >= day ? "Spent for today · it rests till tomorrow"
+                : gone <= 0.0 ? std::string("Fresh · ") + stamina_name(look.cells)
+                : (step_cost <= 0.0 ? std::string() : steps < 1 ? std::string("Not enough for another step · ") : std::to_string(steps) + (steps == 1 ? " step left" : " steps left") + " · ") + dollars(gone) + " of " + dollars(day) + " spent";
+            const auto said = label(row, words, 12, "muted");
+            Rslot_set_valign(said, R_VALIGN_CENTER);
+            if (look.spent >= 0.85f) Rwidget_set_color_role(said, R_COLOR_TEXT, R_COLOR_WARNING, 1.0f);
+        }
+        // One thing at a time: your talk first, then what is its own.
+        {
+            const auto tabs = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
+            Rpanel_set_spacing(tabs, 4);
+            Rslot_set_padding(tabs, 0, 4, 0, 0);
+            int waiting = 0;
+            bool asks = false;
+            for (const auto& item : automata.items()) if (item.who == slug) ++waiting, asks = asks || item.state != "ready";
+            const std::pair<const char*, std::string> kinds[] = {{"talk", "Talk"}, {"review", waiting ? "Review  " + std::to_string(waiting) : std::string("Review")}, {"goals", "Goals"}, {"journal", "Journal"}, {"own", "Its own"}};
+            for (const auto& [key, word] : kinds) {
+                const bool on = tab == key;
+                const auto one = Rwidget_add_child(tabs, controls::button(word.c_str(), controls::Button::Flat));
+                Rwidget_set_size(one, -1.0f, 30.0f);
+                Rwidget_set_metric(one, R_METRIC_FONT_SIZE, 13.5f);
+                Rwidget_set_metric(one, R_METRIC_CORNER_RADIUS, 15.0f);
+                if (on) Rbutton_set_style(one, R_BUTTON_DEFAULT);
+                Rwidget_set_color_role(one, R_COLOR_TEXT, on ? R_COLOR_ACCENT : R_COLOR_TEXT, on ? 1.0f : 0.62f);
+                // (what waits for the person is seen from any tab: the count is in the colour of what it is)
+                if (std::string(key) == "review" && waiting && !on) Rwidget_set_color_role(one, R_COLOR_TEXT, asks ? R_COLOR_WARNING : R_COLOR_SUCCESS, 1.0f);
+                Rwidget_set_name(one, (std::string("automata.tab:") + key).c_str());
+                Rwidget_set_accessible_name(one, (called + ": " + word).c_str());
+                Rwidget_set_accessible_checked(one, on ? R_TRUE : R_FALSE);
+                Rwidget_set_tooltip(one, std::string(key) == "own" ? "What is yours to set for it: its energy, its sleep, where it works"
+                                         : std::string(key) == "review" ? "What of its waits for you: its pull requests, and what it tells you" : "");
+                Rbutton_set_clicked_callback(one, [](Rid button, void* user) {
+                    auto& app = *static_cast<App*>(user);
+                    const std::string tag = Rwidget_get_name(button);
+                    app.automata_tab_ = tag.substr(tag.find(':') + 1);
+                    app.automata_shown_.clear();
+                    Rwindow_request_redraw(app.window_);
+                }, this);
+            }
+        }
+        if (tab == "review") {
+            const bool asked = section(box, "IT NEEDS YOU", false, "What only you can decide or do.");
+            const bool made = section(box, "READY TO REVIEW", true, "Each is a pull request in its own name: merge it or close it there. Nothing lands by itself.");
+            if (!asked && !made) label(box, "Nothing of its waits for you.", 12, "muted");
+        }
         // The goals it set itself, each with its reason.
         const auto part = [&](const char* title) {
             const auto made = label(box, title, 11, "section", false);
             Rslot_set_padding(made, 0, 4, 0, 0);
         };
-        if (!who["goals"].empty()) {
+        if (tab != "goals") {
+        } else if (!who["goals"].empty()) {
             part("ITS OWN GOALS");
             for (const auto& goal : who["goals"]) {
                 const auto row = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
@@ -1441,7 +2383,8 @@ void App::refresh_automata() {
         }
         // What it wrote last in its journal.
         // Folded: the start of the last entry in one or two lines; unfolded, the last two whole.
-        if (!who["journal"].empty()) {
+        if (tab == "journal" && who["journal"].empty()) label(box, "It has written nothing yet.", 12, "muted");
+        if (tab == "journal" && !who["journal"].empty()) {
             const auto& journal = who["journal"];
             const bool whole = automata_unfolded_.count(slug) > 0;
             const auto row = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
@@ -1500,77 +2443,87 @@ void App::refresh_automata() {
         }
         // Its energy for today, as a line.
         const double energy = std::max(0.01, who.value("energy_usd", 5.0)), used = who.value("spent_today", 0.0);
-        const auto meter = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
-        Rwidget_set_size(meter, 1.0f, 4.0f);
-        Rwidget_set_accessible_hidden(meter, R_TRUE);
-        meter_in(meter, std::clamp(static_cast<float>(used / energy), 0.0f, 1.0f));
         // Its heart, in a line; then what is its own to change: its energy for a day, a heartbeat now, its sleep.
+        if (tab == "own") {
+        // Its stamina, set: the cell is filled by dragging its edge or with the arrow keys (a slider lies
+        // over it, unseen). What it is called and what it means change as it grows; the dollars stay in sight.
+        {
+            auto& look = stamina_[slug];
+            if (stamina_pending_.rfind(slug + "\n", 0) != 0) look.cells = nearest(kEnergies, energy) + 1;
+            look.spent = 0.0f;
+            look.setter = true;
+            look.step_cost = who.value("step_cost", 0.0);
+            look.home_cells = 0;
+            for (const double amount : kEnergies) if (amount <= settings.day_limit_usd) ++look.home_cells;
+            const auto row = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
+            Rpanel_set_spacing(row, 16);
+            const auto words = Rwidget_add_child(row, Rwidget_create(R_WIDGET_VBOX));
+            Rpanel_set_spacing(words, 1);
+            Rwidget_set_size(words, 150.0f, -1.0f);
+            Rslot_set_valign(words, R_VALIGN_CENTER);
+            Rwidget_set_name(label(words, stamina_name(look.cells), 16), tag("stamina.name").c_str());
+            const auto means = label(words, stamina_means(kEnergies[look.cells - 1], look.step_cost), 12, "muted");
+            Rwidget_set_name(means, tag("stamina.means").c_str());
+            const auto over = Rwidget_add_child(row, Rwidget_create(R_WIDGET_OVERLAY));
+            Rslot_set_fill(over, 1);
+            Rslot_set_valign(over, R_VALIGN_CENTER);
+            Rwidget_set_size(over, -1.0f, 42.0f);
+            const auto cell = Rwidget_add_child(over, Rwidget_create(R_WIDGET_CUSTOM));
+            Rwidget_set_hit_testable(cell, R_FALSE);
+            Rwidget_set_accessible_hidden(cell, R_TRUE);
+            Rwidget_set_name(cell, tag("stamina.cell").c_str());
+            Rcustom_set_paint_callback(cell, [](Rid widget, RPainter* painter, float width, float height, void* user) {
+                paint_stamina(widget, painter, width, height, *static_cast<const Stamina*>(user));
+            }, &look);
+            const auto slider = Rwidget_add_child(over, Rwidget_create(R_WIDGET_SLIDER));
+            Rslider_set_range(slider, 1.0f, 12.0f);
+            Rslider_set_step(slider, 1.0f);
+            Rslider_set_value(slider, static_cast<float>(look.cells));
+            Rwidget_set_opacity(slider, 0.0f);
+            Rwidget_set_name(slider, tag("stamina").c_str());
+            Rwidget_set_tooltip(slider, "Its stamina: how much of a day it has in it. Drag, or use the arrow keys");
+            Rwidget_set_accessible_name(slider, (called + "'s stamina for a day").c_str());
+            Rslider_set_changed_callback(slider, [](Rid slider, float value, void* user) {
+                auto& app = *static_cast<App*>(user);
+                const std::string tag = std::string(Rwidget_get_name(slider)).substr(std::string("automata.stamina:").size());
+                const std::string slug = tag.substr(0, tag.find('\n'));
+                auto& look = app.stamina_[slug];
+                const int cells = std::clamp(static_cast<int>(std::lround(value)), 1, 12);
+                if (cells == look.cells) return;
+                look.cells = cells;
+                const auto set = [&](const char* what, const std::string& text) {
+                    if (const auto found = app.id((std::string("automata.") + what + ":" + tag).c_str()); Rwidget_is_valid(found)) Rlabel_set_text(found, text.c_str());
+                };
+                set("stamina.name", stamina_name(cells));
+                set("stamina.means", stamina_means(kEnergies[cells - 1], look.step_cost));
+                const auto whole = dollars(kEnergies[cells - 1]);
+                set("stamina.usd", whole.substr(0, whole.size() - 3));
+                if (const auto cell = app.id(("automata.stamina.cell:" + tag).c_str()); Rwidget_is_valid(cell)) Rwidget_invalidate(cell);
+                // (written once the hand rests: writing redraws the pane, and that would take the edge from the hand)
+                app.stamina_pending_ = tag;
+                app.stamina_changed_ = std::chrono::steady_clock::now();
+            }, this);
+            const auto sum = Rwidget_add_child(row, Rwidget_create(R_WIDGET_VBOX));
+            Rpanel_set_spacing(sum, 1);
+            Rslot_set_valign(sum, R_VALIGN_CENTER);
+            const auto whole = dollars(kEnergies[look.cells - 1]);
+            const auto usd = label(sum, whole.substr(0, whole.size() - 3), 15);
+            Rwidget_set_name(usd, tag("stamina.usd").c_str());
+            Rlabel_set_font(usd, Rfont_get_monospace());
+            Rslot_set_halign(usd, R_HALIGN_RIGHT);
+            Rslot_set_halign(label(sum, "a day at most", 11.5f, "muted"), R_HALIGN_RIGHT);
+            if (kEnergies[look.cells - 1] > settings.day_limit_usd) label(box, "The home gives " + dollars(settings.day_limit_usd) + " a day to all of them together (the mark on the cell): it rests when that is spent, whatever its own stamina.", 12, "muted");
+        }
         const auto last = who.value("last_beat", std::int64_t{0}), next = who.value("next_beat", std::int64_t{0});
-        std::string heart = dollars(used) + " of " + dollars(energy) + " today";
-        if (last > 0) heart += " · heart beat " + (now - last < 60 ? std::string("just now") : ago(last, now) + " ago");
+        // (what it has spent is said by the cell under its name)
+        std::string heart = last > 0 ? "Heart beat " + (now - last < 60 ? std::string("just now") : ago(last, now) + " ago") : std::string("Its heart has not beaten yet");
         if (!asleep && settings.on && last > 0 && next > 0) heart += " · next " + until(next);
         if (last == 0 && !who.value("born", "").empty()) heart += " · born " + who.value("born", "");
         if (const int free_wakes = who.value("skipped_today", 0); free_wakes > 0) heart += " · " + std::to_string(free_wakes) + (free_wakes == 1 ? " wake cost nothing" : " wakes cost nothing");
         label(box, heart, 12, "muted");
         const auto foot = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
         Rpanel_set_spacing(foot, 8);
-        const auto tag = [&](const char* what) { return std::string("automata.") + what + ":" + slug + "\n" + called; };
-        if (const auto sign = icon_texture("credits"); sign != R_INVALID_ID) {
-            const auto coin = Rwidget_add_child(foot, Rwidget_create(R_WIDGET_IMAGE));
-            Rimage_set_texture(coin, sign);
-            Rimage_set_tint_text(coin, R_TRUE);
-            Rwidget_set_size(coin, 15.0f, 15.0f);
-            Rwidget_set_opacity(coin, 0.75f);
-            Rwidget_set_hit_testable(coin, R_FALSE);
-            Rwidget_set_accessible_hidden(coin, R_TRUE);
-            Rslot_set_valign(coin, R_VALIGN_CENTER);
-        }
-        const auto power = Rwidget_add_child(foot, Rwidget_create(R_WIDGET_COMBO_BOX));
-        for (const double choice : kEnergies) Rcombo_box_add_item(power, (dollars(choice).substr(0, dollars(choice).size() - 3) + " a day").c_str());
-        Rcombo_box_set_selected(power, nearest(kEnergies, energy));
-        Rwidget_set_size(power, 112.0f, 30.0f);
-        Rwidget_set_name(power, tag("energy").c_str());
-        Rwidget_set_tooltip(power, "Its energy: what it may spend in a day");
-        Rwidget_set_accessible_name(power, (called + "'s energy for a day").c_str());
-        Rslot_set_valign(power, R_VALIGN_CENTER);
-        Rcombo_box_set_changed_callback(power, [](Rid box, int index, void* user) {
-            auto& app = *static_cast<App*>(user);
-            const std::string tag = std::string(Rwidget_get_name(box)).substr(std::string("automata.energy:").size());
-            const auto cut = tag.find('\n');
-            try {
-                Automata(app.workspace_.root()).set_energy(tag.substr(0, cut), kEnergies[std::clamp(index, 0, kLastEnergy)]);
-                app.set_status(tag.substr(cut + 1) + " may spend " + dollars(kEnergies[std::clamp(index, 0, kLastEnergy)]) + " a day");
-            } catch (const std::exception& failed) {
-                app.set_status(std::string("Could not write its file: ") + failed.what());
-            }
-            app.automata_shown_.clear();   // (drawn again at the next tick, not from inside its own callback)
-        }, this);
         Rslot_set_fill(Rwidget_add_child(foot, Rwidget_create(R_WIDGET_SPACER)), 1);
-        if (can_look && !asleep) {
-            const auto beat = Rwidget_add_child(foot, controls::button("Beat now", controls::Button::Secondary));
-            if (const auto sign = icon_texture("live"); sign != R_INVALID_ID) Rbutton_set_icon(beat, sign, 14.0f);
-            Rwidget_set_name(beat, tag("beat").c_str());
-            Rwidget_set_tooltip(beat, "Heartbeat now: it looks at its home and decides, without waiting");
-            Rwidget_set_accessible_name(beat, "Heartbeat now");
-            Rslot_set_valign(beat, R_VALIGN_CENTER);
-            Rbutton_set_clicked_callback(beat, [](Rid button, void* user) {
-                auto& app = *static_cast<App*>(user);
-                const std::string tag = std::string(Rwidget_get_name(button)).substr(std::string("automata.beat:").size());
-                const auto cut = tag.find('\n');
-                Automata(app.workspace_.root()).ask_wake(tag.substr(0, cut));
-                app.set_status(tag.substr(cut + 1) + "'s heart beats now");
-            }, this);
-        }
-        const auto open = Rwidget_add_child(foot, controls::button("Open", controls::Button::Secondary));
-        if (const auto sign = icon_texture("open-out"); sign != R_INVALID_ID) Rbutton_set_icon(open, sign, 14.0f);
-        Rwidget_set_name(open, tag("open").c_str());
-        Rwidget_set_tooltip(open, "Its own page: who it is, its skills, its files");
-        Rslot_set_valign(open, R_VALIGN_CENTER);
-        Rbutton_set_clicked_callback(open, [](Rid button, void* user) {
-            auto& app = *static_cast<App*>(user);
-            const std::string tag = std::string(Rwidget_get_name(button)).substr(std::string("automata.open:").size());
-            app.open_automaton_page(tag.substr(0, tag.find('\n')));
-        }, this);
         const auto rest = Rwidget_add_child(foot, controls::button(asleep ? "Wake" : "Sleep", controls::Button::Inline));
         if (const auto sign = icon_texture(asleep ? "sun" : "moon"); sign != R_INVALID_ID) Rbutton_set_icon(rest, sign, 14.0f);
         Rwidget_set_name(rest, tag(asleep ? "wake" : "rest").c_str());
@@ -1591,9 +2544,93 @@ void App::refresh_automata() {
             }
             app.automata_shown_.clear();
         }, this);
-        // What you two said last, and the line where you speak to it.
-        fill_automaton_talk(whole_card, who.contains("talk") ? who["talk"] : nlohmann::json::array(), called, who.value("hearing", false), 2);
-        automaton_say_input(whole_card, slug, called);
+        // Its mind: its own harness, model and effort. Until its person chooses, the workspace's default.
+        {
+            const auto minds = Rwidget_add_child(box, Rwidget_create(R_WIDGET_VBOX));
+            Rpanel_set_spacing(minds, 10);
+            Rslot_set_padding(minds, 0, 6, 0, 4);
+            automata_minds_harness_[slug].clear();   // (the card is made again each time: so are its lines)
+            fill_minds(minds, slug, {who.value("harness", "claude"), who.value("model", ""), who.value("effort", ""), who.value("beat_model", ""), who.value("beat_effort", "")}, who.value("own_mind", false));
+        }
+        // Where it works: the safeguard, which only its person moves.
+        {
+            const std::string key = "sandbox:" + slug;
+            const bool made = automata_minds_.count(key) != 0;
+            auto& mind = automata_minds_[key];
+            mind.bars = false;
+            mind.values = {"open", "fenced", "sealed"};
+            mind.buttons.clear();
+            if (!made) mind.hover.assign(3, RSpring{});
+            const auto walls = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
+            Rpanel_set_spacing(walls, 8);
+            if (const auto sign = icon_texture("lock"); sign != R_INVALID_ID) {
+                const auto lock = Rwidget_add_child(walls, Rwidget_create(R_WIDGET_IMAGE));
+                Rimage_set_texture(lock, sign);
+                Rimage_set_tint_text(lock, R_TRUE);
+                Rwidget_set_size(lock, 15.0f, 15.0f);
+                Rwidget_set_opacity(lock, 0.75f);
+                Rwidget_set_hit_testable(lock, R_FALSE);
+                Rwidget_set_accessible_hidden(lock, R_TRUE);
+                Rslot_set_valign(lock, R_VALIGN_CENTER);
+            }
+            const auto stack = Rwidget_add_child(walls, Rwidget_create(R_WIDGET_OVERLAY));
+            Rwidget_set_size(stack, -1.0f, 30.0f);
+            Rslot_set_fill(stack, 1);
+            mind.thumb = Rwidget_add_child(stack, Rwidget_create(R_WIDGET_CUSTOM));
+            Rwidget_set_name(mind.thumb, ("automata.mind.thumb:" + key).c_str());
+            Rwidget_set_hit_testable(mind.thumb, R_FALSE);
+            Rwidget_set_accessible_hidden(mind.thumb, R_TRUE);
+            Rcustom_set_paint_callback(mind.thumb, &App::paint_mind_switch, this);
+            const auto parts = Rwidget_add_child(stack, Rwidget_create(R_WIDGET_HBOX));
+            Rpanel_set_spacing(parts, 0);
+            const char* const words[] = {"Open", "Fenced", "Sealed"};
+            const char* const means[] = {"As you, on your machine: it can reach what you can", "On your machine, behind a fence: it changes its own worktree and nothing else, and your keys and tokens are not there",
+                                         "In a container made from the workspace's image: it sees the workspace and its worktree, and nothing else of your machine"};
+            for (int i = 0; i < 3; ++i) {
+                const auto one = Rwidget_add_child(parts, controls::button(words[i], controls::Button::Flat));
+                Rslot_set_fill(one, 1);
+                Rwidget_set_size(one, -1.0f, 30.0f);
+                Rwidget_set_metric(one, R_METRIC_FONT_SIZE, 12.5f);
+                Rwidget_set_metric(one, R_METRIC_PADDING_X, 0.0f);
+                for (const auto role : {R_COLOR_CONTROL, R_COLOR_CONTROL_HOVERED, R_COLOR_CONTROL_PRESSED, R_COLOR_CONTROL_BORDER}) Rwidget_set_color(one, role, 0, 0, 0, 0);
+                Rwidget_set_name(one, ("automata.walls:" + slug + "\n" + called + "\n" + std::to_string(i)).c_str());
+                Rwidget_set_accessible_name(one, (called + " works " + (i == 0 ? "in the open" : i == 1 ? "fenced" : "sealed")).c_str());
+                Rwidget_set_tooltip(one, means[i]);
+                Rbutton_set_clicked_callback(one, [](Rid button, void* user) {
+                    auto& app = *static_cast<App*>(user);
+                    const std::string tag = std::string(Rwidget_get_name(button)).substr(std::string("automata.walls:").size());
+                    const auto first = tag.find('\n'), second = tag.rfind('\n');
+                    if (first == std::string::npos || second == first) return;
+                    const std::string slug = tag.substr(0, first), name = tag.substr(first + 1, second - first - 1);
+                    const int index = std::clamp(std::atoi(tag.substr(second + 1).c_str()), 0, 2);
+                    app.choose_mind("sandbox:" + slug, index);
+                    try {
+                        Automata(app.workspace_.root()).set_sandbox(slug, index == 0 ? "open" : index == 1 ? "fenced" : "sealed");
+                        app.set_status(index == 0 ? name + " works in the open from its next turn: it can reach what you can"
+                                     : index == 1 ? name + " is fenced from its next turn: its worktree and nothing else" : name + " is sealed in a container from its next turn");
+                    } catch (const std::exception& failed) {
+                        app.set_status(std::string("Could not write its file: ") + failed.what());
+                    }
+                }, this);
+                mind.buttons.push_back(one);
+            }
+            const std::string asked = who.value("sandbox", "fenced");
+            const int index = asked == "open" ? 0 : asked == "sealed" ? 2 : 1;
+            if (!made) mind.chosen = -2;
+            // (a card made again keeps its thumb where it was, still on its way)
+            mind.chosen = made ? mind.chosen : index;
+            choose_mind(key, index);
+            if (const auto note = who.value("sandbox_note", ""); !note.empty()) Rwidget_set_color_role(label(box, note, 12, "muted"), R_COLOR_TEXT, R_COLOR_WARNING, 1.0f);
+        }
+        }
+        // What you two said, and the line where you speak to it.
+        if (tab == "talk") {
+            const auto said = who.contains("talk") ? who["talk"] : nlohmann::json::array();
+            if (said.empty()) label(whole_card, "Nothing said yet. It hears you at once, and answers.", 12, "muted");
+            fill_automaton_talk(whole_card, said, called, who.value("hearing", false), 8);
+            Rslot_set_fill(Rwidget_add_child(whole_card, Rwidget_create(R_WIDGET_SPACER)), 1);   // (the line where the person speaks is at the foot of the pane)
+            automaton_say_input(whole_card, slug, called);
+        }
     }
 
     const auto rows = id("automata.rows");
@@ -1747,7 +2784,7 @@ std::string App::automaton_form() const {
     who.never = Rtext_editor_get_text(id("automaton.never"));
     who.notes = Rtext_editor_get_text(id("automaton.notes"));
     while (!who.notes.empty() && std::isspace(static_cast<unsigned char>(who.notes.back()))) who.notes.pop_back();
-    who.energy_usd = kEnergies[std::clamp(Rcombo_box_get_selected(id("automaton.energy")), 0, kLastEnergy)];
+    who.energy_usd = place_energy();
     return form_of(who, automaton_skills_);
 }
 
@@ -1872,11 +2909,13 @@ void App::open_automaton_page(const std::string& slug) {
     automaton_slug_ = slug;
     automaton_face_options_.clear();
     automaton_file_ = 0;
+    automaton_chat_ = true;   // it opens on the talk with it: who it is and its files are a press away
     automaton_form_base_ = "\x01";   // nothing taken yet: the fields are filled at the first refresh
     automaton_text_base_.clear();
     automaton_text_of_.clear();
     automaton_skills_shown_.clear();
     automaton_beats_shown_.clear();
+    automaton_status_shown_.clear();
     automaton_talk_shown_.clear();
     Rtext_editor_set_text(id("automaton.text"), "");
     set_sidebar_visibility(false, false);
@@ -1888,6 +2927,92 @@ void App::open_automaton_page(const std::string& slug) {
     Rwidget_play_transition(id("automaton.files"), R_TRANSITION_FADE, 0.10f);
     refresh_automaton_page();
     refresh_navigation();
+}
+
+// Its stamina in its place: the cell of the pane's "Its own" tab, here a field of the form (Save writes it).
+double App::place_energy() const {
+    const auto found = stamina_.find("/place");
+    return kEnergies[std::clamp(found == stamina_.end() ? 1 : found->second.cells, 1, 12) - 1];
+}
+
+void App::place_stamina(double energy, bool set) {
+    const auto row = id("automaton.stamina");
+    if (!Rwidget_is_valid(row)) return;
+    auto& look = stamina_["/place"];
+    const auto words_of = [this, &look] {
+        Rlabel_set_text(id("automaton.stamina.name"), stamina_name(look.cells));
+        Rlabel_set_text(id("automaton.stamina.means"), stamina_means(kEnergies[look.cells - 1], look.step_cost).c_str());
+        const auto whole = dollars(kEnergies[look.cells - 1]);
+        Rlabel_set_text(id("automaton.stamina.usd"), whole.substr(0, whole.size() - 3).c_str());
+        Rwidget_invalidate(id("automaton.stamina.cell"));
+    };
+    if (Rwidget_get_child_count(row) == 0) {
+        look.cells = nearest(kEnergies, energy) + 1;
+        look.setter = true;
+        const auto words = Rwidget_add_child(row, Rwidget_create(R_WIDGET_VBOX));
+        Rpanel_set_spacing(words, 1);
+        Rwidget_set_size(words, 215.0f, -1.0f);
+        Rslot_set_valign(words, R_VALIGN_CENTER);
+        const auto name = Rwidget_add_child(words, Rlabel_create(""));
+        Rlabel_set_text_size(name, 16);
+        Rwidget_set_name(name, "automaton.stamina.name");
+        const auto means = Rwidget_add_child(words, Rlabel_create(""));
+        Rlabel_set_text_size(means, 12);
+        Rwidget_set_class(means, "muted");
+        Rlabel_set_ellipsis(means, R_TRUE);
+        Rwidget_set_name(means, "automaton.stamina.means");
+        const auto over = Rwidget_add_child(row, Rwidget_create(R_WIDGET_OVERLAY));
+        Rslot_set_fill(over, 1);
+        Rslot_set_valign(over, R_VALIGN_CENTER);
+        Rwidget_set_size(over, -1.0f, 42.0f);
+        const auto cell = Rwidget_add_child(over, Rwidget_create(R_WIDGET_CUSTOM));
+        Rwidget_set_hit_testable(cell, R_FALSE);
+        Rwidget_set_accessible_hidden(cell, R_TRUE);
+        Rwidget_set_name(cell, "automaton.stamina.cell");
+        Rcustom_set_paint_callback(cell, [](Rid widget, RPainter* painter, float width, float height, void* user) {
+            paint_stamina(widget, painter, width, height, *static_cast<const Stamina*>(user));
+        }, &look);
+        const auto slider = Rwidget_add_child(over, Rwidget_create(R_WIDGET_SLIDER));
+        Rslider_set_range(slider, 1.0f, 12.0f);
+        Rslider_set_step(slider, 1.0f);
+        Rslider_set_value(slider, static_cast<float>(look.cells));
+        Rwidget_set_opacity(slider, 0.0f);
+        Rwidget_set_name(slider, "automaton.energy");
+        Rwidget_set_tooltip(slider, "Its stamina: how much of a day it has in it. Drag, or use the arrow keys; Save keeps it");
+        Rwidget_set_accessible_name(slider, "Its stamina for a day");
+        Rslider_set_changed_callback(slider, [](Rid, float value, void* user) {
+            auto& app = *static_cast<App*>(user);
+            auto& look = app.stamina_["/place"];
+            const int cells = std::clamp(static_cast<int>(std::lround(value)), 1, 12);
+            if (cells == look.cells) return;
+            look.cells = cells;
+            app.place_stamina(0.0, false);
+        }, this);
+        const auto sum = Rwidget_add_child(row, Rwidget_create(R_WIDGET_VBOX));
+        Rpanel_set_spacing(sum, 1);
+        Rslot_set_valign(sum, R_VALIGN_CENTER);
+        const auto usd = Rwidget_add_child(sum, Rlabel_create(""));
+        Rlabel_set_text_size(usd, 15);
+        Rlabel_set_font(usd, Rfont_get_monospace());
+        Rwidget_set_name(usd, "automaton.stamina.usd");
+        Rslot_set_halign(usd, R_HALIGN_RIGHT);
+        const auto most = Rwidget_add_child(sum, Rlabel_create("a day at most"));
+        Rlabel_set_text_size(most, 11.5f);
+        Rwidget_set_class(most, "muted");
+        Rslot_set_halign(most, R_HALIGN_RIGHT);
+        set = true;
+    }
+    if (set) {
+        look.cells = nearest(kEnergies, energy) + 1;
+        look.spent = 0.0f;
+        Automata automata(workspace_.root());
+        automata.load();
+        const auto& settings = automata.settings();
+        look.home_cells = 0;
+        for (const double amount : kEnergies) if (amount <= settings.day_limit_usd) ++look.home_cells;
+        Rslider_set_value(id("automaton.energy"), static_cast<float>(look.cells));
+    }
+    words_of();
 }
 
 void App::refresh_automaton_page() {
@@ -1918,14 +3043,23 @@ void App::refresh_automaton_page() {
             if (one.value("slug", "") != who.slug) continue;
             doing = one.value("doing", ""), feeling = one.value("feeling", "");
             // What you two said, and the line where you speak to it.
-            const auto said = one.contains("talk") ? one["talk"] : nlohmann::json::array();
+            // (the whole of it, not the last few lines the pane shows)
+            auto said = nlohmann::json::array();
+            for (const auto& line : automata.talk_lines(who.slug, 200)) said.push_back({{"at", line.at}, {"you", line.you}, {"text", line.text}});
             const auto shown = who.slug + said.dump() + (one.value("hearing", false) ? "h" : "");
             if (shown == automaton_talk_shown_ || now - automata_say_at_ < 8) continue;
+            const bool first = automaton_talk_shown_.empty();
             automaton_talk_shown_ = shown;
-            const auto box = id("automaton.talk");
+            const auto box = id("automaton.chat");
             Rwidget_clear_children(box);
-            fill_automaton_talk(box, said, who.name, one.value("hearing", false), 6);
-            automaton_say_input(box, who.slug, who.name);
+            if (said.empty()) label(box, "Nothing said yet. Say something to " + who.name + ": it answers at once, awake or not.", 13, "muted");
+            fill_automaton_talk(box, said, who.name, one.value("hearing", false), 200);
+            const auto say = id("automaton.chat.say");
+            if (first || Rwidget_get_child_count(say) == 0) {   // (the line where the person writes is not made again under their hands)
+                Rwidget_clear_children(say);
+                automaton_say_input(say, who.slug, who.name);
+            }
+            Rscroll_box_scroll_to_end(id("automaton.chat.scroll"));
         }
     }
     {
@@ -1939,17 +3073,18 @@ void App::refresh_automaton_page() {
             Rwidget_set_user_handle(id("automaton.mark"), handle);
             Rwidget_invalidate(id("automaton.mark"));
         }
-        static std::string coloured;
-        if (coloured != who.slug + doing) {
-            coloured = who.slug + doing;
-            Rwidget_set_color_role(id("automaton.doing"), R_COLOR_TEXT, doing == "needs you" ? R_COLOR_WARNING : doing == "waits for you" ? R_COLOR_SUCCESS
-                                   : pace == 0 ? R_COLOR_TEXT_DISABLED : pace == 2 ? R_COLOR_ACCENT : R_COLOR_TEXT, 1.0f);
-        }
     }
-    std::transform(doing.begin(), doing.end(), doing.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
-    set("automaton.doing", doing);
+    if (const std::string shown = who.slug + "\n" + doing; shown != automaton_status_shown_) {
+        automaton_status_shown_ = shown;
+        std::string word = doing == "tired" ? "out of energy" : doing.empty() ? "resting" : doing;
+        std::transform(word.begin(), word.end(), word.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+        const auto box = id("automaton.status");
+        Rwidget_clear_children(box);
+        automaton_status_pill(box, doing, word);
+    }
 
     // The fields follow the file while the person has not changed them.
+    place_stamina(who.energy_usd, false);
     const std::set<std::string> given(who.skills.begin(), who.skills.end());
     const auto on_file = form_of(who, given);
     const bool untouched = automaton_form_base_ == "\x01" || automaton_form() == automaton_form_base_;
@@ -1961,7 +3096,7 @@ void App::refresh_automaton_page() {
         Rtext_editor_set_text(id("automaton.why"), who.why.c_str());
         Rtext_editor_set_text(id("automaton.never"), who.never.c_str());
         Rtext_editor_set_text(id("automaton.notes"), who.notes.c_str());
-        Rcombo_box_set_selected(id("automaton.energy"), nearest(kEnergies, who.energy_usd));
+        place_stamina(who.energy_usd, true);
     }
     refresh_automaton_faces();
 
@@ -2059,7 +3194,7 @@ void App::refresh_automaton_page() {
     static int form_was = -1;
     if (form_was != static_cast<int>(form_dirty)) {
         form_was = form_dirty;
-        Rwidget_set_enabled(id("automaton.form.save"), form_dirty ? R_TRUE : R_FALSE);
+        controls::primary_live(id("automaton.form.save"), form_dirty);
     }
     set("automaton.form.note", form_dirty ? "Not saved" : who.born.empty() ? "" : "Born " + who.born);
 
@@ -2087,12 +3222,19 @@ void App::refresh_automaton_page() {
         text_was = text_dirty;
         Rwidget_set_enabled(id("automaton.file.save"), text_dirty ? R_TRUE : R_FALSE);
     }
-    set("automaton.file.note", text_dirty ? "Not saved" : ".stellar/automata/" + of + (automaton_file_ == 0 ? "" : " · its own; it is told when you change it"));
-    static const char* const tabs[] = {"automaton.file.self", "automaton.file.goals", "automaton.file.journal"};
-    static int tab_was = -1;
-    if (tab_was != automaton_file_) {
-        tab_was = automaton_file_;
-        for (int i = 0; i < 3; ++i) Rbutton_set_style(id(tabs[i]), i == automaton_file_ ? R_BUTTON_PRIMARY : R_BUTTON_DEFAULT);
+    set("automaton.file.note", automaton_chat_ ? (text_dirty ? "A text is not saved" : "") : text_dirty ? "Not saved" : std::string(kAutomatonFiles[automaton_file_]));
+    // (the bar is the tabs': the whole path and what a change does are said on Save text)
+    Rwidget_set_tooltip(id("automaton.file.save"), ("Save text: write it to .stellar/automata/" + of + (automaton_file_ == 0 ? "" : " · it is its own file, and it is told when you change it")).c_str());
+    static int tab_was = -2;
+    const int tab = automaton_chat_ ? -1 : automaton_file_;
+    if (tab_was != tab) {
+        const bool moved = tab_was != -2 && (tab_was == -1) != (tab == -1);
+        tab_was = tab;
+        if (active_view(id("automaton.tabs")) != tab + 1) set_active_view(id("automaton.tabs"), tab + 1);
+        Rwidget_set_visibility(id("automaton.chat.box"), automaton_chat_ ? R_VISIBLE : R_COLLAPSED);
+        Rwidget_set_visibility(id("automaton.text.box"), automaton_chat_ ? R_COLLAPSED : R_VISIBLE);
+        Rwidget_set_visibility(id("automaton.file.save"), automaton_chat_ ? R_COLLAPSED : R_VISIBLE);
+        if (moved && Raccessibility_get_reduce_motion() == 0) Rwidget_play_transition(id(automaton_chat_ ? "automaton.chat.box" : "automaton.text.box"), R_TRANSITION_FADE, 0.0f);
     }
 }
 

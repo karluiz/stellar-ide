@@ -48,6 +48,16 @@ Rid list_row(Rid window, const std::string& title, const std::string& detail, bo
 // The button of a row whose content the caller adds: the full width, `height` tall (-1: as its
 // content), 10px corners, `padding` at the sides. The `chosen` one wears the selection tint; the
 // others are transparent and fill with a quieter neutral while pointed at. Its tooltip stands beside it.
+// A primary action that has nothing to do yet (Save with nothing changed) is not a faded slab of the accent,
+// whose words cannot be read: it is an outline with quiet words, and becomes the filled primary when it can act.
+void primary_live(Rid button, bool live);
+// The veil under a card that stands over the page (the Captain, Solo's "Where this chat works"): the page out of
+// focus under a tint of the theme's own ground, so the card stands clear and the page is still there. One look
+// for every such card; where the backend has no glass it is the tint alone. A custom widget's paint callback.
+void paint_scrim(Rid widget, RPainter* painter, float width, float height, void*);
+// A button that takes something away (Delete, Stop, Forget): no grey slab under red words. The danger colour
+// as words and a hairline, on nothing; a veil of the same colour under the pointer. In every theme.
+void danger(Rid button);
 Rid row_button(float height, float padding, bool chosen = false);
 void choose_row(Rid row, bool chosen);
 

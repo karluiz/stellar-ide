@@ -280,6 +280,21 @@ void App::setup_columns() {
             Rdraw_rect(painter, x, fade, thick, height - 2.0f * fade, 0.0f, c[0], c[1], c[2], c[3]);
         }, this);
     };
+    // Worktrees' list and the one chosen, and Knowledge's notes and the one open, are parted by the same line; it is not dragged.
+    for (const char* line : {"mission.column.edge", "notes.column.edge", "proposal.column.edge"})
+    Rcustom_set_paint_callback(id(line), [](Rid widget, RPainter* painter, float width, float height, void*) {
+        float c[4];
+        Rwidget_get_color(widget, R_COLOR_BORDER, &c[0], &c[1], &c[2], &c[3]);
+        const float x = std::round(width * 0.5f), fade = std::min(96.0f, height * 0.25f);
+        constexpr int kSteps = 24;
+        const float step = fade / kSteps;
+        for (int i = 0; i < kSteps; ++i) {
+            const float t = (static_cast<float>(i) + 0.5f) / kSteps, alpha = c[3] * t * t * (3.0f - 2.0f * t);
+            Rdraw_rect(painter, x, static_cast<float>(i) * step, 1.0f, step, 0.0f, c[0], c[1], c[2], alpha);
+            Rdraw_rect(painter, x, height - static_cast<float>(i + 1) * step, 1.0f, step, 0.0f, c[0], c[1], c[2], alpha);
+        }
+        Rdraw_rect(painter, x, fade, 1.0f, height - 2.0f * fade, 0.0f, c[0], c[1], c[2], c[3]);
+    }, this);
     setup("files.column.edge", [](Rid, const REvent* event, void* user) -> int { return static_cast<App*>(user)->column_event(0, event); });
     setup("agents.column.edge", [](Rid, const REvent* event, void* user) -> int { return static_cast<App*>(user)->column_event(1, event); });
 }
@@ -368,7 +383,6 @@ void App::fit_studio() {
             const bool tight = room < 700.0f;
             if (tight != missions_tight_) {
                 missions_tight_ = tight;
-                Rbutton_set_text(id("endurance.recurrence.toggle"), tight ? "" : schedule_word_.c_str());
             }
         }
         const float head = rect_of(id("checkpoint.header")).w;
