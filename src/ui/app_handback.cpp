@@ -211,7 +211,7 @@ void App::tick_live_steps() {
         Rwidget_insert_child(row, live_clock_, Rwidget_get_child_count(row) - 1);
         Rwidget_set_class(live_clock_, "muted");
         Rlabel_set_font(live_clock_, Rfont_get_monospace());
-        Rlabel_set_text_size(live_clock_, 11);
+        Rlabel_set_text_size(live_clock_, 12);
         Rslot_set_valign(live_clock_, R_VALIGN_CENTER);
     }
     const auto words = seconds < 60 ? std::to_string(seconds) + "s" : std::to_string(seconds / 60) + "m " + (seconds % 60 < 10 ? "0" : "") + std::to_string(seconds % 60) + "s";

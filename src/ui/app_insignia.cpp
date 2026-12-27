@@ -48,7 +48,7 @@ void App::setup_insignia() {
         Rlabel_set_wrap(about, R_TRUE);
         row.status = Rwidget_add_child(words, Rlabel_create(""));
         Rwidget_set_class(row.status, "muted");
-        Rlabel_set_text_size(row.status, 11);
+        Rlabel_set_text_size(row.status, 12);
         Rlabel_set_wrap(row.status, R_TRUE);
         row.here = Rwidget_add_child(line, Rcheckbox_create("Here"));
         Rwidget_set_tooltip(row.here, "On in this workspace too; off keeps it out of this workspace only");
