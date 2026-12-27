@@ -88,7 +88,7 @@ macOS-specific window and keyboard handling lives in `src/platform.cpp`. Changes
 
 ## Before submitting
 
-Test the result rather than relying only on source inspection:
+Test the result rather than relying only on source inspection. Items 1–6 are for the website. For a change to the native application, build and test it with the `cmake --build` and `ctest` commands under [Building the IDE](#building-the-ide). Item 7 applies to both.
 
 1. Check the full page at approximately 1440px desktop width and 390px mobile width.
 2. Confirm there is no horizontal overflow, clipped content, or overlapping text.
