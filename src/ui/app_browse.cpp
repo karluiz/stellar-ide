@@ -1225,7 +1225,7 @@ void App::open_pages_popup() {
         if (!page.title.empty()) {
             const auto where = Rwidget_add_child(inner, Rwidget_create(R_WIDGET_LABEL));
             Rlabel_set_text(where, words.c_str());
-            Rlabel_set_text_size(where, 11.5f);
+            Rlabel_set_text_size(where, 12.0f);
             Rwidget_set_class(where, "muted");
         }
         const auto shut = Rwidget_add_child(row, controls::button("", controls::Button::Flat));
