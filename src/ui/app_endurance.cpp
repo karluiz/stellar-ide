@@ -1330,7 +1330,10 @@ void App::refresh_endurance_run_details() {
         auto box = Rwidget_add_child(card, Rwidget_create(R_WIDGET_VBOX));
         Rpanel_set_spacing(box, 8);
         auto top = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
-        auto label = Rwidget_add_child(top, Rlabel_create(kind.c_str()));
+        // (shown in sentence case, "Lost signal"; the kind itself stays the key the code compares)
+        std::string shown = kind;
+        for (size_t i = 1; i < shown.size(); ++i) shown[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(shown[i])));
+        auto label = Rwidget_add_child(top, Rlabel_create(shown.c_str()));
         Rlabel_set_text_size(label, 12);
         Rslot_set_fill(label, 1);
         // (the kind in the card's colour when it has one, else the muted text colour)
