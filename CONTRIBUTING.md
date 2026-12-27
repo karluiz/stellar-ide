@@ -63,6 +63,12 @@ On macOS, install them with Homebrew. MoltenVK and the Vulkan loader provide the
 brew install cmake sdl2 glslang molten-vk vulkan-loader
 ```
 
+On Debian or Ubuntu, install them with `apt-get`. These are the packages the Linux build in `.github/workflows/build.yml` installs, plus the compiler and CMake that its runner already has:
+
+```bash
+sudo apt-get update && sudo apt-get install -y build-essential cmake ninja-build libsdl2-dev libx11-dev glslang-tools
+```
+
 Claude Code runs started by Stellar load only project and local settings, so your personal `~/.claude/CLAUDE.md`, plugins, and MCP servers do not affect them. If your Claude Code authentication is configured in `~/.claude/settings.json` (for example `apiKeyHelper`), start Stellar with `STELLAR_CLAUDE_USER_SETTINGS=1`.
 
 Run the application against a scratch workspace rather than this repository: it creates `.stellar/`, `.agents/`, `endurance/`, and `wiki/` content in the workspace it opens.
