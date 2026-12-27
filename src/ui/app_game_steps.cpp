@@ -1074,7 +1074,7 @@ void App::show_understanding(const std::string& words) {
         Rwidget_set_tooltip(frame, from.empty() ? dimension : (std::string("From ") + from).c_str());
         Rwidget_set_accessible_name(frame, (std::string(dimension) + ": " + value + (from.empty() ? "" : ", from " + from)).c_str());
         const auto row = box(frame, false, 6.0f);
-        label(row, dimension, "muted", 11.0f);
+        label(row, dimension, "muted", 12.0f);
         label(row, value, nullptr, 13.0f);
         // (what was not there before arrives with a pop; the rest stays still)
         if (!understood_keys_.count(key) && !Raccessibility_get_reduce_motion()) Rwidget_set_transition(frame, R_TRANSITION_POP, 0.0f);
@@ -1292,7 +1292,7 @@ void App::render_game_scope(Rid body) {
         const auto name = label(top, scope.name, nullptr, 19.0f);
         Rlabel_set_font(name, display_font());
         Rslot_set_fill(name, 1.0f);
-        if (made.read.scope == static_cast<int>(i)) Rwidget_set_color_role(label(top, "Fits your idea", nullptr, 11.0f), R_COLOR_TEXT, kTints[i % 4], 1.0f);
+        if (made.read.scope == static_cast<int>(i)) Rwidget_set_color_role(label(top, "Fits your idea", nullptr, 12.0f), R_COLOR_TEXT, kTints[i % 4], 1.0f);
         label(words, scope.sub, "muted", 12.0f, true);
         label(words, scope.content, nullptr, 13.0f, true);   // (the crew, the plan and the engine are in the panel beside)
         Rwidget_set_color_role(label(words, scope.adds, nullptr, 12.0f, true), R_COLOR_TEXT, kTints[i % 4], 1.0f);
@@ -1376,7 +1376,7 @@ void App::render_game_scope(Rid body) {
     picture(inner, 154.0f, static_cast<size_t>(std::max(0, made.studio.view)), [](Rid widget, RPainter* painter, float width, float height, void*) {
         paint_so_far(painter, width, height, static_cast<int>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(widget))) - 1);
     });
-    label(inner, "Outlines until the genre and the verb are chosen", "muted", 11.0f, true);
+    label(inner, "Outlines until the genre and the verb are chosen", "muted", 12.0f, true);
     std::string title = scope.name;
     const int said[] = {made.studio.players, made.studio.view};
     const size_t which[] = {0, 2};
@@ -1398,7 +1398,7 @@ void App::render_game_scope(Rid body) {
         const auto block = box(inner, true, 5.0f);
         const auto row = box(block, false, 6.0f);
         Rslot_set_fill(label(row, name, "muted", 12.0f), 1.0f);
-        label(row, std::to_string(value) + "/5", "muted", 11.0f);
+        label(row, std::to_string(value) + "/5", "muted", 12.0f);
         const auto cells = box(block, false, 4.0f);
         Rslot_set_halign(cells, R_HALIGN_FILL);
         for (int k = 0; k < 5; ++k) {
@@ -1479,7 +1479,7 @@ void App::render_game_genre(Rid body) {
             const auto name = label(title, genres[i].name, nullptr, 15.0f);
             Rlabel_set_ellipsis(name, R_TRUE);
             Rslot_set_fill(name, 1.0f);
-            if (fits) Rwidget_set_color_role(label(title, "For your idea", nullptr, 11.0f), R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
+            if (fits) Rwidget_set_color_role(label(title, "For your idea", nullptr, 12.0f), R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
         }
         Rslot_set_padding(Rwidget_add_child(inner, Rlabel_create(genres[i].detail)), 4, 0, 4, 0);
         Rwidget_set_class(Rwidget_get_child(inner, 2), "muted");
@@ -1499,7 +1499,7 @@ void App::render_game_genre(Rid body) {
         const auto block = box(inner, true, 5.0f);
         const auto head = box(block, false, 6.0f);
         Rslot_set_fill(label(head, name, "muted", 12.0f), 1.0f);
-        label(head, std::to_string(value) + "/5", "muted", 11.0f);
+        label(head, std::to_string(value) + "/5", "muted", 12.0f);
         const auto cells = box(block, false, 4.0f);
         Rslot_set_halign(cells, R_HALIGN_FILL);
         for (int k = 0; k < 5; ++k) {
@@ -1585,7 +1585,7 @@ void App::render_game_verb(Rid body) {
             const auto name = label(title, verbs[i].name, nullptr, 17.0f);
             Rlabel_set_font(name, display_font());
             Rslot_set_fill(name, 1.0f);
-            if (fits) Rwidget_set_color_role(label(title, "Fits", nullptr, 11.0f), R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
+            if (fits) Rwidget_set_color_role(label(title, "Fits", nullptr, 12.0f), R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
         }
         Rlabel_set_ellipsis(label(inner, verbs[i].detail, "muted", 12.0f), R_TRUE);
         captain_rows_.push_back({tile, pick, false});
@@ -1662,7 +1662,7 @@ void App::render_game_crew(Rid body) {
                 Rslot_set_fill(name, 1.0f);
                 Rslot_set_halign(row, R_HALIGN_FILL);
                 Rwidget_set_tooltip(row, (std::string(role->does) + " · " + role->craft).c_str());
-                if (k == 0) label(row, "lead", "muted", 11.0f);
+                if (k == 0) label(row, "lead", "muted", 12.0f);
             }
             ++tint;
         }
