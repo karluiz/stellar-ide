@@ -210,7 +210,7 @@ void App::close_solo_picker() {
 void App::render_solo_picker() {
     const auto body = id("solo.new.body");
     Rwidget_clear_children(body);
-    label(body, "WHERE IT WORKS", 11, true);
+    label(body, "Where it works", 12, true);
     const int rows = static_cast<int>(solo_pick_folders_.size()) + 1;
     solo_pick_index_ = std::clamp(solo_pick_index_, 0, rows - 1);
     for (int index = 0; index < rows; ++index) {
@@ -243,12 +243,12 @@ void App::render_solo_picker() {
         Rpanel_set_spacing(words, 1.0f);
         Rslot_set_valign(words, R_VALIGN_CENTER);
         label(words, title, 13, false);
-        label(words, detail, 11.5f, true);
+        label(words, detail, 12, true);
     }
     if (!solo_pick_thread_.empty()) return;
     const auto* group = encore_.active_group();
     const bool full = group && static_cast<int>(group->slots.size()) >= kEncoreMaxSlots;
-    label(body, "WHERE IT SITS", 11, true);
+    label(body, "Where it sits", 12, true);
     const auto sits = Rwidget_add_child(body, Rwidget_create(R_WIDGET_HBOX));
     Rpanel_set_spacing(sits, 6.0f);
     const auto choice = [&](const char* text, bool stack) {
@@ -268,7 +268,7 @@ void App::render_solo_picker() {
     };
     choice(full ? "A place of its own (the four are taken)" : "A place of its own", false);
     choice("Stacked on this chat", true);
-    label(body, "Tab changes where it sits.", 11.5f, true);
+    label(body, "Tab changes where it sits.", 12, true);
 }
 
 void App::solo_choose(int index) {
