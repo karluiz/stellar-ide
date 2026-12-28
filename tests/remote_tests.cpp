@@ -573,7 +573,7 @@ void tailscale_network_tests() {
 
 int main() {
     try {
-        const auto root = std::filesystem::temp_directory_path() / "stellar-remote-tests";
+        const auto root = std::filesystem::temp_directory_path() / ("stellar-remote-tests-" + std::to_string(getpid()));
         std::filesystem::remove_all(root);
         setenv("XDG_CONFIG_HOME", (root / "config").c_str(), 1);
         link_tests();
