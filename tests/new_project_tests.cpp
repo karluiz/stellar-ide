@@ -433,7 +433,7 @@ void studio_tests(const fs::path& root) {
 
     // Playtests: each one kept once, and read against the one before in plain words.
     {
-        const auto root = std::filesystem::temp_directory_path() / "stellar-playtests";
+        const auto root = std::filesystem::temp_directory_path() / ("stellar-playtests-" + std::to_string(::getpid()));
         std::filesystem::remove_all(root);
         const auto tries = root / "notes" / "playtests" / "runs.jsonl";
         const auto write_tries = [&](int stuck) {
@@ -461,7 +461,7 @@ void studio_tests(const fs::path& root) {
     // The person directs: the look chosen from pictures, the crew's questions, the next move, the photograph.
     {
         using namespace stellar;
-        const auto root = fs::temp_directory_path() / "stellar-direction";
+        const auto root = fs::temp_directory_path() / ("stellar-direction-" + std::to_string(::getpid()));
         fs::remove_all(root);
         write_file(root / "notes" / "look" / "a.png", "x");
         write_file(root / "notes" / "look" / "b.png", "x");
@@ -532,7 +532,7 @@ void studio_tests(const fs::path& root) {
 
     // A game's own skills: written once, attached to the crew member who uses them, an edit kept.
     {
-        const auto root = std::filesystem::temp_directory_path() / "stellar-studio-skills";
+        const auto root = std::filesystem::temp_directory_path() / ("stellar-studio-skills-" + std::to_string(::getpid()));
         std::filesystem::remove_all(root);
         const auto agents = root / ".stellar" / "agents";
         stellar::write_file(agents / "asset-smith.md", "---\nname: asset-smith\ndescription: Sprites\n---\n\nDraw.\n");
