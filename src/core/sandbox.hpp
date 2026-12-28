@@ -26,6 +26,8 @@ struct SandboxAsk {
     std::string image;                 // Sealed: the Docker image, which must have the harness in it
     std::filesystem::path home;        // empty: $HOME
     std::string harness = "claude";    // whose folder it signs in from and keeps its sessions in
+    std::string network;               // Sealed: the Docker network it joins (one with no way out); empty: Docker's own
+    std::string proxy;                 // Sealed: what its harness and tools reach the outside through; empty with a network: nothing
 };
 
 struct SandboxPlan {

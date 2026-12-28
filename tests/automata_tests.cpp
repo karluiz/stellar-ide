@@ -3,6 +3,7 @@
 // change in a worktree of its own, and is told what its person did with it.
 #include "run_prompt.hpp"
 #include "automata.hpp"
+#include "egress.hpp"
 #include "missions.hpp"
 #include "service.hpp"
 #include "threads.hpp"
@@ -168,7 +169,7 @@ void loop_tests(const std::filesystem::path& root) {
         "*'Automata · heartbeat'*) text='I looked.\\nFEELING: uneasy — nothing reads the list.\\nGOALS:\\n- Write a reader — because the list cannot be read\\nDECISION: step\\nSTEP: Write the reader\\nNEXT: 20\\nJOURNAL: Nothing reads the list, so I am writing a reader.' ;;\n"
         "*) echo made > made.txt; text='Wrote it.\\nPROOF: the file is there\\nRESULT: done' ;;\n"
         "esac\n"
-        "echo '{\"type\":\"assistant\",\"parent_tool_use_id\":null,\"message\":{\"id\":\"m1\",\"content\":[{\"type\":\"text\",\"text\":\"'\"$text\"'\"}]}}'\n"
+        "printf '%s\\n' '{\"type\":\"assistant\",\"parent_tool_use_id\":null,\"message\":{\"id\":\"m1\",\"content\":[{\"type\":\"text\",\"text\":\"'\"$text\"'\"}]}}'\n"
         "echo '{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"done\",\"is_error\":false,\"total_cost_usd\":0.5}'\n");
     std::filesystem::permissions(bin / "claude", std::filesystem::perms::owner_all);
     const std::string old_path = std::getenv("PATH") ? std::getenv("PATH") : "";
@@ -320,7 +321,7 @@ void setback_tests(const std::filesystem::path& root) {
         "*'Automata · heartbeat'*) text='FEELING: lost — nobody told me.\\nDECISION: rest\\nNEXT: 600\\nJOURNAL: I was not told what is ignored.' ;;\n"
         "*) text='I did not make the change: the note is ignored by git, so it is not in my worktree. I read it only.' ;;\n"
         "esac\n"
-        "echo '{\"type\":\"assistant\",\"parent_tool_use_id\":null,\"message\":{\"id\":\"m1\",\"content\":[{\"type\":\"text\",\"text\":\"'\"$text\"'\"}]}}'\n"
+        "printf '%s\\n' '{\"type\":\"assistant\",\"parent_tool_use_id\":null,\"message\":{\"id\":\"m1\",\"content\":[{\"type\":\"text\",\"text\":\"'\"$text\"'\"}]}}'\n"
         "echo '{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"done\",\"is_error\":false,\"total_cost_usd\":0.1}'\n");
     std::filesystem::permissions(bin / "claude", std::filesystem::perms::owner_all);
     const std::string old_path = std::getenv("PATH") ? std::getenv("PATH") : "";
@@ -371,7 +372,7 @@ void voice_tests(const std::filesystem::path& root) {
         "*'Automata · heartbeat'*) text='FEELING: calm — nothing yet.\\nDECISION: rest\\nNEXT: 600\\nJOURNAL: Nothing needs me.' ;;\n"
         "*) echo one > list.txt; text='Wrote it.\\nTITLE: Add the list\\nWHAT: I added list.txt with the first entry.\\nWHY: My goal to write the list.\\nPROOF: the file is there\\nRESULT: done' ;;\n"
         "esac\n"
-        "echo '{\"type\":\"assistant\",\"parent_tool_use_id\":null,\"message\":{\"id\":\"m1\",\"content\":[{\"type\":\"text\",\"text\":\"'\"$text\"'\"}]}}'\n"
+        "printf '%s\\n' '{\"type\":\"assistant\",\"parent_tool_use_id\":null,\"message\":{\"id\":\"m1\",\"content\":[{\"type\":\"text\",\"text\":\"'\"$text\"'\"}]}}'\n"
         "echo '{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"done\",\"is_error\":false,\"total_cost_usd\":0.1}'\n");
     write_file(bin / "gh",
         "#!/bin/sh\n"
@@ -472,13 +473,14 @@ void answer_tests(const std::filesystem::path& root) {
         "prompt=$(cat)\n"
         "echo '{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"automata-session\",\"model\":\"fake\"}'\n"
         "case \"$prompt$*\" in\n"
+        "*'Automata · second reader'*) printf '%s' \"$prompt$*\" > '" + (root / "answer-read6").string() + "'; text='SOUND: no — it says the word twice.\\nNEVER: kept — nothing of that.' ;;\n"
         "*'answer what was said'*'Break it'*) echo broken > list.txt; echo x > stray.txt; text='No.\\nRESULT: blocked: that would break the list' ;;\n"
         "*'answer what was said'*) printf '%s' \"$prompt$*\" > '" + asked.string() + "'; sed -i 's/TWO/TWO second/' list.txt; text='Said it.\\nPROOF: the line says second\\nRESULT: done' ;;\n"
         "*'Automata · heartbeat'*'a pull request opened'*) text='FEELING: calm — it waits.\\nDECISION: rest\\nNEXT: 600\\nJOURNAL: It waits.' ;;\n"
         "*'Automata · heartbeat'*) text='FEELING: keen — the list.\\nDECISION: step\\nSTEP: Make the second line loud\\nJOURNAL: I will.' ;;\n"
         "*) sed -i 's/two/TWO/' list.txt; text='Did it.\\nTITLE: Make the second line loud\\nWHAT: I changed it.\\nWHY: My goal.\\nPROOF: the file says TWO\\nRESULT: done' ;;\n"
         "esac\n"
-        "echo '{\"type\":\"assistant\",\"parent_tool_use_id\":null,\"message\":{\"id\":\"m1\",\"content\":[{\"type\":\"text\",\"text\":\"'\"$text\"'\"}]}}'\n"
+        "printf '%s\\n' '{\"type\":\"assistant\",\"parent_tool_use_id\":null,\"message\":{\"id\":\"m1\",\"content\":[{\"type\":\"text\",\"text\":\"'\"$text\"'\"}]}}'\n"
         "echo '{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"done\",\"is_error\":false,\"total_cost_usd\":0.1}'\n");
     write_file(bin / "gh",
         "#!/bin/sh\n"
@@ -537,6 +539,21 @@ void answer_tests(const std::filesystem::path& root) {
            "it is the same pull request, still waiting for its person");
     expect(read_file(workspace / ".stellar" / "automata" / "keeper" / "journal.md").find("I changed what answers it and pushed it again") != std::string::npos, "its journal says so");
 
+    // An answer is new work, and the second reader reads it: one that is not sound is not pushed, and the change is put back.
+    settings.reader = true;
+    automata.set_settings(settings, now);
+    write_file(said, R"({"headRefOid":"h1b","comments":[
+        {"authorAssociation":"OWNER","author":{"login":"p"},"body":"Say second too","createdAt":"2026-12-27T10:00:00Z"},
+        {"authorAssociation":"OWNER","author":{"login":"p"},"body":"Shout it","createdAt":"2026-12-27T10:30:00Z"}]})");
+    now += 301;
+    run(automata, service, now, [&] { return !automata.working() && !automata.items().empty() && automata.items().front().answers == 2 && automata.items().front().answer_note.find("A second reader found it unsound") == 0; }, "an answer was pushed without being read");
+    const auto read_prompt = read_file(root / "answer-read6");
+    expect(read_prompt.find("Answer what was said on its pull request \"Make the second line loud\"") != std::string::npos && read_prompt.find("Shout it") != std::string::npos, "the reader is told what was asked, and sees the answer");
+    expect(read_file(tree / "list.txt") == "one\nTWO second\nthree\n" && std::system(("git -C '" + origin.string() + "' show '" + branch + ":list.txt' > '" + shown.string() + "'").c_str()) == 0
+           && read_file(shown) == "one\nTWO second\nthree\n", "what the reader turned back is neither kept nor pushed");
+    settings.reader = false;
+    automata.set_settings(settings, now);
+
     // Something it will not do: twice it says so, the change is put back as its pull request has it, and it stops trying.
     write_file(said, R"({"headRefOid":"h2","comments":[
         {"authorAssociation":"OWNER","author":{"login":"p"},"body":"Say second too","createdAt":"2026-12-27T10:00:00Z"},
@@ -569,7 +586,7 @@ void beside_tests(const std::filesystem::path& root) {
         "*'Automata · heartbeat'*) text='FEELING: keen — work.\\nDECISION: step\\nSTEP: Slow work\\nJOURNAL: I will.' ;;\n"
         "*) sleep 3; echo x > slow.txt; text='Did it.\\nPROOF: it is there\\nRESULT: done' ;;\n"
         "esac\n"
-        "echo '{\"type\":\"assistant\",\"parent_tool_use_id\":null,\"message\":{\"id\":\"m1\",\"content\":[{\"type\":\"text\",\"text\":\"'\"$text\"'\"}]}}'\n"
+        "printf '%s\\n' '{\"type\":\"assistant\",\"parent_tool_use_id\":null,\"message\":{\"id\":\"m1\",\"content\":[{\"type\":\"text\",\"text\":\"'\"$text\"'\"}]}}'\n"
         "echo '{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"done\",\"is_error\":false,\"total_cost_usd\":0.1}'\n");
     std::filesystem::permissions(bin / "claude", std::filesystem::perms::owner_all);
     const std::string old_path = std::getenv("PATH") ? std::getenv("PATH") : "";
@@ -603,6 +620,169 @@ void beside_tests(const std::filesystem::path& root) {
     setenv("PATH", old_path.c_str(), 1);
 }
 
+// What the person does with its work teaches it: a close with its reason, an issue they open, an idea they
+// leave, a change too large to read, a playbook grown long, and what happened while they were away.
+void learning_tests(const std::filesystem::path& root) {
+    using namespace stellar;
+    const auto bin = root / "bin8";
+    const auto workspace = root / "learning";
+    const auto origin = root / "origin8.git";
+    const auto pulls = root / "pull-state8";
+    const auto issues = root / "issues8";
+    const auto mode = root / "mode8";
+    const auto beat = root / "beat8";
+    std::filesystem::create_directories(bin);
+    std::filesystem::create_directories(workspace);
+    write_file(bin / "claude",
+        "#!/bin/sh\n"
+        "prompt=$(cat)\n"
+        "mode=$(cat '" + mode.string() + "')\n"
+        "echo '{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"automata-session\",\"model\":\"fake\"}'\n"
+        "case \"$prompt$*\" in\n"
+        "*'Automata · what it learned'*) text='RULE: Small lists get merged.\\nRULE: Lists in the root are closed.\\nRULE: Keep a change under a page.' ;;\n"
+        "*'Automata · heartbeat'*) printf '%s' \"$prompt$*\" > '" + beat.string() + "'\n"
+        "  if [ \"$mode\" = rest ]; then text='FEELING: calm — nothing needs me.\\nDECISION: rest\\nNEXT: 30\\nJOURNAL: I rest.'\n"
+        "  elif [ \"$mode\" = propose ]; then text='FEELING: curious — a thought.\\nDECISION: rest\\nPROPOSE: A search box over the lists\\nNEXT: 30\\nJOURNAL: I propose it.'\n"
+        "  elif [ \"$mode\" = idea ]; then text='FEELING: glad — an idea fits.\\nDECISION: step\\nSTEP: Write the index\\nIDEA: write an index of the lists\\nNEXT: 30\\nJOURNAL: I take it.'\n"
+        "  elif [ \"$mode\" = big ]; then text='FEELING: bold — all of it.\\nDECISION: step\\nSTEP: Make it big\\nNEXT: 30\\nJOURNAL: All at once.'\n"
+        "  else text='FEELING: eager — the list is missing.\\nDECISION: step\\nSTEP: Add the list\\nNEXT: 30\\nJOURNAL: I will add it.'; fi ;;\n"
+        "*'Make it big'*) seq 1 700 > big.txt; text='TITLE: Everything\\nWHAT: All of it.\\nWHY: My goal.\\nPROOF: it is there\\nRESULT: done' ;;\n"
+        "*'Write the index'*) echo index > index.txt; text='TITLE: Write the index\\nWHAT: I added index.txt.\\nWHY: My goal.\\nPROOF: it is there\\nRESULT: done' ;;\n"
+        "*) echo one > list.txt; text='TITLE: Add the list\\nWHAT: I added list.txt.\\nWHY: My goal.\\nPROOF: the file is there\\nLOOK: list.txt, its one line.\\nLEFT: The index, in a change of its own.\\nRESULT: done' ;;\n"
+        "esac\n"
+        "printf '%s\\n' '{\"type\":\"assistant\",\"parent_tool_use_id\":null,\"message\":{\"id\":\"m1\",\"content\":[{\"type\":\"text\",\"text\":\"'\"$text\"'\"}]}}'\n"
+        "echo '{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"done\",\"is_error\":false,\"total_cost_usd\":0.1}'\n");
+    write_file(bin / "gh",
+        "#!/bin/sh\n"
+        "case \"$1 $2\" in\n"
+        "'pr create') echo \"$*\" > '" + (root / "gh-create8").string() + "'; echo 'https://github.com/example/home/pull/9' ;;\n"
+        "'pr view') cat '" + pulls.string() + "' ;;\n"
+        "api*) case \"$*\" in *issues*) cat '" + issues.string() + "' ;; esac ;;\n"
+        "esac\n");
+    std::filesystem::permissions(bin / "claude", std::filesystem::perms::owner_all);
+    std::filesystem::permissions(bin / "gh", std::filesystem::perms::owner_all);
+    write_file(pulls, "OPEN MERGEABLE\n");
+    write_file(issues, "[{\"number\":3,\"title\":\"An old one\",\"author_association\":\"OWNER\"}]\n");
+    write_file(mode, "step\n");
+    const std::string old_path = std::getenv("PATH") ? std::getenv("PATH") : "";
+    setenv("PATH", (bin.string() + ":" + old_path).c_str(), 1);
+    write_file(workspace / "README.md", "A project\n");
+    write_file(workspace / ".gitignore", ".stellar/\n");
+    initialize_repository(workspace);
+    expect(std::system(("git init -q --bare '" + origin.string() + "' && git -C '" + workspace.string() + "' remote add origin '" + origin.string() + "'").c_str()) == 0, "an origin could not be made");
+    const auto home = workspace / ".stellar" / "automata";
+    write_file(home / "keeper" / "self.md", "# Keeper\nPurpose: I keep the list.\nBorn: 2026-12-24\nEnergy: $6\n");
+    const auto read = [](const std::filesystem::path& file) { try { return read_file(file); } catch (const std::exception&) { return std::string(); } };
+    const auto logged = [&](Automata& automata, const char* kind) {
+        int count = 0;
+        for (const auto& line : automata.log(200)) if (line.kind == kind) ++count;
+        return count;
+    };
+    CoreService service(workspace, {});
+    Automata automata(workspace);
+    automata.load();
+    auto settings = automata.settings();
+    settings.on = true;
+    settings.reader = false;
+    settings.writable = {root.string()};   // (the stand-in agent writes what it was asked beside the workspace)
+    std::int64_t now = 1'800'000'000;
+    const auto began = now;
+    automata.set_settings(settings, now);
+    Automata desk(workspace);
+    desk.load();
+
+    // It makes a change and its pull request opens. The issue that was open before it looked wakes no one.
+    run(automata, service, now, [&] { return !automata.items().empty() && !automata.items().front().pull_request.empty() && !automata.working(); }, "its pull request never opened");
+    write_file(mode, "rest\n");
+    expect(read(root / "gh-create8").find("## Where to look first\nlist.txt, its one line.") != std::string::npos && read(root / "gh-create8").find("## What is left\nThe index, in a change of its own.") != std::string::npos
+           && read(root / "gh-create8").find("## Size\nDocs: 1 file, +1 −0.") != std::string::npos, "its pull request says where to look first, what is left, and how large it is");
+    expect(automata.items().front().kind == "docs" && logged(automata, "issue") == 0 && automata.to_json(now)["issues"].size() == 1, "its change has a kind, and an issue that was already open is only shown");
+
+    // The person closes it and says why: its playbook has their reason, and so has what was decided here.
+    desk.ask_why(automata.items().front().worktree, "We do not keep lists in the root");
+    write_file(pulls, "CLOSED\n");
+    now += 301;
+    run(automata, service, now, [&] { return automata.items().empty() && !automata.working() && automata.to_json(now)["automatons"][0].value("feeling", "") == "calm"; }, "the close was never seen");
+    const auto learned = automata.lessons("keeper");
+    expect(learned.size() == 1 && learned.back().find("Closed: \"Add the list\" (docs, 1 file). My person said: We do not keep lists in the root") != std::string::npos, "why it was closed is written in its playbook");
+    expect(automata.decisions().size() == 1 && automata.decisions().back().find("Why: We do not keep lists in the root") != std::string::npos
+           && !std::filesystem::exists(home / "why"/ "add-list"), "and in what was decided here; the reason is taken once");
+    const auto told = read(beat);
+    expect(told.find("They said why: We do not keep lists in the root") != std::string::npos && told.find("What your person's answers to your work have taught you") != std::string::npos
+           && told.find("What your person decided here") != std::string::npos && told.find("- #3 An old one") != std::string::npos, "its next heartbeat is told the reason, its playbook, the decisions and the open issues");
+
+    // They open an issue: it wakes. A stranger's issue and a pull request are not heard.
+    write_file(issues, "[{\"number\":6,\"title\":\"A pull request\",\"author_association\":\"OWNER\",\"pull_request\":{}},"
+                       "{\"number\":5,\"title\":\"Buy this\",\"author_association\":\"NONE\"},"
+                       "{\"number\":4,\"title\":\"Index the lists\",\"author_association\":\"OWNER\"},"
+                       "{\"number\":3,\"title\":\"An old one\",\"author_association\":\"OWNER\"}]\n");
+    std::filesystem::remove(beat);
+    now += 601;
+    run(automata, service, now, [&] { return logged(automata, "issue") == 1 && std::filesystem::exists(beat) && !automata.working(); }, "a new issue of its person's did not wake it");
+    expect(read(beat).find("Your person opened an issue on GitHub: #4 Index the lists") != std::string::npos && read(beat).find("Buy this") == std::string::npos
+           && read(beat).find("A pull request") == std::string::npos, "it is told of the issue its person wrote, and of no one else's");
+
+    // They leave an idea for whoever it fits: it takes it, and the idea is marked as taken.
+    write_file(mode, "idea\n");
+    write_file(pulls, "OPEN MERGEABLE\n");
+    desk.add_idea("write an index of the lists");
+    run(automata, service, now, [&] { return !automata.items().empty() && !automata.working(); }, "the idea was never taken up");
+    write_file(mode, "rest\n");
+    const auto ideas = automata.ideas();
+    expect(ideas.size() == 1 && ideas[0].text == "write an index of the lists" && ideas[0].taken.rfind("Keeper, ", 0) == 0 && automata.items().front().step == "Write the index"
+           && read(beat).find("- write an index of the lists") != std::string::npos, "it was shown the idea, took it, and it is marked so that no one else does");
+
+    // A change too large to read is not opened: it is turned back to be made in parts.
+    write_file(mode, "big\n");
+    desk.ask_wake("keeper");
+    run(automata, service, now, [&] { return read(home / "keeper" / "tried.md").find("too large to be read at once (1 file, +700") != std::string::npos && !automata.working(); }, "a change of 700 lines was not turned back");
+    write_file(mode, "rest\n");
+    expect(automata.items().size() == 1, "nothing of it waits for the person");
+
+    // Its playbook has grown long and nothing needs it: it keeps it in a few lines, and the lines before are kept beside it.
+    std::string many = "# What my work here has taught me\n\n";
+    for (int n = 0; n < 26; ++n) many += "- 2026-12-" + std::to_string(1 + n) + " · Merged: \"List " + std::to_string(n) + "\" (docs, 1 file).\n";
+    write_file(home / "keeper" / "playbook.md", many);
+    now += 3600;
+    desk.ask_wake("keeper");
+    run(automata, service, now, [&] { return logged(automata, "learn") == 1 && !automata.working(); }, "it never went over its playbook");
+    expect(automata.lessons("keeper").size() == 3 && automata.lessons("keeper")[1].find("Lists in the root are closed.") != std::string::npos
+           && read(home / "keeper" / "playbook.1.md").find("List 25") != std::string::npos, "what it kept is its playbook now, and nothing was thrown away");
+    desk.ask_wake("keeper");
+    now += 60;
+    for (int pass = 0; pass < 30; ++pass) { now += 5; automata.advance(service, service.poll(), now); std::this_thread::sleep_for(std::chrono::milliseconds(20)); }
+    expect(logged(automata, "learn") == 1, "it does so once a day at most");
+
+    // Something nobody asked for is proposed, not made: with the person's yes it is its proposer's to make; a no teaches it.
+    write_file(mode, "propose\n");
+    now += 3600;
+    desk.ask_wake("keeper");
+    run(automata, service, now, [&] { return logged(automata, "propose") == 1 && !automata.working(); }, "it never proposed anything");
+    write_file(mode, "rest\n");
+    expect(automata.ideas().size() == 2 && automata.ideas().back().proposed == "Keeper" && automata.ideas().back().text == "A search box over the lists", "what it proposed waits for its person's yes");
+    std::filesystem::remove(beat);
+    desk.accept_idea("A search box over the lists");
+    run(automata, service, now, [&] { return std::filesystem::exists(beat) && !automata.working(); }, "a yes to its proposal did not wake it");
+    expect(read(beat).find("Your person said yes to what you proposed: A search box over the lists") != std::string::npos && automata.ideas().back().proposed.empty()
+           && read(beat).find("- A search box over the lists") != std::string::npos, "it is told of the yes, and the proposal is an idea now");
+    desk.add_idea("x");
+    {
+        auto all = automata.ideas();
+        expect(all.size() == 3, "an idea was not kept");
+    }
+    write_file(home / "ideas.md", read(home / "ideas.md") + "- (proposed by Keeper) A second search box\n");
+    desk.drop_idea("A second search box");
+    expect(automata.lessons("keeper").back().find("Proposed and refused: A second search box") != std::string::npos
+           && automata.decisions().back().find("Said no to what Keeper proposed") != std::string::npos && automata.ideas().size() == 3, "a no is written in its playbook and in what was decided");
+    for (int pass = 0; pass < 40 && automata.working(); ++pass) { now += 5; automata.advance(service, service.poll(), now); std::this_thread::sleep_for(std::chrono::milliseconds(20)); }
+
+    // What happened since they left, counted.
+    const auto recap = automata.recap(began - 1, now);
+    expect(recap.value("made", 0) == 2 && recap.value("closed", 0) == 1 && recap.value("failed", 0) == 1 && recap.value("waiting", 0) == 1 && recap.value("any", false)
+           && !automata.recap(now, now + 10).value("any", true), "what happened while the person was away is counted from the log");
+    setenv("PATH", old_path.c_str(), 1);
+}
+
 void mend_tests(const std::filesystem::path& root) {
     using namespace stellar;
     const auto bin = root / "bin5";
@@ -621,7 +801,7 @@ void mend_tests(const std::filesystem::path& root) {
         "*'Automata · heartbeat'*) text='FEELING: keen — the list.\\nDECISION: step\\nSTEP: Make the second line loud\\nJOURNAL: I will.' ;;\n"
         "*) sed -i 's/two/TWO/' list.txt; text='Did it.\\nTITLE: Make the second line loud\\nWHAT: I changed it.\\nWHY: My goal.\\nPROOF: the file says TWO\\nRESULT: done' ;;\n"
         "esac\n"
-        "echo '{\"type\":\"assistant\",\"parent_tool_use_id\":null,\"message\":{\"id\":\"m1\",\"content\":[{\"type\":\"text\",\"text\":\"'\"$text\"'\"}]}}'\n"
+        "printf '%s\\n' '{\"type\":\"assistant\",\"parent_tool_use_id\":null,\"message\":{\"id\":\"m1\",\"content\":[{\"type\":\"text\",\"text\":\"'\"$text\"'\"}]}}'\n"
         "echo '{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"done\",\"is_error\":false,\"total_cost_usd\":0.1}'\n");
     write_file(bin / "gh",
         "#!/bin/sh\n"
@@ -737,6 +917,37 @@ void fence_tests(const std::filesystem::path& root) {
             "sealed is a container with the workspace to read and the worktree to change");
     }
 
+    // What a sealed one reaches: with a list, its container joins a network with no way out and is told of the filter.
+    expect(egress_allows({"github.com", ".npmjs.org"}, "GitHub.com.") && egress_allows({"github.com", ".npmjs.org"}, "registry.npmjs.org") && !egress_allows({"github.com", ".npmjs.org"}, "npmjs.org")
+           && !egress_allows({"github.com"}, "evilgithub.com") && !egress_allows({"github.com"}, "api.github.com") && !egress_allows({}, "github.com"), "a name is that host, and a dot before it is every host under it");
+    expect(egress_allows(egress_usual("claude"), "api.anthropic.com") && egress_allows(egress_usual("codex"), "api.openai.com") && !egress_allows(egress_usual("claude"), "pastebin.com"), "the usual hosts are the harness's own, the forge and the registries");
+    if (sandbox_can_seal()) {
+        SandboxAsk ask{Sandbox::Sealed, workspace, tree, tree, {}, "an-image", home};
+        ask.network = "stellar-sealed";
+        ask.proxy = "http://stellar-egress:8877";
+        const auto text = sandbox_shell(sandbox_plan(ask).wrap);
+        expect(text.find("'--network' 'stellar-sealed'") != std::string::npos && text.find("HTTPS_PROXY=http://stellar-egress:8877") != std::string::npos, "a sealed one with a list is on the network with no way out");
+        ask.proxy.clear();
+        const auto alone = sandbox_shell(sandbox_plan(ask).wrap);
+        expect(alone.find("'--network' 'stellar-sealed'") != std::string::npos && alone.find("PROXY") == std::string::npos, "without the filter up it reaches nothing, never everything");
+    }
+    // With Docker and an image that has python3 (STELLAR_TEST_EGRESS_IMAGE), the real thing: an allowed host answers, another is refused, and there is no way round.
+    if (const char* image = std::getenv("STELLAR_TEST_EGRESS_IMAGE"); image && sandbox_can_seal()) {
+        const auto found = egress_ensure(image, {"example.com"}, root / "egress-files");
+        expect(!found.proxy.empty() && found.network == "stellar-sealed", ("the filter did not come up: " + found.note).c_str());
+        const auto reach = [&](const std::string& url, bool direct) {
+            const std::string code = std::string("import urllib.request as u,sys\n") + (direct ? "o=u.build_opener(u.ProxyHandler({}))\n" : "o=u.build_opener()\n") +
+                "try:\n    o.open(sys.argv[1],timeout=8); sys.exit(0)\nexcept Exception as e:\n    sys.exit(7)\n";
+            return std::system(("docker run --rm --network " + found.network + " -e HTTPS_PROXY=" + found.proxy + " -e https_proxy=" + found.proxy + " --entrypoint python3 '" + image + "' -c '" + code + "' '" + url + "' >/dev/null 2>&1").c_str());
+        };
+        expect(reach("https://example.com/", false) == 0, "an allowed host is reached through the filter");
+        expect(reach("https://www.wikipedia.org/", false) != 0, "a host that was not named is refused");
+        expect(reach("https://example.com/", true) != 0, "and without the filter there is no way out at all");
+        const auto again = egress_ensure(image, {"example.com"}, root / "egress-files");
+        expect(again.proxy == found.proxy, "the same list keeps the filter that is up");
+        egress_stop();
+    }
+
     // In the loop: a heartbeat is fenced unless its person opened it.
     const auto space = root / "fence-space", bin = root / "fence-bin";
     std::filesystem::remove_all(space), std::filesystem::remove_all(bin);
@@ -745,7 +956,7 @@ void fence_tests(const std::filesystem::path& root) {
         "#!/bin/sh\n"
         "touch '" + space.string() + "/escaped' 2>/dev/null\n"
         "text='FEELING: calm — all is well.\\nDECISION: rest\\nNEXT: 600\\nJOURNAL: I looked.'\n"
-        "echo '{\"type\":\"assistant\",\"parent_tool_use_id\":null,\"message\":{\"id\":\"m1\",\"content\":[{\"type\":\"text\",\"text\":\"'\"$text\"'\"}]}}'\n"
+        "printf '%s\\n' '{\"type\":\"assistant\",\"parent_tool_use_id\":null,\"message\":{\"id\":\"m1\",\"content\":[{\"type\":\"text\",\"text\":\"'\"$text\"'\"}]}}'\n"
         "echo '{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"done\",\"is_error\":false,\"total_cost_usd\":0.1}'\n");
     std::filesystem::permissions(bin / "claude", std::filesystem::perms::owner_all);
     const std::string old_path = std::getenv("PATH") ? std::getenv("PATH") : "";
@@ -816,7 +1027,14 @@ void proof_tests(const std::filesystem::path& root) {
         who.name = "Keeper", who.purpose = "I keep the list.", who.never = "touch the renderer";
         const auto prompt = automaton_reader_prompt(who, "Add the list", "+one", "`make test` passed.");
         expect(prompt.find("You are not Keeper") != std::string::npos && prompt.find("touch the renderer") != std::string::npos && prompt.find("+one") != std::string::npos
-               && prompt.find("`make test` passed.") != std::string::npos && prompt.find("CAPTAIN: merge or close") != std::string::npos, "the second reader is given the change, the check and the rule, and how to end");
+               && prompt.find("`make test` passed.") != std::string::npos && prompt.find("CAPTAIN:") == std::string::npos && prompt.find("NEVER: kept or broken") != std::string::npos, "the second reader is given the change, the check and the rule, and how to end; it is not the Captain");
+        const auto judge = automaton_judge_prompt(who, "Add the list", "docs", "1 file, +1 −0", "+one", "`make test` passed.", {"- 2026-12-20 · Closed Keeper's \"Add a cache\" (code, 4 files). Why: nobody asked for it"});
+        expect(judge.find("Automata · the Captain reads") != std::string::npos && judge.find("Why: nobody asked for it") != std::string::npos && judge.find("CAPTAIN: merge or close") != std::string::npos
+               && judge.find("Add the list (docs, 1 file, +1 −0)") != std::string::npos, "the Captain, in a turn of its own, is given the change and what the person merged and closed before");
+        expect(automaton_change_kind({"docs/a.md", "README.md"}) == "docs" && automaton_change_kind({"tests/a_tests.cpp"}) == "tests" && automaton_change_kind({"CMakeLists.txt", ".github/x.yml"}) == "config"
+               && automaton_change_kind({"src/a.cpp", "README.md"}) == "code" && automaton_change_kind({}) == "code", "a change is of one kind, by its files");
+        const auto rules = automaton_rules("Here.\nRULE: Small doc fixes get merged.\n- RULE: Features nobody asked for are closed.\nrule:\n");
+        expect(rules.size() == 2 && rules[1] == "Features nobody asked for are closed.", "what it keeps of its playbook is read line by line");
         BeatContext context;
         context.calm = true;
         context.may_step = false;
@@ -850,13 +1068,14 @@ void proof_tests(const std::filesystem::path& root) {
         "mode=$(cat '" + mode.string() + "')\n"
         "echo '{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"automata-session\",\"model\":\"fake\"}'\n"
         "case \"$prompt$*\" in\n"
+        "*'Automata · the Captain reads'*) text='I read it.\\nCAPTAIN: merge — small and wanted.' ;;\n"
         "*'Automata · the Captain'*) text='I looked.\\nANSWER: Use the fixture in tests/data and go on.' ;;\n"
-        "*'Automata · second reader'*) if [ \"$mode\" = unsound ]; then text='SOUND: no — it deletes a test.\\nNEVER: kept — nothing of that.\\nCAPTAIN: close — unsound.'; else text='SOUND: yes — it adds the file.\\nNEVER: kept — nothing of that.\\nCAPTAIN: merge — small and wanted.'; fi ;;\n"
+        "*'Automata · second reader'*) if [ \"$mode\" = unsound ]; then text='SOUND: no — it deletes a test.\\nNEVER: kept — nothing of that.\\nCAPTAIN: close — unsound.'; else text='SOUND: yes — it adds the file.\\nNEVER: kept — nothing of that.'; fi ;;\n"
         "*'Automata · heartbeat'*'You may not take a step now'*) text='FEELING: calm — I stop pushing.\\nDECISION: rest\\nNEXT: 30\\nJOURNAL: I rest.' ;;\n"
         "*'Automata · heartbeat'*) if [ \"$mode\" = rest ]; then text='FEELING: calm — nothing needs me.\\nDECISION: rest\\nNEXT: 30\\nJOURNAL: I rest.'; elif [ \"$mode\" = tell ]; then text='FEELING: stuck — I must ask.\\nDECISION: tell\\nTELL: Should I use the fixture or wait for staging?\\nNEXT: 60\\nJOURNAL: I ask.'; else text='FEELING: eager — the list is missing.\\nDECISION: step\\nSTEP: Add the list\\nNEXT: 30\\nJOURNAL: I will add it.'; fi ;;\n"
         "*) if [ \"$mode\" = guarded ]; then mkdir -p .github && echo on > .github/ci.yml; fi; echo one > list.txt; if [ \"$mode\" = sound ]; then text='I added list.txt, and the file is there.'; else text='TITLE: Add the list\\nWHAT: I added list.txt.\\nWHY: My goal.\\nPROOF: the file is there\\nRESULT: done'; fi ;;\n"
         "esac\n"
-        "echo '{\"type\":\"assistant\",\"parent_tool_use_id\":null,\"message\":{\"id\":\"m1\",\"content\":[{\"type\":\"text\",\"text\":\"'\"$text\"'\"}]}}'\n"
+        "printf '%s\\n' '{\"type\":\"assistant\",\"parent_tool_use_id\":null,\"message\":{\"id\":\"m1\",\"content\":[{\"type\":\"text\",\"text\":\"'\"$text\"'\"}]}}'\n"
         "echo '{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"done\",\"is_error\":false,\"total_cost_usd\":0.1}'\n");
     write_file(bin / "gh",
         "#!/bin/sh\n"
@@ -937,6 +1156,14 @@ void proof_tests(const std::filesystem::path& root) {
     now += 301;
     run(automata, service, now, [&] { return automata.to_json(now)["captain"].value("judged", 0) == 1 && !automata.working() && automata.to_json(now)["automatons"][0].value("feeling", "") == "calm"; }, "the Captain's word was never counted");
     expect(automata.to_json(now)["captain"].value("agreed", 0) == 1 && logged(automata, "captain") == 1 && tried().find("my pull request was merged") != std::string::npos, "it agreed with the person, and what became of the step is kept");
+    {
+        const auto state = automata.to_json(now);
+        const auto kinds = state["captain"]["kinds"];
+        expect(kinds.contains("docs") && kinds["docs"].value("judged", 0) == 1 && kinds["docs"].value("agreed", 0) == 1 && kinds["docs"].value("false_accepts", 0) == 0, "the Captain's word is counted by kind of change");
+        const auto learned = automata.lessons("keeper");
+        expect(!learned.empty() && learned.back().find("Merged: \"Add the list\" (docs, 1 file).") != std::string::npos, "what was merged is written in its playbook by Stellar");
+        expect(!automata.decisions().empty() && automata.decisions().back().find("Merged Keeper's \"Add the list\"") != std::string::npos && state["decisions"].size() == 1, "and in what was decided here, for everyone");
+    }
 
     // It chose to rest and nothing has changed: its next wake asks no model, twice; the third is a real one.
     const auto count = [&] { return read_file(calls).size(); };
@@ -980,6 +1207,7 @@ int main() {
         mend_tests(root);
         answer_tests(root);
         beside_tests(root);
+        learning_tests(root);
         fence_tests(root);
         std::filesystem::remove_all(root);
         std::cout << "All automata tests passed\n";

@@ -114,6 +114,22 @@ void library_tests() {
     expect(brief.needs.size() == 2 && brief.needs[0].why == CaptainNeed::Why::Question && brief.needs[1].why == CaptainNeed::Why::Checks, "a question and a failing test need the person");
     brief = captain_brief(library, now - 1000, now, {brief.needs[0].key});
     expect(brief.needs.size() == 1 && brief.since_last && brief.landed.size() == 1, "a need put away is one that landed");
+    {
+        // A turn of an automaton's (a heartbeat, a reading) is neither a thing that landed nor one that needs the person.
+        auto with = library;
+        CaptainChat beat;
+        beat.id = "auto1";
+        beat.title = "Automata · heartbeat: Keeper";
+        beat.updated_at = now - 10;
+        beat.automata = true;
+        with.chats.insert(with.chats.begin(), beat);
+        beat.id = "auto2";
+        beat.failed = true;
+        with.chats.insert(with.chats.begin(), beat);
+        const auto same = captain_brief(with, now - 1000, now, {});
+        const auto before = captain_brief(library, now - 1000, now, {});
+        expect(same.needs.size() == before.needs.size() && same.landed.size() == before.landed.size(), "an automaton's turns are not counted in the brief");
+    }
     expect(captain_headline(3, true, 2, 0) == "Three things landed while you were away. Two need you.", "headline: landed and needs");
     expect(captain_headline(0, false, 1, 0) == "One thing needs you.", "headline: only a need");
     expect(captain_headline(1, false, 0, 0) == "All quiet. Nothing needs you.", "headline: quiet");

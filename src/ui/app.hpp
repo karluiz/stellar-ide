@@ -438,6 +438,14 @@ private:
     std::vector<PullRequestResult> automata_pr_results_;
     std::map<std::string, std::chrono::steady_clock::time_point> automata_mend_asked_;   // changes whose author was asked to bring them up to date, by worktree
     void decide_pull_request(const std::string& tag);
+    // Closing a change of an automaton's: the person is asked why, in one line they may leave empty. False: they did not close it.
+    bool close_with_reason(const std::string& subject, const std::string& name, std::string& why);
+    void alert_automata();                             // what they did becomes an alert: needs you, finished, stuck
+    std::int64_t automata_recap_since_ = 0;            // the person was away since then: what happened is told at the top of the pane; 0: nothing to tell
+    std::int64_t automata_away_since_ = 0;             // the window stopped being the active one then; 0: it is
+    std::int64_t automata_seen_written_ = 0;
+    bool automata_seen_read_ = false;
+    std::string automata_idea_draft_;
     void automaton_status_pill(Rid parent, const std::string& doing, const std::string& word);
     std::string automaton_status_shown_;        // what the capsule on its own page was drawn from
     std::chrono::steady_clock::time_point automata_pane_leaving_{};   // set while the folded pane slides away

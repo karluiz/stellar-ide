@@ -91,6 +91,11 @@ struct BeatContext {
     std::vector<std::string> tried;         // what it tried lately and how each went, a line each (tried.md)
     bool calm = false;                      // three steps in a row did not work: it may only rest or tell
     std::vector<std::string> others;        // what the others who live here have waiting for the person, a line each: not to be made again
+    std::vector<std::string> lessons;       // its playbook: what the person's answers to its work have taught it (playbook.md)
+    std::vector<std::string> decisions;     // what the person decided here, for everyone who lives here (decisions.md)
+    std::vector<std::string> issues;        // open issues the person wrote on GitHub, "#12 the title" each
+    std::vector<std::string> ideas;         // what the person left for whoever fits (ideas.md), not taken yet
+    std::vector<std::string> proposed;      // what it proposed itself and the person has not answered
 };
 std::string automaton_beat_prompt(const Automaton& who, const BeatContext& context);
 
@@ -106,11 +111,25 @@ struct AutomatonBeat {
     std::string tell;               // what it needs the person to know
     std::string journal;
     int next_minutes = 0;           // when it wants to wake next; 0: it did not say
+    std::string idea;               // the idea of its person's that its step takes up, as it was written
+    std::string propose;            // something worth making that nobody asked for: its person says yes or no
 };
 AutomatonBeat automaton_beat(const std::string& answer);
 
 // The task for the step it decided on, in a worktree of its own.
-std::string automaton_contract(const Automaton& who, const std::string& step);
+// `lessons`: its playbook, so that what it makes is what gets merged here.
+std::string automaton_contract(const Automaton& who, const std::string& step, const std::vector<std::string>& lessons = {});
+// A change larger than this is not opened: it is turned back to be made in parts, because nobody reads it.
+constexpr int kAutomatonMostFiles = 20, kAutomatonMostLines = 600;
+// What kind of change it is, by its files: "docs", "tests", "config" or "code". The Captain's word is counted by kind.
+std::string automaton_change_kind(const std::vector<std::string>& files);
+// The Captain, in a turn of its own after the second reader: would the person merge this? It is given the change,
+// what was checked, and what the person merged and closed here before, with their reasons. It ends "CAPTAIN: merge|close — why".
+std::string automaton_judge_prompt(const Automaton& who, const std::string& title, const std::string& kind, const std::string& size,
+                                   const std::string& diff, const std::string& checked, const std::vector<std::string>& decisions);
+// Its playbook has grown long: it is asked to keep what the lines say in a few, adding nothing ("RULE: …" each).
+std::string automaton_learn_prompt(const Automaton& who, const std::vector<std::string>& lessons);
+std::vector<std::string> automaton_rules(const std::string& answer);
 // The task of bringing a pull request of its own up to date: the base was merged into its worktree and
 // `files` came out with both sides in them.
 std::string automaton_mend_prompt(const Automaton& who, const std::string& title, const std::string& base, const std::vector<std::string>& files);
@@ -129,6 +148,8 @@ struct AutomataResult {
     std::string title;      // its pull request's title
     std::string what;       // what it changed
     std::string why;        // the goal the change serves
+    std::string look;       // where whoever reviews it should look first
+    std::string left;       // what is left for a later change, when the work was larger than this one
 };
 AutomataResult automata_result(const std::string& answer);
 // Its pull request's description: what it changed, why, what it checked, and its name and purpose under it.
@@ -220,6 +241,7 @@ struct AutomataItem {
     std::string captain;        // the Captain in shadow: "merge" or "close" for a change, "answer" or "person" for what it tells; counts for nothing yet
     std::string captain_line;
     int files = 0, added = 0, removed = 0;
+    std::string kind;           // what kind of change it is: "docs", "tests", "config" or "code"
     double cost_usd = 0.0;
     std::int64_t at = 0;
     bool conflicts = false;     // GitHub says its pull request cannot be merged: the base changed the same lines since
@@ -256,6 +278,7 @@ struct AutomataSettings {
     std::string sandbox = "fenced";  // where their turns run unless one's self.md says otherwise: the safeguard, on unless its person opens it
     std::vector<std::string> writable;   // what else a fenced or sealed one may write besides its worktree (a build cache: "~/.cache/ccache")
     std::string image;              // the Docker image a sealed one runs in (it must have the harness in it); empty: sealed is fenced
+    std::vector<std::string> allowed;    // the hosts a sealed one may reach ("github.com", ".npmjs.org" for all under it); empty: all, as before
     std::string check;              // the command Stellar itself runs in a step's worktree before its pull request opens (the build, the tests); empty: none
     bool reader = true;             // a second reader reads each change before its pull request opens
     double wake_cap_usd = 1.0;      // the most one heartbeat, talk or reading may spend; 0: no cap
@@ -278,6 +301,7 @@ struct AutomatonLife {
     int rest_minutes = 0;           // how long it chose to rest then
     int skips = 0;                  // wakes in a row that cost nothing: nothing had changed since it chose to rest
     int skipped_today = 0;
+    std::string learned;            // the day it last went over its playbook
 };
 
 class Automata {
@@ -315,6 +339,23 @@ public:
     void ask_mend(const std::string& worktree) const { ask(("mend." + worktree).c_str()); }
     // What was said on one change's pull request is answered by its author, awake or not.
     void ask_answer(const std::string& worktree) const { ask(("answer." + worktree).c_str()); }
+    // Why the person closes one change, in their words: its author learns from it, and so does everyone here. Any process may,
+    // before the pull request is closed.
+    void ask_why(const std::string& worktree, const std::string& words) const;
+    // Something the person would like done here, left for whoever it fits (ideas.md). Any process may.
+    void add_idea(const std::string& words) const;
+    void drop_idea(const std::string& words) const;
+    // What is in ideas.md: each line, and who took it up when someone did.
+    // `proposed`: one of them proposed it and the person has not said yes yet; it is not anyone's to make until they do.
+    struct Idea { std::string text; std::string taken; std::string proposed; };
+    // The person says yes to what one of them proposed: it becomes an idea, and its proposer is told it is its to make.
+    void accept_idea(const std::string& words) const;
+    std::vector<Idea> ideas() const;
+    // What one has learned (playbook.md), and what was decided here for all (decisions.md): the newest lines, oldest first.
+    std::vector<std::string> lessons(const std::string& slug, size_t newest = 40) const;
+    std::vector<std::string> decisions(size_t newest = 40) const;
+    // What happened since `since`, counted from the log: for whoever comes back.
+    nlohmann::json recap(std::int64_t since, std::int64_t now) const;
     // Who the person needs, in loose words, asked of whichever process runs the loop: a file in wishes/,
     // which that process takes as add_wish() would.
     void ask_birth(const std::string& words) const;
@@ -386,6 +427,21 @@ private:
     Trace trace_;
     void follow(const std::vector<ServiceEvent>& events, std::int64_t now);
     int captain_judged_ = 0, captain_agreed_ = 0;   // the Captain in shadow against what the person did
+    // The same by kind of change: how many it judged, how many as the person did, and how many it would have merged that they closed.
+    struct Tally { int judged = 0, agreed = 0, false_accepts = 0; };
+    std::map<std::string, Tally> captain_kinds_;
+    // Issues on GitHub: the highest number seen (-1: never looked), when it was last asked, and those open that the person wrote.
+    int issues_mark_ = -1;
+    std::int64_t issues_checked_ = 0;
+    std::int64_t egress_checked_ = 0;         // when the filter for sealed ones was last made sure of
+    std::string egress_mark_;                 // the list and the image it was made sure of
+    bool egress(std::int64_t now);            // the filter beside the sealed ones is up, when their person set a list
+    std::vector<std::string> issues_;
+    bool sense(std::int64_t now);                                    // what the person opened on GitHub since
+    void write_lesson(const std::string& slug, std::int64_t at, const std::string& text) const;
+    void write_decision(std::int64_t at, const std::string& text) const;
+    bool judge(CoreService& service, const Automaton& who, std::int64_t now);        // the Captain's own turn, after the reader
+    bool learn(CoreService& service, const Automaton& who, std::int64_t now);        // its playbook is long: it keeps it in a few lines
 
     void save() const;
     bool read_settings(AutomataSettings& settings) const;
