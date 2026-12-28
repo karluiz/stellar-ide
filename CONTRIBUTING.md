@@ -81,6 +81,11 @@ macOS-specific window and keyboard handling lives in `src/ui/platform.cpp`. Chan
 - `styles.css` contains layout, typography, responsive behavior, and motion.
 - `assets/` contains local images, fonts, font licenses, and asset provenance.
 - `.github/workflows/pages.yml` deploys the site when GitHub Pages is enabled.
+- `src/core/` contains the sources of the `stellar_ide_core` library.
+- `src/ui/` contains the sources of the `stellar_ide_ui` library.
+- `ui/` contains the interface XML, themes, icons, shaders, and the agent and skill catalog.
+- `tests/` contains the test sources.
+- `third_party/Raven` is the engine submodule.
 
 ## Making changes
 
