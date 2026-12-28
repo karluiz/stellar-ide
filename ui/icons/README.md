@@ -114,7 +114,7 @@ detail. Never in the transcript, Work activity or the header. An agent without a
 no sign, never a placeholder (`App::agent_kind_icon`).
 
 **A new category** needs its sign: draw `kind-<name>.svg` by the rules above, render it, add it
-to the completions of `category:` in `src/workspace.cpp` and to this table. Until then, agents of
+to the completions of `category:` in `src/core/workspace.cpp` and to this table. Until then, agents of
 that category show no sign.
 
 The concept boards live in the "Stellar icon concepts" design canvas (ask the team for the link).

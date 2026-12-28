@@ -73,7 +73,7 @@ Claude Code runs started by Stellar load only project and local settings, so you
 
 Run the application against a scratch workspace rather than this repository: it creates `.stellar/`, `.agents/`, `endurance/`, and `wiki/` content in the workspace it opens.
 
-macOS-specific window and keyboard handling lives in `src/platform.cpp`. Changes to the header bar, shortcuts, scaling, child processes, or paths need a check on every platform you cannot test locally; say so in the pull request.
+macOS-specific window and keyboard handling lives in `src/ui/platform.cpp`. Changes to the header bar, shortcuts, scaling, child processes, or paths need a check on every platform you cannot test locally; say so in the pull request.
 
 ## Project layout
 
