@@ -181,7 +181,7 @@ void App::fill_music() {
         if (static_cast<int>(row.cue.kind) != kind) {
             kind = static_cast<int>(row.cue.kind);
             static const char* const words[] = {"Loops", "Stingers", "Ambience", "Effects"};
-            const auto title = text(list, words[std::clamp(kind, 0, 3)], "section", 11);
+            const auto title = text(list, words[std::clamp(kind, 0, 3)], "section", 12);
             Rslot_set_padding(title, 8, i == 0 ? 2 : 10, 8, 2);
         }
         const int failing = cue_checks_failing(row.checks);
@@ -195,10 +195,10 @@ void App::fill_music() {
         Rslot_set_fill(name, 1.0f);
         Rlabel_set_ellipsis(name, R_TRUE);
         if (lead_process_ && lead_process_->running() && !place_run_.empty() && row.cue.place.ends_with(place_written_) && !place_written_.empty()) {
-            const auto composing = text(line, "composing", nullptr, 11);
+            const auto composing = text(line, "composing", nullptr, 12);
             Rwidget_set_color_role(composing, R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
         }
-        const auto count = text(line, failing ? std::to_string(failing) : row.cue.measured ? cue_length_words(row.cue.seconds) : std::string(), failing ? nullptr : "muted", failing ? 12 : 11);
+        const auto count = text(line, failing ? std::to_string(failing) : row.cue.measured ? cue_length_words(row.cue.seconds) : std::string(), failing ? nullptr : "muted", 12);
         if (failing) Rwidget_set_color_role(count, R_COLOR_TEXT, R_COLOR_WARNING, 1.0f);
         Rbutton_set_clicked_callback(button, [](Rid sender, void* user) {
             auto& app = *static_cast<App*>(user);
@@ -307,7 +307,7 @@ void App::fill_music() {
         Rslot_set_fill(what, 1.0f);
         Rlabel_set_ellipsis(what, R_TRUE);
         if (silent || gone) Rwidget_set_color_role(what, R_COLOR_TEXT, R_COLOR_WARNING, 1.0f);
-        if (gone) Rwidget_set_color_role(text(line, "missing", nullptr, 11), R_COLOR_TEXT, R_COLOR_WARNING, 1.0f);
+        if (gone) Rwidget_set_color_role(text(line, "missing", nullptr, 12), R_COLOR_TEXT, R_COLOR_WARNING, 1.0f);
         Rbutton_set_clicked_callback(button, [](Rid sender, void* user) {
             auto& app = *static_cast<App*>(user);
             const auto at = reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(sender));
@@ -327,7 +327,7 @@ void App::fill_music() {
     for (const auto& group : cues_mix_) {
         if (group.lines.size() < 2) continue;
         ++mixed;
-        Rslot_set_padding(text(mix, group.title + (group.flagged ? " · " + std::to_string(group.flagged) + " to look at" : ""), "section", 11), 0, 4, 0, 2);
+        Rslot_set_padding(text(mix, group.title + (group.flagged ? " · " + std::to_string(group.flagged) + " to look at" : ""), "section", 12), 0, 4, 0, 2);
         for (const auto& one : group.lines) {
             const auto row = Rwidget_add_child(mix, Rwidget_create(R_WIDGET_HBOX));
             Rpanel_set_spacing(row, 8);
@@ -342,7 +342,7 @@ void App::fill_music() {
             Rslot_set_fill(track, 1.0f);
             Rslot_set_valign(track, R_VALIGN_CENTER);
             Rwidget_set_accessible_hidden(track, R_TRUE);
-            const auto level = text(row, one.measured ? std::to_string(static_cast<int>(std::lround(one.level_db))) + " dB" : "not measured", one.buried || one.hot ? nullptr : "muted", 11);
+            const auto level = text(row, one.measured ? std::to_string(static_cast<int>(std::lround(one.level_db))) + " dB" : "not measured", one.buried || one.hot ? nullptr : "muted", 12);
             if (one.buried || one.hot) Rwidget_set_color_role(level, R_COLOR_TEXT, R_COLOR_WARNING, 1.0f);
             if (!one.words.empty()) {
                 const auto why = text(mix, one.words, nullptr, 12, true);
