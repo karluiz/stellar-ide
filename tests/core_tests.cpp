@@ -2758,7 +2758,8 @@ void terminal_tests() {
     for (int i = 0; i < 300 && !answered; ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
         shell.pump();
-        for (int at = 0; at < shell.lines(); ++at) if (shell.text(at) == "stellar-42") answered = true;
+        // A shell without a line editor (dash) may print the answer on its prompt's row when the command was typed before the prompt.
+        for (int at = 0; at < shell.lines(); ++at) if (shell.text(at).ends_with("stellar-42")) answered = true;
     }
     expect(answered, "the shell runs what is typed and what it prints is read");
     shell.send("exit\r");
