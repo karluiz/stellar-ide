@@ -11,6 +11,8 @@
 #include <string>
 #include <thread>
 
+#include <unistd.h>
+
 namespace {
 
 void expect(bool condition, const char* message) {
@@ -31,7 +33,7 @@ void settle(stellar::CoreService& service) {
 
 int main() {
     try {
-        const auto root = std::filesystem::temp_directory_path() / "stellar-service-tests";
+        const auto root = std::filesystem::temp_directory_path() / ("stellar-service-tests-" + std::to_string(getpid()));
         std::filesystem::remove_all(root);
         const auto bin = root / "bin";
         const auto workspace = root / "workspace";
