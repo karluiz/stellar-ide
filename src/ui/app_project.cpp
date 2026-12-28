@@ -1652,11 +1652,9 @@ void App::pump_project() {
     }
     if (made.cloning) {
         if (made.clone.running()) {
-            // Git writes its progress over one line.
-            auto said = made.clone.output();
-            while (!said.empty() && (said.back() == '\r' || said.back() == '\n')) said.pop_back();
-            if (const auto at = said.find_last_of("\r\n"); at != std::string::npos) said.erase(0, at + 1);
-            const auto progress = clone_progress(made.clone.output());
+            // Each output() call locks the reader and copies the whole log.
+            const auto output = made.clone.output();
+            const auto progress = clone_progress(output);
             made.clone_whole = std::max(made.clone_whole, progress.whole);
             // (the ring moves toward where git is, never in jumps)
             made.clone_shown += (made.clone_whole - made.clone_shown) * 0.12f;
@@ -1681,8 +1679,7 @@ void App::pump_project() {
                 // (git's own lines are never shown raw: before its numbers come, how much there is to bring)
                 static const std::regex counted(R"(Enumerating objects: (\d+))");
                 std::string waiting = "Waiting for the first answer";
-                const auto heard = made.clone.output();
-                if (std::smatch match; std::regex_search(heard, match, counted)) {
+                if (std::smatch match; std::regex_search(output, match, counted)) {
                     auto count = match[1].str();
                     for (int at = static_cast<int>(count.size()) - 3; at > 0; at -= 3) count.insert(static_cast<size_t>(at), ",");
                     waiting = count + " objects to bring";
