@@ -62,6 +62,7 @@ struct CaptainChat {
     std::string checkpoint;  // its last task
     std::vector<std::string> files;
     std::vector<std::int64_t> sent;   // when each message was sent
+    bool automata = false;   // a turn of an automaton's (a heartbeat, a step, a reading): found by a search, never counted as a thing done
 };
 
 struct CaptainLibrary {

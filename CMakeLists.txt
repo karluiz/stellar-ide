@@ -95,6 +95,7 @@ add_library(stellar_ide_core
     src/core/remote_client.cpp
     src/core/automata.cpp
     src/core/sandbox.cpp
+    src/core/egress.cpp
     src/core/terminal.cpp
     src/core/remote_devices.cpp
     src/core/remote_serve.cpp

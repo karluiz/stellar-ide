@@ -3,6 +3,7 @@
 // what it is based on, and the work it proposes runs only when the person launches it.
 // What is read, searched and proposed is in src/core/captain.cpp; this is how it is shown and run.
 #include "app.hpp"
+#include "automata.hpp"
 #include "controls.hpp"
 #include "shortcut_text.hpp"
 
@@ -657,9 +658,19 @@ void App::render_captain_brief(Rid body) {
     brief.landed.erase(std::remove_if(brief.landed.begin(), brief.landed.end(), [&](const auto chat) { return flying(captain_library_.chats[chat]); }), brief.landed.end());
     const auto* mission = endurance_.active_run();
     const bool approval = mission && std::any_of(mission->steps.begin(), mission->steps.end(), [](const auto& step) { return step.second.status == "waiting"; });
-    const size_t needs = brief.needs.size() + (approval ? 1 : 0) + (proposal_ ? 1 : 0);
+    // What those who live here did by themselves, from their own log: changes, not turns.
+    nlohmann::json away = nlohmann::json::object();
+    try {
+        Automata automata(workspace_.root());
+        automata.load();
+        if (!automata.automatons().empty()) away = automata.recap(captain_visit_ > 0 ? captain_visit_ : now - 86400, now);
+    } catch (const std::exception&) {}
+    const size_t made = static_cast<size_t>(away.value("made", 0) + away.value("merged", 0));
+    const size_t theirs = static_cast<size_t>(away.value("needs", 0));
+    const size_t needs = brief.needs.size() + (approval ? 1 : 0) + (proposal_ ? 1 : 0) + (theirs > 0 ? 1 : 0);
+    const size_t landed = (brief.since_last ? brief.landed.size() : 0) + made;
 
-    const auto headline = label(body, captain_headline(brief.landed.size(), brief.since_last, needs, flights.size() + (mission && !approval ? 1 : 0)), "title display", 26.0f, true);
+    const auto headline = label(body, captain_headline(landed, landed > 0, needs, flights.size() + (mission && !approval ? 1 : 0)), "title display", 26.0f, true);
     Rlabel_set_font(headline, display_font());
 
     // Orders under way come first: they are what the person set going from here.
@@ -714,6 +725,8 @@ void App::render_captain_brief(Rid body) {
         }
         if (brief.needs.size() > 4) label(list, "and " + std::to_string(brief.needs.size() - 4) + " more in Recent", "muted", 12.0f);
         if (approval) card(R_COLOR_WARNING, mission->workflow_name, "The mission waits for your approval to go on.", "Review it", [this] { close_captain(); open_endurance(); }, nullptr, {});
+        if (theirs > 0) card(R_COLOR_WARNING, "Automata", theirs == 1 ? "One of them asks you something it could not settle by itself." : std::to_string(theirs) + " of them ask you something they could not settle by themselves.",
+                             "Open", [this] { close_captain(); open_automata_view(); automata_one_.clear(); automata_pane_open_ = true; automata_shown_.clear(); }, nullptr, {});
         if (proposal_) card(R_COLOR_WARNING, "Knowledge review", proposal_->summary.empty() ? "Something learned waits for your word." : cut(one_line(proposal_->summary), 160), "Review it", [this] { close_captain(); open_proposal(); }, nullptr, {});
     }
 
@@ -746,6 +759,38 @@ void App::render_captain_brief(Rid body) {
             Rslot_set_fill(words, 1.0f);
             label(words, mission->workflow_name);
             label(words, "Mission in flight", "muted", 12.0f);
+        }
+    }
+    std::vector<nlohmann::json> did;
+    if (away.contains("lines")) for (const auto& line : away["lines"]) {
+        const std::string kind = line.value("kind", "");
+        if (kind == "ready" || kind == "landed" || kind == "dropped" || kind == "asked" || kind == "stuck") did.push_back(line);
+    }
+    std::reverse(did.begin(), did.end());
+    if (did.size() > 4) did.resize(4);
+    if (!did.empty()) {
+        const auto column = box(columns, true, 2.0f);
+        Rslot_set_fill(column, 1.0f);
+        const int waiting = away.value("waiting", 0);
+        const auto heading = label(column, "By themselves" + (waiting > 0 ? " · " + std::to_string(waiting) + (waiting == 1 ? " change waits for you" : " changes wait for you") : std::string()), "section", 12.0f);
+        Rslot_set_padding(heading, 10, 0, 0, 4);
+        for (const auto& line : did) {
+            const std::string slug = line.value("slug", ""), text = line.value("text", ""), kind = line.value("kind", "");
+            const auto row = captain_row(column, [this, slug] {
+                close_captain();
+                open_automata_view();
+                automata_one_ = slug;
+                automata_tab_ = "review";
+                automata_pane_open_ = true;
+                automata_shown_.clear();
+            }, text);
+            const bool bad = kind == "stuck" || kind == "dropped";
+            const auto tick = label(row, bad ? "·" : "✓", nullptr, 13.0f);
+            Rwidget_set_color_role(tick, R_COLOR_TEXT, bad ? R_COLOR_WARNING : R_COLOR_SUCCESS, 1.0f);
+            const auto title = label(row, text);
+            Rlabel_set_ellipsis(title, R_TRUE);
+            Rslot_set_fill(title, 1.0f);
+            label(row, captain_when(line.value("at", now), now), "muted", 12.0f);
         }
     }
     if (!brief.landed.empty()) {
