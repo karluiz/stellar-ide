@@ -77,6 +77,16 @@ macOS-specific window and keyboard handling lives in `src/ui/platform.cpp`. Chan
 
 ## Project layout
 
+The native application:
+
+- `src/core/` contains the core library: workspace, agents and their runs, knowledge, and the rest of the logic. It includes no UI toolkit, so the tests build on it alone.
+- `src/ui/` contains the desktop UI built on Raven: the application's screens, canvases, and platform glue.
+- `ui/` contains what the UI loads rather than compiles: XML layouts (`main.xml`, `widgets.xml`, `theme.xml`), themes, shaders, icons, fonts, audio, and the skill catalog.
+- `tests/` contains the tests that `ctest` runs: one C++ file per test program, the Python theme checks, and visual baselines in `tests/visual/`.
+- `third_party/Raven` is the Raven engine, a Git submodule; `third_party/patches/` holds changes to it that are waiting for upstream.
+
+The website:
+
 - `index.html` contains page content and metadata.
 - `styles.css` contains layout, typography, responsive behavior, and motion.
 - `assets/` contains local images, fonts, font licenses, and asset provenance.

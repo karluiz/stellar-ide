@@ -169,6 +169,11 @@ std::string App::ensure_current_thread() {
 }
 
 void App::toggle_encore() {
+    // (the shortcut too: Automata is one page with its pane)
+    if (!encore_.on && lead_agent_ == "automata" && active_view(id("center.tabs")) == 0) {
+        set_status("Side by side is for chats · Automata is one page with its pane");
+        return;
+    }
     if (encore_.on) leave_encore();
     else enter_encore();
 }

@@ -2105,7 +2105,7 @@ namespace stellar {
 // The veil is there exactly while one of its cards is: they are opened and closed in many places, so it is
 // kept in step here, once a frame, and never set beside each of them.
 void App::tick_card_veil() {
-    bool any = false;
+    bool any = confirming_;
     for (const char* card : {"command.palette", "recall.palette", "solo.new"}) any = any || Rwidget_get_visibility(id(card)) == R_VISIBLE;
     const auto veil = id("card.scrim");
     if ((Rwidget_get_visibility(veil) == R_VISIBLE) != any) Rwidget_set_visibility(veil, any ? R_VISIBLE : R_COLLAPSED);

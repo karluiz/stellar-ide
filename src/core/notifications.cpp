@@ -1,5 +1,7 @@
 #include "notifications.hpp"
 
+#include "store.hpp"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -38,15 +40,31 @@ void write_text(const std::filesystem::path& path, const std::string& content) {
 
 } // namespace
 
-NotificationStore::NotificationStore(std::filesystem::path workspace_root)
-    : path_(std::move(workspace_root) / ".stellar" / "notifications.json") {
+NotificationStore::NotificationStore(std::filesystem::path workspace_root, std::shared_ptr<WorkspaceStore> store)
+    : path_(std::move(workspace_root) / ".stellar" / "notifications.json"), store_(std::move(store)) {
     load();
 }
 
 void NotificationStore::load() {
     entries_.clear();
     next_id_ = 1;
-    if (!std::filesystem::exists(path_)) return;
+    const bool file = std::filesystem::exists(path_);
+    // From the store when there is one; a file left from before is read once more, below, and moved into it.
+    if (auto* store = store_ ? store_->get(file) : nullptr) {
+        for (const auto& item : store_kept(*store, "alert")) {
+            NotificationEntry entry;
+            entry.id = item.key;
+            entry.title = item.record.title;
+            entry.body = item.record.body;
+            entry.kind = item.record.fields.value("kind", "run");
+            entry.action = item.record.fields.value("action", "");
+            entry.target = item.record.fields.value("target", "");
+            entry.error = item.record.fields.value("error", false);
+            entry.created_at = item.record.created_at;
+            entries_.push_back(std::move(entry));
+        }
+    }
+    if (file) {
     const auto data = json::parse(read_text(path_));
     if (!data.is_object() || !data.contains("notifications") || !data["notifications"].is_array()) {
         throw std::runtime_error("Invalid notification history");
@@ -62,7 +80,11 @@ void NotificationStore::load() {
         entry.created_at = item.value("created_at", std::int64_t{0});
         entry.error = item.value("error", false);
         if (entry.id.empty() || entry.title.empty()) throw std::runtime_error("Invalid notification entry");
+        // (what the store already holds is not taken twice: the file adds to it, it does not replace it)
+        if (std::any_of(entries_.begin(), entries_.end(), [&](const auto& one) { return one.id == entry.id; })) continue;
         entries_.push_back(std::move(entry));
+    }
+    std::stable_sort(entries_.begin(), entries_.end(), [](const auto& a, const auto& b) { return a.created_at < b.created_at; });
     }
     if (entries_.size() > 50) entries_.erase(entries_.begin(), entries_.end() - 50);
     for (const auto& entry : entries_) {
@@ -72,6 +94,10 @@ void NotificationStore::load() {
             next_id_ = std::max(next_id_, static_cast<std::uint64_t>(std::stoull(entry.id.substr(separator + 1)) + 1));
         } catch (const std::exception&) {
         }
+    }
+    if (file && store_ && store_->get(true)) {
+        save();
+        store_set_aside(path_);
     }
 }
 
@@ -114,6 +140,20 @@ std::optional<NotificationEntry> NotificationStore::find(const std::string& id) 
 }
 
 void NotificationStore::save() const {
+    if (auto* store = store_ ? store_->get(true) : nullptr) {
+        std::vector<StoreItem> items;
+        for (const auto& entry : entries_) {
+            StoreItem item;
+            item.key = entry.id;
+            item.record.title = entry.title;
+            item.record.body = entry.body;
+            item.record.created_at = entry.created_at;
+            item.record.fields = {{"kind", entry.kind}, {"action", entry.action}, {"target", entry.target}, {"error", entry.error}};
+            items.push_back(std::move(item));
+        }
+        store_keep(*store, "alert", items);
+        return;
+    }
     json notifications = json::array();
     for (const auto& entry : entries_) {
         notifications.push_back({

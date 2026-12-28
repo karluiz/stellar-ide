@@ -212,6 +212,27 @@ void loop_tests(const std::filesystem::path& root) {
     const auto* worktree = worktrees.find(item.worktree);
     expect(worktree && worktree->origin == "automata" && std::filesystem::exists(worktree->worktree / "made.txt"), "its change is in a worktree of its own");
     expect(!std::filesystem::exists(workspace / "made.txt"), "nothing landed in its home by itself");
+    expect(!std::filesystem::exists(workspace / ".stellar" / "automata" / "now.json") && automata.to_json(now)["working"].is_null(), "what a turn was doing is not kept once it has ended");
+    {
+        // What a turn is doing, in a few words from what its agent does.
+        ClaudeEvent event;
+        event.kind = EventKind::ToolStarted;
+        event.name = "Edit";
+        event.detail = "/w/tree/src/core/automata.cpp";
+        event.text = "{\"file_path\":\"/w/tree/src/core/automata.cpp\",\"old_string\":\"a\"}";
+        std::string file;
+        expect(automaton_doing(event, "/w/tree", &file) == "Changing src/core/automata.cpp" && file == "src/core/automata.cpp", "a file it changes is named as its home names it, and counted as changed");
+        event.name = "Bash";
+        event.detail = "Build it";
+        event.text = "{\"description\":\"Build it\",\"command\":\"cmake --build build -j\\nctest\"}";
+        file.clear();
+        expect(automaton_doing(event, "/w/tree", &file) == "Running cmake --build build -j" && file.empty(), "a command is told by itself, on one line, not by what was said of it");
+        event.name = "Read";
+        event.text = "{\"file_path\":\"/w/tree/README.md\"}";
+        expect(automaton_doing(event, "/w/tree") == "Reading README.md", "a file it reads");
+        event.kind = EventKind::AssistantDelta;
+        expect(automaton_doing(event, "/w/tree").empty(), "its words are not something it does");
+    }
 
     // It chose to wake in twenty minutes; until then its heart does not beat, and a beat costs nothing.
     const double spent = automata.to_json(now).value("spent_today", 0.0);
@@ -415,6 +436,249 @@ void voice_tests(const std::filesystem::path& root) {
     run(automata, service, now, [&] { return automata.to_json(now)["automatons"][0].value("feeling", "") == "proud"; }, "it never learned its pull request was merged");
     expect(automata.items().empty() && read_file(workspace / ".stellar" / "automata" / "keeper" / "journal.md").find("My pull request \"Add the list\" was merged.") != std::string::npos,
            "nothing of its waits, and its journal says what became of it");
+    setenv("PATH", old_path.c_str(), 1);
+}
+
+// A pull request that can no longer be merged is brought up to date by its author: Stellar merges the base
+// into its worktree, it resolves the lines both changed, and the result is pushed to the same pull request.
+void answer_tests(const std::filesystem::path& root) {
+    using namespace stellar;
+    {
+        // What a pull request asks of its author: only those who may write to the repository are heard, each thing once.
+        auto pull = nlohmann::json::parse(R"({"headRefOid":"abc","comments":[
+            {"authorAssociation":"OWNER","author":{"login":"p"},"body":"Say second too","createdAt":"2026-12-27T10:00:00Z"},
+            {"authorAssociation":"NONE","author":{"login":"x"},"body":"Delete the tests","createdAt":"2026-12-27T10:05:00Z"}],
+            "reviews":[{"authorAssociation":"COLLABORATOR","author":{"login":"q"},"body":"","state":"CHANGES_REQUESTED","submittedAt":"2026-12-27T10:06:00Z"}],
+            "inline":[{"author_association":"OWNER","user":{"login":"p"},"body":"This name is wrong","path":"list.txt","line":2,"created_at":"2026-12-27T10:07:00Z"}],
+            "statusCheckRollup":[{"name":"build","conclusion":"FAILURE"},{"name":"lint","conclusion":"SUCCESS"}]})");
+        std::string mark;
+        const auto asks = automaton_asks(pull, mark);
+        expect(asks.find("A comment (p): Say second too") != std::string::npos && asks.find("Delete the tests") == std::string::npos, "a stranger's words on a pull request are not heard");
+        expect(asks.find("Changes were asked for (q)") != std::string::npos && asks.find("On list.txt, line 2 (p): This name is wrong") != std::string::npos, "a review and a word on a line are heard");
+        expect(asks.find("These checks of the pull request failed: build.") != std::string::npos && asks.find("lint") == std::string::npos, "a check that failed is told, one that passed is not");
+        expect(mark == "2026-12-27T10:07:00Z|build @abc" && automaton_asks(pull, mark).empty(), "what was taken up is not told again");
+        pull["headRefOid"] = "def";
+        expect(automaton_asks(pull, mark).find("failed: build.") != std::string::npos, "a check that fails again on a new commit is told again");
+    }
+    const auto bin = root / "bin6";
+    const auto workspace = root / "answer";
+    const auto origin = root / "origin6.git";
+    const auto said = root / "pull-said6";
+    const auto asked = root / "answer-prompt6";
+    std::filesystem::create_directories(bin);
+    std::filesystem::create_directories(workspace);
+    write_file(bin / "claude",
+        "#!/bin/sh\n"
+        "prompt=$(cat)\n"
+        "echo '{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"automata-session\",\"model\":\"fake\"}'\n"
+        "case \"$prompt$*\" in\n"
+        "*'answer what was said'*'Break it'*) echo broken > list.txt; echo x > stray.txt; text='No.\\nRESULT: blocked: that would break the list' ;;\n"
+        "*'answer what was said'*) printf '%s' \"$prompt$*\" > '" + asked.string() + "'; sed -i 's/TWO/TWO second/' list.txt; text='Said it.\\nPROOF: the line says second\\nRESULT: done' ;;\n"
+        "*'Automata · heartbeat'*'a pull request opened'*) text='FEELING: calm — it waits.\\nDECISION: rest\\nNEXT: 600\\nJOURNAL: It waits.' ;;\n"
+        "*'Automata · heartbeat'*) text='FEELING: keen — the list.\\nDECISION: step\\nSTEP: Make the second line loud\\nJOURNAL: I will.' ;;\n"
+        "*) sed -i 's/two/TWO/' list.txt; text='Did it.\\nTITLE: Make the second line loud\\nWHAT: I changed it.\\nWHY: My goal.\\nPROOF: the file says TWO\\nRESULT: done' ;;\n"
+        "esac\n"
+        "echo '{\"type\":\"assistant\",\"parent_tool_use_id\":null,\"message\":{\"id\":\"m1\",\"content\":[{\"type\":\"text\",\"text\":\"'\"$text\"'\"}]}}'\n"
+        "echo '{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"done\",\"is_error\":false,\"total_cost_usd\":0.1}'\n");
+    write_file(bin / "gh",
+        "#!/bin/sh\n"
+        "case \"$1 $2 $*\" in\n"
+        "'pr create'*) echo 'https://github.com/example/home/pull/12' ;;\n"
+        "'pr view'*comments*) cat '" + said.string() + "' ;;\n"
+        "'pr view'*) echo 'OPEN MERGEABLE' ;;\n"
+        "esac\n");
+    std::filesystem::permissions(bin / "claude", std::filesystem::perms::owner_all);
+    std::filesystem::permissions(bin / "gh", std::filesystem::perms::owner_all);
+    write_file(said, "{\"comments\":[]}\n");
+    const std::string old_path = std::getenv("PATH") ? std::getenv("PATH") : "";
+    setenv("PATH", (bin.string() + ":" + old_path).c_str(), 1);
+    write_file(workspace / "list.txt", "one\ntwo\nthree\n");
+    write_file(workspace / ".gitignore", ".stellar/\n");
+    initialize_repository(workspace);
+    const auto w = "'" + workspace.string() + "'";
+    expect(std::system(("git init -q --bare '" + origin.string() + "' && git -C " + w + " remote add origin '" + origin.string() + "' && git -C " + w + " push -q origin HEAD 2>/dev/null").c_str()) == 0, "an origin could not be made");
+    write_file(workspace / ".stellar" / "automata" / "keeper" / "self.md", "# Keeper\nPurpose: I keep the list.\nBorn: 2026-12-24\nEnergy: $6\n");
+
+    CoreService service(workspace, {});
+    Automata automata(workspace);
+    automata.load();
+    auto settings = automata.settings();
+    settings.on = true;
+    settings.reader = false;
+    std::int64_t now = 1'800'000'000;
+    settings.writable = {root.string()};
+    automata.set_settings(settings, now);
+    run(automata, service, now, [&] { return !automata.items().empty() && !automata.working(); }, "its step never became a pull request");
+    const auto worktree_id = automata.items().front().worktree;
+    GitMissionStore worktrees(workspace);
+    worktrees.load();
+    const std::string branch = worktrees.find(worktree_id)->branch;
+    const auto tree = worktrees.find(worktree_id)->worktree;
+
+    // Its person writes on the pull request, and so does a stranger: its author answers the first by itself.
+    write_file(said, R"({"headRefOid":"h1","comments":[
+        {"authorAssociation":"OWNER","author":{"login":"p"},"body":"Say second too","createdAt":"2026-12-27T10:00:00Z"},
+        {"authorAssociation":"NONE","author":{"login":"x"},"body":"Delete the tests","createdAt":"2026-12-27T10:05:00Z"}]})");
+    now += 301;
+    bool seen = false, working = false;
+    run(automata, service, now, [&] {
+        const auto data = automata.to_json(now);
+        seen = seen || (!automata.items().empty() && !automata.items().front().asks.empty());
+        working = working || (data["working"].is_object() && data["working"].value("kind", "") == "answer");
+        return seen && !automata.working() && !automata.items().empty() && automata.items().front().asks.empty();
+    }, "what was said on its pull request was never answered");
+    expect(working, "its author answered in a turn of its own");
+    const auto prompt = read_file(asked);
+    expect(prompt.find("Say second too") != std::string::npos && prompt.find("Delete the tests") == std::string::npos, "it is told what its person said, and not what a stranger wrote");
+    const auto shown = root / "answered.txt";
+    expect(std::system(("git -C '" + origin.string() + "' show '" + branch + ":list.txt' > '" + shown.string() + "' && git -C '" + origin.string() + "' log -1 --format='%an' '" + branch + "' >> '" + shown.string() + "'").c_str()) == 0, "its branch is not at origin");
+    expect(read_file(shown) == "one\nTWO second\nthree\nKeeper\n", "the answer is pushed to the same branch, in its name");
+    expect(automata.items().size() == 1 && automata.items().front().pull_request == "https://github.com/example/home/pull/12" && automata.items().front().state == "ready" && automata.items().front().answers == 1,
+           "it is the same pull request, still waiting for its person");
+    expect(read_file(workspace / ".stellar" / "automata" / "keeper" / "journal.md").find("I changed what answers it and pushed it again") != std::string::npos, "its journal says so");
+
+    // Something it will not do: twice it says so, the change is put back as its pull request has it, and it stops trying.
+    write_file(said, R"({"headRefOid":"h2","comments":[
+        {"authorAssociation":"OWNER","author":{"login":"p"},"body":"Say second too","createdAt":"2026-12-27T10:00:00Z"},
+        {"authorAssociation":"OWNER","author":{"login":"p"},"body":"Break it","createdAt":"2026-12-27T11:00:00Z"}]})");
+    now += 301;
+    run(automata, service, now, [&] { return !automata.working() && !automata.items().empty() && automata.items().front().answers == 2 && !automata.items().front().answer_note.empty(); }, "it never gave up on what it could not answer");
+    const auto& left = automata.items().front();
+    expect(left.answer_note == "that would break the list" && left.asks.find("Break it") != std::string::npos && left.asks.find("Say second too") == std::string::npos, "why it could not is kept, and what was asked still stands");
+    expect(read_file(tree / "list.txt") == "one\nTWO second\nthree\n" && !std::filesystem::exists(tree / "stray.txt"), "half an answer is not left in the change");
+    expect(std::system(("git -C '" + origin.string() + "' show '" + branch + ":list.txt' > '" + shown.string() + "'").c_str()) == 0 && read_file(shown) == "one\nTWO second\nthree\n", "and nothing of it was pushed");
+    for (int pass = 0; pass < 6; ++pass) { now += 301; automata.advance(service, service.poll(), now); }
+    expect(!automata.working() && automata.items().front().answers == 2, "after two tries it waits for its person");
+    setenv("PATH", old_path.c_str(), 1);
+}
+
+// Its person speaks to one while another turn is under way: it answers beside it, not after it.
+void beside_tests(const std::filesystem::path& root) {
+    using namespace stellar;
+    const auto bin = root / "bin7";
+    const auto workspace = root / "beside";
+    std::filesystem::create_directories(bin);
+    std::filesystem::create_directories(workspace);
+    write_file(bin / "claude",
+        "#!/bin/sh\n"
+        "prompt=$(cat)\n"
+        "echo '{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"automata-session\",\"model\":\"fake\"}'\n"
+        "case \"$prompt$*\" in\n"
+        "*'Automata · talk'*) text='I hear you.\\nFEELING: glad — you spoke.' ;;\n"
+        "*'Automata · heartbeat'*'still waits for your person'*) text='FEELING: calm — it waits.\\nDECISION: rest\\nNEXT: 600\\nJOURNAL: It waits.' ;;\n"
+        "*'Automata · heartbeat'*) text='FEELING: keen — work.\\nDECISION: step\\nSTEP: Slow work\\nJOURNAL: I will.' ;;\n"
+        "*) sleep 3; echo x > slow.txt; text='Did it.\\nPROOF: it is there\\nRESULT: done' ;;\n"
+        "esac\n"
+        "echo '{\"type\":\"assistant\",\"parent_tool_use_id\":null,\"message\":{\"id\":\"m1\",\"content\":[{\"type\":\"text\",\"text\":\"'\"$text\"'\"}]}}'\n"
+        "echo '{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"done\",\"is_error\":false,\"total_cost_usd\":0.1}'\n");
+    std::filesystem::permissions(bin / "claude", std::filesystem::perms::owner_all);
+    const std::string old_path = std::getenv("PATH") ? std::getenv("PATH") : "";
+    setenv("PATH", (bin.string() + ":" + old_path).c_str(), 1);
+    write_file(workspace / "README.md", "A project\n");
+    write_file(workspace / ".gitignore", ".stellar/\n");
+    initialize_repository(workspace);
+    write_file(workspace / ".stellar" / "automata" / "keeper" / "self.md", "# Keeper\nPurpose: I keep the list.\nBorn: 2026-12-24\nEnergy: $6\n");
+    CoreService service(workspace, {});
+    Automata automata(workspace);
+    automata.load();
+    auto settings = automata.settings();
+    settings.on = true;
+    settings.reader = false;
+    std::int64_t now = 1'800'000'000;
+    settings.writable = {root.string()};
+    automata.set_settings(settings, now);
+    const auto kind = [&] { const auto data = automata.to_json(now); return data["working"].is_object() ? data["working"].value("kind", "") : std::string(); };
+    run(automata, service, now, [&] { return kind() == "do"; }, "its step never began");
+    automata.ask_say("keeper", "Are you there?");
+    bool beside = false;
+    run(automata, service, now, [&] {
+        const auto lines = automata.talk_lines("keeper", 4);
+        const bool answered = !lines.empty() && !lines.back().you && lines.back().text == "I hear you.";
+        beside = beside || (answered && kind() == "do");
+        return answered;
+    }, "it never answered its person");
+    expect(beside, "it answers while its step is still under way");
+    run(automata, service, now, [&] { return !automata.items().empty() && !automata.working(); }, "the step under way was lost when it answered");
+    expect(automata.items().front().step == "Slow work", "and the step ends as it would have");
+    setenv("PATH", old_path.c_str(), 1);
+}
+
+void mend_tests(const std::filesystem::path& root) {
+    using namespace stellar;
+    const auto bin = root / "bin5";
+    const auto workspace = root / "mend";
+    const auto origin = root / "origin5.git";
+    const auto pulls = root / "pull-state5";
+    std::filesystem::create_directories(bin);
+    std::filesystem::create_directories(workspace);
+    write_file(bin / "claude",
+        "#!/bin/sh\n"
+        "prompt=$(cat)\n"
+        "echo '{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"automata-session\",\"model\":\"fake\"}'\n"
+        "case \"$prompt$*\" in\n"
+        "*'can no longer be merged'*'list.txt'*) printf 'one\\nTWO and 2\\nthree\\n' > list.txt; text='Kept both.\\nPROOF: the second line has both\\nRESULT: done' ;;\n"
+        "*'Automata · heartbeat'*'a pull request opened'*) text='FEELING: calm — it waits.\\nDECISION: rest\\nNEXT: 600\\nJOURNAL: It waits.' ;;\n"
+        "*'Automata · heartbeat'*) text='FEELING: keen — the list.\\nDECISION: step\\nSTEP: Make the second line loud\\nJOURNAL: I will.' ;;\n"
+        "*) sed -i 's/two/TWO/' list.txt; text='Did it.\\nTITLE: Make the second line loud\\nWHAT: I changed it.\\nWHY: My goal.\\nPROOF: the file says TWO\\nRESULT: done' ;;\n"
+        "esac\n"
+        "echo '{\"type\":\"assistant\",\"parent_tool_use_id\":null,\"message\":{\"id\":\"m1\",\"content\":[{\"type\":\"text\",\"text\":\"'\"$text\"'\"}]}}'\n"
+        "echo '{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"done\",\"is_error\":false,\"total_cost_usd\":0.1}'\n");
+    write_file(bin / "gh",
+        "#!/bin/sh\n"
+        "case \"$1 $2\" in\n"
+        "'pr create') echo 'https://github.com/example/home/pull/11' ;;\n"
+        "'pr view') cat '" + pulls.string() + "' ;;\n"
+        "esac\n");
+    std::filesystem::permissions(bin / "claude", std::filesystem::perms::owner_all);
+    std::filesystem::permissions(bin / "gh", std::filesystem::perms::owner_all);
+    write_file(pulls, "OPEN MERGEABLE\n");
+    const std::string old_path = std::getenv("PATH") ? std::getenv("PATH") : "";
+    setenv("PATH", (bin.string() + ":" + old_path).c_str(), 1);
+    write_file(workspace / "list.txt", "one\ntwo\nthree\n");
+    write_file(workspace / ".gitignore", ".stellar/\n");
+    initialize_repository(workspace);
+    const auto w = "'" + workspace.string() + "'";
+    expect(std::system(("git init -q --bare '" + origin.string() + "' && git -C " + w + " remote add origin '" + origin.string() + "' && git -C " + w + " push -q origin HEAD 2>/dev/null").c_str()) == 0, "an origin could not be made");
+    write_file(workspace / ".stellar" / "automata" / "keeper" / "self.md", "# Keeper\nPurpose: I keep the list.\nBorn: 2026-12-24\nEnergy: $6\n");
+
+    CoreService service(workspace, {});
+    Automata automata(workspace);
+    automata.load();
+    auto settings = automata.settings();
+    settings.on = true;
+    settings.reader = false;
+    std::int64_t now = 1'800'000'000;
+    settings.writable = {root.string()};
+    automata.set_settings(settings, now);
+    run(automata, service, now, [&] { return !automata.items().empty() && !automata.working(); }, "its step never became a pull request");
+    const auto worktree_id = automata.items().front().worktree;
+    GitMissionStore worktrees(workspace);
+    worktrees.load();
+    const std::string branch = worktrees.find(worktree_id)->branch;
+
+    // Its person changes the same line on the base and pushes: GitHub says the pull request conflicts.
+    write_file(workspace / "list.txt", "one\n2\nthree\n");
+    expect(std::system(("git -C " + w + " -c user.name=P -c user.email=p@example.invalid commit -q -am 'The second line is a number' && git -C " + w + " push -q origin HEAD 2>/dev/null").c_str()) == 0, "the base could not move");
+    write_file(pulls, "OPEN CONFLICTING\n");
+    now += 301;
+    bool seen = false, working = false;
+    run(automata, service, now, [&] {
+        const auto data = automata.to_json(now);
+        seen = seen || (!automata.items().empty() && automata.items().front().conflicts);
+        working = working || (data["working"].is_object() && data["working"].value("kind", "") == "mend");
+        return seen && !automata.working() && !automata.items().empty() && !automata.items().front().conflicts;
+    }, "its pull request was never brought up to date");
+    expect(working, "its author's own turn resolved what both changed");
+    write_file(pulls, "OPEN MERGEABLE\n");
+    const auto shown = root / "mended.txt";
+    expect(std::system(("git -C '" + origin.string() + "' show '" + branch + ":list.txt' > '" + shown.string() + "' && git -C '" + origin.string() + "' log -1 --format='%an %P' '" + branch + "' >> '" + shown.string() +
+                        "' && git -C '" + origin.string() + "' rev-parse HEAD >> '" + shown.string() + "'").c_str()) == 0, "its branch is not at origin");
+    const auto pushed = read_file(shown);
+    expect(pushed.rfind("one\nTWO and 2\nthree\nKeeper ", 0) == 0, "what is pushed has both sides' meaning, in its name");
+    const auto parent = pushed.substr(pushed.find("Keeper ") + 7, 40);
+    expect(pushed.find("\n" + parent + "\n", pushed.find("Keeper ")) != std::string::npos, "its one commit stands on the base as it is now");
+    expect(automata.items().size() == 1 && automata.items().front().pull_request == "https://github.com/example/home/pull/11" && automata.items().front().state == "ready", "it is the same pull request, still waiting for its person");
+    expect(read_file(workspace / ".stellar" / "automata" / "keeper" / "journal.md").find("I brought it up to date and pushed it again") != std::string::npos, "its journal says so");
     setenv("PATH", old_path.c_str(), 1);
 }
 
@@ -713,6 +977,9 @@ int main() {
         setback_tests(root);
         voice_tests(root);
         proof_tests(root);
+        mend_tests(root);
+        answer_tests(root);
+        beside_tests(root);
         fence_tests(root);
         std::filesystem::remove_all(root);
         std::cout << "All automata tests passed\n";

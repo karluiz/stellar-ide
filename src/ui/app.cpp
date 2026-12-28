@@ -544,7 +544,7 @@ bool App::create() {
         "settings.toggle", "settings.close", "settings.harness.changed", "settings.vector", "settings.chatter", "settings.motion", "settings.cues", "settings.font", "activity.live", "compare.new", "compare.a.show.answer", "compare.a.show.diff", "compare.b.show.answer", "compare.b.show.diff", "status.go", "knowledge.how", "appearance.flip", "appearance.toggle",
         "settings.interface.decrease", "settings.interface.reset", "settings.interface.increase",
         "settings.editor.decrease", "settings.editor.reset", "settings.editor.increase",
-        "alerts.open", "alerts.clear", "status.undo",
+        "alerts.open", "alerts.clear", "settings.store.copy", "settings.store.backups.remove", "status.undo",
         "shortcut.changed", "shortcut.rebind", "shortcut.reset",
         "theme.earth", "theme.earth.light", "theme.earth.glass", "theme.miller", "theme.miller.light", "theme.miller.glass", "theme.mann", "theme.mann.dark", "theme.mann.glass",
         "theme.edmunds", "theme.edmunds.dark", "theme.edmunds.glass", "theme.gargantua", "theme.gargantua.light", "theme.gargantua.glass",
@@ -688,7 +688,7 @@ bool App::create() {
     wear_icon("activity.review.knowledge", "review", true);
     // What takes something away wears the danger colour one way, in every theme (controls::danger).
     for (const char* name : {"run.stop", "automata.stop", "endurance.run.stop", "agent.delete", "knowledge.forget", "remote.forget", "remote.stop",
-                             "remote.mission.stop", "checkpoint.restore", "compare.task.stop", "compare.discard", "proposal.discard.all", "alerts.clear", "sprites.delete", "music.delete", "recall.erase"})
+                             "remote.mission.stop", "checkpoint.restore", "compare.task.stop", "compare.discard", "proposal.discard.all", "alerts.clear", "settings.store.backups.remove", "sprites.delete", "music.delete", "recall.erase"})
         controls::danger(id(name));
     // Every tab bar wears signs (DESIGN.md, Tabs): the page's words, each with the sign of what it shows.
     dress_tabs("endurance.views", {{"Flight plan", "missions"}, {"YAML", "space-code"}, {"Flights", "launch"}});
@@ -1066,6 +1066,8 @@ bool App::create() {
     try {
         workspace_.initialize();
         refresh_workspace();
+        // (the saved prompts of the first workspace were read before its store was known: read again, from it)
+        recall_store_ = RecallStore(workspace_.root(), workspace_store());
         seed_recall();
         tell_moved_folders();
         load_endurance();
@@ -1344,7 +1346,7 @@ void App::refresh_workspace() {
     checkpoint_store_.load();
     switch_step("checkpoints");
     recovery_store_ = RecoveryStore(workspace_.root());
-    notification_store_ = NotificationStore(workspace_.root());
+    notification_store_ = NotificationStore(workspace_.root(), workspace_store());
     notification_store_.load();
     refresh_notifications();
     refresh_threads();
@@ -4468,6 +4470,7 @@ void App::refresh_run_setup_summary() {
     refresh_harness_marks();
     static const char* const modes[] = {"Changes files, runs commands and checks its work.", "Reads the project and answers. Changes nothing.", "Reads the project and reports problems. Changes nothing."};
     Rlabel_set_text(id("run.mode.words"), modes[std::clamp(static_cast<int>(run_mode_), 0, 2)]);
+    fill_run_mind();
 }
 
 void App::change_model(int index) {
@@ -4553,6 +4556,7 @@ void App::open_settings() {
     if (current == 3 && current_more == 1) return;
     settings_return_tab_ = current;
     settings_return_more_tab_ = current_more;
+    refresh_storage();
     set_sidebar_visibility(false, false);
     Rcombo_box_set_selected(id("settings.harness"), static_cast<int>(harness_));
     Rwidget_set_enabled(id("settings.harness"), !lead_process_->running() && !wiki_process_->running());
@@ -8951,15 +8955,58 @@ void App::fit_tesseract_composer() {
     tesseract_.set_reserved_bottom(Rwidget_get_visibility(shell) == R_VISIBLE && height > 0.0f ? height + 16.0f : 0.0f);
 }
 
+namespace {
+// A folder as a person writes it: "~/Sources/raven".
+std::string tilde_path(const std::filesystem::path& path) {
+    auto text = path.string();
+    if (const char* home = std::getenv("HOME"); home && *home && text.rfind(home, 0) == 0) text = "~" + text.substr(std::string(home).size());
+    return text;
+}
+std::string change_size(const WorktreeStats& stats) {
+    return std::to_string(stats.files) + (stats.files == 1 ? " file" : " files") + " · +" + std::to_string(stats.added) + " −" + std::to_string(stats.removed);
+}
+} // namespace
+
 // A confirmation whose buttons name the action. Raven's message box only offers Yes/No with Yes as
 // the accent button, even for deletions. Destructive actions use the theme's danger colour and
 // start with focus on Cancel, so Enter alone never destroys anything; Escape always cancels.
-bool App::confirm(const std::string& title, const std::string& text, const std::string& action, bool destructive) {
+bool App::confirm(const std::string& title, const std::string& text, const std::string& action, bool destructive,
+                  const std::string& subject, const std::string& facts) {
     const auto box = Rwidget_create(R_WIDGET_VBOX);
     Rpanel_set_spacing(box, 12);
-    Rwidget_set_size(box, 400.0f, -1.0f);
+    Rwidget_set_size(box, 440.0f, -1.0f);
     const auto heading = Rwidget_add_child(box, Rlabel_create(title.c_str()));
     Rlabel_set_text_size(heading, 18);
+    if (!subject.empty() || !facts.empty()) {
+        // What it is done to, apart from what happens: a long title is cut here and never fills the box.
+        const auto card = Rwidget_add_child(box, Rwidget_create(R_WIDGET_BORDER));
+        Rwidget_set_color_role(card, R_COLOR_PANEL, R_COLOR_INPUT, 1.0f);
+        Rborder_set_outline_role(card, 1, R_COLOR_CONTROL_BORDER, 0.6f);
+        Rborder_set_corner_radius(card, 10, 10, 10, 10);
+        Rslot_set_halign(card, R_HALIGN_FILL);
+        const auto lines = Rwidget_add_child(card, Rwidget_create(R_WIDGET_VBOX));
+        Rpanel_set_spacing(lines, 6);
+        Rslot_set_padding(lines, 12, 10, 12, 10);
+        if (!subject.empty()) {
+            std::string cut = subject;
+            for (auto at = cut.find('`'); at != std::string::npos; at = cut.find('`', at)) cut.erase(at, 1);
+            if (cut.size() > 132) {
+                auto end = cut.find_last_of(" ;,", 132);
+                if (end == std::string::npos || end < 80) end = 132;
+                while (end > 0 && (static_cast<unsigned char>(cut[end]) & 0xC0) == 0x80) --end;
+                cut = cut.substr(0, end) + "…";
+            }
+            const auto name = Rwidget_add_child(lines, Rlabel_create(cut.c_str()));
+            Rlabel_set_wrap(name, R_TRUE);
+            if (cut.size() != subject.size()) Rwidget_set_tooltip(name, subject.c_str());
+        }
+        if (!facts.empty()) {
+            const auto size = Rwidget_add_child(lines, Rlabel_create(facts.c_str()));
+            Rlabel_set_text_size(size, 12);
+            Rlabel_set_ellipsis(size, R_TRUE);
+            Rwidget_set_color_role(size, R_COLOR_TEXT, R_COLOR_TEXT_PLACEHOLDER, 1.0f);
+        }
+    }
     const auto body = Rwidget_add_child(box, Rlabel_create(text.c_str()));
     Rlabel_set_wrap(body, R_TRUE);
     Rwidget_set_opacity(body, 0.82f);
@@ -8979,7 +9026,15 @@ bool App::confirm(const std::string& title, const std::string& text, const std::
         Rdialog_close(widget, user_data ? 0 : 1);
         return R_TRUE;
     }, destructive ? reinterpret_cast<void*>(1) : nullptr);
-    return Rdialog_run(window_, box) == 1;
+    // It stands on the veil, as every card over the page does (DESIGN.md).
+    confirming_ = true;
+    controls::scrim_without_tint(true);
+    Rwidget_set_visibility(id("card.scrim"), R_VISIBLE);
+    const bool said_yes = Rdialog_run(window_, box) == 1;
+    confirming_ = false;
+    controls::scrim_without_tint(false);
+    tick_card_veil();
+    return said_yes;
 }
 
 // Routes a trackpad pinch to the canvas on screen: Tesseract and Memory Universe zoom around the
@@ -10585,7 +10640,7 @@ void App::open_workspace_path(const std::filesystem::path& path) {
         code_autosave_pending_ = agent_autosave_pending_ = note_autosave_pending_ = false;
         Rtext_editor_set_text(id("code.editor"), "");
         show_code_editor(false);
-        recall_store_ = RecallStore(workspace_.root());
+        recall_store_ = RecallStore(workspace_.root(), workspace_store());
         captain_workspace_changed();
         project_workspace_changed();
         browse_workspace_changed();
@@ -11088,9 +11143,8 @@ void App::apply_mission() {
         set_status("This worktree has already landed");
         return;
     }
-    const auto message = "Apply the complete diff for “" + mission.title + "” to " + mission.repository.string() +
-        "? Conflicting current changes will stop the apply without modifying the workspace.";
-    if (!confirm("Apply to workspace?", message, "Apply to workspace", false)) return;
+    if (!confirm("Apply to workspace?", "Every change of this worktree goes to the files here, uncommitted. If a change here conflicts, nothing is written.",
+            "Apply to workspace", false, mission.title, change_size(mission_store_.stats(mission.id)) + "  →  " + tilde_path(mission.repository))) return;
     work_on("mission.apply", "Applying…", [this, mission] {
         try {
             mission_store_.apply(mission.id);
@@ -11142,8 +11196,8 @@ void App::discard_mission() {
         return;
     }
     const auto mission = *selected;
-    const auto message = "Permanently drop “" + mission.title + "”: its checkout, its branch, its conversation and every change that has not landed? This cannot be undone.";
-    if (!confirm("Drop this worktree?", message, "Drop worktree", true)) return;
+    if (!confirm("Drop this worktree?", "Its checkout, its branch, its conversation and every change that has not landed are removed. This cannot be undone.",
+            "Drop worktree", true, mission.title, change_size(mission_store_.stats(mission.id)) + "  ·  " + mission.branch)) return;
     work_on("mission.discard", "Discarding…", [this, mission] {
         try {
             if (active_mission_id_ == mission.id) {
@@ -12866,7 +12920,8 @@ void App::action(Rid sender, const char* action_name, void* user) {
         }
         Rwidget_set_visibility(app.id("run.setup"), open ? R_VISIBLE : R_COLLAPSED);
         if (open) {
-            Rwidget_focus(app.id("model.select"));
+            app.fill_run_mind();
+            Rwidget_focus(app.id(("run.harness:" + std::to_string(static_cast<int>(app.harness_))).c_str()));
         } else {
             app.set_active_view(app.id("center.tabs"), app.run_setup_return_tab_);
             if (!app.restore_overlay_focus()) Rwidget_focus(app.id(app.run_setup_return_tab_ == 5 ? "tesseract.composer" : "composer"));
@@ -13349,6 +13404,7 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "shortcut.reset") app.reset_shortcut();
     else if (name == "alerts.open") app.open_notification();
     else if (name == "alerts.clear") app.clear_notifications();
+    else if (app.storage_action(name)) {}
     else if (name == "status.undo") app.take_undo(true);
     else if (name == "sidebar.left") app.toggle_sidebar(true);
     else if (name == "sidebar.right") app.toggle_sidebar(false);

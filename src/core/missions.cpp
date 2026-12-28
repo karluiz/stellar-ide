@@ -669,6 +669,72 @@ std::string GitMissionStore::sync(const std::string& id) {
     return {};
 }
 
+namespace {
+// Stellar's own commits in a worktree: never signed with the person's key, never through their hooks.
+const char* const kOwnCommit = "-c user.name=Stellar -c user.email=stellar@localhost -c commit.gpgsign=false ";
+}
+
+std::vector<std::string> GitMissionStore::merge_onto(const std::string& id, const std::string& onto) {
+    auto* mission = find(id);
+    if (!mission) throw std::runtime_error("Task not found");
+    if (!fs::is_directory(mission->worktree)) throw std::runtime_error("Task worktree is missing");
+    const auto git = git_in(mission->worktree);
+    const auto tip = trimmed(run(git + "rev-parse --verify --quiet " + shell_quote(onto + "^{commit}")).output);
+    if (tip.empty()) throw std::runtime_error("The base it was cut from is not here: " + onto);
+    if (run(git + "rev-parse --verify --quiet MERGE_HEAD").status == 0) run(git + "merge --abort");   // (one left under way by a Stellar that closed)
+    require_success(run(git + "add -A"), "Could not stage the worktree's changes");
+    if (run(git + "diff --cached --quiet HEAD").status != 0)
+        require_success(run(git + kOwnCommit + "commit -q --no-verify -m " + shell_quote("Stellar: the change as it was before the base moved")), "Could not keep the worktree's changes");
+    const auto merged = run(git + kOwnCommit + "merge --no-edit --no-verify " + shell_quote(tip));
+    if (merged.status == 0) {
+        mission->base_head = tip;
+        save(*mission);
+        return {};
+    }
+    std::vector<std::string> files;
+    const auto unmerged = run(git + "diff --name-only --diff-filter=U").output;
+    for (size_t begin = 0; begin < unmerged.size();) {
+        const auto end = unmerged.find('\n', begin);
+        const auto file = unmerged.substr(begin, end == std::string::npos ? std::string::npos : end - begin);
+        if (!file.empty()) files.push_back(file);
+        if (end == std::string::npos) break;
+        begin = end + 1;
+    }
+    if (files.empty()) {
+        run(git + "merge --abort");
+        throw std::runtime_error("Could not merge the base into it: " + first_line(merged.output));
+    }
+    return files;
+}
+
+void GitMissionStore::merge_finish(const std::string& id) {
+    auto* mission = find(id);
+    if (!mission) throw std::runtime_error("Task not found");
+    const auto git = git_in(mission->worktree);
+    const auto tip = trimmed(run(git + "rev-parse --verify --quiet MERGE_HEAD").output);
+    if (tip.empty()) throw std::runtime_error("No merge is under way in this worktree");
+    // A file with a conflict's marks left in it is not resolved, whatever was said.
+    const auto unmerged = run(git + "diff --name-only --diff-filter=U").output;
+    for (size_t begin = 0; begin < unmerged.size();) {
+        const auto end = unmerged.find('\n', begin);
+        const auto file = unmerged.substr(begin, end == std::string::npos ? std::string::npos : end - begin);
+        if (!file.empty() && run("grep -q -E '^(<<<<<<<|>>>>>>>)( |$)' -- " + shell_quote((mission->worktree / file).string())).status == 0)
+            throw std::runtime_error(file + " still holds the marks of the conflict");
+        if (end == std::string::npos) break;
+        begin = end + 1;
+    }
+    require_success(run(git + "add -A"), "Could not stage the resolved files");
+    require_success(run(git + kOwnCommit + "commit -q --no-verify --no-edit"), "Could not commit the merge");
+    mission->base_head = tip;
+    save(*mission);
+}
+
+void GitMissionStore::merge_abort(const std::string& id) {
+    const auto* mission = find(id);
+    if (!mission || !fs::is_directory(mission->worktree)) return;
+    run(git_in(mission->worktree) + "merge --abort");
+}
+
 void GitMissionStore::discard(const std::string& id) {
     const auto* mission = find(id);
     if (!mission) throw std::runtime_error("Task not found");

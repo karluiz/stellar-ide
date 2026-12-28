@@ -21,7 +21,8 @@
 namespace stellar {
 namespace {
 
-constexpr double kLimits[] = {5.0, 10.0, 20.0, 40.0, 65.0};
+constexpr double kLimits[] = {5.0, 10.0, 15.0, 20.0, 30.0, 40.0, 50.0, 65.0, 80.0, 100.0, 150.0, 200.0};   // the home's day, a cell each
+constexpr const char* kHome = "\thome";   // the home's own cell among the stamina cells
 // A day's stamina, a cell each (the twelve cells of the stamina control).
 constexpr double kEnergies[] = {5.0, 10.0, 15.0, 20.0, 25.0, 30.0, 50.0, 60.0, 75.0, 100.0, 125.0, 150.0};
 constexpr int kLastEnergy = 11;
@@ -262,7 +263,6 @@ bool App::automata_action(const std::string& name) {
         automata.load();
         auto settings = automata.settings();
         if (name == "automata.toggle") settings.on = !settings.on;
-        settings.day_limit_usd = kLimits[std::clamp(Rcombo_box_get_selected(id("automata.limit")), 0, 4)];
         automata.set_settings(settings, now);
         if (name == "automata.toggle") {
             set_status(settings.on ? "They are awake · each heart beats at its own time" : "They are asleep · no heart beats until you wake them");
@@ -633,6 +633,21 @@ void App::refresh_automata_empty() {
 
 void App::pump_automata() {
     pump_automata_folds();
+    if (home_limit_pending_ && std::chrono::steady_clock::now() - stamina_changed_ > std::chrono::milliseconds(550)) {
+        home_limit_pending_ = false;
+        const double amount = kLimits[std::clamp(stamina_[kHome].cells, 1, 12) - 1];
+        try {
+            Automata automata(workspace_.root());
+            automata.load();
+            auto settings = automata.settings();
+            settings.day_limit_usd = amount;
+            automata.set_settings(settings, static_cast<std::int64_t>(std::time(nullptr)));
+            set_status("All of them together: up to " + dollars(amount) + " a day");
+        } catch (const std::exception& failed) {
+            set_status(std::string("Could not write the limit: ") + failed.what());
+        }
+        automata_shown_.clear();
+    }
     // A stamina that was being set is written once the hand has rested for half a second.
     if (!stamina_pending_.empty() && std::chrono::steady_clock::now() - stamina_changed_ > std::chrono::milliseconds(550)) {
         const std::string tag = std::exchange(stamina_pending_, {});
@@ -657,8 +672,17 @@ void App::pump_automata() {
         for (auto& result : results) {
             automata_pr_busy_.erase(result.address);
             while (!result.said.empty() && (result.said.back() == '\n' || result.said.back() == ' ')) result.said.pop_back();
-            if (const auto line = result.said.rfind('\n'); line != std::string::npos) result.said = result.said.substr(line + 1);
-            if (result.worked) automata_pr_done_[result.address] = result.merge ? "Merged" : "Closed";
+            // gh ends a refusal with a command to run by hand; what it means is said instead.
+            if (result.said.find("not mergeable") != std::string::npos || result.said.find("merge conflict") != std::string::npos) {
+                result.said = "the base branch changed the same lines since it was made; it has to be brought up to date first";
+                Automata(workspace_.root()).ask_look();   // (its card says so within seconds, and offers to bring it up to date)
+            }
+            else if (const auto line = result.said.rfind('\n'); line != std::string::npos) result.said = result.said.substr(line + 1);
+            if (result.worked) {
+                automata_pr_done_[result.address] = result.merge ? "Merged" : "Closed";
+                // (its author is told at once, and no longer waits for its person: not at the next five-minute look)
+                Automata(workspace_.root()).ask_look();
+            }
             set_status(result.worked ? (result.merge ? "Merged on GitHub · pull to have it here" : "Closed on GitHub without merging")
                                      : std::string(result.merge ? "It was not merged · " : "It was not closed · ") + (result.said.empty() ? "gh did not answer" : result.said));
             automata_shown_.clear();
@@ -692,6 +716,11 @@ void App::pump_automata() {
         // (a talk the app opened by itself, as when it starts where it was left, never went through open_automata_view)
         if (talk) { try { write_automata_brief(workspace_.root()); } catch (const std::exception&) {} }
         refresh_navigation();   // the sidebar says Automata while the chat is its talk
+        // Automata is one page with its pane: chats side by side are not for it.
+        if (talk && encore_.on) leave_encore();
+        Rwidget_set_enabled(id("encore.toggle"), talk ? R_FALSE : R_TRUE);
+        if (talk) Rwidget_set_tooltip(id("encore.toggle"), "Side by side is for chats: Automata is one page with its pane");
+        else set_keyed_tooltip(id("encore.toggle"), "Show up to four chats side by side (Ctrl+Alt+E)");
     }
     // In the awakening the room is its alone: the pane comes with the conversation, or when a light is pressed.
     const bool room = talk && chat_empty_automata_ && Rwidget_is_valid(chat_empty_) && !automata_pane_open_;
@@ -1042,7 +1071,10 @@ void App::paint_mind_switch(Rid widget, RPainter* painter, float width, float he
     const auto colour = [](RColorRole role, float c[4]) { Rtheme_get_color(role, &c[0], &c[1], &c[2], &c[3]); };
     float track[4], accent[4], text[4];
     colour(R_COLOR_INPUT, track), colour(R_COLOR_ACCENT, accent), colour(R_COLOR_TEXT, text);
-    const float part = width / static_cast<float>(mind.values.size());
+    // (a switch with more choices than cells keeps the rest behind its last cell: what is lit is a cell)
+    const size_t cells = std::max<size_t>(1, mind.buttons.size());
+    const float part = width / static_cast<float>(cells);
+    const int lit_cell = mind.more && mind.chosen >= static_cast<int>(cells) - 1 ? static_cast<int>(cells) - 1 : mind.chosen;
     if (mind.bars) {
         // The effort: four bars, each taller than the last, lit up to the one chosen. Each fills by itself, a little after the one before.
         for (size_t i = 0; i < mind.values.size() && i < mind.hover.size(); ++i) {
@@ -1050,7 +1082,8 @@ void App::paint_mind_switch(Rid widget, RPainter* painter, float width, float he
             const bool over = i < mind.buttons.size() && Rwidget_is_valid(mind.buttons[i]) && Rwidget_is_hovered(mind.buttons[i]);
             const float lit = Raccessibility_get_reduce_motion() != 0 ? (Rspring_set(&mind.hover[i], on ? 1.0f : 0.0f), on ? 1.0f : 0.0f)
                                                                    : Rdraw_spring(painter, &mind.hover[i], on ? 1.0f : 0.0f, R_MOTION_BOUNCY);
-            const float tall = (height - 10) * (0.46f + 0.18f * static_cast<float>(i));
+            // (as many bars as the harness has efforts: the first is short, the last as tall as the line)
+            const float tall = (height - 10) * (cells > 1 ? 0.46f + 0.54f * static_cast<float>(i) / static_cast<float>(cells - 1) : 1.0f);
             const float x = part * static_cast<float>(i) + part / 2 - 4, y = height - 5 - tall;
             Rdraw_rect(painter, x, y, 8, tall, 3, text[0], text[1], text[2], over ? 0.30f : 0.16f);
             const float shown = std::clamp(lit, 0.0f, 1.15f);
@@ -1060,12 +1093,26 @@ void App::paint_mind_switch(Rid widget, RPainter* painter, float width, float he
     }
     Rdraw_rect(painter, 0, 0, width, height, height / 2, track[0], track[1], track[2], track[3]);
     Rdraw_rect_outline(painter, 0.5f, 0.5f, width - 1, height - 1, height / 2, 1.0f, text[0], text[1], text[2], 0.10f);
-    for (size_t i = 0; i < mind.values.size() && i < mind.buttons.size() && i < mind.hover.size(); ++i) {
-        const bool over = static_cast<int>(i) != mind.chosen && Rwidget_is_valid(mind.buttons[i]) && Rwidget_is_hovered(mind.buttons[i]);
+    // Where each cell is: the cells are not all as wide (the one that holds a folded name is wider).
+    float own_x = 0, own_y = 0;
+    Rwidget_get_rect(widget, &own_x, &own_y, nullptr, nullptr);
+    const auto cell_at = [&](int cell, float* x, float* w) {
+        *x = part * static_cast<float>(cell), *w = part;
+        if (cell < 0 || cell >= static_cast<int>(mind.buttons.size()) || !Rwidget_is_valid(mind.buttons[static_cast<size_t>(cell)])) return;
+        float bx = 0, bw = 0;
+        Rwidget_get_rect(mind.buttons[static_cast<size_t>(cell)], &bx, nullptr, &bw, nullptr);
+        if (bw > 1.0f) *x = bx - own_x, *w = bw;
+    };
+    for (size_t i = 0; i < mind.buttons.size() && i < mind.hover.size(); ++i) {
+        const bool over = static_cast<int>(i) != lit_cell && Rwidget_is_valid(mind.buttons[i]) && Rwidget_is_hovered(mind.buttons[i]);
         const float lit = Rdraw_spring(painter, &mind.hover[i], over ? 1.0f : 0.0f, R_MOTION_SNAPPY);
-        if (lit > 0.01f) Rdraw_rect(painter, part * static_cast<float>(i) + 3, 3, part - 6, height - 6, (height - 6) / 2, text[0], text[1], text[2], 0.08f * lit);
+        float cx = 0, cw = 0;
+        cell_at(static_cast<int>(i), &cx, &cw);
+        if (lit > 0.01f) Rdraw_rect(painter, cx + 3, 3, cw - 6, height - 6, (height - 6) / 2, text[0], text[1], text[2], 0.08f * lit);
     }
-    const float to_left = part * static_cast<float>(mind.chosen) + 3, to_right = part * static_cast<float>(mind.chosen + 1) - 3;
+    float lit_x = 0, lit_w = 0;
+    cell_at(lit_cell, &lit_x, &lit_w);
+    const float to_left = lit_x + 3, to_right = lit_x + lit_w - 3;
     const bool rightward = to_left > mind.left.value;
     const bool still = Raccessibility_get_reduce_motion() != 0;
     if (still) Rspring_set(&mind.left, to_left), Rspring_set(&mind.right, to_right);
@@ -1081,14 +1128,253 @@ void App::choose_mind(const std::string& key, int index) {
     if (found == automata_minds_.end()) return;
     auto& mind = found->second;
     index = std::clamp(index, mind.bars ? -1 : 0, static_cast<int>(mind.values.size()) - 1);
-    if (!mind.bars && mind.chosen >= 0 && index != mind.chosen) Rspring_kick(index > mind.chosen ? &mind.right : &mind.left, index > mind.chosen ? 260.0f : -260.0f);
+    const int last = static_cast<int>(mind.buttons.size()) - 1;
+    const auto cell_of = [&](int which) { return mind.more && which >= last ? last : which; };
+    const int cell = cell_of(index), before = cell_of(mind.chosen);
+    if (!mind.bars && mind.chosen >= 0 && cell != before) Rspring_kick(cell > before ? &mind.right : &mind.left, cell > before ? 260.0f : -260.0f);
     mind.chosen = index;
     for (size_t i = 0; i < mind.buttons.size(); ++i) {
-        const bool chosen = static_cast<int>(i) == index;
+        const bool chosen = static_cast<int>(i) == cell;
         if (!mind.bars) Rwidget_set_color_role(mind.buttons[i], R_COLOR_TEXT, chosen ? R_COLOR_ACCENT_TEXT : R_COLOR_TEXT, chosen ? 1.0f : 0.66f);
         Rwidget_set_accessible_checked(mind.buttons[i], chosen ? R_TRUE : R_FALSE);
     }
+    // The last cell of a long list says the chosen one when it is one of the folded, and "More" when it is not.
+    if (mind.more && last >= 0) {
+        const bool folded = index >= last && index < static_cast<int>(mind.labels.size());
+        // (the cell holds the name itself: what stands after " · " is a remark, and a very long name ends in an ellipsis; the whole is in the tooltip)
+        std::string name = folded ? mind.labels[static_cast<size_t>(index)] : std::string("More");
+        const std::string whole = name;
+        if (const auto remark = name.find(" \xC2\xB7 "); remark != std::string::npos) name.erase(remark);
+        if (name.size() > 19) {
+            size_t cut = 18;
+            while (cut > 0 && (static_cast<unsigned char>(name[cut]) & 0xC0) == 0x80) --cut;
+            name = name.substr(0, cut) + "…";
+        }
+        const auto cell = mind.buttons[static_cast<size_t>(last)];
+        Rbutton_set_text(cell, (name + "  ▾").c_str());
+        Rwidget_set_tooltip(cell, folded ? (whole + " · press for the other choices").c_str() : "The other choices");
+    }
     Rwidget_invalidate(mind.thumb);
+}
+
+// Whether a program is found by the PATH: which harnesses are on this computer.
+bool program_on_path(const char* program) {
+    const char* path = std::getenv("PATH");
+    const std::string folders = path ? path : "";
+    std::error_code error;
+    for (size_t start = 0; start <= folders.size();) {
+        const auto end = std::min(folders.find(':', start), folders.size());
+        if (end > start && std::filesystem::exists(std::filesystem::path(folders.substr(start, end - start)) / program, error)) return true;
+        start = end + 1;
+    }
+    return false;
+}
+
+// One row of choices as a switch, or an effort as bars (DESIGN.md "Who thinks: one component"). `options` are
+// {value, word}; no more than four cells stand in a switch, and a longer list keeps the rest behind the last
+// cell, which opens them as a menu. `pick` is told what was pressed (-1: an effort let go) and writes it.
+Rid App::add_mind_switch(Rid row, const std::string& key, const std::string& title, const std::vector<std::pair<std::string, std::string>>& options,
+                         bool bars, std::function<void(int)> pick, const std::string& what) {
+    const bool made = automata_minds_.count(key) != 0;
+    auto& mind = automata_minds_[key];
+    mind.bars = bars;
+    mind.values.clear();
+    mind.labels.clear();
+    mind.buttons.clear();
+    mind.pick = std::move(pick);
+    for (const auto& [value, word] : options) mind.values.push_back(value), mind.labels.push_back(word);
+    // Four short names stand in a row; a longer list, or four with a long name among them, keeps two and folds the rest.
+    size_t longest = 0;
+    for (const auto& one : options) longest = std::max(longest, one.second.size());
+    mind.more = !bars && (options.size() > 4 || (options.size() == 4 && longest > 10));
+    const size_t cells = mind.more ? 3 : options.size();
+    const auto stack = Rwidget_add_child(row, Rwidget_create(R_WIDGET_OVERLAY));
+    Rwidget_set_size(stack, bars ? 16.0f * static_cast<float>(cells) : -1.0f, 30.0f);
+    if (!bars) Rslot_set_fill(stack, 1);
+    Rslot_set_valign(stack, R_VALIGN_CENTER);
+    mind.thumb = Rwidget_add_child(stack, Rwidget_create(R_WIDGET_CUSTOM));
+    Rwidget_set_name(mind.thumb, ("automata.mind.thumb:" + key).c_str());
+    Rwidget_set_hit_testable(mind.thumb, R_FALSE);
+    Rwidget_set_accessible_hidden(mind.thumb, R_TRUE);
+    Rcustom_set_paint_callback(mind.thumb, &App::paint_mind_switch, this);
+    const auto parts = Rwidget_add_child(stack, Rwidget_create(R_WIDGET_HBOX));
+    Rpanel_set_spacing(parts, 0);
+    for (size_t i = 0; i < cells; ++i) {
+        const bool rest = mind.more && i + 1 == cells;
+        const auto one = Rwidget_add_child(parts, controls::button(bars ? "" : rest ? "More  ▾" : options[i].second.c_str(), controls::Button::Flat));
+        // (a folded list: "Auto" is short and the last cell may hold a long name, so the room is shared that way)
+        Rslot_set_fill(one, !mind.more ? 1.0f : i == 0 ? 0.7f : rest ? 1.7f : 1.0f);
+        Rwidget_set_size(one, -1.0f, 30.0f);
+        Rwidget_set_metric(one, R_METRIC_FONT_SIZE, 12.5f);
+        Rwidget_set_metric(one, R_METRIC_PADDING_X, 0.0f);
+        // (the switch paints what is under the pointer and what is chosen: the button itself stays clear)
+        for (const auto role : {R_COLOR_CONTROL, R_COLOR_CONTROL_HOVERED, R_COLOR_CONTROL_PRESSED, R_COLOR_CONTROL_BORDER}) Rwidget_set_color(one, role, 0, 0, 0, 0);
+        Rwidget_set_name(one, ("automata.mind:" + key + "\n" + (rest ? std::string("more") : std::to_string(i))).c_str());
+        Rwidget_set_accessible_name(one, rest ? (title + ": more choices").c_str() : (title + (bars ? ", effort: " : ": ") + options[i].second).c_str());
+        Rwidget_set_tooltip(one, rest ? ("The other " + std::to_string(options.size() - cells + 1) + " choices").c_str()
+                                 : bars ? (options[i].second + " effort · press it again to let the harness decide").c_str()
+                                 : options[i].first.empty() && options[i].second == "Auto" ? "The harness's own model" : (what + options[i].second).c_str());
+        Rbutton_set_clicked_callback(one, &App::mind_cell_pressed, this);
+        mind.buttons.push_back(one);
+    }
+    if (!made || mind.hover.size() != cells) {
+        mind.hover.assign(cells, RSpring{});
+        mind.chosen = -2;
+    }
+    return stack;
+}
+
+// A cell of a switch was pressed: its own choice, or the list of the ones folded behind the last cell.
+void App::mind_cell_pressed(Rid button, void* user) {
+    auto& app = *static_cast<App*>(user);
+    const std::string tag = std::string(Rwidget_get_name(button)).substr(std::string("automata.mind:").size());
+    const auto cut = tag.find('\n');
+    const std::string key = tag.substr(0, cut), which = tag.substr(cut + 1);
+    const auto found = app.automata_minds_.find(key);
+    if (found == app.automata_minds_.end()) return;
+    auto& mind = found->second;
+    if (which == "more") {
+        if (Rwidget_is_valid(app.mind_menu_)) Rwidget_destroy(app.mind_menu_);
+        app.mind_menu_ = Rwidget_create(R_WIDGET_MENU);
+        app.mind_menu_key_ = key;
+        Rwidget_set_metric(app.mind_menu_, R_METRIC_ROW_HEIGHT, 28.0f);
+        for (size_t i = mind.buttons.size() - 1; i < mind.labels.size(); ++i) {
+            const auto entry = Rmenu_add_item(app.mind_menu_, mind.labels[i].c_str());
+            Rmenu_item_set_checkable(entry, R_TRUE);
+            Rmenu_item_set_checked(entry, static_cast<int>(i) == mind.chosen ? R_TRUE : R_FALSE);
+            Rwidget_set_user_handle(entry, reinterpret_cast<void*>(i));
+            Rmenu_item_set_clicked_callback(entry, [](Rid chosen, void* user) {
+                auto& app = *static_cast<App*>(user);
+                const int index = static_cast<int>(reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(chosen)));
+                // (not from inside the menu's own press: what is chosen may make the rows again)
+                app.encore_pending_.push_back([&app, index] {
+                    const auto found = app.automata_minds_.find(app.mind_menu_key_);
+                    if (found != app.automata_minds_.end() && found->second.pick && index < static_cast<int>(found->second.values.size())) found->second.pick(index);
+                });
+                Rwindow_request_redraw(app.window_);
+            }, &app);
+        }
+        float x = 0, y = 0, w = 0, h = 0;
+        Rwidget_get_rect(button, &x, &y, &w, &h);
+        Rmenu_open(app.mind_menu_, app.window_, x, y + h + 4.0f);
+        return;
+    }
+    int index = std::atoi(which.c_str());
+    if (index < 0 || index >= static_cast<int>(mind.values.size())) return;
+    // (an effort pressed again is let go: the harness decides by itself)
+    if (mind.bars && index == mind.chosen) index = -1;
+    if (mind.pick) mind.pick(index);
+}
+
+// A chat's setup, as the same component: who thinks by its mark, its model as a switch, its effort as bars,
+// and the mode. The rows are made again when the harness or what it offers changes; otherwise only what is
+// chosen moves. What is pressed goes the way the old lists went (change_harness, change_model, ...).
+void App::fill_run_mind() {
+    const auto box = id("run.mind");
+    if (!Rwidget_is_valid(box)) return;
+    using Options = std::vector<std::pair<std::string, std::string>>;
+    Options models, efforts;
+    {
+        const auto values = harness_models(harness_), words = harness_model_labels(harness_);
+        for (size_t i = 0; i < values.size() && i < words.size(); ++i) models.emplace_back(values[i], i == 0 ? std::string("Auto") : words[i]);
+        const auto levels = harness_efforts(harness_), names = harness_effort_labels(harness_);
+        for (size_t i = 1; i < levels.size() && i < names.size(); ++i) efforts.emplace_back(levels[i], names[i]);
+    }
+    std::string made = harness_key(harness_);
+    for (const auto& one : models) made += "|" + one.first;
+    if (made != run_mind_made_ || Rwidget_get_child_count(box) == 0) {
+        run_mind_made_ = made;
+        Rwidget_clear_children(box);
+        Rpanel_set_spacing(box, 10);
+        // Who thinks: every harness by its mark; one that is not on this computer is faint.
+        const auto marks = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(marks, 2);
+        int index = 0;
+        for (const Harness one : kHarnesses) {
+            const bool chosen = one == harness_, here = program_on_path(harness_executable(one));
+            const auto stack = Rwidget_add_child(marks, Rwidget_create(R_WIDGET_OVERLAY));
+            Rwidget_set_size(stack, 34.0f, 34.0f);
+            const auto press = Rwidget_add_child(stack, controls::button("", controls::Button::Flat));
+            Rwidget_set_size(press, 34.0f, 34.0f);
+            Rwidget_set_metric(press, R_METRIC_CORNER_RADIUS, 17.0f);
+            if (chosen) Rbutton_set_style(press, R_BUTTON_DEFAULT);
+            Rwidget_set_name(press, ("run.harness:" + std::to_string(index)).c_str());
+            Rwidget_set_accessible_name(press, (std::string("Run with ") + harness_label(one)).c_str());
+            Rwidget_set_accessible_checked(press, chosen ? R_TRUE : R_FALSE);
+            Rwidget_set_tooltip(press, (std::string(harness_label(one)) + (chosen ? " runs your tasks" : here ? " · run the next task with it" : " · not found on this computer")).c_str());
+            Rbutton_set_clicked_callback(press, [](Rid button, void* user) {
+                auto& app = *static_cast<App*>(user);
+                const int index = std::atoi(std::string(Rwidget_get_name(button)).substr(std::string("run.harness:").size()).c_str());
+                // (the rows are made again for the new harness: not from inside this button's own press)
+                app.encore_pending_.push_back([&app, index] {
+                    app.change_harness(index);
+                    app.refresh_run_setup_summary();
+                    Rwidget_focus(app.id(("run.harness:" + std::to_string(static_cast<int>(app.harness_))).c_str()));
+                });
+                Rwindow_request_redraw(app.window_);
+            }, this);
+            if (const auto mark = harness_mark(one); Rtexture_is_valid(mark)) {
+                const auto image = Rwidget_add_child(stack, Rwidget_create(R_WIDGET_IMAGE));
+                Rimage_set_texture(image, mark);
+                Rimage_set_tint_text(image, harness_mark_tinted(one) ? R_TRUE : R_FALSE);
+                Rwidget_set_size(image, 17.0f, 17.0f);
+                Rwidget_set_opacity(image, chosen ? 1.0f : here ? 0.55f : 0.22f);
+                Rwidget_set_hit_testable(image, R_FALSE);
+                Rwidget_set_accessible_hidden(image, R_TRUE);
+                Rslot_set_halign(image, R_HALIGN_CENTER);
+                Rslot_set_valign(image, R_VALIGN_CENTER);
+            }
+            ++index;
+        }
+        const auto named = label(marks, harness_label(harness_), 13, nullptr, false);
+        Rslot_set_padding(named, 8, 0, 0, 0);
+        Rslot_set_valign(named, R_VALIGN_CENTER);
+        const auto line = [&](const char* title) {
+            const auto row = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
+            Rpanel_set_spacing(row, 10);
+            const auto name = label(row, title, 13, nullptr, false);
+            Rwidget_set_size(name, 48.0f, -1.0f);
+            Rslot_set_valign(name, R_VALIGN_CENTER);
+            return row;
+        };
+        // What it thinks with, and how hard.
+        const auto row = line("Model");
+        if (models.size() > 1) {
+            add_mind_switch(row, "run|model", "Model", models, false, [this](int index) {
+                encore_pending_.push_back([this, index] { change_model(index); refresh_model_controls(); });
+            }, "The next run thinks with ");
+        } else {
+            automata_minds_.erase("run|model");
+            const auto words = label(row, std::string(harness_label(harness_)) + (efforts.empty() ? " chooses its model and its effort" : " chooses its model"), 12, "muted", false);
+            Rslot_set_fill(words, 1);
+            Rslot_set_valign(words, R_VALIGN_CENTER);
+        }
+        if (!efforts.empty()) {
+            add_mind_switch(row, "run|effort", "Effort", efforts, true, [this](int index) {
+                // (the old list's first line was the default: an effort let go is that line)
+                encore_pending_.push_back([this, index] { change_effort(index + 1); refresh_model_controls(); });
+            }, "");
+        } else automata_minds_.erase("run|effort");
+        add_mind_switch(line("Mode"), "run|mode", "Mode", {{"build", "Build"}, {"ask", "Ask"}, {"review", "Review"}}, false, [this](int index) {
+            encore_pending_.push_back([this, index] { change_run_mode(index); refresh_run_setup_summary(); });
+        }, "");
+        for (const char* key : {"run|model", "run|effort", "run|mode"}) {
+            const auto found = automata_minds_.find(key);
+            if (found == automata_minds_.end()) continue;
+            for (size_t i = 0; i < found->second.buttons.size(); ++i) {
+                if (std::string(key) == "run|mode") Rwidget_set_tooltip(found->second.buttons[i], i == 0 ? "Build changes code" : i == 1 ? "Ask reads and answers; it changes nothing" : "Review reads and reports findings; it changes nothing");
+            }
+        }
+    }
+    // What is chosen now.
+    const std::string model = current_model(), effort = current_effort();
+    int at = 0;
+    for (size_t i = 0; i < models.size(); ++i) if (models[i].first == model) at = static_cast<int>(i);
+    choose_mind("run|model", at);
+    at = -1;
+    for (size_t i = 0; i < efforts.size(); ++i) if (!effort.empty() && efforts[i].first == effort) at = static_cast<int>(i);
+    choose_mind("run|effort", at);
+    choose_mind("run|mode", std::clamp(static_cast<int>(run_mode_), 0, 2));
 }
 
 // The section is made once; after that only what is chosen moves. Two lines and no more: for work and for
@@ -1165,24 +1451,13 @@ void App::fill_minds(Rid box, const std::string& scope, const MindValues& now, b
         if (scope.empty()) label(box, "For one that has no mind of its own yet, and for the second reader and the Captain. Each one's own mind is on its card, under Its own.", 12, "muted");
         {
             // Whose mind it is: the harnesses on this machine, each by its mark.
-            const auto on_path = [](const char* program) {
-                const char* path = std::getenv("PATH");
-                const std::string folders = path ? path : "";
-                std::error_code error;
-                for (size_t start = 0; start <= folders.size();) {
-                    const auto end = std::min(folders.find(':', start), folders.size());
-                    if (end > start && std::filesystem::exists(std::filesystem::path(folders.substr(start, end - start)) / program, error)) return true;
-                    start = end + 1;
-                }
-                return false;
-            };
             const auto row = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
             Rpanel_set_spacing(row, 4);
             for (const Harness one : kHarnesses) {
                 // (Antigravity keeps one process open for every turn, which no fence is put around: not offered here)
                 if (one == Harness::Antigravity) continue;
                 const bool chosen = one == harness;
-                if (!chosen && !on_path(harness_executable(one))) continue;
+                if (!chosen && !program_on_path(harness_executable(one))) continue;
                 const auto stack = Rwidget_add_child(row, Rwidget_create(R_WIDGET_OVERLAY));
                 Rwidget_set_size(stack, 36.0f, 36.0f);
                 const auto press = Rwidget_add_child(stack, controls::button("", controls::Button::Flat));
@@ -1238,35 +1513,28 @@ void App::fill_minds(Rid box, const std::string& scope, const MindValues& now, b
             Rslot_set_padding(named, 8, 0, 0, 0);
             Rslot_set_valign(named, R_VALIGN_CENTER);
         }
-        if (!claude) {
-            // Another harness's models are its own, and may be many: a list each, for work and for a glance.
-            const auto models = harness_model_labels(harness);
-            const auto efforts = harness_effort_labels(harness);
-            if (models.size() <= 1 && efforts.size() <= 1) {
+        {
+            // The same rows whatever the harness: what it can choose is a switch, how hard it thinks is bars, and
+            // a harness that keeps both to its own program says so in words.
+            using Options = std::vector<std::pair<std::string, std::string>>;
+            Options models, glances, efforts;
+            if (claude) {
+                models = {{"", "Auto"}, {"sonnet", "Sonnet"}, {"opus", "Opus"}, {"fable", "Fable"}};
+                glances = {{"haiku", "Haiku"}, {"sonnet", "Sonnet"}, {"opus", "Opus"}, {"fable", "Fable"}};
+                efforts = {{"low", "Low"}, {"medium", "Medium"}, {"high", "High"}, {"xhigh", "Highest"}};
+            } else {
+                const auto values = harness_models(harness), words = harness_model_labels(harness);
+                for (size_t i = 0; i < values.size() && i < words.size(); ++i) {
+                    models.emplace_back(values[i], i == 0 ? std::string("Auto") : words[i]);
+                    glances.emplace_back(values[i], i == 0 ? std::string("As work") : words[i]);
+                }
+                const auto levels = harness_efforts(harness), names = harness_effort_labels(harness);
+                for (size_t i = 1; i < levels.size() && i < names.size(); ++i) efforts.emplace_back(levels[i], names[i]);
+            }
+            if (models.size() <= 1 && efforts.empty()) {
                 label(box, std::string(harness_label(harness)) + " keeps its model and its effort to its own program: what you chose there is what it thinks with.", 12, "muted");
             } else {
-                const auto changed = [](Rid combo, int index, void* user) {
-                    auto& app = *static_cast<App*>(user);
-                    if (app.automata_loading_) return;
-                    const std::string tag = std::string(Rwidget_get_name(combo)).substr(std::string("automata.mindbox:").size());
-                    const auto cut = tag.find('|');
-                    const std::string scope = tag.substr(0, cut), kind = tag.substr(cut + 1);
-                    try {
-                        Automata automata(app.workspace_.root());
-                        automata.load();
-                        auto mind = mind_read(automata, scope);
-                        const Harness harness = harness_from_key(mind.harness, Harness::ClaudeCode);
-                        const auto values = kind.find("effort") != std::string::npos ? harness_efforts(harness) : harness_models(harness);
-                        if (index < 0 || index >= static_cast<int>(values.size())) return;
-                        mind_field(mind, kind) = values[static_cast<size_t>(index)];
-                        mind_write(automata, scope, mind);
-                        app.set_status(kind.rfind("beat", 0) == 0 ? "Glances changed · from the next heartbeat" : "Steps changed · from the next step");
-                    } catch (const std::exception& failed) {
-                        app.set_status(std::string("Could not write it: ") + failed.what());
-                    }
-                    if (!scope.empty()) app.encore_pending_.push_back([&app] { app.automata_shown_.clear(); });
-                };
-                const auto line = [&](const char* title, const char* what, int first) {
+                const auto line = [&](const char* title, const char* what, int first, const Options& choices) {
                     const auto row = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
                     Rpanel_set_spacing(row, 10);
                     const auto name = label(row, title, 13, nullptr, false);
@@ -1275,128 +1543,43 @@ void App::fill_minds(Rid box, const std::string& scope, const MindValues& now, b
                     Rslot_set_valign(name, R_VALIGN_CENTER);
                     for (int k = first; k < first + 2; ++k) {
                         const bool effort = k != first;
-                        const auto& words = effort ? efforts : models;
-                        if (words.size() <= 1) continue;
-                        const auto combo = Rwidget_add_child(row, Rwidget_create(R_WIDGET_COMBO_BOX));
-                        for (const auto& word : words) Rcombo_box_add_item(combo, (first == 2 && !effort && &word == &words.front() ? std::string("As for work") : word).c_str());
-                        Rwidget_set_size(combo, effort ? 132.0f : -1.0f, 30.0f);
-                        if (!effort) Rslot_set_fill(combo, 1);
-                        Rwidget_set_name(combo, ("automata.mindbox:" + key_of(kKinds[k])).c_str());
-                        Rwidget_set_accessible_name(combo, (std::string(title) + (effort ? ", effort" : ", model")).c_str());
-                        Rwidget_set_tooltip(combo, what);
-                        Rslot_set_valign(combo, R_VALIGN_CENTER);
-                        Rcombo_box_set_changed_callback(combo, changed, this);
+                        const auto& options = effort ? efforts : choices;
+                        const std::string key = key_of(kKinds[k]), kind = kKinds[k];
+                        if (options.size() <= (effort ? 0u : 1u)) {
+                            automata_minds_.erase(key);
+                            if (!effort) Rslot_set_fill(label(row, std::string(harness_label(harness)) + " chooses its model", 12, "muted", false), 1);
+                            continue;
+                        }
+                        add_mind_switch(row, key, title, options, effort, [this, key, scope, kind](int index) {
+                            const auto found = automata_minds_.find(key);
+                            if (found == automata_minds_.end() || index >= static_cast<int>(found->second.values.size())) return;
+                            const std::string value = index < 0 ? std::string() : found->second.values[static_cast<size_t>(index)];
+                            const std::string word = index < 0 ? std::string() : found->second.labels[static_cast<size_t>(index)];
+                            const bool beat = kind.rfind("beat", 0) == 0, effort = kind.find("effort") != std::string::npos;
+                            try {
+                                Automata automata(workspace_.root());
+                                automata.load();
+                                bool own = false;
+                                auto mind = mind_read(automata, scope, &own);
+                                mind_field(mind, kind) = value;
+                                mind_write(automata, scope, mind);
+                                choose_mind(key, index);
+                                set_status(std::string(beat ? "Glances think " : "Steps think ") + (effort ? (index < 0 ? std::string("as hard as the harness decides") : "with " + word + " effort")
+                                           : value.empty() ? std::string(beat && word != "Auto" ? "with the model for work" : "with the harness's own model") : "with " + word));
+                                // (its first choice makes the mind its own: the head says so when the card is drawn again)
+                                if (!scope.empty() && !own) encore_pending_.push_back([this] { automata_shown_.clear(); });
+                            } catch (const std::exception& failed) {
+                                set_status(std::string("Could not write it: ") + failed.what());
+                            }
+                        }, effort ? std::string() : std::string(what) + " thinks with ");
                     }
                 };
-                line("Work", "A step: the change itself", 0);
-                line("Glance", "A heartbeat and a talk", 2);
+                line("Work", "A step: the change itself", 0, models);
+                line("Glance", "A heartbeat and a talk", 2, glances);
             }
-        } else {
-            struct Kind { const char* kind; std::vector<std::pair<const char*, const char*>> options; };
-            const std::vector<std::pair<const char*, const char*>> efforts = {{"low", "Low"}, {"medium", "Medium"}, {"high", "High"}, {"xhigh", "Highest"}};
-            const std::vector<Kind> kinds = {
-                {"model", {{"", "Auto"}, {"sonnet", "Sonnet"}, {"opus", "Opus"}, {"fable", "Fable"}}}, {"effort", efforts},
-                {"beat_model", {{"haiku", "Haiku"}, {"sonnet", "Sonnet"}, {"opus", "Opus"}, {"fable", "Fable"}}}, {"beat_effort", efforts}};
-            const auto pressed = [](Rid button, void* user) {
-                auto& app = *static_cast<App*>(user);
-                const std::string tag = std::string(Rwidget_get_name(button)).substr(std::string("automata.mind:").size());
-                const auto cut = tag.find('\n');
-                const std::string key = tag.substr(0, cut);
-                int index = std::atoi(tag.substr(cut + 1).c_str());
-                const auto found = app.automata_minds_.find(key);
-                if (found == app.automata_minds_.end() || index < 0 || index >= static_cast<int>(found->second.values.size())) return;
-                const std::string scope = key.substr(0, key.find('|')), kind = key.substr(key.find('|') + 1);
-                // (an effort pressed again is let go: the harness decides by itself)
-                const bool effort = kind.find("effort") != std::string::npos;
-                if (effort && index == found->second.chosen) index = -1;
-                try {
-                    Automata automata(app.workspace_.root());
-                    automata.load();
-                    bool own = false;
-                    auto mind = mind_read(automata, scope, &own);
-                    mind_field(mind, kind) = index < 0 ? std::string() : found->second.values[static_cast<size_t>(index)];
-                    mind_write(automata, scope, mind);
-                    app.choose_mind(key, index);
-                    const auto say = [](const std::string& model, const std::string& effort) {
-                        return (model.empty() ? std::string("its own model") : std::string(1, static_cast<char>(std::toupper(static_cast<unsigned char>(model[0])))) + model.substr(1)) +
-                               (effort.empty() ? "" : effort == "xhigh" ? ", highest effort" : ", " + effort + " effort");
-                    };
-                    app.set_status(kind.rfind("beat", 0) == 0 ? "Glances think with " + say(mind.beat_model, mind.beat_effort) : "Steps think with " + say(mind.model, mind.effort));
-                    // (its first choice makes the mind its own: the head says so when the card is drawn again)
-                    if (!scope.empty() && !own) app.encore_pending_.push_back([&app] { app.automata_shown_.clear(); });
-                } catch (const std::exception& failed) {
-                    app.set_status(std::string("Could not write it: ") + failed.what());
-                }
-            };
-            const auto line = [&](const char* title, const char* what, size_t first) {
-                const auto row = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
-                Rpanel_set_spacing(row, 10);
-                const auto name = label(row, title, 13, nullptr, false);
-                Rwidget_set_size(name, 62.0f, -1.0f);
-                Rwidget_set_tooltip(name, what);
-                Rslot_set_valign(name, R_VALIGN_CENTER);
-                for (size_t k = first; k < first + 2; ++k) {
-                    const auto& kind = kinds[k];
-                    const bool effort = k != first;
-                    const std::string key = key_of(kind.kind);
-                    const bool made = automata_minds_.count(key) != 0;
-                    auto& mind = automata_minds_[key];
-                    mind.bars = effort;
-                    mind.values.clear();
-                    mind.buttons.clear();
-                    const auto stack = Rwidget_add_child(row, Rwidget_create(R_WIDGET_OVERLAY));
-                    Rwidget_set_size(stack, effort ? 64.0f : -1.0f, 30.0f);
-                    if (!effort) Rslot_set_fill(stack, 1);
-                    Rslot_set_valign(stack, R_VALIGN_CENTER);
-                    mind.thumb = Rwidget_add_child(stack, Rwidget_create(R_WIDGET_CUSTOM));
-                    Rwidget_set_name(mind.thumb, ("automata.mind.thumb:" + key).c_str());
-                    Rwidget_set_hit_testable(mind.thumb, R_FALSE);
-                    Rwidget_set_accessible_hidden(mind.thumb, R_TRUE);
-                    Rcustom_set_paint_callback(mind.thumb, &App::paint_mind_switch, this);
-                    const auto parts = Rwidget_add_child(stack, Rwidget_create(R_WIDGET_HBOX));
-                    Rpanel_set_spacing(parts, 0);
-                    for (size_t i = 0; i < kind.options.size(); ++i) {
-                        mind.values.emplace_back(kind.options[i].first);
-                        const auto one = Rwidget_add_child(parts, controls::button(effort ? "" : kind.options[i].second, controls::Button::Flat));
-                        Rslot_set_fill(one, 1);
-                        Rwidget_set_size(one, -1.0f, 30.0f);
-                        Rwidget_set_metric(one, R_METRIC_FONT_SIZE, 12.5f);
-                        Rwidget_set_metric(one, R_METRIC_PADDING_X, 0.0f);
-                        // (the switch paints what is under the pointer and what is chosen: the button itself stays clear)
-                        for (const auto role : {R_COLOR_CONTROL, R_COLOR_CONTROL_HOVERED, R_COLOR_CONTROL_PRESSED, R_COLOR_CONTROL_BORDER}) Rwidget_set_color(one, role, 0, 0, 0, 0);
-                        Rwidget_set_name(one, ("automata.mind:" + key + "\n" + std::to_string(i)).c_str());
-                        Rwidget_set_accessible_name(one, (std::string(title) + (effort ? ", effort: " : ", model: ") + kind.options[i].second).c_str());
-                        Rwidget_set_tooltip(one, effort ? (std::string(kind.options[i].second) + " effort · press it again to let the harness decide").c_str()
-                                                 : *kind.options[i].first == 0 ? "The harness's own model" : (std::string(what) + " thinks with " + kind.options[i].second).c_str());
-                        Rbutton_set_clicked_callback(one, pressed, this);
-                        mind.buttons.push_back(one);
-                    }
-                    if (!made) {
-                        mind.hover.assign(mind.values.size(), RSpring{});
-                        mind.chosen = -2;
-                    }
-                }
-            };
-            line("Work", "A step: the change itself", 0);
-            line("Glance", "A heartbeat and a talk", 2);
         }
     }
     const std::string values[] = {now.model, now.effort, now.beat_model, now.beat_effort};
-    if (!claude) {
-        const auto models = harness_models(harness), efforts = harness_efforts(harness);
-        const bool was = automata_loading_;
-        automata_loading_ = true;
-        for (int k = 0; k < 4; ++k) {
-            const auto combo = id(("automata.mindbox:" + key_of(kKinds[k])).c_str());
-            if (!Rwidget_is_valid(combo)) continue;
-            const auto& list = k % 2 ? efforts : models;
-            const auto found = std::find(list.begin(), list.end(), values[k]);
-            const int index = found == list.end() ? 0 : static_cast<int>(found - list.begin());
-            if (Rcombo_box_get_selected(combo) != index) Rcombo_box_set_selected(combo, index);
-        }
-        automata_loading_ = was;
-        return;
-    }
     for (int k = 0; k < 4; ++k) {
         const auto found = automata_minds_.find(key_of(kKinds[k]));
         if (found == automata_minds_.end()) continue;
@@ -1631,7 +1814,21 @@ void App::refresh_automata() {
     const auto now = static_cast<std::int64_t>(std::time(nullptr));
     Automata automata(workspace_.root());
     automata.load();
-    const auto state = automata.to_json(now);
+    auto state = automata.to_json(now);
+    // The turn under way changes every second: it is drawn in its own strip, and the pane is not made again for it.
+    struct Now {
+        App& app;
+        nlohmann::json working;
+        std::int64_t at;
+        ~Now() {
+            const std::string slug = working.is_object() ? working.value("who", "") : "";
+            app.show_automaton_now(app.id("automata.now"), working, slug, at);
+            if (working.is_object() && working.contains("live") && working["live"].is_object() && working.value("kind", "") != "check" && working.value("kind", "") != "read") {
+                if (const auto line = working["live"].value("line", ""); !line.empty()) Rlabel_set_text(app.id("automata.summary"), line.c_str());
+            }
+        }
+    } live_now{*this, state["working"], now};
+    if (state["working"].is_object()) state["working"].erase("live");
     const auto& settings = automata.settings();
     const std::string runner = SchedulerLock(workspace_.root(), "", "automata.lock").holder();
     const bool service = share_service_installed();
@@ -1741,7 +1938,69 @@ void App::refresh_automata() {
     };
     fill_minds(id("automata.minds"), "", {settings.harness, settings.model, settings.effort, settings.beat_model, settings.beat_effort}, false);
     automata_loading_ = true;
-    Rcombo_box_set_selected(id("automata.limit"), nearest(kLimits, settings.day_limit_usd));
+    {
+        // What all of them may spend in a day: the same cell as each one's stamina, set the same way.
+        auto& look = stamina_[kHome];
+        if (!home_limit_pending_) look.cells = nearest(kLimits, settings.day_limit_usd) + 1;
+        look.spent = 0.0f;
+        look.setter = true;
+        look.home_cells = 12;
+        const auto whole = dollars(kLimits[look.cells - 1]);
+        const auto row = id("automata.limit.row");
+        if (Rwidget_get_child_count(row) == 0) {
+            const auto words = Rwidget_add_child(row, Rwidget_create(R_WIDGET_VBOX));
+            Rpanel_set_spacing(words, 1);
+            Rwidget_set_size(words, 150.0f, -1.0f);
+            Rslot_set_valign(words, R_VALIGN_CENTER);
+            label(words, "All of them", 16);
+            label(words, "together, in a day", 12, "muted");
+            const auto over = Rwidget_add_child(row, Rwidget_create(R_WIDGET_OVERLAY));
+            Rslot_set_fill(over, 1);
+            Rslot_set_valign(over, R_VALIGN_CENTER);
+            Rwidget_set_size(over, -1.0f, 42.0f);
+            const auto cell = Rwidget_add_child(over, Rwidget_create(R_WIDGET_CUSTOM));
+            Rwidget_set_hit_testable(cell, R_FALSE);
+            Rwidget_set_accessible_hidden(cell, R_TRUE);
+            Rwidget_set_name(cell, "automata.limit.cell");
+            Rcustom_set_paint_callback(cell, [](Rid widget, RPainter* painter, float width, float height, void* user) {
+                paint_stamina(widget, painter, width, height, *static_cast<const Stamina*>(user));
+            }, &look);
+            const auto slider = Rwidget_add_child(over, Rwidget_create(R_WIDGET_SLIDER));
+            Rslider_set_range(slider, 1.0f, 12.0f);
+            Rslider_set_step(slider, 1.0f);
+            Rwidget_set_opacity(slider, 0.0f);
+            Rwidget_set_name(slider, "automata.limit");
+            Rwidget_set_tooltip(slider, "What all of them together may spend in a day. Drag, or use the arrow keys. When it is spent, every one rests until tomorrow");
+            Rwidget_set_accessible_name(slider, "Spending a day, at most, for all of them");
+            Rslider_set_changed_callback(slider, [](Rid, float value, void* user) {
+                auto& app = *static_cast<App*>(user);
+                if (app.automata_loading_) return;
+                auto& look = app.stamina_[kHome];
+                const int cells = std::clamp(static_cast<int>(std::lround(value)), 1, 12);
+                if (cells == look.cells) return;
+                look.cells = cells;
+                const auto whole = dollars(kLimits[cells - 1]);
+                Rlabel_set_text(app.id("automata.limit.usd"), whole.substr(0, whole.size() - 3).c_str());
+                Rwidget_invalidate(app.id("automata.limit.cell"));
+                // (written once the hand rests, as each one's stamina is)
+                app.home_limit_pending_ = true;
+                app.stamina_changed_ = std::chrono::steady_clock::now();
+            }, this);
+            const auto sum = Rwidget_add_child(row, Rwidget_create(R_WIDGET_VBOX));
+            Rpanel_set_spacing(sum, 1);
+            Rslot_set_valign(sum, R_VALIGN_CENTER);
+            const auto usd = label(sum, whole.substr(0, whole.size() - 3), 15);
+            Rwidget_set_name(usd, "automata.limit.usd");
+            Rlabel_set_font(usd, Rfont_get_monospace());
+            Rslot_set_halign(usd, R_HALIGN_RIGHT);
+            Rslot_set_halign(label(sum, "a day at most", 11.5f, "muted"), R_HALIGN_RIGHT);
+        }
+        if (!home_limit_pending_) {
+            Rslider_set_value(id("automata.limit"), static_cast<float>(look.cells));
+            Rlabel_set_text(id("automata.limit.usd"), whole.substr(0, whole.size() - 3).c_str());
+            Rwidget_invalidate(id("automata.limit.cell"));
+        }
+    }
     // (the command is the person's to type: it is not written over while they do)
     if (!Rwidget_is_focused(id("automata.image"))) {
         const char* shown = Rtext_input_get_text(id("automata.image"));
@@ -1817,7 +2076,7 @@ void App::refresh_automata() {
             // Each folds to what it is and whether it is sound. One change alone, and what needs the person, start open; several changes start folded.
             const std::string fold_key = "item:" + item.who + ":" + std::to_string(item.at);
             const auto chosen = automata_item_open_.find(fold_key);
-            const bool open = chosen != automata_item_open_.end() ? chosen->second : (!ready || ready_count <= 1);
+            const bool open = chosen != automata_item_open_.end() ? chosen->second : (!ready || ready_count <= 1 || item.conflicts || !item.asks.empty());
             const auto card = Rwidget_add_child(parent, Rwidget_create(R_WIDGET_BORDER));
             Rwidget_set_class(card, "section-header");
             Rborder_set_corner_radius(card, 12, 12, 12, 12);
@@ -1956,6 +2215,58 @@ void App::refresh_automata() {
                     Rwidget_set_color(text, R_COLOR_TEXT, look.r, look.g, look.b, 1.0f);
                     Rslot_set_valign(text, R_VALIGN_CENTER);
                 };
+                // What stops it from being merged is said first, so it is never among those counted and not shown.
+                static const StatusLook stuck{"", "alert", 0.98f, 0.47f, 0.43f};
+                if (item.conflicts) {
+                    add("conflicts", stuck);
+                    const auto why = label(box, item.mends >= 2 && !item.mend_note.empty()
+                        ? "Its base changed the same lines since it was made, and twice " + item.name + " could not bring it up to date: " + item.mend_note
+                        : !item.mend_note.empty() ? "Its base changed the same lines since it was made. " + item.name + " tried to bring it up to date and could not: " + item.mend_note
+                        : "Its base changed the same lines since it was made, so GitHub cannot merge it. " + item.name + (settings.on ? " is bringing it up to date by itself: nothing is asked of you." : " brings it up to date by itself as soon as you wake them."), 13);
+                    Rwidget_set_color_role(why, R_COLOR_TEXT, R_COLOR_WARNING, 1.0f);
+                }
+                if (!item.asks.empty()) {
+                    // Something was said on its pull request, or one of its checks failed: what, and who answers it.
+                    static const StatusLook asked{"", "alert", 0.98f, 0.74f, 0.26f};
+                    add(item.asks.find("checks of the pull request failed") != std::string::npos && item.asks.find("(") == std::string::npos ? "check failed" : "to answer", asked);
+                    const auto why = label(box, item.answers >= 2 && !item.answer_note.empty()
+                        ? "Twice " + item.name + " could not answer this: " + item.answer_note + " The change is as its pull request has it."
+                        : !item.answer_note.empty() ? item.name + " tried to answer this and could not: " + item.answer_note
+                        : item.name + (settings.on ? " is answering this by itself, in the same pull request: nothing is asked of you." : " answers this by itself, in the same pull request, as soon as you wake them."), 13);
+                    Rwidget_set_color_role(why, R_COLOR_TEXT, R_COLOR_WARNING, 1.0f);
+                    auto said = item.asks;
+                    while (!said.empty() && said.back() == '\n') said.pop_back();
+                    if (said.size() > 900) said = said.substr(0, said.rfind(' ', 900)) + "…";
+                    const auto words = label(box, said, 12, "muted");
+                    Rwidget_set_tooltip(words, "What was said on its pull request by those who may write to this repository, and which of its checks failed");
+                    if (pulled && item.answers >= 2) {
+                    // Twice it could not: only then is there something to press, and it is a sign among the others.
+                    const auto asked = automata_mend_asked_.find("answer:" + item.worktree);
+                    const bool busy = asked != automata_mend_asked_.end() && (item.answer_note.empty() || std::chrono::steady_clock::now() - asked->second < std::chrono::seconds(15));
+                    const auto answer = Rwidget_add_child(box, controls::button("", controls::Button::Flat));
+                    moving_face(answer, "automata.answer:" + item.worktree, "retry", "", 17.0f);
+                    Rwidget_set_size(answer, 32.0f, 32.0f);
+                    Rwidget_set_metric(answer, R_METRIC_CORNER_RADIUS, 16.0f);
+                    Rwidget_set_metric(answer, R_METRIC_PADDING_X, 0.0f);
+                    Rslot_set_halign(answer, R_HALIGN_LEFT);
+                    if (busy) Rwidget_set_enabled(answer, R_FALSE);
+                    Rwidget_set_name(answer, ("automata.answer:" + item.worktree + "\n" + item.name).c_str());
+                    Rwidget_set_accessible_name(answer, ("Ask " + item.name + " to try answering it again").c_str());
+                    Rwidget_set_tooltip(answer, ("Try again: " + item.name + " changes what answers it in a turn of its own, awake or not, and it is pushed to this same pull request. It spends its energy").c_str());
+                    Rbutton_set_clicked_callback(answer, [](Rid button, void* user) {
+                        auto& app = *static_cast<App*>(user);
+                        const std::string tag = std::string(Rwidget_get_name(button)).substr(std::string("automata.answer:").size());
+                        app.encore_pending_.push_back([&app, tag] {
+                            const auto cut = tag.find('\n');
+                            Automata(app.workspace_.root()).ask_answer(tag.substr(0, cut));
+                            app.automata_mend_asked_["answer:" + tag.substr(0, cut)] = std::chrono::steady_clock::now();
+                            app.set_status(tag.substr(cut + 1) + " is asked to answer it · it begins within seconds");
+                            app.automata_shown_.clear();
+                        });
+                        Rwindow_request_redraw(app.window_);
+                    }, this);
+                    }
+                }
                 if (!item.check.empty()) add("checked", good);
                 else add("no check set", lacking);
                 if (!item.reader.empty()) {
@@ -2018,9 +2329,15 @@ void App::refresh_automata() {
                     });
                 }, this);
             }
-            const auto act = Rwidget_add_child(actions, controls::button(ready ? "See the diff" : "Read what it thought", controls::Button::Secondary));
+            const auto act = Rwidget_add_child(actions, controls::button("", controls::Button::Flat));
+            moving_face(act, (ready ? "automata.review:" : "automata.thread:") + (ready ? item.worktree : item.thread), ready ? "review" : "chat", "", 18.0f);
+            Rwidget_set_size(act, 32.0f, 32.0f);
+            Rwidget_set_metric(act, R_METRIC_CORNER_RADIUS, 16.0f);
+            Rwidget_set_metric(act, R_METRIC_PADDING_X, 0.0f);
+            Rslot_set_valign(act, R_VALIGN_CENTER);
             Rwidget_set_name(act, ((ready ? "automata.review:" : "automata.thread:") + (ready ? item.worktree : item.thread)).c_str());
-            Rwidget_set_tooltip(act, ready ? "Open its diff in Worktrees: every file it changed" : "Open the turn where it decided this. It lets go of it at its next heartbeat, and says it again if it still matters");
+            Rwidget_set_accessible_name(act, ready ? "See the diff" : "Read what it thought");
+            Rwidget_set_tooltip(act, ready ? "See the diff: every file it changed, in Worktrees" : "Read what it thought: open the turn where it decided this. It lets go of it at its next heartbeat, and says it again if it still matters");
             Rbutton_set_clicked_callback(act, [](Rid button, void* user) {
                 auto& app = *static_cast<App*>(user);
                 const std::string tag = Rwidget_get_name(button);
@@ -2038,10 +2355,43 @@ void App::refresh_automata() {
                 // The person decides it from here: squash and merge, or close. Each is pressed twice, and GitHub does it in their name.
                 const auto done = automata_pr_done_.find(item.pull_request);
                 if (done != automata_pr_done_.end()) {
-                    const auto said = label(actions, done->second + " · " + item.name + " is told within minutes", 12, nullptr, false);
+                    const auto said = label(actions, done->second + " · " + item.name + " is told within seconds", 12, nullptr, false);
                     Rwidget_set_color_role(said, R_COLOR_TEXT, R_COLOR_SUCCESS, 1.0f);
                     Rslot_set_valign(said, R_VALIGN_CENTER);
                 } else for (const bool merge : {true, false}) {
+                    if (merge && item.conflicts) {
+                        // It cannot be merged as it is: what is offered is what makes it mergeable again.
+                        const auto asked = automata_mend_asked_.find(item.worktree);
+                        const bool busy = asked != automata_mend_asked_.end() && (item.mend_note.empty() || std::chrono::steady_clock::now() - asked->second < std::chrono::seconds(15));
+                        if (item.mends < 2 || busy) {
+                            const auto said = label(actions, !settings.on ? "Waits until they are awake" : item.name + " is bringing it up to date", 12, nullptr, false);
+                            Rwidget_set_color_role(said, R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
+                            Rslot_set_valign(said, R_VALIGN_CENTER);
+                            continue;
+                        }
+                        const auto mend = Rwidget_add_child(actions, controls::button("", controls::Button::Flat));
+                        moving_face(mend, "automata.mend:" + item.worktree, "retry", "", 17.0f);
+                        Rwidget_set_size(mend, 32.0f, 32.0f);
+                        Rwidget_set_metric(mend, R_METRIC_CORNER_RADIUS, 16.0f);
+                        Rwidget_set_metric(mend, R_METRIC_PADDING_X, 0.0f);
+                        Rwidget_set_name(mend, ("automata.mend:" + item.worktree + "\n" + item.name).c_str());
+                        Rwidget_set_accessible_name(mend, ("Ask " + item.name + " to try bringing it up to date again").c_str());
+                        Rwidget_set_tooltip(mend, ("Try again: Stellar merges the base into its worktree. Where both changed the same lines, " + item.name +
+                            " resolves them in a turn of its own, awake or not, and the result is pushed to this same pull request. It spends its energy").c_str());
+                        Rbutton_set_clicked_callback(mend, [](Rid button, void* user) {
+                            auto& app = *static_cast<App*>(user);
+                            const std::string tag = std::string(Rwidget_get_name(button)).substr(std::string("automata.mend:").size());
+                            app.encore_pending_.push_back([&app, tag] {
+                                const auto cut = tag.find('\n');
+                                Automata(app.workspace_.root()).ask_mend(tag.substr(0, cut));
+                                app.automata_mend_asked_[tag.substr(0, cut)] = std::chrono::steady_clock::now();
+                                app.set_status(tag.substr(cut + 1) + " is asked to bring it up to date · it begins within seconds");
+                                app.automata_shown_.clear();
+                            });
+                            Rwindow_request_redraw(app.window_);
+                        }, this);
+                        continue;
+                    }
                     const std::string tag = std::string(merge ? "merge" : "close") + "\n" + item.pull_request;
                     const bool busy = automata_pr_busy_.count(item.pull_request) > 0;
                     const auto armed = automata_pr_armed_.find(tag);
@@ -2160,6 +2510,8 @@ void App::refresh_automata() {
                 Rwindow_request_redraw(app.window_);
             }, this);
         }
+        // (STELLAR_AUTOMATA_TAB: a tab to show from the start, for a screenshot taken where no press reaches the pane)
+        if (const char* forced = std::getenv("STELLAR_AUTOMATA_TAB"); forced && *forced && !automata_tab_forced_) automata_tab_ = forced, automata_tab_forced_ = true;
         const std::string tab = automata_tab_;
         const auto card = Rwidget_add_child(list, Rwidget_create(R_WIDGET_BORDER));
         // (no ground of its own: in its place it is the pane, and a box inside the pane's box said nothing)
@@ -2322,36 +2674,38 @@ void App::refresh_automata() {
         }
         // One thing at a time: your talk first, then what is its own.
         {
-            const auto tabs = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
-            Rpanel_set_spacing(tabs, 4);
-            Rslot_set_padding(tabs, 0, 4, 0, 0);
+            // The bar every page has (DESIGN.md "Tabs have one way"): a tab bar with a sign on each, not buttons.
             int waiting = 0;
-            bool asks = false;
-            for (const auto& item : automata.items()) if (item.who == slug) ++waiting, asks = asks || item.state != "ready";
-            const std::pair<const char*, std::string> kinds[] = {{"talk", "Talk"}, {"review", waiting ? "Review  " + std::to_string(waiting) : std::string("Review")}, {"goals", "Goals"}, {"journal", "Journal"}, {"own", "Its own"}};
-            for (const auto& [key, word] : kinds) {
-                const bool on = tab == key;
-                const auto one = Rwidget_add_child(tabs, controls::button(word.c_str(), controls::Button::Flat));
-                Rwidget_set_size(one, -1.0f, 30.0f);
-                Rwidget_set_metric(one, R_METRIC_FONT_SIZE, 13.5f);
-                Rwidget_set_metric(one, R_METRIC_CORNER_RADIUS, 15.0f);
-                if (on) Rbutton_set_style(one, R_BUTTON_DEFAULT);
-                Rwidget_set_color_role(one, R_COLOR_TEXT, on ? R_COLOR_ACCENT : R_COLOR_TEXT, on ? 1.0f : 0.62f);
-                // (what waits for the person is seen from any tab: the count is in the colour of what it is)
-                if (std::string(key) == "review" && waiting && !on) Rwidget_set_color_role(one, R_COLOR_TEXT, asks ? R_COLOR_WARNING : R_COLOR_SUCCESS, 1.0f);
-                Rwidget_set_name(one, (std::string("automata.tab:") + key).c_str());
-                Rwidget_set_accessible_name(one, (called + ": " + word).c_str());
-                Rwidget_set_accessible_checked(one, on ? R_TRUE : R_FALSE);
-                Rwidget_set_tooltip(one, std::string(key) == "own" ? "What is yours to set for it: its energy, its sleep, where it works"
-                                         : std::string(key) == "review" ? "What of its waits for you: its pull requests, and what it tells you" : "");
-                Rbutton_set_clicked_callback(one, [](Rid button, void* user) {
-                    auto& app = *static_cast<App*>(user);
-                    const std::string tag = Rwidget_get_name(button);
-                    app.automata_tab_ = tag.substr(tag.find(':') + 1);
-                    app.automata_shown_.clear();
-                    Rwindow_request_redraw(app.window_);
-                }, this);
-            }
+            for (const auto& item : automata.items()) if (item.who == slug) ++waiting;
+            static const char* const keys[] = {"talk", "review", "goals", "journal", "own"};
+            const auto place = Rwidget_add_child(box, Rwidget_create(R_WIDGET_OVERLAY));
+            Rwidget_set_size(place, -1.0f, 40.0f);
+            Rslot_set_padding(place, 0, 4, 0, 0);
+            const auto tabs = Rwidget_add_child(place, Rwidget_create(R_WIDGET_TAB_VIEW));
+            Rwidget_set_class(tabs, "tabs");
+            Rwidget_set_name(tabs, "automata.pane.tabs");
+            // (five tabs in a narrow pane: a little less room at each side of the words, so the last one is whole)
+            Rwidget_set_metric(tabs, R_METRIC_PADDING_X, 9.0f);
+            Rwidget_set_accessible_name(tabs, ("What " + called + "'s pane shows").c_str());
+            for (const char* title : {"Talk", "Review", "Goals", "Journal", "Its own"}) Rtab_view_add_tab(tabs, title, Rwidget_create(R_WIDGET_VBOX));
+            const auto signs = Rwidget_add_child(place, Rwidget_create(R_WIDGET_CUSTOM));
+            Rwidget_set_name(signs, "automata.pane.tabs.icons");
+            Rwidget_set_size(signs, -1.0f, 40.0f);
+            Rwidget_set_hit_testable(signs, R_FALSE);
+            Rslot_set_valign(signs, R_VALIGN_TOP);
+            int open = 0;
+            for (int i = 0; i < 5; ++i) if (tab == keys[i]) open = i;
+            Rtab_view_set_active(tabs, open);
+            dress_tabs("automata.pane.tabs", {{"Talk", "chat"}, {"Review", "pull-request"}, {"Goals", "compass"}, {"Journal", "space-report"}, {"Its own", "settings"}});
+            // (what waits for the person is seen from any tab: its count stands after the word)
+            if (waiting) set_tab_title("automata.pane.tabs", 1, "Review  " + std::to_string(waiting));
+            Rtab_view_set_changed_callback(tabs, [](Rid, int index, void* user) {
+                auto& app = *static_cast<App*>(user);
+                if (index < 0 || index >= 5 || app.automata_tab_ == keys[index]) return;
+                app.automata_tab_ = keys[index];
+                app.automata_shown_.clear();
+                Rwindow_request_redraw(app.window_);
+            }, this);
         }
         if (tab == "review") {
             const bool asked = section(box, "IT NEEDS YOU", false, "What only you can decide or do.");
@@ -2629,6 +2983,12 @@ void App::refresh_automata() {
             if (said.empty()) label(whole_card, "Nothing said yet. It hears you at once, and answers.", 12, "muted");
             fill_automaton_talk(whole_card, said, called, who.value("hearing", false), 8);
             Rslot_set_fill(Rwidget_add_child(whole_card, Rwidget_create(R_WIDGET_SPACER)), 1);   // (the line where the person speaks is at the foot of the pane)
+            if (state["working"].is_object() && state["working"].value("who", "") == slug) {
+                // What it is doing as it does it: filled when the pane is drawn, and every second after.
+                const auto strip = Rwidget_add_child(whole_card, Rwidget_create(R_WIDGET_VBOX));
+                Rwidget_set_name(strip, "automata.now");
+                Rwidget_set_accessible_name(strip, "What it is doing now");
+            }
             automaton_say_input(whole_card, slug, called);
         }
     }
@@ -2790,6 +3150,117 @@ std::string App::automaton_form() const {
 
 // The newest of what the person and one of them said, the person's words dimmer, and a line while it
 // has not answered yet.
+void App::show_automaton_now(Rid box, const nlohmann::json& working, const std::string& slug, std::int64_t now) {
+    if (!Rwidget_is_valid(box)) return;
+    const bool has = working.is_object() && !slug.empty() && working.value("who", "") == slug && working.contains("live") && working["live"].is_object();
+    if (!has) {
+        if (Rwidget_get_child_count(box) > 0) Rwidget_clear_children(box);
+        Rwidget_set_visibility(box, R_COLLAPSED);
+        automata_now_shown_.erase(box);
+        return;
+    }
+    const auto& live = working["live"];
+    const auto since = live.value("since", now);
+    const auto seconds = std::max<std::int64_t>(0, now - since);
+    const std::string lasted = seconds < 60 ? std::to_string(seconds / 5 * 5) + "s" : std::to_string(seconds / 60) + "m " + std::to_string(seconds % 60 / 10 * 10) + "s";
+    const std::string shown = live.dump() + (automata_now_open_ ? "|o|" : "|f|") + lasted;
+    if (auto it = automata_now_shown_.find(box); it != automata_now_shown_.end() && it->second == shown && Rwidget_get_child_count(box) > 0) return;
+    automata_now_shown_[box] = shown;
+    const bool first = Rwidget_get_child_count(box) == 0;
+    Rwidget_clear_children(box);
+    Rwidget_set_visibility(box, R_VISIBLE);
+
+    const auto card = Rwidget_add_child(box, Rwidget_create(R_WIDGET_BORDER));
+    Rwidget_set_color_role(card, R_COLOR_PANEL, R_COLOR_ACCENT, 0.07f);
+    Rborder_set_outline_role(card, 1, R_COLOR_ACCENT, 0.32f);
+    Rborder_set_corner_radius(card, 12, 12, 12, 12);
+    Rborder_set_padding(card, 12, 10, 12, 8);
+    Rslot_set_padding(card, 0, 0, 0, 10);
+    const auto rows = Rwidget_add_child(card, Rwidget_create(R_WIDGET_VBOX));
+    Rpanel_set_spacing(rows, 6);
+
+    // Its heart, beating, and how long and how much this turn has taken.
+    const auto head = Rwidget_add_child(rows, Rwidget_create(R_WIDGET_HBOX));
+    Rpanel_set_spacing(head, 8);
+    const auto heart = Rwidget_add_child(head, Rwidget_create(R_WIDGET_CUSTOM));
+    Rwidget_set_size(heart, 18.0f, 18.0f);
+    Rwidget_set_hit_testable(heart, R_FALSE);
+    Rslot_set_valign(heart, R_VALIGN_CENTER);
+    Rwidget_set_user_handle(heart, this);
+    Rcustom_set_paint_callback(heart, [](Rid widget, RPainter* painter, float width, float height, void* user) {
+        auto& app = *static_cast<App*>(user);
+        paint_heart_mark(widget, painter, width, height, app.scene_view(widget), true);
+    }, this);
+    const std::string kind = working.value("kind", "");
+    const auto word = label(head, kind == "beat" ? "NOW · HEARTBEAT" : kind == "talk" ? "NOW · ANSWERING YOU" : kind == "mend" ? "NOW · BRINGING IT UP TO DATE" : kind == "answer" ? "NOW · ANSWERING A REVIEW"
+                                  : kind == "check" ? "NOW · STELLAR CHECKS IT" : kind == "read" ? "NOW · A SECOND READER" : "NOW · A STEP", 11, "section", false);
+    Rwidget_set_color_role(word, R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
+    Rslot_set_valign(word, R_VALIGN_CENTER);
+    Rslot_set_fill(Rwidget_add_child(head, Rwidget_create(R_WIDGET_SPACER)), 1);
+    const double cost = live.value("cost_usd", 0.0), cap = live.value("cap_usd", 0.0);
+    std::string meta = lasted;
+    if (cost > 0.0) meta += " · " + dollars(cost) + (cap > 0.0 ? " of " + dollars(cap) : "");
+    const auto spent = label(head, meta, 12, "muted", false);
+    Rslot_set_valign(spent, R_VALIGN_CENTER);
+    Rwidget_set_tooltip(spent, cap > 0.0 ? "How long this turn has run, and what it has spent of the most one such turn may" : "How long this turn has run");
+
+    const auto line = label(rows, live.value("line", ""), 13);
+    Rwidget_set_accessible_name(line, ("Now: " + live.value("line", "")).c_str());
+    // What it thinks, or what it is saying: the end of it, as it comes.
+    const std::string thought = live.value("thought", ""), saying = live.value("saying", "");
+    if (const std::string words = !thought.empty() ? thought : saying; !words.empty()) {
+        const auto row = Rwidget_add_child(rows, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(row, 8);
+        const auto bar = Rwidget_add_child(row, Rwidget_create(R_WIDGET_BORDER));
+        Rborder_set_outline(bar, 0, 0, 0, 0, 0);
+        Rborder_set_corner_radius(bar, 1, 1, 1, 1);
+        Rwidget_set_size(bar, 2.0f, -1.0f);
+        Rwidget_set_color_role(bar, R_COLOR_PANEL, R_COLOR_ACCENT, 0.5f);
+        const auto said = label(row, (thought.empty() ? "It says: " : "It thinks: ") + (thought.empty() ? saying : thought), 12, "muted");
+        Rslot_set_fill(said, 1);
+    }
+    // What it did before and what it changed, folded.
+    const auto& trail = live.contains("trail") ? live["trail"] : nlohmann::json::array();
+    const auto& files = live.contains("files") ? live["files"] : nlohmann::json::array();
+    if (!trail.empty() || !files.empty()) {
+        std::string count;
+        if (!trail.empty()) count = std::to_string(live.value("tools", 0) - 1) + " before this";
+        if (!files.empty()) count += (count.empty() ? "" : " · ") + std::to_string(files.size()) + (files.size() == 1 ? " file changed" : " files changed");
+        const auto fold = Rwidget_add_child(rows, controls::button(((automata_now_open_ ? "▾ " : "▸ ") + count).c_str(), controls::Button::Flat));
+        Rwidget_set_size(fold, -1.0f, 30.0f);
+        Rslot_set_halign(fold, R_HALIGN_LEFT);
+        Rwidget_set_tooltip(fold, automata_now_open_ ? "Fold what it did before" : "See what it did before in this turn, and the files it changed");
+        Rwidget_set_accessible_name(fold, automata_now_open_ ? "Fold what it did before" : "See what it did before");
+        Rbutton_set_clicked_callback(fold, [](Rid, void* user) {
+            auto& app = *static_cast<App*>(user);
+            // (the strip is drawn again by this: not from inside its own button)
+            app.encore_pending_.push_back([&app] {
+                app.automata_now_open_ = !app.automata_now_open_;
+                app.automata_now_shown_.clear();
+                app.automata_shown_.clear();
+            });
+        }, this);
+        if (automata_now_open_) {
+            for (const auto& one : trail) {
+                const auto row = Rwidget_add_child(rows, Rwidget_create(R_WIDGET_HBOX));
+                Rpanel_set_spacing(row, 8);
+                const auto when = label(row, ago(one.value("at", now), now), 11, "muted", false);
+                Rwidget_set_min_size(when, 30, 0);
+                const auto text = label(row, one.value("text", ""), 12, "muted", false);
+                Rlabel_set_ellipsis(text, R_TRUE);
+                Rslot_set_fill(text, 1);
+            }
+            if (!files.empty()) {
+                std::string list;
+                for (const auto& file : files) list += (list.empty() ? "" : "\n") + file.get<std::string>();
+                label(rows, "CHANGED", 11, "section", false);
+                label(rows, list, 12, "muted");
+            }
+        }
+    }
+    if (first && Raccessibility_get_reduce_motion() == 0) Rwidget_play_transition(card, R_TRANSITION_FADE, 0.0f);
+}
+
 void App::fill_automaton_talk(Rid box, const nlohmann::json& said, const std::string& name, bool hearing, size_t newest) {
     const size_t from = said.size() > newest ? said.size() - newest : 0;
     for (size_t i = from; i < said.size(); ++i) {
@@ -2805,7 +3276,7 @@ void App::fill_automaton_talk(Rid box, const nlohmann::json& said, const std::st
         Rslot_set_fill(label(row, text, 13, you ? "muted" : nullptr), 1);
     }
     if (hearing) {
-        const auto wait = label(box, name + " is listening…", 12, "muted");
+        const auto wait = label(box, name + " is reading what you said…", 12, "muted");
         Rwidget_set_color_role(wait, R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
     }
 }
@@ -2815,12 +3286,9 @@ Rid App::automaton_say_input(Rid parent, const std::string& slug, const std::str
     const bool talking = live_on_ && live_to_ == slug;
     // One capsule, as a composer: the words, the talk aloud, and the microphone as its round end.
     const auto capsule = Rwidget_add_child(parent, Rwidget_create(R_WIDGET_BORDER));
-    // (the field's own ground and edge, in every theme: read again each time the pane is drawn)
-    {
-        float r = 0, g = 0, b = 0, alpha = 1;
-        Rtheme_get_color(R_COLOR_INPUT, &r, &g, &b, &alpha);
-        Rborder_set_background(capsule, r, g, b, alpha);
-    }
+    // The field's own ground by its role, never a colour read once: a colour read when the pane was drawn stays
+    // as it was when the theme changes, and left this capsule white after going from light to dark.
+    Rwidget_set_color_role(capsule, R_COLOR_PANEL, R_COLOR_INPUT, 1.0f);
     Rborder_set_outline_role(capsule, 1, talking ? R_COLOR_ACCENT : R_COLOR_CONTROL_BORDER, talking ? 0.7f : 1.0f);
     Rborder_set_corner_radius(capsule, 23, 23, 23, 23);
     Rborder_set_padding(capsule, 16, 5, 5, 5);
@@ -3042,6 +3510,7 @@ void App::refresh_automaton_page() {
         for (const auto& one : state["automatons"]) {
             if (one.value("slug", "") != who.slug) continue;
             doing = one.value("doing", ""), feeling = one.value("feeling", "");
+            show_automaton_now(id("automaton.now"), state["working"], who.slug, now);
             // What you two said, and the line where you speak to it.
             // (the whole of it, not the last few lines the pane shows)
             auto said = nlohmann::json::array();

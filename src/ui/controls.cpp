@@ -61,6 +61,12 @@ void busy(Rid button, const char* words, bool primary) {
         Rwidget_get_rect(button, &x, &y, &width, &height);
         if (width > 0.0f) Rwidget_set_min_size(button, width, -1.0f);
     }
+    // A button that is only a sign keeps it: words put on it would take the sign's place, and it would come back as an
+    // empty disc. It is only put out of reach while it works.
+    if (const auto face = Rwidget_get_child(button, 0); Rwidget_is_valid(face) && Rwidget_get_type(face) != R_WIDGET_LABEL) {
+        Rwidget_set_enabled(button, R_FALSE);
+        return;
+    }
     // (not a dimmed accent, whose words could not be read)
     if (primary) Rbutton_set_style(button, R_BUTTON_DEFAULT);
     Rbutton_set_text(button, words);
@@ -74,6 +80,11 @@ void rested(Rid button) {
     const auto rest = found->second;
     said.erase(found);
     if (!Rwidget_is_valid(button)) return;
+    if (const auto face = Rwidget_get_child(button, 0); Rwidget_is_valid(face) && Rwidget_get_type(face) != R_WIDGET_LABEL) {
+        Rwidget_set_min_size(button, 0.0f, -1.0f);
+        Rwidget_set_enabled(button, R_TRUE);
+        return;
+    }
     if (rest.primary) Rbutton_set_style(button, R_BUTTON_PRIMARY);
     Rbutton_set_text(button, rest.words.c_str());
     Rwidget_set_min_size(button, 0.0f, -1.0f);
@@ -122,11 +133,14 @@ void choose_row(Rid row, bool chosen) {
     Rwidget_set_class(row, chosen ? "row-chosen" : "row");
 }
 
+namespace { bool scrim_bare = false; }
+void scrim_without_tint(bool bare) { scrim_bare = bare; }
+
 void paint_scrim(Rid widget, RPainter* painter, float width, float height, void*) {
     float c[4];
     Rwidget_get_color(widget, R_COLOR_WINDOW, &c[0], &c[1], &c[2], &c[3]);
     const bool light = c[0] + c[1] + c[2] > 1.5f;
-    Rdraw_glass(painter, 0, 0, width, height, 0, light ? c[0] * 0.55f : c[0] * 0.25f, light ? c[1] * 0.55f : c[1] * 0.25f, light ? c[2] * 0.58f : c[2] * 0.25f, light ? 0.22f : 0.30f);
+    Rdraw_glass(painter, 0, 0, width, height, 0, light ? c[0] * 0.55f : c[0] * 0.25f, light ? c[1] * 0.55f : c[1] * 0.25f, light ? c[2] * 0.58f : c[2] * 0.25f, scrim_bare ? 0.04f : light ? 0.22f : 0.30f);
 }
 
 void primary_live(Rid button, bool live) {

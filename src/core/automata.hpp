@@ -8,6 +8,7 @@
 #include <nlohmann/json.hpp>
 
 #include <cstdint>
+#include <deque>
 #include <filesystem>
 #include <map>
 #include <string>
@@ -89,6 +90,7 @@ struct BeatContext {
     bool may_step = true;                   // false while a change of its waits for the person
     std::vector<std::string> tried;         // what it tried lately and how each went, a line each (tried.md)
     bool calm = false;                      // three steps in a row did not work: it may only rest or tell
+    std::vector<std::string> others;        // what the others who live here have waiting for the person, a line each: not to be made again
 };
 std::string automaton_beat_prompt(const Automaton& who, const BeatContext& context);
 
@@ -109,6 +111,15 @@ AutomatonBeat automaton_beat(const std::string& answer);
 
 // The task for the step it decided on, in a worktree of its own.
 std::string automaton_contract(const Automaton& who, const std::string& step);
+// The task of bringing a pull request of its own up to date: the base was merged into its worktree and
+// `files` came out with both sides in them.
+std::string automaton_mend_prompt(const Automaton& who, const std::string& title, const std::string& base, const std::vector<std::string>& files);
+// The task of answering what was said on a pull request of its own, or what its checks showed.
+std::string automaton_answer_prompt(const Automaton& who, const std::string& title, const std::string& asks);
+// What a pull request asks of its author, from what GitHub says of it (`pull`: "comments", "reviews", "inline",
+// "statusCheckRollup", "headRefOid"): words by those who may write to the repository, and checks that failed.
+// `mark`: what was already taken up; it comes back as what now is. Empty when nothing new asks for anything.
+std::string automaton_asks(const nlohmann::json& pull, std::string& mark);
 // How a step's answer ends: "RESULT: done" or "RESULT: blocked: why", and "PROOF: what was checked".
 struct AutomataResult {
     bool said = false;      // the answer has a RESULT line
@@ -170,6 +181,11 @@ std::string automaton_reply(const std::string& answer);
 // The beginning of what it said, on one line, cut at the end of a sentence where there is one.
 std::string automata_said(const std::string& answer, size_t most);
 
+// What a turn is doing, said in a few words from one event of its agent ("Reading src/core/automata.cpp",
+// "Running cmake --build build"): empty for an event that says nothing of it. `root`: where the turn works,
+// taken off the paths. `file`: the file it changes, when it changes one.
+std::string automaton_doing(const ClaudeEvent& event, const std::string& root, std::string* file = nullptr);
+
 // The agent the person talks with to make one (.stellar/agents/automata.md): the forge. It finds out
 // who they need and writes that automaton's self.md; it never does the work itself.
 std::string automata_agent_definition();
@@ -206,6 +222,18 @@ struct AutomataItem {
     int files = 0, added = 0, removed = 0;
     double cost_usd = 0.0;
     std::int64_t at = 0;
+    bool conflicts = false;     // GitHub says its pull request cannot be merged: the base changed the same lines since
+    int mends = 0;              // how many times its author tried to bring it up to date since it last could be merged
+    std::string mend_note;      // why the last try did not work
+    bool mending = false;       // it was brought up to date and waits for Stellar's check before it is pushed again
+    bool mend_asked = false;    // its person asked for it: it is done awake or not (not kept)
+    std::string asks;           // what was said on its pull request, or which of its checks failed, and waits for its author's answer
+    std::string asks_mark;      // what of that was already seen
+    int answers = 0;            // how many times its author tried to answer it
+    std::string answer_note;    // why the last try did not work
+    bool answering = false;     // an answer was made and waits for Stellar's check before it is pushed
+    bool stale = false;         // it waited a fortnight without a word, and its author was told so
+    std::string snapshot;       // the change as it was before an answer was begun, to put back when the answer fails
 };
 
 struct AutomataLogLine {
@@ -281,6 +309,12 @@ public:
     // The same, and a stop, asked of whichever process runs the loop: it reads them within seconds.
     void ask_wake() const { ask("wake"); }
     void ask_stop() const { ask("stop"); }
+    // Its pull requests are asked about again now (one was refused), and one change is brought up to date
+    // with its base by its author, awake or not: asked of whichever process runs the loop.
+    void ask_look() const { ask("look"); }
+    void ask_mend(const std::string& worktree) const { ask(("mend." + worktree).c_str()); }
+    // What was said on one change's pull request is answered by its author, awake or not.
+    void ask_answer(const std::string& worktree) const { ask(("answer." + worktree).c_str()); }
     // Who the person needs, in loose words, asked of whichever process runs the loop: a file in wishes/,
     // which that process takes as add_wish() would.
     void ask_birth(const std::string& words) const;
@@ -307,7 +341,7 @@ public:
 
 private:
     struct Current {
-        std::string kind;       // "beat", "do", "talk", "birth", "check" (Stellar's own check runs), "read" (the second reader) or "captain" (the Captain's answer in shadow to what one tells)
+        std::string kind;       // "mend" (it brings a pull request of its own up to date with its base), "beat", "do", "talk", "birth", "check" (Stellar's own check runs), "read" (the second reader) or "captain" (the Captain's answer in shadow to what one tells)
         std::string who;        // a slug; for a birth, the person's words
         std::string step;       // for a talk, what the person said
         std::string thread;
@@ -319,6 +353,10 @@ private:
     std::filesystem::path folder_;
     AutomataSettings settings_;
     Current current_;
+    // The talk under way, when its person speaks to one: it is answered beside whatever turn is under way, not after it.
+    Current talking_;
+    bool talk_capped_ = false;
+    bool beside_ = false;                     // a talk is ending while another turn runs: what it decided to make waits for its heartbeat
     std::vector<AutomataItem> items_;
     std::map<std::string, AutomatonLife> lives_;
     std::string day_;                         // the local day spent_today_ is for
@@ -332,6 +370,21 @@ private:
     struct CheckJob { std::atomic<bool> done{false}; int code = -1; std::string out; };
     std::shared_ptr<CheckJob> check_job_;
     bool capped_ = false;                     // the turn under way passed its cap and was stopped
+    // The turn under way as it happens, for whoever watches: kept in now.json beside state.json, written at
+    // most once a second and removed when the turn ends. Nothing is asked of a model for it.
+    struct Trace {
+        std::string key;                      // the turn it is of: its kind and its chat
+        std::int64_t since = 0;
+        std::string line;                     // what it does now
+        std::deque<std::pair<std::int64_t, std::string>> trail;   // what it did before, the newest last
+        std::vector<std::string> files;       // what it changed
+        std::string thought, saying;          // the end of what it thinks and of what it says
+        int tools = 0;
+        bool dirty = false;
+        std::int64_t written = 0;
+    };
+    Trace trace_;
+    void follow(const std::vector<ServiceEvent>& events, std::int64_t now);
     int captain_judged_ = 0, captain_agreed_ = 0;   // the Captain in shadow against what the person did
 
     void save() const;
@@ -360,7 +413,12 @@ private:
     void start_check();
     bool checked(CoreService& service, std::int64_t now);                            // Stellar's check has ended
     bool read_change(CoreService& service, const Automaton& who, std::int64_t now);  // the second reader's turn
-    void land(const Automaton& who, std::int64_t now);                               // it opens as a pull request
+    void land(const Automaton& who, std::int64_t now);
+    bool mend(CoreService& service, std::int64_t now);                               // a change that conflicts with its base is brought up to date by its author
+    bool mended(CoreService& service, const Automaton& who, AutomataItem item, std::int64_t now);   // the merge is made: the check, then the push
+    void reland(const Automaton& who, AutomataItem item, std::int64_t now);          // pushed again to its pull request
+    void unanswered(AutomataItem item, const std::string& why, std::int64_t now);    // an answer that did not hold: the change is put back as it was
+    void unmended(AutomataItem item, const std::string& why, std::int64_t now);      // it could not: the change waits as it was                               // it opens as a pull request
     void setback(const Automaton& who, const std::string& step, const std::string& why, bool soon, double cost, const std::string& thread, std::int64_t now);
     void write_tried(const std::string& slug, std::int64_t at, const std::string& step, const std::string& outcome) const;
     std::string worktree_path(const std::string& id) const;

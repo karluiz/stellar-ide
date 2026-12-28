@@ -1,5 +1,6 @@
 #include "recall.hpp"
 
+#include "store.hpp"
 #include "workspace.hpp"
 
 #include <nlohmann/json.hpp>
@@ -45,15 +46,32 @@ std::int64_t now() {
 
 } // namespace
 
-RecallStore::RecallStore(std::filesystem::path workspace_root)
-    : path_(std::move(workspace_root) / ".stellar" / "recall.json") {
+RecallStore::RecallStore(std::filesystem::path workspace_root, std::shared_ptr<WorkspaceStore> store)
+    : path_(std::move(workspace_root) / ".stellar" / "recall.json"), store_(std::move(store)) {
     load();
 }
 
 void RecallStore::load() {
     prompts_.clear();
+    kept_ = false;
     std::error_code error;
-    if (!std::filesystem::is_regular_file(path_, error)) return;
+    const bool file = std::filesystem::is_regular_file(path_, error);
+    if (auto* store = store_ ? store_->get(file) : nullptr) {
+        for (const auto& item : store_kept(*store, "prompt")) {
+            RecallPrompt prompt;
+            prompt.id = item.key;
+            prompt.text = item.record.body;
+            prompt.uses = std::max<std::uint64_t>(1, item.record.fields.value("uses", std::uint64_t{1}));
+            prompt.last_used = item.record.fields.value("last_used", std::int64_t{0});
+            prompt.pinned = item.record.fields.value("pinned", false);
+            if (!prompt.text.empty()) prompts_.push_back(std::move(prompt));
+        }
+        // (a store with an aside file beside the old place was filled from it, also when every prompt was erased since)
+        auto aside = path_;
+        aside += ".imported";
+        kept_ = !prompts_.empty() || std::filesystem::exists(aside, error);
+    }
+    if (!file) return;
     const auto root = nlohmann::json::parse(read_file(path_));
     if (!root.is_object() || !root.contains("prompts") || !root["prompts"].is_array()) {
         throw std::runtime_error("Invalid Recall library");
@@ -77,9 +95,34 @@ void RecallStore::load() {
             existing->pinned = existing->pinned || prompt.pinned;
         }
     }
+    if (store_ && store_->get(true)) {
+        save();
+        store_set_aside(path_);
+        kept_ = true;
+    }
 }
 
 void RecallStore::save() const {
+    if (auto* store = store_ ? store_->get(true) : nullptr) {
+        std::vector<StoreItem> items;
+        for (const auto& prompt : prompts_) {
+            StoreItem item;
+            item.key = prompt.id;
+            // (its first line is its title; the whole prompt is its body)
+            item.record.title = prompt.text.substr(0, std::min<size_t>(prompt.text.find('\n'), 80));
+            // (cut in the middle of a letter of several bytes, the letter goes whole)
+            if (item.record.title.size() < prompt.text.size() && prompt.text[item.record.title.size()] != '\n') {
+                while (!item.record.title.empty() && (static_cast<unsigned char>(item.record.title.back()) & 0xC0) == 0x80) item.record.title.pop_back();
+                if (!item.record.title.empty() && static_cast<unsigned char>(item.record.title.back()) >= 0xC0) item.record.title.pop_back();
+            }
+            item.record.body = prompt.text;
+            item.record.created_at = prompt.last_used;
+            item.record.fields = {{"uses", prompt.uses}, {"last_used", prompt.last_used}, {"pinned", prompt.pinned}};
+            items.push_back(std::move(item));
+        }
+        store_keep(*store, "prompt", items);
+        return;
+    }
     nlohmann::json prompts = nlohmann::json::array();
     for (const auto& prompt : prompts_) {
         prompts.push_back({
@@ -92,7 +135,7 @@ void RecallStore::save() const {
 
 bool RecallStore::storage_exists() const {
     std::error_code error;
-    return std::filesystem::is_regular_file(path_, error);
+    return kept_ || std::filesystem::is_regular_file(path_, error);
 }
 
 void RecallStore::remember(const std::string& text, std::int64_t timestamp, bool persist) {

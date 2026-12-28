@@ -2,11 +2,14 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
 namespace stellar {
+
+class WorkspaceStore;
 
 struct NotificationEntry {
     std::string id;
@@ -22,7 +25,9 @@ struct NotificationEntry {
 class NotificationStore {
 public:
     NotificationStore() = default;
-    explicit NotificationStore(std::filesystem::path workspace_root);
+    // With a store the alerts are records of kind "alert" in it (encrypted, out of the project); what
+    // .stellar/notifications.json held is read in once and set aside as its backup. Without one, the file.
+    explicit NotificationStore(std::filesystem::path workspace_root, std::shared_ptr<WorkspaceStore> store = nullptr);
 
     void load();
     NotificationEntry add(NotificationEntry entry);
@@ -35,6 +40,7 @@ public:
 
 private:
     std::filesystem::path path_;
+    std::shared_ptr<WorkspaceStore> store_;
     std::vector<NotificationEntry> entries_;
     std::uint64_t next_id_ = 1;
 

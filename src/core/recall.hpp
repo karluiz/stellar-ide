@@ -2,10 +2,13 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <vector>
 
 namespace stellar {
+
+class WorkspaceStore;
 
 struct RecallPrompt {
     std::string id;
@@ -17,7 +20,8 @@ struct RecallPrompt {
 
 class RecallStore {
 public:
-    explicit RecallStore(std::filesystem::path workspace_root);
+    // With a store the prompts are records of kind "prompt" in it; .stellar/recall.json is read in once and set aside.
+    explicit RecallStore(std::filesystem::path workspace_root, std::shared_ptr<WorkspaceStore> store = nullptr);
 
     void load();
     void save() const;
@@ -31,6 +35,8 @@ public:
 
 private:
     std::filesystem::path path_;
+    std::shared_ptr<WorkspaceStore> store_;
+    bool kept_ = false;   // whether the store held prompts, or a file was moved into it
     std::vector<RecallPrompt> prompts_;
 };
 

@@ -758,11 +758,7 @@
                                                 <Label Name="automata.spent" Text="$0.00 of $20.00"/>
                                             </HBox>
                                             <HBox Name="automata.meter" Height="4" Spacing="0" AccessibleHidden="true"/>
-                                            <HBox Spacing="8">
-                                                <Image Source="icons/credits.png" Width="15" Height="15" TintText="true" Opacity="0.75" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
-                                                <Label Text="All of them spend a day, at most" Class="muted" TextSize="13" Slot.Fill="1" Slot.VAlign="Center"/>
-                                                <ComboBox Name="automata.limit" Items="$5|$10|$20|$40|$65" Selected="2" Width="150" OnChanged="automata.limits" AccessibleName="Spending a day, at most" Slot.VAlign="Center"/>
-                                            </HBox>
+                                            <HBox Name="automata.limit.row" Spacing="16" AccessibleName="What all of them may spend in a day"/>
                                             <Label Name="automata.runner" Class="muted" TextSize="12" Wrap="true"/>
                                             <Button Name="automata.service" Text="Run it in the background" OnClicked="automata.service" Tooltip="Share this project from login, with Stellar closed: the service that works on the goals" Slot.HAlign="Left" Visibility="Collapsed"/>
                                         </VBox>
@@ -1676,6 +1672,39 @@
                                     </VBox>
                                 </Border>
 
+                                <!-- Storage: where what this workspace knows is kept (App::refresh_storage, src/ui/app_storage.cpp). -->
+                                <Border Name="settings.storage" Class="section-header" Padding="16" BorderWidth="0" CornerRadius="14">
+                                    <VBox Spacing="16">
+                                        <Label Text="Storage" Class="title" TextSize="14"/>
+                                        <HBox Spacing="8">
+                                            <VBox Slot.Fill="1" Spacing="4">
+                                                <Label Text="This workspace's store"/>
+                                                <Label Name="settings.store.state" Class="muted" TextSize="12" Wrap="true"/>
+                                            </VBox>
+                                            <IconButton Place="settings.store.copy" Action="settings.store.copy" Tip="Copy path: where the store's database is on this computer" Label="Copy the store's path" Size="32" Round="16" Glyph="18"/>
+                                        </HBox>
+                                        <HBox Spacing="8">
+                                            <VBox Slot.Fill="1" Spacing="4">
+                                                <Label Text="What it holds"/>
+                                                <Label Name="settings.store.holds" Class="muted" TextSize="12" Wrap="true"/>
+                                            </VBox>
+                                        </HBox>
+                                        <HBox Spacing="8">
+                                            <VBox Slot.Fill="1" Spacing="4">
+                                                <Label Text="Still in the project"/>
+                                                <Label Name="settings.store.left" Class="muted" TextSize="12" Wrap="true"/>
+                                            </VBox>
+                                        </HBox>
+                                        <HBox Name="settings.store.backups.row" Spacing="8" Visibility="Collapsed">
+                                            <VBox Slot.Fill="1" Spacing="4">
+                                                <Label Text="Backups of what was moved"/>
+                                                <Label Name="settings.store.backups" Class="muted" TextSize="12" Wrap="true"/>
+                                            </VBox>
+                                            <IconButton Place="settings.store.backups.remove" Action="settings.store.backups.remove" Tip="Remove backups: delete the old files that were moved into the store" Label="Remove the backups" Size="32" Round="16" Glyph="18" Look="quiet danger"/>
+                                        </HBox>
+                                    </VBox>
+                                </Border>
+
                                 <Expander Name="settings.keyboard.expander" Title="Keyboard &amp; shortcuts" Expanded="false">
                                 <VBox Spacing="24" Slot.Padding="0,12,0,0">
                                 <Border Class="section-header" Padding="16" BorderWidth="0" CornerRadius="14">
@@ -2222,6 +2251,7 @@
                                         <ScrollBox Name="automaton.chat.scroll" Slot.Fill="1">
                                             <VBox Name="automaton.chat" Spacing="10" AccessibleName="What you two said"/>
                                         </ScrollBox>
+                                        <VBox Name="automaton.now" AccessibleName="What it is doing now" Visibility="Collapsed"/>
                                         <VBox Name="automaton.chat.say" AccessibleName="The line where you speak to it"/>
                                     </VBox>
                                 </Border>
@@ -3600,10 +3630,14 @@
             <VBox Name="chip.picker.rows" Spacing="2" Slot.HAlign="Fill"/>
         </ScrollBox>
     </Border>
-    <Border Name="run.setup" Class="activity" Width="320" Padding="12" BorderWidth="1" CornerRadius="16" Shadow="28,0,10"
+    <Border Name="run.setup" Class="activity" Width="440" Padding="14" BorderWidth="1" CornerRadius="16" Shadow="28,0,10"
             Slot.HAlign="Left" Slot.VAlign="Bottom" Slot.Padding="12,0,12,92" Visibility="Collapsed" Appear="FlyUp" AccessibleName="Run setup">
         <VBox Spacing="8">
-            <HBox Spacing="12">
+            <!-- Who thinks, as one component (App::fill_run_mind; DESIGN.md "Who thinks: one component"): the harness
+                 by its mark, the model as a switch, the effort as bars, the mode. The lists under it are not shown:
+                 they still hold what is chosen for the code that reads them. -->
+            <VBox Name="run.mind" Spacing="10"/>
+            <HBox Spacing="12" Visibility="Collapsed">
                 <Label Text="Agent" Class="muted" TextSize="12" MinWidth="58" Slot.VAlign="Center"/>
                 <Overlay Slot.Fill="1">
                     <ComboBox Name="harness" Items="Claude Code|Kimi Code|GitHub Copilot|Codex|Grok|Cursor|Antigravity" Selected="0" Metric.PaddingX="30" OnChanged="harness.changed" Tooltip="The coding agent that runs your tasks: Claude Code, Kimi Code, GitHub Copilot, Codex, Grok, Cursor or Antigravity. Used for new lead sessions." AccessibleName="Harness"/>
@@ -3611,20 +3645,20 @@
                     <Image Name="harness.mark" Width="14" Height="14" HitTestable="false" AccessibleHidden="true" Slot.HAlign="Left" Slot.VAlign="Center" Slot.Padding="10,0,0,0"/>
                 </Overlay>
             </HBox>
-            <HBox Spacing="12">
+            <HBox Spacing="12" Visibility="Collapsed">
                 <Label Text="Model" Class="muted" TextSize="12" MinWidth="58" Slot.VAlign="Center"/>
                 <ComboBox Name="model.select" Items="Default model|Sonnet|Opus|Haiku" Selected="0" Slot.Fill="1" OnChanged="model.changed" Tooltip="Model for the next lead run" AccessibleName="Model"/>
             </HBox>
-            <HBox Spacing="12">
+            <HBox Spacing="12" Visibility="Collapsed">
                 <Label Text="Effort" Class="muted" TextSize="12" MinWidth="58" Slot.VAlign="Center"/>
                 <ComboBox Name="effort.select" Items="Default effort|Low|Medium|High|XHigh|Max" Selected="0" Slot.Fill="1" OnChanged="effort.changed" Tooltip="Reasoning effort for the next lead run" AccessibleName="Reasoning effort"/>
             </HBox>
-            <HBox Spacing="12">
+            <HBox Spacing="12" Visibility="Collapsed">
                 <Label Text="Mode" Class="muted" TextSize="12" MinWidth="58" Slot.VAlign="Center"/>
                 <ComboBox Name="run.mode" Items="Build|Ask|Review" Selected="0" Slot.Fill="1" OnChanged="run.mode.changed" Tooltip="Build changes code; Ask and Review are read-only" AccessibleName="Run mode"/>
             </HBox>
             <!-- What the chosen mode does (App::refresh_run_setup_summary). -->
-            <Label Name="run.mode.words" Class="muted" TextSize="12" Wrap="true" Slot.Padding="70,0,0,0"/>
+            <Label Name="run.mode.words" Class="muted" TextSize="12" Wrap="true" Slot.Padding="58,0,0,0"/>
         </VBox>
     </Border>
     <!-- The same shape as the command palette: a search field, the rows, one quiet line of status and actions. -->

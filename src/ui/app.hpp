@@ -36,6 +36,7 @@
 #include "opening_audio.hpp"
 #include "profile.hpp"
 #include "recall.hpp"
+#include "store.hpp"
 #include "recovery.hpp"
 #include "remote.hpp"
 #include "scheduler_lock.hpp"
@@ -161,7 +162,11 @@ public:
     void apply_agent_title(const std::string& proposed);
     void sync_accessibility();
     void apply_pinch();
-    bool confirm(const std::string& title, const std::string& text, const std::string& action, bool destructive);
+    // `subject` is what the action is done to (a task's title, cut when long) and `facts` its size and
+    // where it goes; they stand in a card of their own above the sentence that says what happens.
+    bool confirm(const std::string& title, const std::string& text, const std::string& action, bool destructive,
+                 const std::string& subject = {}, const std::string& facts = {});
+    bool confirming_ = false;
     void fit_tesseract_composer();
     void place_tesseract_text_editor(const TesseractNode& node, bool style);
     void render_proposal();
@@ -273,6 +278,11 @@ private:
     std::string run_state_ = "READY";  // the lead's state code (READY, RUNNING, …); run.state shows it in words
     bool has_chats_ = true;  // any chat at all, archived included (search and Archived wait for one)
     RecallStore recall_store_;
+    // The store of the open workspace (src/core/store.hpp), opened when first needed; app_storage.cpp.
+    std::shared_ptr<WorkspaceStore> store_gate_;
+    std::shared_ptr<WorkspaceStore> workspace_store();
+    void refresh_storage();
+    bool storage_action(const std::string& name);
     CheckpointStore checkpoint_store_;
     GitMissionStore mission_store_;
     RecoveryStore recovery_store_;
@@ -426,6 +436,7 @@ private:
     std::map<std::string, std::string> automata_pr_done_;   // "Merged" or "Closed", until its author learns
     std::mutex automata_pr_mutex_;
     std::vector<PullRequestResult> automata_pr_results_;
+    std::map<std::string, std::chrono::steady_clock::time_point> automata_mend_asked_;   // changes whose author was asked to bring them up to date, by worktree
     void decide_pull_request(const std::string& tag);
     void automaton_status_pill(Rid parent, const std::string& doing, const std::string& word);
     std::string automaton_status_shown_;        // what the capsule on its own page was drawn from
@@ -437,6 +448,7 @@ private:
     double place_energy() const;
     std::string stamina_pending_;                      // "slug\nname" of the one being set, written once the hand rests
     std::chrono::steady_clock::time_point stamina_changed_{};
+    bool home_limit_pending_ = false;                  // the home's limit for a day is being set, written once the hand rests
     float automata_one_fit_ = -1.0f;            // the height one's own card was last given
     std::map<std::string, bool> automata_item_open_;   // the changes and words its person folded or opened themselves
     void fold_automata_item(const std::string& key);
@@ -481,7 +493,18 @@ private:
         int chosen = 0;
         RSpring left{}, right{};
         std::vector<RSpring> hover;
+        std::vector<std::string> labels;       // the word of each value
+        bool more = false;                     // more choices than cells: the last cell opens the rest as a menu
+        std::function<void(int)> pick;         // told what was pressed (-1: an effort let go); writes it
     };
+    Rid add_mind_switch(Rid row, const std::string& key, const std::string& title, const std::vector<std::pair<std::string, std::string>>& options,
+                        bool bars, std::function<void(int)> pick, const std::string& what);
+    static void mind_cell_pressed(Rid button, void* user);
+    Rid mind_menu_ = R_INVALID_ID;
+    std::string mind_menu_key_;
+    // A chat's setup as the same component: the harness by its mark, the model, the effort, the mode (app_automata.cpp).
+    void fill_run_mind();
+    std::string run_mind_made_;
     std::map<std::string, MindSwitch> automata_minds_;
     std::map<std::string, std::string> automata_minds_harness_;   // what each mind's lines were last made for, by whose it is
     void fill_minds(Rid box, const std::string& scope, const MindValues& now, bool own);
@@ -3006,6 +3029,11 @@ private:
     void pump_live_automaton();
     Rid automaton_say_input(Rid parent, const std::string& slug, const std::string& name);
     void fill_automaton_talk(Rid box, const nlohmann::json& said, const std::string& name, bool hearing, size_t newest);
+    // "Now": the turn under way as it happens (what it does, what it thinks, how long and how much), in `box`.
+    void show_automaton_now(Rid box, const nlohmann::json& working, const std::string& slug, std::int64_t now);
+    std::map<Rid, std::string> automata_now_shown_;   // what each such strip was drawn from
+    bool automata_tab_forced_ = false;                // STELLAR_AUTOMATA_TAB was taken once
+    bool automata_now_open_ = false;                  // what it did before and what it changed are unfolded
     bool automata_loading_ = false;      // the pickers are being set, not chosen
     // This computer's share: a Server for the open workspace, served on its own thread.
     struct Share {

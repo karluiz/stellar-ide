@@ -438,9 +438,9 @@ void App::worktree_command(const std::string& line, const std::string& argument)
         const auto* found = worktree_named(call.name, line);
         if (!found) return;
         const auto mission = *found;
-        const auto message = "Permanently drop “" + mission.title + "”: its checkout, its branch, its conversation" +
-            (worktree_landed(mission) ? "? What landed stays where it landed." : " and every change that has not landed? This cannot be undone.");
-        if (!confirm("Drop this worktree?", message, "Drop worktree", true)) return;
+        const auto message = std::string("Its checkout, its branch and its conversation are removed") +
+            (worktree_landed(mission) ? ". What landed stays where it landed." : ", with every change that has not landed. This cannot be undone.");
+        if (!confirm("Drop this worktree?", message, "Drop worktree", true, mission.title, mission.branch)) return;
         try {
             if (active_mission_id_ == mission.id) {
                 active_mission_id_.clear();
@@ -496,21 +496,21 @@ void App::land_mission(const std::string& mission_id, std::string mode, const st
         }
         const auto stats = mission_store_.stats(mission.id);
         if (stats.files == 0) return worktree_report(line, "**" + mission.id + "** holds nothing to land", false);
-        const auto what = "“" + mission.title + "” (" + counted_changes(stats) + ")";
         const auto& base = mission.base_branch;
         LandResult result;
+        const auto size = counted_changes(stats);
         if (mode == "apply") {
-            if (!confirm("Apply to workspace?", "Apply " + what + " to the files in " + mission.repository.string() +
-                    ", uncommitted? Changes there that conflict stop it before anything is written.", "Apply to workspace", false)) return;
+            if (!confirm("Apply to workspace?", "Every change of this worktree goes to the files here, uncommitted. If a change here conflicts, nothing is written.",
+                    "Apply to workspace", false, mission.title, size + "  →  " + [&] { auto text = mission.repository.string(); if (const char* home = std::getenv("HOME"); home && *home && text.rfind(home, 0) == 0) text = "~" + text.substr(std::string(home).size()); return text; }())) return;
             mission_store_.apply(mission.id);
         } else if (mode == "commit") {
-            if (!confirm("Commit to " + base + "?", "Land " + what + " as one commit on " + base + "? " +
+            if (!confirm("Commit to " + base + "?", std::string("It lands as one commit. ") +
                     (here ? "The files checked out here follow the commit." : "The files checked out here stay as they are.") +
-                    " Nothing is pushed.", "Commit to " + base, false)) return;
+                    " Nothing is pushed.", "Commit to " + base, false, mission.title, size + "  →  " + base)) return;
             result = mission_store_.land_commit(mission.id);
         } else {
-            if (!confirm("Push and open a pull request?", "Push " + what + " to origin as " + mission.branch +
-                    " and open a pull request against " + base + "? This sends the code to the remote.", "Push and open", false)) return;
+            if (!confirm("Push and open a pull request?", "The branch is pushed to origin and a pull request is opened against " + base + ". This sends the code to the remote.",
+                    "Push and open", false, mission.title, size + "  ·  " + mission.branch + "  →  " + base)) return;
             result = mission_store_.land_pull_request(mission.id);
         }
         mission_diff_loaded_.clear();

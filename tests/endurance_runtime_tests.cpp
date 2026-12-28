@@ -6,6 +6,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <thread>
+#include <unistd.h>
 
 namespace {
 
@@ -26,8 +27,8 @@ std::string wait_status(stellar::EnduranceController& controller, const std::vec
 } // namespace
 
 int main() {
-    const auto root = std::filesystem::temp_directory_path() / "stellar-endurance-runtime-tests";
-    const auto bin = std::filesystem::temp_directory_path() / "stellar-endurance-fake-bin";
+    const auto root = std::filesystem::temp_directory_path() / ("stellar-endurance-runtime-tests-" + std::to_string(getpid()));
+    const auto bin = std::filesystem::temp_directory_path() / ("stellar-endurance-fake-bin-" + std::to_string(getpid()));
     std::filesystem::remove_all(root);
     std::filesystem::remove_all(bin);
     std::filesystem::create_directories(root);

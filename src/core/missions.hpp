@@ -109,6 +109,17 @@ public:
     // Replays the worktree on the tip of its base. Returns a note when the replay left conflicts
     // to resolve in the checkout; throws, with the checkout as it was, when it could not be done.
     std::string sync(const std::string& id);
+    // Brings the worktree up to date with `onto` (a commit of its base, as the remote has it) by a
+    // merge, so that its pull request can be merged again. What it holds is committed on its own
+    // branch first. With no conflict the merge is made and the worktree's base is `onto`; with
+    // conflicts the merge is left under way, the files that need a hand are returned, and
+    // merge_finish() or merge_abort() ends it. Throws, with the worktree as it was, when it cannot start.
+    std::vector<std::string> merge_onto(const std::string& id, const std::string& onto);
+    // The conflicts were resolved in the files: the merge is committed. Throws when a file is still unmerged
+    // or still holds a conflict's marks, naming it.
+    void merge_finish(const std::string& id);
+    // The merge under way is given up: the worktree is as it was before it.
+    void merge_abort(const std::string& id);
     // One commit on the base branch holding what is left to land. The repository's files change
     // only when it has the base checked out, and then only the files of the commit.
     LandResult land_commit(const std::string& id);

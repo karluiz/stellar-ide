@@ -46,6 +46,7 @@ add_library(stellar_ide_core
     src/core/captain.cpp
     src/core/agent_maker.cpp
     src/core/solo.cpp
+    src/core/store.cpp
     src/core/live.cpp
     src/core/voice.cpp
     src/core/catalog.cpp
@@ -151,6 +152,16 @@ file(READ ui/catalog/skills/look/SKILL.md LOOK_SKILL)
 configure_file(src/core/look_skill.hpp.in "${CMAKE_CURRENT_BINARY_DIR}/generated/look_skill.hpp" @ONLY)
 target_include_directories(stellar_ide_core PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(stellar_ide_core PUBLIC yaml-cpp)
+# The store (src/core/store.cpp): an encrypted database per workspace. SQLCipher is SQLite whose whole file is
+# ciphertext; libsecret keeps the key in the system keyring (without it the key comes from STELLAR_STORE_KEY).
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(SQLCIPHER REQUIRED IMPORTED_TARGET sqlcipher)
+target_link_libraries(stellar_ide_core PUBLIC PkgConfig::SQLCIPHER)
+pkg_check_modules(LIBSECRET QUIET IMPORTED_TARGET libsecret-1)
+if(LIBSECRET_FOUND)
+    target_link_libraries(stellar_ide_core PUBLIC PkgConfig::LIBSECRET)
+    target_compile_definitions(stellar_ide_core PRIVATE STELLAR_HAVE_LIBSECRET)
+endif()
 if(UNIX AND NOT APPLE)
     target_link_libraries(stellar_ide_core PUBLIC pthread)
 endif()
@@ -228,7 +239,7 @@ if(APPLE)
     target_link_libraries(stellar_ide_ui PUBLIC "-framework AppKit" "-framework Carbon" "-framework CoreGraphics")
 endif()
 
-add_executable(stellar-ide src/ui/main.cpp src/ui/app.cpp src/ui/app_endurance.cpp src/ui/app_compare.cpp src/ui/app_encore.cpp src/ui/app_composer.cpp src/ui/app_paste.cpp src/ui/app_chat_rail.cpp src/ui/app_reactions.cpp src/ui/app_fit.cpp src/ui/app_files.cpp src/ui/app_remote.cpp src/ui/app_automata.cpp src/ui/app_update.cpp src/ui/app_captain.cpp src/ui/app_agent_maker.cpp src/ui/app_solo.cpp src/ui/app_live.cpp src/ui/app_project.cpp src/ui/app_space.cpp src/ui/app_browse.cpp src/ui/app_terminal.cpp src/ui/app_canvas_pages.cpp src/ui/app_notes.cpp src/ui/app_universe.cpp src/ui/controls.cpp)
+add_executable(stellar-ide src/ui/main.cpp src/ui/app.cpp src/ui/app_endurance.cpp src/ui/app_compare.cpp src/ui/app_encore.cpp src/ui/app_composer.cpp src/ui/app_paste.cpp src/ui/app_chat_rail.cpp src/ui/app_reactions.cpp src/ui/app_fit.cpp src/ui/app_files.cpp src/ui/app_remote.cpp src/ui/app_automata.cpp src/ui/app_update.cpp src/ui/app_captain.cpp src/ui/app_agent_maker.cpp src/ui/app_solo.cpp src/ui/app_live.cpp src/ui/app_project.cpp src/ui/app_space.cpp src/ui/app_browse.cpp src/ui/app_terminal.cpp src/ui/app_canvas_pages.cpp src/ui/app_storage.cpp src/ui/app_notes.cpp src/ui/app_universe.cpp src/ui/controls.cpp)
 target_link_libraries(stellar-ide PRIVATE stellar_ide_ui)
 # Exported symbols let the watchdog's backtraces name the functions they pass through.
 set_target_properties(stellar-ide PROPERTIES ENABLE_EXPORTS ON)
@@ -278,6 +289,11 @@ install(TARGETS stellar-ide-server RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 add_executable(stellar-ide-knowledge src/core/knowledge_main.cpp)
 target_link_libraries(stellar-ide-knowledge PRIVATE stellar_ide_core)
 install(TARGETS stellar-ide-knowledge RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+
+# The store's six verbs for an agent in a terminal.
+add_executable(stellar-ide-store src/core/store_main.cpp)
+target_link_libraries(stellar-ide-store PRIVATE stellar_ide_core)
+install(TARGETS stellar-ide-store RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
 include(CTest)
 if(BUILD_TESTING)
@@ -330,6 +346,9 @@ target_compile_definitions(stellar-ide-core-tests PRIVATE STELLAR_IDE_UI_DIR="${
     add_executable(stellar-ide-ship-tests tests/ship_tests.cpp)
     target_link_libraries(stellar-ide-ship-tests PRIVATE stellar_ide_core)
     add_test(NAME stellar-ide-ship-tests COMMAND stellar-ide-ship-tests)
+    add_executable(stellar-ide-store-tests tests/store_tests.cpp)
+    target_link_libraries(stellar-ide-store-tests PRIVATE stellar_ide_core)
+    add_test(NAME store COMMAND stellar-ide-store-tests)
     add_executable(stellar-ide-automata-tests tests/automata_tests.cpp)
     target_link_libraries(stellar-ide-automata-tests PRIVATE stellar_ide_core)
     add_test(NAME stellar-ide-automata-tests COMMAND stellar-ide-automata-tests)

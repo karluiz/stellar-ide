@@ -867,7 +867,7 @@ constexpr Moving kMoving[] = {{"beat", beat}, {"open-out", open_out}, {"pull-req
 
 // The IconButtons of ui/main.xml and what each wears (a button whose sign changes is bound again where it changes).
 struct Worn { const char* place; const char* kind; };
-constexpr Worn kWorn[] = {{"automata.toggle", "sleep"}, {"automata.new", "plus"}, {"mission.review", "retry"}, {"mission.sync", "sync"}, {"mission.enter", "open-out"}, {"mission.land", "commit"}, {"mission.apply", "keep"}, {"mission.discard", "trash"}, {"mission.apply_hunk", "keep"}, {"notes.add", "note-add"}, {"alerts.clear", "trash"}, {"activity.review.code", "review"}, {"activity.review.knowledge", "review"}, {"proposal.more", "guide"}, {"proposal.source", "space-code"}, {"proposal.discard.all", "trash"}, {"automaton.file.save", "keep"}, {"close.endurance.recurrence.toggle", "close"}, {"close.agent.docs.toggle", "close"}, {"close.agent.captain.toggle", "close"}, {"theme.gallery.close", "close"}, {"close.solo.panel", "close"}, {"agent.docs.toggle", "guide"}, {"agent.skills.attach", "skill"}, {"agent.captain.toggle", "compass"}, {"tesseract.export", "export"}, {"tesseract.pages", "space-papers"}, {"tesseract.page.new", "plus"}, {"endurance.recurrence.toggle", "schedule"}, {"endurance.launch", "launch"}, {"endurance.more", "more"}};
+constexpr Worn kWorn[] = {{"automata.toggle", "sleep"}, {"automata.new", "plus"}, {"mission.review", "retry"}, {"mission.sync", "sync"}, {"mission.enter", "open-out"}, {"mission.land", "commit"}, {"mission.apply", "keep"}, {"mission.discard", "trash"}, {"mission.apply_hunk", "keep"}, {"notes.add", "note-add"}, {"settings.store.copy", "copy"}, {"settings.store.backups.remove", "trash"}, {"alerts.clear", "trash"}, {"activity.review.code", "review"}, {"activity.review.knowledge", "review"}, {"proposal.more", "guide"}, {"proposal.source", "space-code"}, {"proposal.discard.all", "trash"}, {"automaton.file.save", "keep"}, {"close.endurance.recurrence.toggle", "close"}, {"close.agent.docs.toggle", "close"}, {"close.agent.captain.toggle", "close"}, {"theme.gallery.close", "close"}, {"close.solo.panel", "close"}, {"agent.docs.toggle", "guide"}, {"agent.skills.attach", "skill"}, {"agent.captain.toggle", "compass"}, {"tesseract.export", "export"}, {"tesseract.pages", "space-papers"}, {"tesseract.page.new", "plus"}, {"endurance.recurrence.toggle", "schedule"}, {"endurance.launch", "launch"}, {"endurance.more", "more"}};
 
 void paint_icon(Rid row, RSpring& spring, void (*draw)(Pen&, float, float), RPainter* painter, float width, bool filled = false, bool accent_ink = false) {
     if (!Rwidget_is_valid(row)) return;
@@ -928,6 +928,11 @@ void App::dress_tabs(const char* name, std::initializer_list<std::pair<const cha
     const float size = Rwidget_get_metric(dress.tabs, R_METRIC_FONT_SIZE);
     dress.pad.clear();
     while (dress.pad.size() < 24 && text_wide(size, "x" + dress.pad + "x") - text_wide(size, "xx") < kTabSign + kTabSignGap) dress.pad += ' ';
+    // (a bar that is built again, as the one in an automaton's pane, is dressed again from nothing)
+    dress.which.clear();
+    dress.titles.clear();
+    dress.springs.clear();
+    dress.hot = -1;
     int index = 0;
     for (const auto& [title, kind] : tabs) {
         int which = 0;

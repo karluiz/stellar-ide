@@ -55,6 +55,8 @@ void primary_live(Rid button, bool live);
 // focus under a tint of the theme's own ground, so the card stands clear and the page is still there. One look
 // for every such card; where the backend has no glass it is the tint alone. A custom widget's paint callback.
 void paint_scrim(Rid widget, RPainter* painter, float width, float height, void*);
+// Under a confirmation Raven already darkens the page: there the veil only puts it out of focus.
+void scrim_without_tint(bool bare);
 // A button that takes something away (Delete, Stop, Forget): no grey slab under red words. The danger colour
 // as words and a hairline, on nothing; a veil of the same colour under the pointer. In every theme.
 void danger(Rid button);
