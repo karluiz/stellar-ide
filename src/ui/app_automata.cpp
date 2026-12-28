@@ -7,6 +7,7 @@
 #include "app.hpp"
 
 #include "automata.hpp"
+#include "egress.hpp"
 #include "controls.hpp"
 
 #include <algorithm>
@@ -17,6 +18,7 @@
 #include <fstream>
 #include <functional>
 #include <set>
+#include <sstream>
 
 namespace stellar {
 namespace {
@@ -304,6 +306,25 @@ bool App::automata_action(const std::string& name) {
         settings.image = text ? text : "";
         automata.set_settings(settings, now);
         set_status(settings.image.find_first_not_of(" \t") == std::string::npos ? "No image · a sealed one is fenced instead" : "A sealed one runs in a container made from " + settings.image);
+        automata_shown_.clear();
+    }
+    else if (name == "automata.allowed") {
+        if (automata_loading_) return true;
+        Automata automata(workspace_.root());
+        automata.load();
+        auto settings = automata.settings();
+        const char* text = Rtext_input_get_text(id("automata.allowed"));
+        std::stringstream words(text ? text : "");
+        settings.allowed.clear();
+        for (std::string word; words >> word;) {
+            while (!word.empty() && (word.back() == ',' || word.back() == ';')) word.pop_back();
+            if (word == "usual") {
+                for (const auto& host : egress_usual(settings.harness)) if (std::find(settings.allowed.begin(), settings.allowed.end(), host) == settings.allowed.end()) settings.allowed.push_back(host);
+            }
+            else if (!word.empty() && std::find(settings.allowed.begin(), settings.allowed.end(), word) == settings.allowed.end()) settings.allowed.push_back(word);
+        }
+        automata.set_settings(settings, now);
+        set_status(settings.allowed.empty() ? "No list · a sealed one reaches everything, as before" : "A sealed one reaches " + std::to_string(settings.allowed.size()) + " hosts and nothing else");
         automata_shown_.clear();
     }
     else if (name == "automata.wake") {
@@ -633,6 +654,38 @@ void App::refresh_automata_empty() {
 
 void App::pump_automata() {
     pump_automata_folds();
+    {
+        // Whether the person is here: away is the window not being the active one for half an hour, or Stellar closed that long.
+        // What happened meanwhile is told at the top of the pane when they come back. Alerts are raised every few seconds.
+        static auto next = std::chrono::steady_clock::time_point{};
+        if (const auto at = std::chrono::steady_clock::now(); at >= next) {
+            next = at + std::chrono::seconds(4);
+            const auto now = static_cast<std::int64_t>(std::time(nullptr));
+            const auto seen = workspace_.root() / ".stellar" / "automata" / "seen";
+            std::error_code error;
+            const bool lives = std::filesystem::exists(seen.parent_path() / "state.json", error);
+            const bool active = Rwindow_is_valid(window_) && Rwindow_is_active(window_);
+            if (lives && !automata_seen_read_) {
+                automata_seen_read_ = true;
+                std::int64_t last = 0;
+                try { last = std::stoll(read_file(seen)); } catch (const std::exception&) {}
+                if (last > 0 && now - last > 30 * 60) automata_recap_since_ = last;
+            }
+            if (!active && automata_away_since_ == 0) automata_away_since_ = now;
+            if (active && automata_away_since_ != 0) {
+                if (now - automata_away_since_ > 30 * 60) {
+                    automata_recap_since_ = automata_away_since_;
+                    automata_shown_.clear();
+                }
+                automata_away_since_ = 0;
+            }
+            if (lives && active && now - automata_seen_written_ >= 60) {
+                automata_seen_written_ = now;
+                try { write_file(seen, std::to_string(now) + "\n"); } catch (const std::exception&) {}
+            }
+            if (lives) alert_automata();
+        }
+    }
     if (home_limit_pending_ && std::chrono::steady_clock::now() - stamina_changed_ > std::chrono::milliseconds(550)) {
         home_limit_pending_ = false;
         const double amount = kLimits[std::clamp(stamina_[kHome].cells, 1, 12) - 1];
@@ -1682,6 +1735,99 @@ void App::automaton_status_pill(Rid parent, const std::string& doing, const std:
 
 // A pull request of theirs, merged or closed from its card. The first press arms it and the second does it:
 // `gh` runs beside the app, as the person, and what it said comes back in pump_automata.
+bool App::close_with_reason(const std::string& subject, const std::string& name, std::string& why) {
+    static std::string typed;
+    typed.clear();
+    const auto box = Rwidget_create(R_WIDGET_VBOX);
+    Rpanel_set_spacing(box, 12);
+    Rwidget_set_size(box, 460.0f, -1.0f);
+    Rlabel_set_text_size(Rwidget_add_child(box, Rlabel_create("Close it without merging?")), 18);
+    if (!subject.empty()) {
+        const auto card = Rwidget_add_child(box, Rwidget_create(R_WIDGET_BORDER));
+        Rwidget_set_color_role(card, R_COLOR_PANEL, R_COLOR_INPUT, 1.0f);
+        Rborder_set_outline_role(card, 1, R_COLOR_CONTROL_BORDER, 0.6f);
+        Rborder_set_corner_radius(card, 10, 10, 10, 10);
+        Rborder_set_padding(card, 12, 10, 12, 10);
+        Rslot_set_halign(card, R_HALIGN_FILL);
+        std::string cut = subject;
+        if (cut.size() > 132) {
+            auto end = cut.find_last_of(" ;,", 132);
+            if (end == std::string::npos || end < 80) end = 132;
+            while (end > 0 && (static_cast<unsigned char>(cut[end]) & 0xC0) == 0x80) --end;
+            cut = cut.substr(0, end) + "…";
+        }
+        Rlabel_set_wrap(Rwidget_add_child(card, Rlabel_create(cut.c_str())), R_TRUE);
+    }
+    const auto body = Rwidget_add_child(box, Rlabel_create(("Say why, in a line. " + (name.empty() ? std::string("Its author") : name) +
+        " reads it at its next heartbeat and it is kept in what was decided here, so the same is not made again. It stays on this machine: nothing is written on GitHub. You may leave it empty.").c_str()));
+    Rlabel_set_wrap(body, R_TRUE);
+    Rwidget_set_opacity(body, 0.82f);
+    const auto input = Rwidget_add_child(box, Rwidget_create(R_WIDGET_TEXT_INPUT));
+    Rwidget_set_size(input, -1.0f, 36.0f);
+    Rslot_set_halign(input, R_HALIGN_FILL);
+    Rtext_input_set_placeholder(input, "Why? (not needed, too large, I am doing this myself…)");
+    Rwidget_set_accessible_name(input, "Why you close it");
+    Rtext_input_set_changed_callback(input, [](Rid, const char* text, void*) { typed = text ? text : ""; }, nullptr);
+    Rtext_input_set_committed_callback(input, [](Rid input, const char* text, void*) {
+        typed = text ? text : "";
+        Rdialog_close(input, 1);
+    }, nullptr);
+    const auto row = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
+    Rpanel_set_spacing(row, 8);
+    Rslot_set_halign(row, R_HALIGN_RIGHT);
+    Rslot_set_padding(row, 0, 4, 0, 0);
+    const auto cancel = Rwidget_add_child(row, controls::button("Cancel", controls::Button::Flat));
+    const auto proceed = Rwidget_add_child(row, controls::button("Close it", controls::Button::Destroy));
+    Rwidget_set_min_size(cancel, 84.0f, -1.0f);
+    Rwidget_set_min_size(proceed, 84.0f, -1.0f);
+    Rbutton_set_clicked_callback(cancel, [](Rid button, void*) { Rdialog_close(button, 0); }, nullptr);
+    Rbutton_set_clicked_callback(proceed, [](Rid button, void*) { Rdialog_close(button, 1); }, nullptr);
+    Rwidget_focus(input);
+    // It stands on the veil, as every card over the page does (DESIGN.md).
+    confirming_ = true;
+    controls::scrim_without_tint(true);
+    Rwidget_set_visibility(id("card.scrim"), R_VISIBLE);
+    const bool said_yes = Rdialog_run(window_, box) == 1;
+    confirming_ = false;
+    controls::scrim_without_tint(false);
+    tick_card_veil();
+    why = typed;
+    while (!why.empty() && std::isspace(static_cast<unsigned char>(why.back()))) why.pop_back();
+    return said_yes;
+}
+
+// What they did while the person was not looking becomes an alert, of three kinds and no more: one needs them,
+// one finished something (a pull request opened), one is stuck. Read from the log, whichever process wrote it.
+void App::alert_automata() {
+    const auto now = static_cast<std::int64_t>(std::time(nullptr));
+    const auto folder = workspace_.root() / ".stellar" / "automata";
+    std::error_code error;
+    if (!std::filesystem::exists(folder / "log.jsonl", error)) return;
+    std::int64_t mark = 0;
+    try { mark = std::stoll(read_file(folder / "alerted")); } catch (const std::exception&) {}
+    if (mark == 0) {   // (the first time: nothing that happened before is told)
+        try { write_file(folder / "alerted", std::to_string(now) + "\n"); } catch (const std::exception&) {}
+        return;
+    }
+    std::int64_t newest = mark;
+    try {
+        Automata automata(workspace_.root());
+        for (const auto& line : automata.log(60)) {
+            if (line.at <= mark) continue;
+            newest = std::max(newest, line.at);
+            if (line.kind == "tell") notify_event("Stellar · " + line.who + " needs you", line.text, false, "automata", "automata", line.slug);
+            else if (line.kind == "stuck") notify_event("Stellar · " + line.who + " is stuck", line.text, true, "automata", "automata", line.slug);
+            else if (line.kind == "ready" && line.text.find("opened a pull request") != std::string::npos)
+                notify_event("Stellar · " + line.who + " finished a change", line.text, false, "automata", "automata", line.slug);
+        }
+    } catch (const std::exception&) {
+        return;
+    }
+    if (newest != mark) {
+        try { write_file(folder / "alerted", std::to_string(newest) + "\n"); } catch (const std::exception&) {}
+    }
+}
+
 void App::decide_pull_request(const std::string& tag) {
     const auto cut = tag.find('\n');
     const bool merge = tag.substr(0, cut) == "merge";
@@ -1689,6 +1835,25 @@ void App::decide_pull_request(const std::string& tag) {
     if (address.empty() || automata_pr_busy_.count(address)) return;
     const auto now = std::chrono::steady_clock::now();
     const auto armed = automata_pr_armed_.find(tag);
+    if (!merge) {
+        // A close teaches: the person is asked why, once, in place of a second press. Its author and everyone here learn from it.
+        std::string worktree, title, name;
+        try {
+            Automata automata(workspace_.root());
+            automata.load();
+            for (const auto& item : automata.items()) {
+                if (item.pull_request != address) continue;
+                worktree = item.worktree;
+                title = item.title.empty() ? item.step : item.title;
+                name = item.name;
+            }
+        } catch (const std::exception&) {}
+        std::string why;
+        if (!close_with_reason(title, name, why)) return;
+        if (!worktree.empty() && !why.empty()) {
+            try { Automata(workspace_.root()).ask_why(worktree, why); } catch (const std::exception&) {}
+        }
+    } else
     if (armed == automata_pr_armed_.end() || now - armed->second >= std::chrono::seconds(6)) {
         automata_pr_armed_.clear();
         automata_pr_armed_[tag] = now;
@@ -1833,7 +1998,9 @@ void App::refresh_automata() {
     const std::string runner = SchedulerLock(workspace_.root(), "", "automata.lock").holder();
     const bool service = share_service_installed();
 
-    const std::string key = state.dump() + "|" + runner + (service ? "|s" : "|") + std::to_string(now / 60);
+    // (STELLAR_AUTOMATA_TAB=everyone: the home's own view, for a screenshot taken where no press reaches the pane)
+    if (const char* forced = std::getenv("STELLAR_AUTOMATA_TAB"); forced && std::string(forced) == "everyone" && !automata_one_.empty()) automata_one_.clear();
+    const std::string key = state.dump() + "|" + runner + (service ? "|s" : "|") + std::to_string(now / 60) + "|" + automata_one_ + "|" + std::to_string(automata_recap_since_);
     if (key == automata_shown_) return;
     // (while its person types to one of them, the pane is not drawn again under their hands)
     if (!automata_shown_.empty() && now - automata_say_at_ < 8) return;
@@ -1883,7 +2050,7 @@ void App::refresh_automata() {
         : all.empty() ? "No one to wake yet"
         : !settings.on ? "Asleep"
         : runner.empty() ? "Awake, but nothing runs " + them
-        : working ? (kind == "check" ? "Stellar is checking " + name + "'s change" : kind == "read" ? name + "'s change is being read" : name + (kind == "beat" ? " is thinking" : " is working"))
+        : working ? (kind == "check" ? "Stellar is checking " + name + "'s change" : kind == "read" || kind == "judge" ? name + "'s change is being read" : kind == "learn" ? name + " goes over what it learned" : name + (kind == "beat" ? " is thinking" : " is working"))
         : !stopped.empty() ? "Resting"
         : "All is quiet";
     const std::string summary = working && kind == "birth" ? "The forge is giving a name and a purpose to who you asked for."
@@ -1893,6 +2060,8 @@ void App::refresh_automata() {
         : working ? (kind == "beat" ? "Its heart is beating: it looks at its home and decides what to do."
                      : kind == "check" ? "It said done. Stellar runs `" + state.value("check", "") + "` on it: " + state["working"].value("step", "")
                      : kind == "read" ? "A second reader, who sees the change and not its author's words: " + state["working"].value("step", "")
+                     : kind == "judge" ? "The Captain, in shadow, says whether you would merge it: " + state["working"].value("step", "")
+                     : kind == "learn" ? "Nothing needs it: it keeps what its work has taught it in fewer lines."
                      : state["working"].value("step", ""))
         : !stopped.empty() ? stopped
         : "Each one wakes at its own heartbeat, or when its home changes." + (soonest.empty() ? std::string() : " Next: " + soonest + ", " + until(soonest_at) + ".");
@@ -2006,6 +2175,21 @@ void App::refresh_automata() {
         const char* shown = Rtext_input_get_text(id("automata.image"));
         if (!shown || settings.image != shown) Rtext_input_set_text(id("automata.image"), settings.image.c_str());
     }
+    if (!Rwidget_is_focused(id("automata.allowed"))) {
+        std::string hosts;
+        for (const auto& host : settings.allowed) hosts += (hosts.empty() ? "" : " ") + host;
+        const char* shown = Rtext_input_get_text(id("automata.allowed"));
+        if (!shown || hosts != shown) Rtext_input_set_text(id("automata.allowed"), hosts.c_str());
+    }
+    {
+        const std::string egress = state.value("egress", "");
+        const bool listed = !settings.allowed.empty();
+        Rwidget_set_visibility(id("automata.egress"), listed ? R_VISIBLE : R_COLLAPSED);
+        if (listed) Rlabel_set_text(id("automata.egress"), settings.image.find_first_not_of(" \t") == std::string::npos ? "The list is for sealed ones: set the image above first."
+            : egress == "up" ? "Sealed ones reach these hosts and nothing else: their container has no other way out, and a filter runs beside it."
+            : egress.empty() ? "The filter comes up when one of them is sealed and the background service runs. Until then a sealed one reaches nothing."
+            : egress.c_str());
+    }
     Rlabel_set_text(id("automata.fence"), !sandbox_can_fence() ? "bubblewrap (bwrap) is not on this machine: they work in the open, as you do. Install it and each one is fenced."
         : "Each one is fenced unless you open it on its card: it changes its own worktree and nothing else, and your keys and tokens are not there. A sealed one works in a container instead.");
     if (!Rwidget_is_focused(id("automata.check"))) {
@@ -2016,8 +2200,17 @@ void App::refresh_automata() {
     {
         const int judged = state["captain"].value("judged", 0), agreed = state["captain"].value("agreed", 0);
         Rlabel_set_text(id("automata.captain"), judged == 0
-            ? "The Captain, in shadow: at each change it says whether it would merge it in your name. Its word counts for nothing yet; it is only compared with what you do."
-            : ("The Captain, in shadow, decided as you did " + std::to_string(agreed) + " of " + std::to_string(judged) + (judged == 1 ? " time." : " times.") + " Its word counts for nothing yet.").c_str());
+            ? "The Captain, in shadow: at each change it says, in a turn of its own, whether it would merge it in your name, knowing what you merged and closed before. Its word is not shown before you decide and counts for nothing; it is only compared with what you do."
+            : ("The Captain, in shadow, decided as you did " + std::to_string(agreed) + " of " + std::to_string(judged) + (judged == 1 ? " time." : " times.") + [&] {
+                   // By kind of change, and how often it would have merged what the person closed: the mistake that matters.
+                   std::string by;
+                   if (state["captain"].contains("kinds")) for (const auto& [kind, tally] : state["captain"]["kinds"].items()) {
+                       const int wrong = tally.value("false_accepts", 0);
+                       by += (by.empty() ? " " : ", ") + kind + " " + std::to_string(tally.value("agreed", 0)) + " of " + std::to_string(tally.value("judged", 0)) +
+                             (wrong ? " (" + std::to_string(wrong) + " it would have merged and you closed)" : "");
+                   }
+                   return by.empty() ? by : by + ".";
+               }() + " Its word is not shown before you decide, and counts for nothing: before a kind of change could be handed to it, it would need 30 decisions of that kind, 9 in 10 as yours, and none it would have merged that you closed.").c_str());
     }
     const double spent = state.value("spent_today", 0.0);
     Rlabel_set_text(id("automata.today"), ((beats == 0 ? std::string("No heartbeat yet today") : std::to_string(beats) + (beats == 1 ? " heartbeat today" : " heartbeats today")) +
@@ -2275,7 +2468,8 @@ void App::refresh_automata() {
                     if (said.rfind("sound", 0) == 0) add("read", good);
                     else { add("the reader objects", lacking); label(box, "The second reader: " + said, 13); }
                 }
-                if (!item.captain.empty()) add(item.captain == "merge" ? "Captain would merge" : "Captain would close", item.captain == "merge" ? captain : lacking);
+                // (what the Captain would do is not shown before the person decides: it is compared with what they do, and told after)
+                if (!item.captain.empty()) add("Captain has decided", captain);
                 if (item.sandbox == "fenced" || item.sandbox == "sealed") add(item.sandbox, good);
                 else if (item.sandbox == "open") add("made in the open", plain);
                 // As many as the row holds; the rest are counted, and named in what unfolds.
@@ -2415,6 +2609,59 @@ void App::refresh_automata() {
         return any;
     };
     // (with everyone, over their lines; in one's own place, under its Review tab)
+    if (automata_one_.empty() && automata_recap_since_ != 0) {
+        // The person was away: what happened meanwhile, counted from the log, until they put it away.
+        const auto recap = automata.recap(automata_recap_since_, now);
+        if (!recap.value("any", false)) automata_recap_since_ = 0;
+        else {
+            const auto card = Rwidget_add_child(list, Rwidget_create(R_WIDGET_BORDER));
+            Rwidget_set_color_role(card, R_COLOR_PANEL, R_COLOR_ACCENT, 0.07f);
+            Rborder_set_outline_role(card, 1, R_COLOR_ACCENT, 0.32f);
+            Rborder_set_corner_radius(card, 12, 12, 12, 12);
+            Rborder_set_padding(card, 14, 10, 8, 12);
+            Rwidget_set_accessible_name(card, "While you were away");
+            const auto column = Rwidget_add_child(card, Rwidget_create(R_WIDGET_VBOX));
+            Rpanel_set_spacing(column, 4);
+            const auto head = Rwidget_add_child(column, Rwidget_create(R_WIDGET_HBOX));
+            Rpanel_set_spacing(head, 8);
+            const auto word = label(head, "WHILE YOU WERE AWAY · " + ago(automata_recap_since_, now), 11, "section", false);
+            Rwidget_set_color_role(word, R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
+            Rslot_set_valign(word, R_VALIGN_CENTER);
+            Rslot_set_fill(Rwidget_add_child(head, Rwidget_create(R_WIDGET_SPACER)), 1);
+            const auto away = Rwidget_add_child(head, controls::button("", controls::Button::Flat));
+            moving_face(away, "automata.recap.close", "close", "", 13.0f);
+            Rwidget_set_size(away, 26.0f, 26.0f);
+            Rwidget_set_metric(away, R_METRIC_CORNER_RADIUS, 13.0f);
+            Rwidget_set_metric(away, R_METRIC_PADDING_X, 0.0f);
+            Rwidget_set_name(away, "automata.recap.close");
+            Rwidget_set_accessible_name(away, "Put it away");
+            Rwidget_set_tooltip(away, "Put it away: what happened stays in What happened, below");
+            Rbutton_set_clicked_callback(away, [](Rid, void* user) {
+                auto& app = *static_cast<App*>(user);
+                app.automata_recap_since_ = 0;
+                app.automata_shown_.clear();
+                Rwindow_request_redraw(app.window_);
+            }, this);
+            std::string counts;
+            const auto count = [&](const char* key, const char* one, const char* many) {
+                const int n = recap.value(key, 0);
+                if (n > 0) counts += (counts.empty() ? "" : " · ") + std::to_string(n) + " " + (n == 1 ? one : many);
+            };
+            count("made", "change made", "changes made");
+            count("merged", "merged", "merged");
+            count("closed", "closed", "closed");
+            count("asked", "answer asked of them", "answers asked of them");
+            count("failed", "try that did not work", "tries that did not work");
+            count("told", "thing to tell you", "things to tell you");
+            count("proposed", "proposal", "proposals");
+            count("stuck", "stuck", "stuck");
+            label(column, counts, 14);
+            const int waiting = recap.value("waiting", 0), needs = recap.value("needs", 0);
+            label(column, needs ? std::to_string(needs) + (needs == 1 ? " needs you now." : " need you now.") + (waiting ? " " + std::to_string(waiting) + " ready to review." : "")
+                         : waiting ? std::to_string(waiting) + (waiting == 1 ? " change is ready to review. Nothing else is asked of you." : " changes are ready to review. Nothing else is asked of you.")
+                         : "Nothing is asked of you.", 12, "muted");
+        }
+    }
     if (automata_one_.empty()) {
         section(list, "THEY NEED YOU", false, "What only you can decide or do. What they could not do themselves, they work out at their next heartbeat.");
         section(list, "READY TO REVIEW", true, "Each is a pull request in its own name: merge it or close it there. Nothing lands by itself.");
@@ -2735,6 +2982,28 @@ void App::refresh_automata() {
         } else if (!asleep) {
             label(box, who.value("last_beat", std::int64_t{0}) == 0 ? "It sets its own goals at its first heartbeat." : "It has set itself no goal yet.", 12, "muted");
         }
+        if (tab == "goals") {
+            // Its playbook: what your answers to its work have taught it. Stellar writes it; it reads it before it chooses.
+            part("WHAT YOUR ANSWERS HAVE TAUGHT IT");
+            const auto& learned = who["lessons"];
+            if (!learned.is_array() || learned.empty()) {
+                label(box, "Nothing yet. When you merge or close a change of its, and when you say why, Stellar writes it here, and it reads it before it chooses its next work.", 12, "muted");
+            } else for (auto line = learned.rbegin(); line != learned.rend(); ++line) {
+                const std::string text = line->get<std::string>();
+                const auto cut = text.find(" · ");
+                const auto row = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
+                Rpanel_set_spacing(row, 10);
+                const auto when = label(row, cut == std::string::npos || cut < 5 ? std::string() : text.substr(5, cut - 5), 11.5f, "muted", false);
+                Rwidget_set_min_size(when, 40, 0);
+                Rlabel_set_font(when, Rfont_get_monospace());
+                Rslot_set_padding(when, 0, 2, 0, 0);
+                const std::string words = cut == std::string::npos ? text : text.substr(cut + 4);
+                const auto said = label(row, words, 13);
+                Rslot_set_fill(said, 1);
+                if (words.rfind("Closed", 0) == 0 || words.rfind("Dropped", 0) == 0 || words.rfind("Not read", 0) == 0) Rwidget_set_color_role(said, R_COLOR_TEXT, R_COLOR_WARNING, 0.9f);
+                else if (words.rfind("Merged", 0) == 0 || words.rfind("Landed", 0) == 0) Rwidget_set_color_role(said, R_COLOR_TEXT, R_COLOR_SUCCESS, 0.9f);
+            }
+        }
         // What it wrote last in its journal.
         // Folded: the start of the last entry in one or two lines; unfolded, the last two whole.
         if (tab == "journal" && who["journal"].empty()) label(box, "It has written nothing yet.", 12, "muted");
@@ -2993,6 +3262,117 @@ void App::refresh_automata() {
         }
     }
 
+    if (automata_one_.empty() && !all.empty()) {
+        // Ideas: what the person would like done, left for whoever it fits. One line each; whoever takes one is named on it.
+        const auto head = label(list, "IDEAS FOR WHOEVER FITS", 12, "section", false);
+        Rslot_set_padding(head, 0, 10, 0, 0);
+        Rwidget_set_tooltip(head, "Leave what you would like done here. At its heartbeat each one sees what is not taken, and takes one when it fits its purpose");
+        for (const auto& idea : state["ideas"]) {
+            const std::string text = idea.value("text", ""), taken = idea.value("taken", ""), proposed = idea.value("proposed", "");
+            const auto row = Rwidget_add_child(list, Rwidget_create(R_WIDGET_HBOX));
+            Rpanel_set_spacing(row, 8);
+            const auto words = Rwidget_add_child(row, Rwidget_create(R_WIDGET_VBOX));
+            Rpanel_set_spacing(words, 1);
+            Rslot_set_fill(words, 1);
+            Rslot_set_valign(words, R_VALIGN_CENTER);
+            label(words, text, 13);
+            const auto state_line = label(words, !proposed.empty() ? proposed + " proposes it · it is made only with your yes" : taken.empty() ? "not taken yet" : "taken by " + taken, 11.5f, "muted");
+            if (!proposed.empty()) Rwidget_set_color_role(state_line, R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
+            else if (!taken.empty()) Rwidget_set_color_role(state_line, R_COLOR_TEXT, R_COLOR_SUCCESS, 0.9f);
+            if (!proposed.empty()) {
+                const auto yes = Rwidget_add_child(row, controls::button("", controls::Button::Flat));
+                moving_face(yes, "automata.idea.yes:" + text, "keep", "", 14.0f);
+                Rwidget_set_size(yes, 26.0f, 26.0f);
+                Rwidget_set_metric(yes, R_METRIC_CORNER_RADIUS, 13.0f);
+                Rwidget_set_metric(yes, R_METRIC_PADDING_X, 0.0f);
+                Rslot_set_valign(yes, R_VALIGN_CENTER);
+                Rwidget_set_name(yes, ("automata.idea.yes:" + text).c_str());
+                Rwidget_set_accessible_name(yes, ("Say yes: " + proposed + " makes it").c_str());
+                Rwidget_set_tooltip(yes, ("Yes: " + proposed + " makes it, as a step that ends as a pull request").c_str());
+                Rbutton_set_clicked_callback(yes, [](Rid button, void* user) {
+                    auto& app = *static_cast<App*>(user);
+                    const std::string text = std::string(Rwidget_get_name(button)).substr(std::string("automata.idea.yes:").size());
+                    app.encore_pending_.push_back([&app, text] {
+                        try { Automata(app.workspace_.root()).accept_idea(text); app.set_status("Yes · it is told within seconds"); } catch (const std::exception&) {}
+                        app.automata_shown_.clear();
+                    });
+                    Rwindow_request_redraw(app.window_);
+                }, this);
+            }
+            const auto drop = Rwidget_add_child(row, controls::button("", controls::Button::Flat));
+            moving_face(drop, "automata.idea.drop:" + text, "close", "", 12.0f);
+            Rwidget_set_size(drop, 26.0f, 26.0f);
+            Rwidget_set_metric(drop, R_METRIC_CORNER_RADIUS, 13.0f);
+            Rwidget_set_metric(drop, R_METRIC_PADDING_X, 0.0f);
+            Rslot_set_valign(drop, R_VALIGN_CENTER);
+            Rwidget_set_name(drop, ("automata.idea.drop:" + text).c_str());
+            Rwidget_set_accessible_name(drop, !proposed.empty() ? "Say no" : "Take this idea away");
+            Rwidget_set_tooltip(drop, !proposed.empty() ? "No: it is not made" : "Take this idea away");
+            Rbutton_set_clicked_callback(drop, [](Rid button, void* user) {
+                auto& app = *static_cast<App*>(user);
+                const std::string text = std::string(Rwidget_get_name(button)).substr(std::string("automata.idea.drop:").size());
+                app.encore_pending_.push_back([&app, text] {
+                    try { Automata(app.workspace_.root()).drop_idea(text); } catch (const std::exception&) {}
+                    app.automata_shown_.clear();
+                });
+                Rwindow_request_redraw(app.window_);
+            }, this);
+        }
+        const auto capsule = Rwidget_add_child(list, Rwidget_create(R_WIDGET_BORDER));
+        Rwidget_set_color_role(capsule, R_COLOR_PANEL, R_COLOR_INPUT, 1.0f);
+        Rborder_set_outline_role(capsule, 1, R_COLOR_CONTROL_BORDER, 0.6f);
+        Rborder_set_corner_radius(capsule, 18, 18, 18, 18);
+        Rborder_set_padding(capsule, 14, 2, 10, 2);
+        const auto idea = Rwidget_add_child(capsule, Rwidget_create(R_WIDGET_TEXT_INPUT));
+        Rwidget_set_class(idea, "captain-ask");
+        Rwidget_set_size(idea, -1.0f, 32.0f);
+        Rwidget_set_name(idea, "automata.idea");
+        Rtext_input_set_placeholder(idea, "Leave an idea: one line, Enter keeps it…");
+        Rwidget_set_accessible_name(idea, "Leave an idea for whoever it fits");
+        Rwidget_set_tooltip(idea, "Something you would like done here. Whoever it fits takes it at its heartbeat, as a step that ends as a pull request");
+        if (!automata_idea_draft_.empty()) Rtext_input_set_text(idea, automata_idea_draft_.c_str());
+        Rtext_input_set_changed_callback(idea, [](Rid, const char* text, void* user) {
+            auto& app = *static_cast<App*>(user);
+            app.automata_idea_draft_ = text ? text : "";
+            app.automata_say_at_ = static_cast<std::int64_t>(std::time(nullptr));   // (the pane is not drawn again under their hands)
+        }, this);
+        Rtext_input_set_committed_callback(idea, [](Rid input, const char* text, void* user) {
+            auto& app = *static_cast<App*>(user);
+            const std::string words = text ? text : "";
+            Rtext_input_set_text(input, "");
+            app.automata_idea_draft_.clear();
+            app.automata_say_at_ = 0;
+            app.encore_pending_.push_back([&app, words] {
+                try {
+                    Automata(app.workspace_.root()).add_idea(words);
+                    app.set_status("Kept · whoever it fits takes it at its heartbeat");
+                } catch (const std::exception& failed) {
+                    app.set_status(failed.what());
+                }
+                app.automata_shown_.clear();
+            });
+            Rwindow_request_redraw(app.window_);
+        }, this);
+        // What was decided here: the last of what the person merged and closed, with their reasons. Everyone reads it.
+        if (state["decisions"].is_array() && !state["decisions"].empty()) {
+            const auto decided = label(list, "WHAT YOU DECIDED HERE", 12, "section", false);
+            Rslot_set_padding(decided, 0, 10, 0, 0);
+            Rwidget_set_tooltip(decided, "What you merged and closed, and why when you said. Every one reads it before it chooses its work, and the Captain before it says what you would do");
+            int shown = 0;
+            for (auto line = state["decisions"].rbegin(); line != state["decisions"].rend() && shown < 5; ++line, ++shown) {
+                const std::string text = line->get<std::string>();
+                const auto cut = text.find(" · ");
+                const auto row = Rwidget_add_child(list, Rwidget_create(R_WIDGET_HBOX));
+                Rpanel_set_spacing(row, 10);
+                const auto when = label(row, cut == std::string::npos || cut < 5 ? std::string() : text.substr(5, cut - 5), 11.5f, "muted", false);
+                Rwidget_set_min_size(when, 40, 0);
+                Rlabel_set_font(when, Rfont_get_monospace());
+                Rslot_set_padding(when, 0, 2, 0, 0);
+                Rslot_set_fill(label(row, cut == std::string::npos ? text : text.substr(cut + 4), 12.5f, "muted"), 1);
+            }
+        }
+    }
+
     const auto rows = id("automata.rows");
     Rwidget_clear_children(rows);
     automata_cards_arrive_ = false;
@@ -3193,7 +3573,7 @@ void App::show_automaton_now(Rid box, const nlohmann::json& working, const std::
     }, this);
     const std::string kind = working.value("kind", "");
     const auto word = label(head, kind == "beat" ? "NOW · HEARTBEAT" : kind == "talk" ? "NOW · ANSWERING YOU" : kind == "mend" ? "NOW · BRINGING IT UP TO DATE" : kind == "answer" ? "NOW · ANSWERING A REVIEW"
-                                  : kind == "check" ? "NOW · STELLAR CHECKS IT" : kind == "read" ? "NOW · A SECOND READER" : "NOW · A STEP", 11, "section", false);
+                                  : kind == "check" ? "NOW · STELLAR CHECKS IT" : kind == "read" ? "NOW · A SECOND READER" : kind == "judge" ? "NOW · THE CAPTAIN READS IT" : kind == "learn" ? "NOW · GOING OVER WHAT IT LEARNED" : "NOW · A STEP", 11, "section", false);
     Rwidget_set_color_role(word, R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
     Rslot_set_valign(word, R_VALIGN_CENTER);
     Rslot_set_fill(Rwidget_add_child(head, Rwidget_create(R_WIDGET_SPACER)), 1);

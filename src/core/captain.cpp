@@ -170,6 +170,7 @@ void read_chats(const std::filesystem::path& workspace, const CaptainReads& read
         chat.archived = thread.archived;
         chat.failed = thread.failed;
         chat.error = one_line(thread.last_run_error);
+        chat.automata = thread.title.rfind("Automata · ", 0) == 0;
         CaptainRecord record;
         record.kind = CaptainKind::Chat;
         record.workspace = workspace;
@@ -655,7 +656,8 @@ CaptainBrief captain_brief(const CaptainLibrary& library, std::int64_t since, st
     const auto aside = [&](const std::string& key) { return std::find(set_aside.begin(), set_aside.end(), key) != set_aside.end(); };
     for (size_t i = 0; i < library.chats.size(); ++i) {
         const auto& chat = library.chats[i];
-        if (chat.archived) continue;
+        // A turn of an automaton's is not a thing that landed: what they made is told from their own log.
+        if (chat.archived || chat.automata) continue;
         if (now - chat.updated_at < 14 * kDay) {
             CaptainNeed need;
             need.chat = i;
@@ -679,7 +681,7 @@ CaptainBrief captain_brief(const CaptainLibrary& library, std::int64_t since, st
     if (!brief.since_last) {
         for (size_t i = 0; i < library.chats.size() && brief.landed.size() < 3; ++i) {
             const bool needs = std::any_of(brief.needs.begin(), brief.needs.end(), [&](const auto& need) { return need.chat == i; });
-            if (!library.chats[i].archived && !library.chats[i].failed && !needs) brief.landed.push_back(i);
+            if (!library.chats[i].archived && !library.chats[i].automata && !library.chats[i].failed && !needs) brief.landed.push_back(i);
         }
     }
     return brief;

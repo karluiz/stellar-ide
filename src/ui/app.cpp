@@ -560,7 +560,7 @@ bool App::create() {
         "encore.toggle", "encore.group.new", "encore.selection.open", "encore.selection.stack", "encore.selection.clear", "encore.rename",
         "encore.focus.1", "encore.focus.2", "encore.focus.3", "encore.focus.4",
         "automaton.form.save", "automaton.face.open", "automaton.file.save", "automaton.tab",
-        "nav.automata", "automata.toggle", "automata.limits", "automata.check", "automata.image", "automata.gear", "automata.fold", "automata.unfold", "automata.wake", "automata.stop", "automata.service", "automata.new",
+        "nav.automata", "automata.toggle", "automata.limits", "automata.check", "automata.image", "automata.allowed", "automata.gear", "automata.fold", "automata.unfold", "automata.wake", "automata.stop", "automata.service", "automata.new",
         "nav.remote", "remote.server", "remote.connect", "remote.forget", "remote.pair", "remote.new", "remote.send", "remote.stop",
         "share.toggle", "share.copy", "share.copy.web", "share.pair", "share.service", "settings.pair",
         "update.open", "update.later", "update.restart", "update.check", "update.notes", "settings.updates",
@@ -7349,6 +7349,7 @@ void App::refresh_notifications() {
         if (one.kind == "verification") return "review";
         if (one.kind == "mission") return one.action == "endurance" ? "missions" : "worktrees";
         if (one.kind == "chat") return "chat";
+        if (one.kind == "automata") return "automata";
         if (one.kind == "project") return "worlds";
         if (one.kind == "autosave") return "files";
         if (one.kind == "compare" || one.action == "compare") return "compare";
@@ -7480,6 +7481,14 @@ void App::open_notification() {
     else if (entry->action == "editor") set_active_view(id("center.tabs"), 1);
     else if (entry->action == "watchdog" && !entry->target.empty()) open_code_file(entry->target);
     else if (entry->action == "compare") open_compare();
+    else if (entry->action == "automata") {
+        // One of them: its own place in the pane, on what waits.
+        open_automata_view();
+        automata_one_ = entry->target;
+        automata_tab_ = "review";
+        automata_pane_open_ = true;
+        automata_shown_.clear();
+    }
     else if (entry->action == "nav.remote") {
         // A remote chat or mission: the Remote view, on it when the server is connected.
         open_remote_view();

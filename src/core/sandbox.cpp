@@ -144,6 +144,14 @@ SandboxPlan sandbox_plan(const SandboxAsk& ask) {
     const auto mount = [&](const fs::path& path, bool read_only) { w.insert(w.end(), {"-v", path.string() + ":" + path.string() + (read_only ? ":ro" : "")}); };
     w = {"docker", "run", "--rm", "-i", "--init", "--user", std::to_string(getuid()) + ":" + std::to_string(getgid()),
          "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "-e", "HOME=" + home.string()};
+    if (!ask.network.empty()) {
+        // What it can reach: a network with no way out, and the filter beside it for the hosts its person allows.
+        w.insert(w.end(), {"--network", ask.network});
+        if (!ask.proxy.empty()) {
+            for (const char* name : {"HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"}) w.insert(w.end(), {"-e", std::string(name) + "=" + ask.proxy});
+            for (const char* name : {"NO_PROXY", "no_proxy"}) w.insert(w.end(), {"-e", std::string(name) + "=localhost,127.0.0.1"});
+        }
+    }
     mount(ask.root, true);
     for (fs::directory_iterator entry(ask.root, error), end; !error && entry != end; entry.increment(error)) {
         const auto name = entry->path().filename().string();
