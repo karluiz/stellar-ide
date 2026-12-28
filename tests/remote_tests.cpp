@@ -371,6 +371,14 @@ void device_tests(const std::filesystem::path& root) {
     expect(seen.devices().size() == 2 && seen.devices()[0].last_seen > 0, "connecting did not record when a device was last seen");
 }
 
+// The server counts its clients on its own thread: wait for the count, at most five seconds.
+bool wait_for_clients(const stellar::Server& server, std::size_t count) {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (server.clients() != count && std::chrono::steady_clock::now() < deadline)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    return server.clients() == count;
+}
+
 void abuse_tests(const std::filesystem::path& root) {
     const auto workspace = root / "abuse-workspace";
     std::filesystem::create_directories(workspace);
@@ -397,11 +405,11 @@ void abuse_tests(const std::filesystem::path& root) {
     expect(a.connect(good, error) && b.connect(good, error), "two clients could not connect");
     expect(!c.connect(good, error), "a client past the connection limit was served");
     a.disconnect();
-    std::this_thread::sleep_for(std::chrono::milliseconds(400));
+    wait_for_clients(server, 1);
     expect(c.connect(good, error), "a freed slot was not offered again");
     c.disconnect();
     b.disconnect();
-    std::this_thread::sleep_for(std::chrono::milliseconds(400));
+    wait_for_clients(server, 0);
     // Connections that close before a handshake (a browser's speculative ones) do not count.
     for (int i = 0; i < 6; ++i) {
         const int fd = stellar::ws::connect_tcp("127.0.0.1", server.port(), 2000, error);
@@ -411,7 +419,7 @@ void abuse_tests(const std::filesystem::path& root) {
     stellar::RemoteClient after_empty;
     expect(after_empty.connect(good, error), "connections without a handshake blocked the address");
     after_empty.disconnect();
-    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    wait_for_clients(server, 0);
     // Three wrong tokens block the address, even for the right token, for a minute.
     stellar::RemoteServer wrong = good;
     wrong.token = "wrong-token-0123456789abcdef";
@@ -449,7 +457,8 @@ void liveness_tests(const std::filesystem::path& root) {
     expect(alive.connect({"S", "127.0.0.1", server.port(), options.token}, error), "the live client could not connect");
     const int mute = stellar::ws::connect_tcp("127.0.0.1", server.port(), 2000, error);
     expect(mute >= 0 && stellar::ws::client_handshake(mute, "127.0.0.1", "/rpc?token=" + options.token, error), "the mute client could not connect");
-    std::this_thread::sleep_for(std::chrono::milliseconds(2500));
+    expect(wait_for_clients(server, 2), "the server did not register both clients");
+    wait_for_clients(server, 1);
     expect(server.clients() == 1, "a client that never answered was not dropped, or a live one was");
     auto hello = alive.wait(alive.call("hello"), 2000);
     expect(hello && hello->error.empty(), "a client answering pings lost its connection");
