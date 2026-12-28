@@ -70,7 +70,7 @@ void memory_universe_tests() {
 }
 
 void opening_audio_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-opening-audio-tests";
+    const auto root = std::filesystem::temp_directory_path() / ("stellar-ide-opening-audio-tests-" + std::to_string(getpid()));
     std::filesystem::remove_all(root);
     std::filesystem::create_directories(root);
     const auto path = root / "opening.wav";
@@ -133,7 +133,7 @@ void canvas_drag(stellar::TesseractCanvas& canvas, float x0, float y0, float x1,
 }
 
 void tesseract_editing_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-tesseract-editing";
+    const auto root = std::filesystem::temp_directory_path() / ("stellar-ide-tesseract-editing-" + std::to_string(getpid()));
     std::filesystem::remove_all(root);
     const auto file = root / "tesseract.json";
     stellar::write_file(file, R"({"version":"stellar-tesseract/1","children":[
@@ -303,7 +303,7 @@ void tesseract_editing_tests() {
 }
 
 void tesseract_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-tesseract-tests";
+    const auto root = std::filesystem::temp_directory_path() / ("stellar-ide-tesseract-tests-" + std::to_string(getpid()));
     std::filesystem::remove_all(root);
     const auto file = root / ".stellar" / "tesseract.json";
     stellar::write_file(file, R"({
