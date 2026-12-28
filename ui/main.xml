@@ -748,6 +748,8 @@
                                             <Label Text="WHERE THEY WORK" Class="section" TextSize="12"/>
                                             <Label Name="automata.fence" Class="muted" TextSize="12" Wrap="true"/>
                                             <TextInput Name="automata.image" Height="34" Placeholder="A Docker image for the sealed ones, with the harness in it" OnCommitted="automata.image" Tooltip="A sealed one runs in a container made from this image. Without it, sealed is fenced. Enter saves it" AccessibleName="The Docker image a sealed one runs in"/>
+                                            <TextInput Name="automata.allowed" Height="34" Placeholder="Hosts a sealed one may reach · empty: all" OnCommitted="automata.allowed" Tooltip="What a sealed one can reach on the internet: github.com is that host, .npmjs.org is every host under it. With a list, its container has no other way out; a small filter runs beside it. Enter saves it" AccessibleName="The hosts a sealed one may reach"/>
+                                            <Label Name="automata.egress" Class="muted" TextSize="12" Wrap="true" Visibility="Collapsed"/>
                                         </VBox>
                                     </Border>
                                     <Border Class="section-header" Padding="16" BorderWidth="0" CornerRadius="14">
@@ -2004,8 +2006,8 @@
                                         </Border>
                                         <Overlay Slot.Fill="1">
                                         <TabView Name="wiki.tabs" Class="tabs">
-                                            <TextEditor Name="note.editor" Slot.Title="Edit" Markdown="true" Wrap="true" Metric.BorderWidth="0" Metric.CornerRadius="10" Placeholder="Select or create a workspace note"/>
-                                            <ScrollBox Name="note.preview.scroll" Slot.Title="Preview" KeyboardScroll="true" Metric.CornerRadius="10" AccessibleName="Note preview">
+                                            <TextEditor Name="note.editor" Slot.Title="Edit" Slot.Padding="0,8,0,0" Markdown="true" Wrap="true" Metric.BorderWidth="0" Metric.CornerRadius="10" Placeholder="Select or create a workspace note"/>
+                                            <ScrollBox Name="note.preview.scroll" Slot.Title="Preview" Slot.Padding="0,8,0,0" KeyboardScroll="true" Metric.CornerRadius="10" AccessibleName="Note preview">
                                                 <Label Name="note.preview" Markdown="true" Wrap="true" Slot.Padding="16"/>
                                             </ScrollBox>
                                         </TabView>

@@ -24,7 +24,7 @@ jobs:
           # The notes are the message of the tag; checkout leaves only the commit behind it.
           git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
           git tag -l --format='%(contents)' "$GITHUB_REF_NAME" > notes.txt
-      - run: sudo apt-get update && sudo apt-get install -y ninja-build libsdl2-dev libx11-dev glslang-tools
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build libsdl2-dev libx11-dev glslang-tools libsqlcipher-dev libsecret-1-dev
       - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build
       - run: ctest --test-dir build --output-on-failure

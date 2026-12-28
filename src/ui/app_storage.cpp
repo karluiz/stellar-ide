@@ -3,6 +3,7 @@
 #include "app.hpp"
 #include "controls.hpp"
 
+#include <cctype>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -65,6 +66,7 @@ void App::refresh_storage() {
         {"pending-wiki-edits.json", "proposals"}, {"wiki", "notes"}, {"canvas", "canvas pages"}, {"checkpoints", "checkpoints"}, {"wt", "worktrees"},
         {"notifications.json", "alerts"}, {"recall.json", "saved prompts"}};
     for (const auto& [file, said] : parts) if (fs::exists(workspace_.root() / ".stellar" / file, error)) left += (left.empty() ? "" : ", ") + std::string(said);
+    if (!left.empty()) left[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(left[0])));
     Rlabel_set_text(id("settings.store.left"), left.empty() ? "Nothing: .stellar/ holds no knowledge of this workspace."
         : (left + " · as files in .stellar/, not encrypted; they move into the store next").c_str());
     const auto old = backups(workspace_.root());
