@@ -177,6 +177,8 @@ public:
     int port() const;
     const ServerOptions& options() const;
     std::size_t clients() const;
+    // Nothing is under way here: no chat turn, no mission, no automaton's turn or check. A moment it can be replaced in.
+    bool idle() const;
 
 private:
     struct Impl;

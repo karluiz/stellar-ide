@@ -499,6 +499,46 @@ void plus_icon(Pen& pen, float t, float) {
     pen.dot({12.0f, 12.0f}, 1.9f * t, pen.lit);
 }
 
+void expand_icon(Pen& pen, float t, float) {
+    pen.dot({12.0f, 12.0f}, 1.4f + 0.8f * t, pen.lit);   // what is opened, between them
+    for (const float side : {-1.0f, 1.0f}) {             // the two corners part
+        auto corner = pen;
+        corner.shift = {side * 1.7f * t, -side * 1.7f * t};
+        if (side > 0.0f) corner.stroke("M13.6 4.6H19.4V10.4M19.4 4.6 14.2 9.8", pen.ink);
+        else corner.stroke("M10.4 19.4H4.6V13.6M4.6 19.4 9.8 14.2", pen.ink);
+    }
+}
+
+// Another group: the three places it has make room, and the one to come turns and lights.
+void group_new_icon(Pen& pen, float t, float u) {
+    const Dot places[] = {{7.0f, 7.0f}, {17.0f, 7.0f}, {7.0f, 17.0f}};
+    for (const auto& place : places) {
+        auto one = pen;
+        const float out = 0.14f * (t - 0.5f * u);
+        one.shift = {place.x + (place.x - 12.0f) * out, place.y + (place.y - 12.0f) * out};
+        one.stroke("M-2.2 -3.2h4.4a1 1 0 0 1 1 1v4.4a1 1 0 0 1-1 1h-4.4a1 1 0 0 1-1-1v-4.4a1 1 0 0 1 1-1z", pen.ink);
+    }
+    auto plus = pen;
+    plus.pivot[0] = {17.0f, 17.0f};
+    plus.angle[0] = 90.0f * t;
+    const float arm = 3.4f + 0.7f * t - 0.4f * u;
+    plus.line({17.0f - arm, 17.0f}, {17.0f + arm, 17.0f}, pen.lit, 1.9f);
+    plus.line({17.0f, 17.0f - arm}, {17.0f, 17.0f + arm}, pen.lit, 1.9f);
+}
+
+// Put away: the lid lifts and what is kept goes in.
+void archive_icon(Pen& pen, float t, float u) {
+    pen.stroke("M5 10v8a1.6 1.6 0 0 0 1.6 1.6h10.8A1.6 1.6 0 0 0 19 18v-8", pen.ink);
+    auto lid = pen;
+    lid.pivot[0] = {4.0f, 8.5f};
+    lid.angle[0] = -9.0f * (t - 0.4f * u);
+    lid.shift = {0.0f, -1.6f * (t - 0.4f * u)};
+    lid.stroke("M4.6 5h14.8a1 1 0 0 1 1 1v2.4a1 1 0 0 1-1 1H4.6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z", pen.ink);
+    auto kept = pen;
+    kept.shift = {0.0f, -1.4f * t + 2.2f * u};
+    kept.line({9.8f, 14.0f}, {14.2f, 14.0f}, pen.lit, 1.9f);
+}
+
 void retry_icon(Pen& pen, float t, float) {
     auto arc = pen;                  // it goes round once more
     arc.pivot[0] = {12.0f, 12.0f};
@@ -853,7 +893,7 @@ void export_icon(Pen& pen, float t, float) {
 struct Moving { const char* kind; void (*draw)(Pen&, float, float); };
 constexpr Moving kMoving[] = {{"beat", beat}, {"open-out", open_out}, {"pull-request", pull_request}, {"terminal", terminal},
     {"sleep", sleep_icon}, {"wake", wake_icon}, {"plus", plus_icon}, {"retry", retry_icon}, {"watch", watch_icon}, {"undo", undo_icon},
-    {"keep", keep_icon}, {"trash", trash_icon}, {"copy", copy_icon}, {"close", close_icon}, {"search", search_icon},
+    {"expand", expand_icon}, {"group-new", group_new_icon}, {"archive", archive_icon}, {"keep", keep_icon}, {"trash", trash_icon}, {"copy", copy_icon}, {"close", close_icon}, {"search", search_icon},
     {"annotate", annotate}, {"full-screen", full_screen}, {"attach", attach}, {"settings", settings}, {"chat", chat}, {"new-chat", new_chat},
     {"activity", activity}, {"review", review}, {"files", files}, {"agents", agents}, {"knowledge", knowledge}, {"worktrees", worktrees},
     {"compare", compare}, {"missions", missions}, {"canvas", canvas}, {"remote", remote}, {"automata", automata}, {"gamepad", gamepad}, {"sprite", sprite}, {"music", music}, {"guide", guide_icon}, {"scratch", scratch_icon}, {"note-add", note_add_icon}, {"sync", sync_icon}, {"commit", commit_icon}, {"stop", stop_icon}, {"more", more_icon}, {"schedule", sign_watch}, {"skill", skill_icon}, {"export", export_icon},
@@ -867,7 +907,7 @@ constexpr Moving kMoving[] = {{"beat", beat}, {"open-out", open_out}, {"pull-req
 
 // The IconButtons of ui/main.xml and what each wears (a button whose sign changes is bound again where it changes).
 struct Worn { const char* place; const char* kind; };
-constexpr Worn kWorn[] = {{"automata.toggle", "sleep"}, {"automata.new", "plus"}, {"mission.review", "retry"}, {"mission.sync", "sync"}, {"mission.enter", "open-out"}, {"mission.land", "commit"}, {"mission.apply", "keep"}, {"mission.discard", "trash"}, {"mission.apply_hunk", "keep"}, {"notes.add", "note-add"}, {"settings.store.copy", "copy"}, {"settings.store.backups.remove", "trash"}, {"alerts.clear", "trash"}, {"activity.review.code", "review"}, {"activity.review.knowledge", "review"}, {"proposal.more", "guide"}, {"proposal.source", "space-code"}, {"proposal.discard.all", "trash"}, {"automaton.file.save", "keep"}, {"close.endurance.recurrence.toggle", "close"}, {"close.agent.docs.toggle", "close"}, {"close.agent.captain.toggle", "close"}, {"theme.gallery.close", "close"}, {"close.solo.panel", "close"}, {"agent.docs.toggle", "guide"}, {"agent.skills.attach", "skill"}, {"agent.captain.toggle", "compass"}, {"tesseract.export", "export"}, {"tesseract.pages", "space-papers"}, {"tesseract.page.new", "plus"}, {"endurance.recurrence.toggle", "schedule"}, {"endurance.launch", "launch"}, {"endurance.more", "more"}};
+constexpr Worn kWorn[] = {{"automata.toggle", "sleep"}, {"automata.new", "plus"}, {"encore.group.new", "group-new"}, {"threads.view", "archive"}, {"mission.review", "retry"}, {"mission.sync", "sync"}, {"mission.enter", "open-out"}, {"mission.land", "commit"}, {"mission.apply", "keep"}, {"mission.discard", "trash"}, {"mission.apply_hunk", "keep"}, {"notes.add", "note-add"}, {"settings.store.copy", "copy"}, {"settings.store.backups.remove", "trash"}, {"alerts.clear", "trash"}, {"activity.review.code", "review"}, {"activity.review.knowledge", "review"}, {"proposal.more", "guide"}, {"proposal.source", "space-code"}, {"proposal.discard.all", "trash"}, {"automaton.file.save", "keep"}, {"turn.stop", "stop"}, {"turn.chat", "chat"}, {"turn.close", "close"}, {"close.endurance.recurrence.toggle", "close"}, {"close.agent.docs.toggle", "close"}, {"close.agent.captain.toggle", "close"}, {"theme.gallery.close", "close"}, {"close.solo.panel", "close"}, {"agent.docs.toggle", "guide"}, {"agent.skills.attach", "skill"}, {"agent.captain.toggle", "compass"}, {"tesseract.export", "export"}, {"tesseract.pages", "space-papers"}, {"tesseract.page.new", "plus"}, {"endurance.recurrence.toggle", "schedule"}, {"endurance.launch", "launch"}, {"endurance.more", "more"}};
 
 void paint_icon(Rid row, RSpring& spring, void (*draw)(Pen&, float, float), RPainter* painter, float width, bool filled = false, bool accent_ink = false) {
     if (!Rwidget_is_valid(row)) return;

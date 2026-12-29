@@ -1,6 +1,7 @@
 #include "automata.hpp"
 
 #include "egress.hpp"
+#include "insignia.hpp"
 #include "missions.hpp"
 #include "workspace.hpp"
 
@@ -10,6 +11,8 @@
 #include <cstdio>
 #include <ctime>
 #include <fstream>
+#include <mutex>
+#include <set>
 #include <sstream>
 #include <thread>
 
@@ -330,10 +333,11 @@ std::string who_text(const Automaton& who) {
     if (!who.never.empty()) text += "Never: " + who.never + "\n";
     if (!who.born.empty()) text += "Born here: " + who.born + "\n";
     if (!who.skills.empty()) {
-        text += "Skills your person gave you (they are in this workspace; use them by name when they fit, and no others): ";
+        text += "Skills your person gave you (use them by name when they fit, and no others): ";
         for (size_t i = 0; i < who.skills.size(); ++i) text += (i ? ", " : "") + who.skills[i];
         text += "\n";
     }
+    text += who.skills_told;
     if (!who.notes.empty()) text += "Notes your person left you:\n" + who.notes + "\n";
     return text;
 }
@@ -929,8 +933,9 @@ std::string automaton_reply(const std::string& answer) {
     return trim(reply);
 }
 
-std::string automaton_doing(const ClaudeEvent& event, const std::string& root, std::string* file) {
-    if (event.kind != EventKind::ToolStarted && event.kind != EventKind::SubagentStarted) return {};
+AutomatonStep automaton_step(const ClaudeEvent& event, const std::string& root) {
+    AutomatonStep step;
+    if (event.kind != EventKind::ToolStarted && event.kind != EventKind::SubagentStarted) return step;
     // A path as its home says it: what is before the worktree is taken off, and a long one keeps its end.
     const auto path = [&](std::string text) {
         if (!root.empty() && text.rfind(root, 0) == 0) text = text.substr(root.size());
@@ -950,37 +955,198 @@ std::string automaton_doing(const ClaudeEvent& event, const std::string& root, s
         }
         return text;
     };
-    std::string detail = event.detail;
+    std::string detail = event.detail, said;
     try {
-        // (a description comes first in the detail: for a file or a command, the thing itself says more)
+        // (a description comes first in the detail: for a file or a pattern, the thing itself says more)
         if (const auto input = json::parse(event.text, nullptr, false); input.is_object()) {
+            if (input.contains("description") && input["description"].is_string()) said = trim(input["description"].get<std::string>());
             for (const char* key : {"file_path", "path", "notebook_path", "command", "pattern", "query", "url"}) {
                 if (input.contains(key) && input[key].is_string()) { detail = input[key].get<std::string>(); break; }
             }
         }
     } catch (const std::exception&) {
     }
-    if (event.kind == EventKind::SubagentStarted) return one_line("Asking a helper: " + event.detail, 120);
+    if (event.kind == EventKind::SubagentStarted) {
+        step.sign = "help";
+        step.detail = event.detail;
+        step.line = one_line("Asking a helper: " + event.detail, 120);
+        return step;
+    }
     const std::string name = lower(event.name);
     const auto is = [&](std::initializer_list<const char*> words) {
         for (const char* word : words) if (name.find(word) != std::string::npos) return true;
         return false;
     };
+    step.detail = detail.size() > 1200 ? detail.substr(0, 1200) + "…" : detail;
     if (is({"edit", "write", "patch", "replace", "create"})) {
-        if (file && !detail.empty()) *file = path(detail);
-        return detail.empty() ? "Changing a file" : "Changing " + path(detail);
+        step.sign = "edit";
+        if (!detail.empty()) step.file = step.detail = path(detail);
+        step.line = detail.empty() ? "Changing a file" : "Changing " + path(detail);
+    } else if (is({"read", "view", "cat", "open"})) {
+        step.sign = "read";
+        if (!detail.empty()) step.detail = path(detail);
+        step.line = detail.empty() ? "Reading" : "Reading " + path(detail);
+    } else if (is({"bash", "shell", "exec", "terminal", "command", "run"})) {
+        step.sign = "run";
+        // (what it is for, when the command says so; else the command itself, on one line)
+        if (!said.empty() && said != detail) {
+            said[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(said[0])));
+            step.line = one_line(said, 96);
+        } else {
+            step.line = detail.empty() ? "Running a command" : "Running " + one_line(detail, 96);
+        }
+    } else if (is({"grep", "glob", "search", "find", "ls", "list"})) {
+        step.sign = "find";
+        step.line = detail.empty() ? "Looking through its home" : "Looking for " + one_line(path(detail), 80);
+    } else if (is({"fetch", "web", "browse"})) {
+        step.sign = "web";
+        step.line = detail.empty() ? "Looking something up" : "Looking up " + one_line(detail, 80);
+    } else if (is({"todo", "task", "plan"})) {
+        step.sign = "list";
+        step.detail.clear();
+        step.line = "Keeping its list of what is left";
+    } else {
+        step.sign = "use";
+        step.line = one_line(detail.empty() ? "Using " + event.name : event.name + ": " + detail, 110);
     }
-    if (is({"read", "view", "cat", "open"})) return detail.empty() ? "Reading" : "Reading " + path(detail);
-    if (is({"bash", "shell", "exec", "terminal", "command", "run"})) return detail.empty() ? "Running a command" : "Running " + one_line(detail, 96);
-    if (is({"grep", "glob", "search", "find", "ls", "list"})) return detail.empty() ? "Looking through its home" : "Looking for " + one_line(path(detail), 80);
-    if (is({"fetch", "web", "browse"})) return detail.empty() ? "Looking something up" : "Looking up " + one_line(detail, 80);
-    if (is({"todo", "task", "plan"})) return "Keeping its list of what is left";
-    return one_line(detail.empty() ? "Using " + event.name : event.name + ": " + detail, 110);
+    return step;
+}
+
+std::string automaton_doing(const ClaudeEvent& event, const std::string& root, std::string* file) {
+    const auto step = automaton_step(event, root);
+    if (file && !step.file.empty()) *file = step.file;
+    return step.line;
+}
+
+std::vector<ShelfSkill> skills_on_shelves(const fs::path& workspace, bool describe) {
+    std::vector<ShelfSkill> all;
+    std::set<std::string> known;
+    std::error_code error;
+    // (the description of a SKILL.md: the line of its header, without its quotes)
+    const auto described = [](const fs::path& file) {
+        std::string text;
+        try { text = read_file(file); } catch (const std::exception&) { return std::string(); }
+        const auto lines = lines_of(text.substr(0, std::min<size_t>(text.size(), 6000)));
+        std::string value;
+        for (size_t i = 1; i < lines.size() && trim(lines[i]) != "---"; ++i) {
+            if (!field(lines[i], "description", value)) continue;
+            // (a folded one goes on in the lines under it)
+            if (value == ">" || value == "|" || value == ">-" || value == "|-") {
+                value.clear();
+                for (size_t j = i + 1; j < lines.size() && !lines[j].empty() && lines[j][0] == ' '; ++j) value += (value.empty() ? "" : " ") + trim(lines[j]);
+            }
+            if (value.size() >= 2 && (value.front() == '"' || value.front() == '\'') && value.back() == value.front()) value = value.substr(1, value.size() - 2);
+            return value;
+        }
+        return std::string();
+    };
+    const auto shelf = [&](const fs::path& folder, const char* name) {
+        std::vector<ShelfSkill> found;
+        for (fs::directory_iterator entry(folder, error), end; !error && entry != end; entry.increment(error)) {
+            const auto file = entry->path() / "SKILL.md";
+            if (!fs::is_regular_file(file, error)) continue;
+            found.push_back({entry->path().filename().string(), {}, name, {}, file});
+        }
+        std::sort(found.begin(), found.end(), [](const ShelfSkill& a, const ShelfSkill& b) { return a.name < b.name; });
+        for (auto& one : found) {
+            if (!known.insert(lower(one.name)).second) continue;
+            if (describe) one.description = described(one.file);
+            all.push_back(std::move(one));
+        }
+    };
+    for (const char* place : {".stellar/skills", ".agents/skills", ".claude/skills"}) shelf(workspace / place, "workspace");
+    try {
+        for (const auto& one : active_insignia_skills(workspace)) {
+            if (!one.entry || !known.insert(lower(one.name)).second) continue;
+            all.push_back({one.name, one.description, "insignia", one.insignia, one.file});
+        }
+    } catch (const std::exception&) {
+    }
+    if (const char* home = std::getenv("HOME"); home && *home)
+        for (const char* place : {".claude/skills", ".agents/skills"}) shelf(fs::path(home) / place, "machine");
+    return all;
+}
+
+std::vector<std::string> automaton_missed(std::string& answer) {
+    std::vector<std::string> names;
+    std::string kept, value;
+    bool said = false;
+    for (const auto& line : lines_of(answer)) {
+        if (!field(line, "missed", value)) {
+            kept += line + "\n";
+            continue;
+        }
+        said = true;
+        std::istringstream list(value);
+        for (std::string name; std::getline(list, name, ',');) {
+            name = lower(trim(name));
+            while (!name.empty() && (name.back() == '.' || name.back() == '`')) name.pop_back();
+            while (!name.empty() && name.front() == '`') name.erase(name.begin());
+            if (!name.empty() && name != "none" && name != "nothing" && std::find(names.begin(), names.end(), name) == names.end()) names.push_back(name);
+        }
+    }
+    if (said) {
+        while (!kept.empty() && kept.back() == '\n') kept.pop_back();
+        answer = kept;
+    }
+    return names;
+}
+
+fs::path automaton_turn_file(const fs::path& folder, const std::string& thread) {
+    std::string name;
+    for (const char c : thread) name += std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_' || c == '.' ? c : '-';
+    if (name.empty() || name[0] == '.') name = "turn" + name;
+    return folder / "turns" / (name + ".jsonl");
+}
+
+std::vector<AutomatonTurnLine> automaton_turn(const fs::path& file) {
+    std::vector<AutomatonTurnLine> lines;
+    std::ifstream in(file);
+    for (std::string text; std::getline(in, text);) {
+        const auto one = json::parse(text, nullptr, false);
+        if (!one.is_object()) continue;   // (a line half written, or not a line of ours)
+        AutomatonTurnLine line;
+        line.type = one.value("t", "");
+        line.at = one.value("at", std::int64_t{0});
+        line.id = one.value("id", "");
+        line.line = one.value("line", "");
+        line.sign = one.value("sign", "");
+        line.detail = one.value("detail", "");
+        line.file = one.value("file", "");
+        line.text = one.value("text", "");
+        line.kind = one.value("kind", "");
+        line.who = one.value("who", "");
+        line.error = one.value("error", false);
+        line.cost = one.value("cost", 0.0);
+        if (!line.type.empty()) lines.push_back(std::move(line));
+    }
+    return lines;
+}
+
+void Automata::write_turn(const json& line) {
+    if (trace_.log.empty()) return;
+    std::error_code error;
+    fs::create_directories(folder_ / "turns", error);
+    std::ofstream out(folder_ / "turns" / trace_.log, std::ios::app);
+    // (a line that is not valid UTF-8 is written with what could not be read replaced)
+    out << line.dump(-1, ' ', false, json::error_handler_t::replace) << "\n";
+}
+
+void Automata::write_turn_words(std::int64_t now) {
+    if (!trim(trace_.thinking).empty()) write_turn({{"t", "think"}, {"at", now}, {"text", trim(trace_.thinking)}});
+    if (!trim(trace_.speaking).empty()) write_turn({{"t", "say"}, {"at", now}, {"text", trim(trace_.speaking)}});
+    trace_.thinking.clear();
+    trace_.speaking.clear();
 }
 
 void Automata::follow(const std::vector<ServiceEvent>& events, std::int64_t now) {
     const std::string key = working() ? current_.kind + " " + current_.thread : std::string();
     if (key != trace_.key) {
+        // The turn that was under way ended: its last words, and what it cost.
+        if (!trace_.log.empty()) {
+            write_turn_words(now);
+            write_turn({{"t", "end"}, {"at", now}, {"cost", trace_.cost}});
+        }
         trace_ = {};
         trace_.key = key;
         trace_.since = now;
@@ -1000,8 +1166,20 @@ void Automata::follow(const std::vector<ServiceEvent>& events, std::int64_t now)
             : current_.kind == "judge" ? "The Captain reads the change"
             : current_.kind == "learn" ? "Going over what its work has taught it"
             : "Starting";
+        // The whole turn is written as it happens, a line at a time: the newest hundred and twenty are kept.
+        const auto file = automaton_turn_file(folder_, current_.thread.empty() ? current_.kind + "-" + std::to_string(now) : current_.thread);
+        trace_.log = file.filename().string();
+        if (!fs::exists(file, error)) {
+            std::vector<std::pair<fs::file_time_type, fs::path>> kept;
+            for (fs::directory_iterator entry(folder_ / "turns", error), end; !error && entry != end; entry.increment(error))
+                if (entry->path().extension() == ".jsonl") kept.emplace_back(entry->last_write_time(error), entry->path());
+            std::sort(kept.begin(), kept.end());
+            for (size_t i = 0; i + 119 < kept.size(); ++i) fs::remove(kept[i].second, error);
+            write_turn({{"t", "start"}, {"at", now}, {"kind", current_.kind}, {"who", current_.who}, {"line", trace_.line}, {"text", current_.step}});
+        }
     }
     if (key.empty()) return;
+    trace_.cost = std::max(trace_.cost, current_.cost_usd);
     // The end of a text that grows, from a whole word on.
     const auto tail = [](std::string& text, const std::string& more) {
         text += more;
@@ -1016,17 +1194,33 @@ void Automata::follow(const std::vector<ServiceEvent>& events, std::int64_t now)
         const auto& one = event.event;
         if (one.kind == EventKind::ThoughtDelta) {
             tail(trace_.thought, one.text);
+            if (!trim(trace_.speaking).empty()) write_turn_words(now);   // (it spoke, and thinks again)
+            trace_.thinking += one.text;
             trace_.dirty = true;
         } else if (one.kind == EventKind::AssistantDelta) {
             tail(trace_.saying, one.text);
+            if (!trim(trace_.thinking).empty()) write_turn_words(now);
+            trace_.speaking += one.text;
             trace_.dirty = true;
-        } else if (one.kind == EventKind::ToolFinished && one.is_error && !trace_.line.empty()) {
-            if (trace_.line.rfind("Did not work: ", 0) != 0) trace_.line = "Did not work: " + trace_.line;
-            trace_.dirty = true;
+        } else if (one.kind == EventKind::ToolFinished || one.kind == EventKind::SubagentFinished) {
+            // What came of it: the end of it, which is where a command says how it went.
+            std::string out = one.text;
+            if (out.size() > 6000) {
+                auto cut = out.find('\n', out.size() - 6000);
+                out = "…\n" + out.substr(cut == std::string::npos ? out.size() - 6000 : cut + 1);
+            }
+            write_turn({{"t", "out"}, {"at", now}, {"id", one.tool_id}, {"text", out}, {"error", one.is_error}});
+            if (one.kind == EventKind::ToolFinished && one.is_error && !trace_.line.empty()) {
+                if (trace_.line.rfind("Did not work: ", 0) != 0) trace_.line = "Did not work: " + trace_.line;
+                trace_.dirty = true;
+            }
         } else {
-            std::string file;
-            const auto line = automaton_doing(one, root, &file);
+            const auto step = automaton_step(one, root);
+            const auto& line = step.line;
+            const auto& file = step.file;
             if (line.empty()) continue;
+            write_turn_words(now);
+            write_turn({{"t", "step"}, {"at", now}, {"id", one.tool_id}, {"line", line}, {"sign", step.sign}, {"detail", step.detail}, {"file", file}});
             if (!trace_.line.empty() && trace_.tools > 0) {
                 trace_.trail.emplace_back(now, trace_.line);
                 while (trace_.trail.size() > 8) trace_.trail.pop_front();
@@ -1048,7 +1242,7 @@ void Automata::follow(const std::vector<ServiceEvent>& events, std::int64_t now)
         : current_.kind == "birth" || current_.kind == "check" ? 0.0 : settings_.wake_cap_usd;
     const json data{{"key", trace_.key}, {"since", trace_.since}, {"line", trace_.line}, {"trail", trail}, {"files", trace_.files},
                     {"thought", trim(trace_.thought)}, {"saying", trim(trace_.saying)}, {"tools", trace_.tools},
-                    {"cost_usd", current_.cost_usd}, {"cap_usd", cap}};
+                    {"cost_usd", current_.cost_usd}, {"cap_usd", cap}, {"log", trace_.log}};
     try {
         // (written beside and moved over: whoever reads it never sees half of it)
         write_file(folder_ / "now.json.part", data.dump() + "\n");
@@ -1208,7 +1402,7 @@ json item_json(const AutomataItem& item) {
             {"title", item.title}, {"pull_request", item.pull_request}, {"note", item.note}, {"checked", item.checked},
             {"sandbox", item.sandbox}, {"check", item.check}, {"check_passed", item.check_passed}, {"check_tail", item.check_tail}, {"reader", item.reader},
             {"captain", item.captain}, {"captain_line", item.captain_line}, {"kind", item.kind},
-            {"conflicts", item.conflicts}, {"mends", item.mends}, {"mend_note", item.mend_note}, {"mending", item.mending},
+            {"conflicts", item.conflicts}, {"behind", item.behind}, {"mends", item.mends}, {"mend_note", item.mend_note}, {"mending", item.mending},
             {"asks", item.asks}, {"asks_mark", item.asks_mark}, {"answers", item.answers}, {"answer_note", item.answer_note},
             {"answering", item.answering}, {"snapshot", item.snapshot}, {"stale", item.stale}};
 }
@@ -1242,6 +1436,7 @@ AutomataItem item_from(const json& item) {
     read.kind = item.value("kind", "");
     read.conflicts = item.value("conflicts", false);
     read.mends = item.value("mends", 0);
+    read.behind = item.value("behind", false);
     read.mend_note = item.value("mend_note", "");
     read.mending = item.value("mending", false);
     read.asks = item.value("asks", "");
@@ -1335,6 +1530,8 @@ void Automata::load() {
                 life.skips = one.value("skips", 0);
                 life.skipped_today = one.value("skipped_today", 0);
                 life.learned = one.value("learned", "");
+                if (one.contains("missed") && one["missed"].is_object())
+                    for (const auto& [name, times] : one["missed"].items()) if (times.is_number_integer()) life.missed[name] = times.get<int>();
                 lives_[slug] = std::move(life);
             }
         }
@@ -1352,7 +1549,7 @@ void Automata::save() const {
         lives[slug] = {{"feeling", life.feeling}, {"feeling_line", life.feeling_line}, {"last_beat", life.last_beat},
                        {"next_beat", life.next_beat}, {"head", life.head}, {"day", life.day}, {"spent_today", life.spent_today},
                        {"beats_today", life.beats_today}, {"news", life.news}, {"setbacks", life.setbacks},
-                       {"last_decision", life.last_decision}, {"rest_minutes", life.rest_minutes}, {"skips", life.skips}, {"skipped_today", life.skipped_today}, {"learned", life.learned}};
+                       {"last_decision", life.last_decision}, {"rest_minutes", life.rest_minutes}, {"skips", life.skips}, {"skipped_today", life.skipped_today}, {"learned", life.learned}, {"missed", life.missed}};
     }
     json kinds = json::object();
     for (const auto& [kind, tally] : captain_kinds_) kinds[kind] = {{"judged", tally.judged}, {"agreed", tally.agreed}, {"false_accepts", tally.false_accepts}};
@@ -1394,6 +1591,59 @@ void Automata::write_journal(const std::string& slug, std::int64_t at, const std
     out << "## " << stamp(at) << "\n" << trim(text) << "\n\n";
 }
 
+void Automata::write_past(std::int64_t at, const std::string& who, const std::string& name, const std::string& title, const std::string& url, bool merged) const {
+    std::error_code error;
+    fs::create_directories(folder_, error);
+    std::ofstream out(folder_ / "past.jsonl", std::ios::app);
+    out << json{{"at", at}, {"who", who}, {"name", name}, {"title", title}, {"url", url}, {"merged", merged}}.dump(-1, ' ', false, json::error_handler_t::replace) << "\n";
+}
+
+std::vector<AutomataPast> Automata::past(const std::string& slug, size_t newest) const {
+    std::vector<AutomataPast> lines;
+    std::ifstream in(folder_ / "past.jsonl");
+    for (std::string line; std::getline(in, line);) {
+        const auto data = json::parse(line, nullptr, false);
+        if (!data.is_object() || (!slug.empty() && data.value("who", "") != slug)) continue;
+        lines.push_back({data.value("at", std::int64_t{0}), data.value("who", ""), data.value("name", ""), data.value("title", ""), data.value("url", ""), data.value("merged", false)});
+    }
+    if (lines.size() > newest) lines.erase(lines.begin(), lines.end() - static_cast<std::ptrdiff_t>(newest));
+    std::reverse(lines.begin(), lines.end());
+    return lines;
+}
+
+// Past work was not kept before: what the log says was merged or closed is written down once, each with
+// its pull request where GitHub still knows one of that title.
+void Automata::fill_past() const {
+    std::error_code error;
+    if (fs::exists(folder_ / "past.jsonl", error)) return;
+    fs::create_directories(folder_, error);
+    { std::ofstream made(folder_ / "past.jsonl", std::ios::app); }
+    std::map<std::string, std::string> slugs, urls;
+    for (const auto& one : automatons()) slugs[one.name] = one.slug;
+    struct Told { std::int64_t at; std::string name, title; bool merged; };
+    std::vector<Told> told;
+    std::ifstream in(folder_ / "log.jsonl");
+    for (std::string line; std::getline(in, line);) {
+        const auto data = json::parse(line, nullptr, false);
+        if (!data.is_object()) continue;
+        const std::string kind = data.value("kind", ""), text = data.value("text", "");
+        if (kind != "landed" && kind != "dropped") continue;
+        const auto from = text.find('"'), to = text.rfind('"');
+        if (from == std::string::npos || to <= from) continue;
+        told.push_back({data.value("at", std::int64_t{0}), data.value("who", ""), text.substr(from + 1, to - from - 1), kind == "landed"});
+    }
+    if (told.empty()) return;
+    const auto pulls = json::parse(output_of("cd " + quoted(root_) + " && gh pr list --state all --limit 300 --json title,url 2>/dev/null", 400000), nullptr, false);
+    if (pulls.is_array())
+        for (const auto& pull : pulls)
+            if (pull.is_object()) urls.emplace(pull.value("title", ""), pull.value("url", ""));
+    for (const auto& one : told) {
+        const auto slug = slugs.find(one.name);
+        const auto url = urls.find(one.title);
+        write_past(one.at, slug == slugs.end() ? std::string() : slug->second, one.name, one.title, url == urls.end() ? std::string() : url->second, one.merged);
+    }
+}
+
 std::vector<AutomataLogLine> Automata::log(size_t newest) const {
     std::vector<AutomataLogLine> lines;
     std::ifstream in(folder_ / "log.jsonl");
@@ -1409,6 +1659,42 @@ std::vector<AutomataLogLine> Automata::log(size_t newest) const {
     return lines;
 }
 
+namespace {
+// What one is told of its skills beyond their names: where a given one outside the workspace is written, and
+// which ones are here that it was not given. The shelves are looked at again at most every twenty seconds.
+std::string skills_told(const fs::path& root, const std::vector<std::string>& given) {
+    static std::mutex guard;
+    static std::map<std::string, std::pair<std::chrono::steady_clock::time_point, std::vector<ShelfSkill>>> seen;
+    std::vector<ShelfSkill> shelves;
+    {
+        const std::lock_guard<std::mutex> lock(guard);
+        auto& [at, kept] = seen[root.string()];
+        const auto now = std::chrono::steady_clock::now();
+        if (at == std::chrono::steady_clock::time_point{} || now - at > std::chrono::seconds(20)) {
+            kept = skills_on_shelves(root, false);
+            at = now;
+        }
+        shelves = kept;
+    }
+    std::string places, others;
+    int listed = 0;
+    for (const auto& skill : shelves) {
+        const bool has = std::find(given.begin(), given.end(), skill.name) != given.end();
+        if (has && skill.shelf != "workspace") places += (places.empty() ? "" : "; ") + skill.name + ": " + skill.file.string();
+        if (!has && listed < 40) {
+            others += (others.empty() ? "" : ", ") + skill.name;
+            ++listed;
+        }
+    }
+    std::string text;
+    if (!places.empty()) text += "Some of them are written outside this workspace: read the file and follow it when you use one (" + places + ")\n";
+    if (!others.empty())
+        text += "Skills here that you were not given, so do not use them: " + others + "\n"
+                "If one of those would have helped with what you did in this turn, do the work without it and add one last line to your answer: MISSED: its name\n";
+    return text;
+}
+} // namespace
+
 std::vector<Automaton> Automata::automatons() const {
     std::vector<Automaton> all;
     std::error_code error;
@@ -1419,6 +1705,7 @@ std::vector<Automaton> Automata::automatons() const {
             who.slug = entry->path().filename().string();
             if (who.name.empty()) who.name = who.slug;
             try { who.goals = parse_goals(read_file(entry->path() / "goals.md")); } catch (const std::exception&) {}
+            who.skills_told = skills_told(root_, who.skills);
             all.push_back(std::move(who));
         } catch (const std::exception&) {
             // a folder with no self.md is not someone
@@ -1835,6 +2122,24 @@ bool Automata::orders(CoreService& service, std::int64_t now) {
         fs::remove(file, error);
         changed = true;
     }
+    // Its person saw to what one of them told: a file "heard.<thread>". The message goes, and it is told so.
+    std::vector<fs::path> heard;
+    for (fs::directory_iterator entry(folder_, error), end; !error && entry != end; entry.increment(error)) {
+        if (entry->path().filename().string().rfind("heard.", 0) == 0) heard.push_back(entry->path());
+    }
+    for (const auto& file : heard) {
+        const auto thread = file.filename().string().substr(6);
+        const auto found = std::find_if(items_.begin(), items_.end(), [&](const AutomataItem& item) { return item.state == "tell" && item.thread == thread; });
+        if (found != items_.end()) {
+            auto& one = life(found->who, now);
+            one.news.push_back("Your person saw to what you told them (\"" + one_line(found->reason, 300) + "\"). Look at how things stand now before you say it again.");
+            one.last_decision.clear();
+            write_log(now, "note", found->name, "You saw to what " + found->name + " told you", found->who, found->thread);
+            items_.erase(found);
+        }
+        fs::remove(file, error);
+        changed = true;
+    }
     // Its person asked for what was said on one change to be answered: a file "answer.<worktree>".
     std::vector<fs::path> answers;
     for (fs::directory_iterator entry(folder_, error), end; !error && entry != end; entry.increment(error)) {
@@ -1955,6 +2260,7 @@ bool Automata::rest(const std::string& why, std::int64_t now) {
 }
 
 bool Automata::settle(std::int64_t now) {
+    fill_past();
     if (items_.empty()) return false;
     bool changed = false;
     GitMissionStore worktrees(root_);
@@ -2030,6 +2336,26 @@ bool Automata::settle(std::int64_t now) {
                             }
                             pull["statusCheckRollup"] = kept;
                         }
+                        // Its checks fail and its branch is behind the base: what fails may be mended there already, so Stellar
+                        // brings it up to date first (mend(), twice at most) and nothing is asked of its author or its person.
+                        {
+                            std::string none;
+                            const auto head = pull.contains("headRefOid") && pull["headRefOid"].is_string() ? pull["headRefOid"].get<std::string>() : std::string();
+                            const bool red = !automaton_asks(json{{"statusCheckRollup", pull.value("statusCheckRollup", json::array())}, {"headRefOid", "now"}}, none).empty();
+                            int behind = 0;
+                            if (red && !head.empty() && worktree && !worktree->base_branch.empty()) {
+                                try {
+                                    behind = std::stoi(trim(output_of("cd " + quoted(root_) + " && gh api " + quoted(fs::path("repos/{owner}/{repo}/compare/" + worktree->base_branch + "..." + head)) + " -q .behind_by 2>/dev/null", 40)));
+                                } catch (const std::exception&) {
+                                }
+                            }
+                            const bool was = item->behind;
+                            item->behind = behind > 0 && item->mends < 2;
+                            if (item->behind) pull["statusCheckRollup"] = json::array();
+                            if (item->behind && !was)
+                                write_log(now, "note", item->name, item->name + "'s pull request " + named + " fails its checks and is behind " + worktree->base_branch + ": it is brought up to date first", item->who, item->thread);
+                            if (was && behind == 0 && !item->conflicts) item->mends = 0, item->mend_note.clear();
+                        }
                         // What was asked because a check failed is taken back when no check of its own fails any more.
                         if (!item->asks.empty()) {
                             std::string none;
@@ -2070,6 +2396,7 @@ bool Automata::settle(std::int64_t now) {
             one.next_beat = 0;
             write_journal(item->who, now, merged ? "My pull request " + named + " was merged." : "My pull request " + named + " was closed without merging.");
             write_log(now, merged ? "landed" : "dropped", item->name, merged ? "You merged " + named : "You closed " + named);
+            write_past(now, item->who, item->name, item->title.empty() ? item->step : item->title, item->pull_request, merged);
             write_tried(item->who, now, item->step, merged ? "my pull request was merged" : "my pull request was closed without merging");
             {
                 // What it teaches: its author's playbook, and the home's decisions, with the person's reason when they gave one.
@@ -2112,6 +2439,7 @@ bool Automata::settle(std::int64_t now) {
         one.next_beat = 0;
         write_journal(item->who, now, landed ? "My change \"" + item->step + "\" was landed." : "My change \"" + item->step + "\" was dropped.");
         write_log(now, landed ? "landed" : "dropped", item->name, landed ? "You landed \"" + item->step + "\"" : "You dropped \"" + item->step + "\"");
+        write_past(now, item->who, item->name, item->title.empty() ? item->step : item->title, item->pull_request, landed);
         {
             std::string why;
             try { why = one_line(read_file(folder_ / "why" / item->worktree), 400); } catch (const std::exception&) {}
@@ -2161,6 +2489,7 @@ bool Automata::finish(CoreService& service, std::int64_t now) {
     }
     roll_day(now);
     spent_today_ += cost;
+    trace_.cost = std::max(trace_.cost, cost);   // (what the turn's own file ends with)
     const auto done = current_;
     {
         // The old talks go: each one's newest heartbeats stay, and any a waiting item points to.
@@ -2194,6 +2523,19 @@ bool Automata::finish(CoreService& service, std::int64_t now) {
         }
         save();
         return true;
+    }
+    {
+        // A skill it was not given and says it would have used: counted, so its person sees what it lacks.
+        // (what a second reader or the Captain says is not its own voice; what it has since been given is no longer missed)
+        const auto named = automaton_missed(answer);
+        const bool own = !failed && done.kind != "read" && done.kind != "judge" && done.kind != "captain";
+        if (own && !named.empty()) {
+            for (const auto& skill : skills_on_shelves(root_, false)) {
+                if (std::find(named.begin(), named.end(), lower(skill.name)) == named.end()) continue;
+                if (std::find(who.skills.begin(), who.skills.end(), skill.name) == who.skills.end()) ++one.missed[skill.name];
+            }
+        }
+        for (const auto& skill : who.skills) one.missed.erase(skill);
     }
 
     if (done.kind == "captain") {
@@ -2851,7 +3193,7 @@ bool Automata::mend(CoreService& service, std::int64_t now) {
     const auto all = automatons();
     for (auto& item : items_) {
         if (item.state != "ready" || item.worktree.empty() || item.pull_request.empty()) continue;
-        const bool mends = item.conflicts && (item.mends < 2 || item.mend_asked);
+        const bool mends = (item.conflicts || item.behind) && (item.mends < 2 || item.mend_asked);
         const bool answers = !mends && !item.asks.empty() && (item.answers < 2 || item.mend_asked);
         if (!mends && !answers) continue;
         const auto author = std::find_if(all.begin(), all.end(), [&](const Automaton& who) { return who.slug == item.who; });
@@ -3001,11 +3343,14 @@ void Automata::reland(const Automaton& who, AutomataItem item, std::int64_t now)
         return;
     }
     // (how many times it tried is kept until GitHub says it can be merged: a push that changes nothing is not made for ever)
+    const bool only_behind = item.behind && !item.conflicts;
     item.conflicts = false;
+    item.behind = false;
     item.mend_note.clear();
     item.checked = now - 240;   // (GitHub is asked again in a minute, once it has worked it out)
-    write_journal(who.slug, now, "My pull request " + named + " could no longer be merged. I brought it up to date and pushed it again.");
-    write_log(now, "ready", who.name, who.name + " brought " + named + " up to date · it can be merged again", who.slug, item.thread);
+    write_journal(who.slug, now, only_behind ? "The checks of my pull request " + named + " failed while its branch was behind its base. It was brought up to date and pushed again, so they run on the base as it is now."
+                                             : "My pull request " + named + " could no longer be merged. I brought it up to date and pushed it again.");
+    write_log(now, "ready", who.name, who.name + (only_behind ? "'s pull request " + named + " was brought up to date · its checks run again" : " brought " + named + " up to date · it can be merged again"), who.slug, item.thread);
     write_tried(who.slug, now, item.step, "its base moved; I brought my pull request up to date");
     items_.push_back(std::move(item));
     save();
@@ -3487,7 +3832,7 @@ json Automata::to_json(std::int64_t now) const {
                        {"beats_today", same_day ? one.beats_today : 0}, {"feeling", one.feeling}, {"feeling_line", one.feeling_line},
                        {"last_beat", one.last_beat}, {"next_beat", one.next_beat}, {"goals", goals}, {"journal", journal}, {"doing", doing}, {"talk", said}, {"hearing", hearing},
                        {"strain", who.asleep ? std::string() : automaton_strain(same_day ? one.setbacks : 0, spent, who.energy_usd, waits)},
-                       {"skipped_today", same_day ? one.skipped_today : 0}, {"lessons", learned}});
+                       {"skipped_today", same_day ? one.skipped_today : 0}, {"lessons", learned}, {"missed", one.missed}});
     }
     json items = json::array();
     for (const auto& item : items_) items.push_back(item_json(item));

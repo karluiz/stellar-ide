@@ -559,7 +559,7 @@ bool App::create() {
         "endurance.run.open", "endurance.run.select", "endurance.run.stop", "endurance.run.resume", "endurance.approval.accept", "endurance.approval.reject", "endurance.log.toggle",
         "encore.toggle", "encore.group.new", "encore.selection.open", "encore.selection.stack", "encore.selection.clear", "encore.rename",
         "encore.focus.1", "encore.focus.2", "encore.focus.3", "encore.focus.4",
-        "automaton.form.save", "automaton.face.open", "automaton.file.save", "automaton.tab",
+        "automaton.form.save", "automaton.face.open", "automaton.file.save", "automaton.tab", "turn.stop", "turn.chat", "turn.close", "turn.follow",
         "nav.automata", "automata.toggle", "automata.limits", "automata.check", "automata.image", "automata.allowed", "automata.gear", "automata.fold", "automata.unfold", "automata.wake", "automata.stop", "automata.service", "automata.new",
         "nav.remote", "remote.server", "remote.connect", "remote.forget", "remote.pair", "remote.new", "remote.send", "remote.stop",
         "share.toggle", "share.copy", "share.copy.web", "share.pair", "share.service", "settings.pair",
@@ -707,6 +707,7 @@ bool App::create() {
     setup_captain();
     setup_image_viewer();
     setup_paste();
+    setup_turn_sheet();
     setup_project();
     setup_notes();
     setup_browse();
@@ -1753,8 +1754,10 @@ void App::show_chat_empty() {
         Rlabel_set_text(privacy, "Stellar sends your words to a coding agent on this computer. Nothing leaves it unless that agent does.");
         Rslot_set_padding(privacy, 0, 4, 0, 0);
     }
-    // The starters: cards in a row, which go to a second row or a column where the room is narrow.
-    chat_empty_examples_ = Rwidget_add_child(chat_empty_, Rwidget_create(R_WIDGET_WRAP_BOX));
+    // The starters: cards in a row, which go to a second row or a column where the room is narrow. The rows are made
+    // here for the room there is (refresh_chat_empty): a wrap box keeps the width it last had, so one that was narrow
+    // for a moment (a pane sliding in) stayed a column in a room wide enough for a row.
+    chat_empty_examples_ = Rwidget_add_child(chat_empty_, Rwidget_create(R_WIDGET_VBOX));
     Rpanel_set_spacing(chat_empty_examples_, 12);
     Rslot_set_halign(chat_empty_examples_, R_HALIGN_CENTER);
     Rslot_set_padding(chat_empty_examples_, 0, 18, 0, 0);
@@ -1880,11 +1883,17 @@ void App::refresh_chat_empty() {
         Rwidget_set_visibility(planet, world >= 20.0f ? R_VISIBLE : R_COLLAPSED);
         if (world >= 20.0f) Rwidget_set_size(planet, std::clamp(room, 200.0f, 500.0f), std::round(world * 3.5f));
     }
-    Rwidget_set_max_size(chat_empty_examples_, across * width + (across - 1) * 12.0f + 1.0f, -1.0f);
     Rwidget_clear_children(chat_empty_examples_);
+    Rid starters_row = R_INVALID_ID;
+    int placed = 0;
     for (int index = left ? -1 : 0; index < 3; ++index) {
         const Starter one = index < 0 ? Starter{"retry", "Pick it up", left_words.c_str()} : examples[index];
-        const auto card = Rwidget_add_child(chat_empty_examples_, controls::button("", controls::Button::Quiet));
+        if (placed++ % across == 0) {
+            starters_row = Rwidget_add_child(chat_empty_examples_, Rwidget_create(R_WIDGET_HBOX));
+            Rpanel_set_spacing(starters_row, 12);
+            Rslot_set_halign(starters_row, R_HALIGN_LEFT);   // a last row that is not full starts under the first
+        }
+        const auto card = Rwidget_add_child(starters_row, controls::button("", controls::Button::Quiet));
         Rwidget_set_size(card, width, tall);
         Rwidget_set_metric(card, R_METRIC_PADDING_X, 14.0f);
         Rwidget_set_metric(card, R_METRIC_PADDING_Y, 12.0f);
@@ -5291,7 +5300,10 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
                      const std::vector<std::string>& images, const std::vector<int>& image_numbers, size_t index) {
     hide_chat_empty();
     auto card = Rwidget_create(R_WIDGET_BORDER);
-    Rwidget_set_user_handle(card, reinterpret_cast<void*>(user ? 1 : 0));
+    // What Stellar wrote to start an automaton's turn is kept as the turn's first message, but it is not the person's
+    // word: it is not their bubble. It stands at the left, outlined and unfilled, named for what it is and folded.
+    const bool brief = user && text.rfind("Automata · ", 0) == 0;
+    Rwidget_set_user_handle(card, reinterpret_cast<void*>(static_cast<std::uintptr_t>(brief ? 2 : user ? 1 : 0)));
     Rborder_set_padding(card, user ? 12 : 4, user ? 12 : 0, user ? 12 : 4, user ? 12 : 0);
     auto box = Rwidget_add_child(card, Rwidget_create(R_WIDGET_VBOX));
     Rpanel_set_spacing(box, 8);
@@ -5313,6 +5325,19 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
     }
     auto heading = add_message_heading(box, role, lead_agent_);
     Rwidget_set_visibility(heading, user || repeated_role ? R_COLLAPSED : R_VISIBLE);
+    if (brief) {
+        const auto row = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(row, 6);
+        const auto sign = Rwidget_add_child(row, Rwidget_create(R_WIDGET_CUSTOM));
+        Rwidget_set_size(sign, 14.0f, 14.0f);
+        Rslot_set_valign(sign, R_VALIGN_CENTER);
+        bind_moving_icon(sign, card, "chat.brief:" + std::to_string(index), "beat");
+        const auto by = Rwidget_add_child(row, Rlabel_create("STELLAR'S BRIEF · NOT YOUR WORDS"));
+        Rlabel_set_text_size(by, 11);
+        Rwidget_set_class(by, "section");
+        Rslot_set_valign(by, R_VALIGN_CENTER);
+        Rwidget_set_tooltip(row, "Stellar wrote this to start the turn: who it is, what it sees and what it may do. Nobody typed it");
+    }
     // A message of yours that starts with a command or a skill shows it as it was in the composer:
     // a token on the accent, with its sign; the rest of the words follow it.
     // (one of Stellar's own asks shows the idea and its tasks, not the instructions to the crew)
@@ -5354,7 +5379,14 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
     // in): its first lines stay as words and the whole of it goes into a capsule that opens to read and copy. A
     // bubble of thousands of words is slow to lay out on every scroll, and a diff set as prose reads as nothing.
     bool folded_whole = false;
-    if (user && (shown.size() > 1800 || std::count(shown.begin(), shown.end(), '\n') > 28)) {
+    if (brief) {
+        // Its title alone; the whole of it is a press away.
+        const auto whole = shown;
+        shown = shown.substr(std::string("Automata · ").size(), shown.find('\n') == std::string::npos ? std::string::npos : shown.find('\n') - std::string("Automata · ").size());
+        if (!shown.empty()) shown[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(shown[0])));
+        pasted_texts.insert(pasted_texts.begin(), PastedBlock{1, whole});
+        folded_whole = true;
+    } else if (user && (shown.size() > 1800 || std::count(shown.begin(), shown.end(), '\n') > 28)) {
         const auto whole = shown;
         // (the head ends on a paragraph when it can, so a diff's or a log's first lines are not set as prose)
         size_t cut = shown.rfind("\n\n", 420);
@@ -5535,6 +5567,17 @@ void App::apply_message_style(Rid card, bool user) {
     Rborder_set_corner_radius(card, user ? 14 : 0, user ? 14 : 0, user ? 4 : 0, user ? 14 : 0);
     Rwidget_set_max_size(card, user ? 680 : -1, -1);
     Rslot_set_halign(card, user ? R_HALIGN_RIGHT : R_HALIGN_FILL);
+    // (Stellar's brief to an automaton: on the answer's side, an outline without the fill or the accent of your words)
+    if (user && Rwidget_get_user_handle(card) == reinterpret_cast<void*>(static_cast<std::uintptr_t>(2))) {
+        // (the text's own colour, faint: a theme's border can be as dark as its ink, and this is a quiet frame)
+        Rwidget_get_color(content, R_COLOR_TEXT, &outline[0], &outline[1], &outline[2], &outline[3]);
+        outline[3] *= 0.16f;
+        Rwidget_set_material(card, R_MATERIAL_SOLID);
+        Rborder_set_background(card, background[0], background[1], background[2], 0.0f);
+        Rborder_set_outline(card, 1, outline[0], outline[1], outline[2], outline[3]);
+        Rborder_set_corner_radius(card, 12, 12, 12, 12);
+        Rslot_set_halign(card, R_HALIGN_LEFT);
+    }
     auto box = Rwidget_get_child(card, 0);
     if (Rwidget_is_valid(box)) {
         // A message without a heading (Remote's own messages) starts with its body: that keeps the text colour.
@@ -12794,6 +12837,7 @@ int App::window_event(Rid window, const REvent* event, void* user) {
     }
     if (event->key == R_KEY_ESCAPE && app.close_image_viewer()) return R_TRUE;
     if (event->key == R_KEY_ESCAPE && app.close_text_reader()) return R_TRUE;
+    if (event->key == R_KEY_ESCAPE && app.close_turn_sheet()) return R_TRUE;
     if (event->key == R_KEY_ESCAPE && app.dismiss_code_selection_bar()) return R_TRUE;
     if (event->key == R_KEY_ESCAPE && Rwidget_get_visibility(app.id("update.card")) == R_VISIBLE) return app.update_action("update.later") ? R_TRUE : R_FALSE;
     if (event->key == R_KEY_ESCAPE && Rwidget_get_visibility(app.id("run.setup")) == R_VISIBLE) {

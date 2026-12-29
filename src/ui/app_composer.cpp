@@ -147,6 +147,9 @@ Rid App::mirror_chip(const char* button, Rid source) {
 }
 
 void App::setup_composers() {
+    // Every composer starts at one height, the one its text gives it later (DESIGN.md, Composer: one measure).
+    for (const auto& place : kComposers)
+        if (const auto editor = id(place.editor); Rwidget_is_valid(editor) && std::string_view(place.editor) != "endurance.step.prompt") Rwidget_set_size(editor, -1.0f, composer_editor_height(editor, 140.0f));
     bind_chip("compare.a.chip", "compare.a.config", "", "A");
     bind_chip("compare.b.chip", "compare.b.config", "", "vs B");
     bind_chip("compare.repo.chip", "compare.repo", "", "in");
@@ -618,7 +621,7 @@ void App::refresh_composers() {
     }
     for (const char* name : {"compare.prompt", "endurance.input", "mission.title", "remote.prompt"}) {
         const auto editor = id(name);
-        const float height = std::clamp(20.0f + 20.0f * static_cast<float>(Rtext_editor_get_line_count(editor)), 40.0f, 140.0f);
+        const float height = composer_editor_height(editor, 140.0f);   // Chat's measure: one for every composer
         auto& shown = editor_heights_[name];
         if (shown != height) Rwidget_set_size(editor, -1.0f, shown = height);
     }

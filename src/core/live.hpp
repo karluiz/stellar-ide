@@ -45,7 +45,8 @@ std::string live_vocabulary(const std::vector<std::string>& names, const std::ve
 struct LiveEvent {
     // Ears: it can hear (id 1) or cannot (id 0, text says why). Voice: someone began to speak (id 1) or
     // stopped (id 0). Hearing: the words so far. Heard: what was said ("" when it was not speech).
-    enum class Kind { Ready, Speaking, Spoken, Stopped, Error, Gone, Ears, Voice, Hearing, Heard };
+    // Mic: the system has the microphone muted (id 1) or no longer has (id 0).
+    enum class Kind { Ready, Speaking, Spoken, Stopped, Error, Gone, Ears, Voice, Hearing, Heard, Mic };
     Kind kind = Kind::Error;
     int id = 0;
     std::string text;   // Ready: "gpu" or "cpu"; Error: what went wrong; Hearing, Heard: the words
@@ -72,6 +73,7 @@ public:
     // barge -1: decided from where the sound goes (headphones or a headset: yes).
     void listen(bool on, int barge = -1, double silence = 0.6);
     void words(const std::string& vocabulary);   // what the ear should expect (live_vocabulary)
+    void unmute();   // take the system's own mute off the microphone
     void chime(const std::string& name);   // "ready": the talk can begin
     // quit, with the sound that ends a talk first; it does not wait for the program to leave.
     void part();

@@ -374,6 +374,8 @@ void Speaker::listen(bool on, int barge, double silence) {
 
 void Speaker::words(const std::string& vocabulary) { send(nlohmann::json{{"words", vocabulary}}.dump()); }
 
+void Speaker::unmute() { send(R"({"unmute":true})"); }
+
 void Speaker::chime(const std::string& name) { send(nlohmann::json{{"chime", name}}.dump()); }
 
 void Speaker::part() {
@@ -435,6 +437,7 @@ std::vector<LiveEvent> Speaker::poll() {
         else if (json.contains("spoken")) read.push_back({LiveEvent::Kind::Spoken, json.value("spoken", 0), {}, {}});
         else if (json.value("stopped", false)) read.push_back({LiveEvent::Kind::Stopped, 0, {}, {}});
         else if (json.contains("ears")) read.push_back({LiveEvent::Kind::Ears, json.value("ears", false) ? 1 : 0, json.value("error", std::string()), {}});
+        else if (json.contains("mic")) read.push_back({LiveEvent::Kind::Mic, json.value("mic", std::string()) == "muted" ? 1 : 0, {}, {}});
         else if (json.contains("voice")) read.push_back({LiveEvent::Kind::Voice, json.value("voice", false) ? 1 : 0, {}, {}});
         else if (json.contains("hearing")) read.push_back({LiveEvent::Kind::Hearing, 0, json.value("hearing", std::string()), {}});
         else if (json.contains("heard")) read.push_back({LiveEvent::Kind::Heard, 0, json.value("heard", std::string()), json.value("lang", std::string())});

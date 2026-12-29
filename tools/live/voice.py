@@ -5,6 +5,7 @@ Stellar starts it and writes one JSON object a line on its input:
   {"say": "A sentence.", "id": 7}      speak it after what is already waiting ("lang": "es" or "en" to force)
   {"stop": true}                        stop the voice now and forget what was waiting
   {"quit": true}                        leave
+  {"unmute": true}                       take the system's own mute off the microphone (it says {"mic": "muted"} / {"mic": "open"})
   {"listen": true, "barge": false, "silence": 0.6}
                                         open the microphone and hear: a turn ends after that much silence;
                                         barge: hear while the voice speaks too (headphones), so speaking stops it
@@ -298,6 +299,35 @@ class Ear:
         self.detector = None
         self.newest = 0
         threading.Thread(target=self.load, daemon=True).start()
+        threading.Thread(target=self.watch, daemon=True).start()
+
+    @staticmethod
+    def muted():
+        """True when the system's own switch has the microphone off: then nothing reaches the ear."""
+        try:
+            return "yes" in subprocess.run(["pactl", "get-source-mute", "@DEFAULT_SOURCE@"], capture_output=True, text=True, timeout=2,
+                                           env={**os.environ, "LC_ALL": "C"}).stdout.lower()
+        except Exception:
+            return False
+
+    def watch(self):
+        """Says when the system has the microphone muted, and when it no longer has: a talk that hears
+        nothing must say why."""
+        told = False
+        while True:
+            time.sleep(1.0)
+            if not self.on or os.environ.get("STELLAR_LIVE_MIC"):
+                continue
+            now = self.muted()
+            if now != told:
+                told = now
+                say({"mic": "muted" if now else "open"})
+
+    def unmute(self):
+        try:
+            subprocess.run(["pactl", "set-source-mute", "@DEFAULT_SOURCE@", "0"], timeout=2)
+        except Exception:
+            pass
 
     def load(self):
         try:
@@ -589,6 +619,8 @@ def main():
             ear.expect(order["words"])
         elif "listen" in order:
             ear.listen(order["listen"], order.get("barge", False), order.get("silence", 0.6))
+        elif order.get("unmute"):
+            ear.unmute()
         elif order.get("stop"):
             voice.stop()
         elif order.get("say", "").strip():

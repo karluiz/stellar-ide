@@ -1,5 +1,6 @@
 // Remote: chats that run on a paired Stellar server, and this computer's own share over Tailscale.
 // The server side is core/remote.cpp; this file only connects, draws and sends.
+#include <unistd.h>
 #include "app.hpp"
 
 #include "controls.hpp"
@@ -888,6 +889,52 @@ bool App::share_service_installed() const {
 #endif
     std::error_code error;
     return std::filesystem::exists(service_definition({}, workspace_.root(), macos).file, error);
+}
+
+// The login service runs this workspace's automata and schedules. One started from an older build than the one on
+// disk follows yesterday's rules, and what the app asks of it in a new way is never read. A service takes up its
+// newer program by itself when nothing is under way (serve_main); this is the net under that, for one that is too
+// old to know how: seen stale twice, a while apart, with no automaton's turn under way, it is started again here.
+// Nobody is asked and nothing is pressed.
+void App::tend_share_service() {
+#ifdef __linux__
+    const auto now = std::chrono::steady_clock::now();
+    static std::chrono::steady_clock::time_point next{};
+    static std::string stale_seen, restarted;
+    if (now < next) return;
+    next = now + std::chrono::seconds(45);
+    const auto holder = SchedulerLock(workspace_.root(), "", "automata.lock").holder();
+    const auto mark = holder.rfind("(pid ");
+    if (mark == std::string::npos || holder.find("background service") == std::string::npos) return;
+    const auto pid = holder.substr(mark + 5, holder.find(')', mark) - mark - 5);
+    if (pid.empty() || pid.find_first_not_of("0123456789") != std::string::npos || pid == std::to_string(::getpid())) return;
+    std::error_code error;
+    auto program = std::filesystem::read_symlink("/proc/" + pid + "/exe", error).string();
+    if (error) return;
+    constexpr std::string_view gone = " (deleted)";
+    bool stale = program.size() > gone.size() && program.compare(program.size() - gone.size(), gone.size(), gone) == 0;
+    if (stale) program.erase(program.size() - gone.size());
+    const auto began = std::filesystem::last_write_time("/proc/" + pid, error);
+    const auto built = error ? std::filesystem::file_time_type{} : std::filesystem::last_write_time(program, error);
+    if (error) return;   // (no program there now: a build is under way)
+    stale = stale || built > began + std::chrono::seconds(20);
+    if (std::filesystem::file_time_type::clock::now() - built < std::chrono::seconds(30)) return;
+    const auto key = workspace_.root().string() + "\n" + pid;
+    if (!stale || restarted == key) { if (!stale) stale_seen.clear(); return; }
+    if (stale_seen != key) { stale_seen = key; return; }   // (its own chance to renew itself first)
+    if (!share_service_installed()) return;
+    try {
+        Automata automata(workspace_.root());
+        automata.load();
+        if (automata.working()) return;
+    } catch (const std::exception&) {
+        return;
+    }
+    restarted = key;
+    const auto label = service_definition({}, workspace_.root(), false).label;
+    [[maybe_unused]] const int asked = std::system(("(systemctl --user restart '" + label + ".service' >/dev/null 2>&1 &)").c_str());
+    set_status("Stellar's background service was on an older version · it starts again as this one");
+#endif
 }
 
 // Installs or removes the login service through Stellar's own command line, which knows how on each system.

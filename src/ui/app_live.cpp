@@ -32,6 +32,14 @@ bool App::live_action(Rid, const std::string& name) {
         live_hush();
         return true;
     }
+    if (name == "live.hold" && live_on_ && live_ears_ && live_shut_) {
+        // The system's own switch had it off: the button opens it, and the talk hears again.
+        live_speaker_.unmute();
+        live_hold_ = false;
+        live_listen();
+        set_status("Opening your microphone");
+        return true;
+    }
     if (name == "live.hold" && live_on_ && live_ears_) {
         live_hold_ = !live_hold_;
         live_voice_ = false;
@@ -56,6 +64,17 @@ void App::live_begin() {
         set_status("Live needs Stellar's voice · set it up once in a terminal: " + command);
         return voice_say(3, "Live needs Stellar's voice", "Set it up once in a terminal: " + command, 12.0);
     }
+    // The voice's program is a copy made when it was set up: a newer one shipped with this Stellar
+    // takes its place, so a fix to it needs no second setup.
+    if (const char* own = std::getenv("STELLAR_LIVE_VOICE"); !own || !*own) {
+        std::error_code failed;
+        const auto kept = Speaker::program().parent_path() / "voice.py";
+        for (const auto& shipped : {ui_dir().parent_path() / "live" / "voice.py", ui_dir().parent_path() / "tools" / "live" / "voice.py"}) {
+            if (!std::filesystem::exists(shipped, failed) || !std::filesystem::exists(kept, failed)) continue;
+            if (read_file(shipped) != read_file(kept)) std::filesystem::copy_file(shipped, kept, std::filesystem::copy_options::overwrite_existing, failed);
+            break;
+        }
+    }
     std::string error;
     if (!live_speaker_.start(error)) {
         set_status("Live could not start · " + error);
@@ -70,7 +89,7 @@ void App::live_begin() {
     live_fed_ = 0;
     live_speaking_ = live_waiting_ = 0;
     live_quiet_ = false;
-    live_ears_ = live_hold_ = live_voice_ = false;
+    live_ears_ = live_hold_ = live_voice_ = live_shut_ = false;
     live_glow_ = 0.0f;
     live_line_.clear();
     live_hearing_.clear();
@@ -248,6 +267,11 @@ void App::pump_live() {
             live_ear_note_ = event.id != 0 ? "" : event.text;
             live_connect();
             break;
+        case LiveEvent::Kind::Mic:
+            live_shut_ = event.id != 0;
+            live_voice_ = live_voice_ && !live_shut_;
+            set_status(live_shut_ ? "Your microphone is muted in the system · click the microphone here to open it" : "Your microphone is open");
+            break;
         case LiveEvent::Kind::Voice:
             live_voice_ = event.id != 0 && !live_hold_;
             if (live_voice_) {
@@ -346,7 +370,7 @@ int App::live_turn() const {
     if (live_speaking_ != 0 || !live_lines_.empty()) return 2;
     if (lead_process_ && lead_process_->running()) return 3;
     if (!captain_turns_.empty() && !captain_turns_.back().finished) return 3;
-    return live_hold_ ? 4 : 0;
+    return live_hold_ || live_shut_ ? 4 : 0;
 }
 
 void App::refresh_live() {
@@ -385,23 +409,24 @@ void App::refresh_live() {
         }
     }
     else if (turn == 3) line = "Working… you can keep talking";
+    else if (live_shut_ && live_ears_) line = "Your microphone is muted in the system · click the microphone to open it";
     else if (live_hold_) line = "Muted · the talk is kept";
     else line = live_ears_ ? "Listening…" : voice_key_text("voice.dictate") + " to talk";
-    if (!live_to_.empty() && (turn == 0 || turn == 3)) line = live_ears_ ? "Talking with " + live_to_name_ + " · just speak" : "Talking with " + live_to_name_ + " · " + voice_key_text("voice.dictate") + " to talk";
+    if (!live_to_.empty() && (turn == 0 || turn == 3) && !(live_shut_ && live_ears_)) line = live_ears_ ? "Talking with " + live_to_name_ + " · just speak" : "Talking with " + live_to_name_ + " · " + voice_key_text("voice.dictate") + " to talk";
     const auto clock = clock_text(std::chrono::steady_clock::now() - live_started_);
-    const auto painted = line + "\n" + std::to_string(turn) + (live_hold_ ? "h" : "") + clock;
+    const auto painted = line + "\n" + std::to_string(turn) + (live_hold_ ? "h" : "") + (live_shut_ ? "s" : "") + clock;
     if (painted == live_painted_) return;
     live_painted_ = painted;
     if (line != live_line_) {
         live_line_ = line;
         Rtext_editor_set_placeholder(id("composer"), line.c_str());
     }
-    Rimage_set_tint_role(id("live.mute.icon"), live_hold_ ? R_COLOR_WARNING : R_COLOR_TEXT, live_ears_ ? 1.0f : 0.35f);
-    Rwidget_set_tooltip(id("live.mute"), live_hold_ ? "Unmute your microphone" : "Mute your microphone · the talk is kept");
+    Rimage_set_tint_role(id("live.mute.icon"), live_hold_ || live_shut_ ? R_COLOR_WARNING : R_COLOR_TEXT, live_ears_ ? 1.0f : 0.35f);
+    Rwidget_set_tooltip(id("live.mute"), live_shut_ ? "Your microphone is muted in the system · click to open it" : live_hold_ ? "Unmute your microphone" : "Mute your microphone · the talk is kept");
     // The header says it in every view: the time of the talk, and whether the microphone is open.
     const auto chip = id("live.chip");
-    Rbutton_set_text(chip, ("Live " + clock + (live_hold_ ? " · muted" : "")).c_str());
-    Rwidget_set_color_role(chip, R_COLOR_TEXT, live_hold_ ? R_COLOR_WARNING : live_ears_ ? R_COLOR_SUCCESS : R_COLOR_TEXT, 1.0f);
+    Rbutton_set_text(chip, ("Live " + clock + (live_hold_ || live_shut_ ? " · muted" : "")).c_str());
+    Rwidget_set_color_role(chip, R_COLOR_TEXT, live_hold_ || live_shut_ ? R_COLOR_WARNING : live_ears_ ? R_COLOR_SUCCESS : R_COLOR_TEXT, 1.0f);
 }
 
 void App::setup_live() {

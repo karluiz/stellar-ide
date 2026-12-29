@@ -486,5 +486,11 @@ void Server::run(const std::atomic<bool>& stop) {
 int Server::port() const { return impl_->port; }
 const ServerOptions& Server::options() const { return impl_->options; }
 std::size_t Server::clients() const { return impl_->client_count.load(); }
+bool Server::idle() const {
+    if (impl_->service && !impl_->service->running_threads().empty()) return false;
+    if (impl_->missions && impl_->missions->busy()) return false;
+    if (impl_->automata && impl_->automata->working()) return false;
+    return true;
+}
 
 } // namespace stellar

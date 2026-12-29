@@ -167,7 +167,7 @@ void loop_tests(const std::filesystem::path& root) {
         "*'Automata · heartbeat'*'They landed your change'*) text='FEELING: proud — my reader landed.\\nGOALS:\\n- Keep the reader working — because it is in use now\\nDECISION: rest\\nNEXT: 600\\nJOURNAL: It landed. I rest.' ;;\n"
         "*'Automata · heartbeat'*'still waits for your person'*) text='FEELING: patient — my change waits.\\nDECISION: rest\\nNEXT: 30\\nJOURNAL: I wait.' ;;\n"
         "*'Automata · heartbeat'*) text='I looked.\\nFEELING: uneasy — nothing reads the list.\\nGOALS:\\n- Write a reader — because the list cannot be read\\nDECISION: step\\nSTEP: Write the reader\\nNEXT: 20\\nJOURNAL: Nothing reads the list, so I am writing a reader.' ;;\n"
-        "*) echo made > made.txt; text='Wrote it.\\nPROOF: the file is there\\nRESULT: done' ;;\n"
+        "*) echo made > made.txt; text='Wrote it.\\nPROOF: the file is there\\nRESULT: done\\nMISSED: animate' ;;\n"
         "esac\n"
         "printf '%s\\n' '{\"type\":\"assistant\",\"parent_tool_use_id\":null,\"message\":{\"id\":\"m1\",\"content\":[{\"type\":\"text\",\"text\":\"'\"$text\"'\"}]}}'\n"
         "echo '{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"done\",\"is_error\":false,\"total_cost_usd\":0.5}'\n");
@@ -178,6 +178,10 @@ void loop_tests(const std::filesystem::path& root) {
     setenv("GIT_COMMITTER_NAME", "Test", 1); setenv("GIT_COMMITTER_EMAIL", "test@example.org", 1);
     write_file(workspace / "README.md", "A project\n");
     initialize_repository(workspace);
+    // The skills here: one in the workspace, one on the machine (a home of the test's own).
+    setenv("HOME", (root / "home").string().c_str(), 1);
+    write_file(root / "home" / ".claude" / "skills" / "animate" / "SKILL.md", "---\nname: animate\ndescription: \"Build an animation.\"\n---\nHow.\n");
+    write_file(workspace / ".claude" / "skills" / "reader" / "SKILL.md", "---\nname: reader\ndescription: Read lists.\n---\nHow.\n");
 
     CoreService service(workspace, {});
     Automata automata(workspace);
@@ -227,12 +231,43 @@ void loop_tests(const std::filesystem::path& root) {
         event.detail = "Build it";
         event.text = "{\"description\":\"Build it\",\"command\":\"cmake --build build -j\\nctest\"}";
         file.clear();
-        expect(automaton_doing(event, "/w/tree", &file) == "Running cmake --build build -j" && file.empty(), "a command is told by itself, on one line, not by what was said of it");
+        expect(automaton_doing(event, "/w/tree", &file) == "Build it" && file.empty(), "a command that says what it is for is told by that");
+        const auto step = automaton_step(event, "/w/tree");
+        expect(step.sign == "run" && step.detail == "cmake --build build -j\nctest", "and the command itself, whole, is kept under the words");
+        event.detail.clear();
+        event.text = "{\"command\":\"cmake --build build -j\\nctest\"}";
+        expect(automaton_doing(event, "/w/tree") == "Running cmake --build build -j", "a command that says nothing of itself is told by itself, on one line");
         event.name = "Read";
         event.text = "{\"file_path\":\"/w/tree/README.md\"}";
         expect(automaton_doing(event, "/w/tree") == "Reading README.md", "a file it reads");
         event.kind = EventKind::AssistantDelta;
         expect(automaton_doing(event, "/w/tree").empty(), "its words are not something it does");
+    }
+    {
+        // The whole turn was written as it happened, and is still there to read once it ended.
+        std::vector<AutomatonTurnLine> step_turn;
+        std::error_code error;
+        int turns = 0;
+        for (std::filesystem::directory_iterator entry(workspace / ".stellar" / "automata" / "turns", error), end; !error && entry != end; entry.increment(error)) {
+            ++turns;
+            const auto lines = automaton_turn(entry->path());
+            if (!lines.empty() && lines.front().kind == "do") step_turn = lines;
+        }
+        expect(turns >= 3 && !step_turn.empty(), "each turn has a file of its own: the birth, the heartbeat and the step");
+        expect(step_turn.front().type == "start" && step_turn.front().who == "list-keeper" && step_turn.front().text == "Write the reader", "it starts with who made it and what for");
+        expect(step_turn.back().type == "end" && step_turn.back().cost > 0.0, "and ends with what it cost");
+        expect(automaton_turn_file("/a", "automata/../x y").filename() == "automata-..-x-y.jsonl", "a turn's file is named by its chat, as a file's name");
+        // A skill it was not given and said it would have used is counted, and the line is not part of its answer.
+        const auto missed = automata.to_json(now)["automatons"][0]["missed"];
+        expect(missed.is_object() && missed.value("animate", 0) == 1, "what it missed is kept beside how it feels");
+        std::string answer = "Wrote it.\nRESULT: done\nMISSED: Animate, `aws-cdk`.\n";
+        const auto names = automaton_missed(answer);
+        expect(names.size() == 2 && names[0] == "animate" && names[1] == "aws-cdk" && answer == "Wrote it.\nRESULT: done", "the skills an answer says it missed, and the answer without that line");
+        const auto shelves = skills_on_shelves(workspace, true);
+        const auto on = [&](const char* name, const char* shelf) { for (const auto& one : shelves) if (one.name == name) return one.shelf == shelf; return false; };
+        expect(on("animate", "machine") && on("reader", "workspace"), "the skills of the workspace and those of the machine, each on its shelf");
+        for (const auto& one : shelves) if (one.name == "animate") expect(one.description == "Build an animation.", "a skill's description is read from its file");
+        expect(automaton_beat_prompt(automata.automatons().front(), {}).find("you were not given, so do not use them: reader, animate") != std::string::npos, "it is told which skills are here that it was not given");
     }
 
     // It chose to wake in twenty minutes; until then its heart does not beat, and a beat costs nothing.

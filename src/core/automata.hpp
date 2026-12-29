@@ -51,7 +51,8 @@ struct Automaton {
     std::string harness, model, effort, beat_model, beat_effort;
     std::string sandbox;       // where its turns run: "open", "fenced" or "sealed" (sandbox.hpp); empty: as the workspace says. Only its person sets it.
     std::string face;          // how the person chose it to look ("rose round lashes ribbon": colour, head, eyes, what it wears); empty: from its name
-    std::vector<std::string> skills;   // the workspace's skills the person gave it, by name
+    std::vector<std::string> skills;   // the skills the person gave it, by name: the workspace's, an insignia's or one on this machine
+    std::string skills_told;   // not kept: where the given ones outside the workspace are written, and which it was not given (Automata::automatons)
     std::string notes;         // what the person wants it to know, in their words: everything in self.md that is not a field
     std::vector<AutomatonGoal> goals;
 };
@@ -206,6 +207,38 @@ std::string automata_said(const std::string& answer, size_t most);
 // "Running cmake --build build"): empty for an event that says nothing of it. `root`: where the turn works,
 // taken off the paths. `file`: the file it changes, when it changes one.
 std::string automaton_doing(const ClaudeEvent& event, const std::string& root, std::string* file = nullptr);
+// The same, with what is under the words: its sign ("run", "read", "edit", "find", "web", "list", "help",
+// "use"), the thing itself (the whole command, the path, the pattern) and the file it changes. A command
+// that says what it is for is told by that, and the command is its detail.
+struct AutomatonStep {
+    std::string line, sign, detail, file;
+};
+AutomatonStep automaton_step(const ClaudeEvent& event, const std::string& root);
+
+// A skill and the shelf it is on: "workspace" (.stellar/skills, .agents/skills, .claude/skills of the
+// workspace), "insignia" (those switched on here) or "machine" (~/.claude/skills, ~/.agents/skills). A name
+// on two shelves is on the first. `describe`: read each one's description too.
+struct ShelfSkill {
+    std::string name, description, shelf, insignia;
+    std::filesystem::path file;   // its SKILL.md
+};
+std::vector<ShelfSkill> skills_on_shelves(const std::filesystem::path& workspace, bool describe);
+// The skills an answer says it missed ("MISSED: animate"), and the answer without those lines.
+std::vector<std::string> automaton_missed(std::string& answer);
+
+// A turn as it was written while it happened (.stellar/automata/turns/<its chat>.jsonl, out of git like
+// the rest of .stellar): "start", then "think" and "say" (its words), "step" (something it did, with the
+// thing itself in `detail`), "out" (what came of the step of that `id`) and "end" (with what it cost).
+struct AutomatonTurnLine {
+    std::string type;
+    std::int64_t at = 0;
+    std::string id, line, sign, detail, file, text, kind, who;
+    bool error = false;
+    double cost = 0.0;
+};
+// The file of a turn, by its chat (or, for a turn with none, its kind and when it began).
+std::filesystem::path automaton_turn_file(const std::filesystem::path& folder, const std::string& thread);
+std::vector<AutomatonTurnLine> automaton_turn(const std::filesystem::path& file);
 
 // The agent the person talks with to make one (.stellar/agents/automata.md): the forge. It finds out
 // who they need and writes that automaton's self.md; it never does the work itself.
@@ -245,6 +278,7 @@ struct AutomataItem {
     double cost_usd = 0.0;
     std::int64_t at = 0;
     bool conflicts = false;     // GitHub says its pull request cannot be merged: the base changed the same lines since
+    bool behind = false;        // its checks fail and its branch is behind the base: Stellar brings it up to date before anything is asked
     int mends = 0;              // how many times its author tried to bring it up to date since it last could be merged
     std::string mend_note;      // why the last try did not work
     bool mending = false;       // it was brought up to date and waits for Stellar's check before it is pushed again
@@ -265,6 +299,16 @@ struct AutomataLogLine {
     std::string text;
     std::string slug;       // whose line it is, as its folder; empty for the home's own
     std::string thread;     // the chat of the turn it tells of, when it tells of one
+};
+
+// Something an automaton made that its person already decided on: kept, so its past work can be read.
+struct AutomataPast {
+    std::int64_t at = 0;    // when it was merged or closed
+    std::string who;        // its slug
+    std::string name;
+    std::string title;
+    std::string url;        // its pull request, when it had one
+    bool merged = false;    // merged (or landed); otherwise closed (or dropped)
 };
 
 struct AutomataSettings {
@@ -302,6 +346,7 @@ struct AutomatonLife {
     int skips = 0;                  // wakes in a row that cost nothing: nothing had changed since it chose to rest
     int skipped_today = 0;
     std::string learned;            // the day it last went over its playbook
+    std::map<std::string, int> missed;   // a skill it was not given and said it would have used: how many turns said so
 };
 
 class Automata {
@@ -337,6 +382,7 @@ public:
     // with its base by its author, awake or not: asked of whichever process runs the loop.
     void ask_look() const { ask("look"); }
     void ask_mend(const std::string& worktree) const { ask(("mend." + worktree).c_str()); }
+    void ask_heard(const std::string& thread) const { ask(("heard." + thread).c_str()); }   // what it told its person is seen to
     // What was said on one change's pull request is answered by its author, awake or not.
     void ask_answer(const std::string& worktree) const { ask(("answer." + worktree).c_str()); }
     // Why the person closes one change, in their words: its author learns from it, and so does everyone here. Any process may,
@@ -374,6 +420,8 @@ public:
     bool working() const { return !current_.thread.empty(); }
     const std::vector<AutomataItem>& items() const { return items_; }
     std::vector<AutomataLogLine> log(size_t newest = 60) const;
+    // What was decided on already, newest first: one's own (its slug), or everyone's (empty).
+    std::vector<AutomataPast> past(const std::string& slug = "", size_t newest = 40) const;
     // Who the person needs, in loose words: an agent names it and writes its purpose, and it is born,
     // awake or not. Only for the process that runs the loop.
     void add_wish(const std::string& words, std::int64_t now);
@@ -423,9 +471,14 @@ private:
         int tools = 0;
         bool dirty = false;
         std::int64_t written = 0;
+        std::string log;                      // the file the whole turn is written to, line by line
+        std::string thinking, speaking;       // its words since the last line written, whole
+        double cost = 0.0;
     };
     Trace trace_;
     void follow(const std::vector<ServiceEvent>& events, std::int64_t now);
+    void write_turn(const nlohmann::json& line);       // one more line of the turn under way
+    void write_turn_words(std::int64_t now);           // what it thought and said since the last one
     int captain_judged_ = 0, captain_agreed_ = 0;   // the Captain in shadow against what the person did
     // The same by kind of change: how many it judged, how many as the person did, and how many it would have merged that they closed.
     struct Tally { int judged = 0, agreed = 0, false_accepts = 0; };
@@ -447,6 +500,8 @@ private:
     bool read_settings(AutomataSettings& settings) const;
     void ask(const char* order) const;
     bool orders(CoreService& service, std::int64_t now);             // what the person asked for through the files
+    void write_past(std::int64_t at, const std::string& who, const std::string& name, const std::string& title, const std::string& url, bool merged) const;
+    void fill_past() const;   // once: what the log tells of from before past work was kept
     void write_log(std::int64_t at, const std::string& kind, const std::string& who, const std::string& text,
                    const std::string& slug = {}, const std::string& thread = {}) const;
     void write_journal(const std::string& slug, std::int64_t at, const std::string& text) const;

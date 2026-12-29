@@ -11,6 +11,7 @@
 #include "sprite.hpp"
 #include "captain.hpp"
 #include "agent_maker.hpp"
+#include "automata.hpp"
 #include "solo.hpp"
 #include "captain_mark.hpp"
 #include "local_pages.hpp"
@@ -437,6 +438,8 @@ private:
     std::mutex automata_pr_mutex_;
     std::vector<PullRequestResult> automata_pr_results_;
     std::map<std::string, std::chrono::steady_clock::time_point> automata_mend_asked_;   // changes whose author was asked to bring them up to date, by worktree
+    std::set<std::string> automata_heard_;
+    bool automata_past_all_ = false;   // Review shows every past pull request, not the newest eight   // told messages the person pressed Done on, until the loop lets them go
     void decide_pull_request(const std::string& tag);
     // Closing a change of an automaton's: the person is asked why, in one line they may leave empty. False: they did not close it.
     bool close_with_reason(const std::string& subject, const std::string& name, std::string& why);
@@ -478,6 +481,26 @@ private:
     std::string automaton_beats_shown_;
     bool automaton_arrives_ = false;        // the page was just opened: its parts come in
     std::string automaton_toggled_;         // the skill just pressed, to answer the press
+    // Giving it skills: a plus at the end of the ones it has opens a picker under it, with a line to search and
+    // three shelves (this workspace, the insignia switched on, this machine). What it missed twice leads its shelf.
+    Rid automaton_skill_popup_ = R_INVALID_ID, automaton_skill_list_ = R_INVALID_ID, automaton_skill_find_ = R_INVALID_ID, automaton_skill_foot_ = R_INVALID_ID;
+    std::vector<ShelfSkill> automaton_shelves_;         // read when the picker opens
+    std::vector<std::string> automaton_skill_rows_;     // the names listed now, in order
+    int automaton_skill_at_ = 0;                        // the row the arrow keys are on
+    std::map<std::string, int> automaton_missed_;       // a skill it said it would have used: how many turns said so
+    void open_automaton_skills();
+    void fill_automaton_skills();
+    void give_automaton_skill(const std::string& name);
+    Rid automaton_skill_chip(Rid parent, const std::string& name, bool has);
+    // A turn, whole: the sheet that opens from the "Now" strip (live) and from Read on a heartbeat (as it was).
+    std::string turn_file_, turn_slug_, turn_name_, turn_thread_, turn_shown_, turn_rail_shown_;
+    bool turn_follow_ = true;                           // new steps are followed to the end
+    std::set<std::string> turn_unfolded_;               // the steps whose whole output is shown
+    void setup_turn_sheet();
+    void open_turn_sheet(const std::string& slug, const std::string& name, const std::string& log, const std::string& thread);
+    bool close_turn_sheet();                            // false when it is not open
+    void refresh_turn_sheet();
+    bool turn_action(const std::string& name);
     bool automata_cards_arrive_ = false;    // the pane was just shown: its cards come in
     void open_automaton_page(const std::string& slug);
     void refresh_automaton_page();
@@ -2545,6 +2568,7 @@ private:
     // a turn ends by itself after a short silence. With headphones, speaking stops the voice.
     void live_listen();                       // tells the ear how to listen, from the three below
     void live_heard(const std::string& words);
+    bool live_shut_ = false;   // the system has the microphone muted: nothing is heard until it is opened
     bool live_ears_ = false, live_hold_ = false, live_headphones_ = false, live_voice_ = false;
     std::string live_hearing_, live_ear_note_;
     void live_dress_chat();                   // the lines under each answer give way to the talk, and come back after it
@@ -3041,7 +3065,6 @@ private:
     void show_automaton_now(Rid box, const nlohmann::json& working, const std::string& slug, std::int64_t now);
     std::map<Rid, std::string> automata_now_shown_;   // what each such strip was drawn from
     bool automata_tab_forced_ = false;                // STELLAR_AUTOMATA_TAB was taken once
-    bool automata_now_open_ = false;                  // what it did before and what it changed are unfolded
     bool automata_loading_ = false;      // the pickers are being set, not chosen
     // This computer's share: a Server for the open workspace, served on its own thread.
     struct Share {
@@ -3103,6 +3126,7 @@ private:
     void toggle_share();
     void refresh_share();
     bool share_service_installed() const;
+    void tend_share_service();   // a login service left on an older build is started again, unasked
     void toggle_share_service();   // keep sharing with Stellar closed: a login service
     void refresh_share_service();
     RemoteServer pair_link_;       // the device paired last, whose links are on screen

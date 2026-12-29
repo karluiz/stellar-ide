@@ -176,7 +176,17 @@ int serve_main(int argc, char** argv, const std::filesystem::path& knowledge_bin
         std::cout << "Remove it with: stellar-ide serve --workspace '" << workspace_path.string() << "' --uninstall-service\n";
         return 0;
     }
-    Server server;
+    // The program as it is on disk when this starts: a newer one put in its place is taken up below.
+    std::error_code stat_error;
+    const auto self = current_executable();
+    const auto self_time = std::filesystem::last_write_time(self, stat_error);
+#ifdef __linux__
+    const bool self_known = !stat_error;
+#else
+    const bool self_known = false;   // (starting again in place is written for Linux alone so far)
+#endif
+    auto server_owner = std::make_unique<Server>();
+    Server& server = *server_owner;
     std::string error;
     if (!server.start(options, error)) {
         std::cerr << error << "\n";
@@ -196,8 +206,49 @@ int serve_main(int argc, char** argv, const std::filesystem::path& knowledge_bin
     std::signal(SIGINT, on_interrupt);
     std::signal(SIGTERM, on_interrupt);
     std::signal(SIGPIPE, SIG_IGN);
-    server.run(stop);
+    // A server that outlives the build it was started from runs yesterday's rules: what the app asks of it in a new
+    // way is never read. So it renews itself. Every few seconds it looks at its own program on disk; when that is
+    // newer, has been whole for a while (a build writes it in pieces) and nothing is under way here, it starts again
+    // as the new one, with the same command line and in the same process. Nobody restarts anything.
+    bool renew = false;
+    auto next_look = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (!stop.load()) {
+        server.serve_once(250);
+        if (!self_known || std::chrono::steady_clock::now() < next_look) continue;
+        next_look = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        std::error_code failed;
+        const auto now_time = std::filesystem::last_write_time(self, failed);
+        if (failed || now_time == self_time) continue;
+        if (std::filesystem::file_time_type::clock::now() - now_time < std::chrono::seconds(20)) continue;
+        if (!server.idle()) continue;
+        renew = true;
+        break;
+    }
     interrupt_flag = nullptr;
+#ifdef __linux__
+    if (renew) {
+        // Its own command line, as the kernel keeps it.
+        std::vector<std::string> words;
+        {
+            std::ifstream in("/proc/self/cmdline", std::ios::binary);
+            std::string all((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>()), word;
+            for (const char c : all) { if (c == '\0') { words.push_back(word); word.clear(); } else word += c; }
+            if (!word.empty()) words.push_back(word);
+        }
+        if (!words.empty()) {
+            std::cout << "A newer Stellar is in place: starting again as it.\n" << std::flush;
+            server_owner.reset();   // (its port, its clients and its locks are let go before the new one asks for them)
+            std::vector<char*> args;
+            for (auto& word : words) args.push_back(word.data());
+            args.push_back(nullptr);
+            ::execv(self.c_str(), args.data());
+            std::cerr << "Could not start the newer Stellar: " << std::strerror(errno) << "\n";
+            return 1;   // (a login service starts it again)
+        }
+    }
+#else
+    (void)renew;
+#endif
     std::cout << "Stopped.\n";
     return 0;
 }

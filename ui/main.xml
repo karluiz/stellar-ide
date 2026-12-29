@@ -263,7 +263,7 @@
                         <Label Text="Side by side" Class="section" Slot.Fill="1" Slot.VAlign="Center"/>
                         <Button Name="encore.group.new" Style="Flat" Height="28" Metric.PaddingX="8" OnClicked="encore.group.new" Tooltip="Start another group of chats" Slot.VAlign="Center">
                             <HBox Spacing="4" HitTestable="false" Slot.VAlign="Center">
-                                <Image Source="icons/group-new.png" Width="13" Height="13" TintText="true" Opacity="0.75" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                <Custom Name="encore.group.new.icon" Width="14" Height="14" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                                 <Label Text="New group" TextSize="12" Slot.VAlign="Center"/>
                             </HBox>
                         </Button>
@@ -275,7 +275,7 @@
                     <Label Name="threads.section" Text="Recent" Class="section" Slot.Fill="1" Slot.VAlign="Center"/>
                     <Button Name="threads.view" Style="Flat" Height="28" Metric.PaddingX="8" OnClicked="thread.view" Tooltip="Show archived conversations" Slot.VAlign="Center">
                         <HBox Spacing="4" HitTestable="false" Slot.VAlign="Center">
-                                <Image Source="icons/chats-archived.png" Width="13" Height="13" TintText="true" Opacity="0.75" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                                <Custom Name="threads.view.icon" Width="14" Height="14" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                                 <Label Name="threads.view.label" Text="Archived" TextSize="12" Slot.VAlign="Center"/>
                             </HBox>
                     </Button>
@@ -2212,7 +2212,7 @@
                                                 <Image Source="icons/skill.png" Width="13" Height="13" TintText="true" Opacity="0.7" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                                                 <Label Text="SKILLS IT HAS" Class="section" TextSize="11" Slot.VAlign="Center"/>
                                             </HBox>
-                                            <VBox Name="automaton.skills" Spacing="6" AccessibleName="The workspace's skills it was given"/>
+                                            <VBox Name="automaton.skills" Spacing="6" AccessibleName="The skills it was given, and a plus to give it more"/>
                                             <HBox Spacing="7" Slot.Padding="0,10,0,0">
                                                 <Image Source="icons/credits.png" Width="13" Height="13" TintText="true" Opacity="0.7" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
                                                 <Label Text="ITS STAMINA" Class="section" TextSize="11" Slot.VAlign="Center"/>
@@ -2614,6 +2614,8 @@
                         <!-- One brief card, built like the chat composer and at the foot like it: the task, A vs B, where, and Compare. -->
                         <HBox Name="compare.form" Slot.Padding="16,0,16,16">
                             <VBox Spacing="8" MaxWidth="860" Slot.Fill="1">
+                            <!-- What happens to the results, said once over the brief: the card's foot stays where every composer's is. -->
+                            <Label Name="compare.footer" Text="" Class="muted" TextSize="12" Wrap="true" Slot.Padding="4,0,4,0"/>
                             <Border Name="compare.shell" Class="composer" Padding="12" BorderWidth="1">
                                 <VBox Spacing="4">
                                     <TextEditor Name="compare.prompt" Class="composer-input" Height="44" Wrap="true" Completion="true" Metric.PopupRadius="16" AutoPairs="false" Placeholder="Describe the task both agents should solve · @ files" AccessibleName="Task to compare"/>
@@ -2634,8 +2636,6 @@
                                     </HBox>
                                 </VBox>
                             </Border>
-                            <!-- What happens to the results, said once under the brief rather than inside its row of choices. -->
-                            <Label Name="compare.footer" Text="" Class="muted" TextSize="12" Wrap="true" Slot.Padding="4,0,4,0"/>
                             </VBox>
                         </HBox>
                         <!-- While a comparison is open: its task pinned above the lanes. -->
@@ -3833,6 +3833,41 @@
                 </Overlay>
             </HBox>
             <TextEditor Name="text.reader.text" Class="composer-input" Wrap="true" Slot.Fill="1" AccessibleName="The pasted text"/>
+        </VBox>
+    </Border>
+    <!-- A turn of an automaton, whole (App::open_turn_sheet): as it happens, or as it was. What it did in order, each
+         step in words with the thing itself under it and what came of it; beside it what it spent and the files it
+         changed; under it the line where the person speaks to it. A click outside or Esc closes it. -->
+    <Custom Name="turn.scrim" AccessibleName="A turn, whole" AccessibleDescription="Click outside or press Escape to close" Visibility="Collapsed" Appear="Fade"/>
+    <Border Name="turn.sheet" Class="activity" Width="1000" Height="700" Padding="0,0,0,0" BorderWidth="1" CornerRadius="16" Shadow="28,0,10"
+            Slot.HAlign="Center" Slot.VAlign="Center" Visibility="Collapsed" Appear="Fade" AccessibleName="A turn of an automaton">
+        <VBox Spacing="0">
+            <HBox Spacing="12" Slot.Padding="20,14,12,12">
+                <Custom Name="turn.heart" Width="22" Height="22" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
+                <VBox Spacing="2" Slot.Fill="1" Slot.VAlign="Center">
+                    <Label Name="turn.kind" Text="" Class="section" TextSize="11" Ellipsis="true"/>
+                    <Label Name="turn.title" Text="" TextSize="16" Ellipsis="true"/>
+                </VBox>
+                <Label Name="turn.meta" Text="" Class="muted" Font="monospace" TextSize="12" Slot.VAlign="Center"/>
+                <IconButton Place="turn.stop" Action="turn.stop" Tip="Stop: end this turn now, as it is" Label="Stop this turn" Size="32" Round="10" Glyph="16"/>
+                <IconButton Place="turn.chat" Action="turn.chat" Tip="Its chat: this turn as a conversation, every word" Label="Open this turn's chat" Size="32" Round="10" Glyph="17"/>
+                <IconButton Place="turn.close" Action="turn.close" Tip="Close (Esc)" Label="Close" Size="32" Round="10" Glyph="13"/>
+            </HBox>
+            <Separator AccessibleHidden="true"/>
+            <HBox Spacing="0" Slot.Fill="1">
+                <Overlay Slot.Fill="1">
+                    <ScrollBox Name="turn.scroll">
+                        <VBox Name="turn.stream" Spacing="14" Slot.Padding="20,16,20,20" AccessibleName="What it did, in order"/>
+                    </ScrollBox>
+                    <Button Name="turn.follow" Text="Jump to now" Height="28" OnClicked="turn.follow" Tooltip="Go to what it is doing now, and follow it" Slot.HAlign="Right" Slot.VAlign="Bottom" Slot.Padding="0,0,18,14" Visibility="Collapsed"/>
+                </Overlay>
+                <Separator Orientation="Vertical" AccessibleHidden="true"/>
+                <ScrollBox Width="252">
+                    <VBox Name="turn.rail" Spacing="8" Slot.Padding="18,16,18,16" AccessibleName="What it spent and what it changed"/>
+                </ScrollBox>
+            </HBox>
+            <Separator AccessibleHidden="true"/>
+            <VBox Name="turn.say" Slot.Padding="14,10,14,12" AccessibleName="The line where you speak to it"/>
         </VBox>
     </Border>
     <Overlay Name="splash.container" Slot.Fill="1">

@@ -88,7 +88,7 @@ bool App::header_overflows() const {
 }
 
 // Canvas pages (DESIGN.md): what is written for the canvas sits in a dock at the foot of it, centred,
-// 560 wide at most and as tall as its content. Returns the dock's height, 0 before the first layout.
+// as wide as every composer (860 at most) and as tall as its content. Returns the dock's height, 0 before the first layout.
 float App::place_canvas_dock(Rid shell, std::array<float, 3>& placed) {
     const auto content = Rwidget_get_child(shell, 0);
     if (!Rwidget_is_valid(content)) return 0.0f;
@@ -96,11 +96,11 @@ float App::place_canvas_dock(Rid shell, std::array<float, 3>& placed) {
     float width = 0.0f, height = 0.0f;
     Rwidget_get_desired_size(content, &width, &height);
     if (canvas.w <= 1.0f || height <= 0.0f) return 0.0f;
-    const float target = std::ceil(height + 24.0f + 2.0f);  // 12px padding on each side, 1px border
+    const float target = std::ceil(height + 24.0f);  // 12px padding on each side, the border inside it: Chat's measure
     const std::array<float, 3> place{canvas.w, canvas.h, target};
     if (place != placed) {
         placed = place;
-        Rslot_set_size(shell, std::max(120.0f, std::min(560.0f, canvas.w - 32.0f)), target);
+        Rslot_set_size(shell, std::max(120.0f, std::min(860.0f, canvas.w - 32.0f)), target);
         Rslot_set_position(shell, 0.0f, -target - 16.0f);
         Rwindow_request_redraw(window_);
     }
