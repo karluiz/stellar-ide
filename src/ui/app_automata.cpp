@@ -8,6 +8,7 @@
 
 #include "automata.hpp"
 #include "review.hpp"
+#include <raven_web.h>
 #include "egress.hpp"
 #include "controls.hpp"
 
@@ -289,6 +290,7 @@ bool App::automata_action(const std::string& name) {
     else if (name == "automata.fold" || name == "automata.unfold") {
         // Folded away: in the awakening the room is its alone again; beside a talk a rail stays at the edge.
         const bool fold = name == "automata.fold";
+        automata_pane_back_ = 0;   // (the person placed it: it is not moved back when a page closes)
         if (fold && chat_empty_automata_ && Rwidget_is_valid(chat_empty_)) automata_pane_open_ = false;
         else automata_pane_folded_ = fold;
         // (it leaves as it came: towards the window's edge, fading)
@@ -669,12 +671,13 @@ void App::pump_automata() {
         static int stage = 0;
         static auto since = std::chrono::steady_clock::now();
         const auto waited = std::chrono::steady_clock::now() - since;
-        const std::string what = show;
+        std::string what = show;
         if (stage == 0) since = std::chrono::steady_clock::now(), stage = 1;
         else if (stage == 1 && waited > std::chrono::milliseconds(700)) {
             stage = 2;
             since = std::chrono::steady_clock::now();
             const auto all = Automata(workspace_.root()).automatons();
+            if (what.rfind("past:", 0) == 0) automata_past_open_ = true, what = "review:" + what.substr(5);   // (past:<slug>: Review with its past work unfolded)
             if (what.rfind("talk:", 0) == 0 || what.rfind("review:", 0) == 0) {   // (talk:<slug>, review:<slug>: its pane, on that tab)
                 automata_pane_open_ = true;
                 automata_pane_folded_ = false;
@@ -3057,34 +3060,65 @@ void App::refresh_automata() {
             if (const auto past = automata.past(slug, 200); !past.empty()) {
                 int merged = 0;
                 for (const auto& one : past) merged += one.merged;
-                const auto head = label(box, "PAST WORK", 12, "section", false);
+                // Folded until asked for: what waits comes first, what is done is there to go back to.
+                const auto head = Rwidget_add_child(box, controls::button(("PAST WORK  ·  " + std::to_string(merged) + " merged · " + std::to_string(static_cast<int>(past.size()) - merged) + " closed").c_str(), controls::Button::Flat));
+                if (const auto sign = icon_texture(automata_past_open_ ? "chevron" : "chevron-right"); sign != R_INVALID_ID) Rbutton_set_icon(head, sign, 11.0f);
+                Rwidget_set_metric(head, R_METRIC_FONT_SIZE, 12.0f);
+                Rslot_set_halign(head, R_HALIGN_LEFT);
                 Rslot_set_padding(head, 0, 10, 0, 0);
                 Rwidget_set_tooltip(head, "What it made and you already merged or closed, newest first.");
-                label(box, std::to_string(merged) + " merged · " + std::to_string(static_cast<int>(past.size()) - merged) + " closed", 12, "muted");
-                const size_t shown = automata_past_all_ ? past.size() : std::min<size_t>(past.size(), 8);
+                Rwidget_set_accessible_name(head, automata_past_open_ ? "Fold its past work" : "Unfold its past work");
+                Rbutton_set_clicked_callback(head, [](Rid, void* user) {
+                    auto& app = *static_cast<App*>(user);
+                    app.automata_past_open_ = !app.automata_past_open_;
+                    app.automata_shown_.clear();
+                    Rwindow_request_redraw(app.window_);
+                }, this);
+                const size_t shown = !automata_past_open_ ? 0 : automata_past_all_ ? past.size() : std::min<size_t>(past.size(), 8);
                 for (size_t i = 0; i < shown; ++i) {
                     const auto& one = past[i];
-                    const auto row = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
-                    Rpanel_set_spacing(row, 8);
                     const auto number = one.url.find_last_of('/') == std::string::npos ? std::string() : one.url.substr(one.url.find_last_of('/') + 1);
+                    // The whole row is the button; its title gives way (…) to how it ended, which is always whole.
+                    const auto row = Rwidget_add_child(box, Rwidget_create(R_WIDGET_OVERLAY));
+                    Rwidget_set_size(row, -1.0f, 34.0f);
                     const auto open = Rwidget_add_child(row, controls::button("", controls::Button::Flat));
-                    moving_face(open, "automata.past:" + std::to_string(i), "pull-request", one.title, 15.0f);
                     Rwidget_set_name(open, ("automata.past:" + one.url).c_str());
-                    Rslot_set_fill(open, 1);
-                    Rslot_set_halign(open, R_HALIGN_LEFT);
                     Rwidget_set_enabled(open, one.url.empty() ? R_FALSE : R_TRUE);
-                    Rwidget_set_tooltip(open, one.url.empty() ? "It had no pull request: it was landed or dropped here" : ("Open pull request #" + number + " in your browser").c_str());
+                    Rwidget_set_tooltip(open, one.url.empty() ? (one.title + " · it had no pull request: it was landed or dropped here").c_str() : (one.title + " · open pull request #" + number + " here").c_str());
                     Rwidget_set_accessible_name(open, ((one.merged ? "Merged: " : "Closed: ") + one.title).c_str());
                     Rbutton_set_clicked_callback(open, [](Rid button, void* user) {
                         auto& app = *static_cast<App*>(user);
                         const std::string url = std::string(Rwidget_get_name(button)).substr(std::string("automata.past:").size());
-                        if (!url.empty()) app.set_status(Ropen_url(url.c_str()) ? "Opened in your browser" : "No browser answered · " + url);
+                        // (the pane is drawn again when the page opens: not from inside its own button)
+                        // The page takes the room: the pane gives way to it, and is back when the page closes.
+                        if (!url.empty()) app.encore_pending_.push_back([&app, url] {
+                            if (Rweb_is_available()) {
+                                app.automata_pane_back_ = (app.automata_pane_open_ ? 1 : 0) | (app.automata_pane_folded_ ? 2 : 0) | 4;
+                                if (app.chat_empty_automata_ && Rwidget_is_valid(app.chat_empty_)) app.automata_pane_open_ = false;
+                                else app.automata_pane_folded_ = true;
+                                app.automata_shown_.clear();
+                            }
+                            app.browse(url);
+                        });
                     }, this);
-                    const auto how = label(row, std::string(one.merged ? "Merged" : "Closed") + (number.empty() ? "" : " · #" + number) + " · " + time_ago(one.at), 12, "muted", false);
+                    const auto face = Rwidget_add_child(row, Rwidget_create(R_WIDGET_HBOX));
+                    Rpanel_set_spacing(face, 8);
+                    Rwidget_set_hit_testable(face, R_FALSE);
+                    Rslot_set_padding(face, 10, 0, 10, 0);
+                    Rslot_set_valign(face, R_VALIGN_CENTER);
+                    const auto sign = Rwidget_add_child(face, Rwidget_create(R_WIDGET_CUSTOM));
+                    Rwidget_set_size(sign, 15.0f, 15.0f);
+                    Rslot_set_valign(sign, R_VALIGN_CENTER);
+                    bind_moving_icon(sign, open, "automata.past:" + std::to_string(i), "pull-request");
+                    const auto title = label(face, one.title, 13, nullptr, false);
+                    Rlabel_set_ellipsis(title, R_TRUE);
+                    Rslot_set_fill(title, 1);
+                    Rslot_set_valign(title, R_VALIGN_CENTER);
+                    const auto how = label(face, std::string(one.merged ? "Merged" : "Closed") + (number.empty() ? "" : " · #" + number) + " · " + time_ago(one.at), 12, "muted", false);
                     Rslot_set_valign(how, R_VALIGN_CENTER);
                     if (!one.merged) Rwidget_set_color_role(how, R_COLOR_TEXT, R_COLOR_WARNING, 1.0f);
                 }
-                if (past.size() > 8) {
+                if (automata_past_open_ && past.size() > 8) {
                     const auto more = Rwidget_add_child(box, controls::button(automata_past_all_ ? "Show the newest only" : ("Show all " + std::to_string(past.size())).c_str(), controls::Button::Flat));
                     Rslot_set_halign(more, R_HALIGN_LEFT);
                     Rbutton_set_clicked_callback(more, [](Rid, void* user) {

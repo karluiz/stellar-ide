@@ -4,6 +4,8 @@
 // to direct the studio. Files, Review, Knowledge, the crew's agents and the chat are Stellar's own.
 #include "local_pages.hpp"
 #include "app.hpp"
+
+#include <cmath>
 #include "controls.hpp"
 
 #include <raven_web.h>
@@ -70,17 +72,26 @@ void App::setup_stage() {
     // While the game is not on stage, a picture of one stands there, so the stage is never a void.
     Rcustom_set_paint_callback(id("stage.empty.art"), [](Rid widget, RPainter* painter, float width, float height, void* user) {
         auto& app = *static_cast<App*>(user);
-        paint_game_scene(painter, width, height, 0, Rwindow_get_content(app.window_));
-        // Rounded as the game's screen is: the corners are covered with the surface the picture stands on
-        // (a stroke whose inner edge is the rounded box), and a hairline of the border colour finishes it.
-        constexpr float kRadius = 12.0f, kCover = 14.0f;
+        // Rounded as the game's screen is. Nothing here can cut a picture to a round corner, and covering
+        // the corners with the window's colour shows as four squares on a theme whose ground is not flat
+        // (a glass one). So the picture is drawn in bands that follow the curve: the middle whole, and each
+        // two pixels of the top and bottom twelve as wide as the corner leaves them. A hairline finishes it.
+        constexpr float kRadius = 12.0f, kBand = 2.0f;
+        const auto content = Rwindow_get_content(app.window_);
+        const auto band = [&](float x, float y, float w, float h) {
+            Rdraw_push_clip_rect(painter, x, y, w, h);
+            paint_game_scene(painter, width, height, 0, content);
+            Rdraw_pop_clip_rect(painter);
+        };
+        band(0, kRadius, width, height - 2.0f * kRadius);
+        for (float y = 0.0f; y < kRadius; y += kBand) {
+            const float up = kRadius - (y + kBand * 0.5f), inset = kRadius - std::sqrt(std::max(0.0f, kRadius * kRadius - up * up));
+            band(inset, y, width - 2.0f * inset, kBand);
+            band(inset, height - y - kBand, width - 2.0f * inset, kBand);
+        }
         float r, g, b, a;
-        Rwidget_get_color(widget, R_COLOR_WINDOW, &r, &g, &b, &a);
-        Rdraw_push_clip_rect(painter, 0, 0, width, height);
-        Rdraw_rect_outline(painter, -kCover, -kCover, width + 2.0f * kCover, height + 2.0f * kCover, kRadius + kCover, kCover, r, g, b, 1.0f);   // (an outline is drawn inward)
         Rwidget_get_color(widget, R_COLOR_BORDER, &r, &g, &b, &a);
         Rdraw_rect_outline(painter, 0.5f, 0.5f, width - 1.0f, height - 1.0f, kRadius, 1.0f, r, g, b, a * 0.8f);
-        Rdraw_pop_clip_rect(painter);
     }, this);
     // The studio's own commands, a click away: each writes itself into the line to direct the studio.
     // Said in plain words; each writes its command in the line, for the person to add to or send.
@@ -243,7 +254,10 @@ void App::refresh_stage() {
     set_text(id("stage.build"), game_name.empty() ? "Stage" : game_name);
     if (latest) {
         set_text(id("stage.build.meta"), "Build " + std::to_string(builds) + " · " + ago(latest->finished_at ? latest->finished_at : latest->created_at) +
-                                         (latest->title.empty() ? std::string() : " · " + (latest->title.size() > 64 ? latest->title.substr(0, 60) + "…" : latest->title)));
+                                         (latest->title.empty() ? std::string() : " · " + (latest->title.size() > 64 ? latest->title.substr(0, 60) + "…" : latest->title)) +
+                                         // What plays before a look is chosen is the first sketch, and is said to be: nobody should take it for the game's look.
+                                         (look_board_.pick() ? std::string() : look_board_.waits() ? " · a sketch · choose its look" : " · a sketch · its look comes next"));
+        Rwidget_set_tooltip(id("stage.build.meta"), look_board_.pick() ? "" : "This build proves the rules. It is not how the game will look: the crew draws three pictures of it, and the one you choose replaces all of this");
     } else {
         set_text(id("stage.build.meta"), "No build yet");
     }

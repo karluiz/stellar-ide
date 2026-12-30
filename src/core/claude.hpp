@@ -60,6 +60,9 @@ enum class EventKind {
     SubagentFinished,
     RunFinished,
     Error,
+    // Never sent by an agent: the chat marks where the person steered the run (text: their message, detail: when, in
+    // seconds), so a run that is replayed or digested puts the message back where it was said.
+    Steered,
 };
 
 struct ClaudeEvent {

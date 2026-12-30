@@ -1927,6 +1927,14 @@ void run_digest_tests() {
     failure.is_error = true;
     digest = stellar::digest_run({failure});
     expect(digest.finished && digest.failed && digest.error == "rate limited" && digest.messages.empty(), "failed run was not reported");
+    // A message the person sent while the run worked stays in the conversation, where they said it.
+    auto steered = event(EventKind::Steered, "use the other file");
+    steered.detail = "1700000000";
+    digest = stellar::digest_run({event(EventKind::AssistantDelta, "Reading"), steered, event(EventKind::AssistantMessage, "Switched."), event(EventKind::RunFinished, "")});
+    expect(digest.messages.size() == 3 && digest.messages[0].text == "Reading" && digest.messages[1].user && digest.messages[1].role == "YOU" &&
+           digest.messages[1].text == "use the other file" && digest.messages[1].at == 1700000000 && digest.messages[2].text == "Switched.",
+           "a steering message was lost from the digest of its run");
+    expect(digest.transcript == "\n\nASSISTANT:\nReading\n\nUSER:\nuse the other file\n\nASSISTANT:\nSwitched.", "a steering message was lost from the digest's transcript");
 }
 
 void catalog_tests() {

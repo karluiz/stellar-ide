@@ -439,6 +439,11 @@ private:
     std::vector<PullRequestResult> automata_pr_results_;
     std::map<std::string, std::chrono::steady_clock::time_point> automata_mend_asked_;   // changes whose author was asked to bring them up to date, by worktree
     std::set<std::string> automata_heard_;
+    struct AnswerCopy { Rid copy = R_INVALID_ID, body = R_INVALID_ID, card = R_INVALID_ID; float left = -6.0f, top = 0.0f; bool seen = false; };
+    std::vector<AnswerCopy> answer_copies_;   // each answer's Copy, placed after its last word (tend_answer_copies)
+    void tend_answer_copies();
+    int automata_pane_back_ = 0;        // the pane gave way to a page opened from it: 4, with how it was (1 open, 2 folded)
+    bool automata_past_open_ = false;   // Review's past work is unfolded
     bool automata_past_all_ = false;   // Review shows every past pull request, not the newest eight   // told messages the person pressed Done on, until the loop lets them go
     void decide_pull_request(const std::string& tag);
     // Closing a change of an automaton's: the person is asked why, in one line they may leave empty. False: they did not close it.
@@ -1648,6 +1653,7 @@ private:
 
     void start_run(bool queue = false);
     bool steer_run(const std::string& prompt);
+    void show_steer(const ClaudeEvent& said);
     void stop_run();
     void cancel_queued();
     void update_queue();
@@ -1749,6 +1755,7 @@ private:
     };
     std::vector<FitRow> fit_rows_;
     // stand_in_at: how many levels must be hidden before stand_in shows; -1 for all of them.
+    bool set_aside(Rid widget) const;   // a fitted row has it out of the way for lack of room: it is not shown again by anything else
     void fit_row(Rid row, std::vector<std::vector<Rid>> levels, Rid frame = R_INVALID_ID, Rid stand_in = R_INVALID_ID, int stand_in_at = -1);
     bool row_overflows(Rid row) const;
     bool header_overflows() const;

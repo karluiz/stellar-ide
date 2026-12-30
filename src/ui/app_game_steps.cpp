@@ -1137,6 +1137,8 @@ void App::begin_game_steps() {
         studio.feeling = tone == "cozy" ? 0.1f : tone == "romantic" ? 0.2f : tone == "comedic" ? 0.35f : tone == "tense" || tone == "dark" || tone == "competitive" ? 0.75f : tone == "epic" || tone == "dramatic" ? 0.6f : 0.4f;
         studio.difficulty = profile.audience.id == "kids" || tone == "cozy" ? 0.15f : tone == "tense" || profile.subgenre.id == "soulslike" || profile.subgenre.id == "precision-platformer" ? 0.8f : 0.45f;
         if (profile.perspective.id == "side" && plain_has(made.idea, "pixel")) studio.look = 0;
+        // A game named as a reference says the look its kind is known by ("like Golden Sun" is pixel art, not vectors).
+        if (profile.look >= 0) studio.look = profile.look;
         // What the sentence said of who plays, where and from which side comes chosen; the rest is asked in Scope.
         {
             const auto& questions = studio_open_questions();

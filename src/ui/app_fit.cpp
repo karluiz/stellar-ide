@@ -54,6 +54,14 @@ void App::fit_row(Rid row, std::vector<std::vector<Rid>> levels, Rid frame, Rid 
     fit_rows_.push_back(std::move(fitted));
 }
 
+bool App::set_aside(Rid widget) const {
+    // (also what was not showing yet when its level went: a figure with no number so far)
+    for (const auto& fitted : fit_rows_)
+        for (int level = 0; level < fitted.level && level < static_cast<int>(fitted.levels.size()); ++level)
+            if (const auto& gone = fitted.levels[static_cast<size_t>(level)]; std::find(gone.begin(), gone.end(), widget) != gone.end()) return true;
+    return false;
+}
+
 // The content of a row runs past its right edge: its last visible child ends beyond it.
 bool App::row_overflows(Rid row) const {
     const auto box = rect_of(row);
@@ -64,6 +72,15 @@ bool App::row_overflows(Rid row) const {
         if (!shown(child)) continue;
         const auto part = rect_of(child);
         right = std::max(right, part.x + part.w);
+        // A row inside it that takes the room left over is given less than it shows when there is none:
+        // its own content then runs under what stands after it (a run's checks under "Play back").
+        if (Rwidget_get_type(child) != R_WIDGET_HBOX) continue;
+        for (int j = 0; j < Rwidget_get_child_count(child); ++j) {
+            const auto inner = Rwidget_get_child(child, j);
+            if (!shown(inner)) continue;
+            const auto piece = rect_of(inner);
+            if (piece.w > 0.0f && piece.x + piece.w > part.x + part.w + 0.5f) return true;
+        }
     }
     return right > box.x + box.w + 0.5f;
 }
@@ -149,6 +166,7 @@ void App::refresh_fit_rows() {
     fit_rows_.erase(std::remove_if(fit_rows_.begin(), fit_rows_.end(), [](const FitRow& fitted) {
         return !Rwidget_is_valid(fitted.row);
     }), fit_rows_.end());
+    bool restored = false;
     for (auto& fitted : fit_rows_) {
         const auto box = rect_of(Rwidget_is_valid(fitted.frame) ? fitted.frame : fitted.row);
         if (!shown(fitted.row)) continue;
@@ -172,8 +190,11 @@ void App::refresh_fit_rows() {
             if (Rwidget_is_valid(fitted.stand_in)) Rwidget_set_visibility(fitted.stand_in, R_COLLAPSED);
             fitted.level = 0;
             fitted.width_at_step = 0.0f;
+            restored = true;
         }
     }
+    // (a figure kept back while its level was aside is due again: the run's line writes its figures anew)
+    if (restored) update_run_close_figures();
 }
 
 namespace {

@@ -45,6 +45,9 @@ std::string studio_draft_rules();
 // reads as this game (its colours, things drawn as what they are, bars with names), never grey boxes.
 // It is still a sketch: the look the person chooses later replaces it.
 std::string studio_first_sketch();
+// The blood skill (.stellar/skills/blood/SKILL.md): what a game written in Blood can do in the browser and the
+// techniques that work there. install_studio_skills writes it into a workspace that holds a package.blood.
+const char* blood_skill_text();
 // notes/studio-bible.md: the game in its answers, what was decided, and how the crew works.
 // The Bible's six answers, read back from notes/studio-bible.md (an answer still to decide is empty).
 StudioBible read_studio_bible(const std::filesystem::path& root);
@@ -223,6 +226,8 @@ struct StudioProfile {
     std::vector<std::string> open;       // the questions still open, as the person reads them
     double confidence = 0;               // 0 a guess .. 1 sure
     std::string reference, like;         // a game the sentence names, and the kind of game it stands for ("counter strike", "a team tactical shooter")
+    std::string seen;                    // how games of that kind are seen, in traits ("pixel art seen from above: a map of square tiles, …"); empty when not known
+    int look = -1;                       // the look that kind is known by, in kStudioLooks; -1 when it says none
     std::string summary() const;         // one line for the Captain: "Dating sim (visual novel) · anime · romantic · …"
 };
 StudioProfile studio_understand(const std::string& idea);

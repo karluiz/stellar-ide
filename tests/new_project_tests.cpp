@@ -228,6 +228,17 @@ void studio_tests(const fs::path& root) {
     expect(find_studio_command("juice") && !find_studio_command("remember"), "the studio's commands are not its own");
     expect(studio_command_prompt(*find_studio_command("playtest"), "the second gap").find("playtester") != std::string::npos, "/playtest does not go to the playtester");
     expect(studio_guide().find("studio-bible.md") != std::string::npos, "the lead is not pointed at the Bible");
+    // A game named as a reference says how its kind is seen: "like Golden Sun" is pixel art from above, not flat vectors.
+    {
+        const auto said = studio_understand("A RPG Game Similar to Golden Sun");
+        expect(said.reference == "golden sun" && said.look == 0 && said.perspective.id == "top" && said.seen.find("tiles") != std::string::npos,
+               "a game like Golden Sun is not read as pixel art seen from above");
+        expect(said.summary().find("pixel art seen from above") != std::string::npos && said.summary().find("copy nothing") != std::string::npos,
+               "the plan is not told how the named kind of game is seen, or that nothing of it is copied");
+        expect(studio_understand("a game about a lighthouse keeper").look == -1, "a sentence that names no game chose a look");
+        for (const char* part : {"never a circle on a stick", "seen from above is a map of tiles", "Photograph it running"}) expect(studio_first_sketch().find(part) != std::string::npos, "the first sketch may still be a diagram of sticks");
+        expect(studio_draft_rules().find("The second is always the look") != std::string::npos, "the look is not chosen right after the sketch");
+    }
     // A game's first screen is a sketch that reads as the game: the plan's rules, /prototype, every run and
     // the first run say so, and nothing asks for grey boxes any more.
     {
@@ -318,6 +329,9 @@ void studio_tests(const fs::path& root) {
         const auto made = root / "in-blood";
         project_make(made, "A paddle and a ball", plan, {}, {});
         for (const char* file : {"package.blood", "frame.blood", "game.blood", "web/index.html", "play.sh", "tuning.json"}) expect(fs::is_regular_file(made / file), (std::string("a game in Blood began without ") + file).c_str());
+        // What was learnt of Blood's browser build comes with it, as a skill the crew reads.
+        expect(fs::is_regular_file(made / ".stellar" / "skills" / "blood" / "SKILL.md") && std::string(blood_skill_text()).find("v.image` compiles and draws nothing") != std::string::npos &&
+               std::string(blood_skill_text()).find("256 strokes") != std::string::npos, "a game in Blood began without the blood skill");
         const auto found = detect_game(made);
         expect(found.engine == "Blood" && found.stack == "Blood, WebAssembly" && found.sign == "package.blood" && found.run == kStudioBloodRun, ("a game in Blood was read as " + found.stack).c_str());
         const auto tool = root / "blood-tool";

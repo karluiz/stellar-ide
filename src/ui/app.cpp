@@ -5440,6 +5440,8 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
         Rslot_set_valign(glyph, R_VALIGN_CENTER);
         if (Rtexture_is_valid(copy_icon_)) Rimage_set_texture(glyph, copy_icon_);
         Rwidget_set_user_handle(copy, reinterpret_cast<void*>(static_cast<std::uintptr_t>(body)));
+        answer_copies_.push_back({copy, body, card});   // (it stands after the last word, and shows under the pointer: tend_answer_copies)
+        Rwidget_set_opacity(copy, 0.0f);
         // An answer still being written has nothing whole to copy: the action appears when it ends.
         if (text.empty()) {
             reveal_streaming_copy();
@@ -5751,6 +5753,40 @@ void App::drop_streaming_answer() {
     }
     current_message_ = streaming_copy_ = R_INVALID_ID;
     rail_dirty_ = true;
+}
+
+// An answer's Copy takes no line of its own: it stands after the answer's last word, and is seen only
+// while the pointer is over that answer (or just after a copy, while it says so). Where the last line
+// leaves it no room, or the answer ends in something that is not a line of words, it keeps its own line.
+void App::tend_answer_copies() {
+    std::erase_if(answer_copies_, [](const AnswerCopy& one) { return !Rwidget_is_valid(one.copy) || !Rwidget_is_valid(one.body); });
+    float mx = 0.0f, my = 0.0f;
+    Rwindow_get_mouse_position(window_, &mx, &my);
+    for (auto& one : answer_copies_) {
+        if (Rwidget_get_visibility(one.copy) != R_VISIBLE) continue;
+        float lx = 0, ly = 0, lw = 0, lh = 0, bx = 0, by = 0, bw = 0, bh = 0, cx = 0, cy = 0, cw = 0, ch = 0;
+        Rwidget_get_rect(one.body, &lx, &ly, &lw, &lh);
+        Rwidget_get_rect(one.copy, &bx, &by, &bw, &bh);
+        Rwidget_get_rect(one.card, &cx, &cy, &cw, &ch);
+        if (lw <= 0.0f || bw <= 0.0f) continue;
+        float ex = 0, ey = 0, eh = 0, left = -6.0f, top = 0.0f;
+        if (Rlabel_get_text_end(one.body, &ex, &ey, &eh) && ex + 4.0f + bw <= lw && lh - (ey + eh) < 14.0f) {
+            // (where it would stand with no padding is known from where it stands with the one it has)
+            left = std::round(ex + 4.0f);
+            top = std::round(ly + ey + (eh - bh) * 0.5f - (by - one.top));
+        }
+        if (left != one.left || top != one.top) {
+            one.left = left;
+            one.top = top;
+            Rslot_set_padding(one.copy, left, top, 0, 0);
+        }
+        const bool over = (mx >= cx && mx <= cx + cw && my >= cy && my <= cy + ch) || (Rwidget_is_valid(copied_image_) && Rwidget_get_parent(copied_image_) == one.copy);
+        if (over != one.seen) {
+            one.seen = over;
+            Rwidget_set_opacity(one.copy, over ? 1.0f : 0.0f);
+            Rwindow_request_redraw(window_);
+        }
+    }
 }
 
 void App::reveal_streaming_copy() {
@@ -6502,7 +6538,8 @@ void App::apply_turn_figures(const TurnWidgets& widgets, const ThreadRunClose& c
         Rwidget_set_tooltip(widgets.cost, exact.str().c_str());
     }
     Rlabel_set_text(widgets.cost, ("· " + cost).c_str());
-    Rwidget_set_visibility(widgets.cost, cost.empty() ? R_COLLAPSED : R_VISIBLE);
+    // (what the line set aside for lack of room stays aside: App::fit_row)
+    Rwidget_set_visibility(widgets.cost, cost.empty() || set_aside(widgets.cost) ? R_COLLAPSED : R_VISIBLE);
     // In a narrow Encore place the token counts move into the figures' tooltip.
     if (turn_compact_ && close.usage_reported && (close.input_tokens > 0 || close.output_tokens > 0)) {
         std::string tokens = std::to_string(close.input_tokens) + " input tokens · " + std::to_string(close.output_tokens) + " output tokens";
@@ -6514,7 +6551,7 @@ void App::apply_turn_figures(const TurnWidgets& widgets, const ThreadRunClose& c
     const auto chip = [&](Rid box, int value, const std::string& suffix, const std::string& tooltip) {
         if (!Rwidget_is_valid(box)) return;
         const bool shown = close.usage_reported && value > 0 && !turn_compact_;
-        Rwidget_set_visibility(box, shown ? R_VISIBLE : R_COLLAPSED);
+        Rwidget_set_visibility(box, shown && !set_aside(box) ? R_VISIBLE : R_COLLAPSED);
         if (!shown) return;
         Rlabel_set_text(Rwidget_get_child(box, 1), (compact_count(static_cast<std::uint64_t>(value)) + suffix).c_str());
         Rwidget_set_tooltip(box, (std::to_string(value) + " " + tooltip).c_str());
@@ -7821,6 +7858,21 @@ void App::draft_prompt(const std::string& prompt) {
 // of the run in their context. It shows in the chat where it was sent.
 bool App::steer_run(const std::string& prompt) {
     if (!lead_process_->steer(prompt)) return false;
+    // The run's record keeps it too: a run brought back from the background is drawn again from its record, and a
+    // message that was only on screen was lost there.
+    ClaudeEvent said;
+    said.kind = EventKind::Steered;
+    said.text = prompt;
+    said.detail = std::to_string(static_cast<std::int64_t>(std::time(nullptr)));
+    run_events_.push_back(said);
+    show_steer(said);
+    set_status(harness_like_claude(harness_) ? std::string("Steered · ") + (harness_ == Harness::Codex ? "Codex" : "Claude") + " reads it as soon as the step in flight finishes"
+                                               : std::string(harness_name()) + " · steered: the step in flight stops and your message goes next");
+    return true;
+}
+
+// Puts a steering message in the chat: when it is sent, and again when its run is replayed.
+void App::show_steer(const ClaudeEvent& said) {
     if (!harness_like_claude(harness_) && saw_delta_ && current_message_ != R_INVALID_ID) {
         // What the agent wrote before it was stopped stays as its answer; what it writes next goes under the message.
         if (reaction_open_) {
@@ -7833,13 +7885,12 @@ bool App::steer_run(const std::string& prompt) {
         current_text_.clear();
         saw_delta_ = false;
     }
-    turns::prompt(thread_messages_, transcript_text_, prompt, {}, static_cast<std::int64_t>(std::time(nullptr)));
-    add_message("YOU", prompt, true, {}, {}, thread_messages_.size() - 1);
+    std::int64_t at = 0;
+    try { at = std::stoll(said.detail); } catch (...) {}
+    turns::prompt(thread_messages_, transcript_text_, said.text, {}, at);
+    add_message("YOU", said.text, true, {}, {}, thread_messages_.size() - 1);
     save_thread();
     follow_transcript(false);
-    set_status(harness_like_claude(harness_) ? std::string("Steered · ") + (harness_ == Harness::Codex ? "Codex" : "Claude") + " reads it as soon as the step in flight finishes"
-                                               : std::string(harness_name()) + " · steered: the step in flight stops and your message goes next");
-    return true;
 }
 
 void App::start_run(bool queue) {
@@ -8372,6 +8423,9 @@ void App::update_graph_summary() {
 
 void App::handle_lead_event(const ClaudeEvent& event) {
     switch (event.kind) {
+    case EventKind::Steered:   // (only in a replay: the person's message, back where they said it)
+        show_steer(event);
+        break;
     case EventKind::SessionStarted:
         session_id_ = event.session_id;
         save_thread();
@@ -8980,6 +9034,7 @@ void App::pump() {
     sync_composer_draft();
     pump_code_image();
     clamp_side_panes();
+    tend_answer_copies();
     if (Rwidget_is_valid(copied_image_) && std::chrono::steady_clock::now() >= copied_until_) {
         if (Rtexture_is_valid(copy_icon_)) Rimage_set_texture(copied_image_, copy_icon_);
         Rwidget_set_tooltip(Rwidget_get_parent(copied_image_), "Copy this answer");

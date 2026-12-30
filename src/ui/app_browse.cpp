@@ -170,6 +170,12 @@ void App::close_browse() {
     if (auto& place = browse_place(); place.open && place.pages.size() > 1 && place.at >= 0 && place.at < static_cast<int>(place.pages.size())) return close_page(place.at);
     browse_place().pages.clear();
     browse_place().at = -1;
+    if (automata_pane_back_ & 4) {   // the automaton's pane gave way to a page of its own: it is back as it was
+        automata_pane_open_ = automata_pane_back_ & 1;
+        automata_pane_folded_ = automata_pane_back_ & 2;
+        automata_pane_back_ = 0;
+        automata_shown_.clear();
+    }
     set_browse_full(false);
     set_browse_wide(false);
     set_browse_marking(false);

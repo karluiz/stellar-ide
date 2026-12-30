@@ -124,7 +124,7 @@ const std::vector<StudioRole> kCrew = {
      "- A fixed time step for physics, input read once per frame, no game logic in drawing code.\n"
      "- Keep the game playable after every change; add a quick check that it starts and a level loads.\n"
      "- Web builds load fast: small assets, nothing fetched from the network at play time.\n"
-     "- In a Blood game (package.blood): `blood guide` and `blood guide ui` are its documentation, `blood check` runs after every edit, and frame.blood stays as it is.\n"
+     "- In a Blood game (package.blood): read the blood skill first (.stellar/skills/blood/SKILL.md: what its browser build can draw, pixel art, keys, limits); `blood guide` and `blood guide ui` are its documentation, `blood check` runs after every edit, and frame.blood stays as it is.\n"
      "- Keep tuning values in tuning.json, levels and texts as data."},
     {"trailer-editor", "Trailer editor", "Cuts a trailer and a store page from the game's best moments", "Hooks · pacing · Hyperframes",
      "You are the trailer editor.\n\n"
@@ -224,13 +224,16 @@ std::string studio_agent_text(const StudioRole& role, const std::string& game, c
 }
 
 std::string studio_first_sketch() {
-    return "The first playable is a sketch, never grey boxes: someone who opens it must see at a glance which game this is. "
-           "Take four or five colours from the Studio Bible's look and feeling (a ground, two or three for things, one bright accent kept for the player and for what matters; no grey on grey, no black page around the game). "
-           "Draw each thing as a simple shape of what it is, from a few primitives: a character has a head, a body and a face that looks where it goes; a plot is a bed of soil and what grows in it; a coin is round. "
-           "Give the place a ground and a sky, a wall or a frame, and fill the window: not a rectangle in the middle of an empty page. "
-           "Every bar and counter carries its name in words (Day, Affection), the game's name is on screen, one line says the controls, and winning and losing say so in words with how to try again. "
+    return "The first playable is a sketch, never grey boxes: someone who opens it must see at a glance which game this is, and want to play it. It is what the person judges the whole studio by. "
+           "Start from how the game is seen: the view and the look in the Studio Bible, and how games of its kind are seen when the person named one. A game seen from above is a map of tiles the player walks on, with what stands on it drawn in depth order; a game seen from the side has a ground, a horizon and layers behind it. "
+           "A Pixel look is drawn on a grid (16 px tiles shown at three times or more), each tile and each character a small picture with a ramp of three tones, a darker outline and light from one side; any other look is composed shapes with shade and light. Never bare outlines, never a diagram. "
+           "Characters are large enough to read (a tenth of the window's height or more), with a body, clothes, hair and a face that turns where they go: never a circle on a stick. "
+           "Take eight to twelve colours from the Studio Bible's look and feeling: a ramp each for the ground, the plants, wood or stone and skin, and one bright accent kept for the player and for what matters; no grey on grey, no black page around the game. "
+           "Lay the place out as a place: uneven clusters, a path that bends, something large at the edges; never things in an even row. Give it a ground and a sky or a border of its own, and fill the window: not a rectangle in the middle of an empty page. "
+           "Every bar and counter carries its name in words (Day, Affection) in a framed panel, the game's name is on screen, one line says the controls, and winning and losing say so in words with how to try again. "
            "One small motion keeps it alive (the player bobs, a thing picked up pops). "
-           "It is still a sketch, an hour's drawing in code and no assets: the person chooses the real look later from three pictures, and that look replaces all of it.";
+           "It is still a sketch, an hour or two of drawing in code or in small pictures made for it, with nothing bought or borrowed: the person chooses the real look next from three pictures, and that look replaces all of it. "
+           "Photograph it running and look at the picture before you report: one that reads as a diagram is not done.";
 }
 
 std::string studio_draft_rules() {
@@ -238,11 +241,12 @@ std::string studio_draft_rules() {
            "- A game is a build: give stack, stack_why and run as for build, and \"game\": true. Unless the person or their projects say otherwise, make it a web game the browser beside the chat can play: Phaser 3 with Vite and TypeScript (run `npm run dev`). Godot 4 with its web export when they ask for Godot or for 3D.\n"
            "- \"bible\" holds the game in six short answers in the person's language: verb (what the player does most), feeling (what it should feel like), loss (how a try ends), reward (why one more try), session (how long one sitting is), look (the style in a few words). Fill each from the sentence, choosing the plainest reading; ask only what changes the game most, as a question whose options are whole answers.\n"
            "- The person may never have made a game: every text is plain, and each decision says the design idea behind it in a few words.\n"
-           "- tasks: the first sets the project up and puts the verb on screen as a first sketch (it already plays: a player that moves and does the verb, a goal, a loss, a new try). Its task text carries this, in your own words for this game, naming its colours and its things: \"" + studio_first_sketch() + "\" The second makes it feel good (game feel: responsiveness, forgiveness, juice) with every value in tuning.json (the feel dial). The third is always the look, and it only prepares the choice: \"Follow the look skill's directions: draw three pictures of the game's main scene and write notes/look/directions.json, then stop; the person chooses on the Stage\". Stellar starts the building of the chosen one by itself, so no task does that. Then, in order of worth: the first real level, sound, a title screen.\n"
+           "- tasks: the first sets the project up and puts the verb on screen as a first sketch (it already plays: a player that moves and does the verb, a goal, a loss, a new try). Its task text carries this, in your own words for this game, naming its colours and its things: \"" + studio_first_sketch() + "\" The second is always the look, right after the sketch, and it only prepares the choice: \"Follow the look skill's directions: draw three pictures of the game's main scene and write notes/look/directions.json, then stop; the person chooses on the Stage\". Stellar starts the building of the chosen one by itself, so no task does that. The third makes it feel good (game feel: responsiveness, forgiveness, juice) with every value in tuning.json (the feel dial). Then, in order of worth: the first real level, sound, a title screen.\n"
            "- Never write a task that swaps the sketch's shapes for sprites at the same sizes and positions, keeps text labels on things, or forbids colours outside the first palette: that leaves a prototype. The person's palette is a mood.\n"
            "- agents: the studio crew. game-designer, feel-engineer and playtester are always there; add at most two of level-designer, systems-designer, narrative-designer, sound-designer, engine-engineer (the art-director and the asset-smith join every game by themselves), by those exact names, with \"from\": \"\" and a one-line description of what they do for this game.\n"
            "- parts: three of the game's own (\"The verb\", \"Levels\", \"The look\").\n"
            "- decisions: the verb and the feeling are decided by the sentence; say them as decisions with their reason.\n"
+           "- When the sentence names a game as a reference, the person pictures how games of that kind are seen (its view, its kind of art, how its talk and its fights are laid out): the bible's look says that in plain traits, and the sketch and the three looks start from it. A look they did not ask for (flat vectors for a game they pictured in pixel art) is the wrong game to them.\n"
            "- When the sentence asks for a copy of an existing game (its name, characters, art or levels), draft a game of the person's own that keeps what they love in it (the verb, the feeling, the structure), and say so in stack_why.\n\n";
 }
 
@@ -919,6 +923,7 @@ std::string StudioProfile::summary() const {
     const auto add = [&](const std::string& words) { if (!words.empty()) out += (out.empty() ? "" : " · ") + words; };
     // (a game named as a reference says a kind, and the Captain is told that is all it says)
     if (!like.empty()) add("named “" + reference + "” as a reference, which says the kind: " + like + " (make an original game of that kind, with its own name, characters, maps, art and sound; copy nothing from the game named)");
+    if (!seen.empty()) add("games of that kind are seen as " + seen + " (the person pictures this: the bible's look, the three looks and the first playable start from it, in art of this game's own)");
     if (subgenre.known()) add(subgenre.name + (genre_pick.known() ? " (" + genre_pick.name + ")" : ""));
     else add(genre_pick.name);
     for (const auto* pick : {&theme, &tone, &perspective, &players, &platform, &audience}) if (pick->known()) add(pick->name);
@@ -948,6 +953,10 @@ StudioProfile studio_understand(const std::string& idea) {
     if (!named.empty()) {
         out.reference = named.front().name;
         out.like = named.front().game->value("like", "");
+        // How that kind is seen, and the look it is known by: what the person pictures when they name it.
+        out.seen = named.front().game->value("seen", "");
+        const auto look = named.front().game->value("look", "");
+        for (int i = 0; i < 4; ++i) if (look == kStudioLooks[i]) out.look = i;
         const auto fill = [&](StudioPick& pick, const char* dimension, const char* list) {
             const auto id = named.front().game->value(dimension, "");
             if (pick.known() || id.empty()) return;
@@ -1074,11 +1083,115 @@ StudioProfile studio_understand(const std::string& idea) {
     return out;
 }
 
+// What a game written in Blood can and cannot do in the browser, and the techniques that work there. Found by
+// building and running each with Blood 0.0.26 (ui and ui.web), in Chromium's Canvas 2D drawing; a game's crew
+// reads it instead of finding the same walls again.
+const char* const kBloodSkill = R"skill(---
+name: blood
+description: Write a game in Blood for the browser - what its browser build can draw and hear of the keys, pixel art that stays crisp, and the limits that fail without a word
+category: Engineering
+---
+
+# Blood
+
+Use this for anything written in a `.blood` file of this game. `blood guide` and `blood guide ui` are the
+language's own documentation: read them first. This page holds what they do not say: what was found by
+building a game with Blood 0.0.26 and its `ui` and `ui.web` packages and running it in the browser.
+When your version behaves differently, trust what you run, and correct this page.
+
+## The loop
+
+- `blood check` after every edit; `sh play.sh` builds to WebAssembly (about 3 s) and serves `web/`.
+- `frame.blood` is the bridge the browser calls: leave it as it is. The game is `Model`, `Msg`, `draw` and `on`.
+- Ranges are `u64` unless you say otherwise: write `0i64..16i64`.
+- Time moves with `cmds.after` ticks, never with sleeps.
+- Photograph the game before you report (headless Chromium uses the Canvas 2D drawing; a real browser may use WebGPU, which was not checked).
+
+## What the browser build cannot do
+
+| It cannot | So |
+|---|---|
+| Show an image: `v.image` compiles and draws nothing | Draw everything in `v.canvas` (below) |
+| Read a file or fetch: the game gets no imports | Bake data and art into `.blood` files with a script in `tools/` that `play.sh` runs before the build |
+| Draw triangles | A filled shape is a wide line; a disc is a short wide line with round ends |
+| Tell that a key is held: one press per physical press, no key-up, no repeat | `web/index.html` re-sends a held W, A, S or D every 120 ms (see Keys) |
+| Hear the arrow keys | The same script turns them into W, A, S, D; bind letters and Space |
+| Keep more than 256 strokes in one canvas: the rest are dropped without a word | One `v.canvas` per tile and per character, inside a `v.stack` |
+
+## Pixel art that stays crisp
+
+Art is rows of palette letters, baked into the code. A tile or a character is 16 rows of 16 letters,
+`.` being see-through:
+
+```
+"....kkkkkkkk....",
+"...kyyyyyyyyk...",
+"..kyysssssyyyk..",
+```
+
+A script (`tools/bake_art.py`) writes them to `art.blood` as `art_row(kind, y) -> str` and, for art
+with no see-through pixel, `art_base(kind) -> u8`: its commonest letter. Draw one flat-ended line for
+each run of equal pixels, as wide as a pixel is high:
+
+```blood
+fn blit(mut c: ui.canvas.Ctx, kind: i64, x: f32, y: f32, k: f32) {
+    let base = art_base(kind)            // '.' when the art has see-through pixels
+    if base != '.' {
+        c.line(ui.canvas.Pt.new(x, y + 8.0 * k), ui.canvas.Pt.new(x + 16.0 * k, y + 8.0 * k), ui.canvas.StrokeStyle { width: 16.0 * k, ink: ink(base) })
+    }
+    for ry in 0i64..16i64 {
+        let row = art_row(kind, ry)
+        let i: i64 = 0
+        while i < 16 {
+            let ch = row.byte(i.to_u64())
+            let j: i64 = i + 1
+            while j < 16 && row.byte(j.to_u64()) == ch { j = j + 1 }
+            if ch != '.' && ch != base {
+                let cy = y + (f(ry) + 0.5) * k
+                c.line(ui.canvas.Pt.new(x + f(i) * k, cy), ui.canvas.Pt.new(x + f(j) * k, cy), ui.canvas.StrokeStyle { width: k, ink: ink(ch) })
+            }
+            i = j
+        }
+    }
+}
+// in draw, inside v.stack("stage", …): a map of tiles, then who stands on it, in depth order
+for ty in 0i64..15i64 { for tx in 0i64..20i64 {
+    v.canvas("t${ty * 20 + tx}", size, |mut c, _t| { blit(mut c, tile_kind(tx, ty), f(tx) * 48.0, f(ty) * 48.0, 3.0) })
+} }
+v.canvas("who", size, |mut c, _t| { blit(mut c, 0, hero_x, hero_y, 3.0) })
+```
+
+- Scale by a whole number (3 or 4) at whole positions. At 2.5 times, or half a point off, every edge blurs.
+- Things overlap in the order they are drawn, and see-through pixels show what is behind.
+- A 20 by 15 map of 48-point tiles with characters on it ran at 30 frames a second drawn run by run, and at
+  52 with the base square. Keep a map to what the window shows; draw only the tiles in view.
+- A character of 16 by 16 takes about 70 strokes: three fit in one canvas, a fourth is cut off.
+- A sprite sheet is many baked pieces of art: a walk is `kind` changing with the tick.
+- To use a picture made elsewhere, convert it to these rows in the bake script: at most its palette's letters.
+
+## Keys
+
+`web/index.html` holds a small script: while W, A, S or D is down it sends the key again every 120 ms, and an
+arrow key arrives as its letter. So walking goes on while a key is held. If a game's page lacks it, add it
+there (it listens for `keydown` and `keyup` on the window and dispatches a fresh `keydown` on `#surface`),
+or make a press start a walk that ticks carry on.
+
+## Text and panels
+
+Words, bars and framed panels are `ui` leaves (`v.text`, `v.rect`, boxes with `bg`, `border` and `radius`)
+placed over the canvases in the same `v.stack`: a dialogue box with a portrait is a panel, the portrait a
+canvas of baked art beside the words.
+)skill";
+
+const char* blood_skill_text() { return kBloodSkill; }
+
 std::vector<std::string> install_studio_skills(const std::filesystem::path& root, const std::filesystem::path& agents_root) {
     struct Own { const char* name; const char* text; const char* crew; };
-    const Own owns[] = {{"sprite", sprite_skill_text(), "asset-smith"}, {"score", score_skill_text(), "sound-designer"}, {"look", look_skill_text(), "art-director"}};
+    std::vector<Own> owns = {{"sprite", sprite_skill_text(), "asset-smith"}, {"score", score_skill_text(), "sound-designer"}, {"look", look_skill_text(), "art-director"}};
     std::vector<std::string> wrote;
     std::error_code error;
+    // A game written in Blood keeps what was learnt of its browser build beside it.
+    if (std::filesystem::is_regular_file(root / "package.blood", error)) owns.push_back({"blood", kBloodSkill, "engine-engineer"});
     for (const auto& own : owns) {
         bool there = false;
         for (const char* place : {".stellar/skills/", ".agents/skills/", ".claude/skills/"})
@@ -1691,6 +1804,23 @@ pub fn on(mut s: Model, move change: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Ms
 <p>Space starts it. A and D move.</p>
 <p id="error" role="alert" hidden></p>
 <script type="module" src="host.js"></script>
+<script type="module">
+  // Held keys. Blood's browser host sends one press for each physical press: it drops the keyboard's
+  // repeat and has no key-up, and the arrow keys never reach the game. So while a move key is down it
+  // is sent again as a fresh press every 120 ms, and the arrows arrive as W, A, S and D.
+  const surface = document.getElementById('surface')
+  const MOVE = { ArrowUp: 'w', ArrowDown: 's', ArrowLeft: 'a', ArrowRight: 'd', w: 'w', a: 'a', s: 's', d: 'd' }
+  const held = new Map()
+  const press = k => surface.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }))
+  addEventListener('keydown', e => {
+    const k = MOVE[e.key]
+    if (!e.isTrusted || !k) return
+    if (e.key.startsWith('Arrow')) { e.preventDefault(); if (!e.repeat) press(k) }
+    if (!held.has(k)) held.set(k, setInterval(() => press(k), 120))
+  }, true)
+  addEventListener('keyup', e => { const k = MOVE[e.key]; clearInterval(held.get(k)); held.delete(k) }, true)
+  addEventListener('blur', () => { for (const t of held.values()) clearInterval(t); held.clear() })
+</script>
 </html>
 )blood"},
         {"play.sh", R"blood(#!/bin/sh
@@ -1742,7 +1872,7 @@ std::string studio_choices_prompt(const StudioChoices& choices) {
         out << "\nTHIS IS A LARGE GAME. Plan it as a studio does: notes/production.md holds the phases and their gates (Concept, Pre-production, Vertical slice, Production, Alpha, Beta, Launch"
             << (scope > kStudioScopeRpg ? ", Live" : "") << "); the game begins in pre-production. The tasks follow them: the first writes the three pillars into the Studio Bible, the tech plan into notes/tech-plan.md "
                "(engine, project layout, the content loaders) and fills data/ with the first zone, quest line and items in its schema (data/README.md; Stellar validates them); the second makes the vertical slice's first playable: "
-               "the first zone as a sketch that reads as this game (its colours, things drawn as what they are, bars with names; never grey boxes) with the verb and one fight, loading its data. The later tasks build the rest of the slice: the quest line, the boss, the look. Stack: Godot 4 unless the person or their projects say Unity or Unreal"
+               "the first zone as a sketch that reads as this game (seen as games of its kind are seen, its colours, things drawn as what they are, bars with names; never grey boxes) with the verb and one fight, loading its data. The third is the look, right after it: three pictures of the main scene and notes/look/directions.json, then stop, since the person chooses on the Stage. The later tasks build the rest of the slice: the quest line, the boss. Stack: Godot 4 unless the person or their projects say Unity or Unreal"
             << (scope > kStudioScopeRpg ? "; an online world also names its server stack (an authoritative server and its persistence) in stack and stack_why, and its first task drafts the server architecture in notes/tech-plan.md" : "")
             << ". run starts what can be played. Every department's lead is in agents, by the names above.";
     }
@@ -1750,8 +1880,10 @@ std::string studio_choices_prompt(const StudioChoices& choices) {
         out << "\nIT IS WRITTEN IN BLOOD (blood-lang.org), by the person's choice. stack is \"" << kStudioBloodStack << "\", stack_why says they asked for Blood, and run is `" << kStudioBloodRun
             << "`. No Phaser, Vite, npm or Godot. The folder already holds a start that builds to WebAssembly and plays in the browser beside the chat: package.blood, frame.blood (the exports the browser calls; it stays as it is), "
                "game.blood (Model, Msg, draw and on: the game is written here), web/index.html and play.sh. The first task works from that start instead of setting a project up, and its text says so, with these, which were found by running it: "
-               "read `blood guide` and `blood guide ui` before writing, and the top of game.blood; run `blood check` after every edit and `sh play.sh` to play; draw in v.canvas with lines and curves, a filled shape being a wide line, since the browser draws no triangles; "
-               "bind letters and Space, since the arrow keys do not reach the game there; move things with cmds.after ticks.\n";
+               "read `blood guide` and `blood guide ui` before writing, and the top of game.blood; run `blood check` after every edit and `sh play.sh` to play; draw in v.canvas with lines and curves, a filled shape being a wide line, since the browser draws no triangles and shows no images (v.image draws nothing there, and the game cannot read a file: all art is baked into the code when it is built); "
+               "pixel art works and is crisp: write each tile and each character as 16 rows of 16 palette letters ('.' is see-through) in a tools/ script that bakes them into a .blood file, and draw one flat-ended line for each run of equal pixels, as wide as a pixel is high, "
+               "at a whole scale (3 or 4) and whole positions, or the edges blur; a canvas keeps 256 strokes and drops the rest without a word, so give each tile its own v.canvas inside a v.stack and each character its own, an opaque tile being one square of its commonest colour plus the runs that differ (a 20 by 15 map of 48-point tiles with characters on it was run this way); "
+               "all of it, with the code, is in the blood skill (.stellar/skills/blood/SKILL.md), which the first task reads before it draws; bind letters and Space: web/index.html already sends a held W, A, S or D again every 120 ms and turns the arrow keys into them, so walking can go on while a key is held; move things with cmds.after ticks.\n";
     out << "\nThese are settled: fill the bible from them, give exactly that crew in agents, and ask no question they answer. tuning.json and style-lock.json are already in the folder from these choices. The tasks read tuning.json, and the first removes the numbers this game has no use for; the palette is a mood, and the look the person chooses from pictures replaces it.\n";
     return out.str();
 }

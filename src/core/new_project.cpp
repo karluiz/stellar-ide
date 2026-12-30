@@ -486,11 +486,13 @@ void project_make(const fs::path& root, const std::string& idea, const ProjectPl
                 write_file(root / "tuning.json", studio_tuning_json(*plan.chosen));
                 write_file(root / "style-lock.json", studio_style_lock_json(*plan.chosen));
                 // Written in Blood: the start that already builds and plays, so the first run writes a game and no setup.
-                if (studio_in_blood(*plan.chosen))
+                if (studio_in_blood(*plan.chosen)) {
                     for (const auto& [name, text] : studio_blood_start()) {
                         fs::create_directories((root / name).parent_path());
                         write_file(root / name, text);
                     }
+                    install_studio_skills(root, workspace.agents_root());   // (now that package.blood is there: the blood skill)
+                }
                 // A large game: its production plan and the schema of its content, before anything else.
                 if (plan.chosen->scope >= kStudioScopeRpg) {
                     write_file(root / "notes" / "production.md", studio_production_text(plan.headline, plan.chosen->scope));

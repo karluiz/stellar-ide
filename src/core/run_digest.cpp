@@ -36,6 +36,16 @@ RunDigest digest_run(const std::vector<ClaudeEvent>& events) {
             add(event.text);
             streaming.clear();
             break;
+        case EventKind::Steered: {
+            // What the person said while the run worked stays in the conversation, after what was written by then.
+            if (!streaming.empty()) add(streaming);
+            streaming.clear();
+            ThreadMessage said{"YOU", event.text, true};
+            try { said.at = std::stoll(event.detail); } catch (...) {}
+            digest.messages.push_back(std::move(said));
+            digest.transcript += "\n\nUSER:\n" + event.text;
+            break;
+        }
         case EventKind::RunFinished:
             if (!streaming.empty()) add(streaming);
             streaming.clear();
