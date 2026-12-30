@@ -117,13 +117,14 @@ const std::vector<StudioRole> kCrew = {
      "- Music follows the Bible's feeling, loops cleanly, and can change layers with the play (calm, danger).\n"
      "- Make effects in code (a small synth, jsfxr-like parameters kept in a file) when no audio tool is connected; record sources and licences in assets/CREDITS.md.\n"
      "- One mix: separate volumes for music and effects, in the settings."},
-    {"engine-engineer", "Engine engineer", "Writes it in the engine, keeps it running", "Godot · Phaser · Unity · Bevy · web",
+    {"engine-engineer", "Engine engineer", "Writes it in the engine, keeps it running", "Godot · Phaser · Unity · Bevy · Blood · web",
      "You are the engine engineer.\n\n"
      "Your craft:\n"
      "- Use the engine the Studio Bible names, the way its own documentation does (scenes and nodes in Godot, scenes and the arcade physics in Phaser, and so on).\n"
      "- A fixed time step for physics, input read once per frame, no game logic in drawing code.\n"
      "- Keep the game playable after every change; add a quick check that it starts and a level loads.\n"
      "- Web builds load fast: small assets, nothing fetched from the network at play time.\n"
+     "- In a Blood game (package.blood): `blood guide` and `blood guide ui` are its documentation, `blood check` runs after every edit, and frame.blood stays as it is.\n"
      "- Keep tuning values in tuning.json, levels and texts as data."},
     {"trailer-editor", "Trailer editor", "Cuts a trailer and a store page from the game's best moments", "Hooks · pacing · Hyperframes",
      "You are the trailer editor.\n\n"
@@ -1242,6 +1243,16 @@ GameFound game_in(const std::filesystem::path& folder) {
             }
         }
     }
+    // (Blood is a language for anything: its package is a game when it asks for the library that draws)
+    if (there("package.blood")) {
+        const auto text = head_of(folder / "package.blood");
+        static const std::regex draws(R"re(Dep\s*\{\s*name:\s*"ui(\.web|\.app)?")re"), named(R"re(Package\s*\{\s*name:\s*"([^"]+)")re");
+        if (std::regex_search(text, draws)) {
+            const bool web = text.find("\"ui.web\"") != std::string::npos;
+            if (std::smatch match; std::regex_search(text, match, named) && match[1].str() != "game") out.name = match[1].str();
+            return found("Blood", web ? "Blood, WebAssembly" : "Blood", "package.blood", web && there("play.sh") ? kStudioBloodRun : "");
+        }
+    }
     if (there("Cargo.toml")) {
         const auto text = head_of(folder / "Cargo.toml");
         for (const auto& [crate, name] : {std::pair<const char*, const char*>{"bevy", "Bevy"}, {"macroquad", "Macroquad"}, {"ggez", "ggez"}})
@@ -1371,6 +1382,7 @@ const std::vector<StudioQuestion>& studio_open_questions() {
         {"players", "Alone, or with others?", {{"solo", "Alone"}, {"local-coop", "Together on one screen"}, {"online-coop", "Together online"}, {"pvp", "Against others"}}},
         {"platform", "Where will people play it?", {{"web", "In the browser"}, {"pc", "On a computer"}, {"mobile", "On a phone"}, {"console", "On a console"}}},
         {"view", "How do we see the world?", {{"side", "From the side"}, {"top", "From above"}, {"isometric", "At an angle"}, {"first", "Through the player's eyes"}, {"board", "As a board or cards"}, {"portraits", "As portraits and words"}}},
+        {"engine", "What is it written in?", {{"fits", "What fits the game"}, {"blood", "Blood"}}},
     };
     return questions;
 }
@@ -1444,6 +1456,262 @@ std::vector<std::string> studio_name_ideas(const std::string& idea) {
     return names;
 }
 
+bool studio_in_blood(const StudioChoices& choices) { return choices.engine == kStudioEngineBlood; }
+
+// Made by building it and playing it in a hidden Chromium with Blood 0.0.26; frame.blood is Blood's own
+// (tools/ui-preview, MIT), with the namespace of the game.
+std::vector<std::pair<std::string, std::string>> studio_blood_start() {
+    return {
+        {"package.blood", R"blood(Package {
+    name: "game"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] },
+        Dep { name: "ui.web", source: .Blood },
+    ]
+    ffi: Ffi { symbols: ["open_surface", "close_surface", "step_surface", "edit_surface", "read_surface_*"] }
+}
+)blood"},
+        {"frame.blood", R"blood(/// The WebAssembly exports the browser host calls: they bind `Model` and `Msg` (game.blood) to `ui.web.Surface`.
+/// From tools/ui-preview/frame.blood in https://github.com/anomalyco/blood (MIT, Copyright (c) 2026 Anomaly). Leave it as it is.
+namespace game
+
+struct State {
+    model: Model
+    surface: ui.web.Surface<Msg>
+}
+
+@export("open_surface")
+pub fn open_surface(width: f32, height: f32, reduced: bool) -> u64 {
+    std.hot.box_new<State>(State {
+        model: Model {}
+        surface: ui.web.Surface.open<Msg>(width, height, reduced)
+    })
+}
+
+@export("close_surface")
+pub fn close_surface(handle: u64) -> bool {
+    std.hot.try_box_drop<State>(handle)
+}
+
+@export("step_surface")
+pub fn step_surface(
+    handle: u64, now_ns: u64, kind: u32, mods: u32, a: i32, b: i32, mut header: [u32],
+) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u32 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    let h = s.surface.step_with(mut s.model, now_ns, kind, mods, a, b, draw, on)
+    ui.web.write_header(h, mut header)
+}
+
+@export("edit_surface")
+pub fn edit_surface(
+    handle: u64, id: u64, time_ns: u64, basis: u64, command: u32, anchor: u32, caret: u32, data: [u8],
+) -> bool {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return false }
+    defer { std.hot.box_put<State>(handle, move s) }
+    s.surface.edit_with(mut s.model, id, time_ns, basis, command, anchor, caret, data, draw, on)
+}
+
+// Reborrow `out` as `out[0u64..len]` so its scope ends before `defer` restores `s`
+// (all `Surface.copy_*` planes hold plain `Copy` values, never views into `s`).
+@export("read_surface_text")
+pub fn read_surface_text(handle: u64, mut out: [u8]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u32 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    let len = out.len()
+    s.surface.copy_text(mut out[0u64..len])
+}
+
+@export("read_surface_quads")
+pub fn read_surface_quads(handle: u64, mut out: [ui.engine.QuadInst]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u32 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    let len = out.len()
+    s.surface.copy_quads(mut out[0u64..len])
+}
+
+@export("read_surface_tris")
+pub fn read_surface_tris(handle: u64, mut out: [ui.engine.TriInst]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u32 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    let len = out.len()
+    s.surface.copy_tris(mut out[0u64..len])
+}
+
+@export("read_surface_icons")
+pub fn read_surface_icons(handle: u64, mut out: [ui.engine.IconRun]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u32 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    let len = out.len()
+    s.surface.copy_icons(mut out[0u64..len])
+}
+
+@export("read_surface_runs")
+pub fn read_surface_runs(handle: u64, mut out: [ui.engine.TextRun]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u32 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    let len = out.len()
+    s.surface.copy_runs(mut out[0u64..len])
+}
+
+@export("read_surface_glyphs")
+pub fn read_surface_glyphs(handle: u64, mut out: [ui.engine.GlyphInst]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u32 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    let len = out.len()
+    s.surface.copy_glyphs(mut out[0u64..len])
+}
+
+@export("read_surface_strokes")
+pub fn read_surface_strokes(handle: u64, mut out: [ui.engine.StrokeInst]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u32 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    let len = out.len()
+    s.surface.copy_strokes(mut out[0u64..len])
+}
+
+@export("read_surface_images")
+pub fn read_surface_images(handle: u64, mut out: [ui.engine.ImageInst]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u32 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    let len = out.len()
+    s.surface.copy_images(mut out[0u64..len])
+}
+
+@export("read_surface_clips")
+pub fn read_surface_clips(handle: u64, mut out: [ui.engine.ClipRect]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u32 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    let len = out.len()
+    s.surface.copy_clips(mut out[0u64..len])
+}
+
+@export("read_surface_controls")
+pub fn read_surface_controls(handle: u64, mut out: [ui.engine.A11yNode]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u32 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    let len = out.len()
+    s.surface.copy_controls(mut out[0u64..len])
+}
+
+@export("read_surface_names")
+pub fn read_surface_names(handle: u64, mut out: [u8]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u32 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    let len = out.len()
+    s.surface.copy_names(mut out[0u64..len])
+}
+
+@export("read_surface_surfaces")
+pub fn read_surface_surfaces(handle: u64, mut out: [ui.web.SurfaceWire]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u32 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    let len = out.len()
+    s.surface.copy_surfaces(mut out[0u64..len])
+}
+)blood"},
+        {"game.blood", R"blood(/// The game: what it remembers (`Model`), what can happen (`Msg`), how it is drawn (`draw`) and
+/// what each thing that happens changes (`on`). A start to write over: a paddle and a ball.
+///
+/// What holds in the browser, where this is played (`sh play.sh`):
+/// - Draw in `v.canvas` with lines and curves. A filled bar is a line as wide as the bar is high.
+///   Triangles (`tri`, `tri_solid`) are not drawn there.
+/// - Bind letters and Space. The arrow keys do not reach the game.
+/// - Nothing moves by itself: `on` asks for the next tick with `cmds.after`.
+/// - `blood guide ui` has the rest; run `blood check` after every edit.
+namespace game
+
+@derive(Copy)
+enum Msg { Left, Right, Tick }
+
+struct Model {
+    paddle: f32 = 430.0
+    x: f32 = 120.0
+    y: f32 = 90.0
+    dx: f32 = 5.0
+    dy: f32 = 4.0
+    playing: bool = false
+}
+
+const W: f32 = 960.0
+const H: f32 = 540.0
+
+fn bar(mut c: ui.canvas.Ctx, x: f32, y: f32, w: f32, h: f32, ink: ui.Color) {
+    let mid = y + h / 2.0
+    c.line(ui.canvas.Pt.new(x, mid), ui.canvas.Pt.new(x + w, mid), ui.canvas.StrokeStyle { width: h, ink })
+}
+
+pub fn draw(s: Model, mut v: ui.View<Msg>) {
+    v.key(.Char { ch: 'a' }, ui.Mods {}, Msg.Left)
+    v.key(.Char { ch: 'd' }, ui.Mods {}, Msg.Right)
+    v.key(.Space, ui.Mods {}, Msg.Tick)
+    v.canvas("field", ui.Size { w: W, h: H }, |mut c, _t| {
+        bar(mut c, 0.0, 0.0, W, H, ui.Color.srgb(16u8, 18u8, 28u8, 1.0))
+        bar(mut c, s.paddle, H - 36.0, 100.0, 14.0, ui.Color.srgb(240u8, 200u8, 80u8, 1.0))
+        bar(mut c, s.x, s.y, 18.0, 18.0, ui.Color.srgb(230u8, 70u8, 90u8, 1.0))
+    })
+}
+
+pub fn on(mut s: Model, move change: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    match change {
+        Msg.Left => s.paddle = s.paddle - 24.0
+        Msg.Right => s.paddle = s.paddle + 24.0
+        Msg.Tick => {
+            s.playing = true
+            s.x = s.x + s.dx
+            s.y = s.y + s.dy
+            if s.x < 0.0 || s.x > W - 18.0 { s.dx = 0.0 - s.dx }
+            if s.y < 0.0 || s.y > H - 54.0 { s.dy = 0.0 - s.dy }
+            cmds.after(std.time.millis(16), Msg.Tick)
+        }
+    }
+    cmds
+}
+)blood"},
+        {"web/index.html", R"blood(<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Game</title>
+<style>
+  * { box-sizing: border-box }
+  html, body { height: 100%; margin: 0 }
+  body { display: grid; place-content: center; gap: 10px; background: #0b0c12; color: #d9dbe4; font: 14px/1.4 system-ui, sans-serif }
+  #surface { position: relative; width: min(100vw, 960px); overflow: hidden; user-select: none; outline: none }
+  canvas, #access { position: absolute; inset: 0; width: 100%; height: 100% }
+  p { margin: 0; text-align: center; color: #8d90a0 }
+  #error { color: #ffb6b5 }
+</style>
+<div id="surface" data-height="540" role="group" aria-label="The game" tabindex="0">
+  <canvas id="back" aria-hidden="true"></canvas>
+  <canvas id="labels" aria-hidden="true"></canvas>
+  <div id="access"></div>
+</div>
+<p>Space starts it. A and D move.</p>
+<p id="error" role="alert" hidden></p>
+<script type="module" src="host.js"></script>
+</html>
+)blood"},
+        {"play.sh", R"blood(#!/bin/sh
+# Builds the game to WebAssembly and serves it for the browser: run it again after a change.
+set -eu
+cd "$(dirname "$0")"
+PATH="$HOME/.blood/bin:$PATH"
+command -v blood >/dev/null 2>&1 || { echo "Blood is not installed. See https://blood-lang.org" >&2; exit 1; }
+[ -f package.lock ] || blood pkg lock
+blood build game --emit cdylib --target wasm32-unknown-unknown -o web/surface.wasm
+host=$(blood pkg info ui.web | sed -n 's/^ *cached: //p')
+ui=$(blood pkg info ui | sed -n 's/^ *cached: //p')
+[ -d "$host/js" ] || { echo "The browser host of Blood's ui.web package was not found." >&2; exit 1; }
+for name in abi trap host window render editor; do cp -f "$host/js/$name.js" web/; done
+cp -f "$ui/linux/shaders.wgsl.inc" web/ui.wgsl
+exec python3 -u -m http.server "${PORT:-0}" --bind 127.0.0.1 --directory web
+)blood"},
+        {".gitignore", ".blood/\nweb/*.js\nweb/*.wasm\nweb/*.wgsl\n"},
+    };
+}
+
 std::string studio_choices_prompt(const StudioChoices& choices) {
     const auto& genres = studio_genres();
     const auto& genre = genres[static_cast<size_t>(std::clamp(choices.genre, 0, static_cast<int>(genres.size()) - 1))];
@@ -1462,7 +1730,7 @@ std::string studio_choices_prompt(const StudioChoices& choices) {
     {
         const auto& questions = studio_open_questions();
         const int said[] = {choices.players, choices.platform, choices.view};
-        for (size_t i = 0; i < questions.size(); ++i)
+        for (size_t i = 0; i < std::size(said) && i < questions.size(); ++i)
             if (said[i] >= 0 && said[i] < static_cast<int>(questions[i].answers.size())) out << "- " << questions[i].ask << " " << questions[i].answers[static_cast<size_t>(said[i])].second << "\n";
     }
     out
@@ -1478,6 +1746,12 @@ std::string studio_choices_prompt(const StudioChoices& choices) {
             << (scope > kStudioScopeRpg ? "; an online world also names its server stack (an authoritative server and its persistence) in stack and stack_why, and its first task drafts the server architecture in notes/tech-plan.md" : "")
             << ". run starts what can be played. Every department's lead is in agents, by the names above.";
     }
+    if (studio_in_blood(choices))
+        out << "\nIT IS WRITTEN IN BLOOD (blood-lang.org), by the person's choice. stack is \"" << kStudioBloodStack << "\", stack_why says they asked for Blood, and run is `" << kStudioBloodRun
+            << "`. No Phaser, Vite, npm or Godot. The folder already holds a start that builds to WebAssembly and plays in the browser beside the chat: package.blood, frame.blood (the exports the browser calls; it stays as it is), "
+               "game.blood (Model, Msg, draw and on: the game is written here), web/index.html and play.sh. The first task works from that start instead of setting a project up, and its text says so, with these, which were found by running it: "
+               "read `blood guide` and `blood guide ui` before writing, and the top of game.blood; run `blood check` after every edit and `sh play.sh` to play; draw in v.canvas with lines and curves, a filled shape being a wide line, since the browser draws no triangles; "
+               "bind letters and Space, since the arrow keys do not reach the game there; move things with cmds.after ticks.\n";
     out << "\nThese are settled: fill the bible from them, give exactly that crew in agents, and ask no question they answer. tuning.json and style-lock.json are already in the folder from these choices. The tasks read tuning.json, and the first removes the numbers this game has no use for; the palette is a mood, and the look the person chooses from pictures replaces it.\n";
     return out.str();
 }

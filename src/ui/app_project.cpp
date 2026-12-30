@@ -1059,6 +1059,7 @@ void App::make_project() {
     made.draft.name = name;
     auto plan = project_settled(made.draft);
     if (plan.game && made.stepped && made.kind == "game") plan.chosen = made.studio;
+    if (plan.chosen && studio_in_blood(*plan.chosen)) plan.run = kStudioBloodRun;   // (the start in the folder is played with it, whatever the draft said)
     const bool here = plan.ends == "moves";
     if (here && made.folder_there.empty()) return say("Choose the folder to put in order first.");
     const auto root = SessionStore::normalize(here ? made.folder_there : made.parent / name);

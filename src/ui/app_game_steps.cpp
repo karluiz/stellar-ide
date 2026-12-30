@@ -1142,7 +1142,7 @@ void App::begin_game_steps() {
             const auto& questions = studio_open_questions();
             const std::string* said[] = {&profile.players.id, &profile.platform.id, &profile.perspective.id};
             int* into[] = {&studio.players, &studio.platform, &studio.view};
-            for (size_t q = 0; q < questions.size(); ++q) {
+            for (size_t q = 0; q < std::size(into); ++q) {   // (what it is written in is the person's to say)
                 *into[q] = -1;
                 for (size_t k = 0; k < questions[q].answers.size(); ++k) if (*said[q] == questions[q].answers[k].first) *into[q] = static_cast<int>(k);
             }
@@ -1301,7 +1301,7 @@ void App::render_game_scope(Rid body) {
     // What the sentence left open is asked here; none is required. Who plays and where are a few words
     // each; how the world is seen is six pictures, since that is a thing to look at.
     {
-        int* into[] = {&made.studio.players, &made.studio.platform, &made.studio.view};
+        int* into[] = {&made.studio.players, &made.studio.platform, &made.studio.view, &made.studio.engine};
         const auto asks = card(left, 14.0f);
         Rslot_set_halign(asks, R_HALIGN_FILL);
         const auto rows = box(asks, true, 10.0f);
@@ -1326,7 +1326,7 @@ void App::render_game_scope(Rid body) {
                 const bool chosen = *into[q] == static_cast<int>(k);
                 const auto pick = [this, q, k] {
                     auto& studio = new_project_.studio;
-                    int* value[] = {&studio.players, &studio.platform, &studio.view};
+                    int* value[] = {&studio.players, &studio.platform, &studio.view, &studio.engine};
                     *value[q] = *value[q] == static_cast<int>(k) ? -1 : static_cast<int>(k);
                     render_captain();
                 };
@@ -1414,7 +1414,7 @@ void App::render_game_scope(Rid body) {
     meter("Art to make", art[at % 4], R_COLOR_ACCENT);
     meter("Things to balance", balance[at % 4], R_COLOR_WARNING);
     Rwidget_set_accessible_hidden(Rwidget_add_child(inner, Rwidget_create(R_WIDGET_SEPARATOR)), R_TRUE);
-    for (const auto& [name, value] : {std::pair{"Crew", scope.team}, {"Plan", scope.plan}, {"Engine", scope.engine}, {"Systems", scope.systems}}) {
+    for (const auto& [name, value] : {std::pair{"Crew", scope.team}, {"Plan", scope.plan}, {"Engine", studio_in_blood(made.studio) ? "Blood, in the browser" : scope.engine}, {"Systems", scope.systems}}) {
         const auto row = box(inner, false, 8.0f);
         Rslot_set_valign(label(row, name, "muted", 13.0f), R_VALIGN_TOP);
         const auto told = label(row, value, nullptr, 13.0f, true);
@@ -1526,7 +1526,7 @@ void App::render_game_genre(Rid body) {
     for (const int v : genre.verbs) verbs += (verbs.empty() ? "" : ", ") + std::string(studio_verbs()[static_cast<size_t>(v)].name);
     fact("Its verbs", verbs);
     fact("Leads the crew", genre.lead);
-    label(inner, genre.engine, "muted", 12.0f, true);
+    label(inner, studio_in_blood(new_project_.studio) ? "Blood, in the browser" : genre.engine, "muted", 12.0f, true);
 }
 
 // ---- 3 · Core verb --------------------------------------------------------------------------------

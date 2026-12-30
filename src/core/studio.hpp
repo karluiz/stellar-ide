@@ -271,9 +271,19 @@ struct StudioChoices {
     int session = 1, look = 1, palette = 0;
     // What the sentence left open, asked in the Scope step: -1 until it is said (studio_open_questions()).
     int players = -1, platform = -1, view = -1;
+    int engine = -1;                       // what it is written in: -1 or 0 what fits the game, kStudioEngineBlood
 };
-// The three questions a sentence most often leaves open, each with its few answers; `id` is the
-// taxonomy's own (StudioProfile::players and so on), so what was understood comes chosen.
+constexpr int kStudioEngineBlood = 1;
+// A game the person asked to be written in Blood (blood-lang.org): its start is in the folder before the first run.
+bool studio_in_blood(const StudioChoices& choices);
+// That start, as (path in the folder, text): a paddle and a ball that build to WebAssembly and play in the
+// browser beside the chat with `sh play.sh` (kStudioBloodRun).
+std::vector<std::pair<std::string, std::string>> studio_blood_start();
+inline constexpr const char* kStudioBloodRun = "sh play.sh";
+inline constexpr const char* kStudioBloodStack = "Blood, its ui and ui.web packages, WebAssembly";
+// The questions a sentence most often leaves open, each with its few answers; `id` is the
+// taxonomy's own (StudioProfile::players and so on), so what was understood comes chosen. The last
+// (what it is written in) is never read from the sentence.
 struct StudioQuestion { const char* key; const char* ask; std::vector<std::pair<const char*, const char*>> answers; };
 const std::vector<StudioQuestion>& studio_open_questions();
 // The feel's first numbers as the play they make ("A day lasts about ten minutes. …"), for someone

@@ -304,6 +304,31 @@ void studio_tests(const fs::path& root) {
            "the Captain was not told what was chosen");
     ProjectAsk asked{"A game", "", nullptr, "", "game", {}, {}, {}};
     asked.studio = &tense;
+    // Written in Blood: the Captain is told, the folder gets a start that plays, and that start is known again as a game.
+    {
+        expect(told.find("BLOOD") == std::string::npos && !studio_in_blood(tense), "a game nobody asked to be in Blood was planned in it");
+        auto blood = tense;
+        blood.engine = kStudioEngineBlood;
+        const auto said = studio_choices_prompt(blood);
+        expect(said.find("IT IS WRITTEN IN BLOOD") != std::string::npos && said.find(kStudioBloodRun) != std::string::npos && said.find("game.blood") != std::string::npos, "the Captain was not told the game is in Blood");
+        expect(studio_open_questions().back().answers[kStudioEngineBlood].second == std::string("Blood"), "Blood is not among what a game can be written in");
+        ProjectPlan plan;
+        plan.kind = "build", plan.game = true, plan.name = "paddle", plan.headline = "Paddle", plan.stack = kStudioBloodStack, plan.run = kStudioBloodRun, plan.chosen = blood;
+        plan.tasks = {{"Sketch", "It plays", "Write the game"}, {"Feel", "It feels good", "Tune it"}};
+        const auto made = root / "in-blood";
+        project_make(made, "A paddle and a ball", plan, {}, {});
+        for (const char* file : {"package.blood", "frame.blood", "game.blood", "web/index.html", "play.sh", "tuning.json"}) expect(fs::is_regular_file(made / file), (std::string("a game in Blood began without ") + file).c_str());
+        const auto found = detect_game(made);
+        expect(found.engine == "Blood" && found.stack == "Blood, WebAssembly" && found.sign == "package.blood" && found.run == kStudioBloodRun, ("a game in Blood was read as " + found.stack).c_str());
+        const auto tool = root / "blood-tool";
+        fs::create_directories(tool);
+        write_file(tool / "package.blood", "Package {\n    name: \"grep\"\n    entry: \"grep.main\"\n    deps: [Dep { name: \"regex\", source: .Blood }]\n}\n");
+        expect(!detect_game(tool).known(), "a Blood program that draws nothing was read as a game");
+        tense.engine = -1;
+        plan.chosen = tense;
+        project_make(root / "not-in-blood", "A paddle and a ball", plan, {}, {});
+        expect(!fs::exists(root / "not-in-blood" / "package.blood"), "a game that is not in Blood got Blood's start");
+    }
     expect(project_prompt(asked).find("WHAT THE PERSON CHOSE") != std::string::npos, "the steps did not reach the prompt");
     const auto made = game.parent_path() / "chosen";
     auto chosen = settled;
