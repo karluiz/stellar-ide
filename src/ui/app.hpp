@@ -902,6 +902,7 @@ private:
     };
     // A landed chat's state, with the verdict of its last run before the word (✓ checked, ! not built, ✕ failed).
     EncoreState landed_state(const std::vector<ThreadMessage>& messages) const;
+    std::map<Rid, float> encore_band_widths_;   // the width each place's band was last said for (build_encore_header)
     struct EncorePreview {
         Rid frame = R_INVALID_ID, state = R_INVALID_ID, ask = R_INVALID_ID, answer = R_INVALID_ID, figures = R_INVALID_ID, scroll = R_INVALID_ID;
         size_t messages = 0;

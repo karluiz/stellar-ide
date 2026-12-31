@@ -27,6 +27,29 @@ std::string shortened(const std::string& value, size_t length);
 
 // A place's band beside others has little room, and the chat's name comes first: the state says its
 // first word only ("! Landed" and not "! Landed · not built"; the tooltip says the rest).
+float text_width(const std::string& text, float size) {
+    float width = 0.0f, height = 0.0f;
+    Rfont_measure_text(Rfont_get_default(), size, text.c_str(), &width, &height);
+    return width;
+}
+
+// The most of a name that fits in `room` units, ending in "…" when it is cut.
+std::string fitted(const std::string& text, float size, float room) {
+    if (text_width(text, size) <= room) return text;
+    size_t characters = 0;
+    for (const char byte : text) characters += (static_cast<unsigned char>(byte) & 0xC0) == 0x80 ? 0 : 1;
+    for (size_t keep = characters; keep > 1; --keep) {
+        // (cut at the character, not at the last space: a band has no room to give away)
+        size_t cut = 0, seen = 0;
+        for (; cut < text.size(); ++cut) if ((static_cast<unsigned char>(text[cut]) & 0xC0) != 0x80 && seen++ == keep - 1) break;
+        auto shown = text.substr(0, cut);
+        while (!shown.empty() && shown.back() == ' ') shown.pop_back();
+        shown += "…";
+        if (text_width(shown, size) <= room) return shown;
+    }
+    return "…";
+}
+
 std::string brief_state(const std::string& text, size_t places) {
     if (places < 2) return text;
     const auto cut = text.find(" · ");
@@ -752,6 +775,30 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
     Rslot_set_valign(key, R_VALIGN_CENTER);
     if (live) colour_label(key, R_COLOR_ACCENT_TEXT);
     else Rwidget_set_class(key, "muted");
+    // What the band has room for. Its buttons and its state are said whole; the folder takes a third
+    // at most when it does not all fit, and the chats' names share what is left, each cut with "…"
+    // (a name used to be cut mid-letter under the folder, and the buttons ran over the state).
+    float band_x = 0.0f, band_y = 0.0f, band_width = 0.0f, band_height = 0.0f;
+    Rwidget_get_rect(header, &band_x, &band_y, &band_width, &band_height);
+    if (band_width < 120.0f) band_width = 520.0f;   // (not laid out yet: pump_encore builds it again at its real width)
+    encore_band_widths_[header] = band_width;
+    const auto band_state = brief_state(encore_state(place.shown()).text, group->slots.size());
+    const bool band_changes = solo_.solo && solo_where(place.shown()).find(" · ") != std::string::npos && solo_.folders.count(place.shown());
+    std::string band_where = solo_.solo ? solo_where(place.shown()) : std::string();
+    float band_left = band_width - 27.0f - (text_width(band_state, 12) + 12.0f) - 68.0f - 8.0f * (solo_.solo ? (band_changes ? 7.0f : 6.0f) : 4.0f) - 12.0f;
+    if (solo_.solo) band_left -= 61.0f + 28.0f + (band_changes ? 28.0f : 0.0f);
+    float names_wide = 0.0f;
+    for (const auto& thread : place.threads) names_wide += text_width(shortened(encore_title(thread), place.threads.size() > 1 ? 22 : 40), 13) + 38.0f;
+    if (solo_.solo && names_wide + text_width(band_where, 12) > band_left) {
+        const float most = std::max(64.0f, band_left * 0.34f);
+        if (const auto dot = band_where.find(" · "); dot != std::string::npos && text_width(band_where, 12) > most) {
+            // The folder first, then as much of the branch as there is room for.
+            const auto folder = fitted(band_where.substr(0, dot), 12, most * 0.6f), branch = band_where.substr(dot + std::string(" · ").size());
+            const float rest = most - text_width(folder + " · ", 12);
+            band_where = rest >= 40.0f ? folder + " · " + fitted(branch, 12, rest) : fitted(band_where.substr(0, dot), 12, most);
+        } else band_where = fitted(band_where, 12, most);
+    }
+    const float name_room = std::max(36.0f, (band_left - (solo_.solo ? text_width(band_where, 12) : 0.0f)) / static_cast<float>(std::max<size_t>(1, place.threads.size())) - 38.0f);
     const auto tabs = Rwidget_add_child(header, Rwidget_create(R_WIDGET_HBOX));
     // Room for the folder tab's feet (9 each side, paint_encore_glue) between neighbours.
     Rpanel_set_spacing(tabs, 10);
@@ -830,7 +877,7 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
                 Rwidget_set_color_role(dot, R_COLOR_PANEL, static_cast<RColorRole>(news.role), 1.0f);
             }
         }
-        const auto name = Rwidget_add_child(face, Rlabel_create(shortened(encore_title(thread), stacked ? 22 : 40).c_str()));
+        const auto name = Rwidget_add_child(face, Rlabel_create(fitted(shortened(encore_title(thread), stacked ? 22 : 40), 13, name_room).c_str()));
         Rlabel_set_text_size(name, 13);
         Rwidget_set_hit_testable(name, R_FALSE);
         Rslot_set_valign(name, R_VALIGN_CENTER);
@@ -879,15 +926,10 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
         const auto key = "solo.where." + std::to_string(slot);
         bind_moving_icon(mark, where, key, in_folder ? "files" : "scratch");
         moving_icons_[key].accent = !in_folder;
-        // Beside other places the folder and its branch are cut short, and with three or more the branch
-        // is left to the tooltip: the chat's name is what the band is for.
-        auto said = solo_where(place.shown());
+        // (cut to the band's room above; the tooltip says the whole folder and its branch)
         std::string branch;
-        if (const auto dot = said.find(" · "); dot != std::string::npos) {
-            branch = said.substr(dot + std::string(" · ").size());
-            if (group->slots.size() >= 2) said = shortened(said.substr(0, dot), 16) + (group->slots.size() == 2 ? " · " + shortened(branch, 12) : "");
-        } else if (group->slots.size() >= 2) said = shortened(said, 16);
-        const auto words = Rwidget_add_child(face, Rlabel_create(said.c_str()));
+        if (const auto whole = solo_where(place.shown()); whole.find(" · ") != std::string::npos) branch = whole.substr(whole.find(" · ") + std::string(" · ").size());
+        const auto words = Rwidget_add_child(face, Rlabel_create(band_where.c_str()));
         Rlabel_set_text_size(words, 12);
         Rslot_set_valign(words, R_VALIGN_CENTER);
         Rwidget_set_tooltip(where, ("Works in " + solo_.folder(place.shown()).string() + (branch.empty() ? "" : " · on " + branch)).c_str());
@@ -1571,6 +1613,19 @@ void App::pump_encore() {
     if (dragging != encore_dragging_) {
         encore_dragging_ = dragging;
         encore_layout();
+    }
+    // A band whose width changed (the window, the sidebar, another place beside it) is said again to fit.
+    if (encore_.on) {
+        const auto changed = [&](Rid header) {
+            float x = 0.0f, y = 0.0f, width = 0.0f, height = 0.0f;
+            if (!Rwidget_is_valid(header)) return false;
+            Rwidget_get_rect(header, &x, &y, &width, &height);
+            const auto built = encore_band_widths_.find(header);
+            return width >= 120.0f && built != encore_band_widths_.end() && std::abs(built->second - width) > 6.0f;
+        };
+        if (encore_renaming_.empty() && changed(id("encore.header"))) encore_header_dirty_ = true;
+        for (auto& preview : encore_previews_) if (changed(preview.header)) preview.state = build_encore_header(preview.header, preview.slot, false);
+        if (encore_band_widths_.size() > 64) encore_band_widths_.clear();
     }
     if (encore_header_dirty_ && encore_.on) {
         encore_header_dirty_ = false;
