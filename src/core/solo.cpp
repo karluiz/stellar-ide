@@ -227,6 +227,33 @@ std::string quoted(const fs::path& path) {
 
 } // namespace
 
+std::string solo_harness_settings(const fs::path& state) {
+    const auto file = state.string();
+    if (file.empty() || file.find_first_of("\"$`\\\n") != std::string::npos) return {};
+    const auto says = [&](const char* word, const char* matcher = nullptr) {
+        nlohmann::json entry = {{"hooks", nlohmann::json::array({{{"type", "command"}, {"command", std::string("printf ") + word + " > \"" + file + "\""}}})}};
+        if (matcher) entry["matcher"] = matcher;
+        return nlohmann::json::array({entry});
+    };
+    const nlohmann::json settings = {{"hooks", {
+        {"UserPromptSubmit", says("running")},
+        {"PostToolUse", says("running")},
+        {"PreToolUse", says("waiting", "AskUserQuestion|ExitPlanMode")},
+        {"PermissionRequest", says("waiting")},
+        {"Notification", says("waiting", "permission_prompt")},
+        {"Stop", says("done")},
+        {"SessionEnd", says("gone")},
+    }}};
+    return settings.dump();
+}
+
+std::string solo_harness_state(const fs::path& state) {
+    std::ifstream in(state);
+    std::string word;
+    in >> word;
+    return word == "running" || word == "waiting" || word == "done" ? word : std::string();
+}
+
 SoloChanges solo_changes(const fs::path& folder, std::size_t limit) {
     SoloChanges changes;
     if (solo_branch(folder).empty()) return changes;

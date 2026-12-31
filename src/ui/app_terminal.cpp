@@ -169,7 +169,7 @@ Terminal* App::harness_terminal() {
 
 // Shows the chat's terminal, starting it the first time, or goes back to its talk (the terminal
 // keeps running behind). 1 when the terminal is now shown, 0 the talk, -1 when it could not start.
-int App::toggle_harness(const std::string& thread, const std::string& directory, const std::string& command) {
+int App::toggle_harness(const std::string& thread, const std::string& directory, const std::string& command, const std::filesystem::path& state_file, const std::filesystem::path& settings_file) {
     const auto key = harness_place(thread);
     if (const auto found = harness_shells_.find(key); found != harness_shells_.end()) {
         found->second.shown = !found->second.shown;
@@ -186,6 +186,8 @@ int App::toggle_harness(const std::string& thread, const std::string& directory,
         rows = std::clamp(static_cast<int>((h - 20.0f) / terminal_cell_h_), 3, 200);
     }
     if (!shell.terminal->start(directory, columns, rows)) return -1;
+    shell.state_file = state_file;
+    shell.settings_file = settings_file;
     shell.arriving = true;
     shell.started = shell.wrote = std::chrono::steady_clock::now();
     // (a failed start leaves the shell there, with what went wrong in sight)
@@ -220,10 +222,30 @@ void App::pump_harness() {
         }
         if (!wrote && !it->second.terminal->alive()) {
             if (it->first == harness_at_) set_status("The harness was left · the chat goes on from the same session");
+            std::error_code gone;
+            if (!it->second.state_file.empty()) std::filesystem::remove(it->second.state_file, gone);
+            if (!it->second.settings_file.empty()) std::filesystem::remove(it->second.settings_file, gone);
             it = harness_shells_.erase(it);
+            refresh_encore_sidebar();
             continue;
         }
         ++it;
+    }
+    // How each stands, as its hooks last wrote it; a "done" that is in sight has been seen.
+    if (const auto now = std::chrono::steady_clock::now(); now - harness_looked_ > std::chrono::milliseconds(300)) {
+        harness_looked_ = now;
+        for (auto& [key, one] : harness_shells_) {
+            auto state = one.state;
+            if (!one.state_file.empty()) {
+                const auto word = solo_harness_state(one.state_file);
+                if (word != one.word) one.word = state = word;
+            }
+            if (state == "done" && one.shown && key == harness_at_) state = "seen";
+            if (state == one.state) continue;
+            one.state = state;
+            refresh_encore_sidebar();
+            Rwindow_request_redraw(window_);
+        }
     }
     std::string want;
     if (const auto found = harness_shells_.find(harness_place(current_thread_id_)); !current_thread_id_.empty() && found != harness_shells_.end() && found->second.shown && !found->second.arriving) want = found->first;

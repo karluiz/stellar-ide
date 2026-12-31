@@ -613,6 +613,14 @@ void App::encore_delete_group(const std::string& group_id) {
 // What a chat is doing, for its place and its sidebar dot: the text and a colour role.
 App::EncoreState App::encore_state(const std::string& thread) const {
     EncoreState state;
+    // A chat whose harness is open in its terminal stands as the harness says it does.
+    if (const auto found = thread.empty() ? harness_shells_.end() : harness_shells_.find(harness_place(thread)); found != harness_shells_.end()) {
+        const auto& one = found->second;
+        if (one.state == "running") return {"Running", R_COLOR_ACCENT, true};
+        if (one.state == "waiting") return {"● Needs you", R_COLOR_WARNING, false};
+        if (one.state == "done") return {"● Landed · unread", R_COLOR_SUCCESS, false};
+        if (one.shown && thread == current_thread_id_) return {"In its terminal", R_COLOR_TEXT_PLACEHOLDER, false, true};
+    }
     if (thread == current_thread_id_) {
         if (lead_process_->running()) {
             const auto seconds = static_cast<int>(std::chrono::duration<double>(std::chrono::steady_clock::now() - run_started_).count());

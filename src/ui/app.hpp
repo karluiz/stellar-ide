@@ -980,6 +980,7 @@ private:
     std::string solo_where(const std::string& thread) const;
     void solo_next_waiting();
     void solo_open_harness(const std::string& thread);
+    bool solo_wall_tried_ = false;                 // an emptied wall was asked to open again
     void solo_show_changes(const std::string& thread);
     void solo_from_shell(const std::filesystem::path& folder);
     void solo_name_folder(std::string& prompt);
@@ -2461,14 +2462,19 @@ private:
         std::unique_ptr<Terminal> terminal;
         bool shown = false, arriving = false, seen = false, cleared = false;
         std::chrono::steady_clock::time_point started, wrote;
+        // Where the harness writes how it stands (solo_harness_settings), the word last read there, and
+        // what the chat's header says of it ("seen" once a "done" was looked at).
+        std::filesystem::path state_file, settings_file;
+        std::string word, state;
     };
+    std::chrono::steady_clock::time_point harness_looked_;
     std::map<std::string, HarnessShell> harness_shells_;
     std::string harness_at_;                       // the one the pane shows now ("" when it shows the talk)
     bool harness_focused_ = false;
     std::string harness_place(const std::string& thread) const;
     bool harness_open(const std::string& thread) const;
     Terminal* harness_terminal();
-    int toggle_harness(const std::string& thread, const std::string& directory, const std::string& command);
+    int toggle_harness(const std::string& thread, const std::string& directory, const std::string& command, const std::filesystem::path& state_file = {}, const std::filesystem::path& settings_file = {});
     void pump_harness();
     std::vector<Shell> shells_;
     int shell_at_ = -1;

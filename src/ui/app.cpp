@@ -1444,7 +1444,7 @@ void App::complete_composer(const char* prefix, Rid editor) {
                     for (const auto& folder : solo_folders()) {
                         const auto name = std::filesystem::path(folder).filename().string();
                         if (lower(name).find(lower(query)) == std::string::npos) continue;
-                        Rtext_editor_add_completion_icon(editor, name.c_str(), ("This chat works in " + folder).c_str(), nullptr, file_type_icon(name, true));
+                        Rtext_editor_add_completion_icon(editor, name.c_str(), ("This chat works in " + folder).c_str(), (name + " ").c_str(), file_type_icon(name, true));   // (with the space the task is written after, which also closes the list)
                     }
                 }
                 for (const auto& item : composer_index_.files(directory, query)) {

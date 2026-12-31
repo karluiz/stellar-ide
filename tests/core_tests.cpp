@@ -2650,6 +2650,20 @@ void solo_tests() {
         expect(solo_changes(repo, 40).text.find("too long to show") != std::string::npos, "a long diff was not cut");
     }
 
+    // A harness in a terminal says where it stands through hooks that write one word into a file.
+    {
+        const auto state = base / "harness.state";
+        const auto settings = nlohmann::json::parse(solo_harness_settings(state));
+        expect(settings["hooks"]["Stop"][0]["hooks"][0]["command"] == "printf done > \"" + state.string() + "\"" &&
+               settings["hooks"]["PreToolUse"][0]["matcher"] == "AskUserQuestion|ExitPlanMode" && settings["hooks"].contains("PermissionRequest"), "the harness's hooks do not write its state");
+        expect(solo_harness_settings(base / "a\"b").empty() && solo_harness_settings(base / "a$b").empty(), "a path that breaks the hook's command was taken");
+        expect(solo_harness_state(state).empty(), "a state was read where none was written");
+        { std::ofstream(state) << "waiting"; }
+        expect(solo_harness_state(state) == "waiting", "the harness's state was not read");
+        { std::ofstream(state) << "gone"; }
+        expect(solo_harness_state(state).empty(), "a harness that was left still has a state");
+    }
+
     // A chat says the branch its folder is on.
     {
         const auto repo = base / "repo", tree = base / "tree";

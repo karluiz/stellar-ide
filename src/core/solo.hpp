@@ -56,6 +56,15 @@ struct SoloChanges {
 };
 SoloChanges solo_changes(const std::filesystem::path& folder, std::size_t limit = 600000);
 
+// How a harness that runs in a terminal says where it stands. Claude Code is started with these
+// settings (its --settings): hooks that write one word into `state` as it goes: "running" when a
+// message is sent and after each tool, "waiting" when it asks for a permission or puts a question,
+// "done" when it has answered, "gone" when it is left. They add to the person's own hooks. Empty
+// when the file's path could not be written safely into a hook's command.
+std::string solo_harness_settings(const std::filesystem::path& state);
+// The word last written there: "running", "waiting", "done", or "" (nothing yet, or it was left).
+std::string solo_harness_state(const std::filesystem::path& state);
+
 struct SoloNote {
     std::string text;
     std::string by;        // the chat it came from, or "you"

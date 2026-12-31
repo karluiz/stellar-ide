@@ -241,8 +241,26 @@ void App::solo_open_harness(const std::string& thread) {
     else if (harness == Harness::Copilot || harness == Harness::Grok || harness == Harness::Cursor) command += " --resume " + session;
     else if (harness == Harness::Antigravity) command += " --conversation " + session;
     else session.clear();
+    // Claude Code says how it stands as it goes (running, waiting for the person, done): the chat's header follows it.
+    std::filesystem::path state_file, settings_file;
+    if (harness == Harness::ClaudeCode && !harness_open(thread)) {
+        std::error_code failed;
+        const char* runtime = std::getenv("XDG_RUNTIME_DIR");
+        const auto home = (runtime && *runtime ? std::filesystem::path(runtime) : std::filesystem::temp_directory_path(failed)) / "stellar-harness";
+        std::filesystem::create_directories(home, failed);
+        char name[24];
+        std::snprintf(name, sizeof name, "%016zx", std::hash<std::string>{}(harness_place(thread)));
+        const auto settings = solo_harness_settings(home / (std::string(name) + ".state"));
+        if (!failed && !settings.empty() && home.string().find('\'') == std::string::npos) {
+            state_file = home / (std::string(name) + ".state");
+            settings_file = home / (std::string(name) + ".json");
+            std::filesystem::remove(state_file, failed);
+            std::ofstream(settings_file) << settings;
+            command = std::string(harness_executable(harness)) + " --settings '" + settings_file.string() + "'" + command.substr(std::string(harness_executable(harness)).size());
+        }
+    }
     const auto folder = solo_.solo ? solo_.folder(thread) : workspace_.root();
-    const int shown = toggle_harness(thread, folder.string(), command);
+    const int shown = toggle_harness(thread, folder.string(), command, state_file, settings_file);
     if (shown < 0) set_status("No shell could be started in " + folder.string());
     else if (shown == 0) set_status("Back in the talk · the harness keeps running behind (Alt+T)");
     else if (harness_shells_[harness_place(thread)].arriving) set_status("Opening " + program + " in " + where + "…");
@@ -610,6 +628,17 @@ void App::toggle_solo_panel() {
 
 void App::pump_solo() {
     refresh_solo_tab();
+    // Solo is a wall even with one chat on it: when its last chat left (archived, closed) the chat
+    // that takes its place goes on the wall, so it has its header (folder, harness, changes). A wall
+    // the person turned off themselves still has its chats, and stays off.
+    if (encore_.on) solo_wall_tried_ = false;
+    else if (solo_.solo && !solo_wall_tried_ && encore_switch_.stage == 0 && active_view(id("center.tabs")) == 0) {
+        const auto* group = encore_.active_group();
+        if (!group || group->slots.empty()) {
+            solo_wall_tried_ = true;   // (once for each time the wall went, so one that cannot open is not asked every frame)
+            encore_pending_.push_back([this] { if (solo_.solo && !encore_.on) enter_encore(); });
+        }
+    }
     if (solo_focus_wait_ > 0 && encore_switch_.stage == 0 && --solo_focus_wait_ == 0 && !solo_pick_open_) {
         Rwidget_focus(id("composer"));
         refresh_chat_empty();   // (the new chat is the one on screen now: its question names its own folder)

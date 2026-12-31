@@ -1025,6 +1025,17 @@ void App::refresh_mention_chips(Rid editor) {
             }
         }
     }
+    // The folder a new chat in solo is told to work in ("@raven fix the tests") is a chip, with a folder's mark.
+    if (solo_offers_folders(editor)) {
+        if (const char* first = Rtext_editor_get_line(editor, 0); first && first[0] == '@') {
+            const std::string line = first;
+            const auto word = std::min(line.find_first_of(" \t"), line.size());
+            auto said = line.substr(0, word) + " x";   // (the name alone is asked: the chip is there before the task is written)
+            if (const auto folder = solo_named_folder(said, solo_folders()); word > 1 && !folder.empty()) {
+                Rtext_editor_add_chip(editor, 0, 0, static_cast<int>(word), file_type_icon(folder, true));
+            }
+        }
+    }
     mention_text_length_[editor] = std::strlen(Rtext_editor_get_text(editor));
     mention_chips_busy_ = false;
 }
