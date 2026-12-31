@@ -109,7 +109,7 @@
             <!-- Live (src/ui/app_live.cpp): shown in every view while a talk is on, since its microphone may be open. A click holds or resumes it. -->
             <Button Name="live.chip" Icon="icons/live.png" Text="Live" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" Slot.HAlign="Right" OnClicked="live.hold" Tooltip="A talk is on · click to close or open its microphone" Visibility="Collapsed"/>
             <!-- Solo (src/ui/app_solo.cpp): what the session has made and settled, only in a Solo session. -->
-            <Button Name="solo.button" Icon="icons/recall.png" Text="Session" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" Slot.HAlign="Right" OnClicked="solo.panel" Tooltip="Scratch and what this session has settled (Alt+S)" Visibility="Collapsed"/>
+            <Button Name="solo.button" Icon="icons/recall.png" Text="Session" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" Slot.HAlign="Right" OnClicked="solo.panel" Tooltip="The Scratch, and what has been settled where this chat works (Alt+S)" Visibility="Collapsed"/>
             <Button Name="encore.toggle" Style="Flat" Class="header-action" Height="28" Slot.VAlign="Center" OnClicked="encore.toggle" Tooltip="Show up to four chats side by side (Ctrl+Alt+E)" AccessibleName="Side by side" Slot.HAlign="Right">
                 <HBox Spacing="8" HitTestable="false" Slot.HAlign="Center" Slot.VAlign="Center">
                     <Custom Name="encore.toggle.icon" Width="20" Height="20" HitTestable="false" AccessibleHidden="true" Slot.VAlign="Center"/>
@@ -3708,7 +3708,7 @@
             <ScrollBox Name="solo.panel.scroll" Slot.Fill="1" KeyboardScroll="true" AccessibleName="Scratch and memory">
                 <VBox Name="solo.panel.body" Spacing="8" Slot.Padding="0,0,10,4"/>
             </ScrollBox>
-            <TextInput Name="solo.note" Height="36" Placeholder="Add a note every chat should know…" AccessibleName="Add a note to the session memory" Slot.Padding="0,0,8,0"/>
+            <TextInput Name="solo.note" Height="36" Placeholder="Add a note for the chats that work here…" AccessibleName="Add a note to the memory of this chat's folder" Slot.Padding="0,0,8,0"/>
         </VBox>
     </Border>
     <!-- Voice: what Stellar is hearing, or the order it heard and waits to do (src/ui/app_voice.cpp). -->

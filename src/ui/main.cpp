@@ -1,4 +1,5 @@
 #include "session.hpp"
+#include "solo.hpp"
 #include "handoff.hpp"
 #include "app.hpp"
 #include "platform.hpp"
@@ -41,7 +42,7 @@ int open_from_shell(const stellar::ShellRequest& request, const char* name) {
         std::cerr << "stellar: " << request.error << "\n";
         return 1;
     }
-    if (stellar::hand_off(request.folder)) return 0;
+    if (stellar::hand_off(request.wire())) return 0;
 #ifndef __APPLE__
     const auto set = [](const char* variable) { const char* value = std::getenv(variable); return value && *value; };
     if (!set("WAYLAND_DISPLAY") && !set("DISPLAY")) {
@@ -61,7 +62,8 @@ int open_from_shell(const stellar::ShellRequest& request, const char* name) {
     if (child == 0) {
         setsid();
         if (const int nowhere = open("/dev/null", O_RDWR); nowhere >= 0) for (const int stream : {0, 1, 2}) dup2(nowhere, stream);
-        execlp(program.c_str(), "stellar-ide", folder.empty() ? nullptr : folder.c_str(), nullptr);
+        // (for a chat in solo the window starts where it was left, and is handed the folder once it listens)
+        execlp(program.c_str(), "stellar-ide", folder.empty() || request.solo ? nullptr : folder.c_str(), nullptr);
         _exit(127);
     }
     // Back to the prompt once the window listens, so a second `stellar` finds it.
@@ -71,7 +73,10 @@ int open_from_shell(const stellar::ShellRequest& request, const char* name) {
             std::cerr << "stellar: Stellar could not start; run stellar-ide to see why\n";
             return 1;
         }
-        if (stellar::handoff_ready()) return 0;
+        if (stellar::handoff_ready()) {
+            if (request.solo) stellar::hand_off(request.wire());
+            return 0;
+        }
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
     return 0;
@@ -339,6 +344,7 @@ int main(int argc, char** argv) {
         else if (argument == "--demo") demo = true;
         else if (argument == "--help") {
             std::cout << "stellar [FOLDER]   open a folder in the Stellar already open, or start it\n"
+                         "stellar solo [FOLDER]   a new chat in solo that works in the folder (this one when none is given)\n"
                          "stellar-ide [--workspace PATH] [--harness claude|kimi] [--mode build|ask|review] [--watch] [--endurance] [--memory] [--tesseract] [--compare] [--theme earth|earth-light|earth-glass|miller|miller-light|miller-glass|mann|mann-dark|mann-glass|edmunds|edmunds-dark|edmunds-glass|gargantua|gargantua-light|gargantua-glass|wormhole|wormhole-light|wormhole-glass] [--prompt TEXT] [--draft TEXT] [--workflow-task TEXT] [--open-file PATH] [--demo]\n";
             return 0;
         } else if (!argument.empty() && argument[0] != '-') {
@@ -348,6 +354,17 @@ int main(int argc, char** argv) {
     }
     // Started without a folder (the launcher does that, from the home directory): come back to the
     // tab that was open last, and never add the current directory as a workspace nobody asked for.
+    // Solo is one desk now: the chats of the time it opened a folder a day come to it, and the tabs
+    // that stood on one of those days stand on the desk. Before any workspace is open.
+    if (!demo) {
+        try {
+            stellar::SessionStore session(stellar::SessionStore::default_file());
+            session.load();
+            if (stellar::solo_move_in(stellar::solo_home(), session)) session.save();
+        } catch (const std::exception& error) {
+            std::cerr << "Solo could not bring its earlier days to the desk: " << error.what() << "\n";
+        }
+    }
     if (!workspace_given && !demo) {
         stellar::SessionStore session(stellar::SessionStore::default_file());
         session.load();

@@ -185,9 +185,10 @@ std::vector<std::string> HandoffListener::take() {
 
 std::optional<ShellRequest> shell_request(const std::vector<std::string>& arguments, const std::filesystem::path& here) {
     if (arguments.empty()) return ShellRequest{};
-    const auto& first = arguments.front();
-    if (arguments.size() > 1 || first.empty() || first[0] == '-' || first == "serve") return std::nullopt;
     ShellRequest request;
+    request.solo = arguments.front() == "solo" && arguments.size() <= 2;
+    const std::string first = request.solo ? (arguments.size() == 2 ? arguments[1] : std::string(".")) : arguments.front();
+    if ((!request.solo && arguments.size() > 1) || first.empty() || first[0] == '-' || first == "serve") return std::nullopt;
     std::error_code error;
     const auto folder = std::filesystem::weakly_canonical(here / first, error);
     if (error || !std::filesystem::exists(folder, error)) request.error = first + " does not exist";

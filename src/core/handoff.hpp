@@ -41,9 +41,14 @@ private:
 
 // What was typed after `stellar`: a folder (the current one for "."), or none. Nothing for flags and
 // subcommands, which belong to stellar-ide itself. `error` says what is wrong with the folder.
+// `stellar solo [FOLDER]` asks for a chat on solo's wall that works in the folder (the current one
+// when none is given) instead of the folder as a workspace.
 struct ShellRequest {
     std::filesystem::path folder;
     std::string error;
+    bool solo = false;
+    // What is handed to the open window: the folder, with "solo:" before it for a chat in solo.
+    std::filesystem::path wire() const { return solo ? std::filesystem::path("solo:" + folder.string()) : folder; }
 };
 std::optional<ShellRequest> shell_request(const std::vector<std::string>& arguments, const std::filesystem::path& here);
 

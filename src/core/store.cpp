@@ -126,8 +126,8 @@ fs::path Store::folder_for(const fs::path& workspace_root) {
     std::error_code error;
     auto root = fs::weakly_canonical(workspace_root, error);
     if (error) root = fs::absolute(workspace_root);
-    // Solo opens a folder a day, and they are one place to the person: every Solo session keeps to one store.
-    if (auto solo = fs::weakly_canonical(solo_home(), error); !error && root.parent_path() == solo && root.filename().string().rfind("solo-", 0) == 0) return home() / "solo";
+    // Solo is one place to the person: the desk, and the folders of the time it opened one a day, keep to one store.
+    if (auto solo = fs::weakly_canonical(solo_home(), error); !error && root.parent_path() == solo && (root.filename() == "desk" || root.filename().string().rfind("solo-", 0) == 0)) return home() / "solo";
     return dated_folder(root);
 }
 

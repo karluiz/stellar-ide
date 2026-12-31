@@ -926,6 +926,8 @@ private:
     bool solo_pick_stack_ = false;                 // the new chat goes on the one in focus, as a second tab
     int solo_pick_index_ = 0;
     std::string solo_tab_shown_;                   // what the solo tab last showed
+    int solo_waiting_ = 0;                         // chats on the wall that wait for the person, looked at twice a second
+    std::chrono::steady_clock::time_point solo_waiting_looked_{};
     std::filesystem::path solo_back_;              // the workspace Alt+` returns to
     std::string solo_next_folder_;                 // the folder of the chat about to be made
     int solo_focus_wait_ = 0;                      // frames until the new chat's composer takes the caret
@@ -976,10 +978,15 @@ private:
     void solo_choose(int index);
     void solo_give(const std::string& folder);
     std::string solo_where(const std::string& thread) const;
+    void solo_next_waiting();
+    void solo_from_shell(const std::filesystem::path& folder);
+    void solo_name_folder(std::string& prompt);
+    std::vector<std::string> solo_folders() const;
+    bool solo_offers_folders(Rid editor) const;
+    std::filesystem::path solo_memory_place() const;
     void toggle_solo_panel();
     void render_solo_panel();
     void solo_keep_file(const std::filesystem::path& file);
-    void solo_sweep();
     void refresh_solo_tab();
     void solo_jump();
     bool solo_pinned(const std::filesystem::path& root) const;

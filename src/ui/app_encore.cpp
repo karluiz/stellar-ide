@@ -1706,14 +1706,33 @@ void App::refresh_encore_sidebar() {
         }
         if (!active) continue;
         // The places of the group on screen: key, shown chat and its state; stacked chats under it.
-        for (size_t s = 0; s < group.slots.size(); ++s) {
+        // In solo the places are listed by what needs the person: the chats that wait, then the ones
+        // at work, then the ones that are done, then the ones not started. Elsewhere, in the order of the wall.
+        std::vector<size_t> places(group.slots.size());
+        for (size_t s = 0; s < places.size(); ++s) places[s] = s;
+        const auto weight = [&](size_t s) {
+            const auto state = encore_state(group.slots[s].shown());
+            return state.running ? 1 : state.role == R_COLOR_WARNING || state.role == R_COLOR_DANGER ? 0 : state.text == "New" ? 3 : 2;
+        };
+        if (solo_.solo) std::stable_sort(places.begin(), places.end(), [&](size_t a, size_t b) { return weight(a) < weight(b); });
+        int heading = -1;
+        for (const size_t s : places) {
             const auto& slot = group.slots[s];
+            // (one word only, over the ones that wait: the dots say the rest, and the list stays short)
+            if (solo_.solo && places.size() > 1 && weight(s) == 0 && heading != 0) {
+                heading = 0;
+                const auto word = Rwidget_add_child(rows, Rlabel_create("Waits for you"));
+                Rlabel_set_text_size(word, 12);
+                colour_label(word, R_COLOR_WARNING);
+                Rslot_set_padding(word, 14, 6, 0, 2);
+            }
             // The shown chat first, with its key; the chats stacked under it follow.
             std::vector<size_t> order{static_cast<size_t>(slot.top)};
             for (size_t t = 0; t < slot.threads.size(); ++t) if (static_cast<int>(t) != slot.top) order.push_back(t);
             for (const size_t t : order) {
                 const bool shown = static_cast<int>(t) == slot.top;
-                const auto member = Rwidget_add_child(rows, controls::row_button(shown ? 28.0f : 24.0f, 8.0f));
+                const bool placed = shown && solo_.solo;   // in solo the row says where the chat works, under its title
+                const auto member = Rwidget_add_child(rows, controls::row_button(placed ? 42.0f : shown ? 28.0f : 24.0f, 8.0f));
                 Rwidget_set_metric(member, R_METRIC_CORNER_RADIUS, 8.0f);
                 const auto text = Rwidget_add_child(member, Rwidget_create(R_WIDGET_HBOX));
                 Rpanel_set_spacing(text, 8);
@@ -1728,11 +1747,26 @@ void App::refresh_encore_sidebar() {
                     Rwidget_set_class(key, "muted");
                     Rslot_set_valign(key, R_VALIGN_CENTER);
                 }
-                const auto title = Rwidget_add_child(text, Rlabel_create(((shown ? "" : "↳ ") + shortened(encore_title(slot.threads[t]), shown ? 24 : 22)).c_str()));
+                Rid words = text;
+                if (placed) {
+                    words = Rwidget_add_child(text, Rwidget_create(R_WIDGET_VBOX));
+                    Rpanel_set_spacing(words, 1.0f);
+                    Rwidget_set_hit_testable(words, R_FALSE);
+                    Rslot_set_fill(words, 1);
+                    Rslot_set_valign(words, R_VALIGN_CENTER);
+                }
+                const auto title = Rwidget_add_child(words, Rlabel_create(((shown ? "" : "↳ ") + shortened(encore_title(slot.threads[t]), shown ? 24 : 22)).c_str()));
                 Rlabel_set_text_size(title, shown ? 12.5f : 12.0f);
                 if (!shown) Rwidget_set_class(title, "muted");
-                Rslot_set_fill(title, 1);
-                Rslot_set_valign(title, R_VALIGN_CENTER);
+                if (placed) {
+                    const auto where = Rwidget_add_child(words, Rlabel_create(shortened(solo_where(slot.threads[t]), 30).c_str()));
+                    Rlabel_set_font(where, Rfont_get_monospace());
+                    Rlabel_set_text_size(where, 12);
+                    Rwidget_set_class(where, "muted");
+                } else {
+                    Rslot_set_fill(title, 1);
+                    Rslot_set_valign(title, R_VALIGN_CENTER);
+                }
                 if (shown) {
                     const auto state = encore_state(slot.threads[t]);
                     const auto dot = Rwidget_add_child(text, Rlabel_create("●"));

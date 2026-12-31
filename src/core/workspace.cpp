@@ -138,7 +138,7 @@ const fs::path& Workspace::root() const { return root_; }
 fs::path Workspace::wiki_root() const { return wiki_folder(root_); }
 fs::path Workspace::agents_root() const { return agents_folder(root_); }
 std::string Workspace::name() const {
-    if (const auto solo = solo_label(root_, std::time(nullptr)); !solo.empty()) return solo;
+    if (const auto solo = solo_label(root_); !solo.empty()) return solo;
     return root_.filename().empty() ? root_.string() : root_.filename().string();
 }
 

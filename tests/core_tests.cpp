@@ -2380,6 +2380,8 @@ void handoff_tests() {
     expect(ask({}) && ask({})->folder.empty() && ask({})->error.empty(), "stellar alone asks for no folder");
     expect(!ask({"missing"})->error.empty() && !ask({"../s.sock"})->error.empty(), "a wrong folder was accepted");
     expect(!ask({"--help"}) && !ask({"serve"}) && !ask({"--prompt", "x"}), "flags belong to stellar-ide");
+    expect(ask({"solo"})->solo && ask({"solo"})->folder == here && ask({"solo", ".."})->folder == here.parent_path() && ask({"solo"})->wire() == "solo:" + here.string() &&
+           !ask({"."})->solo && ask({"."})->wire() == here && !ask({"solo", "missing"})->error.empty() && !ask({"solo", ".", "x"}), "stellar solo does not ask for a chat in the folder");
     std::filesystem::remove_all(root);
 }
 
@@ -2553,13 +2555,12 @@ void solo_tests() {
     setenv("XDG_DATA_HOME", base.string().c_str(), 1);
     const auto home = solo_home();
     expect(home == base / "stellar" / "solo", "Solo's home did not follow XDG_DATA_HOME");
-    const std::int64_t now = std::time(nullptr);
-    const auto session = solo_session(home, now);
-    expect(solo_is(session) && solo_session(home, now) == session, "the session of the day was not made once and found again");
-    expect(!solo_is(base), "a folder with no mark was taken for a session");
-    expect(solo_label(session, now) == "solo" && solo_today(home, now) == session, "today's session is not called solo");
-    expect(solo_label(session, now + 3 * 86400).rfind("solo · ", 0) == 0, "an earlier session does not say its day");
-    expect(solo_label(base / "solo-2026-12-22", now).empty() && solo_label(home / "notes", now).empty(), "another folder was called Solo");
+    const auto session = solo_desk(home);
+    expect(solo_is(session) && solo_desk(home) == session && solo_place(home) == session, "the desk was not made once and found again");
+    expect(!solo_is(base), "a folder with no mark was taken for Solo's");
+    expect(solo_label(session) == "solo", "the desk is not called solo");
+    expect(solo_label(home / "solo-2026-12-21") == "solo · Dec 21", "a session of an earlier day does not say its day");
+    expect(solo_label(base / "solo-2026-12-22").empty() && solo_label(home / "notes").empty() && solo_label(base / "desk").empty(), "another folder was called Solo");
 
     SoloStore store(session);
     store.load();
@@ -2601,12 +2602,95 @@ void solo_tests() {
     mine >> word;
     expect(word == "mine", "keeping a file wrote over another");
 
-    // Only a session of Solo's own, untouched for the days, and not open, may be emptied.
-    const auto old = solo_session(home, now - 30 * 86400);
-    fs::create_directories(home / "solo-notmine");
-    expect(solo_stale(home, now, 7, {}).empty(), "a session just made was called stale");
-    const auto stale = solo_stale(home, now + 8 * 86400, 7, {session});
-    expect(stale.size() == 1 && stale[0] == old, "the stale sessions are not the old one alone");
+    // The memory is a list a folder: a note about one project is not told to a chat in another.
+    {
+        const auto one = base / "one", two = base / "elsewhere" / "one";
+        fs::create_directories(one);
+        fs::create_directories(two);
+        SoloStore desk(session);
+        desk.load();
+        desk.set_folder("in-one", one);
+        desk.set_folder("in-two", two);
+        desk.write_notes({{"main is protected", "in-one", false}}, one);
+        expect(desk.memory_file(one) != desk.memory_file(two) && desk.memory_file(one).parent_path() == session / ".stellar" / "memory" && desk.memory_file(session) == desk.memory_file(),
+               "two folders of one name share a list, or a folder's list is not kept in the desk");
+        expect(desk.notes(one).size() == 1 && desk.notes(two).empty() && desk.notes().size() == 3, "a folder's note reached another folder, or the Scratch");
+        const auto told = desk.guide("fix", "in-one"), other = desk.guide("fix", "in-two"), loose = desk.guide("fix", "nobody");
+        expect(told.find("main is protected") != std::string::npos && told.find("A PO never changes code") == std::string::npos && told.find(desk.memory_file(one).string()) != std::string::npos,
+               "a chat in a folder is not told that folder's notes alone, or where to add one");
+        expect(other.find("main is protected") == std::string::npos && loose.find("A PO never changes code") != std::string::npos, "a chat was told the notes of a folder it does not work in");
+        fs::remove_all(session / ".stellar" / "memory");
+    }
+
+    // "@name" before the first words of a chat names the folder it works in.
+    {
+        const std::vector<std::string> folders{"/home/me/Sources/raven", "/home/me/Sources/Qhipa"};
+        std::string message = "@qhipa add a health endpoint";
+        expect(solo_named_folder(message, folders) == "/home/me/Sources/Qhipa" && message == "add a health endpoint", "a folder was not found by its name");
+        message = "@README.md explain this";
+        expect(solo_named_folder(message, folders).empty() && message == "@README.md explain this", "a file's mention was taken for a folder");
+        message = "@raven";
+        expect(solo_named_folder(message, folders).empty(), "a folder with nothing to do there was taken for a message");
+    }
+
+    // A chat says the branch its folder is on.
+    {
+        const auto repo = base / "repo", tree = base / "tree";
+        fs::create_directories(repo / ".git" / "worktrees" / "tree");
+        fs::create_directories(repo / "src" / "deep");
+        fs::create_directories(tree);
+        { std::ofstream(repo / ".git" / "HEAD") << "ref: refs/heads/feat/billing\n"; }
+        { std::ofstream(repo / ".git" / "worktrees" / "tree" / "HEAD") << "0123456789abcdef0123456789abcdef01234567\n"; }
+        { std::ofstream(tree / ".git") << "gitdir: " << (repo / ".git" / "worktrees" / "tree").string() << "\n"; }
+        expect(solo_branch(repo) == "feat/billing" && solo_branch(repo / "src" / "deep") == "feat/billing", "a folder does not say its branch, or a folder inside it does not");
+        expect(solo_branch(tree) == "0123456", "a worktree with no branch out does not say its commit");
+        expect(solo_branch(session).empty(), "a folder with no repository was given a branch");
+    }
+
+    // The chats of the time Solo opened a folder a day come to the desk, once, and nothing is deleted.
+    const auto day = home / "solo-2026-12-21", empty_day = home / "solo-2026-12-22", other = base / "work";
+    fs::create_directories(day / ".stellar");
+    fs::create_directories(empty_day / ".stellar");
+    fs::create_directories(other);
+    { std::ofstream(day / ".stellar" / "solo.json") << R"({"solo":true,"folders":{"t2":")" << other.string() << R"("},"recent":[")" << other.string() << R"("]})"; }
+    { std::ofstream(empty_day / ".stellar" / "solo.json") << "{\"solo\":true}\n"; }
+    { std::ofstream(day / ".stellar" / "threads.json") << R"({"version":1,"removed":["t3"],"threads":[{"id":"t1","title":"interviews","messages":[]},{"id":"t2","title":"elsewhere","messages":[]},{"id":"t3","title":"gone","messages":[]}]})"; }
+    { std::ofstream(day / ".stellar" / "solo-memory.md") << "- plain fact\n- a fact of that day (from interviews)\n"; }
+    { std::ofstream(day / "interview.md") << "words"; }
+    { std::ofstream(session / ".stellar" / "threads.json") << R"({"version":1,"threads":[{"id":"t1","title":"already here","messages":[]}]})"; }
+    expect(solo_gather(home) == 2, "the chats of an earlier day did not come to the desk, or one that was removed came");
+    {
+        std::ifstream in(session / ".stellar" / "threads.json");
+        const auto chats = nlohmann::json::parse(in);
+        expect(chats["threads"].size() == 3 && chats["threads"][0]["title"] == "already here" && chats["threads"][1]["id"] == "t1-2026-12-21" && chats["threads"][2]["id"] == "t2",
+               "the desk's chats were replaced, or a chat with a name taken did not get one of its own");
+    }
+    SoloStore desk(session);
+    desk.load();
+    expect(desk.folder("t1-2026-12-21") == day && desk.folder("t2") == other && desk.folder("t1") == session, "a chat that came does not work where it did");
+    expect(!desk.recent.empty() && desk.recent[0] == other.string(), "the folders used lately did not come");
+    expect(desk.notes().size() == 4, "the notes of that day did not come, or one came twice");
+    expect(fs::exists(day / "interview.md") && fs::exists(day / ".stellar" / "threads.json.gathered") && !fs::exists(day / ".stellar" / "threads.json") && fs::exists(empty_day),
+           "a day's files were touched, or its list of chats was not set aside");
+    expect(solo_gather(home) == 0, "the chats came twice");
+
+    // The tabs that stood on a day stand on the desk, and the others stay where they were.
+    {
+        SessionStore tabs(base / "session.json");
+        tabs.open(other);
+        tabs.open(day);
+        tabs.open(empty_day);
+        expect(solo_move_in(home, tabs), "a session with a day's tab was not changed");
+        expect(tabs.tabs().size() == 2 && tabs.find(day) < 0 && tabs.find(empty_day) < 0 && tabs.active() == tabs.find(session), "the open day's tab did not become the desk");
+        expect(!solo_move_in(home, tabs), "a session with no day's tab was changed");
+        SessionStore away(base / "away.json");
+        away.open(day);
+        away.open(other);
+        expect(solo_move_in(home, away) && away.tabs().size() == 1 && away.active() == away.find(other), "a day's tab in the background was not closed, or took the place of the open one");
+        SessionStore only(base / "only.json");
+        only.open(day);
+        expect(solo_move_in(home, only) && only.tabs().size() == 1 && only.active() == only.find(session), "a day that was the only tab did not become the desk");
+    }
     fs::remove_all(base);
 }
 

@@ -189,8 +189,9 @@ int main() {
                 const auto monday = solo / "solo-2026-12-21", tuesday = solo / "solo-2026-12-22";
                 fs::create_directories(monday / ".stellar");
                 fs::create_directories(tuesday / ".stellar");
-                expect(Store::folder_for(monday) == Store::folder_for(tuesday) && Store::folder_for(monday).filename() == "solo" && Store::folder_for(root / "solo-x") != Store::folder_for(monday),
-                       "every Solo session has the same store, and a folder elsewhere named like one does not");
+                expect(Store::folder_for(monday) == Store::folder_for(tuesday) && Store::folder_for(monday).filename() == "solo" && Store::folder_for(root / "solo-x") != Store::folder_for(monday) &&
+                       Store::folder_for(solo / "desk") == Store::folder_for(monday),
+                       "the desk and every earlier Solo session have the same store, and a folder elsewhere named like one does not");
                 {
                     // (a day that had a store of its own before gives it to all of them)
                     Store own(Store::dated_folder(fs::weakly_canonical(monday)) / "store.db", key);

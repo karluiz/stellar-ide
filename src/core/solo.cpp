@@ -1,8 +1,11 @@
 #include "solo.hpp"
 
+#include "session.hpp"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -23,18 +26,21 @@ std::string trimmed(const std::string& value) {
 
 fs::path mark_of(const fs::path& workspace) { return workspace / ".stellar" / "solo.json"; }
 
-// The newest change anywhere in a session, as seconds since 1970; 0 when it cannot be read.
-std::int64_t touched(const fs::path& folder) {
-    std::error_code error;
-    fs::file_time_type newest = fs::last_write_time(folder, error);
-    if (error) return 0;
-    for (fs::recursive_directory_iterator it(folder, fs::directory_options::skip_permission_denied, error), end; !error && it != end; it.increment(error)) {
-        std::error_code local;
-        const auto time = fs::last_write_time(it->path(), local);
-        if (!local && time > newest) newest = time;
-    }
-    const auto system = std::chrono::time_point_cast<std::chrono::system_clock::duration>(newest - fs::file_time_type::clock::now() + std::chrono::system_clock::now());
-    return std::chrono::duration_cast<std::chrono::seconds>(system.time_since_epoch()).count();
+// A folder named as the sessions of a day were: solo-2026-12-21.
+bool day_name(const std::string& name, int& month, int& day) {
+    int year = 0;
+    return name.size() == 15 && std::sscanf(name.c_str(), "solo-%4d-%2d-%2d", &year, &month, &day) == 3 && month >= 1 && month <= 12;
+}
+
+nlohmann::json read_json(const fs::path& file) {
+    std::ifstream in(file);
+    return nlohmann::json::parse(in, nullptr, false);
+}
+
+void write_whole(const fs::path& file, const std::string& text) {
+    const auto beside = fs::path(file.string() + ".part");
+    { std::ofstream out(beside); out << text; }
+    fs::rename(beside, file);
 }
 
 } // namespace
@@ -45,33 +51,21 @@ fs::path solo_home() {
     return fs::temp_directory_path() / "stellar-solo";
 }
 
-fs::path solo_today(const fs::path& home, std::int64_t now) {
-    const std::time_t time = static_cast<std::time_t>(now);
-    std::tm local{};
-    localtime_r(&time, &local);
-    char name[32];
-    std::strftime(name, sizeof(name), "solo-%Y-%m-%d", &local);
-    return home / name;
-}
+fs::path solo_place(const fs::path& home) { return home / "desk"; }
 
-fs::path solo_session(const fs::path& home, std::int64_t now) {
-    const auto folder = solo_today(home, now);
+fs::path solo_desk(const fs::path& home) {
+    const auto folder = solo_place(home);
     fs::create_directories(folder / ".stellar");
     if (!fs::exists(mark_of(folder))) std::ofstream(mark_of(folder)) << "{\"solo\":true}\n";
     return folder;
 }
 
-std::string solo_label(const fs::path& folder, std::int64_t now) {
-    const auto name = folder.filename().string();
-    int year = 0, month = 0, day = 0;
-    if (name.size() != 15 || std::sscanf(name.c_str(), "solo-%4d-%2d-%2d", &year, &month, &day) != 3) return {};
+std::string solo_label(const fs::path& folder) {
     if (folder.parent_path().lexically_normal() != solo_home().lexically_normal()) return {};
-    const std::time_t time = static_cast<std::time_t>(now);
-    std::tm local{};
-    localtime_r(&time, &local);
-    if (local.tm_year + 1900 == year && local.tm_mon + 1 == month && local.tm_mday == day) return "solo";
+    if (folder.filename() == "desk") return "solo";
+    int month = 0, day = 0;
+    if (!day_name(folder.filename().string(), month, day)) return {};
     static const char* months[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
-    if (month < 1 || month > 12) return {};
     return std::string("solo · ") + months[month - 1] + " " + std::to_string(day);
 }
 
@@ -80,19 +74,134 @@ bool solo_is(const fs::path& workspace) {
     return fs::is_regular_file(mark_of(workspace), error);
 }
 
-std::vector<fs::path> solo_stale(const fs::path& home, std::int64_t now, int days, const std::vector<fs::path>& open) {
-    std::vector<fs::path> stale;
+int solo_gather(const fs::path& home) {
     std::error_code error;
+    std::vector<fs::path> days;
     for (fs::directory_iterator it(home, error), end; !error && it != end; it.increment(error)) {
-        const auto folder = it->path();
-        // Only what Solo made itself: a folder of its home, by its name and with its mark.
-        if (!it->is_directory(error) || it->is_symlink(error) || folder.filename().string().rfind("solo-", 0) != 0 || !solo_is(folder)) continue;
-        if (std::find_if(open.begin(), open.end(), [&](const auto& one) { return one.lexically_normal() == folder.lexically_normal(); }) != open.end()) continue;
-        const auto last = touched(folder);
-        if (last > 0 && now - last > static_cast<std::int64_t>(days) * 86400) stale.push_back(folder);
+        int month = 0, day = 0;
+        // Only what Solo made itself: a folder of its home, by its name and with its mark, that still has its chats.
+        if (!it->is_directory(error) || it->is_symlink(error) || !day_name(it->path().filename().string(), month, day) || !solo_is(it->path())) continue;
+        if (fs::is_regular_file(it->path() / ".stellar" / "threads.json", error)) days.push_back(it->path());
     }
-    std::sort(stale.begin(), stale.end());
-    return stale;
+    if (days.empty()) return 0;
+    std::sort(days.begin(), days.end());
+    const auto desk = solo_desk(home);
+    const auto chats_file = desk / ".stellar" / "threads.json";
+    auto chats = read_json(chats_file);
+    if (fs::exists(chats_file, error) && !(chats.is_object() && chats.contains("threads") && chats["threads"].is_array())) return 0;   // (unreadable: left alone)
+    if (!chats.is_object()) chats = nlohmann::json{{"version", 1}, {"threads", nlohmann::json::array()}};
+    SoloStore store(desk);
+    store.load();
+    auto notes = store.notes();
+    const auto known = [&](const std::string& id) {
+        for (const auto& item : chats["threads"]) if (item.value("id", "") == id) return true;
+        return false;
+    };
+    int came = 0;
+    for (const auto& day : days) {
+        const auto file = day / ".stellar" / "threads.json";
+        const auto theirs = read_json(file);
+        if (!theirs.is_object() || !theirs.contains("threads") || !theirs["threads"].is_array()) continue;
+        std::vector<std::string> removed;
+        if (theirs.contains("removed") && theirs["removed"].is_array())
+            for (const auto& id : theirs["removed"]) if (id.is_string()) removed.push_back(id.get<std::string>());
+        SoloStore old(day);
+        old.load();
+        for (auto item : theirs["threads"]) {
+            if (!item.is_object() || !item.contains("id") || !item["id"].is_string()) continue;
+            const auto was = item["id"].get<std::string>();
+            if (std::find(removed.begin(), removed.end(), was) != removed.end()) continue;
+            auto id = was;
+            if (known(id)) id += "-" + day.filename().string().substr(5);
+            if (known(id)) continue;
+            item["id"] = id;
+            chats["threads"].push_back(std::move(item));
+            // It goes on working where it did: the folder it was given, or its day's own.
+            store.folders[id] = old.folder(was).lexically_normal().string();
+            ++came;
+        }
+        for (auto it = old.recent.rbegin(); it != old.recent.rend(); ++it) {
+            store.recent.erase(std::remove(store.recent.begin(), store.recent.end(), *it), store.recent.end());
+            store.recent.insert(store.recent.begin(), *it);
+        }
+        for (const auto& note : old.notes())
+            if (std::find_if(notes.begin(), notes.end(), [&](const auto& one) { return one.text == note.text; }) == notes.end()) notes.push_back(note);
+        if (store.recent.size() > 8) store.recent.resize(8);
+        // The desk has them before the day lets go of them.
+        write_whole(chats_file, chats.dump(2) + "\n");
+        store.save();
+        if (!notes.empty()) store.write_notes(notes);
+        fs::rename(file, fs::path(file.string() + ".gathered"), error);
+    }
+    return came;
+}
+
+bool solo_move_in(const fs::path& home, SessionStore& session) {
+    std::error_code error;
+    if (!fs::is_directory(home, error)) return false;
+    solo_gather(home);
+    const auto day_tab = [&](const fs::path& root) { return solo_label(root).rfind("solo · ", 0) == 0; };
+    std::vector<fs::path> days;
+    for (const auto& root : session.tabs()) if (day_tab(root)) days.push_back(root);
+    if (days.empty()) return false;
+    const bool stood = session.active() >= 0 && day_tab(session.tabs()[static_cast<std::size_t>(session.active())]);
+    const auto before = session.active() >= 0 ? session.tabs()[static_cast<std::size_t>(session.active())] : fs::path();
+    const auto desk = SessionStore::normalize(solo_desk(home));
+    // (the desk first, so that a day's tab is never the last one, which cannot be closed)
+    if (stood || session.tabs().size() == days.size()) session.open(desk);
+    for (const auto& root : days) session.close(session.find(root));
+    session.activate(session.find(stood ? desk : before));
+    return true;
+}
+
+std::string solo_branch(const fs::path& folder) {
+    std::error_code error;
+    auto at = fs::absolute(folder, error).lexically_normal();
+    if (error) return {};
+    for (int up = 0; up < 32 && !at.empty(); ++up) {
+        auto git = at / ".git";
+        if (fs::is_regular_file(git, error)) {
+            // A worktree: its .git is a line that says where the repository keeps it.
+            std::ifstream in(git);
+            std::string line;
+            std::getline(in, line);
+            if (line.rfind("gitdir:", 0) != 0) return {};
+            git = fs::path(trimmed(line.substr(7)));
+            if (git.is_relative()) git = at / git;
+        } else if (!fs::is_directory(git, error)) {
+            if (at == at.parent_path()) break;
+            at = at.parent_path();
+            continue;
+        }
+        std::ifstream in(git / "HEAD");
+        std::string head;
+        std::getline(in, head);
+        head = trimmed(head);
+        if (head.rfind("ref:", 0) == 0) {
+            head = trimmed(head.substr(4));
+            return head.rfind("refs/heads/", 0) == 0 ? head.substr(11) : head;
+        }
+        return head.substr(0, 7);
+    }
+    return {};
+}
+
+std::string solo_named_folder(std::string& message, const std::vector<std::string>& folders) {
+    if (message.size() < 2 || message[0] != '@') return {};
+    const auto end = message.find_first_of(" \t\n");
+    const auto lower = [](std::string text) {
+        for (auto& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return text;
+    };
+    const auto name = lower(message.substr(1, end == std::string::npos ? std::string::npos : end - 1));
+    const auto rest = end == std::string::npos ? std::string() : trimmed(message.substr(end));
+    if (name.empty() || rest.empty()) return {};   // (a folder and nothing to do there is not a message)
+    for (const auto& folder : folders) {
+        if (lower(fs::path(folder).filename().string()) != name) continue;
+        message = rest;
+        return folder;
+    }
+    return {};
 }
 
 std::vector<SoloNote> solo_notes(const std::string& markdown) {
@@ -118,7 +227,7 @@ std::vector<SoloNote> solo_notes(const std::string& markdown) {
 }
 
 std::string solo_notes_text(const std::vector<SoloNote>& notes) {
-    std::string text = "# What this session has settled\n\n";
+    std::string text = "# What has been settled\n\n";
     for (const auto& note : notes) {
         auto words = note.text;
         std::replace(words.begin(), words.end(), '\n', ' ');
@@ -171,35 +280,50 @@ void SoloStore::set_folder(const std::string& thread, const fs::path& folder) {
     if (recent.size() > 8) recent.resize(8);
 }
 
-fs::path SoloStore::memory_file() const { return root_ / ".stellar" / "solo-memory.md"; }
+fs::path SoloStore::memory_file(const fs::path& folder) const {
+    const auto normal = folder.lexically_normal();
+    if (folder.empty() || normal == root_.lexically_normal()) return root_ / ".stellar" / "solo-memory.md";
+    // (FNV-1a of the path, so two folders of one name keep two lists and the name stays the same from run to run)
+    std::uint64_t hash = 1469598103934665603ull;
+    for (const unsigned char c : normal.string()) hash = (hash ^ c) * 1099511628211ull;
+    char tail[20];
+    std::snprintf(tail, sizeof tail, "%08x", static_cast<unsigned>(hash & 0xffffffffu));
+    auto name = normal.filename().string();
+    for (auto& c : name) if (!std::isalnum(static_cast<unsigned char>(c)) && c != '-' && c != '_' && c != '.') c = '-';
+    return root_ / ".stellar" / "memory" / ((name.empty() ? std::string("folder") : name) + "-" + tail + ".md");
+}
 
-std::vector<SoloNote> SoloStore::notes() const {
-    std::ifstream in(memory_file());
+std::vector<SoloNote> SoloStore::notes(const fs::path& folder) const {
+    std::ifstream in(memory_file(folder));
     std::stringstream text;
     text << in.rdbuf();
     return solo_notes(text.str());
 }
 
-void SoloStore::write_notes(const std::vector<SoloNote>& notes) const {
-    fs::create_directories(root_ / ".stellar");
-    const auto file = memory_file(), beside = fs::path(file.string() + ".part");
+void SoloStore::write_notes(const std::vector<SoloNote>& notes, const fs::path& folder) const {
+    const auto file = memory_file(folder), beside = fs::path(file.string() + ".part");
+    fs::create_directories(file.parent_path());
     { std::ofstream out(beside); out << solo_notes_text(notes); }
     fs::rename(beside, file);
 }
 
-std::string SoloStore::guide(const std::string& chat_title) const {
+std::string SoloStore::guide(const std::string& chat_title, const std::string& thread) const {
     if (!solo) return {};
-    std::string text = "\n\nSOLO SESSION\nThis chat is one of several the person has open side by side, each in a folder of its own. "
+    const auto place = thread.empty() ? root_ : folder(thread);
+    const bool scratch = place.lexically_normal() == root_.lexically_normal();
+    std::string text = "\n\nSOLO\nThis chat is one of several the person has open side by side, each in a folder of its own. "
         "Files that belong to no project (a sketch, a probe, an asset nobody has filed) go in the Scratch folder, " + root_.string() +
         ", never loose in a project.\n";
-    const auto known = notes();
+    const auto known = notes(place);
     if (!known.empty()) {
-        text += "WHAT THE SESSION HAS SETTLED (every chat knows this; do not ask for it again):\n";
+        text += scratch ? "WHAT HAS BEEN SETTLED (every chat in the Scratch knows this; do not ask for it again):\n"
+                        : "WHAT HAS BEEN SETTLED ABOUT " + place.string() + " (every chat that works there knows this; do not ask for it again):\n";
         for (const auto& note : known) text += "- " + note.text + (note.by.empty() ? "" : " (from " + note.by + ")") + "\n";
     }
-    text += "When this chat settles something the other chats should know (a decision, a fact found, where a thing is), add one line to " +
-        memory_file().string() + " in the form `- the fact (from " + (chat_title.empty() ? std::string("this chat") : chat_title) +
-        ")`. One short line, only what will still matter in an hour; never remove a line that is there.\n";
+    text += std::string("When this chat settles something the other chats ") + (scratch ? "" : "that work in this folder ") +
+        "should know (a decision, a fact found, where a thing is), add one line to " +
+        memory_file(place).string() + " in the form `- the fact (from " + (chat_title.empty() ? std::string("this chat") : chat_title) +
+        ")`. One short line, only what will still matter in a week; never remove a line that is there.\n";
     return text;
 }
 

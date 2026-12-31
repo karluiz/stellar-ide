@@ -445,7 +445,8 @@ const std::vector<PaletteCommand>& palette_commands() {
         {"Activity", "Inspect live agent work and run details", "activity.open", "activity", "View"},
         {"Alerts", "Open notification history", "alerts.view", "activity-dim", "View"},
         {"New space", "A project, a talk, a question: say it to the Captain", "project.new", "compass", "Go to"},
-        {"solo", "A wall of chats with no project: each works where you put it", "solo.open", "mark-star", "Go to"},
+        {"solo", "Your chats, each in its folder, where you left them", "solo.open", "mark-star", "Go to"},
+        {"Next chat that waits for you", "Goes to the chat on the wall that needs you (Alt+J)", "solo.next", "mark-star", "Go to"},
         {"Clone a repository", "From GitHub, or any Git address", "project.clone", "clone", "Go to"},
         {"Open this space as a game in Nebula", "Your call, whatever Stellar found: a studio crew and the game's pages, its files untouched", "project.import", "game", "Workspace"},
         {"Leave Nebula: back to a plain project", "Chat, Files and Review without the studio; what the studio wrote stays", "project.plain", "files", "Workspace"},
@@ -517,7 +518,7 @@ bool App::create() {
     session_.privacy_seen = true;
     load_profile();
     static const char* actions[] = {
-        "solo.open", "solo.tab", "solo.panel", "solo.new", "solo.new.stack", "agent.build.send", "agent.build.start", "agent.build.self", "agent.captain.send", "agent.captain.toggle",
+        "solo.open", "solo.tab", "solo.panel", "solo.new", "solo.new.stack", "solo.next", "agent.build.send", "agent.build.start", "agent.build.self", "agent.captain.send", "agent.captain.toggle",
         "live.toggle", "live.hush", "live.hold",
         "voice.toggle", "voice.dictate", "voice.order", "voice.captain", "voice.check", "voice.fix", "voice.key.dictate", "voice.key.order", "voice.key.captain",
         "run.send", "composer.submit", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.gather", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.new.outside", "code.origin.chat", "code.origin.change", "code.attach", "code.browser", "code.full", "code.fold.menu", "code.selection.mention", "code.selection.explain", "code.selection.fix", "code.selection.find", "code.selection.copy", "selection.copy", "selection.quote", "selection.new", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
@@ -1435,6 +1436,16 @@ void App::complete_composer(const char* prefix, Rid editor) {
             const auto directory = slash == std::string::npos ? "" : token.substr(0, slash + 1);
             const auto expected = static_cast<int>(at + 1 + directory.size());
             if (expected == start) {
+                // In solo, @ as the first thing of a chat's first message names the folder it works in:
+                // the folders come first, by any part of their name, and the files after them.
+                if (at == 0 && line_number == 0 && directory.empty() && solo_offers_folders(editor)) {
+                    const auto lower = [](std::string text) { for (auto& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c))); return text; };
+                    for (const auto& folder : solo_folders()) {
+                        const auto name = std::filesystem::path(folder).filename().string();
+                        if (lower(name).find(lower(query)) == std::string::npos) continue;
+                        Rtext_editor_add_completion_icon(editor, name.c_str(), ("This chat works in " + folder).c_str(), nullptr, file_type_icon(name, true));
+                    }
+                }
                 for (const auto& item : composer_index_.files(directory, query)) {
                     const bool folder = !item.text.empty() && item.text.back() == '/';
                     Rtext_editor_add_completion_icon(editor, item.text.c_str(), item.detail.c_str(), nullptr,
@@ -1870,7 +1881,10 @@ void App::refresh_chat_empty() {
     const int count = left ? 4 : 3;
     float room_x = 0.0f, room_y = 0.0f, room_w = 0.0f, room_h = 0.0f;
     Rwidget_get_rect(id("transcript.scroll"), &room_x, &room_y, &room_w, &room_h);
-    const float room = room_w > 8.0f ? room_w - 24.0f : 760.0f;
+    // What the cards have is the transcript's column: the scroll box less the margins on both sides (24 in a
+    // place of the wall, 16 elsewhere) and this group's own 4. Measured wider, the third card ran past a place's edge.
+    const float margins = (encore_.on && encore_.active_group() != nullptr ? 48.0f : 32.0f) + 8.0f;
+    const float room = room_w > 8.0f ? room_w - margins : 760.0f;
     // As many in a row as the room holds, all of one width; a narrow chat gets them in a column.
     const int across = room >= count * 172.0f + (count - 1) * 12.0f ? count : room >= 2 * 200.0f + 12.0f ? 2 : 1;
     const float width = across == 1 ? std::min(room, 420.0f) : std::min(236.0f, std::floor((std::min(room, 760.0f) - (across - 1) * 12.0f) / across));
@@ -2820,7 +2834,7 @@ void App::refresh_spaces_menu(const std::string& typed) {
             keys = std::to_string(palette_numbered_.size());
         }
         palette_entries_.push_back(std::move(entry));
-        const auto solo = solo_label(root, std::time(nullptr));
+        const auto solo = solo_label(root);
         const auto row = add_space_row(solo.empty() ? root.filename().string() : solo, detail, open ? std::string() : ago_text(root), keys, game ? "game" : repository ? "code" : "files", game, current);
         Rwidget_set_tooltip(row, home_folder(root).c_str());
     };
@@ -7922,6 +7936,8 @@ void App::start_run(bool queue) {
     auto& pasted = images_for(tesseract);
     // Mention chips show a file's short name; the agent reads every mention in full.
     std::string prompt = composer_index_.expand_mentions(Rtext_editor_get_text(active_composer));
+    // In solo "@raven …" as the first words of a chat names the folder it works in.
+    if (!tesseract) solo_name_folder(prompt);
     // A long text that was pasted folded goes whole, under the words.
     prompt = expand_pastes(tesseract, prompt);
     if (prompt.find_first_not_of(" \t\r\n") == std::string::npos) {
@@ -8183,7 +8199,7 @@ void App::start_run(bool queue) {
         }
     }
     if (!run_tesseract_) options.prompt += insignia_guide(insignia_active_);
-    if (solo_.solo && !run_tesseract_) options.prompt += solo_.guide(encore_title(current_thread_id_));
+    if (solo_.solo && !run_tesseract_) options.prompt += solo_.guide(encore_title(current_thread_id_), current_thread_id_);
     if (live_on_ && !run_tesseract_) options.prompt += live_guide();   // the answer is heard: it is written for the ear
     if (project_store_.game && !run_tesseract_) options.prompt += studio_guide();   // Nebula: the lead directs the studio
     for (const auto& image : last_images_) {
@@ -9904,7 +9920,7 @@ void App::open_workspace() {
 namespace {
 
 std::string workspace_tab_label(const std::filesystem::path& root, size_t limit) {
-    if (const auto solo = solo_label(root, std::time(nullptr)); !solo.empty()) return solo;
+    if (const auto solo = solo_label(root); !solo.empty()) return solo;
     return shortened(root.filename().empty() ? root.string() : root.filename().string(), limit);
 }
 
@@ -10615,6 +10631,12 @@ void App::gather_stellar_files() {
 void App::open_from_shell(const std::filesystem::path& folder) {
     if (splash_.active()) dismiss_splash();
     std::error_code error;
+    // `stellar solo`: a chat on solo's wall that works in the folder.
+    if (const auto asked = folder.string(); asked.rfind("solo:", 0) == 0) {
+        solo_from_shell(asked.substr(5));
+        Rwindow_focus(window_);
+        return;
+    }
     if (!folder.empty() && std::filesystem::is_directory(folder, error)) {
         if (const int open = session_.find(SessionStore::normalize(folder)); open >= 0) activate_workspace_tab(open);
         else open_workspace_tab(folder);
