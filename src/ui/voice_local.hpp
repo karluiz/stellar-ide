@@ -7,7 +7,8 @@
 #include <string>
 
 // Stellar's own hearing, for a computer without Voxtype (macOS, Windows, a Linux without it): the
-// microphone is recorded here and a speech model (whisper.cpp) writes what was said, on this computer.
+// microphone is recorded here and a speech model writes what was said, on this computer: tinyasr where
+// the build has it (Spanish or English, told from what is said), else whisper.cpp.
 // It stands behind stellar::Voice as its engine, so dictation, orders and the Captain work the same;
 // and it says what it understands while one still speaks, which Voxtype does only at the end.
 namespace stellar {
@@ -20,7 +21,7 @@ public:
     LocalVoice(const LocalVoice&) = delete;
     LocalVoice& operator=(const LocalVoice&) = delete;
 
-    // Whether this build can hear by itself (it was built with whisper.cpp).
+    // Whether this build can hear by itself (it was built with tinyasr or whisper.cpp).
     static bool built_in();
     // The model: its file (STELLAR_VOICE_MODEL names another), its name and its size as words.
     static std::filesystem::path model_file();
