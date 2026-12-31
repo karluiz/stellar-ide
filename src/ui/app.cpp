@@ -447,6 +447,7 @@ const std::vector<PaletteCommand>& palette_commands() {
         {"New space", "A project, a talk, a question: say it to the Captain", "project.new", "compass", "Go to"},
         {"solo", "Your chats, each in its folder, where you left them", "solo.open", "mark-star", "Go to"},
         {"Next chat that waits for you", "Goes to the chat on the wall that needs you (Alt+J)", "solo.next", "mark-star", "Go to"},
+        {"This chat's harness, or its talk", "The harness's own program in the place of the talk, and back (Alt+T in solo)", "solo.harness", "mark-star", "Go to"},
         {"Clone a repository", "From GitHub, or any Git address", "project.clone", "clone", "Go to"},
         {"Open this space as a game in Nebula", "Your call, whatever Stellar found: a studio crew and the game's pages, its files untouched", "project.import", "game", "Workspace"},
         {"Leave Nebula: back to a plain project", "Chat, Files and Review without the studio; what the studio wrote stays", "project.plain", "files", "Workspace"},
@@ -518,7 +519,7 @@ bool App::create() {
     session_.privacy_seen = true;
     load_profile();
     static const char* actions[] = {
-        "solo.open", "solo.tab", "solo.panel", "solo.new", "solo.new.stack", "solo.next", "agent.build.send", "agent.build.start", "agent.build.self", "agent.captain.send", "agent.captain.toggle",
+        "solo.open", "solo.tab", "solo.panel", "solo.new", "solo.new.stack", "solo.next", "solo.harness", "agent.build.send", "agent.build.start", "agent.build.self", "agent.captain.send", "agent.captain.toggle",
         "live.toggle", "live.hush", "live.hold",
         "voice.toggle", "voice.dictate", "voice.order", "voice.captain", "voice.check", "voice.fix", "voice.key.dictate", "voice.key.order", "voice.key.captain",
         "run.send", "composer.submit", "run.stop", "run.retry", "run.setup.toggle", "run.setup.close", "queue.cancel", "workspace.open", "workspace.menu", "workspace.gather", "workspace.close", "workspace.next", "workspace.previous", "thread.new", "thread.new.outside", "code.origin.chat", "code.origin.change", "code.attach", "code.browser", "code.full", "code.fold.menu", "code.selection.mention", "code.selection.explain", "code.selection.fix", "code.selection.find", "code.selection.copy", "selection.copy", "selection.quote", "selection.new", "thread.rename", "thread.view", "thread.archive", "agent.new", "agent.open", "agent.save", "agent.delete",
@@ -7909,6 +7910,10 @@ void App::show_steer(const ClaudeEvent& said) {
 
 void App::start_run(bool queue) {
     watchdog::note("start run");
+    if (harness_open(current_thread_id_) && active_view(id("center.tabs")) == 0) {
+        set_status("This chat's harness is open in its terminal · leave it there with /exit before writing here, so two do not write the same session (Alt+T)");
+        return;
+    }
     if (live_on_) {
         // A new message in a talk: the voice gives way, and the answer to this one is read.
         live_hush();

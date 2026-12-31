@@ -105,6 +105,17 @@ void App::setup_terminal() {
     Rfont_measure_text(terminal_font_, kTextSize, "MMMMMMMMMMMMMMMMMMMM", &wide, &tall);
     terminal_cell_w_ = std::max(wide / 20.0f, 4.0f);
     terminal_cell_h_ = std::round(kTextSize * 1.45f);
+    // The same grid in a chat's own pane, for its harness.
+    const auto harness = id("harness.view");
+    Rwidget_set_focusable(harness, R_TRUE);
+    Rslot_set_halign(harness, R_HALIGN_FILL);
+    Rcustom_set_paint_callback(harness, paint_terminal, this);
+    Rcustom_set_measure_callback(harness, [](Rid, float* width, float* height, void* user) {
+        auto& app = *static_cast<App*>(user);
+        *width = 80.0f;
+        const auto* terminal = app.harness_terminal();
+        *height = static_cast<float>(terminal ? terminal->lines() : 1) * std::max(app.terminal_cell_h_, 1.0f);
+    }, this);
     bind_moving_icon(id("status.terminal.sign"), id("status.terminal"), "status.terminal", "terminal");
     refresh_terminal();
 }
@@ -137,6 +148,111 @@ void App::open_shell(const std::string& directory) {
     if (!shell.terminal->start(directory, 100, 14)) return;
     shells_.push_back(std::move(shell));
     shell_at_ = static_cast<int>(shells_.size()) - 1;
+}
+
+// A chat's harness itself: its own program (`claude --resume …`) in a terminal that takes the place
+// of the talk in the chat's pane, so the person has that program whole (its commands, its screens,
+// its own way of asking) where the chat is. The program is started from the person's own shell, for
+// their PATH and settings, and leaving it (/exit) ends the shell too, which brings the talk back.
+std::string App::harness_place(const std::string& thread) const {
+    return workspace_.root().string() + "\n" + thread;
+}
+
+bool App::harness_open(const std::string& thread) const {
+    return !thread.empty() && harness_shells_.count(harness_place(thread)) > 0;
+}
+
+Terminal* App::harness_terminal() {
+    const auto found = harness_at_.empty() ? harness_shells_.end() : harness_shells_.find(harness_at_);
+    return found == harness_shells_.end() ? nullptr : found->second.terminal.get();
+}
+
+// Shows the chat's terminal, starting it the first time, or goes back to its talk (the terminal
+// keeps running behind). 1 when the terminal is now shown, 0 the talk, -1 when it could not start.
+int App::toggle_harness(const std::string& thread, const std::string& directory, const std::string& command) {
+    const auto key = harness_place(thread);
+    if (const auto found = harness_shells_.find(key); found != harness_shells_.end()) {
+        found->second.shown = !found->second.shown;
+        return found->second.shown ? 1 : 0;
+    }
+    HarnessShell shell;
+    shell.terminal = std::make_unique<Terminal>();
+    // As wide and tall as the pane it will take, so its first screen is drawn once and at its size.
+    int columns = 100, rows = 30;
+    float x = 0, y = 0, w = 0, h = 0;
+    Rwidget_get_rect(id("chat.stage"), &x, &y, &w, &h);
+    if (w > 80.0f && h > 60.0f) {
+        columns = std::clamp(static_cast<int>((w - 20.0f - 14.0f) / terminal_cell_w_), 20, 400);
+        rows = std::clamp(static_cast<int>((h - 20.0f) / terminal_cell_h_), 3, 200);
+    }
+    if (!shell.terminal->start(directory, columns, rows)) return -1;
+    shell.arriving = true;
+    shell.started = shell.wrote = std::chrono::steady_clock::now();
+    // (a failed start leaves the shell there, with what went wrong in sight)
+    shell.terminal->send(" clear && " + command + " && exit\n");
+    shell.shown = true;
+    harness_shells_[key] = std::move(shell);
+    return 1;
+}
+
+// Every frame: what the harnesses wrote is read, one that ended is gone, and the pane of the chat
+// in focus shows its terminal or its talk, with the grid following the pane's size.
+void App::pump_harness() {
+    if (harness_shells_.empty() && harness_at_.empty()) return;
+    bool changed = false;
+    for (auto it = harness_shells_.begin(); it != harness_shells_.end();) {
+        const bool wrote = it->second.terminal->pump();
+        if (wrote && it->first == harness_at_) changed = true;
+        if (auto& one = it->second; one.arriving) {
+            // The shell's own start and the line that starts the program are cleared away; what is
+            // drawn after that is the program's first screen. It comes into sight once that has
+            // settled (or after three seconds, whatever is there).
+            const auto now = std::chrono::steady_clock::now();
+            if (wrote) one.wrote = now;
+            bool blank = true;
+            const auto& terminal = *one.terminal;
+            for (int at = terminal.lines() - terminal.rows(); at < terminal.lines() && blank; ++at) blank = terminal.text(at).empty();
+            // (the start and its clearing often come in one read, so a blank screen after anything was written counts)
+            if (!blank) one.seen = true;
+            if (blank && (one.seen || one.wrote != one.started)) one.cleared = true;
+            if ((one.cleared && !blank && now - one.wrote > std::chrono::milliseconds(140) && now - one.started > std::chrono::milliseconds(400)) || now - one.started > std::chrono::seconds(3)) one.arriving = false;
+            Rwindow_request_redraw(window_);
+        }
+        if (!wrote && !it->second.terminal->alive()) {
+            if (it->first == harness_at_) set_status("The harness was left · the chat goes on from the same session");
+            it = harness_shells_.erase(it);
+            continue;
+        }
+        ++it;
+    }
+    std::string want;
+    if (const auto found = harness_shells_.find(harness_place(current_thread_id_)); !current_thread_id_.empty() && found != harness_shells_.end() && found->second.shown && !found->second.arriving) want = found->first;
+    if (want != harness_at_) {
+        const bool on = !want.empty(), was = !harness_at_.empty();
+        harness_at_ = want;
+        show(id("chat.body"), !on);
+        show(id("chat.harness"), on);
+        if (on != was && !Raccessibility_get_reduce_motion()) Rwidget_play_transition(id(on ? "chat.harness" : "chat.body"), on ? R_TRANSITION_SLIDE_LEFT : R_TRANSITION_SLIDE_RIGHT, 0.0f);
+        harness_focused_ = on;
+        Rwidget_focus(id(on ? "harness.view" : "composer"));
+        changed = true;
+    }
+    if (Terminal* terminal = harness_terminal()) {
+        float x = 0, y = 0, w = 0, h = 0;
+        Rwidget_get_rect(id("harness.scroll"), &x, &y, &w, &h);
+        if (w > 40.0f && h > 20.0f) {
+            const int columns = std::clamp(static_cast<int>((w - 14.0f) / terminal_cell_w_), 20, 400);
+            const int rows = std::clamp(static_cast<int>(h / terminal_cell_h_), 3, 200);
+            if (columns != terminal->columns() || rows != terminal->rows()) { terminal->resize(columns, rows); changed = true; }
+        }
+        // The keys are the harness's only while the chat is the view on screen and nothing was opened over it.
+        if (harness_focused_ && (Rwindow_has_popup(window_) || active_view(id("center.tabs")) != 0)) harness_focused_ = false;
+    }
+    if (changed) {
+        Rwidget_invalidate(id("harness.view"));
+        Rscroll_box_scroll_to_end(id("harness.scroll"));
+        Rwindow_request_redraw(window_);
+    }
 }
 
 void App::close_shell(int index) {
@@ -221,6 +337,7 @@ void App::refresh_terminal() {
 
 // Every frame: what the shells wrote is read, the grid follows the drawer's size, and a shell that ended is gone.
 void App::pump_terminal() {
+    pump_harness();
     if (shells_.empty()) return;
     bool changed = false;
     for (int i = 0; i < static_cast<int>(shells_.size()); ++i) {
@@ -255,11 +372,15 @@ void App::pump_terminal() {
 }
 
 void App::paint_terminal(Rid widget, RPainter* painter, float width, float height, void* user) {
-    (void)widget;
     (void)height;
     auto& app = *static_cast<App*>(user);
-    if (app.shell_at_ < 0 || app.shell_at_ >= static_cast<int>(app.shells_.size())) return;
-    const auto& terminal = *app.shells_[static_cast<std::size_t>(app.shell_at_)].terminal;
+    // The drawer's shell, or the harness in a chat's pane: the same grid in either.
+    const bool tile = widget == app.id("harness.view");
+    const Terminal* shown = tile ? app.harness_terminal() : app.shell_at_ >= 0 && app.shell_at_ < static_cast<int>(app.shells_.size()) ? app.shells_[static_cast<std::size_t>(app.shell_at_)].terminal.get() : nullptr;
+    if (!shown) return;
+    const auto& terminal = *shown;
+    const auto scroll = app.id(tile ? "harness.scroll" : "terminal.scroll");
+    const bool focused = tile ? app.harness_focused_ : app.terminal_focused_;
     const float cw = app.terminal_cell_w_, ch = app.terminal_cell_h_;
     float ink[4], accent[4], ground[4];
     Rtheme_get_color(R_COLOR_TEXT, &ink[0], &ink[1], &ink[2], &ink[3]);
@@ -268,8 +389,8 @@ void App::paint_terminal(Rid widget, RPainter* painter, float width, float heigh
     const auto font = app.terminal_font_;
     // Only the lines in view are drawn: the box says how far it was scrolled.
     float off_x = 0.0f, off_y = 0.0f, bx = 0, by = 0, bw = 0, bh = 0;
-    Rscroll_box_get_offset(app.id("terminal.scroll"), &off_x, &off_y);
-    Rwidget_get_rect(app.id("terminal.scroll"), &bx, &by, &bw, &bh);
+    Rscroll_box_get_offset(scroll, &off_x, &off_y);
+    Rwidget_get_rect(scroll, &bx, &by, &bw, &bh);
     const int lines = terminal.lines();
     const int first = std::clamp(static_cast<int>(off_y / ch) - 1, 0, lines);
     const int last = std::clamp(static_cast<int>((off_y + bh) / ch) + 2, 0, lines);
@@ -312,33 +433,47 @@ void App::paint_terminal(Rid widget, RPainter* painter, float width, float heigh
     if (terminal.cursor_shown()) {
         const float x = static_cast<float>(terminal.cursor_column()) * cw;
         const float y = static_cast<float>(lines - terminal.rows() + terminal.cursor_row()) * ch;
-        if (app.terminal_focused_) Rdraw_rect(painter, x, y, cw, ch, 2.0f, accent[0], accent[1], accent[2], 0.62f);
+        if (focused) Rdraw_rect(painter, x, y, cw, ch, 2.0f, accent[0], accent[1], accent[2], 0.62f);
         else Rdraw_rect_outline(painter, x + 0.5f, y + 0.5f, cw - 1.0f, ch - 1.0f, 2.0f, 1.0f, ink[0], ink[1], ink[2], 0.5f);
     }
 }
 
 // The keys, before any widget: while the terminal has them they go to the shell as the bytes a terminal sends.
 bool App::terminal_key(const REvent* event) {
-    if (!terminal_open_ || shell_at_ < 0 || shell_at_ >= static_cast<int>(shells_.size())) return false;
-    const auto view = id("terminal.view");
+    Terminal* tile = harness_terminal();
+    const bool drawer = terminal_open_ && shell_at_ >= 0 && shell_at_ < static_cast<int>(shells_.size());
+    if (!tile && !drawer) return false;
     if (event->type == R_EVENT_MOUSE_DOWN) {
-        // A press in the grid gives it the keys; a press anywhere else takes them away.
-        float x = 0, y = 0, w = 0, h = 0;
-        Rwidget_get_rect(id("terminal.scroll"), &x, &y, &w, &h);
-        const bool inside = event->x >= x && event->x < x + w && event->y >= y && event->y < y + h;
-        if (inside != terminal_focused_) {
-            terminal_focused_ = inside;
-            if (inside) Rwidget_focus(view);
-            Rwidget_invalidate(view);
+        // A press in a grid gives it the keys; a press anywhere else takes them away.
+        const auto press = [&](const char* box, const char* grid, bool& focused) {
+            float x = 0, y = 0, w = 0, h = 0;
+            Rwidget_get_rect(id(box), &x, &y, &w, &h);
+            const bool inside = event->x >= x && event->x < x + w && event->y >= y && event->y < y + h;
+            if (inside == focused) return;
+            focused = inside;
+            if (inside) Rwidget_focus(id(grid));
+            Rwidget_invalidate(id(grid));
             Rwindow_request_redraw(window_);
-        }
+        };
+        if (drawer) press("terminal.scroll", "terminal.view", terminal_focused_);
+        if (tile) press("harness.scroll", "harness.view", harness_focused_);
         return false;
     }
-    if (!terminal_focused_ || Rwindow_has_popup(window_)) return false;
-    auto& terminal = *shells_[static_cast<std::size_t>(shell_at_)].terminal;
+    if (Rwindow_has_popup(window_)) return false;
+    const bool in_drawer = drawer && terminal_focused_;
+    const bool in_tile = !in_drawer && tile && harness_focused_;
+    if (!in_drawer && !in_tile) return false;
+    // In a chat's pane Alt is still the wall's: Alt+T goes back to the talk, and the other keys of a
+    // wall of chats (the chat beside, a new one, the one that waits) work from inside the harness.
+    if (in_tile && event->type == R_EVENT_KEY_DOWN && (event->modifiers & R_MOD_ALT) && !(event->modifiers & R_MOD_CTRL) && event->key != R_KEY_BACKSPACE && event->key != R_KEY_ENTER) {
+        if (event->key != R_KEY_T) return false;
+        encore_pending_.push_back([this] { solo_open_harness(current_thread_id_); });
+        return true;
+    }
+    auto& terminal = in_tile ? *tile : *shells_[static_cast<std::size_t>(shell_at_)].terminal;
     const auto said = [&](const std::string& bytes) {
         terminal.send(bytes);
-        Rscroll_box_scroll_to_end(id("terminal.scroll"));
+        Rscroll_box_scroll_to_end(id(in_tile ? "harness.scroll" : "terminal.scroll"));
         Rwindow_request_redraw(window_);
         return true;
     };

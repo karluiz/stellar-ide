@@ -46,6 +46,16 @@ std::string solo_branch(const std::filesystem::path& folder);
 // does not begin so or no folder has that name, and the message is left as it was.
 std::string solo_named_folder(std::string& message, const std::vector<std::string>& folders);
 
+// What has changed in a folder's repository since its last commit, as git says it: the files
+// (changed, staged and new) and then the diff. `repository` is false where there is none, and
+// `files` 0 when nothing has changed. A very long diff is cut at `limit` bytes, and says so.
+struct SoloChanges {
+    bool repository = false;
+    int files = 0;
+    std::string text;
+};
+SoloChanges solo_changes(const std::filesystem::path& folder, std::size_t limit = 600000);
+
 struct SoloNote {
     std::string text;
     std::string by;        // the chat it came from, or "you"

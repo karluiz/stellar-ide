@@ -204,6 +204,45 @@ std::string solo_named_folder(std::string& message, const std::vector<std::strin
     return {};
 }
 
+namespace {
+
+// What a command prints, at most `limit` bytes of it.
+std::string printed(const std::string& command, std::size_t limit) {
+    std::string text;
+    FILE* pipe = popen(command.c_str(), "r");
+    if (!pipe) return text;
+    char buffer[8192];
+    for (std::size_t count; (count = std::fread(buffer, 1, sizeof buffer, pipe)) > 0;) {
+        if (text.size() < limit) text.append(buffer, std::min(count, limit - text.size()));
+    }
+    pclose(pipe);
+    return text;
+}
+
+std::string quoted(const fs::path& path) {
+    std::string text = "'";
+    for (const char c : path.string()) text += c == '\'' ? std::string("'\\''") : std::string(1, c);
+    return text + "'";
+}
+
+} // namespace
+
+SoloChanges solo_changes(const fs::path& folder, std::size_t limit) {
+    SoloChanges changes;
+    if (solo_branch(folder).empty()) return changes;
+    changes.repository = true;
+    const auto git = "git -C " + quoted(folder) + " --no-pager -c color.ui=never -c diff.mnemonicPrefix=false -c diff.noprefix=false ";   // (as git prints it by default, whatever the person's own settings)
+    const auto status = printed(git + "status --short 2>/dev/null", 60000);
+    for (const char c : status) if (c == '\n') ++changes.files;
+    if (changes.files == 0) return changes;
+    // Against the last commit, so what is staged is there too; a repository with no commit yet has only its index.
+    auto diff = printed("(" + git + "diff HEAD 2>/dev/null || " + git + "diff --cached 2>/dev/null)", limit + 1);
+    const bool cut = diff.size() > limit;
+    if (cut) diff.resize(diff.rfind('\n', limit) == std::string::npos ? limit : diff.rfind('\n', limit) + 1);
+    changes.text = status + "\n" + diff + (cut ? "\n(the rest of the diff is too long to show here)\n" : "");
+    return changes;
+}
+
 std::vector<SoloNote> solo_notes(const std::string& markdown) {
     std::vector<SoloNote> notes;
     std::istringstream stream(markdown);

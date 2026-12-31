@@ -2633,6 +2633,23 @@ void solo_tests() {
         expect(solo_named_folder(message, folders).empty(), "a folder with nothing to do there was taken for a message");
     }
 
+    // What a chat's folder has changed since its last commit (where git is there to say it).
+    if (std::system("git --version >/dev/null 2>&1") == 0) {
+        const auto repo = base / "changes";
+        fs::create_directories(repo);
+        expect(!solo_changes(repo).repository, "a folder with no repository was given changes");
+        { std::ofstream(repo / "a.txt") << "one\n"; }
+        const auto git = "git -C '" + repo.string() + "' -c user.email=t@example.com -c user.name=Test -c commit.gpgsign=false ";
+        std::system((git + "init -q && " + git + "add -A && " + git + "commit -qm first").c_str());
+        expect(solo_changes(repo).repository && solo_changes(repo).files == 0 && solo_changes(repo).text.empty(), "a clean repository was given changes");
+        { std::ofstream(repo / "a.txt") << "one\ntwo\n"; }
+        { std::ofstream(repo / "new file.txt") << "new\n"; }
+        const auto changes = solo_changes(repo);
+        expect(changes.files == 2 && changes.text.find("\ndiff --git a/a.txt b/a.txt") != std::string::npos && changes.text.find("+two") != std::string::npos &&
+               changes.text.find("?? \"new file.txt\"") != std::string::npos, "the changes of a folder are not its files and its diff");
+        expect(solo_changes(repo, 40).text.find("too long to show") != std::string::npos, "a long diff was not cut");
+    }
+
     // A chat says the branch its folder is on.
     {
         const auto repo = base / "repo", tree = base / "tree";

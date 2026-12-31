@@ -360,6 +360,8 @@
                                         </Overlay>
                                     </Border>
                                     <Separator Name="encore.header.line" Visibility="Collapsed" AccessibleHidden="true"/>
+                                    <Overlay Name="chat.stage" Slot.Fill="1">
+                                    <VBox Name="chat.body">
                                     <Overlay Name="transcript.overlay" Slot.Fill="1">
                                     <ScrollBox Name="transcript.scroll" Slot.Fill="1">
                                         <HBox Name="transcript.row" Slot.Padding="16,24,16,24">
@@ -560,6 +562,14 @@
                                             <Custom Name="composer.moment" HitTestable="false" AccessibleHidden="true"/>
                                         </Overlay>
                                     </HBox>
+                                    </VBox>
+                                    <!-- The chat's harness itself (src/ui/app_terminal.cpp): its own program in a terminal, in the place of the talk. -->
+                                    <VBox Name="chat.harness" Visibility="Collapsed">
+                                        <ScrollBox Name="harness.scroll" Slot.Fill="1" Slot.Padding="14,10,6,10">
+                                            <Custom Name="harness.view" AccessibleName="This chat's harness: what its terminal shows"/>
+                                        </ScrollBox>
+                                    </VBox>
+                                    </Overlay>
                                 </VBox>
                                 </Overlay>
                             </Border>

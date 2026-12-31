@@ -97,6 +97,7 @@ bool App::solo_action(Rid, const std::string& name) {
     else if (name == "solo.tab") solo_jump();
     else if (name == "solo.panel") toggle_solo_panel();
     else if (name == "solo.next") solo_next_waiting();
+    else if (name == "solo.harness") encore_pending_.push_back([this] { solo_open_harness(ensure_current_thread()); });
     else if (name == "solo.new") {
         if (!encore_.on) set_status("Side by side is off · Ctrl+Alt+E turns it on");
         else solo_new_chat(false);
@@ -192,6 +193,59 @@ std::string App::solo_where(const std::string& thread) const {
         known = {now, solo_branch(folder)};
     const auto name = folder.filename().empty() ? home_path(folder) : folder.filename().string();
     return known.second.empty() ? name : name + " · " + known.second;
+}
+
+// What the chat's folder has changed since its last commit, in the reader: the files and the diff,
+// as git says them. It is the folder's state, whoever changed it, not this chat's own work alone.
+void App::solo_show_changes(const std::string& thread) {
+    const auto folder = solo_.folder(thread);
+    const auto where = solo_where(thread);
+    const auto changes = solo_changes(folder);
+    if (!changes.repository) {
+        set_status(where + " is not a repository · there is no last commit to compare it with");
+        return;
+    }
+    if (changes.files == 0) {
+        set_status("Nothing has changed in " + where + " since its last commit");
+        return;
+    }
+    open_text_reader("Changes in " + where, std::to_string(changes.files) + (changes.files == 1 ? " file since the last commit" : " files since the last commit"), changes.text);
+}
+
+// Alt+T: the chat's own harness, whole, in the place of the talk: its program started in the chat's
+// folder and, when the chat has a session there, on that session, so the talk goes on with every
+// command and screen the chat's composer cannot show (/resume, plan mode, its own questions).
+// Alt+T again goes back to the talk, and the harness keeps running behind. What is said there is
+// the harness's own record: the talk here does not show it, but its next message continues the
+// same session. Not while the chat works, so two do not write one session.
+void App::solo_open_harness(const std::string& thread) {
+    if (thread.empty()) return;
+    const auto where = solo_.solo ? solo_where(thread) : workspace_.name();
+    if (!harness_open(thread) && encore_state(thread).running) {
+        set_status("This chat is working · open its harness once it has finished, so two do not write the same session");
+        return;
+    }
+    const auto* saved = thread_store_.find(thread);
+    const bool here = thread == current_thread_id_;
+    const auto harness = here ? harness_ : saved ? saved->harness : harness_;
+    auto session = here ? session_id_ : saved ? saved->session_id : std::string();
+    // (a session's name goes into a shell's line: only what a name is made of)
+    if (session.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_") != std::string::npos) session.clear();
+    // Every harness opens as its own program; the ones that take a session by name go on from the chat's.
+    const std::string program = harness_label(harness);
+    std::string command = harness_executable(harness);
+    if (session.empty()) {}
+    else if (harness == Harness::ClaudeCode) command += " --resume " + session;
+    else if (harness == Harness::KimiCode) command += " --session " + session;
+    else if (harness == Harness::Codex) command += " resume " + session;
+    else session.clear();
+    const auto folder = solo_.solo ? solo_.folder(thread) : workspace_.root();
+    const int shown = toggle_harness(thread, folder.string(), command);
+    if (shown < 0) set_status("No shell could be started in " + folder.string());
+    else if (shown == 0) set_status("Back in the talk · the harness keeps running behind (Alt+T)");
+    else if (harness_shells_[harness_place(thread)].arriving) set_status("Opening " + program + " in " + where + "…");
+    else set_status(program + " itself, in " + where + (session.empty() ? "" : " · on this chat's session") + " · Alt+T goes back to the talk, /exit leaves it");
+    Rwindow_request_redraw(window_);
 }
 
 // The folder whose memory the Session panel shows and adds to: the one the chat in focus works in.
@@ -457,7 +511,7 @@ void App::solo_give(const std::string& folder) {
 
 // The keys of a wall of chats. Alt and an arrow go to the chat beside (with Shift, they move this
 // one there); Alt+N a new chat, Alt+Z this chat alone and back, Alt+W off the wall, Alt+S the Session
-// panel, Alt+J the chat that waits for the person.
+// panel, Alt+J the chat that waits for the person, Alt+T the chat's harness itself in the place of its talk, and back.
 bool App::solo_key(const REvent* event) {
     const auto modifiers = event->modifiers & (R_MOD_ALT | R_MOD_CTRL | R_MOD_SHIFT | R_MOD_SUPER);
     if (solo_pick_open_ && modifiers == 0) {
@@ -481,6 +535,10 @@ bool App::solo_key(const REvent* event) {
     auto* group = encore_.active_group();
     if (event->key == R_KEY_J && !shift && (encore_.on || solo_.solo || session_.find(SessionStore::normalize(solo_place(solo_home()))) >= 0)) {
         encore_pending_.push_back([this] { solo_next_waiting(); });
+        return true;
+    }
+    if (event->key == R_KEY_T && !shift && solo_.solo) {
+        encore_pending_.push_back([this] { solo_open_harness(ensure_current_thread()); });
         return true;
     }
     if (event->key == R_KEY_S && !shift && solo_.solo) {

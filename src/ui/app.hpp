@@ -979,6 +979,8 @@ private:
     void solo_give(const std::string& folder);
     std::string solo_where(const std::string& thread) const;
     void solo_next_waiting();
+    void solo_open_harness(const std::string& thread);
+    void solo_show_changes(const std::string& thread);
     void solo_from_shell(const std::filesystem::path& folder);
     void solo_name_folder(std::string& prompt);
     std::vector<std::string> solo_folders() const;
@@ -2450,7 +2452,24 @@ private:
     void setup_browse();
     bool browse_action(const std::string& name);
     // The terminal drawer (app_terminal.cpp): shells of the person's own, raised from the status bar.
-    struct Shell { std::unique_ptr<Terminal> terminal; std::string name, root; };
+    struct Shell { std::unique_ptr<Terminal> terminal; std::string name, root; };   // harness: it was opened on a harness's own program, and the drawer is tall for it
+    // A chat's harness itself, in a terminal that takes the place of the talk in the chat's own pane.
+    // One per chat, by workspace and chat; `shown` is whether that chat shows it or its talk.
+    // `arriving`: just started, and not in sight until its program has drawn its first screen (so the
+    // talk gives way to a harness that is already there, not to a shell that is still starting it).
+    struct HarnessShell {
+        std::unique_ptr<Terminal> terminal;
+        bool shown = false, arriving = false, seen = false, cleared = false;
+        std::chrono::steady_clock::time_point started, wrote;
+    };
+    std::map<std::string, HarnessShell> harness_shells_;
+    std::string harness_at_;                       // the one the pane shows now ("" when it shows the talk)
+    bool harness_focused_ = false;
+    std::string harness_place(const std::string& thread) const;
+    bool harness_open(const std::string& thread) const;
+    Terminal* harness_terminal();
+    int toggle_harness(const std::string& thread, const std::string& directory, const std::string& command);
+    void pump_harness();
     std::vector<Shell> shells_;
     int shell_at_ = -1;
     bool terminal_open_ = false, terminal_focused_ = false;

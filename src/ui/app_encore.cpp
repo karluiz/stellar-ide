@@ -877,6 +877,62 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
             });
         }, this);
     }
+    // In solo, the chat's harness itself in the place of the talk (the screens and commands a composer cannot show).
+    if (solo_.solo) {
+        const auto open = Rwidget_add_child(header, controls::button("", controls::Button::Flat));
+        Rwidget_set_size(open, 28.0f, 24.0f);
+        Rwidget_set_metric(open, R_METRIC_PADDING_X, 0.0f);
+        Rslot_set_valign(open, R_VALIGN_CENTER);
+        Rslot_set_padding(open, 0, 4, 0, 0);
+        const auto mark = Rwidget_add_child(open, Rwidget_create(R_WIDGET_CUSTOM));
+        Rwidget_set_size(mark, 15.0f, 15.0f);
+        Rwidget_set_hit_testable(mark, R_FALSE);
+        Rslot_set_halign(mark, R_HALIGN_CENTER);
+        Rslot_set_valign(mark, R_VALIGN_CENTER);
+        bind_moving_icon(mark, open, "solo.harness." + std::to_string(slot), "terminal");
+        Rwidget_set_tooltip(open, "This chat's harness itself, here in the place of the talk, and back (Alt+T)");
+        Rwidget_set_accessible_name(open, "This chat's harness, or its talk");
+        Rwidget_set_user_handle(open, reinterpret_cast<void*>(pack(slot, place.top)));
+        Rbutton_set_clicked_callback(open, [](Rid button, void* user) {
+            auto& app = *static_cast<App*>(user);
+            const int slot = slot_of_handle(button);
+            app.encore_pending_.push_back([&app, slot] {
+                const auto* group = app.encore_.active_group();
+                if (!group || slot >= static_cast<int>(group->slots.size())) return;
+                const auto& place = group->slots[static_cast<size_t>(slot)];
+                const auto thread = place.shown();
+                // (the terminal is in the pane of the chat in focus: a chat beside comes into focus first)
+                if (thread != app.current_thread_id_) app.encore_focus(slot, place.top);
+                app.encore_pending_.push_back([&app, thread] { if (thread == app.current_thread_id_) app.solo_open_harness(thread); });
+            });
+        }, this);
+    }
+    // In solo, a chat in a repository shows what that folder has changed since its last commit.
+    if (solo_.solo && solo_where(place.shown()).find(" · ") != std::string::npos && solo_.folders.count(place.shown())) {
+        const auto changes = Rwidget_add_child(header, controls::button("", controls::Button::Flat));
+        Rwidget_set_size(changes, 28.0f, 24.0f);
+        Rwidget_set_metric(changes, R_METRIC_PADDING_X, 0.0f);
+        Rslot_set_valign(changes, R_VALIGN_CENTER);
+        Rslot_set_padding(changes, 0, 4, 0, 0);
+        const auto mark = Rwidget_add_child(changes, Rwidget_create(R_WIDGET_CUSTOM));
+        Rwidget_set_size(mark, 15.0f, 15.0f);
+        Rwidget_set_hit_testable(mark, R_FALSE);
+        Rslot_set_halign(mark, R_HALIGN_CENTER);
+        Rslot_set_valign(mark, R_VALIGN_CENTER);
+        bind_moving_icon(mark, changes, "solo.changes." + std::to_string(slot), "review");
+        Rwidget_set_tooltip(changes, "What this folder has changed since its last commit");
+        Rwidget_set_accessible_name(changes, ("Changes in " + solo_where(place.shown())).c_str());
+        Rwidget_set_user_handle(changes, reinterpret_cast<void*>(pack(slot, place.top)));
+        Rbutton_set_clicked_callback(changes, [](Rid button, void* user) {
+            auto& app = *static_cast<App*>(user);
+            const int slot = slot_of_handle(button);
+            app.encore_pending_.push_back([&app, slot] {
+                const auto* group = app.encore_.active_group();
+                if (!group || slot >= static_cast<int>(group->slots.size())) return;
+                app.solo_show_changes(group->slots[static_cast<size_t>(slot)].shown());
+            });
+        }, this);
+    }
     const auto state = encore_state(place.shown());
     const auto label = Rwidget_add_child(header, Rlabel_create(state.text.c_str()));
     Rlabel_set_text_size(label, 12);
