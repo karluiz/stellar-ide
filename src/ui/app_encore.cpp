@@ -23,6 +23,16 @@ namespace {
 constexpr const char* kChatDrag = "stellar/chat";
 
 // At most `length` characters, never splitting a UTF-8 sequence, preferring a word boundary.
+std::string shortened(const std::string& value, size_t length);
+
+// A place's band beside others has little room, and the chat's name comes first: the state says its
+// first word only ("! Landed" and not "! Landed · not built"; the tooltip says the rest).
+std::string brief_state(const std::string& text, size_t places) {
+    if (places < 2) return text;
+    const auto cut = text.find(" · ");
+    return cut == std::string::npos ? text : text.substr(0, cut);
+}
+
 std::string shortened(const std::string& value, size_t length) {
     const auto continuation = [](char byte) { return (static_cast<unsigned char>(byte) & 0xC0) == 0x80; };
     size_t characters = 0;
@@ -869,10 +879,18 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
         const auto key = "solo.where." + std::to_string(slot);
         bind_moving_icon(mark, where, key, in_folder ? "files" : "scratch");
         moving_icons_[key].accent = !in_folder;
-        const auto words = Rwidget_add_child(face, Rlabel_create(solo_where(place.shown()).c_str()));
+        // Beside other places the folder and its branch are cut short, and with three or more the branch
+        // is left to the tooltip: the chat's name is what the band is for.
+        auto said = solo_where(place.shown());
+        std::string branch;
+        if (const auto dot = said.find(" · "); dot != std::string::npos) {
+            branch = said.substr(dot + std::string(" · ").size());
+            if (group->slots.size() >= 2) said = shortened(said.substr(0, dot), 16) + (group->slots.size() == 2 ? " · " + shortened(branch, 12) : "");
+        } else if (group->slots.size() >= 2) said = shortened(said, 16);
+        const auto words = Rwidget_add_child(face, Rlabel_create(said.c_str()));
         Rlabel_set_text_size(words, 12);
         Rslot_set_valign(words, R_VALIGN_CENTER);
-        Rwidget_set_tooltip(where, ("Works in " + solo_.folder(place.shown()).string()).c_str());
+        Rwidget_set_tooltip(where, ("Works in " + solo_.folder(place.shown()).string() + (branch.empty() ? "" : " · on " + branch)).c_str());
         Rwidget_set_accessible_name(where, ("Works in " + solo_where(place.shown())).c_str());
         Rwidget_set_user_handle(where, reinterpret_cast<void*>(pack(slot, place.top)));
         Rbutton_set_clicked_callback(where, [](Rid button, void* user) {
@@ -942,7 +960,8 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
         }, this);
     }
     const auto state = encore_state(place.shown());
-    const auto label = Rwidget_add_child(header, Rlabel_create(state.text.c_str()));
+    const auto label = Rwidget_add_child(header, Rlabel_create(brief_state(state.text, group->slots.size()).c_str()));
+    Rwidget_set_tooltip(label, state.text.c_str());
     Rlabel_set_text_size(label, 12);
     Rslot_set_valign(label, R_VALIGN_CENTER);
     Rslot_set_padding(label, 8, 6, 4, 0);
@@ -1612,7 +1631,9 @@ void App::pump_encore() {
     // Each second: the states and timers, and the preview of a chat working in the background.
     if (Rwidget_is_valid(encore_focus_state_)) {
         const auto state = encore_state(current_thread_id_);
-        Rlabel_set_text(encore_focus_state_, state.text.c_str());
+        const auto* group = encore_.active_group();
+        Rlabel_set_text(encore_focus_state_, brief_state(state.text, group ? group->slots.size() : 1).c_str());
+        Rwidget_set_tooltip(encore_focus_state_, state.text.c_str());
         colour_label(encore_focus_state_, state.role);
     }
     // The sidebar's dots follow the states; it is rebuilt only when one of them changes.
@@ -1628,7 +1649,9 @@ void App::pump_encore() {
     for (auto& preview : encore_previews_) {
         const auto state = encore_state(preview.thread);
         if (Rwidget_is_valid(preview.state)) {
-            Rlabel_set_text(preview.state, state.text.c_str());
+            const auto* group = encore_.active_group();
+            Rlabel_set_text(preview.state, brief_state(state.text, group ? group->slots.size() : 1).c_str());
+            Rwidget_set_tooltip(preview.state, state.text.c_str());
             colour_label(preview.state, state.role);
         }
         const auto* run = encore_run(preview.thread);
