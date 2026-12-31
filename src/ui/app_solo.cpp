@@ -238,6 +238,8 @@ void App::solo_open_harness(const std::string& thread) {
     else if (harness == Harness::ClaudeCode) command += " --resume " + session;
     else if (harness == Harness::KimiCode) command += " --session " + session;
     else if (harness == Harness::Codex) command += " resume " + session;
+    else if (harness == Harness::Copilot || harness == Harness::Grok || harness == Harness::Cursor) command += " --resume " + session;
+    else if (harness == Harness::Antigravity) command += " --conversation " + session;
     else session.clear();
     const auto folder = solo_.solo ? solo_.folder(thread) : workspace_.root();
     const int shown = toggle_harness(thread, folder.string(), command);
