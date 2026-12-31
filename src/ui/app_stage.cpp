@@ -442,7 +442,7 @@ void App::refresh_stage() {
         while (!now_doing.empty() && (now_doing.front() == ' ' || now_doing.rfind("·", 0) == 0)) now_doing.erase(0, now_doing.front() == ' ' ? 1 : std::string("·").size());
         const auto what = text(words, busy ? (!now_doing.empty() ? now_doing : std::string("At work")) : role ? std::string(role->craft) : director ? std::string("Leads the crew · holds the game to its Bible") : agent->description, "muted", 12.0f);
         Rlabel_set_ellipsis(what, R_TRUE);
-        const auto state = text(line, busy ? "now" : "ready", busy ? nullptr : "muted", 11.0f);
+        const auto state = text(line, busy ? "now" : "ready", busy ? nullptr : "muted", 12.0f);
         if (busy) Rwidget_set_color_role(state, R_COLOR_TEXT, R_COLOR_SUCCESS, 1.0f);
         ++shown, ++tint;
     }
