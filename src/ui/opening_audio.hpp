@@ -17,8 +17,10 @@ public:
     OpeningAudio& operator=(const OpeningAudio&) = delete;
 
     bool load(const std::filesystem::path& path);
-    void play();
-    void stop();
+    // From `from` seconds into it, reaching its level in `rise` seconds.
+    void play(double from = 0.0, double rise = 2.8);
+    // It fades away in `fall` seconds.
+    void stop(double fall = 0.65);
     bool available() const { return device_ != 0; }
     bool playing() const { return playing_.load(); }
 
@@ -34,6 +36,7 @@ private:
     Uint32 position_ = 0;
     float gain_ = 0.0f;
     std::atomic<float> target_gain_{0.0f};
+    std::atomic<float> rise_{2.8f}, fall_{0.65f};
     std::atomic<bool> playing_{false};
 };
 

@@ -496,13 +496,19 @@ void splash_tests() {
     stellar::SplashScreen splash;
     splash.begin();
     expect(splash.active(), "splash did not begin");
-    splash.advance(1.0, false);
-    expect(splash.active(), "splash closed before its composed moment");
+    // The fall is five seconds, however long a frame takes (one frame counts for a tenth of a second at most).
+    for (int i = 0; i < 40; ++i) splash.advance(0.1, false);
+    expect(splash.active() && !splash.landed(), "the fall landed before its time");
     splash.advance(20.0, false);
-    expect(splash.active(), "complete poem closed before the reader skipped it");
-    expect(!splash.advance(1.0, false) && !splash.animating(), "settled poem kept rendering continuously");
-    expect(splash.advance(0.0, true), "reduced-motion poem did not present its settled composition");
-    expect(splash.active() && !splash.advance(1.6, true), "reduced-motion poem did not wait quietly for Skip");
+    splash.advance(0.1, false);
+    expect(splash.active() && splash.landed() && !splash.landed(), "the interface's arrival was not told once");
+    for (int i = 0; i < 9; ++i) splash.advance(0.1, false);
+    expect(!splash.active() && splash.finished() && !splash.animating(), "the fall did not end by itself");
+    expect(!splash.advance(1.0, false), "an opening that ended kept asking to be drawn");
+    splash.begin();
+    expect(splash.active() && !splash.finished(), "a second fall did not begin anew");
+    splash.advance(0.1, true);
+    expect(!splash.active() && !splash.finished(), "with reduced motion the fall was not left out");
     splash.begin();
     REvent event{};
     event.type = R_EVENT_KEY_DOWN;

@@ -1107,9 +1107,22 @@ bool App::create() {
 
     Rwindow_set_title(window_, ("Stellar — " + workspace_.name()).c_str());
     Rwindow_show(window_);
-    // The opening plays on every launch until it is dismissed.
-    splash_.begin();
-    Rwidget_focus(id("splash.skip"));
+    // The opening plays on every launch: a fall of five seconds, met on its way by things from the
+    // work here (the workspace, its branch, the chats last talked in).
+    {
+        std::vector<std::string> memories;
+        memories.push_back(workspace_.name());
+        for (const auto& thread : thread_store_.threads()) {
+            if (memories.size() >= 7) break;
+            if (thread.archived || thread.title.empty() || thread.title.size() > 48) continue;
+            memories.push_back(workspace_.name() + " · " + thread.title);
+        }
+        memories.push_back(counted(agents_.size(), "agent"));
+        splash_.begin(std::move(memories));
+        for (const char* name : {"splash.sound.row", "splash.skip"}) Rwidget_set_visibility(id(name), R_VISIBLE);
+    }
+    if (splash_.drawable()) Rwidget_focus(id("splash.skip"));
+    else dismiss_splash();
     return true;
 }
 
@@ -1266,12 +1279,14 @@ std::string App::workspace_summary() const {
 }
 
 void App::play_opening_score() {
-    if (opening_sound_ && splash_.active()) opening_audio_.play();
+    // (begun a little into the score, so that its first swell breaks as the horizon is crossed)
+    if (opening_sound_ && splash_.active()) opening_audio_.play(0.38, 0.3);
 }
 
 void App::dismiss_splash() {
+    const bool finished = splash_.finished();
     splash_.dismiss();
-    opening_audio_.stop();
+    opening_audio_.stop(finished ? 2.6 : 0.65);   // (a fall that ran to its end lets the score ring on over the interface)
     Rwidget_set_opacity(id("splash.container"), 1.0f);
     Rwidget_set_visibility(id("splash.container"), R_COLLAPSED);
     Rwidget_focus(id("composer"));
@@ -12881,7 +12896,7 @@ int App::window_event(Rid window, const REvent* event, void* user) {
     if (app.splash_.active()) {
         const bool activate = event->key == R_KEY_ENTER || event->key == R_KEY_KP_ENTER || event->key == R_KEY_SPACE;
         if (activate && Rwidget_is_focused(app.id("splash.sound"))) return R_FALSE;
-        if (activate || event->key == R_KEY_ESCAPE) app.dismiss_splash();
+        app.dismiss_splash();   // (any key leaves the fall for the work)
         return R_TRUE;
     }
     // Up in a composer with nothing written reaches for what was said before: its Recall opens, as a
@@ -13958,6 +13973,11 @@ void App::frame(double delta, void* user) {
     bool redraw = false;
     if (app.splash_.active()) {
         const bool splash_redraw = app.splash_.advance(delta, reduce_motion);
+        if (app.splash_.landed()) {
+            // The interface is arriving: the opening's own controls leave, and the landing note sounds.
+            for (const char* name : {"splash.sound.row", "splash.skip"}) Rwidget_set_visibility(app.id(name), R_COLLAPSED);
+            if (app.opening_sound_ && app.landing_cue_.load(ui_dir() / "audio" / "landing.wav")) app.landing_cue_.play();
+        }
         if (app.splash_.active() && splash_redraw) {
             Rwidget_set_opacity(app.id("splash.container"), app.splash_.opacity());
             Rwidget_invalidate(app.id("splash.screen"));

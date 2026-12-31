@@ -36,7 +36,15 @@ add_custom_command(
             "${CMAKE_CURRENT_SOURCE_DIR}/ui/shaders/light.frag" -o "${STELLAR_IDE_LIGHT_SHADER}"
     DEPENDS ui/shaders/light.frag third_party/Raven/include/raven/shaders/raven_effect.glsl
 )
-add_custom_target(stellar_ide_planet_shader DEPENDS "${STELLAR_IDE_PLANET_SHADER}" "${STELLAR_IDE_LIGHT_SHADER}")
+set(STELLAR_IDE_FALL_SHADER "${CMAKE_CURRENT_BINARY_DIR}/shaders/fall.spv")
+add_custom_command(
+    OUTPUT "${STELLAR_IDE_FALL_SHADER}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/shaders"
+    COMMAND "${GLSLANG_VALIDATOR}" -V -I"${CMAKE_CURRENT_SOURCE_DIR}/third_party/Raven/include/raven/shaders"
+            "${CMAKE_CURRENT_SOURCE_DIR}/ui/shaders/fall.frag" -o "${STELLAR_IDE_FALL_SHADER}"
+    DEPENDS ui/shaders/fall.frag third_party/Raven/include/raven/shaders/raven_effect.glsl
+)
+add_custom_target(stellar_ide_planet_shader DEPENDS "${STELLAR_IDE_PLANET_SHADER}" "${STELLAR_IDE_LIGHT_SHADER}" "${STELLAR_IDE_FALL_SHADER}")
 
 # The core: workspace, agents and their runs, threads, missions, Compare, Endurance, knowledge and
 # the Tesseract document. It never includes a toolkit, so a headless server and the tests build on
@@ -216,7 +224,8 @@ add_library(stellar_ide_ui
 )
 add_dependencies(stellar_ide_ui stellar_ide_planet_shader)
 target_compile_definitions(stellar_ide_ui PRIVATE STELLAR_IDE_BUILD_PLANET_SHADER="${STELLAR_IDE_PLANET_SHADER}"
-    STELLAR_IDE_BUILD_LIGHT_SHADER="${STELLAR_IDE_LIGHT_SHADER}")
+    STELLAR_IDE_BUILD_LIGHT_SHADER="${STELLAR_IDE_LIGHT_SHADER}"
+    STELLAR_IDE_BUILD_FALL_SHADER="${STELLAR_IDE_FALL_SHADER}")
 target_include_directories(stellar_ide_ui PUBLIC src/ui)
 target_link_libraries(stellar_ide_ui PUBLIC stellar_ide_core raven::raven raven::web SDL2::SDL2)
 # Voice without Voxtype (macOS, Windows, a Linux without it): Stellar hears the microphone on this
@@ -309,7 +318,7 @@ install(CODE [[
 install(DIRECTORY ui/ DESTINATION ${CMAKE_INSTALL_DATADIR}/stellar-ide/ui)
 # Live's voice (tools/live): the script that sets it up once, and the program it installs.
 install(PROGRAMS tools/live/setup.sh tools/live/voice.py DESTINATION ${CMAKE_INSTALL_DATADIR}/stellar-ide/live)
-install(FILES "${STELLAR_IDE_PLANET_SHADER}" "${STELLAR_IDE_LIGHT_SHADER}" DESTINATION ${CMAKE_INSTALL_DATADIR}/stellar-ide/ui/shaders)
+install(FILES "${STELLAR_IDE_PLANET_SHADER}" "${STELLAR_IDE_LIGHT_SHADER}" "${STELLAR_IDE_FALL_SHADER}" DESTINATION ${CMAKE_INSTALL_DATADIR}/stellar-ide/ui/shaders)
 install(FILES assets/stellar-ide.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/128x128/apps)
 install(DIRECTORY assets/icons/ DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor)
 install(FILES packaging/stellar-ide.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)

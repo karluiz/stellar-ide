@@ -3882,8 +3882,8 @@
     </Border>
     <Overlay Name="splash.container" Slot.Fill="1">
         <Custom Name="splash.screen" Slot.Fill="1" AccessibleName="Stellar opening"
-                AccessibleDescription="The complete Do not go gentle into that good night poem by Dylan Thomas with an original instrumental score. Activate Skip, click anywhere, or press Enter, Space, or Escape to enter Stellar."/>
-        <HBox Slot.HAlign="Left" Slot.VAlign="Bottom" Slot.Padding="48,0,0,40" Spacing="10">
+                AccessibleDescription="A fall of five seconds into a black hole and through it into Stellar, with an original instrumental score. Any key or a click enters Stellar at once."/>
+        <HBox Name="splash.sound.row" Slot.HAlign="Left" Slot.VAlign="Bottom" Slot.Padding="48,0,0,40" Spacing="10">
             <Overlay Width="36" Height="36" Slot.VAlign="Center">
                 <Button Name="splash.sound" Text="" Width="36" Height="36" Style="Flat" OnClicked="splash.sound"
                         Tooltip="Mute the original score" AccessibleName="Mute original score"/>
@@ -3895,7 +3895,7 @@
         <!-- A button you can see, with its key: the opening is a moment, not a wait. -->
         <Button Name="splash.skip" Icon="icons/chevron-right.png" Text="Skip · Esc" OnClicked="splash.skip" Height="36" Metric.BorderWidth="1" Metric.CornerRadius="18" Metric.PaddingX="16"
                 Slot.HAlign="Right" Slot.VAlign="Bottom" Slot.Padding="0,0,48,36"
-                Tooltip="Skip the opening and enter Stellar (Esc, Enter or a click anywhere)" AccessibleName="Skip opening"/>
+                Tooltip="Skip the opening and enter Stellar (any key, or a click anywhere)" AccessibleName="Skip opening"/>
     </Overlay>
     </Overlay>
 </Window>
