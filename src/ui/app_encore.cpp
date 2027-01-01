@@ -755,12 +755,13 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
     encore_glue_[static_cast<size_t>(slot)].others.clear();
     // The place's key on a small keycap.
     const auto badge = Rwidget_add_child(header, Rwidget_create(R_WIDGET_BORDER));
-    Rwidget_set_size(badge, 20.0f, 20.0f);
-    Rborder_set_corner_radius(badge, 6, 6, 6, 6);
+    // (small enough to stand clear of the band's foot and of the tab's, on the line of the chat's name)
+    Rwidget_set_size(badge, 16.0f, 16.0f);
+    Rborder_set_corner_radius(badge, 5, 5, 5, 5);
     Rslot_set_valign(badge, R_VALIGN_CENTER);
     // Everything on the band centres on the tab, which rises from the band's foot.
     // As far from the tab's side as from the place's edge.
-    Rslot_set_padding(badge, 0, 5, 2, 0);
+    Rslot_set_padding(badge, 2, 5, 4, 0);
     set_keyed_tooltip(badge, "Focus this place (Alt+" + std::to_string(slot + 1) + ")");
     {
         // A keycap: drawn in outline on a quiet place; on the live one the outline and the digit take the accent, over a breath of it.
@@ -773,7 +774,7 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
     }
     const auto key = Rwidget_add_child(badge, Rlabel_create(std::to_string(slot + 1).c_str()));
     Rlabel_set_font(key, Rfont_get_monospace());
-    Rlabel_set_text_size(key, 11);
+    Rlabel_set_text_size(key, 10);
     Rslot_set_halign(key, R_HALIGN_CENTER);
     Rslot_set_valign(key, R_VALIGN_CENTER);
     if (live) colour_label(key, R_COLOR_ACCENT);
