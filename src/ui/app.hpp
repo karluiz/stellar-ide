@@ -764,6 +764,7 @@ private:
     void fill_endurance_log(Rid rows, const EnduranceRun& run, const std::string& filter, bool live);
     std::string endurance_log_filter_;
     bool endurance_log_hidden_ = false;
+    bool endurance_clock_hidden_ = false;   // the mission clock folded to its one line of figures
     std::tuple<std::string, size_t, std::string> endurance_log_shown_{};
     std::map<Rid, std::string> endurance_log_chips_;
     float endurance_glide_from_ = 0.0f, endurance_glide_to_ = 0.0f;
@@ -2851,7 +2852,7 @@ private:
     FoldState folds_[3];
     void setup_fold_buttons();
     // The sidebar's icons, each with its one move (nav_icons.cpp).
-    struct NavIcon { Rid row = R_INVALID_ID; int which = 0; RSpring spring{}; bool filled = false; bool accent = false; };
+    struct NavIcon { Rid row = R_INVALID_ID; int which = 0; RSpring spring{}; bool filled = false; bool accent = false; bool danger = false; };   // (danger: the sign is in the danger colour whole, as Stop is)
     std::array<NavIcon, 22> nav_icons_;
     RSpring captain_mark_hover_{};   // the header compass, pointed at (app_captain.cpp)
     void setup_nav_icons();

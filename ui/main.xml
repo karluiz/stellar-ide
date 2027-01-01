@@ -1072,8 +1072,10 @@
                                 </Canvas>
                                 <VBox Name="endurance.clock" Spacing="8" Slot.Padding="16,10,16,8" Visibility="Collapsed">
                                     <HBox>
-                                        <Label Text="Mission clock" Class="muted" TextSize="12" Slot.Fill="1"/>
-                                        <Label Name="endurance.clock.figures" Text="" Class="data" TextSize="12"/>
+                                        <Label Text="Mission clock" Class="muted" TextSize="12" Slot.Fill="1" Slot.VAlign="Center"/>
+                                        <Label Name="endurance.clock.figures" Text="" Class="data" TextSize="12" Slot.VAlign="Center"/>
+                                        <!-- Folded, the clock is this one line: its figures stay, the steps' bars go. -->
+                                        <Button Icon="icons/chevron-up.png" Name="endurance.clock.toggle" Text="Hide" Style="Flat" Height="24" OnClicked="endurance.clock.toggle" Slot.VAlign="Center" Slot.Padding="8,0,0,0" Tooltip="Show or hide the steps of the mission clock"/>
                                     </HBox>
                                     <HBox Name="endurance.clock.legs" Spacing="4" Height="22"/>
                                 </VBox>

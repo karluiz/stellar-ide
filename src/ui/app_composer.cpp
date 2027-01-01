@@ -641,7 +641,9 @@ void App::refresh_composers() {
         auto& shown = send_paint_["endurance.launch"];
         if (Rwidget_is_valid(launch) && shown != key) {
             shown = key;
-            wear_icon("endurance.launch", flying ? "stop" : "launch", true);
+            // (Launch is dark on the accent; Stop is the danger colour on a quiet button, as Chat's is)
+            wear_icon("endurance.launch", flying ? "stop" : "launch", !flying);
+            moving_icons_["endurance.launch"].danger = flying;
             Rwidget_set_accessible_name(launch, flying ? "Stop the mission" : "Launch mission");
             Rbutton_set_style(launch, flying ? R_BUTTON_DEFAULT : R_BUTTON_PRIMARY);
             Rwidget_set_class(launch, flying ? "danger" : "");

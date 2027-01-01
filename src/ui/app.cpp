@@ -558,7 +558,7 @@ bool App::create() {
         "endurance.schedule.kind.at", "endurance.schedule.kind.hourly", "endurance.schedule.kind.rule", "endurance.schedule.zone.local", "endurance.schedule.zone.utc",
         "endurance.schedule.overlap.skip", "endurance.schedule.overlap.queue", "endurance.schedule.missed.skip", "endurance.schedule.missed.once",
         "endurance.graph.fit", "endurance.graph.zoom.in", "endurance.graph.zoom.out", "endurance.graph.zoom.reset", "endurance.graph.layout", "endurance.step.add", "endurance.step.duplicate", "endurance.step.delete", "endurance.step.changed",
-        "endurance.run.open", "endurance.run.select", "endurance.run.stop", "endurance.run.resume", "endurance.approval.accept", "endurance.approval.reject", "endurance.log.toggle",
+        "endurance.run.open", "endurance.run.select", "endurance.run.stop", "endurance.run.resume", "endurance.approval.accept", "endurance.approval.reject", "endurance.log.toggle", "endurance.clock.toggle",
         "encore.toggle", "encore.group.new", "encore.selection.open", "encore.selection.stack", "encore.selection.clear", "encore.rename",
         "encore.focus.1", "encore.focus.2", "encore.focus.3", "encore.focus.4",
         "automaton.form.save", "automaton.face.open", "automaton.file.save", "automaton.tab", "turn.stop", "turn.chat", "turn.close", "turn.follow",
@@ -13522,6 +13522,10 @@ void App::action(Rid sender, const char* action_name, void* user) {
     else if (name == "endurance.run.select") app.open_endurance_run(Rcombo_box_get_selected(sender));
     else if (name == "endurance.run.stop") app.stop_endurance_run();
     else if (name == "endurance.run.resume") app.resume_endurance_run();
+    else if (name == "endurance.clock.toggle") {
+        app.endurance_clock_hidden_ = !app.endurance_clock_hidden_;
+        app.refresh_endurance_clock();
+    }
     else if (name == "endurance.log.toggle") {
         app.endurance_log_hidden_ = !app.endurance_log_hidden_;
         app.endurance_log_shown_ = {};

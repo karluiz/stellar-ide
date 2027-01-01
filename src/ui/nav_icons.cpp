@@ -909,7 +909,7 @@ constexpr Moving kMoving[] = {{"beat", beat}, {"open-out", open_out}, {"pull-req
 struct Worn { const char* place; const char* kind; };
 constexpr Worn kWorn[] = {{"automata.toggle", "sleep"}, {"automata.new", "plus"}, {"encore.group.new", "group-new"}, {"threads.view", "archive"}, {"mission.review", "retry"}, {"mission.sync", "sync"}, {"mission.enter", "open-out"}, {"mission.land", "commit"}, {"mission.apply", "keep"}, {"mission.discard", "trash"}, {"mission.apply_hunk", "keep"}, {"notes.add", "note-add"}, {"settings.store.copy", "copy"}, {"settings.store.backups.remove", "trash"}, {"alerts.clear", "trash"}, {"activity.review.code", "review"}, {"activity.review.knowledge", "review"}, {"proposal.more", "guide"}, {"proposal.source", "space-code"}, {"proposal.discard.all", "trash"}, {"automaton.file.save", "keep"}, {"turn.stop", "stop"}, {"turn.chat", "chat"}, {"turn.close", "close"}, {"close.endurance.recurrence.toggle", "close"}, {"close.agent.docs.toggle", "close"}, {"close.agent.captain.toggle", "close"}, {"theme.gallery.close", "close"}, {"close.solo.panel", "close"}, {"agent.docs.toggle", "guide"}, {"agent.skills.attach", "skill"}, {"agent.captain.toggle", "compass"}, {"tesseract.export", "export"}, {"tesseract.pages", "space-papers"}, {"tesseract.page.new", "plus"}, {"endurance.recurrence.toggle", "schedule"}, {"endurance.launch", "launch"}, {"endurance.more", "more"}};
 
-void paint_icon(Rid row, RSpring& spring, void (*draw)(Pen&, float, float), RPainter* painter, float width, bool filled = false, bool accent_ink = false) {
+void paint_icon(Rid row, RSpring& spring, void (*draw)(Pen&, float, float), RPainter* painter, float width, bool filled = false, bool accent_ink = false, bool danger_ink = false) {
     if (!Rwidget_is_valid(row)) return;
     const bool wanted = Rwidget_is_hovered(row) || Rwidget_is_focus_visible(row);
     const float t = std::clamp(Rdraw_spring(painter, &spring, wanted ? 1.0f : 0.0f, R_MOTION_SMOOTH), 0.0f, 1.0f);
@@ -922,6 +922,8 @@ void paint_icon(Rid row, RSpring& spring, void (*draw)(Pen&, float, float), RPai
     pen.lit = filled ? pen.ink : mix(pen.ink, accent, t);
     // (a sign that is the chosen one, or stands on an accent tint, is in the accent whole)
     if (accent_ink) pen.ink = pen.lit = accent;
+    // (Stop is in the danger colour, on a quiet button: the square was lost in the dark on a filled one)
+    if (danger_ink) { Rwidget_get_color(row, R_COLOR_DANGER, &pen.ink.c[0], &pen.ink.c[1], &pen.ink.c[2], &pen.ink.c[3]); pen.lit = pen.ink; }
     const float pose = Raccessibility_get_reduce_motion() ? 0.0f : t;
     draw(pen, pose, std::clamp((pose - 0.35f) / 0.65f, 0.0f, 1.0f));
 }
@@ -939,7 +941,7 @@ void App::bind_moving_icon(Rid custom, Rid row, const std::string& key, const ch
     Rwidget_set_accessible_hidden(custom, R_TRUE);
     Rcustom_set_paint_callback(custom, [](Rid, RPainter* painter, float width, float, void* user) {
         auto& icon = *static_cast<NavIcon*>(user);
-        paint_icon(icon.row, icon.spring, kMoving[icon.which].draw, painter, width, icon.filled, icon.accent);
+        paint_icon(icon.row, icon.spring, kMoving[icon.which].draw, painter, width, icon.filled, icon.accent, icon.danger);
     }, &icon);
     Rwidget_invalidate(custom);
 }
@@ -1100,6 +1102,7 @@ void App::setup_nav_icons() {
             // (on a filled button both are the colour that reads on the accent)
             if (icon.filled) Rwidget_get_color(icon.row, R_COLOR_ACCENT_TEXT, &pen.ink.c[0], &pen.ink.c[1], &pen.ink.c[2], &pen.ink.c[3]);
             pen.lit = icon.filled ? pen.ink : mix(pen.ink, accent, t);
+            if (icon.danger) { Rwidget_get_color(icon.row, R_COLOR_DANGER, &pen.ink.c[0], &pen.ink.c[1], &pen.ink.c[2], &pen.ink.c[3]); pen.lit = pen.ink; }
             // Without motion only the colour answers.
             const float pose = Raccessibility_get_reduce_motion() ? 0.0f : t;
             kIcons[icon.which].draw(pen, pose, std::clamp((pose - 0.35f) / 0.65f, 0.0f, 1.0f));

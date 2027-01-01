@@ -654,6 +654,13 @@ void App::refresh_endurance_clock() {
     for (const auto& [step_id, result] : run->steps) landed += result.status == "succeeded" ? 1 : 0;
     Rlabel_set_text(id("endurance.clock.figures"), ("flown " + clock_text(end - run->created_at) + " \xC2\xB7 " + std::to_string(landed) + " of " +
         std::to_string(workflow->steps.size()) + " landed").c_str());
+    // Folded, it is its one line of figures: the room goes to the flight plan above and the log below.
+    Rwidget_set_visibility(legs, endurance_clock_hidden_ ? R_COLLAPSED : R_VISIBLE);
+    Rbutton_set_text(id("endurance.clock.toggle"), endurance_clock_hidden_ ? "Show" : "Hide");
+    if (endurance_clock_hidden_) {
+        refresh_endurance_log();
+        return;
+    }
     while (Rwidget_get_child_count(legs) > 0) Rwidget_destroy(Rwidget_get_child(legs, 0));
     float x = 0.0f, y = 0.0f, width = 0.0f, height = 0.0f;
     Rwidget_get_rect(legs, &x, &y, &width, &height);
