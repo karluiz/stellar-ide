@@ -2218,7 +2218,7 @@ void App::refresh_automata() {
             Rwidget_set_name(usd, "automata.limit.usd");
             Rlabel_set_font(usd, Rfont_get_monospace());
             Rslot_set_halign(usd, R_HALIGN_RIGHT);
-            Rslot_set_halign(label(sum, "a day at most", 11.5f, "muted"), R_HALIGN_RIGHT);
+            Rslot_set_halign(label(sum, "a day at most", 12, "muted"), R_HALIGN_RIGHT);
         }
         if (!home_limit_pending_) {
             Rslider_set_value(id("automata.limit"), static_cast<float>(look.cells));
@@ -2460,7 +2460,7 @@ void App::refresh_automata() {
                         Rwidget_set_size(image, 11.0f, 11.0f);
                         Rslot_set_valign(image, R_VALIGN_CENTER);
                     }
-                    const auto text = label(in, word, 11.5f, nullptr, false);
+                    const auto text = label(in, word, 12, nullptr, false);
                     Rwidget_set_color(text, R_COLOR_TEXT, look.r, look.g, look.b, 1.0f);
                     Rslot_set_valign(text, R_VALIGN_CENTER);
                 };
@@ -2533,7 +2533,7 @@ void App::refresh_automata() {
                 std::size_t shown_chips = 0;
                 for (; shown_chips < proofs.size(); ++shown_chips) {
                     float wide = 0, tall = 0;
-                    Rfont_measure_text(Rfont_get_default(), 11.5f, proofs[shown_chips].first.c_str(), &wide, &tall);
+                    Rfont_measure_text(Rfont_get_default(), 12.0f, proofs[shown_chips].first.c_str(), &wide, &tall);
                     const float chip = wide + 17.0f + (*proofs[shown_chips].second->sign ? 16.0f : 0.0f) + 6.0f;
                     const bool last = shown_chips + 1 == proofs.size();
                     if (shown_chips > 0 && used + chip + (last ? 0.0f : 30.0f) > head_room) break;
@@ -3164,7 +3164,7 @@ void App::refresh_automata() {
                 const auto cut = text.find(" · ");
                 const auto row = Rwidget_add_child(box, Rwidget_create(R_WIDGET_HBOX));
                 Rpanel_set_spacing(row, 10);
-                const auto when = label(row, cut == std::string::npos || cut < 5 ? std::string() : text.substr(5, cut - 5), 11.5f, "muted", false);
+                const auto when = label(row, cut == std::string::npos || cut < 5 ? std::string() : text.substr(5, cut - 5), 12, "muted", false);
                 Rwidget_set_min_size(when, 40, 0);
                 Rlabel_set_font(when, Rfont_get_monospace());
                 Rslot_set_padding(when, 0, 2, 0, 0);
@@ -3306,7 +3306,7 @@ void App::refresh_automata() {
             Rwidget_set_name(usd, tag("stamina.usd").c_str());
             Rlabel_set_font(usd, Rfont_get_monospace());
             Rslot_set_halign(usd, R_HALIGN_RIGHT);
-            Rslot_set_halign(label(sum, "a day at most", 11.5f, "muted"), R_HALIGN_RIGHT);
+            Rslot_set_halign(label(sum, "a day at most", 12, "muted"), R_HALIGN_RIGHT);
             if (kEnergies[look.cells - 1] > settings.day_limit_usd) label(box, "The home gives " + dollars(settings.day_limit_usd) + " a day to all of them together (the mark on the cell): it rests when that is spent, whatever its own stamina.", 12, "muted");
         }
         const auto last = who.value("last_beat", std::int64_t{0}), next = who.value("next_beat", std::int64_t{0});
@@ -3465,7 +3465,7 @@ void App::refresh_automata() {
             Rslot_set_fill(words, 1);
             Rslot_set_valign(words, R_VALIGN_CENTER);
             label(words, text, 13);
-            const auto state_line = label(words, !proposed.empty() ? proposed + " proposes it · it is made only with your yes" : taken.empty() ? "not taken yet" : "taken by " + taken, 11.5f, "muted");
+            const auto state_line = label(words, !proposed.empty() ? proposed + " proposes it · it is made only with your yes" : taken.empty() ? "not taken yet" : "taken by " + taken, 12, "muted");
             if (!proposed.empty()) Rwidget_set_color_role(state_line, R_COLOR_TEXT, R_COLOR_ACCENT, 1.0f);
             else if (!taken.empty()) Rwidget_set_color_role(state_line, R_COLOR_TEXT, R_COLOR_SUCCESS, 0.9f);
             if (!proposed.empty()) {
@@ -3553,7 +3553,7 @@ void App::refresh_automata() {
                 const auto cut = text.find(" · ");
                 const auto row = Rwidget_add_child(list, Rwidget_create(R_WIDGET_HBOX));
                 Rpanel_set_spacing(row, 10);
-                const auto when = label(row, cut == std::string::npos || cut < 5 ? std::string() : text.substr(5, cut - 5), 11.5f, "muted", false);
+                const auto when = label(row, cut == std::string::npos || cut < 5 ? std::string() : text.substr(5, cut - 5), 12, "muted", false);
                 Rwidget_set_min_size(when, 40, 0);
                 Rlabel_set_font(when, Rfont_get_monospace());
                 Rslot_set_padding(when, 0, 2, 0, 0);
@@ -4028,7 +4028,7 @@ void App::place_stamina(double energy, bool set) {
         Rwidget_set_name(usd, "automaton.stamina.usd");
         Rslot_set_halign(usd, R_HALIGN_RIGHT);
         const auto most = Rwidget_add_child(sum, Rlabel_create("a day at most"));
-        Rlabel_set_text_size(most, 11.5f);
+        Rlabel_set_text_size(most, 12);
         Rwidget_set_class(most, "muted");
         Rslot_set_halign(most, R_HALIGN_RIGHT);
         set = true;
