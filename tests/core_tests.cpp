@@ -57,7 +57,7 @@ void expect(bool condition, const char* message) {
 }
 
 void workspace_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-core-tests";
+    const auto root = std::filesystem::temp_directory_path() / ("stellar-ide-core-tests-" + std::to_string(getpid()));
     std::filesystem::remove_all(root);
     stellar::Workspace workspace(root);
     std::filesystem::create_directories(root);
@@ -169,7 +169,7 @@ void workspace_tests() {
 }
 
 void agent_definition_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-agent-tests";
+    const auto root = std::filesystem::temp_directory_path() / ("stellar-ide-agent-tests-" + std::to_string(getpid()));
     std::filesystem::remove_all(root);
     stellar::Workspace workspace(root);
     stellar::write_file(root / ".claude" / "agents" / "orchestrator.md",
@@ -224,7 +224,7 @@ void agent_definition_tests() {
 }
 
 void knowledge_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-knowledge-tests";
+    const auto root = std::filesystem::temp_directory_path() / ("stellar-ide-knowledge-tests-" + std::to_string(getpid()));
     std::filesystem::remove_all(root);
     stellar::KnowledgeGraph graph(root / "wiki");
     const stellar::GraphOperation alpha{stellar::GraphOpKind::UpsertEntity, "repo-alpha", "repository", "repo-alpha", "", "", "wiki/Architecture.md", 1.0, {{"role", "ingestion"}}};
@@ -277,7 +277,7 @@ void knowledge_tests() {
 }
 
 void memory_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-memory-tests";
+    const auto root = std::filesystem::temp_directory_path() / ("stellar-ide-memory-tests-" + std::to_string(getpid()));
     std::filesystem::remove_all(root);
     std::filesystem::create_directories(root);
     stellar::Workspace workspace(root);
@@ -321,7 +321,7 @@ void memory_tests() {
 }
 
 void composer_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-composer-tests";
+    const auto root = std::filesystem::temp_directory_path() / ("stellar-ide-composer-tests-" + std::to_string(getpid()));
     std::filesystem::remove_all(root);
     stellar::write_file(root / ".agents" / "skills" / "test-skill" / "SKILL.md",
         "---\nname: test-skill\ndescription: Test workflow\n---\nFollow the test workflow.\n");
@@ -483,7 +483,7 @@ void verification_tests() {
     expect(diagnostics[3].path == "src/lib.rs" && diagnostics[3].column == 5,
            "Rust diagnostic location is incorrect");
 
-    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-verification-tests";
+    const auto root = std::filesystem::temp_directory_path() / ("stellar-ide-verification-tests-" + std::to_string(getpid()));
     std::filesystem::remove_all(root);
     std::filesystem::create_directories(root);
     stellar::CheckpointStore store(root);
@@ -516,7 +516,7 @@ void verification_tests() {
 }
 
 void checkpoint_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-checkpoint-tests";
+    const auto root = std::filesystem::temp_directory_path() / ("stellar-ide-checkpoint-tests-" + std::to_string(getpid()));
     std::filesystem::remove_all(root);
     stellar::write_file(root / "src" / "main.cpp", "int main() { return 0; }\n");
     stellar::write_file(root / "src" / "obsolete.txt", "remove me\n");
@@ -599,7 +599,7 @@ void hunk_review_tests() {
     expect(selected.find("+new") != std::string::npos && selected.find("+after") == std::string::npos,
            "hunk selection included the wrong patch");
 
-    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-hunk-tests";
+    const auto root = std::filesystem::temp_directory_path() / ("stellar-ide-hunk-tests-" + std::to_string(getpid()));
     std::filesystem::remove_all(root);
     stellar::write_file(root / "src" / "main.cpp", "one\ntwo\n");
     stellar::CheckpointStore store(root);
@@ -619,7 +619,7 @@ void hunk_review_tests() {
 
 // Review: changes undone one at a time, put back, kept and commented on.
 void change_review_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-change-tests";
+    const auto root = std::filesystem::temp_directory_path() / ("stellar-ide-change-tests-" + std::to_string(getpid()));
     std::filesystem::remove_all(root);
     const auto file = root / "src" / "main.cpp";
     stellar::write_file(file, "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\n");
@@ -677,7 +677,7 @@ void change_review_tests() {
 
 // A run recorded step by step: each tool's files, the workspace after any step, and going back.
 void step_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-step-tests";
+    const auto root = std::filesystem::temp_directory_path() / ("stellar-ide-step-tests-" + std::to_string(getpid()));
     std::filesystem::remove_all(root);
     stellar::write_file(root / "a.txt", "one\n");
     stellar::write_file(root / "b.txt", "bee\n");
@@ -719,7 +719,7 @@ void step_tests() {
 
 // "Initialize Git here": the folder becomes a repository a mission can start from at once.
 void initialize_repository_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-git-init-tests";
+    const auto root = std::filesystem::temp_directory_path() / ("stellar-ide-git-init-tests-" + std::to_string(getpid()));
     std::filesystem::remove_all(root);
     stellar::write_file(root / "notes.txt", "kept\n");
     stellar::write_file(root / ".stellar" / "session.json", "{}\n");
@@ -728,7 +728,7 @@ void initialize_repository_tests() {
     for (const char* name : {"GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"}) setenv(name, "stellar@example.test", 0);
     stellar::initialize_repository(root);
     const auto listed = [&](const std::filesystem::path& folder, const std::string& arguments) {
-        const auto out = std::filesystem::temp_directory_path() / "stellar-ide-git-init-out.txt";
+        const auto out = std::filesystem::temp_directory_path() / ("stellar-ide-git-init-out-" + std::to_string(getpid()) + ".txt");
         const auto command = "git -C \"" + folder.string() + "\" " + arguments + " > \"" + out.string() + "\" 2>/dev/null";
         expect(std::system(command.c_str()) == 0, "Git query failed after initializing");
         const auto text = stellar::read_file(out);
@@ -757,7 +757,7 @@ void initialize_repository_tests() {
     expect(!std::filesystem::exists(root / "inner" / ".git"), "a refused folder was left changed");
 
     // A worktree starts from a commit, so an empty folder gets one too.
-    const auto empty = std::filesystem::temp_directory_path() / "stellar-ide-git-init-empty";
+    const auto empty = std::filesystem::temp_directory_path() / ("stellar-ide-git-init-empty-" + std::to_string(getpid()));
     std::filesystem::remove_all(empty);
     std::filesystem::create_directories(empty);
     stellar::initialize_repository(empty);
@@ -769,7 +769,7 @@ void initialize_repository_tests() {
 // Stellar Worktree Protocol: a named folder under .stellar/wt, a named base, landing as a commit on
 // the base without touching the workspace's checkout, sync, and no leftovers.
 void worktree_protocol_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-worktree-protocol-tests";
+    const auto root = std::filesystem::temp_directory_path() / ("stellar-ide-worktree-protocol-tests-" + std::to_string(getpid()));
     std::filesystem::remove_all(root);
     stellar::write_file(root / "src" / "main.cpp", "int main() { return 0; }\n");
     stellar::write_file(root / "README.md", "one\n");
@@ -871,7 +871,7 @@ void worktree_protocol_tests() {
     git("checkout -q -- src/main.cpp");
 
     // A pull request: one commit pushed to the worktree's branch at origin; without gh, a note.
-    const auto remote = std::filesystem::temp_directory_path() / "stellar-ide-worktree-protocol-remote.git";
+    const auto remote = std::filesystem::temp_directory_path() / ("stellar-ide-worktree-protocol-remote-" + std::to_string(getpid()) + ".git");
     std::filesystem::remove_all(remote);
     expect(std::system(("git init -q --bare \"" + remote.string() + "\"").c_str()) == 0, "Git test setup failed");
     git("remote add origin \"" + remote.string() + "\"");
@@ -923,7 +923,7 @@ void worktree_protocol_tests() {
 }
 
 void mission_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-mission-tests";
+    const auto root = std::filesystem::temp_directory_path() / ("stellar-ide-mission-tests-" + std::to_string(getpid()));
     std::filesystem::remove_all(root);
     stellar::write_file(root / "src" / "main.cpp", "int main() { return 0; }\n");
     const auto git = [&](const std::string& arguments) {
@@ -986,7 +986,7 @@ void mission_tests() {
 }
 
 void recovery_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-recovery-tests";
+    const auto root = std::filesystem::temp_directory_path() / ("stellar-ide-recovery-tests-" + std::to_string(getpid()));
     std::filesystem::remove_all(root);
     stellar::RecoveryStore store(root);
     const std::string png("\x89PNG\r\n\x1a\n", 8);
@@ -1013,7 +1013,7 @@ void recovery_tests() {
 }
 
 void thread_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-thread-tests";
+    const auto root = std::filesystem::temp_directory_path() / ("stellar-ide-thread-tests-" + std::to_string(getpid()));
     std::filesystem::remove_all(root);
     stellar::ThreadStore store(root);
     store.load();
@@ -1067,7 +1067,7 @@ void thread_tests() {
 }
 
 void thread_run_close_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-thread-close-tests";
+    const auto root = std::filesystem::temp_directory_path() / ("stellar-ide-thread-close-tests-" + std::to_string(getpid()));
     std::filesystem::remove_all(root);
     std::filesystem::create_directories(root);
     stellar::ThreadStore store(root);
@@ -1434,7 +1434,7 @@ void parser_tests() {
 #ifndef _WIN32
     {
         // Antigravity itself, played by a script: the agy of a run stays open for the next one.
-        const auto root = std::filesystem::temp_directory_path() / "stellar-ide-agy-tests";
+        const auto root = std::filesystem::temp_directory_path() / ("stellar-ide-agy-tests-" + std::to_string(getpid()));
         std::filesystem::remove_all(root);
         std::filesystem::create_directories(root / "bin");
         std::filesystem::create_directories(root / "work");
@@ -1538,7 +1538,7 @@ echo "left $$" >> "$HOME/log"
 #ifndef _WIN32
     {
         // Voxtype itself, played by a script: start records, stop writes the words and the outcome.
-        const auto root = std::filesystem::temp_directory_path() / "stellar-ide-voice-tests";
+        const auto root = std::filesystem::temp_directory_path() / ("stellar-ide-voice-tests-" + std::to_string(getpid()));
         std::filesystem::remove_all(root);
         std::filesystem::create_directories(root / "bin");
         std::filesystem::create_directories(root / "run" / "voxtype");
@@ -1623,7 +1623,7 @@ void image_attachment_tests() {
 }
 
 void notification_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-notification-tests";
+    const auto root = std::filesystem::temp_directory_path() / ("stellar-ide-notification-tests-" + std::to_string(getpid()));
     std::filesystem::remove_all(root);
     stellar::NotificationStore store(root);
     for (int i = 0; i < 55; ++i) {
@@ -1651,7 +1651,7 @@ void notification_tests() {
 }
 
 void recall_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-recall-tests";
+    const auto root = std::filesystem::temp_directory_path() / ("stellar-ide-recall-tests-" + std::to_string(getpid()));
     std::filesystem::remove_all(root);
     stellar::RecallStore store(root);
     expect(!store.storage_exists() && store.entries().empty(), "new Recall library was not empty");
@@ -1674,7 +1674,7 @@ void recall_tests() {
 }
 
 void profile_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-profile-tests";
+    const auto root = std::filesystem::temp_directory_path() / ("stellar-ide-profile-tests-" + std::to_string(getpid()));
     std::filesystem::remove_all(root);
     stellar::WorkspaceProfileStore store(root);
     store.data.interface_zoom = 1.35f;
@@ -1763,7 +1763,7 @@ void profile_tests() {
 } // namespace
 
 void file_tree_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "stellar-file-tree-test";
+    const auto root = std::filesystem::temp_directory_path() / ("stellar-file-tree-test-" + std::to_string(getpid()));
     std::filesystem::remove_all(root);
     std::filesystem::create_directories(root / "src");
     std::filesystem::create_directories(root / "Docs");
@@ -1796,7 +1796,7 @@ void shortcut_text_tests() {
 }
 
 void tesseract_export_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-tesseract-export-tests";
+    const auto root = std::filesystem::temp_directory_path() / ("stellar-ide-tesseract-export-tests-" + std::to_string(getpid()));
     std::filesystem::remove_all(root);
     const auto file = root / ".stellar" / "tesseract.json";
     stellar::write_file(file, R"({
@@ -1938,7 +1938,7 @@ void run_digest_tests() {
 }
 
 void catalog_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-catalog-tests";
+    const auto root = std::filesystem::temp_directory_path() / ("stellar-ide-catalog-tests-" + std::to_string(getpid()));
     std::filesystem::remove_all(root);
     const auto shipped = std::filesystem::path(STELLAR_IDE_UI_DIR) / "catalog";
     stellar::Catalog catalog(shipped);
@@ -1994,7 +1994,7 @@ void catalog_tests() {
 }
 
 void session_zoom_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-session-zoom-tests";
+    const auto root = std::filesystem::temp_directory_path() / ("stellar-ide-session-zoom-tests-" + std::to_string(getpid()));
     std::filesystem::remove_all(root);
     std::filesystem::create_directories(root / "a");
     stellar::SessionStore store(root / "session.json");
@@ -2018,7 +2018,7 @@ void image_token_tests() {
     expect(stellar::image_tokens("no images [here]").empty(), "plain brackets were read as an image");
     expect(stellar::strip_image_token("fix [Image #1] and [Image #12] now [Image #1]", 1) == "fix and [Image #12] now ", "image token was not stripped");
 
-    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-image-thread-tests";
+    const auto root = std::filesystem::temp_directory_path() / ("stellar-ide-image-thread-tests-" + std::to_string(getpid()));
     std::filesystem::remove_all(root);
     std::filesystem::create_directories(root);
     stellar::ThreadStore store(root);
@@ -2038,7 +2038,7 @@ void image_token_tests() {
 }
 
 void session_tests() {
-    const auto root = std::filesystem::temp_directory_path() / "stellar-ide-session-tests";
+    const auto root = std::filesystem::temp_directory_path() / ("stellar-ide-session-tests-" + std::to_string(getpid()));
     std::filesystem::remove_all(root);
     const auto a = root / "a", b = root / "b", c = root / "c";
     for (const auto& folder : {a, b, c}) std::filesystem::create_directories(folder);
@@ -2277,7 +2277,8 @@ void folder_tests() {
 }
 
 void place_tests() {
-    const auto root = std::filesystem::temp_directory_path() / ("stellar-place-" + std::to_string(std::time(nullptr)) + "-" + std::to_string(std::rand()));
+    const auto root = std::filesystem::temp_directory_path() / ("stellar-place-" + std::to_string(getpid()));
+    std::filesystem::remove_all(root);
     std::filesystem::create_directories(root / ".stellar");
     expect(!stellar::load_place(root), "A workspace never left had a place");
     stellar::WorkspacePlace place;
@@ -2312,7 +2313,8 @@ void review_tests() {
     for (const char* silent : {"app.cpp", "guide.md", "docs/other.md"}) expect(stellar::review_reason(answer, silent).empty(), (std::string("A reason was made up for ") + silent).c_str());
 
     // A commit of some files takes nothing else, from a folder inside the repository too.
-    const auto top = std::filesystem::temp_directory_path() / ("stellar-review-" + std::to_string(std::time(nullptr)) + "-" + std::to_string(std::rand()));
+    const auto top = std::filesystem::temp_directory_path() / ("stellar-review-" + std::to_string(getpid()));
+    std::filesystem::remove_all(top);
     const auto root = top / "app";
     std::filesystem::create_directories(root);
     const auto write = [&](const char* name, const char* text) { std::ofstream(root / name) << text; };
@@ -2389,7 +2391,7 @@ void handoff_tests() {
 // Stellar insignia: switched on for every workspace, off in one, found where the user keeps a copy,
 // and named to the agent with their files. (No fetch here: that needs the network.)
 void insignia_tests() {
-    const auto home = std::filesystem::temp_directory_path() / "stellar-insignia-tests";
+    const auto home = std::filesystem::temp_directory_path() / ("stellar-insignia-tests-" + std::to_string(getpid()));
     std::filesystem::remove_all(home);
     const auto keep = [](const char* name) { const char* value = std::getenv(name); return value ? std::string(value) : std::string(); };
     const auto old_home = keep("HOME"), old_config = keep("XDG_CONFIG_HOME"), old_data = keep("XDG_DATA_HOME");
@@ -2503,7 +2505,7 @@ void live_tests() {
     expect(live_guide().find("read aloud") != std::string::npos, "the agent is told it is heard");
 
     // The voice program: a stand-in that answers as the real one does.
-    const auto folder = std::filesystem::temp_directory_path() / "stellar-live-test";
+    const auto folder = std::filesystem::temp_directory_path() / ("stellar-live-test-" + std::to_string(getpid()));
     std::filesystem::remove_all(folder);
     std::filesystem::create_directories(folder);
     const auto program = folder / "voice";
@@ -2551,7 +2553,7 @@ void live_tests() {
 void solo_tests() {
     using namespace stellar;
     namespace fs = std::filesystem;
-    const auto base = fs::temp_directory_path() / ("stellar-solo-test-" + std::to_string(std::time(nullptr)));
+    const auto base = fs::temp_directory_path() / ("stellar-solo-test-" + std::to_string(getpid()));
     fs::remove_all(base);
     setenv("XDG_DATA_HOME", base.string().c_str(), 1);
     const auto home = solo_home();
