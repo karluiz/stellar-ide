@@ -5,6 +5,8 @@
 #include <ctime>
 #include <iostream>
 #include <stdexcept>
+#include <string>
+#include <unistd.h>
 
 namespace {
 
@@ -58,7 +60,7 @@ int main() {
         invalid.input_default.clear();
         expect(!stellar::endurance_validate(invalid).empty(), "recurring workflow without a default task was accepted");
 
-        const auto root = std::filesystem::temp_directory_path() / "stellar-endurance-tests";
+        const auto root = std::filesystem::temp_directory_path() / ("stellar-endurance-tests-" + std::to_string(getpid()));
         std::filesystem::remove_all(root);
         stellar::EnduranceStore store(root);
         auto stored = store.create_workflow();
