@@ -19,6 +19,8 @@ std::vector<CheckpointChange> review_order(std::vector<CheckpointChange> changes
 // Whether a build or a test could say anything of these changes: false when every one of them is a
 // document or a picture (a log, a note, a README), which nothing compiles and no test reads.
 bool review_needs_proof(const std::vector<CheckpointChange>& changes);
+// The same for one path: false for a document or a picture, which nothing builds.
+bool path_needs_proof(const std::string& path);
 
 // What the agent itself said of a file in its answer: the first line or sentence that names it,
 // without its Markdown. "" when it says nothing but the name.

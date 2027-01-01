@@ -1156,7 +1156,9 @@ void App::add_proof(Rid turn, const ThreadRunClose& close, size_t index, bool la
     if (!checkpoint) return;
     const auto proof = prove(checkpoint->checks);
     // (a space without code has nothing to build: not said there)
-    const bool unproven = !proof.any() && !close.files.empty() && (!project_store_.known() || project_store_.builds());
+    // (nor a turn that left only documents and pictures, as Review's own verdict has it: review_needs_proof)
+    const bool code = std::any_of(close.files.begin(), close.files.end(), [](const TurnFile& file) { return path_needs_proof(file.path); });
+    const bool unproven = !proof.any() && code && (!project_store_.known() || project_store_.builds());
     // Code nobody built is worth a word on the turn that just ended, not on every old one.
     if (!proof.any() && (!unproven || !latest || inert)) return;
     // One strip as wide as the card of changes under it: the verdicts, what is worth knowing beside

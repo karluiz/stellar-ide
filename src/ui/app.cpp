@@ -6247,7 +6247,9 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
         // The run's two actions stand at the end of the first line, as every run's do.
         const auto header = head;
         const auto* checkpoint = checkpoint_store_.find(close.checkpoint_id);
-        if (checkpoint && !inert && !checkpoint_store_.steps(checkpoint->id).empty()) {
+        // (a turn that left only documents and pictures wrote no code to play back)
+        const bool wrote_code = std::any_of(close.files.begin(), close.files.end(), [](const TurnFile& file) { return path_needs_proof(file.path); });
+        if (checkpoint && !inert && wrote_code && !checkpoint_store_.steps(checkpoint->id).empty()) {
             const auto play = run_action(header, "play", "Play back", "See how the code was written, step by step", 30.0f);   // (in the card's first line)
             Rwidget_set_user_handle(play, reinterpret_cast<void*>(static_cast<std::uintptr_t>(index)));
             Rbutton_set_clicked_callback(play, [](Rid button, void* user) {

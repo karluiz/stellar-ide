@@ -103,6 +103,10 @@ ReviewGroup review_group(const CheckpointChange& change) {
     return group_of_path(change.path);
 }
 
+bool path_needs_proof(const std::string& path) {
+    return group_of_path(path) != ReviewGroup::Documents;
+}
+
 bool review_needs_proof(const std::vector<CheckpointChange>& changes) {
     for (const auto& change : changes) if (group_of_path(change.path) != ReviewGroup::Documents) return true;
     return false;
