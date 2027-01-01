@@ -755,7 +755,7 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
     encore_glue_[static_cast<size_t>(slot)].others.clear();
     // (The place's key used to stand here on a keycap; the outline says which place is live, and Alt+1…4 still go to them.)
     // Room for the folder tab's left foot.
-    const auto lead = Rwidget_add_child(header, Rwidget_create(R_WIDGET_BORDER));
+    const auto lead = Rwidget_add_child(header, Rwidget_create(R_WIDGET_OVERLAY));   // (nothing is drawn: a Border here showed as a line)
     Rwidget_set_size(lead, 2.0f, 1.0f);
     Rwidget_set_hit_testable(lead, R_FALSE);
     Rwidget_set_accessible_hidden(lead, R_TRUE);
