@@ -760,7 +760,7 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
     Rslot_set_valign(badge, R_VALIGN_CENTER);
     // Everything on the band centres on the tab, which rises from the band's foot.
     // As far from the tab's side as from the place's edge.
-    Rslot_set_padding(badge, 2, 6, 5, 0);
+    Rslot_set_padding(badge, 0, 5, 2, 0);
     set_keyed_tooltip(badge, "Focus this place (Alt+" + std::to_string(slot + 1) + ")");
     {
         // A keycap: drawn in outline on a quiet place; on the live one the outline and the digit take the accent, over a breath of it.
@@ -788,10 +788,10 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
     const auto band_state = brief_state(encore_state(place.shown()).text, group->slots.size());
     const bool band_changes = solo_.solo && solo_where(place.shown()).find(" · ") != std::string::npos && solo_.folders.count(place.shown());
     std::string band_where = solo_.solo ? solo_where(place.shown()) : std::string();
-    float band_left = band_width - 27.0f - (text_width(band_state, 12) + 12.0f) - 68.0f - 8.0f * (solo_.solo ? (band_changes ? 7.0f : 6.0f) : 4.0f) - 12.0f;
+    float band_left = band_width - 22.0f - (text_width(band_state, 12) + 12.0f) - 68.0f - 8.0f * (solo_.solo ? (band_changes ? 7.0f : 6.0f) : 4.0f) - 12.0f;
     if (solo_.solo) band_left -= 61.0f + 28.0f + (band_changes ? 28.0f : 0.0f);
     float names_wide = 0.0f;
-    for (const auto& thread : place.threads) names_wide += text_width(shortened(encore_title(thread), place.threads.size() > 1 ? 22 : 40), 13) + 38.0f;
+    for (const auto& thread : place.threads) names_wide += text_width(shortened(encore_title(thread), place.threads.size() > 1 ? 22 : 40), 13) + 30.0f;
     if (solo_.solo && names_wide + text_width(band_where, 12) > band_left) {
         const float most = std::max(64.0f, band_left * 0.34f);
         if (const auto dot = band_where.find(" · "); dot != std::string::npos && text_width(band_where, 12) > most) {
@@ -801,7 +801,7 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
             band_where = rest >= 40.0f ? folder + " · " + fitted(branch, 12, rest) : fitted(band_where.substr(0, dot), 12, most);
         } else band_where = fitted(band_where, 12, most);
     }
-    const float name_room = std::max(36.0f, (band_left - (solo_.solo ? text_width(band_where, 12) : 0.0f)) / static_cast<float>(std::max<size_t>(1, place.threads.size())) - 38.0f);
+    const float name_room = std::max(36.0f, (band_left - (solo_.solo ? text_width(band_where, 12) : 0.0f)) / static_cast<float>(std::max<size_t>(1, place.threads.size())) - 30.0f);
     const auto tabs = Rwidget_add_child(header, Rwidget_create(R_WIDGET_HBOX));
     // Room for the folder tab's feet (9 each side, paint_encore_glue) between neighbours.
     Rpanel_set_spacing(tabs, 10);
@@ -852,13 +852,13 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
         // (working, waiting on you, landed unread, lost).
         const bool stacked = place.threads.size() > 1;
         const auto cell = Rwidget_add_child(tabs, Rwidget_create(R_WIDGET_OVERLAY));
-        Rwidget_set_size(cell, -1.0f, 36.0f);
+        Rwidget_set_size(cell, -1.0f, 32.0f);
         Rslot_set_valign(cell, R_VALIGN_CENTER);
         if (shown) encore_glue_[static_cast<size_t>(slot)].cell = cell;
         const auto tab = Rwidget_add_child(cell, controls::button("", controls::Button::Flat));
-        Rwidget_set_metric(tab, R_METRIC_PADDING_X, 14.0f);
+        Rwidget_set_metric(tab, R_METRIC_PADDING_X, 10.0f);
         Rwidget_set_metric(tab, R_METRIC_CORNER_RADIUS, 9.0f);
-        Rwidget_set_size(tab, -1.0f, 30.0f);
+        Rwidget_set_size(tab, -1.0f, 27.0f);
         Rslot_set_valign(tab, R_VALIGN_BOTTOM);
         // No hover ground of its own: the band paints a folder tab under it (paint_encore_glue).
         Rwidget_set_color(tab, R_COLOR_CONTROL_HOVERED, 0.0f, 0.0f, 0.0f, 0.0f);
@@ -1193,9 +1193,9 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
     const auto stage = Rwidget_add_child(band, Rwidget_create(R_WIDGET_OVERLAY));
     add_encore_glue(stage, slot);
     const auto header = Rwidget_add_child(stage, Rwidget_create(R_WIDGET_HBOX));
-    Rwidget_set_size(header, -1.0f, 36.0f);
+    Rwidget_set_size(header, -1.0f, 32.0f);
     Rpanel_set_spacing(header, 8);
-    Rslot_set_padding(header, 10, 0, 6, 0);
+    Rslot_set_padding(header, 6, 0, 4, 0);
     preview.header = header;
     preview.state = build_encore_header(header, slot, false);
     // The conversation scrolls under the band's edge (paint_encore_glue), never under the header.
