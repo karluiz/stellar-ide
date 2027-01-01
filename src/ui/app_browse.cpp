@@ -1021,6 +1021,7 @@ void App::send_browse_line() {
 void App::setup_browse() {
     const auto field = id("browse.address");
     Rtext_input_set_leading_inset(field, 18.0f);
+    Rtext_input_set_trailing_inset(field, 24.0f);   // (the address stops before Load it again, which is laid over the field's end)
     Rtext_input_set_committed_callback(field, [](Rid input, const char* text, void* user) {
         auto& app = *static_cast<App*>(user);
         if (!Rwidget_is_focused(input)) return;   // (left, not entered)

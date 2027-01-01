@@ -596,7 +596,7 @@
                             </VBox>
                         </Border>
                         <!-- The browser beside the chat (src/ui/app_browse.cpp): one bar, and the page under it. -->
-                        <Border Name="browse.pane" Class="activity" Padding="8" BorderWidth="1" CornerRadius="16" Slot.Fill="1.6" Slot.Padding="0,12,12,12" MinWidth="420" Visibility="Collapsed" AccessibleName="Page beside the chat">
+                        <Border Name="browse.pane" Class="activity" Padding="8" BorderWidth="1" CornerRadius="16" Slot.Fill="1.6" Slot.Padding="0,6,12,6" MinWidth="420" Visibility="Collapsed" AccessibleName="Page beside the chat">
                             <VBox Spacing="8">
                                 <HBox Spacing="2" Height="34">
                                         <Overlay Width="32" Height="32" Slot.VAlign="Center">

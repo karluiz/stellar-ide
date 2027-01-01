@@ -753,32 +753,12 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
     if (!group || slot >= static_cast<int>(group->slots.size())) return R_INVALID_ID;
     const auto& place = group->slots[static_cast<size_t>(slot)];
     encore_glue_[static_cast<size_t>(slot)].others.clear();
-    // The place's key on a small keycap.
-    const auto badge = Rwidget_add_child(header, Rwidget_create(R_WIDGET_BORDER));
-    // (small enough to stand clear of the band's foot and of the tab's, on the line of the chat's name)
-    Rwidget_set_size(badge, 16.0f, 16.0f);
-    Rborder_set_corner_radius(badge, 5, 5, 5, 5);
-    Rslot_set_valign(badge, R_VALIGN_CENTER);
-    // Everything on the band centres on the tab, which rises from the band's foot.
-    // As far from the tab's side as from the place's edge.
-    Rslot_set_padding(badge, 2, 5, 4, 0);
-    set_keyed_tooltip(badge, "Focus this place (Alt+" + std::to_string(slot + 1) + ")");
-    {
-        // A keycap: drawn in outline on a quiet place; on the live one the outline and the digit take the accent, over a breath of it.
-        const auto content = Rwindow_get_content(window_);
-        // (the live one used to be a solid block of accent, louder than the chat's own name beside it)
-        if (live) {
-            Rwidget_set_color_role(badge, R_COLOR_PANEL, R_COLOR_ACCENT, 0.14f);
-            Rborder_set_outline_role(badge, 1, R_COLOR_ACCENT, 0.55f);
-        } else Rborder_set_outline_role(badge, 1, R_COLOR_BORDER, 1.0f);
-    }
-    const auto key = Rwidget_add_child(badge, Rlabel_create(std::to_string(slot + 1).c_str()));
-    Rlabel_set_font(key, Rfont_get_monospace());
-    Rlabel_set_text_size(key, 10);
-    Rslot_set_halign(key, R_HALIGN_CENTER);
-    Rslot_set_valign(key, R_VALIGN_CENTER);
-    if (live) colour_label(key, R_COLOR_ACCENT);
-    else Rwidget_set_class(key, "muted");
+    // (The place's key used to stand here on a keycap; the outline says which place is live, and Alt+1…4 still go to them.)
+    // Room for the folder tab's left foot.
+    const auto lead = Rwidget_add_child(header, Rwidget_create(R_WIDGET_BORDER));
+    Rwidget_set_size(lead, 2.0f, 1.0f);
+    Rwidget_set_hit_testable(lead, R_FALSE);
+    Rwidget_set_accessible_hidden(lead, R_TRUE);
     // What the band has room for. Its buttons and its state are said whole; the folder takes a third
     // at most when it does not all fit, and the chats' names share what is left, each cut with "…"
     // (a name used to be cut mid-letter under the folder, and the buttons ran over the state).
@@ -789,7 +769,7 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
     const auto band_state = brief_state(encore_state(place.shown()).text, group->slots.size());
     const bool band_changes = solo_.solo && solo_where(place.shown()).find(" · ") != std::string::npos && solo_.folders.count(place.shown());
     std::string band_where = solo_.solo ? solo_where(place.shown()) : std::string();
-    float band_left = band_width - 22.0f - (text_width(band_state, 12) + 12.0f) - 68.0f - 8.0f * (solo_.solo ? (band_changes ? 7.0f : 6.0f) : 4.0f) - 12.0f;
+    float band_left = band_width - 2.0f - (text_width(band_state, 12) + 12.0f) - 68.0f - 8.0f * (solo_.solo ? (band_changes ? 7.0f : 6.0f) : 4.0f) - 12.0f;
     if (solo_.solo) band_left -= 61.0f + 28.0f + (band_changes ? 28.0f : 0.0f);
     float names_wide = 0.0f;
     for (const auto& thread : place.threads) names_wide += text_width(shortened(encore_title(thread), place.threads.size() > 1 ? 22 : 40), 13) + 30.0f;
