@@ -5432,6 +5432,15 @@ Rid App::add_message(const std::string& role, const std::string& text, bool user
         pasted_texts.insert(pasted_texts.begin(), PastedBlock{number + 1, whole});
         folded_whole = true;
     }
+    // A picture's token in your own words is a small badge, as it was a chip in the composer, and not
+    // bare brackets in the sentence (where it is not already inside code).
+    if (user && !images.empty()) {
+        static const std::regex token(R"((^|[^`])\[(Image #[0-9]+)\]($|[^`]))");
+        for (int pass = 0; pass < 2; ++pass) shown = std::regex_replace(shown, token, "$1`$2`$3");   // (twice: two tokens side by side share a character)
+        // (a badge pasted against a word stands a space away from it)
+        static const std::regex tight(R"(([^\s`])(`Image #[0-9]+`))"), tight_after(R"((`Image #[0-9]+`)([^\s`.,;:!?)]))");
+        shown = std::regex_replace(std::regex_replace(shown, tight, "$1 $2"), tight_after, "$1 $2");
+    }
     auto body = Rwidget_add_child(box, Rlabel_create(shown.c_str()));
     // (only a message of yours that is a command alone has no words to show; an answer starts empty and fills in)
     if (user && shown != text && shown.find_first_not_of(" \t\r\n") == std::string::npos) Rwidget_set_visibility(body, R_COLLAPSED);
