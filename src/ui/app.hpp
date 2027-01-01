@@ -94,6 +94,8 @@ void paint_row_orbit(Rid widget, RPainter* painter, float width, float height); 
 // Where this binary reads its layout, themes and icons: the source tree when it runs from the build
 // folder, its installed copy otherwise.
 std::filesystem::path ui_dir();
+std::string step_action(const ClaudeEvent& event);          // "Read", "Run", "Delegate to …" (app.cpp)
+std::filesystem::path step_icon(const ClaudeEvent& event);
 
 // A mind: the harness that thinks, and its model and effort for a step and for a glance.
 struct MindValues { std::string harness, model, effort, beat_model, beat_effort; };
@@ -915,6 +917,8 @@ private:
     std::map<Rid, float> encore_band_widths_;   // the width each place's band was last said for (build_encore_header)
     struct EncorePreview {
         Rid frame = R_INVALID_ID, state = R_INVALID_ID, ask = R_INVALID_ID, answer = R_INVALID_ID, figures = R_INVALID_ID, scroll = R_INVALID_ID;
+        Rid steps = R_INVALID_ID;   // the last steps of a run working here out of focus (fill_encore_steps)
+        size_t steps_events = 0;    // the run's events when they were last drawn
         size_t messages = 0;
         float offset = -1.0f;   // the scroll position to restore; -1 follows the end
         Rid header = R_INVALID_ID;
@@ -930,6 +934,7 @@ private:
         int slot = 0;
         bool finished = false;
     };
+    void fill_encore_steps(EncorePreview& preview, const DetachedRun& run);
     EncoreStore encore_{std::filesystem::path{}};
     SoloStore solo_;
     bool solo_pick_open_ = false;                  // the New chat card is up

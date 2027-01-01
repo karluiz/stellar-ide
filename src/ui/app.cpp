@@ -465,6 +465,10 @@ const std::vector<PaletteCommand>& palette_commands() {
 
 } // namespace
 
+// A step's verb and icon, for the places that draw a run's steps outside the live chat (app_encore.cpp).
+std::string step_action(const ClaudeEvent& event) { return tool_action(event); }
+std::filesystem::path step_icon(const ClaudeEvent& event) { return tool_icon(event); }
+
 App::App(std::filesystem::path workspace, bool demo)
     : workspace_(std::move(workspace)), thread_store_(workspace_.root()), recall_store_(workspace_.root()), checkpoint_store_(workspace_.root()), mission_store_(workspace_.root()),
       endurance_(workspace_, checkpoint_store_, mission_store_,

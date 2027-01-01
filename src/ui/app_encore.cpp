@@ -1305,6 +1305,11 @@ void App::build_encore_preview(int slot, int column, int row, Rid replaces) {
         Rlabel_set_text_size(preview.figures, 12);
         Rwidget_set_class(preview.figures, "muted");
         Rslot_set_padding(preview.figures, 4, 0, 4, 0);
+        // Its last steps under the count, as the live chat shows them: losing the focus hides nothing.
+        preview.steps = Rwidget_add_child(list, Rwidget_create(R_WIDGET_VBOX));
+        Rpanel_set_spacing(preview.steps, 2);
+        Rslot_set_padding(preview.steps, 4, -8, 4, 0);
+        fill_encore_steps(preview, *run);
     }
     preview.messages = messages.size();
     preview.finished = !run || run->finished || thread == current_thread_id_;
@@ -1722,10 +1727,76 @@ void App::pump_encore() {
             });
             Rlabel_set_text(preview.figures, ("Working · " + counted(static_cast<size_t>(steps), "step")).c_str());
         }
+        if (Rwidget_is_valid(preview.steps) && run->events.size() != preview.steps_events) {
+            const bool following = encore_scroll_state(preview.scroll) < 0.0f;
+            fill_encore_steps(preview, *run);
+            if (following) {
+                preview.offset = -1.0f;
+                encore_scroll_frames_ = std::max(encore_scroll_frames_, 2);
+            }
+        }
     }
     if (rebuild) {
         encore_layout();
         refresh_encore_sidebar();
+    }
+}
+
+// The last steps of a run working in a place that is not the focused one: the rows the live chat draws
+// (add_tool_activity), read from the run's events. The step under way says so; one that failed says that.
+void App::fill_encore_steps(EncorePreview& preview, const DetachedRun& run) {
+    constexpr size_t kShown = 3;   // as many as the live chat keeps open (kLiveSteps)
+    struct Step { const ClaudeEvent* event; std::string detail; bool done, failed; };
+    std::vector<Step> steps;
+    const auto find = [&](const std::string& tool) {
+        return tool.empty() ? steps.end() : std::find_if(steps.begin(), steps.end(), [&](const Step& step) { return step.event->tool_id == tool; });
+    };
+    for (const auto& event : run.events) {
+        if (event.kind == EventKind::ToolStarted || event.kind == EventKind::SubagentStarted) {
+            if (!event.parent_tool_id.empty()) continue;
+            // (a step is said again once its input is known: the same row, with its detail)
+            if (const auto known = find(event.tool_id); known != steps.end()) {
+                if (!event.detail.empty()) known->detail = event.detail;
+            } else steps.push_back({&event, event.detail, false, false});
+        } else if (event.kind == EventKind::ToolFinished || event.kind == EventKind::SubagentFinished) {
+            if (const auto known = find(event.tool_id); known != steps.end()) known->done = true, known->failed = event.is_error;
+        }
+    }
+    preview.steps_events = run.events.size();
+    Rwidget_clear_children(preview.steps);
+    const auto root = run.root.string();
+    for (size_t index = steps.size() > kShown ? steps.size() - kShown : 0; index < steps.size(); ++index) {
+        const auto& step = steps[index];
+        auto detail = step.detail;
+        if (!root.empty() && detail.rfind(root + "/", 0) == 0) detail.erase(0, root.size() + 1);
+        std::replace(detail.begin(), detail.end(), '\n', ' ');
+        const auto action = step_action(*step.event);
+        const auto row = Rwidget_add_child(preview.steps, Rwidget_create(R_WIDGET_HBOX));
+        Rpanel_set_spacing(row, 8);
+        Rslot_set_padding(row, 0, 4, 0, 4);
+        const auto icon = Rwidget_add_child(row, Rwidget_create(R_WIDGET_IMAGE));
+        Rwidget_set_size(icon, 15, 15);
+        Rslot_set_valign(icon, R_VALIGN_CENTER);
+        Rwidget_set_accessible_hidden(icon, R_TRUE);
+        Rimage_set_texture(icon, Rtexture_create_from_file(step_icon(*step.event).c_str()));
+        Rimage_set_tint_text(icon, R_TRUE);
+        Rwidget_set_opacity(icon, 0.7f);
+        const auto label = Rwidget_add_child(row, Rlabel_create(action.c_str()));
+        Rlabel_set_text_size(label, 12);
+        Rwidget_set_class(label, "muted");
+        Rwidget_set_min_size(label, action.size() > 12 ? -1.0f : 84.0f, 0);
+        Rslot_set_valign(label, R_VALIGN_CENTER);
+        const auto target = Rwidget_add_child(row, Rlabel_create(detail.empty() ? "Preparing tool input…" : shortened(detail, 180).c_str()));
+        Rslot_set_fill(target, 1);
+        Rlabel_set_text_size(target, 12);
+        Rlabel_set_wrap(target, R_TRUE);
+        Rslot_set_valign(target, R_VALIGN_CENTER);
+        const auto status = Rwidget_add_child(row, Rlabel_create(step.failed ? "failed" : step.done ? "" : "running"));
+        Rlabel_set_text_size(status, 12);
+        Rwidget_set_min_size(status, 52, 0);
+        Rlabel_set_text_align(status, R_TEXT_ALIGN_RIGHT);
+        Rslot_set_valign(status, R_VALIGN_CENTER);
+        Rwidget_set_color_role(status, R_COLOR_TEXT, step.failed ? R_COLOR_DANGER : R_COLOR_ACCENT, 1.0f);
     }
 }
 
