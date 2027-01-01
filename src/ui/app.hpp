@@ -241,9 +241,12 @@ public:
     std::map<std::string, std::string> composer_drafts_;
     std::map<Rid, size_t> mention_text_length_;
     // The Files view shows text, Markdown and SVG (with Edit | Preview) or a picture (app_files.cpp).
-    enum class CodeKind { Text, Markdown, Svg, Image, Html };
+    enum class CodeKind { Text, Markdown, Svg, Image, Html, Video };
     static CodeKind code_kind_of(const std::filesystem::path& path);
     bool open_code_image(const std::filesystem::path& path);
+    bool open_code_video(const std::filesystem::path& path);
+    // Looked at, never edited: a picture or a film.
+    bool code_is_shown_only() const { return code_kind_ == CodeKind::Image || code_kind_ == CodeKind::Video; }
     void apply_code_view();
     void fit_markdown_preview();      // the column's sides, as the page changes width
     bool preview_wide_ = false;       // Settings are the buttons beside Edit and Preview
@@ -733,6 +736,12 @@ private:
     size_t file_tree_pressed_ = 0;              // the entry under a left press, which opens on the release: a drag may follow
     std::filesystem::path file_drop_folder_;    // the closed folder a drag rests on, and since when: it opens
     std::chrono::steady_clock::time_point file_drop_since_{};
+    // Several entries chosen together in the explorer (Ctrl or Shift and a click): what Delete, Mention,
+    // Copy paths and a drag act on. Nothing chosen inside a chosen folder is named twice.
+    struct MarkedFile { std::filesystem::path path; bool directory = false; };
+    std::vector<MarkedFile> marked_files();
+    std::vector<MarkedFile> file_marked_;       // the ones the open menu, or the key pressed, is about
+    bool file_tree_marking_ = false;            // the press under way adds to the choice: it opens nothing
     bool file_tree_right_press_ = false;        // a right press, until its menu opens
     std::string palette_scope_;                 // Find in folder: content search limited to this folder
     std::set<std::filesystem::path> file_tree_expanded_;

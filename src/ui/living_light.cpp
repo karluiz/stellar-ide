@@ -323,7 +323,7 @@ void App::paint_file_hands(Rid widget, RPainter* painter, float width, float hei
 // An agent wrote the file that is open here: the editor shows it as it is now, at the same place,
 // and the new lines are warm for a moment. Unsaved words of the person are never replaced.
 void App::open_file_written() {
-    if (current_code_path_.empty() || current_code_modified_ || code_kind_ == CodeKind::Image) return;
+    if (current_code_path_.empty() || current_code_modified_ || code_is_shown_only()) return;
     std::error_code error;
     const auto size = std::filesystem::file_size(current_code_path_, error);
     if (error || size > 2 * 1024 * 1024) return;

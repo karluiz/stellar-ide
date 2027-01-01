@@ -958,6 +958,8 @@
                                 </VBox>
                             </Border>
                             <Image Name="code.image" Slot.Fill="1" Slot.Padding="24,8,24,24" Stretch="Fit" Visibility="Collapsed" AccessibleName="Image"/>
+                            <!-- A film or a sound of the workspace plays here (App::open_code_video). -->
+                            <VideoView Name="code.video" Slot.Fill="1" Slot.Padding="24,8,24,24" Controls="true" Visibility="Collapsed" AccessibleName="Video"/>
                         </HBox>
                     </VBox>
                     <VBox Class="workspace" Slot.Title="Missions">

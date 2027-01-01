@@ -44,7 +44,7 @@ void App::remember_place() {
     place.file = from_root(current_code_path_, root);
     if (!place.file.empty()) {
         const auto editor = id("code.editor");
-        place.preview = code_preview_ && code_kind_ != CodeKind::Image;
+        place.preview = code_preview_ && !code_is_shown_only();
         Rtext_editor_get_cursor(editor, &place.line, &place.column);
         if (place_settling_.code && place_settling_.place.file == place.file) {
             place.page_offset = place_settling_.place.page_offset;
@@ -118,7 +118,7 @@ void App::restore_place() {
     go_to_place(views);
 
     if (there && current_code_path_ == std::filesystem::weakly_canonical(file, error)) {
-        if (code_kind_ != CodeKind::Image && code_kind_ != CodeKind::Text && code_preview_ != place.preview) set_code_preview(place.preview);
+        if (!code_is_shown_only() && code_kind_ != CodeKind::Text && code_preview_ != place.preview) set_code_preview(place.preview);
         Rtext_editor_set_cursor(id("code.editor"), place.line, place.column);
         place_settling_.code = true;
     }
@@ -127,7 +127,7 @@ void App::restore_place() {
     // The page of the one that was left has its focus; the keyboard starts where the eyes are.
     if (place.center == 1 && there) {
         const auto page = code_kind_ == CodeKind::Html ? web_view_ : id("code.preview.scroll");
-        const auto wanted = code_kind_ == CodeKind::Image || (code_kind_ == CodeKind::Svg && code_preview_) ? id("workspace.files") : code_preview_ ? page : id("code.editor");
+        const auto wanted = code_is_shown_only() || (code_kind_ == CodeKind::Svg && code_preview_) ? id("workspace.files") : code_preview_ ? page : id("code.editor");
         if (Rwidget_is_valid(wanted)) Rwidget_focus(wanted);
     }
 }

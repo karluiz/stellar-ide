@@ -620,6 +620,7 @@ bool App::create() {
     Rlist_view_set_selection_changed_callback(id("wiki"), list_selection, this);
     Rlist_view_set_selection_changed_callback(id("knowledge.results"), list_selection, this);
     setup_knowledge_kinds();
+    Rtree_view_set_multi_select(id("workspace.files"), R_TRUE);
     Rtree_view_set_selection_changed_callback(id("workspace.files"), file_tree_selected, this);
     Rtree_view_set_context_callback(id("workspace.files"), file_tree_context, this);
     Rtree_view_set_drag_type(id("workspace.files"), "stellar/file");
@@ -9481,6 +9482,8 @@ void App::file_tree_selected(Rid tree, Rid item, void* user) {
     if (app.file_tree_building_ || !Rtree_item_is_valid(item)) return;
     // A right click selects the entry for its menu; it does not open it (file_tree_key).
     if (app.file_tree_right_press_ || Rwindow_is_mouse_button_down(app.window_, R_MOUSE_RIGHT)) return;
+    // Ctrl or Shift and a click add to what is chosen; they open nothing.
+    if (app.file_tree_marking_) return;
     const auto index = static_cast<size_t>(reinterpret_cast<intptr_t>(Rtree_item_get_user_handle(item)));
     if (index == 0 || index > app.file_tree_nodes_.size()) return;
     // The press that chose it may begin a drag: it opens on the release (file_tree_key).
@@ -11551,6 +11554,8 @@ void App::open_code_file(const std::filesystem::path& path, int line) {
         if (!std::filesystem::is_regular_file(candidate)) throw std::runtime_error("Not a regular file");
         // Pictures open in the image view (app_files.cpp), not as text.
         if (open_code_image(candidate)) return;
+        // Films play in the video view, whatever they weigh.
+        if (open_code_video(candidate)) return;
         if (std::filesystem::file_size(candidate) > 2 * 1024 * 1024) throw std::runtime_error("File exceeds the 2 MiB editor limit");
         const auto content = read_file(candidate);
         if (content.find('\0') != std::string::npos) throw std::runtime_error("Binary files are not supported by the editor");

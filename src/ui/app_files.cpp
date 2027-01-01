@@ -22,7 +22,8 @@ namespace {
 
 enum FileAction {
     kOpen, kMention, kReveal, kFindIn, kNewFile, kNewFolder, kCut, kCopy, kPaste, kDuplicate,
-    kCopyPath, kCopyRelative, kRename, kDelete, kRefresh, kCollapse
+    kCopyPath, kCopyRelative, kRename, kDelete, kRefresh, kCollapse,
+    kMentionAll, kCopyPaths, kCopyRelativePaths, kDeleteAll   // on several entries chosen together (App::marked_files)
 };
 
 bool inside(const std::filesystem::path& path, const std::filesystem::path& folder) {
@@ -252,10 +253,32 @@ void App::file_tree_context(Rid tree, Rid item, float x, float y, void* user) {
             root = false;
         }
     }
+    // Several chosen, and the menu asked on one of them: it is about them all, and they stay chosen.
+    app.file_marked_.clear();
+    if (auto marked = app.marked_files(); marked.size() > 1 && !root && Rtree_item_is_selected(item)) app.file_marked_ = std::move(marked);
     // The selection goes back to the open file, so a click on the entry later opens it (Raven only
     // reports a selection that changes).
-    app.select_open_file();
+    if (app.file_marked_.empty()) app.select_open_file();
     app.open_file_menu(target, directory, root, x, y);
+}
+
+std::vector<App::MarkedFile> App::marked_files() {
+    const auto tree = id("workspace.files");
+    std::vector<MarkedFile> all;
+    const int count = Rtree_view_get_selection_count(tree);
+    for (int i = 0; i < count; ++i) {
+        const auto item = Rtree_view_get_selection(tree, i);
+        if (!Rtree_item_is_valid(item)) continue;
+        const auto index = static_cast<size_t>(reinterpret_cast<intptr_t>(Rtree_item_get_user_handle(item)));
+        if (index > 0 && index <= file_tree_nodes_.size()) all.push_back({file_tree_nodes_[index - 1].path, file_tree_nodes_[index - 1].directory});
+    }
+    // What stands inside a chosen folder goes with the folder.
+    std::vector<MarkedFile> kept;
+    for (const auto& one : all) {
+        const bool within = std::any_of(all.begin(), all.end(), [&](const MarkedFile& other) { return other.directory && other.path != one.path && inside(one.path, other.path); });
+        if (!within) kept.push_back(one);
+    }
+    return kept;
 }
 
 void App::select_open_file() {
@@ -294,7 +317,8 @@ int App::file_tree_drop(Rid tree, const RDropEvent* event, void* user) {
     std::vector<std::filesystem::path> sources;
     if (ours) {
         // What is dragged is the pressed entry, known in every phase; the drop says it by its handle.
-        if (const auto* held = node_of(Rtree_view_get_selected_item(tree))) sources.push_back(held->path);
+        if (const auto marked = app.marked_files(); marked.size() > 1) for (const auto& one : marked) sources.push_back(one.path);
+        else if (const auto* held = node_of(Rtree_view_get_selected_item(tree))) sources.push_back(held->path);
     } else if (event->phase == R_DROP_DROPPED) {
         for (int i = 0; i < event->path_count; ++i) sources.emplace_back(event->paths[i]);
     }
@@ -389,7 +413,15 @@ void App::open_file_menu(const std::filesystem::path& target, bool directory, bo
         }, this);
     };
     const auto separator = [&] { Rmenu_add_separator(file_menu_); };
-    if (root) {
+    if (file_marked_.size() > 1) {
+        const auto count = std::to_string(file_marked_.size());
+        add(("Mention " + count + " in chat").c_str(), "nav-chat", kMentionAll);
+        separator();
+        add("Copy paths", "copy", kCopyPaths);
+        add("Copy relative paths", nullptr, kCopyRelativePaths);
+        separator();
+        add(("Delete " + count + " items").c_str(), "archive", kDeleteAll, "Delete");
+    } else if (root) {
         add("New file…", "note-add", kNewFile);
         add("New folder…", "nav-files", kNewFolder);
         if (!file_clip_.empty()) add("Paste", "copy", kPaste, "Ctrl+V");
@@ -431,6 +463,7 @@ int App::file_tree_key(Rid tree, const REvent* event, void* user) {
     if (event->type == R_EVENT_MOUSE_DOWN) {
         app.file_tree_right_press_ = event->button == R_MOUSE_RIGHT;
         app.file_tree_pressed_ = 0;
+        app.file_tree_marking_ = event->button == R_MOUSE_LEFT && (event->modifiers & (R_MOD_CTRL | R_MOD_SHIFT)) != 0;
     }
     // Released where it was pressed, with no drag between: the click opens the entry.
     if (event->type == R_EVENT_MOUSE_UP && event->button == R_MOUSE_LEFT && app.file_tree_pressed_) app.file_pending_ = [&app, index = std::exchange(app.file_tree_pressed_, 0)] { app.open_file_tree_node(index); };
@@ -446,6 +479,13 @@ int App::file_tree_key(Rid tree, const REvent* event, void* user) {
     if (action < 0) return R_FALSE;
     std::filesystem::path target = app.workspace_.root();
     bool directory = true;
+    // With several chosen, Delete is about them all; the other keys are about one entry and wait for one.
+    if (auto marked = app.marked_files(); marked.size() > 1) {
+        if (action != kDelete) return R_FALSE;
+        app.file_marked_ = std::move(marked);
+        app.file_pending_ = [&app, target] { app.file_action(kDeleteAll, target, true); };
+        return R_TRUE;
+    }
     const auto item = Rtree_view_get_selected_item(tree);
     if (Rtree_item_is_valid(item)) {
         const auto index = static_cast<size_t>(reinterpret_cast<intptr_t>(Rtree_item_get_user_handle(item)));
@@ -577,6 +617,51 @@ void App::file_action(int action, const std::filesystem::path& target, bool dire
             }
             files_changed(destination);
             set_status((move ? "Moved to " : "Copied to ") + std::filesystem::relative(destination, root).generic_string());
+            return;
+        }
+        case kMentionAll:
+            for (const auto& one : file_marked_) mention_path(std::filesystem::relative(one.path, root).generic_string(), one.directory);
+            select_open_file();
+            return;
+        case kCopyPaths:
+        case kCopyRelativePaths: {
+            std::string text;
+            for (const auto& one : file_marked_) text += (text.empty() ? "" : "\n") + (action == kCopyPaths ? one.path.string() : std::filesystem::relative(one.path, root).generic_string());
+            Rclipboard_set_text(text.c_str());
+            set_status("Copied " + std::to_string(file_marked_.size()) + " paths");
+            return;
+        }
+        case kDeleteAll: {
+            const auto marked = file_marked_;
+            if (marked.size() < 2) return;
+            // The names are said, so it is clear what goes: the first few, then how many more.
+            std::string names;
+            for (size_t i = 0; i < marked.size() && i < 6; ++i) names += (i ? ", " : "") + marked[i].path.filename().string() + (marked[i].directory ? "/" : "");
+            if (marked.size() > 6) names += " and " + std::to_string(marked.size() - 6) + " more";
+            if (!confirm("Delete " + std::to_string(marked.size()) + " items?", names + ". They go to the Trash, where your file manager can restore them; a folder goes with everything in it.",
+                         "Move to Trash", true)) return;
+            size_t gone = 0;
+            std::string refused;
+            for (const auto& one : marked) {
+                try {
+                    move_to_trash(one.path);
+                } catch (const std::exception& error) {
+                    refused = one.path.filename().string() + " stayed: " + error.what();
+                    continue;
+                }
+                ++gone;
+                if (!current_code_path_.empty() && inside(std::filesystem::weakly_canonical(current_code_path_), std::filesystem::weakly_canonical(one.path))) {
+                    current_code_path_.clear();
+                    current_code_modified_ = false;
+                    code_autosave_pending_ = false;
+                    show_code_editor(false);
+                }
+                if (!file_clip_.empty() && inside(file_clip_, one.path)) file_clip_.clear();
+            }
+            file_marked_.clear();
+            files_changed({});
+            select_open_file();
+            set_status("Moved " + std::to_string(gone) + (gone == 1 ? " item" : " items") + " to the Trash" + (refused.empty() ? "" : " · " + refused));
             return;
         }
         case kCopyPath:
@@ -772,6 +857,7 @@ App::CodeKind App::code_kind_of(const std::filesystem::path& path) {
     if (extension == ".svg") return CodeKind::Svg;
     if (extension == ".html" || extension == ".htm" || extension == ".xhtml") return CodeKind::Html;
     if (image_extension(extension)) return CodeKind::Image;
+    for (const char* film : {".mp4", ".m4v", ".mov", ".webm", ".mkv", ".avi", ".mp3", ".wav", ".ogg", ".m4a", ".flac"}) if (extension == film) return CodeKind::Video;
     return CodeKind::Text;
 }
 
@@ -805,11 +891,62 @@ bool App::open_code_image(const std::filesystem::path& path) {
     return true;
 }
 
+// A film (or a sound) plays in the video view, under its own controls: it is far past what the editor
+// reads, and nothing in it is text. It waits for Play; its size and length come once it is read.
+bool App::open_code_video(const std::filesystem::path& path) {
+    if (code_kind_of(path) != CodeKind::Video) return false;
+    if (!Rmedia_is_supported()) throw std::runtime_error("Films need GStreamer, which is not on this computer");
+    const auto view = id("code.video");
+    if (!Rvideo_view_load_file(view, path.string().c_str())) {
+        const char* why = Rmedia_player_get_error(Rvideo_view_get_player(view));
+        throw std::runtime_error(why && *why ? std::string("This film could not be read: ") + why : std::string("This film could not be read"));
+    }
+    current_code_path_ = path;
+    loading_code_ = true;
+    Rtext_editor_set_text(id("code.editor"), "");
+    loading_code_ = false;
+    current_code_modified_ = false;
+    code_autosave_pending_ = false;
+    code_kind_ = CodeKind::Video;
+    code_preview_ = true;
+    const auto relative = std::filesystem::relative(path, workspace_.root()).generic_string();
+    std::error_code error;
+    const auto bytes = std::filesystem::file_size(path, error);
+    Rlabel_set_text(id("code.title"), path.filename().c_str());
+    Rlabel_set_text(id("code.path"), (relative + (error ? std::string() : "  ·  " + byte_size(bytes))).c_str());
+    // Its picture's size and its length join the line when the film has been read.
+    Rmedia_player_set_event_callback(Rvideo_view_get_player(view), [](Rid player, RMediaEvent event, void* user) {
+        auto& app = *static_cast<App*>(user);
+        if (event == R_MEDIA_EVENT_ERROR) {
+            const char* why = Rmedia_player_get_error(player);
+            app.set_status(why && *why ? std::string("This film could not be played: ") + why : std::string("This film could not be played"));
+            return;
+        }
+        if (event != R_MEDIA_EVENT_LOADED || app.code_kind_ != CodeKind::Video || app.current_code_path_.empty()) return;
+        int width = 0, height = 0;
+        std::string line = std::filesystem::relative(app.current_code_path_, app.workspace_.root()).generic_string();
+        if (Rmedia_player_get_video_size(player, &width, &height) && width > 0) line += "  ·  " + std::to_string(width) + " × " + std::to_string(height);
+        if (const int seconds = static_cast<int>(Rmedia_player_get_duration(player) + 0.5); seconds > 0) {
+            char length[16];
+            std::snprintf(length, sizeof length, "%d:%02d", seconds / 60, seconds % 60);
+            line += std::string("  ·  ") + length;
+        }
+        std::error_code error;
+        if (const auto bytes = std::filesystem::file_size(app.current_code_path_, error); !error) line += "  ·  " + byte_size(bytes);
+        Rlabel_set_text(app.id("code.path"), line.c_str());
+    }, this);
+    show_code_editor(true);
+    set_active_view(id("center.tabs"), 1);
+    set_status("Opened " + relative);
+    return true;
+}
+
 // Shows the editor, the Markdown preview or the picture, as the open file and its mode ask.
 void App::apply_code_view() {
     const bool open = !current_code_path_.empty() && Rwidget_get_visibility(id("code.empty")) != R_VISIBLE;
     const bool previewable = open && (code_kind_ == CodeKind::Markdown || code_kind_ == CodeKind::Svg || code_kind_ == CodeKind::Html);
-    const bool preview = open && (code_kind_ == CodeKind::Image || (previewable && code_preview_));
+    const bool preview = open && (code_is_shown_only() || (previewable && code_preview_));
+    const bool film = open && code_kind_ == CodeKind::Video;
     const bool picture = preview && (code_kind_ == CodeKind::Image || code_kind_ == CodeKind::Svg);
     if (preview && code_kind_ == CodeKind::Markdown) {
         Rlabel_set_text(id("code.preview"), Rtext_editor_get_text(id("code.editor")));
@@ -841,10 +978,13 @@ void App::apply_code_view() {
     Rwidget_set_visibility(id("code.browser"), open && code_kind_ == CodeKind::Html ? R_VISIBLE : R_COLLAPSED);
     if (picture) Rimage_set_texture(id("code.image"), code_image_texture_);
     Rwidget_set_visibility(id("code.editor"), open && !preview ? R_VISIBLE : R_COLLAPSED);
-    Rwidget_set_visibility(id("code.preview.scroll"), preview && !picture && !web ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("code.preview.scroll"), preview && !picture && !web && !film ? R_VISIBLE : R_COLLAPSED);
+    // A film that is no longer the open file stops, and lets its file go.
+    if (!film && Rwidget_get_visibility(id("code.video")) == R_VISIBLE) Rmedia_player_close(Rvideo_view_get_player(id("code.video")));
+    Rwidget_set_visibility(id("code.video"), film ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("code.image"), picture ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("code.attach"), open ? R_VISIBLE : R_COLLAPSED);
-    Rwidget_set_visibility(id("code.save"), open && code_kind_ != CodeKind::Image && !web ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("code.save"), open && !code_is_shown_only() && !web ? R_VISIBLE : R_COLLAPSED);
     Rwidget_set_visibility(id("code.mode"), previewable ? R_VISIBLE : R_COLLAPSED);
     const bool page = preview && code_kind_ == CodeKind::Markdown;
     Rwidget_set_visibility(id("code.width"), page ? R_VISIBLE : R_COLLAPSED);
