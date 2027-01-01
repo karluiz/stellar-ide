@@ -684,7 +684,7 @@ void App::render_solo_panel() {
     };
 
     label(body, "Scratch · " + std::to_string(files.size()) + (files.size() == 1 ? " file" : " files"), 13, false);
-    const auto where = label(body, home_path(solo_.root()), 11.5f, true);
+    const auto where = label(body, home_path(solo_.root()), 12.0f, true);
     Rlabel_set_wrap(where, R_TRUE);
     if (files.empty()) {
         const auto none = label(body, "Nothing loose yet. What a chat makes that belongs to no project lands here.", 12.5f, true);
@@ -698,7 +698,7 @@ void App::render_solo_panel() {
         Rpanel_set_spacing(words, 1.0f);
         const auto name = label(words, file.path.filename().string() + (file.folder ? "/" : ""), 12.5f, false);
         Rlabel_set_ellipsis(name, R_TRUE);
-        label(words, (file.folder ? std::string("A folder") : size_text(file.size)) + " · " + ago(file.path), 11.5f, true);
+        label(words, (file.folder ? std::string("A folder") : size_text(file.size)) + " · " + ago(file.path), 12.0f, true);
         const auto keep = Rwidget_add_child(row, controls::button("Keep in…", controls::Button::Inline));
         Rslot_set_valign(keep, R_VALIGN_CENTER);
         Rwidget_set_tooltip(keep, "Move it out of the Scratch into a folder of yours");
@@ -728,7 +728,7 @@ void App::render_solo_panel() {
         Rpanel_set_spacing(words, 2.0f);
         const auto text = label(words, note.text, 12.5f, false);
         Rlabel_set_wrap(text, R_TRUE);
-        label(words, (note.by.empty() ? std::string("a chat") : note.by) + (note.pinned ? " · pinned" : ""), 11.5f, true);
+        label(words, (note.by.empty() ? std::string("a chat") : note.by) + (note.pinned ? " · pinned" : ""), 12.0f, true);
         const auto pin = Rwidget_add_child(row, controls::button(note.pinned ? "Unpin" : "Pin", controls::Button::Inline));
         Rwidget_set_tooltip(pin, note.pinned ? "Back among the others" : "First for every chat that works there");
         bind(pin, [this, index, place] {
