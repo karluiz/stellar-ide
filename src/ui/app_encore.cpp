@@ -8,6 +8,7 @@
 #include "app.hpp"
 #include "controls.hpp"
 #include "living_light.hpp"
+#include "review.hpp"
 #include "run_digest.hpp"
 
 #include <algorithm>
@@ -701,7 +702,11 @@ App::EncoreState App::landed_state(const std::vector<ThreadMessage>& messages) c
     const ThreadRunClose* close = nullptr;
     for (auto it = messages.rbegin(); it != messages.rend() && !close; ++it) if (it->has_close) close = &it->close;
     const auto* checkpoint = close && !close->checkpoint_id.empty() ? checkpoint_store_.find(close->checkpoint_id) : nullptr;
-    const bool changed = (close && (close->changed_files > 0 || !close->files.empty())) || (checkpoint && !checkpoint->changes.empty());
+    // Only what a build can prove asks for one: a picture, a document or a note that a run left is simply landed.
+    const bool named = (close && !close->files.empty()) || (checkpoint && !checkpoint->changes.empty());
+    const bool code = (close && std::any_of(close->files.begin(), close->files.end(), [](const TurnFile& file) { return path_needs_proof(file.path); })) ||
+                      (checkpoint && std::any_of(checkpoint->changes.begin(), checkpoint->changes.end(), [](const auto& change) { return path_needs_proof(change.path); }));
+    const bool changed = named ? code : (close && close->changed_files > 0);
     if (checkpoint && checkpoint->status != "restored") {
         const auto proof = prove(checkpoint->checks);
         if (proof.failing >= 0) return {"✕ Landed · a check failed", R_COLOR_DANGER, false, true};
@@ -1851,6 +1856,13 @@ void App::refresh_encore_sidebar() {
                 Rlabel_set_text_size(word, 12);
                 colour_label(word, R_COLOR_WARNING);
                 Rslot_set_padding(word, 14, 6, 0, 2);
+            } else if (solo_.solo && heading == 0 && weight(s) != 0) {
+                // Where the ones that wait end, the rest say so: without it they all read as waiting.
+                heading = 1;
+                const auto word = Rwidget_add_child(rows, Rlabel_create("Nothing asked of you"));
+                Rlabel_set_text_size(word, 12);
+                Rwidget_set_class(word, "muted");
+                Rslot_set_padding(word, 14, 8, 0, 2);
             }
             // The shown chat first, with its key; the chats stacked under it follow.
             std::vector<size_t> order{static_cast<size_t>(slot.top)};
