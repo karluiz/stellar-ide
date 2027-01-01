@@ -828,6 +828,55 @@ void App::make_viewable(Rid picture, const std::string& path, const std::string&
     }, this);
 }
 
+bool App::shows_as_picture(const std::filesystem::path& path) {
+    auto extension = path.extension().string();
+    std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    for (const char* one : {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg"}) if (extension == one) return true;
+    return false;
+}
+
+// A picture a run made opens beside the talk, in the panel at the right, and not in Files: the chat
+// stays where it is. `pictures` are the ones it stands among (the arrows go through them).
+void App::show_pictures(std::vector<std::filesystem::path> pictures, size_t index) {
+    side_pictures_ = std::move(pictures);
+    show_picture(index);
+}
+
+void App::show_picture(size_t index) {
+    if (index >= side_pictures_.size()) return;
+    side_picture_ = index;
+    const auto& path = side_pictures_[index];
+    const auto texture = Rtexture_create_from_file(path.string().c_str());
+    int width = 0, height = 0;
+    if (Rtexture_is_valid(texture)) Rtexture_get_size(texture, &width, &height);
+    if (width <= 0 || height <= 0) {
+        if (Rtexture_is_valid(texture)) Rtexture_destroy(texture);
+        set_status(path.filename().string() + " cannot be shown as a picture · it is opened in Files");
+        open_code_file(path);
+        return;
+    }
+    const auto image = id("picture.pane.image");
+    Rimage_set_texture(image, texture);
+    // As wide as the panel lets it be and no larger than it is, from the top; a tall one stops short of the buttons.
+    float window_x = 0.0f, window_y = 0.0f, window_width = 0.0f, window_height = 900.0f;
+    Rwidget_get_rect(Rwindow_get_content(window_), &window_x, &window_y, &window_width, &window_height);
+    const float scale = std::min({1.0f, (kPicturePane - 24.0f) / static_cast<float>(width), std::max(160.0f, window_height - 260.0f) / static_cast<float>(height)});
+    Rwidget_set_size(image, -1.0f, std::max(24.0f, static_cast<float>(height) * scale));
+    if (Rtexture_is_valid(side_picture_texture_)) Rtexture_destroy(side_picture_texture_);
+    side_picture_texture_ = texture;
+    std::error_code error;
+    const auto inside = std::filesystem::relative(path, workspace_.root(), error);
+    const auto name = error || inside.empty() || *inside.begin() == ".." ? path.string() : inside.generic_string();
+    const auto caption = name + " · " + std::to_string(width) + " × " + std::to_string(height);
+    Rlabel_set_text(id("picture.pane.caption"), caption.c_str());
+    const bool several = side_pictures_.size() > 1;
+    Rwidget_set_visibility(id("picture.pane.previous"), several ? R_VISIBLE : R_COLLAPSED);
+    Rwidget_set_visibility(id("picture.pane.next"), several ? R_VISIBLE : R_COLLAPSED);
+    Rlabel_set_text(id("picture.pane.count"), several ? (std::to_string(index + 1) + " of " + std::to_string(side_pictures_.size())).c_str() : "");
+    make_viewable(image, path.string(), caption);
+    show_context(5);
+}
+
 void App::view_image(size_t index) {
     if (index >= viewable_images_.size()) return;
     const auto& [path, caption] = viewable_images_[index];

@@ -263,7 +263,7 @@ void App::refresh_live_files() {
         const auto& [path, lines] = live_changes_[i];
         const auto button = Rwidget_add_child(live_files_, controls::row_button(28.0f, 8.0f));
         Rslot_set_halign(button, R_HALIGN_FILL);
-        Rwidget_set_tooltip(button, "Open it as it is now");
+        Rwidget_set_tooltip(button, shows_as_picture(path) ? "See it here, beside the talk" : "Open it as it is now");
         Rwidget_set_accessible_name(button, (path + ", " + std::to_string(lines.first) + " added, " + std::to_string(lines.second) + " removed").c_str());
         const auto row = Rwidget_add_child(button, Rwidget_create(R_WIDGET_HBOX));
         Rwidget_set_hit_testable(row, R_FALSE);
@@ -282,7 +282,19 @@ void App::refresh_live_files() {
         Rbutton_set_clicked_callback(button, [](Rid pressed, void* user) {
             auto& app = *static_cast<App*>(user);
             const auto at = reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(pressed));
-            if (at < app.live_changes_.size()) app.encore_pending_.push_back([&app, file = app.workspace_.root() / app.live_changes_[at].first] { app.open_code_file(file); });
+            if (at >= app.live_changes_.size()) return;
+            const auto file = app.workspace_.root() / app.live_changes_[at].first;
+            // A picture is looked at beside the talk, among the run's other pictures; anything else opens in Files.
+            if (shows_as_picture(file)) {
+                std::vector<std::filesystem::path> pictures;
+                size_t index = 0;
+                for (const auto& [path, lines] : app.live_changes_) {
+                    if (!shows_as_picture(path)) continue;
+                    if (app.workspace_.root() / path == file) index = pictures.size();
+                    pictures.push_back(app.workspace_.root() / path);
+                }
+                app.encore_pending_.push_back([&app, pictures, index] { app.show_pictures(pictures, index); });
+            } else app.encore_pending_.push_back([&app, file] { app.open_code_file(file); });
         }, this);
     }
     if (live_changes_.size() > kShown) Rslot_set_padding(label(live_files_, "and " + std::to_string(live_changes_.size() - kShown) + " more", 12, R_COLOR_TEXT_PLACEHOLDER), 32, 2, 0, 0);

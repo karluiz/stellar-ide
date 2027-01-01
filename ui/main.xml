@@ -3461,6 +3461,18 @@
                             </HBox>
                         </VBox>
                     </ScrollBox>
+                    <!-- A picture the run made, beside the talk it came from (App::show_picture). -->
+                    <VBox Slot.Title="Picture" Slot.Padding="12,0,12,16" Spacing="10">
+                        <Image Name="picture.pane.image" Stretch="Fit" CornerRadius="8" Slot.HAlign="Fill" AccessibleName="The picture" Tooltip="Click to see it large"/>
+                        <Label Name="picture.pane.caption" Class="muted" TextSize="12" Wrap="true"/>
+                        <VBox Slot.Fill="1"/>
+                        <HBox Spacing="8">
+                            <Button Name="picture.pane.previous" Text="‹" Style="Flat" Height="28" Width="32" OnClicked="picture.previous" Tooltip="The picture before this one" AccessibleName="Previous picture"/>
+                            <Button Name="picture.pane.next" Text="›" Style="Flat" Height="28" Width="32" OnClicked="picture.next" Tooltip="The picture after this one" AccessibleName="Next picture"/>
+                            <Label Name="picture.pane.count" Class="muted" TextSize="12" Slot.Fill="1" Slot.VAlign="Center"/>
+                            <Button Name="picture.pane.files" Text="Open in Files" Style="Flat" Height="28" OnClicked="picture.files" Tooltip="Show this picture in Files"/>
+                        </HBox>
+                    </VBox>
                 </Switcher>
             </VBox>
         </Splitter>

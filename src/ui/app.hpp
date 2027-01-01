@@ -1444,6 +1444,19 @@ private:
     bool close_image_viewer();   // false when it is not open
     std::vector<std::pair<std::string, std::string>> viewable_images_;   // path, caption
     Rid image_viewer_texture_ = R_INVALID_ID;
+    // A picture a run made, in the panel at the right beside the talk (app_composer.cpp): the pictures
+    // it is one of, and which is shown. A click on it shows it large.
+    std::vector<std::filesystem::path> side_pictures_;
+    size_t side_picture_ = 0;
+    bool picture_pane_wide_ = false;
+    static constexpr float kPicturePane = 560.0f;   // the panel's width while it shows a picture
+    // The picture rows of the turns on screen: each row's handle names its turn's pictures and which it is.
+    std::vector<std::pair<std::vector<std::filesystem::path>, size_t>> turn_pictures_;
+    std::size_t turn_pictures_base_ = 0;
+    Rid side_picture_texture_ = R_INVALID_ID;
+    static bool shows_as_picture(const std::filesystem::path& path);
+    void show_pictures(std::vector<std::filesystem::path> pictures, size_t index);
+    void show_picture(size_t index);
     std::vector<ImageAttachment>& images_for(bool tesseract);
     void clear_context();
     void remove_context_file(const std::string& relative);

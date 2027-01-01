@@ -540,7 +540,7 @@ bool App::create() {
         "captain.open", "captain.hail.yes", "captain.hail.no", "captain.hail.dismiss", "captain.set",
         "endurance.brief.edit", "recall.open", "recall.close", "recall.changed", "recall.use", "recall.pin", "recall.erase",
         "knowledge.search", "knowledge.search.clear", "settings.search", "knowledge.open", "knowledge.open_tab", "navigation.search", "code.save", "code.mode.edit", "code.mode.preview", "code.width.centered", "code.width.wide", "agent.mode.card", "agent.mode.source", "sidebar.left", "sidebar.right",
-        "files.column.toggle", "agents.column.toggle", "tesseract.prompt.hide", "tesseract.prompt.show", "nav.chat", "nav.canvas", "nav.workflows", "nav.compare", "nav.files", "nav.agents", "nav.review", "review.start_build", "nav.knowledge", "nav.worktrees", "nav.settings", "activity.open", "alerts.view", "context.close",
+        "files.column.toggle", "agents.column.toggle", "tesseract.prompt.hide", "tesseract.prompt.show", "picture.previous", "picture.next", "picture.files", "nav.chat", "nav.canvas", "nav.workflows", "nav.compare", "nav.files", "nav.agents", "nav.review", "review.start_build", "nav.knowledge", "nav.worktrees", "nav.settings", "activity.open", "alerts.view", "context.close",
         "compare.start", "compare.stop", "compare.discard", "compare.history", "compare.a.keep", "compare.b.keep", "compare.a.review", "compare.b.review", "compare.git.init",
         "mission.create", "mission.review", "mission.apply", "mission.apply_hunk", "mission.discard", "mission.return", "mission.enter", "mission.land", "mission.sync", "mission.review.active", "mission.open", "mission.git.init",
         "settings.toggle", "settings.close", "settings.harness.changed", "settings.vector", "settings.chatter", "settings.motion", "settings.cues", "settings.font", "activity.live", "compare.new", "compare.a.show.answer", "compare.a.show.diff", "compare.b.show.answer", "compare.b.show.diff", "status.go", "knowledge.how", "appearance.flip", "appearance.toggle",
@@ -5173,16 +5173,32 @@ void App::refresh_navigation() {
 // destination, so those numbers open it and the pages after them sit two places earlier in the
 // switcher.
 void App::show_context(int index) {
-    static const char* titles[] = {"Activity", "", "", "Alerts", "Mission step"};
-    const int selected = std::clamp(index, 0, 4);
+    static const char* titles[] = {"Activity", "", "", "Alerts", "Mission step", "Picture"};
+    const int selected = std::clamp(index, 0, 5);
     if (selected == 1 || selected == 2) {
         open_knowledge_view(selected == 1 ? 1 : 0);
         return;
     }
     set_active_view(id("right.tabs"), selected > 2 ? selected - 2 : selected);
     Rlabel_set_text(id("context.title"), titles[selected]);
+    // A picture wants more room than a list of what is going on: the panel is wider while it shows one.
+    if (const bool picture = selected == 5; picture != picture_pane_wide_) {
+        picture_pane_wide_ = picture;
+        const float want = picture ? kPicturePane : 320.0f;
+        Rwidget_set_max_size(id("right.sidebar"), picture ? 700.0f : 380.0f, -1.0f);
+        float x = 0.0f, y = 0.0f, width = 0.0f, height = 0.0f;
+        Rwidget_get_rect(id("right.sidebar"), &x, &y, &width, &height);
+        if (right_sidebar_visible_ && width > 0.0f) {
+            float centre = 0.0f;
+            Rwidget_get_rect(id("center.workspace"), &x, &y, &centre, &height);
+            if (centre > 0.0f) center_workspace_share_ = std::max(300.0f, centre + width - want);
+            Rslot_set_fill(id("center.workspace"), center_workspace_share_);
+        }
+        right_sidebar_share_ = want;
+        Rslot_set_fill(id("right.sidebar"), right_sidebar_share_);
+    }
     // Live and Alerts are one switch; a workflow step has neither.
-    Rwidget_set_visibility(id("context.switch"), selected == 4 ? R_COLLAPSED : R_VISIBLE);
+    Rwidget_set_visibility(id("context.switch"), selected >= 4 ? R_COLLAPSED : R_VISIBLE);
     controls::set_segment(id("context.live"), selected == 0);
     controls::set_segment(id("context.alerts"), selected == 3);
     set_sidebar_visibility(false, true);
@@ -6314,6 +6330,31 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
             Rlabel_set_font(kind, Rfont_get_monospace());
             Rwidget_set_size(kind, 10.0f, -1.0f);
             const std::filesystem::path path(file.path);
+            // A picture the turn left is looked at beside the talk, among the turn's other pictures.
+            if (file.kind != 'D' && shows_as_picture(path)) {
+                std::vector<std::filesystem::path> pictures;
+                size_t at = 0;
+                for (const auto& other : close.files) {
+                    if (other.kind == 'D' || !shows_as_picture(other.path)) continue;
+                    if (other.path == file.path) at = pictures.size();
+                    pictures.push_back(workspace_.root() / other.path);
+                }
+                turn_pictures_.push_back({std::move(pictures), at});
+                if (turn_pictures_.size() > 400) turn_pictures_.erase(turn_pictures_.begin(), turn_pictures_.begin() + 200), turn_pictures_base_ += 200;
+                Rwidget_set_user_handle(row, reinterpret_cast<void*>(static_cast<std::uintptr_t>(turn_pictures_base_ + turn_pictures_.size())));
+                Rwidget_set_hit_testable(row, R_TRUE);
+                Rwidget_set_tooltip(row, "See it here, beside the talk");
+                Rwidget_set_cursor(row, R_CURSOR_HAND);
+                Rwidget_set_event_callback(row, [](Rid clicked, const REvent* event, void* user) -> int {
+                    if (event->type != R_EVENT_MOUSE_DOWN || event->button != R_MOUSE_LEFT) return R_FALSE;
+                    auto& app = *static_cast<App*>(user);
+                    const auto handle = reinterpret_cast<std::uintptr_t>(Rwidget_get_user_handle(clicked));
+                    if (handle <= app.turn_pictures_base_ || handle - app.turn_pictures_base_ > app.turn_pictures_.size()) return R_FALSE;
+                    const auto& one = app.turn_pictures_[handle - app.turn_pictures_base_ - 1];
+                    app.encore_pending_.push_back([&app, pictures = one.first, at = one.second] { app.show_pictures(pictures, at); });
+                    return R_TRUE;
+                }, this);
+            }
             small_label(row, path.filename().string(), 13, nullptr);
             const auto folder = small_label(row, path.parent_path().generic_string(), 11, "muted");
             Rslot_set_fill(folder, 1);
@@ -9326,7 +9367,7 @@ bool App::drag_panes(const REvent* event) {
         const float dx = event->x - pane_drag_x_;
         float l = pane_drag_left_, r = pane_drag_right_;
         if (pane_drag_ == 1) l = std::clamp(pane_drag_left_ + dx, 240.0f, std::min(310.0f, total - r - 420.0f));
-        else r = std::clamp(pane_drag_right_ - dx, 300.0f, std::min(380.0f, total - l - 420.0f));
+        else r = std::clamp(pane_drag_right_ - dx, 300.0f, std::min(picture_pane_wide_ ? 700.0f : 380.0f, total - l - 420.0f));   // (wider while it shows a picture)
         if (l > 0.0f) Rslot_set_fill(left, l);
         if (r > 0.0f) Rslot_set_fill(right, r);
         Rslot_set_fill(center, total - l - r);
@@ -9357,7 +9398,7 @@ void App::clamp_side_panes() {
     const float lw = width(left), cw = width(center), rw = width(right);
     if (cw <= 0.0f) return;
     const float l = lw >= 0.0f ? std::clamp(lw, 240.0f, 310.0f) : 0.0f;
-    const float r = rw >= 0.0f ? std::clamp(rw, 300.0f, 380.0f) : 0.0f;
+    const float r = rw >= 0.0f ? std::clamp(rw, 300.0f, picture_pane_wide_ ? 700.0f : 380.0f) : 0.0f;
     if (std::abs(l - std::max(0.0f, lw)) < 1.0f && std::abs(r - std::max(0.0f, rw)) < 1.0f) return;
     const float c = std::max(420.0f, std::max(0.0f, lw) + cw + std::max(0.0f, rw) - l - r);
     if (l > 0.0f) Rslot_set_fill(left, l);
@@ -13344,6 +13385,9 @@ void App::action(Rid sender, const char* action_name, void* user) {
     }
     else if (name == "alerts.view") app.show_context(3);
     else if (name == "context.close") app.set_sidebar_visibility(false, false);
+    else if (name == "picture.previous") app.show_picture(app.side_picture_ > 0 ? app.side_picture_ - 1 : app.side_pictures_.size() - 1);
+    else if (name == "picture.next") app.show_picture(app.side_picture_ + 1 < app.side_pictures_.size() ? app.side_picture_ + 1 : 0);
+    else if (name == "picture.files") { if (app.side_picture_ < app.side_pictures_.size()) app.open_code_file(app.side_pictures_[app.side_picture_]); }
     else if (name == "navigation.search") app.refresh_lists();
     else if (name == "settings.search") app.filter_settings();
     else if (name == "knowledge.search") app.refresh_knowledge();
