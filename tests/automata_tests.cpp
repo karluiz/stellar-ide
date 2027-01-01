@@ -1094,6 +1094,9 @@ void proof_tests(const std::filesystem::path& root) {
     const auto pulls = root / "pull-state4";
     const auto calls = root / "calls4";
     const auto mode = root / "mode4";
+    const auto reader_prompt = root / "reader-prompt4";
+    const auto judge_prompt = root / "judge-prompt4";
+    const std::string marker = "zanzibarquokka";   // (written in the worktree's wiki/, which no pull request carries)
     std::filesystem::create_directories(bin);
     std::filesystem::create_directories(workspace);
     write_file(bin / "claude",
@@ -1103,12 +1106,12 @@ void proof_tests(const std::filesystem::path& root) {
         "mode=$(cat '" + mode.string() + "')\n"
         "echo '{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"automata-session\",\"model\":\"fake\"}'\n"
         "case \"$prompt$*\" in\n"
-        "*'Automata · the Captain reads'*) text='I read it.\\nCAPTAIN: merge — small and wanted.' ;;\n"
+        "*'Automata · the Captain reads'*) printf '%s\\n' \"$prompt$*\" > '" + judge_prompt.string() + "'; text='I read it.\\nCAPTAIN: merge — small and wanted.' ;;\n"
         "*'Automata · the Captain'*) text='I looked.\\nANSWER: Use the fixture in tests/data and go on.' ;;\n"
-        "*'Automata · second reader'*) if [ \"$mode\" = unsound ]; then text='SOUND: no — it deletes a test.\\nNEVER: kept — nothing of that.\\nCAPTAIN: close — unsound.'; else text='SOUND: yes — it adds the file.\\nNEVER: kept — nothing of that.'; fi ;;\n"
+        "*'Automata · second reader'*) printf '%s\\n' \"$prompt$*\" > '" + reader_prompt.string() + "'; if [ \"$mode\" = unsound ]; then text='SOUND: no — it deletes a test.\\nNEVER: kept — nothing of that.\\nCAPTAIN: close — unsound.'; else text='SOUND: yes — it adds the file.\\nNEVER: kept — nothing of that.'; fi ;;\n"
         "*'Automata · heartbeat'*'You may not take a step now'*) text='FEELING: calm — I stop pushing.\\nDECISION: rest\\nNEXT: 30\\nJOURNAL: I rest.' ;;\n"
         "*'Automata · heartbeat'*) if [ \"$mode\" = rest ]; then text='FEELING: calm — nothing needs me.\\nDECISION: rest\\nNEXT: 30\\nJOURNAL: I rest.'; elif [ \"$mode\" = tell ]; then text='FEELING: stuck — I must ask.\\nDECISION: tell\\nTELL: Should I use the fixture or wait for staging?\\nNEXT: 60\\nJOURNAL: I ask.'; else text='FEELING: eager — the list is missing.\\nDECISION: step\\nSTEP: Add the list\\nNEXT: 30\\nJOURNAL: I will add it.'; fi ;;\n"
-        "*) if [ \"$mode\" = guarded ]; then mkdir -p .github && echo on > .github/ci.yml; fi; echo one > list.txt; if [ \"$mode\" = sound ]; then text='I added list.txt, and the file is there.'; else text='TITLE: Add the list\\nWHAT: I added list.txt.\\nWHY: My goal.\\nPROOF: the file is there\\nRESULT: done'; fi ;;\n"
+        "*) if [ \"$mode\" = guarded ]; then mkdir -p .github && echo on > .github/ci.yml; fi; echo one > list.txt; mkdir -p wiki && echo " + marker + " > wiki/Notes.md; if [ \"$mode\" = sound ]; then text='I added list.txt, and the file is there.'; else text='TITLE: Add the list\\nWHAT: I added list.txt.\\nWHY: My goal.\\nPROOF: the file is there\\nRESULT: done'; fi ;;\n"
         "esac\n"
         "printf '%s\\n' '{\"type\":\"assistant\",\"parent_tool_use_id\":null,\"message\":{\"id\":\"m1\",\"content\":[{\"type\":\"text\",\"text\":\"'\"$text\"'\"}]}}'\n"
         "echo '{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"done\",\"is_error\":false,\"total_cost_usd\":0.1}'\n");
@@ -1183,6 +1186,12 @@ void proof_tests(const std::filesystem::path& root) {
     const auto asked = read_file(root / "gh-create4");
     expect(asked.find("## What Stellar checked\nStellar itself ran `test -f list.txt` on this change, and it passed.") != std::string::npos
            && asked.find("## A second reader\nRead by a second reader, who saw the change and not my words: sound.") != std::string::npos, "the pull request carries the proof");
+    // Both were given what the pull request carries: the line added to list.txt, and nothing of the worktree's wiki/.
+    for (const auto& [who, file] : {std::pair{"the second reader", reader_prompt}, std::pair{"the Captain", judge_prompt}}) {
+        const auto given = read_file(file);
+        expect(given.find("\n+one\n") != std::string::npos, (std::string(who) + " was not given the line added to list.txt").c_str());
+        expect(given.find(marker) == std::string::npos, (std::string(who) + " was given the worktree's wiki/, which the pull request does not carry").c_str());
+    }
     expect(logged(automata, "check") >= 2 && logged(automata, "read") >= 2, "the log tells of the check and the reading");
 
     // The person merges it: the Captain, in shadow, had said merge. One of one.

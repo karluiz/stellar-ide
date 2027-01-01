@@ -111,6 +111,9 @@ std::string output_of(const std::string& command, size_t limit = 4000) {
     return text;
 }
 
+// What a pull request carries of a worktree: all but the workspace's own folders, as in GitMissionStore::patch.
+constexpr const char* kCarried = " -- . ':(exclude).agents' ':(exclude)wiki' ':(exclude).stellar'";
+
 std::string quoted(const fs::path& path) {
     std::string text = "'";
     for (const char c : path.string()) text += c == '\'' ? std::string("'\\''") : std::string(1, c);
@@ -3073,7 +3076,7 @@ bool Automata::read_change(CoreService& service, const Automaton& who, std::int6
         land(who, now);
         return true;
     }
-    auto diff = output_of("cd " + quoted(fs::path(path)) + " && git add -A >/dev/null 2>&1; git diff --cached HEAD 2>/dev/null", 60000);
+    auto diff = output_of("cd " + quoted(fs::path(path)) + " && git add -A >/dev/null 2>&1; git diff --cached HEAD" + std::string(kCarried) + " 2>/dev/null", 60000);
     if (diff.size() >= 60000) diff += "\n… (the change is longer: read the rest in the worktree)";
     auto request = turn(true);
     request.mode = RunMode::Ask;
@@ -3110,7 +3113,7 @@ bool Automata::judge(CoreService& service, const Automaton& who, std::int64_t no
         land(who, now);
         return true;
     }
-    auto diff = output_of("cd " + quoted(fs::path(path)) + " && git add -A >/dev/null 2>&1; git diff --cached HEAD 2>/dev/null", 40000);
+    auto diff = output_of("cd " + quoted(fs::path(path)) + " && git add -A >/dev/null 2>&1; git diff --cached HEAD" + std::string(kCarried) + " 2>/dev/null", 40000);
     if (diff.size() >= 40000) diff += "\n… (the change is longer: read the rest in the worktree)";
     auto request = turn(true);
     request.mode = RunMode::Ask;
