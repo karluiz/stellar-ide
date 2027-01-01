@@ -6264,7 +6264,10 @@ void App::render_run_close(const ThreadRunClose& close, size_t index, bool lates
                 app.watch_action("watch.play");
             }, this);
         }
-        if (checkpoint && !checkpoint->changes.empty()) {
+        // A turn that only fetched pictures (or sounds, fonts, archives) has no lines to review: its file is
+        // named in the card below, and that is all there is to say (a mission's worktree is still landed from Review).
+        const bool only_pictures = !close.files.empty() && std::all_of(close.files.begin(), close.files.end(), [](const TurnFile& file) { return path_is_picture(file.path); });
+        if (checkpoint && !checkpoint->changes.empty() && (!only_pictures || !active_mission_id_.empty())) {
             const auto review = run_action(header, "nav-review", "Review", latest && !active_mission_id_.empty()
                 ? "Open this worktree's diff, to land or drop it" : "Open this run's checkpoint in Review", 30.0f);
             Rwidget_set_user_handle(review, reinterpret_cast<void*>(static_cast<std::uintptr_t>(index)));

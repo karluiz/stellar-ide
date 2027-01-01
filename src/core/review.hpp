@@ -21,6 +21,8 @@ std::vector<CheckpointChange> review_order(std::vector<CheckpointChange> changes
 bool review_needs_proof(const std::vector<CheckpointChange>& changes);
 // The same for one path: false for a document or a picture, which nothing builds.
 bool path_needs_proof(const std::string& path);
+// A picture or another file with no lines to read (a sound, a film, a font, an archive): Review has no diff of it to show.
+bool path_is_picture(const std::string& path);
 
 // What the agent itself said of a file in its answer: the first line or sentence that names it,
 // without its Markdown. "" when it says nothing but the name.

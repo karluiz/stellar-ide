@@ -2296,6 +2296,7 @@ void review_tests() {
     expect(!stellar::review_needs_proof({{"Log/log.md", Kind::Modified}, {"docs/shot.png", Kind::Added}, {"run.log", Kind::Added}}), "documents alone need no build or test");
     expect(stellar::review_needs_proof({{"Log/log.md", Kind::Modified}, {"src/main.c", Kind::Modified}}), "code beside a document needs proof");
     expect(!stellar::path_needs_proof("hathaway-noa-official.png") && stellar::path_needs_proof("src/main.c"), "a picture alone was taken for code to build");
+    expect(stellar::path_is_picture("docs/Shot.PNG") && !stellar::path_is_picture("notes.md") && !stellar::path_is_picture("icon.svg"), "a picture was not told from a file with lines to review");
     expect(stellar::review_needs_proof({{"src/old.c", Kind::Deleted}}), "deleted code needs proof");
     expect(!stellar::review_needs_proof({{"notes/old.md", Kind::Deleted}}), "a deleted note needs none");
     const auto order = stellar::review_order({{"assets/icon.svg", Kind::Deleted}, {"config.yaml", Kind::Added}, {"docs/guide.md", Kind::Modified}, {"CMakeLists.txt", Kind::Modified},

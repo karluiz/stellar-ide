@@ -103,6 +103,12 @@ ReviewGroup review_group(const CheckpointChange& change) {
     return group_of_path(change.path);
 }
 
+bool path_is_picture(const std::string& where) {
+    static const std::set<std::string> pictures = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".bmp", ".avif", ".heic", ".tiff", ".mp3", ".wav", ".ogg", ".flac",
+        ".mp4", ".mov", ".webm", ".mkv", ".ttf", ".otf", ".woff", ".woff2", ".zip", ".gz", ".tar", ".7z", ".pdf"};
+    return pictures.count(fs::path(lower(where)).extension().string()) != 0;
+}
+
 bool path_needs_proof(const std::string& path) {
     return group_of_path(path) != ReviewGroup::Documents;
 }
