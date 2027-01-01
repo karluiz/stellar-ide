@@ -10892,7 +10892,7 @@ void App::refresh_missions() {
         Rwidget_set_hit_testable(pill, R_FALSE);
         Rslot_set_valign(pill, R_VALIGN_CENTER);
         const auto text = Rwidget_add_child(pill, Rlabel_create(words.c_str()));
-        Rlabel_set_text_size(text, 11.5f);
+        Rlabel_set_text_size(text, 12);
         colour_label(text, role);
         return pill;
     };
@@ -10936,7 +10936,7 @@ void App::refresh_missions() {
             const auto gap = Rwidget_add_child(top, Rwidget_create(R_WIDGET_SPACER));
             Rslot_set_fill(gap, 1.0f);
             const auto age = Rwidget_add_child(top, Rlabel_create(time_ago(mission.applied_at > 0 ? mission.applied_at : mission.created_at).c_str()));
-            Rlabel_set_text_size(age, 11.5f);
+            Rlabel_set_text_size(age, 12);
             Rwidget_set_class(age, "muted");
             Rslot_set_valign(age, R_VALIGN_CENTER);
             const auto name = Rwidget_add_child(lines, Rlabel_create(mission.title.empty() ? mission.id.c_str() : mission.title.c_str()));
