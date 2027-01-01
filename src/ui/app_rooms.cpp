@@ -149,7 +149,7 @@ Rid App::room_row(Rid parent, const std::string& name, const std::string& value,
     Rslot_set_fill(words, 1.0f);
     Rlabel_set_ellipsis(words, R_TRUE);
     if (!value.empty()) {
-        const auto said = room_words(line, value, warn ? nullptr : "muted", warn ? 12.0f : 11.0f);
+        const auto said = room_words(line, value, warn ? nullptr : "muted", 12.0f);
         if (warn) Rwidget_set_color_role(said, R_COLOR_TEXT, R_COLOR_WARNING, 1.0f);
     }
     room_presses_.push_back(std::move(press));
