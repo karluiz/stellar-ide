@@ -763,17 +763,20 @@ Rid App::build_encore_header(Rid header, int slot, bool live) {
     Rslot_set_padding(badge, 2, 6, 5, 0);
     set_keyed_tooltip(badge, "Focus this place (Alt+" + std::to_string(slot + 1) + ")");
     {
-        // A keycap: drawn in outline on a quiet place, solid accent on the live one.
+        // A keycap: drawn in outline on a quiet place; on the live one the outline and the digit take the accent, over a breath of it.
         const auto content = Rwindow_get_content(window_);
-        if (live) Rwidget_set_color_role(badge, R_COLOR_PANEL, R_COLOR_ACCENT, 1.0f);
-        else Rborder_set_outline_role(badge, 1, R_COLOR_BORDER, 1.0f);
+        // (the live one used to be a solid block of accent, louder than the chat's own name beside it)
+        if (live) {
+            Rwidget_set_color_role(badge, R_COLOR_PANEL, R_COLOR_ACCENT, 0.14f);
+            Rborder_set_outline_role(badge, 1, R_COLOR_ACCENT, 0.55f);
+        } else Rborder_set_outline_role(badge, 1, R_COLOR_BORDER, 1.0f);
     }
     const auto key = Rwidget_add_child(badge, Rlabel_create(std::to_string(slot + 1).c_str()));
     Rlabel_set_font(key, Rfont_get_monospace());
     Rlabel_set_text_size(key, 11);
     Rslot_set_halign(key, R_HALIGN_CENTER);
     Rslot_set_valign(key, R_VALIGN_CENTER);
-    if (live) colour_label(key, R_COLOR_ACCENT_TEXT);
+    if (live) colour_label(key, R_COLOR_ACCENT);
     else Rwidget_set_class(key, "muted");
     // What the band has room for. Its buttons and its state are said whole; the folder takes a third
     // at most when it does not all fit, and the chats' names share what is left, each cut with "…"
