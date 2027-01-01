@@ -308,7 +308,7 @@ void App::fill_builds() {
                 paint_no_photo(widget, painter, 0.0f, 0.0f, width, height, 6.0f, 1.0f);
             }, nullptr);
         }
-        const auto under = room_words(inner, "Build " + std::to_string(build.number) + " · " + (build.note.empty() ? ago_words(build.when) : build.note), build.note.empty() ? "muted" : nullptr, 11.0f);
+        const auto under = room_words(inner, "Build " + std::to_string(build.number) + " · " + (build.note.empty() ? ago_words(build.when) : build.note), build.note.empty() ? "muted" : nullptr, 12.0f);
         Rlabel_set_ellipsis(under, R_TRUE);
     }
 
