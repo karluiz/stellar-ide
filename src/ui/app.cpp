@@ -3750,6 +3750,21 @@ void App::open_thread(const std::string& thread_id) {
         set_status("Finish the current run before switching threads");
         return;
     }
+    // A chat whose run went on in the background comes back with that run, whichever way it is
+    // opened (a tab come back to, the place restored, a row of the list). Shown from what was saved
+    // instead, its next message started a second run beside the first, and each wrote the chat over
+    // the other: an answer and the message after it were lost.
+    const auto working = std::find_if(encore_runs_.begin(), encore_runs_.end(), [&](const auto& run) {
+        return run->root == workspace_.root() && run->thread_id == thread_id;
+    });
+    if (working != encore_runs_.end()) {
+        auto run = std::move(*working);
+        encore_runs_.erase(working);
+        save_thread();
+        attach_run(*run);
+        threads_dirty_ = true;
+        return;
+    }
     const auto* saved = thread_store_.find(thread_id);
     if (!saved) return;
     if (saved->archived) {

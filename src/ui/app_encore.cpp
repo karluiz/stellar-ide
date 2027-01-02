@@ -513,7 +513,9 @@ void App::encore_close(int slot) {
     encore_take_out(group->slots[static_cast<size_t>(slot)].shown());
 }
 
-void App::encore_take_out(const std::string& thread) {
+void App::encore_take_out(const std::string& chat) {
+    // (a copy: the name given is often the place's own, which goes with the chat)
+    const std::string thread = chat;
     auto* group = encore_.active_group();
     if (!group || encore_slot_of(*group, thread) < 0) return;
     encore_remove(*group, thread);

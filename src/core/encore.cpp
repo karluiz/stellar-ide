@@ -23,7 +23,8 @@ std::string encore_focused_thread(const EncoreGroup& group) {
     return group.slots[static_cast<size_t>(focus)].shown();
 }
 
-void encore_remove(EncoreGroup& group, const std::string& thread) {
+void encore_remove(EncoreGroup& group, const std::string& chat) {
+    const std::string thread = chat;   // (the name may be the group's own, erased below)
     for (size_t i = 0; i < group.slots.size();) {
         auto& slot = group.slots[i];
         const auto found = std::find(slot.threads.begin(), slot.threads.end(), thread);

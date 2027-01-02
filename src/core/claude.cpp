@@ -761,6 +761,16 @@ bool ClaudeProcess::start(const RunOptions& options, std::string& error) {
         if (!user_settings || std::string(user_settings) != "1") arguments.insert(arguments.end(), {"--setting-sources", "project,local"});
         if (!options.model.empty()) arguments.insert(arguments.end(), {"--model", options.model});
         if (!options.effort.empty()) arguments.insert(arguments.end(), {"--effort", options.effort});
+        // A picture kept outside the folder the run works in (a solo chat works in a project, its
+        // pictures stay on the desk) is in a folder the agent may read: nobody can answer the prompt.
+        std::vector<std::string> picture_folders;
+        for (const auto& image : options.image_links) {
+            const auto folder = image.parent_path().lexically_normal();
+            const auto inside = folder.lexically_relative(options.working_directory.lexically_normal());
+            if (folder.empty() || (!inside.empty() && *inside.begin() != "..")) continue;
+            if (std::find(picture_folders.begin(), picture_folders.end(), folder.string()) == picture_folders.end()) picture_folders.push_back(folder.string());
+        }
+        for (const auto& folder : picture_folders) arguments.insert(arguments.end(), {"--add-dir", folder});
         // Every --allowedTools value is collected and passed once at the end.
         std::vector<std::string> allowed_tools;
         if (options.read_only) {
