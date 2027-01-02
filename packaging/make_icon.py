@@ -2,7 +2,7 @@
 """Draws the Stellar app icon: a solid planet wrapped by one tilted orbit, off-white on a dark tile.
 
 Usage, from the repository root:  python3 packaging/make_icon.py
-Writes assets/stellar-ide.png (128 px), assets/icons/NxN/apps/stellar-ide.png and src/app_icon.hpp.
+Writes assets/stellar-ide.png (128 px), assets/icons/NxN/apps/stellar-ide.png and src/ui/app_icon.hpp.
 Needs numpy and Pillow.
 """
 import pathlib
@@ -50,7 +50,7 @@ def main():
         render(size, 2 if size >= 256 else 6).save(ROOT / "assets" / "icons" / f"{size}x{size}" / "apps" / "stellar-ide.png")
     data = render(64, 6).tobytes()
     rows = [", ".join(f"0x{byte:02x}" for byte in data[i:i + 16]) for i in range(0, len(data), 16)]
-    (ROOT / "src" / "app_icon.hpp").write_text(
+    (ROOT / "src" / "ui" / "app_icon.hpp").write_text(
         "#pragma once\n\n#include <cstdint>\n\n"
         "// The 64px window icon, written by packaging/make_icon.py. Do not edit by hand.\n"
         "namespace stellar::app_icon {\ninline constexpr int width = 64;\ninline constexpr int height = 64;\n"
